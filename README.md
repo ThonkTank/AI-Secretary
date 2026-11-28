@@ -8,8 +8,8 @@ Eine kleine, private ADHS-Task-App für Android mit **jetzt**, **danach** und ei
 - Tageszeiten Morgen, Mittag, Abend und Später
 - Wiederholungen: täglich, alle N Tage und ausgewählte Wochentage, auch mehrmals täglich
 - Fristen und Laufzeitgrenzen sowie Schritte mit Wochentagen, Mengen und Notizen
-- „Alles“-Arbeitsbereich zum Suchen, Filtern, Bearbeiten und manuellen Ordnen von Aufgaben
-  und Schritten, getrennt vom Abarbeiten im Heute-Tab
+- Gemeinsame Aufgabenliste mit „Heute“ und „Alle“, Suche und Priorität. Über das Filtermenü öffnet sich die Verwaltung zum Bearbeiten und Ordnen.
+- Optionaler Assistent mit eigenem Gateway. Beim Senden erhält es Chatverlauf, Aufgabenkatalog und Tageskontext mit offenen Schritten. Vorgeschlagene Aufgabenänderungen brauchen eine Bestätigung.
 - Ist-Wiederholungen direkt erfassen und Schritte oder Schrittnotizen im Heute-Tab bearbeiten
 - Sanftes Verschieben mit „Später“, XP-Stufen, Routinegefäßen und einer sichtbaren Kombo-Maserung
 - Uhrzeitabhängiger Heute-Screen im Design „Tiefer Wald, goldener Sonnenaufgang“
@@ -21,7 +21,7 @@ Eine kleine, private ADHS-Task-App für Android mit **jetzt**, **danach** und ei
 
 ## Einstieg für Änderungen
 
-Kläre vor der ersten Codeänderung die folgenden Fragen. Die [Architekturkarte mit Einstiegstests](docs/architecture/architecture-map.md#featurepfade) führt für jeden betroffenen Pfad zu Code und Testbefehl.
+Beantworte im Feature-PR die folgenden Fragen. Die [Architekturkarte mit Einstiegstests](docs/architecture/architecture-map.md#featurepfade) führt für jeden betroffenen Pfad zu Code und Testbefehl.
 
 1. Wer besitzt die Fachregel oder den zu ändernden Zustand?
 2. Über welchen bestehenden Lese- oder Schreibpfad erreicht die Änderung die Nutzerdaten?

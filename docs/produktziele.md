@@ -1,8 +1,6 @@
 # Auto Secretary – Produktziele
 
-Eine persönliche, deutschsprachige ADHS-Task-App. Im Heute-Tab zeigt sie nur **jetzt**,
-**danach** und einen kleinen Tagesblick (Morgen, Mittag, Abend, Später). Der getrennte
-Alles-Tab bietet einen ruhigen Ort zum Organisieren, ohne zum Abarbeiten einzuladen.
+Eine persönliche, deutschsprachige ADHS-Task-App. Die Aufgabenliste öffnet einen ruhigen Tagesblick. „Heute“ und „Alle“ wechseln den Umfang derselben Liste. Über das Filtermenü lässt sich die Verwaltung öffnen. Der Assistent hat einen eigenen Tab.
 
 ## Verhalten
 
@@ -25,7 +23,7 @@ Alles-Tab bietet einen ruhigen Ort zum Organisieren, ohne zum Abarbeiten einzula
   Ergebnisse und Laufvorgaben. Rhythmusänderungen gelten für künftige Ausführungen.
 - Offene Schritte lassen sich im Fokusblatt per langem Druck für das heutige Vorkommen umsortieren. Diese Ausführungsreihenfolge verändert weder die Schrittdefinition noch spätere Vorkommen.
 - Das Widget ist der Arbeitsbereich: abhaken, später setzen und Bedingungen erfüllen. Erstellen und Bearbeiten öffnen die App.
-- Im Alles-Tab lassen sich aktive und archivierte Aufgaben suchen und nach Status, Tageszeit
+- In der Verwaltung lassen sich aktive und archivierte Aufgaben suchen und nach Status, Tageszeit
   oder Rhythmus filtern. Jede Zeitplatzierung erhält eine eigene ruhige Karte; Bearbeiten oder
   Löschen wirkt auf die gemeinsame Definition. Auch archivierte Definitionen dürfen bearbeitet
   werden und bleiben dabei archiviert. Schritte aktiver Aufgaben können ergänzt, bearbeitet,
@@ -36,7 +34,7 @@ Alles-Tab bietet einen ruhigen Ort zum Organisieren, ohne zum Abarbeiten einzula
 
 ## Bewusste Grenzen
 
-- Keine offene oder generative KI, keine sozialen Vergleiche, kein Bestrafungs-Tracking und keine zum Erledigen
-  drängende Gesamtliste. „Alles“ bleibt ein explizit geöffneter Verwaltungsbereich.
+- Der optionale Assistent sendet erst beim Abschicken einer Nachricht den jüngsten Verlauf, den Aufgabenkatalog und den Tageskontext einschließlich offener Schritte an das konfigurierte Gateway. Vorschläge werden lokal gespeichert. Erst die ausdrückliche Bestätigung übernimmt vorgeschlagene Aufgabenänderungen.
+- Die App verzichtet auf soziale Vergleiche, Bestrafungs-Tracking und eine zum Erledigen drängende Gesamtliste.
 - Manuelle Reihenfolgen werden nie automatisch aus dem Nutzungsverhalten überschrieben.
 - Release-APKs kommen über GitHub Releases; reguläre Updates erhalten den lokalen Zustand.
