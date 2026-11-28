@@ -14,7 +14,17 @@ import java.util.Set;
 
 /** Joins execution rows to their catalogue placement. Only an unmatched placement is a template. */
 public final class TaskListProjection {
-    public record Row(TimelineItemUiModel entry, AllTasksUiState.TaskItem definition) {
+    public static final class Row {
+        private final TimelineItemUiModel entry;
+        private final AllTasksUiState.TaskItem definition;
+
+        Row(TimelineItemUiModel entry, AllTasksUiState.TaskItem definition) {
+            this.entry = entry;
+            this.definition = definition;
+        }
+        public TimelineItemUiModel entry() { return entry; }
+        public AllTasksUiState.TaskItem definition() { return definition; }
+
         private TaskPriority priority() { return definition == null ? TaskPriority.NORMAL : definition.task.priority; }
         private long catalogOrder() { return definition == null ? Long.MAX_VALUE : definition.task.catalogOrder; }
     }
