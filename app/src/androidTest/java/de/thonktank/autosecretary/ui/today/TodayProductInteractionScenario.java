@@ -76,8 +76,10 @@ final class TodayProductInteractionScenario {
                     reveal(activity, add);
                     instrumentation.runOnMainSync(add::performClick);
                     object(device, By.res(context.getPackageName(), "today_step_name_field")).setText(step);
+                    device.waitForIdle();
                     object(device, By.text(context.getString(R.string.today_step_submit))).click();
-                    object(device, By.text(step));
+                    awaitView(root, view -> view instanceof TextView
+                            && step.contentEquals(((TextView) view).getText()));
                 }
                 View sort = awaitView(root, view -> view.getId() == R.id.today_sort_steps);
                 reveal(activity, sort);
