@@ -7,6 +7,7 @@ import de.thonktank.autosecretary.ScheduleCalculator;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TaskPriority;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.StepActivationKind;
@@ -42,6 +43,14 @@ public final class UpdateTask {
         this.transactions = transactions;
         this.ids = ids;
         this.clock = clock;
+    }
+
+    public void setPriority(TaskId id, TaskPriority priority) {
+        transactions.inTransaction(() -> {
+            Task task = catalog.findTask(id);
+            if (task != null && task.priority != priority) catalog.updateTask(task.withPriority(priority));
+            return null;
+        });
     }
 
     public void execute(TaskId id, TaskDefinition definition) {

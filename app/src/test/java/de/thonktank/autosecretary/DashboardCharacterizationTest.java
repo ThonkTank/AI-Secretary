@@ -106,7 +106,7 @@ public final class DashboardCharacterizationTest {
                 AllTasksUiState.cardKey("bed", TaskSlot.MORNING));
         DayPalette palette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.LIGHT);
 
-        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.ALL_TASKS, palette),
+        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.MANAGEMENT, palette),
                 TodayScreenStateFixtures.today(DashboardFixtures.fullDashboard()), state,
                 options(palette));
 
@@ -141,7 +141,7 @@ public final class DashboardCharacterizationTest {
                 base.completedToday, Collections.singletonList(flow));
         DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);
 
-        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.ALL_TASKS, palette),
+        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.MANAGEMENT, palette),
                 TodayScreenStateFixtures.today(withFlow), AllTasksUiState.empty(),
                 options(palette));
 

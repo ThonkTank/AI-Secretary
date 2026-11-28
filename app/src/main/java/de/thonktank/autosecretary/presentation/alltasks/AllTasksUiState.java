@@ -104,6 +104,7 @@ public final class AllTasksUiState {
             boolean archived = item.task.archived || item.task.conditionDone;
             if (!inStatus(archived)) continue;
             if (!recurrences.isEmpty() && !recurrences.contains(item.task.recurrence)) continue;
+            if (!eligibleOn(item.task, weekday)) continue;
             boolean titleMatch = contains(item.task.title, needle);
             List<TaskStepTemplate> matchingSteps = matchingSteps(item.steps, needle);
             if (!needle.isEmpty() && !titleMatch && matchingSteps.isEmpty()) continue;
