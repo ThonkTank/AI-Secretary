@@ -124,7 +124,8 @@ organische SQLite-Spaltenhistorie ab. Die Schema-22-Fixture prüft die vollstän
 unbenutzter Angebote ohne neue Recovery-Zeilen sowie den Erhalt aktiver Ressourcen und Historie.
 Die Schema-23-Fixture beweist sowohl die gezielte Reparatur
 einer vertauschten 0.2.158-Zeile als auch den unveränderten Erhalt einer korrekten Zeile. Der
-Migrationsvertrag und die Fixture-Arten sind in
+historische Korpus bindet das Zielschema beim Build des Test-APK aus `DatabaseContract.java`
+des Kandidaten. Der Migrationsvertrag und die Fixture-Arten sind in
 [ADR-035](adr-035-physische-migrationshistorie-und-upgrade-fixtures.md) festgelegt.
 
 Der stabile Sammelcheck `pull-request-gate` verlangt alle für das Profil anwendbaren Jobs.

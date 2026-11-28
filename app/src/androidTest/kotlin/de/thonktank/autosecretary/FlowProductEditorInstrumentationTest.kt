@@ -40,7 +40,10 @@ class FlowProductEditorInstrumentationTest {
         try {
             ProductActivitySession(instrumentation).use { scenario ->
                 scenario.launch()
-                chooseTaskType("Aufgabe")
+                click(By.desc(context.getString(R.string.content_add_task)), "Aufgabentyp wählen")
+                requireNotNull(device.wait(Until.findObject(By.text("Aufgabe")), 5_000))
+                scenario.recreate()
+                click(By.text("Aufgabe"), "Aufgabe nach Wiederherstellung anlegen")
                 awaitText(R.string.editor_ctx_new)
                 awaitText(R.string.editor_frage_titel)
                 editText().text = title
@@ -79,6 +82,7 @@ class FlowProductEditorInstrumentationTest {
         try {
             ProductActivitySession(instrumentation).use { scenario ->
                 scenario.launch()
+                scenario.recreate()
                 chooseTaskType("Ablauf")
                 input("title").text = title
                 button("+ Schritt").click()
