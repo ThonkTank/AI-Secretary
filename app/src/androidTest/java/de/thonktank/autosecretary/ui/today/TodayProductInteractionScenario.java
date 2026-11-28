@@ -118,6 +118,7 @@ final class TodayProductInteractionScenario {
                         sorted.stream().map(step -> step.text).collect(java.util.stream.Collectors.toList()));
 
                 assertTrue(device.pressBack());
+                object(device, By.descStartsWith(context.getString(R.string.today_open_task, secondTitle)));
                 holdVesselUntilConfirmation(activity, device, secondTitle);
                 object(device, By.text(context.getString(R.string.cancel))).click();
                 assertTrue("End-day dialog did not close", device.wait(Until.gone(
@@ -225,8 +226,16 @@ final class TodayProductInteractionScenario {
         reveal(activity, vessel);
         // The dialog can still own the input window after its cancel button was tapped.
         // Wait for the vessel in the active accessibility window before sending another real press.
-        object(device, By.descStartsWith(prefix).longClickable(true)).longClick();
-        object(device, By.text(activity.getString(R.string.today_end_day_question)));
+        UiObject2 target = object(device, By.descStartsWith(prefix).longClickable(true));
+        device.waitForIdle();
+        Rect bounds = target.getVisibleBounds();
+        TouchGestureDriver finger = new TouchGestureDriver(instrumentation, vessel);
+        try {
+            finger.down(new int[]{bounds.centerX(), bounds.centerY()});
+            object(device, By.text(activity.getString(R.string.today_end_day_question)));
+        } finally {
+            finger.up();
+        }
     }
 
     private static UiObject2 object(UiDevice device, BySelector selector) {
