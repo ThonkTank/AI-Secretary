@@ -110,7 +110,6 @@ final class TodayProductInteractionScenario {
                         sorted.stream().map(step -> step.text).collect(java.util.stream.Collectors.toList()));
 
                 assertTrue(device.pressBack());
-                object(device, By.descStartsWith(context.getString(R.string.today_open_task, secondTitle)));
                 holdVesselUntilConfirmation(activity, device, secondTitle);
                 object(device, By.text(context.getString(R.string.cancel))).click();
                 assertTrue(keys(queue(container)).contains(b.key()));
@@ -143,10 +142,7 @@ final class TodayProductInteractionScenario {
         View vessel = awaitView(activity.getWindow().getDecorView(), view ->
                 view instanceof XpVesselView && view.isLongClickable() && view.getContentDescription() != null
                         && view.getContentDescription().toString().startsWith(prefix));
-        reveal(activity, vessel);
-        instrumentation.waitForIdleSync();
-        UiObject2 target = object(device, By.descStartsWith(prefix).longClickable(true));
-        Rect bounds = target.getVisibleBounds();
+        Rect bounds = reveal(activity, vessel);
         TouchGestureDriver finger = new TouchGestureDriver(instrumentation, vessel);
         try {
             finger.down(new int[]{bounds.centerX(), bounds.centerY()});
