@@ -12,7 +12,7 @@ import java.util.List;
 public interface TodayDao {
     @Query("SELECT r.* FROM task_resumptions r WHERE "
             + "(r.kind='OCCURRENCE' AND EXISTS (SELECT 1 FROM occurrences o WHERE o.id=r.ownerId AND o.state='OPEN')) "
-            + "OR (r.kind='FLOW_TASK_SHEET' AND EXISTS (SELECT 1 FROM flow_task_sheet_placements p WHERE p.id=r.ownerId))")
+            + "OR r.kind='FLOW_TASK_SHEET'")
     List<TaskResumptionEntity> resumptions();
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

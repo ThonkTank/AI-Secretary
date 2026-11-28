@@ -116,10 +116,13 @@ public final class MaterializeDueOccurrences {
             Map<String, List<OccurrenceStep>> stepsByOccurrence = groupSteps(
                     steps.occurrenceStepsFor(new ArrayList<>(occurrenceIds)));
             Map<TaskSlot, Integer> globalNextOrders = nextOrders(planningRows);
-            java.util.Set<String> held = new java.util.HashSet<>();
-            for (var value : today.resumptions())
-                if (value.kind() == de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE)
-                    held.add(value.ownerId());
+            Set<String> held = new java.util.HashSet<>();
+            if (planningRows.stream().anyMatch(row -> row.state == OccurrenceState.OPEN
+                    && row.scheduledOn.isBefore(currentDate))) {
+                for (var value : today.resumptions())
+                    if (value.kind() == de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE)
+                        held.add(value.ownerId());
+            }
             boolean changed = false;
             for (Task task : active)
                 changed |= prepareTask(task, currentDate,
