@@ -55,7 +55,7 @@ class ChangeScopeTest(unittest.TestCase):
         self.assertFalse(scope.goldens_required)
         self.assertFalse(scope.normal_instrumentation_required)
         self.assertFalse(scope.historical_upgrades_required)
-        self.assertEqual([35], [r['api-level'] for r in scope.animation_matrix['include']])
+        self.assertEqual([35], [r['api-level'] for r in scope.native_matrix['include']])
 
     def test_today_mixed_with_an_unrelated_test_is_full(self):
         self.assertEqual('full', classify([COORDINATOR, 'app/src/test/java/example/OtherTest.java']).profile)
@@ -79,7 +79,7 @@ class ChangeScopeTest(unittest.TestCase):
                     self.assertTrue(scope.release_required)
                     self.assertTrue(scope.historical_upgrades_required)
                     self.assertTrue(scope.normal_instrumentation_required)
-                    self.assertEqual(3, len(scope.animation_matrix['include']))
+                    self.assertEqual(3, len(scope.native_matrix['include']))
 
     def test_test_apks_harnesses_and_exports_still_do_not_publish(self):
         for path in ('app/src/androidTest/java/example/DeviceTest.java', 'app/src/debug/java/Host.java',

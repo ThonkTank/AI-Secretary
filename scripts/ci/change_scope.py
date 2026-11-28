@@ -80,7 +80,7 @@ class ChangeScope:
         return self.release_required and self.profile == "full"
 
     @property
-    def animation_matrix(self) -> dict:
+    def native_matrix(self) -> dict:
         lanes = NATIVE_LANES if self.profile == "full" else (NATIVE_LANES[1],)
         return {"include": list(lanes)}
 
@@ -96,7 +96,7 @@ class ChangeScope:
             "normal_instrumentation_required": str(self.normal_instrumentation_required).lower(),
             "historical_upgrades_required": str(self.historical_upgrades_required).lower(),
             "release_required": str(self.release_required).lower(),
-            "animation_matrix": json.dumps(self.animation_matrix, separators=(",", ":")),
+            "native_matrix": json.dumps(self.native_matrix, separators=(",", ":")),
         }
         return "\n".join(f"{key}={value}" for key, value in values.items())
 
@@ -117,7 +117,7 @@ def required_jobs(profile: str) -> frozenset[str]:
     if scope.build_required:
         result.add("quality-build")
     if scope.instrumentation_required:
-        for lane in scope.animation_matrix["include"]:
+        for lane in scope.native_matrix["include"]:
             identity = ", ".join(str(lane[k]) for k in ("api-level", "target", "arch", "channel"))
             result.add(f"animation-instrumentation ({identity})")
     if scope.normal_instrumentation_required:

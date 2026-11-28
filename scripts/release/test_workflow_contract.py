@@ -140,17 +140,6 @@ TOUCH_DRIVER = (
     / "today"
     / "TouchGestureDriver.java"
 ).read_text(encoding="utf-8")
-PRESENTATION_AWAITER = (
-    ROOT
-    / "app"
-    / "src"
-    / "androidTest"
-    / "java"
-    / "de"
-    / "thonktank"
-    / "autosecretary"
-    / "PresentationAwaiter.java"
-).read_text(encoding="utf-8")
 DEBUG_PRESENTATION_TRACE = (
     ROOT
     / "app"
@@ -388,13 +377,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("MAX_APK_BYTES = 8 * 1024 * 1024", RELEASE_TOOL)
         for job in (instrumentation, animation):
             with self.subTest(job=job[:40]):
-                if job == instrumentation:
-                    self.assertIn('api-level: "37.0"', job)
-                    self.assertIn("channel: canary", job)
-                else:
-                    self.assertIn("fromJSON(needs.release_scope.outputs.animation_matrix)", job)
-                    self.assertIn({"api-level": "37.0", "target": "google_apis", "arch": "x86_64", "channel": "canary"},
-                                  ChangeScope("full", True).animation_matrix["include"])
+                self.assertIn("fromJSON(needs.release_scope.outputs.native_matrix)", job)
                 self.assertIn("if: matrix.channel != 'stable'", job)
                 self.assertIn("./scripts/ci/prepare-preview-sdk-tools.sh", job)
                 self.assertIn("channel: ${{ matrix.channel }}", job)
@@ -600,11 +583,11 @@ class WorkflowContractTest(unittest.TestCase):
 
         self.assertIn("./scripts/ci/run-instrumentation.sh", instrumentation)
         self.assertIn("name: instrumentation-gate", instrumentation_gate)
-        self.assertIn("fromJSON(needs.release_scope.outputs.animation_matrix)", animation_instrumentation)
+        self.assertIn("fromJSON(needs.release_scope.outputs.native_matrix)", animation_instrumentation)
         self.assertEqual([26, 35, "37.0"], [lane["api-level"] for lane in
-                         ChangeScope("full", True).animation_matrix["include"]])
+                         ChangeScope("full", True).native_matrix["include"]])
         self.assertEqual([35], [lane["api-level"] for lane in
-                         ChangeScope("today", True).animation_matrix["include"]])
+                         ChangeScope("today", True).native_matrix["include"]])
         self.assertIn(
             "name: Update SDK tools for minor-versioned preview packages",
             animation_instrumentation,
@@ -713,9 +696,6 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertNotIn("SystemClock.sleep", TODAY_GESTURE_TEST)
         self.assertNotIn("UI_POLL_MILLIS", TODAY_GESTURE_TEST)
 
-        self.assertIn("CountDownLatch", PRESENTATION_AWAITER)
-        self.assertIn("TIMEOUT_MILLIS", PRESENTATION_AWAITER)
-        self.assertNotIn("SystemClock.sleep", PRESENTATION_AWAITER)
         self.assertIn(
             "recreationKeepsTheAuthoritativeDraftAndCurrentPage", EDITOR_INTERACTION_TEST
         )

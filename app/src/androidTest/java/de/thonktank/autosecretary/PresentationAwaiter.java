@@ -19,6 +19,11 @@ public final class PresentationAwaiter {
 
     public static void await(Instrumentation instrumentation, String message,
                              BooleanSupplier condition, View... watchedViews) {
+        await(instrumentation, message, TIMEOUT_MILLIS, condition, watchedViews);
+    }
+
+    static void await(Instrumentation instrumentation, String message, long timeoutMillis,
+                      BooleanSupplier condition, View... watchedViews) {
         if (instrumentation == null || condition == null)
             throw new IllegalArgumentException("Instrumentation and condition are required");
         Handler main = new Handler(Looper.getMainLooper());
@@ -54,7 +59,7 @@ public final class PresentationAwaiter {
 
         boolean signaled;
         try {
-            signaled = completed.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+            signaled = completed.await(timeoutMillis, TimeUnit.MILLISECONDS);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new AssertionError(message + " (test thread interrupted)", interrupted);

@@ -29,7 +29,7 @@ jobs:
       goldens_required: ${{ steps.scope.outputs.goldens_required }}
       normal_instrumentation_required: ${{ steps.scope.outputs.normal_instrumentation_required }}
       historical_upgrades_required: ${{ steps.scope.outputs.historical_upgrades_required }}
-      animation_matrix: ${{ steps.scope.outputs.animation_matrix }}
+      native_matrix: ${{ steps.scope.outputs.native_matrix }}
       quality_required: ${{ steps.scope.outputs.quality_required }}
       instrumentation_required: ${{ steps.scope.outputs.instrumentation_required }}
       release_required: ${{ steps.scope.outputs.release_required }}
@@ -253,20 +253,7 @@ jobs:
       INSTRUMENTATION_DIAGNOSTIC_LIFECYCLE: "true"
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - api-level: 26
-            target: default
-            arch: x86_64
-            channel: stable
-          - api-level: 35
-            target: google_apis
-            arch: x86_64
-            channel: stable
-          - api-level: "37.0"
-            target: google_apis
-            arch: x86_64
-            channel: canary
+      matrix: ${{ fromJSON(needs.release_scope.outputs.native_matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -326,7 +313,7 @@ jobs:
       INSTRUMENTATION_TEST_CLASS: ${{ needs.release_scope.outputs.verification_profile == 'today' && 'de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest' || 'de.thonktank.autosecretary.TaskEditorComposeInstrumentationTest,de.thonktank.autosecretary.TaskEditorComposeApi37InstrumentationTest,de.thonktank.autosecretary.AllTasksComposeInstrumentationTest,de.thonktank.autosecretary.AllTasksComposeApi37InstrumentationTest,de.thonktank.autosecretary.FlowTileEditorInstrumentationTest,de.thonktank.autosecretary.FlowTileEditorAccessibleInstrumentationTest,de.thonktank.autosecretary.FlowProductEditorInstrumentationTest,de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest' }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.release_scope.outputs.animation_matrix) }}
+      matrix: ${{ fromJSON(needs.release_scope.outputs.native_matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
