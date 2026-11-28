@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -73,11 +72,16 @@ class SecretaryComposeHostView @JvmOverloads constructor(
         var endpoint by remember(state.endpoint) { mutableStateOf(state.endpoint) }
         var token by remember { mutableStateOf("") }
         val history = rememberLazyListState()
+        var hasShownMessages by rememberSaveable { mutableStateOf(false) }
         val newest = state.messages.lastOrNull()
         val showRetry = newest?.role == "user" && !state.sending && state.configured
         val followNewest = !history.canScrollBackward
         LaunchedEffect(newest?.id, state.pendingProposal?.id, showRetry) {
-            if (newest != null && followNewest) history.scrollToItem(0)
+            if (newest != null) {
+                // The empty list can initially be anchored to the connection card.
+                if (!hasShownMessages || followNewest) history.scrollToItem(0)
+                hasShownMessages = true
+            }
         }
         Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 14.dp, vertical = 8.dp)
             .background(surface, RoundedCornerShape(8.dp, 28.dp, 8.dp, 20.dp)).padding(14.dp)) {
@@ -90,8 +94,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                 Text(state.error, Color(palette.bad), 13,
                     modifier = Modifier.padding(vertical = 8.dp))
             // Start measuring at the newest end so paging at the top preserves the visible rows.
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("assistant:history"),
-                state = history, reverseLayout = true,
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = history, reverseLayout = true,
                 verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)) {
                 state.pendingProposal?.let { proposal -> item(key = "proposal:${proposal.id}") {
                     ProposalCard(proposal.summary, proposal.operations, palette,
