@@ -3,6 +3,8 @@ import hashlib
 import json
 import pathlib
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -11,6 +13,7 @@ import upgrade_fixture_tool
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CORPUS = ROOT / "release" / "upgrade-fixtures"
+CONTRACT = ROOT / upgrade_fixture_tool.DATABASE_CONTRACT
 
 
 class UpgradeFixtureToolTest(unittest.TestCase):
@@ -38,7 +41,7 @@ class UpgradeFixtureToolTest(unittest.TestCase):
             {"table": "tasks", "where": {"id": "task"}, "values": {"note": None}},
         ):
             with self.subTest(entry=entry):
-                fixture = copy.deepcopy(upgrade_fixture_tool.fixture_by_id(CORPUS, "schema-8-floor"))
+                fixture = self.prepared_floor_fixture()
                 fixture["expectedTarget"] = [entry]
                 upgrade_fixture_tool.validate_fixture(fixture)
 
@@ -53,14 +56,56 @@ class UpgradeFixtureToolTest(unittest.TestCase):
         ]
         for entry in defects:
             with self.subTest(entry=entry):
-                fixture = copy.deepcopy(upgrade_fixture_tool.fixture_by_id(CORPUS, "schema-8-floor"))
+                fixture = self.prepared_floor_fixture()
                 fixture["expectedTarget"] = [entry]
                 with self.assertRaises(upgrade_fixture_tool.UpgradeFixtureError):
                     upgrade_fixture_tool.validate_fixture(fixture)
 
-    def test_unknown_fixture_is_rejected(self):
-        with self.assertRaisesRegex(upgrade_fixture_tool.UpgradeFixtureError, "Unknown"):
-            upgrade_fixture_tool.fixture_by_id(CORPUS, "schema-22-missing")
+    def test_preparation_derives_only_the_target_version_from_the_candidate_contract(self):
+        fixtures = upgrade_fixture_tool.load_corpus(CORPUS)
+        candidate = CONTRACT.read_text(encoding="utf-8")
+        current = upgrade_fixture_tool.database_version(candidate)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary)
+            for version in (current, current + 1):
+                contract = root / "DatabaseContract.java"
+                contract.write_text(candidate.replace(f"VERSION = {current};", f"VERSION = {version};"),
+                                    encoding="utf-8")
+                output = root / str(version)
+                subprocess.run(
+                    [sys.executable, str(pathlib.Path(upgrade_fixture_tool.__file__)), "prepare",
+                     "--fixtures", str(CORPUS), "--target-contract", str(contract),
+                     "--output-dir", str(output)],
+                    check=True,
+                )
+                self.assertEqual({f"{key}.json" for key in fixtures}, {path.name for path in output.iterdir()})
+                for key, fixture in fixtures.items():
+                    prepared = self.read(output / f"{key}.json")
+                    self.assertEqual(version, prepared.pop("targetDatabaseVersion"))
+                    self.assertEqual(fixture, prepared)
+
+    def test_preparation_rejects_invalid_contracts_without_producing_assets(self):
+        latest_source = max(fixture["source"]["databaseVersion"]
+                            for fixture in upgrade_fixture_tool.load_corpus(CORPUS).values())
+        for candidate in ("", "int VERSION = 0;", "int VERSION = 99; int VERSION = 100;",
+                          f"int VERSION = {latest_source};", f"int VERSION = {latest_source - 1};"):
+            with self.subTest(candidate=candidate), tempfile.TemporaryDirectory() as temporary:
+                root = pathlib.Path(temporary)
+                contract = root / "DatabaseContract.java"
+                contract.write_text(candidate, encoding="utf-8")
+                output = root / "assets"
+                with self.assertRaises(upgrade_fixture_tool.UpgradeFixtureError):
+                    upgrade_fixture_tool.prepare(CORPUS, contract, output)
+                self.assertFalse(output.exists())
+
+    def test_corpus_rejects_a_handwritten_target_version(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = pathlib.Path(temporary) / "fixtures"
+            shutil.copytree(CORPUS, root)
+            self.write(root / "schema-8-floor.json", self.prepared_floor_fixture())
+
+            with self.assertRaisesRegex(upgrade_fixture_tool.UpgradeFixtureError, "Unexpected fields"):
+                upgrade_fixture_tool.load_corpus(root)
 
     def test_manifest_rejects_duplicate_missing_and_orphan_files(self):
         for defect in ("duplicate", "missing", "orphan"):
@@ -112,9 +157,7 @@ class UpgradeFixtureToolTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = pathlib.Path(temporary.name)
-        fixture = copy.deepcopy(
-            upgrade_fixture_tool.fixture_by_id(CORPUS, "schema-8-floor")
-        )
+        fixture = self.prepared_floor_fixture()
         apk = root / fixture["source"]["apkAsset"]
         apk.write_bytes(b"exact signed source apk")
         fixture["source"]["apkSha256"] = hashlib.sha256(apk.read_bytes()).hexdigest()
@@ -145,6 +188,12 @@ class UpgradeFixtureToolTest(unittest.TestCase):
             "object": {"type": "commit", "sha": fixture["source"]["commitSha"]},
         }
         return fixture, release, tag_ref, metadata, apk
+
+    def prepared_floor_fixture(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = pathlib.Path(temporary) / "assets"
+            upgrade_fixture_tool.prepare(CORPUS, CONTRACT, output)
+            return self.read(output / "schema-8-floor.json")
 
     @staticmethod
     def read(path):

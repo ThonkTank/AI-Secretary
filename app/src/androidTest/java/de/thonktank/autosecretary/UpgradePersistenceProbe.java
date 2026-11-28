@@ -60,7 +60,7 @@ final class UpgradePersistenceProbe {
         }
 
         Activity activity = startMainActivity(targetContext, instrumentation);
-        try (SQLiteDatabase database = awaitDatabaseVersion(targetContext,
+        try (SQLiteDatabase database = awaitDatabaseVersion(targetContext.getDatabasePath(DATABASE),
                 sourceDatabaseVersion, SQLiteDatabase.OPEN_READWRITE, "previous app")) {
             equal(sourceDatabaseVersion, database.getVersion(),
                     "The rolling fixture must run against its declared source schema");
@@ -122,7 +122,7 @@ final class UpgradePersistenceProbe {
                 "adb install -r did not install a newer version");
         Activity activity = startMainActivity(context, instrumentation);
         try {
-            try (SQLiteDatabase database = awaitDatabaseVersion(context,
+            try (SQLiteDatabase database = awaitDatabaseVersion(context.getDatabasePath(DATABASE),
                     targetDatabaseVersion, SQLiteDatabase.OPEN_READONLY, "product")) {
                 verifyRows(database, fixture);
             }
@@ -149,10 +149,8 @@ final class UpgradePersistenceProbe {
         instrumentation.waitForIdleSync();
     }
 
-    private static SQLiteDatabase awaitDatabaseVersion(Context context, int expectedVersion,
-                                                       int openFlags, String owner)
-            throws Exception {
-        File path = context.getDatabasePath(DATABASE);
+    static SQLiteDatabase awaitDatabaseVersion(File path, int expectedVersion, int openFlags,
+                                                String owner) throws InterruptedException {
         long deadline = SystemClock.uptimeMillis() + DATABASE_READY_TIMEOUT_MILLIS;
         int observedVersion = -1;
         RuntimeException lastFailure = null;
