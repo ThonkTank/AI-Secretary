@@ -88,3 +88,5 @@ FT-13	focus-task/hidden-following-rings.png	Ausgeblendete Folgeschritte hinterla
 HS-20	homescreen/overview.png	Versetzte, leicht gedrehte Aufgabenblätter zeigen Termine und Tau-Gefäße.
 HS-21	homescreen/overview-320.png	Aufgabentitel, Fortschritt und Tau-Gefäße bleiben in der gefalteten Liste bei 320 dp sichtbar.
 HS-22	homescreen/expanded-320.png	Schritte, Bearbeitungsaktionen und Tau-Gefäß passen bei 320 dp in das ausgeklappte Blatt.
+HS-23	homescreen/assistant-connection.png	Gateway-Einrichtung und Navigation bleiben bei 320 dp erreichbar.
+HS-24	homescreen/assistant-conversation.png	Verlauf, Aufgabenbezug, Eingabe und ausgewählter Assistenten-Tab bleiben unterscheidbar.

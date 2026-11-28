@@ -9,6 +9,7 @@ import de.thonktank.autosecretary.presentation.options.OptionsActionSink;
 import de.thonktank.autosecretary.presentation.options.OptionsAction;
 import de.thonktank.autosecretary.presentation.options.OptionsScreenState;
 import de.thonktank.autosecretary.presentation.shell.AppShellScreenState;
+import de.thonktank.autosecretary.presentation.secretary.SecretaryComposeHostView;
 import de.thonktank.autosecretary.ui.today.FocusCardUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
@@ -39,7 +40,7 @@ public final class DashboardRenderer {
     private NavigationDestination mounted;
     private TaskListControls listControls;
     private java.util.function.Consumer<NavigationDestination> navigate;
-    private NavigationDestination lastList = NavigationDestination.TODAY;
+    private SecretaryComposeHostView assistant;
 
     public void setNavigate(java.util.function.Consumer<NavigationDestination> navigate) {
         this.navigate = navigate;
@@ -77,7 +78,6 @@ public final class DashboardRenderer {
                        OptionsScreenState optionsState) {
         if (mounted != shell.navigation) mount(shell.navigation);
         if (shell.navigation.isTaskList()) {
-            lastList = shell.navigation;
             boolean all = shell.navigation == NavigationDestination.ALL_TASKS;
             AllTasksUiState catalog = allTasksState == null ? AllTasksUiState.empty() : allTasksState;
             Boolean order = catalog.presentation.priorityOrder;
@@ -91,7 +91,7 @@ public final class DashboardRenderer {
             allTasks.bind(allTasksState, shell.palette, allTasksActions,
                     todayState.today().flowRuns, shell.nowEpochMillis,
                     () -> optionsActions.emit(OptionsAction.openFlowRunsSelected()));
-        else options.bind(optionsState, version);
+        else if (shell.navigation == NavigationDestination.OPTIONS) options.bind(optionsState, version);
     }
 
     public void animateEditorTransition(Runnable finished) {
@@ -160,7 +160,8 @@ public final class DashboardRenderer {
         if (detailControls != null) detailControls.hide();
         selectedKey = null;
         content.removeAllViews();
-        scroll.setVisibility(destination == NavigationDestination.MANAGEMENT
+        if (assistant != null) assistant.setVisibility(destination == NavigationDestination.ASSISTANT ? View.VISIBLE : View.GONE);
+        scroll.setVisibility(destination == NavigationDestination.MANAGEMENT || destination == NavigationDestination.ASSISTANT
                 ? View.GONE : View.VISIBLE);
         if (allTasks != null) {
             if (destination != NavigationDestination.MANAGEMENT) allTasks.closeTransientState();
@@ -176,6 +177,12 @@ public final class DashboardRenderer {
                 allTasks.setId(R.id.all_tasks_compose_host);
             }
             ViewGroupParent.mountBesideScroll(scroll, content, allTasks);
+        } else if (destination == NavigationDestination.ASSISTANT) {
+            if (assistant == null) {
+                assistant = new SecretaryComposeHostView(context);
+                assistant.setId(R.id.secretary_host);
+            }
+            ViewGroupParent.mountBesideScroll(scroll, content, assistant);
         } else {
             content.setPadding(0, 0, 0, 0);
             if (options == null) options = new OptionsView(context, optionsActions);
@@ -189,20 +196,24 @@ public final class DashboardRenderer {
         else if (destination != NavigationDestination.MANAGEMENT) scroll.scrollTo(0, 0);
     }
 
+    public SecretaryComposeHostView assistant() {
+        return assistant;
+    }
+
     private static final class ViewGroupParent {
         private ViewGroupParent() { }
 
         static void mountBesideScroll(ScrollView scroll, LinearLayout fallback,
-                                      AllTasksComposeHostView allTasks) {
-            if (allTasks.getParent() != null) return;
+                                      View host) {
+            if (host.getParent() != null) return;
             if (scroll.getParent() instanceof LinearLayout) {
                 LinearLayout parent = (LinearLayout) scroll.getParent();
                 int index = parent.indexOfChild(scroll) + 1;
-                parent.addView(allTasks, index,
+                parent.addView(host, index,
                         new LinearLayout.LayoutParams(-1, 0, 1));
             } else {
                 // Renderer unit tests mount only the scroll content, without the production shell.
-                fallback.addView(allTasks, new LinearLayout.LayoutParams(-1, -2));
+                fallback.addView(host, new LinearLayout.LayoutParams(-1, -2));
             }
         }
     }
@@ -216,10 +227,6 @@ public final class DashboardRenderer {
     }
 
     public boolean handleTodayBack() {
-        if (mounted == NavigationDestination.MANAGEMENT && navigate != null) {
-            navigate.accept(lastList);
-            return true;
-        }
         if (mounted == null || !mounted.isTaskList() || selectedKey == null) return false;
         todayActions.emit(TodayAction.showOverview());
         return true;

@@ -1,6 +1,8 @@
 package de.thonktank.autosecretary;
 
 import de.thonktank.autosecretary.presentation.today.CalendarEventSnapshot;
+import de.thonktank.autosecretary.agent.AgentConversationStore.Message;
+import de.thonktank.autosecretary.presentation.secretary.SecretaryScreenState;
 
 import de.thonktank.autosecretary.ui.today.HeaderView;
 
@@ -75,7 +77,10 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         FooterNavigationView footer = new FooterNavigationView(this, ignored -> { });
-        footer.bind(NavigationDestination.TODAY, palette);
+        boolean chat = preview.startsWith("assistant");
+        NavigationDestination tab = chat ? NavigationDestination.ASSISTANT : NavigationDestination.TODAY;
+        header.setVisibility(chat ? View.GONE : View.VISIBLE);
+        footer.bind(tab, palette);
         screen.addView(footer, new LinearLayout.LayoutParams(-1,
                 getResources().getDimensionPixelSize(R.dimen.footer_height)));
         DashboardRenderer renderer = new DashboardRenderer(this, scroll, content,
@@ -84,7 +89,7 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
                 action -> { });
         java.util.List<CalendarEventSnapshot> events = DebugPreviewFixtures.referenceCalendar(preview);
         TodayUiModel today = TodayUiModel.compose(dashboard, events);
-        renderer.render(new AppShellScreenState(NavigationDestination.TODAY, palette),
+        renderer.render(new AppShellScreenState(tab, palette),
                 new TodayScreenState(TodayFeatureState.idle(today), false,
                         Collections.emptySet(), RepetitionInputState.idle(),
                         FocusStepLimit.AUTO, TimerManager.Snapshot.empty(),
@@ -93,6 +98,15 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
                         FocusStepLimit.AUTO, 60, CalendarPermissionStatus.GRANTED,
                         CalendarUiState.from(new CalendarResult.Success(events)),
                         UpdateUiState.idle(), Collections.emptyList()));
+        if (chat) {
+            boolean connected = preview.equals("assistant-conversation");
+            List<Message> messages = connected ? List.of(
+                    new Message("1", "user", "Was ist heute noch offen?", 1),
+                    new Message("2", "assistant", "Zur Morgenroutine gehören noch Haare waschen und Anziehen.", 2))
+                    : List.of();
+            renderer.assistant().bind(new SecretaryScreenState(connected, "", messages, null, false, ""),
+                    palette, null, "routine", "Morgenroutine");
+        }
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             androidx.core.graphics.Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             screen.setPadding(0, bars.top, 0, bars.bottom);

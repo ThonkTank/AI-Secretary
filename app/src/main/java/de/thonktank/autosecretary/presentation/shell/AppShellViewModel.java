@@ -81,12 +81,21 @@ public final class AppShellViewModel extends ViewModel {
 
     public StateFlow<AppShellScreenState> state() { return state; }
 
+    public NavigationDestination taskListDestination() {
+        synchronized (lock) {
+            if (current.navigation.isTaskList()) return current.navigation;
+            return NavigationDestination.ALL_TASKS.name().equals(savedState.get("shell_task_list"))
+                    ? NavigationDestination.ALL_TASKS : NavigationDestination.TODAY;
+        }
+    }
+
     public void dispatch(AppShellAction action) {
         if (!(action instanceof AppShellAction.DestinationSelected))
             throw new IllegalArgumentException("Unsupported shell action");
         NavigationDestination destination =
                 ((AppShellAction.DestinationSelected) action).destination;
         synchronized (lock) {
+            if (current.navigation.isTaskList()) savedState.set("shell_task_list", current.navigation.name());
             savedState.set(SAVED_NAVIGATION, destination.name());
             publish(current.withNavigation(destination));
         }

@@ -52,6 +52,18 @@ public final class HomescreenGoldenRobolectricTest {
     }
 
     @Test
+    @Config(sdk = 35, qualifiers = "w320dp-h700dp-xhdpi")
+    public void renderNarrowAssistantConnection() throws Exception {
+        render("assistant-connection", 640, 1400, true);
+    }
+
+    @Test
+    @Config(sdk = 35, qualifiers = "w412dp-h892dp-xhdpi")
+    public void renderAssistantConversation() throws Exception {
+        render("assistant-conversation", 824, 1784, true);
+    }
+
+    @Test
     @Config(sdk = 35, qualifiers = "xxhdpi")
     public void renderWidgetReferenceStates() throws Exception {
         AssertionError mismatch = null;
