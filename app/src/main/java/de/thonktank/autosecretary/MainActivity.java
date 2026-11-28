@@ -305,6 +305,7 @@ public class MainActivity extends ComponentActivity {
         if (PresentationTrace.enabled()) PresentationTrace.emit("dashboard", "render",
                 "navigation=" + shellState.navigation + " loading=" + todayState.loading
                         + " editorOpen=" + editorState.content.open);
+        todayViewModel.showAllExecutions(shellState.navigation == NavigationDestination.ALL_TASKS);
         forest.setPalette(shellState.palette);
         renderTodayDialogs();
         if (shellState.navigation.isTaskList()) {

@@ -93,13 +93,17 @@ public final class TodayUiModel {
     }
 
     public TodayUiModel select(String selectedKey) {
+        return select(selectedKey, false);
+    }
+
+    public TodayUiModel select(String selectedKey, boolean all) {
         FocusTaskUiModel selected = null;
         List<TimelineItemUiModel> values = new ArrayList<>();
         for (OpenTask task : openTasks) {
             if (task.row.actionTarget.item.key().equals(selectedKey)) selected = task.detail;
             values.add(TimelineItemUiModel.task(task.row));
         }
-        for (OpenTask task : otherTasks)
+        if (all) for (OpenTask task : otherTasks)
             if (task.row.actionTarget.item.key().equals(selectedKey)) selected = task.detail;
         List<CalendarEventSnapshot> events = new ArrayList<>();
         for (TimelineItemUiModel item : timeline) if (item.event != null) events.add(item.event);
