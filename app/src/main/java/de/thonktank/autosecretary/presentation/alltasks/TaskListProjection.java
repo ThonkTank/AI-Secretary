@@ -36,7 +36,18 @@ public final class TaskListProjection {
         Set<String> represented = new HashSet<>();
         List<Row> rows = new ArrayList<>();
         List<TimelineItemUiModel> entries = new ArrayList<>(today.timeline);
-        if (all) for (var item : today.otherTasks) entries.add(TimelineItemUiModel.task(item.row));
+        if (all) {
+            var overrides = new HashMap<String, TodayUiModel.OpenTask>();
+            for (var item : today.otherTasks) overrides.put(item.row.actionTarget.item.key(), item);
+            for (int i = 0; i < entries.size(); i++) {
+                var row = entries.get(i).task;
+                if (row == null) continue;
+                var full = overrides.remove(row.actionTarget.item.key());
+                if (full != null) entries.set(i, TimelineItemUiModel.task(full.row));
+            }
+            for (var item : today.otherTasks) if (overrides.containsKey(item.row.actionTarget.item.key()))
+                entries.add(TimelineItemUiModel.task(item.row));
+        }
         boolean filtered = !catalog.query.trim().isEmpty() || !catalog.slots.isEmpty()
                 || !catalog.recurrences.isEmpty() || catalog.weekday != 0
                 || catalog.status != AllTasksUiState.Status.ACTIVE;

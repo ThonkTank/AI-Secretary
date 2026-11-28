@@ -13,6 +13,8 @@ import java.util.List;
 
 /** Occurrences, materialization state, rewards, combos and obligations. */
 public interface TodayRepository {
+    List<de.thonktank.autosecretary.domain.today.TaskResumption> resumptions();
+    void putResumption(de.thonktank.autosecretary.domain.today.TaskResumption value, LocalDate day);
     java.util.List<de.thonktank.autosecretary.domain.model.TodayPlacement> todayPlacements();
     java.util.Set<String> hiddenToday(LocalDate day);
     void setTodayHidden(de.thonktank.autosecretary.domain.model.TodayPlacement.Kind kind,

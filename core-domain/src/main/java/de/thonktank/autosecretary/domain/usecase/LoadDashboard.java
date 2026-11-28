@@ -128,7 +128,7 @@ public final class LoadDashboard {
         Map<String, ComboProgress> combos = new HashMap<>();
         for (ComboProgress combo : this.today.combos()) combos.put(combo.ownerId, combo);
         return new Dashboard(this.today.xp(), result, combos, graph.runs, graph.sheets,
-                this.today.todayPlacements(), this.today.hiddenToday(today), additional);
+                this.today.todayPlacements(), this.today.hiddenToday(today), additional, this.today.resumptions());
     }
 
     private static DashboardTask item(Task task, Occurrence occurrence,
@@ -139,8 +139,11 @@ public final class LoadDashboard {
         Map<String, Integer> stepXp = new HashMap<>();
         Map<String, Integer> stepPlanXp = new HashMap<>();
         int awardedXp = 0;
+        int collectedStepXp = 0;
         List<RewardBooking> bookings = rewards.get(occurrence.id);
         if (bookings != null) for (RewardBooking booking : bookings) {
+            if (booking.kind == RewardBooking.Kind.PARTIAL_HARVEST && booking.plannedXp != null)
+                collectedStepXp += booking.plannedXp;
             if (booking.target == RewardBooking.Target.HEAD) awardedXp += booking.xpDelta;
             else if (booking.occurrenceStepId != null) stepXp.put(booking.occurrenceStepId,
                     stepXp.getOrDefault(booking.occurrenceStepId, 0) + booking.xpDelta);
@@ -148,7 +151,7 @@ public final class LoadDashboard {
                 stepPlanXp.put(booking.occurrenceStepId, booking.plannedXp);
         }
         return new DashboardTask(task, occurrence, values == null ? new ArrayList<>() : values,
-                done, stepXp, awardedXp, occurrence.slot, backlogCount, stepPlanXp);
+                done, stepXp, awardedXp, occurrence.slot, backlogCount, stepPlanXp, collectedStepXp);
     }
 
     private static Map<String, List<OccurrenceStep>> groupSteps(List<OccurrenceStep> values) {

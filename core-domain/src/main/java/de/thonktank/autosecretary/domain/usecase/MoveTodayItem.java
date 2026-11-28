@@ -20,6 +20,26 @@ public final class MoveTodayItem {
         this.repository = repository; this.dashboard = dashboard;
         this.transactions = transactions; this.clock = clock;
     }
+    public boolean tomorrow(TodayPlacement.Kind kind, String id, String stepId) {
+        if (kind == TodayPlacement.Kind.TASK) return false;
+        return transactions.inTransaction(() -> {
+            LocalDate day = clock.today();
+            Dashboard snapshot = dashboard.execute(day);
+            var executions = new java.util.ArrayList<>(snapshot.tasks);
+            executions.addAll(snapshot.additionalExecutions);
+            boolean exists = kind == TodayPlacement.Kind.OCCURRENCE
+                    ? executions.stream().anyMatch(task -> !task.done && task.occurrence != null
+                        && task.occurrence.id.equals(id) && (stepId.isEmpty() || task.steps.stream()
+                        .anyMatch(step -> !step.done && step.id.equals(stepId))))
+                    : snapshot.flowTaskSheets.stream().anyMatch(sheet -> sheet.placement.id.equals(id)
+                        && (stepId.isEmpty() || sheet.entries.stream().anyMatch(entry -> entry.targetId.equals(stepId))));
+            if (!exists) return false;
+            repository.putResumption(new de.thonktank.autosecretary.domain.today.TaskResumption(
+                    kind, id, stepId, day.plusDays(1)), day);
+            return true;
+        });
+    }
+
     public boolean execute(TodayPlacement.Kind kind, String id, Action action) {
         return transactions.inTransaction(() -> {
             LocalDate date = clock.today();

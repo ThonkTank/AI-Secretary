@@ -14,6 +14,7 @@ public final class DashboardTask {
     public final Map<String, Integer> stepEarnedXp;
     public final Map<String, Integer> stepPlannedXp;
     public final int awardedXp;
+    public final int collectedStepXp;
     public final TaskSlot displaySlot;
     public final int backlogCount;
 
@@ -46,6 +47,13 @@ public final class DashboardTask {
                          Map<String, Integer> stepEarnedXp, int awardedXp,
                          TaskSlot displaySlot, int backlogCount,
                          Map<String, Integer> stepPlannedXp) {
+        this(task, occurrence, steps, done, stepEarnedXp, awardedXp, displaySlot, backlogCount, stepPlannedXp, 0);
+    }
+
+    public DashboardTask(Task task, Occurrence occurrence, List<OccurrenceStep> steps, boolean done,
+                         Map<String, Integer> stepEarnedXp, int awardedXp, TaskSlot displaySlot,
+                         int backlogCount, Map<String, Integer> stepPlannedXp, int collectedStepXp) {
+        this.collectedStepXp = collectedStepXp;
         this.task = task;
         if (task == null) throw new IllegalArgumentException("Dashboard task needs a task");
         if (displaySlot == null)

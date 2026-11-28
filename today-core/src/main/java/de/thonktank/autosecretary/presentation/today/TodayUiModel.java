@@ -26,12 +26,19 @@ public final class TodayUiModel {
 
         public final java.time.LocalDate scheduledOn;
         public final boolean tomorrow;
+        public final boolean hasDeferredSteps;
         public OpenTask(TimelineTaskUiModel row, FocusTaskUiModel detail) {
             this(row, detail, null, false);
         }
 
         public OpenTask(TimelineTaskUiModel row, FocusTaskUiModel detail,
                         java.time.LocalDate scheduledOn, boolean tomorrow) {
+            this(row, detail, scheduledOn, tomorrow, false);
+        }
+
+        public OpenTask(TimelineTaskUiModel row, FocusTaskUiModel detail,
+                        java.time.LocalDate scheduledOn, boolean tomorrow, boolean hasDeferredSteps) {
+            this.hasDeferredSteps = hasDeferredSteps;
             this.scheduledOn = scheduledOn;
             this.tomorrow = tomorrow;
             this.row = row;

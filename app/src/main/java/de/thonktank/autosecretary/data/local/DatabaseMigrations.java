@@ -1358,6 +1358,11 @@ public final class DatabaseMigrations {
                     @Override public void migrate(SupportSQLiteDatabase database) {
                         database.execSQL("ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'NORMAL'");
                     }
+                }, new Migration(34, 35) {
+                    @Override public void migrate(SupportSQLiteDatabase database) {
+                        database.execSQL("CREATE TABLE task_resumptions (kind TEXT NOT NULL, ownerId TEXT NOT NULL, "
+                                + "stepId TEXT NOT NULL, resumeOn TEXT NOT NULL, PRIMARY KEY(kind,ownerId,stepId))");
+                    }
                 }};
         if (version < 1 || version > DatabaseContract.VERSION)
             throw new IllegalArgumentException("Unsupported database version: " + version);

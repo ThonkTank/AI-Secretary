@@ -225,6 +225,9 @@ public final class TodayViewModel extends ViewModel {
             case SHOW_OVERVIEW -> selectTodayItem(null);
             case HIDE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.HIDE);
             case RESTORE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.RESTORE);
+            case TOMORROW -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> today.moveItem.tomorrow(
+                    TodayPlacement.Kind.valueOf(action.target.item.kind.name()), action.id,
+                    action.relatedId == null ? "" : action.relatedId));
             case DEFER -> moveTodayItem(action.target.item, MoveTodayItem.Action.LATER);
             case ADD_TODAY_STEP -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> {
                 if (!today.addTodayStep.execute(action.id, action.text))

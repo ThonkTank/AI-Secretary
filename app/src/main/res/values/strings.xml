@@ -1,4 +1,5 @@
 <resources>
+    <string name="today_end_day_continue">„%1$s“ für heute beenden? Dein Teilfortschritt wird verbucht. Verschobene Schritte bleiben für morgen erhalten.</string>
     <string name="task_list_name">Aufgaben</string>
     <string name="task_list_today">Heute</string>
     <string name="task_list_all">Alle</string>

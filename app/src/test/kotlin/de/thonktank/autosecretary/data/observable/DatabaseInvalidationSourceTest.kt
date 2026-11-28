@@ -44,6 +44,7 @@ class DatabaseInvalidationSourceTest {
         "flow_task_sheet_placements",
         "today_placements",
         "today_hidden_items",
+        "task_resumptions",
         "step_resource_leases",
         "step_flow_runs",
         "flow_run_steps",

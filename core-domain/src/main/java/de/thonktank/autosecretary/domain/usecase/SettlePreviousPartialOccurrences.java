@@ -34,7 +34,12 @@ public final class SettlePreviousPartialOccurrences {
 
     public boolean execute() {
         boolean changed = false;
+        java.util.Set<String> held = new java.util.HashSet<>();
+        for (var row : today.resumptions())
+            if (row.kind() == de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE)
+                held.add(row.ownerId());
         for (Occurrence occurrence : today.openOccurrences()) {
+            if (held.contains(occurrence.id)) continue;
             if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
             if (!occurrence.scheduledOn.isBefore(clock.today())) continue;
             for (OccurrenceStep step : steps.occurrenceSteps(occurrence.id)) {

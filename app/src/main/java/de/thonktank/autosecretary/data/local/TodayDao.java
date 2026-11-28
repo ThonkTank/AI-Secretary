@@ -10,6 +10,19 @@ import java.util.List;
 
 @Dao
 public interface TodayDao {
+    @Query("SELECT r.* FROM task_resumptions r WHERE "
+            + "(r.kind='OCCURRENCE' AND EXISTS (SELECT 1 FROM occurrences o WHERE o.id=r.ownerId AND o.state='OPEN')) "
+            + "OR r.kind='FLOW_TASK_SHEET'")
+    List<TaskResumptionEntity> resumptions();
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    void putResumption(TaskResumptionEntity value);
+
+    @Query("DELETE FROM task_resumptions WHERE "
+            + "(kind='OCCURRENCE' AND NOT EXISTS (SELECT 1 FROM occurrences o WHERE o.id=ownerId "
+            + "AND (o.state='OPEN' OR o.completedOn>=:day))) OR (kind='FLOW_TASK_SHEET' AND "
+            + "(resumeOn<=:day OR NOT EXISTS (SELECT 1 FROM flow_task_sheet_placements p WHERE p.id=ownerId)))")
+    void pruneResumptions(String day);
     @Query("DELETE FROM today_placements WHERE "
             + "(kind = 'OCCURRENCE' AND NOT EXISTS (SELECT 1 FROM occurrences o JOIN tasks t "
             + "ON t.id=o.taskId WHERE o.id=today_placements.id AND o.state='OPEN' "

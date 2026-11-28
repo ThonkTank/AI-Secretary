@@ -116,13 +116,20 @@ public final class MaterializeDueOccurrences {
             Map<String, List<OccurrenceStep>> stepsByOccurrence = groupSteps(
                     steps.occurrenceStepsFor(new ArrayList<>(occurrenceIds)));
             Map<TaskSlot, Integer> globalNextOrders = nextOrders(planningRows);
+            Set<String> held = new java.util.HashSet<>();
+            if (planningRows.stream().anyMatch(row -> row.state == OccurrenceState.OPEN
+                    && row.scheduledOn.isBefore(currentDate))) {
+                for (var value : today.resumptions())
+                    if (value.kind() == de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE)
+                        held.add(value.ownerId());
+            }
             boolean changed = false;
             for (Task task : active)
                 changed |= prepareTask(task, currentDate,
                         occurrences.getOrDefault(task.id, Collections.emptyList()),
                         carries.getOrDefault(task.id, Collections.emptyList()),
                         templates.getOrDefault(task.id, Collections.emptyList()),
-                        globalNextOrders, stepsByOccurrence, schedule, scheduleRanks);
+                        globalNextOrders, stepsByOccurrence, schedule, scheduleRanks, held);
             return changed;
         });
     }
@@ -132,7 +139,7 @@ public final class MaterializeDueOccurrences {
                                 Map<TaskSlot, Integer> globalNextOrders,
                                 Map<String, List<OccurrenceStep>> stepsByOccurrence,
                                 TaskSchedule schedule,
-                                Map<String, Integer> scheduleRanks) {
+                                Map<String, Integer> scheduleRanks, java.util.Set<String> held) {
         DueDatePlanner.Plan planned = planner.throughToday(
                 task, schedule, today, history, templates);
         if (task.kind == de.thonktank.autosecretary.domain.model.TaskKind.FLOW) {
@@ -159,7 +166,7 @@ public final class MaterializeDueOccurrences {
             hasOpen = hasOpen(history) || assembled.changed || carried;
         } else {
             OccurrenceCarryForward.Result carry = new OccurrenceCarryForward()
-                    .collect(this.today, today, history, stepsByOccurrence);
+                    .collect(this.today, today, history, stepsByOccurrence, held);
             changed |= carry.changed;
             OccurrenceAssembler.Result assembled = new OccurrenceAssembler(steps, this.today, ids).assemble(
                     task, today, history, globalNextOrders, carry, planned, schedule, scheduleRanks);
