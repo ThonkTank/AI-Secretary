@@ -114,6 +114,8 @@ final class TodayProductInteractionScenario {
                 assertTrue(device.pressBack());
                 holdVesselUntilConfirmation(activity, device, secondTitle);
                 object(device, By.text(context.getString(R.string.cancel))).click();
+                assertTrue("End-day dialog did not close", device.wait(Until.gone(
+                        By.text(context.getString(R.string.today_end_day_question))), 12_000));
                 assertTrue(keys(queue(container)).contains(b.key()));
 
                 holdVesselUntilConfirmation(activity, device, secondTitle);
@@ -214,14 +216,11 @@ final class TodayProductInteractionScenario {
         View vessel = awaitView(activity.getWindow().getDecorView(), view ->
                 view instanceof XpVesselView && view.isLongClickable() && view.getContentDescription() != null
                         && view.getContentDescription().toString().startsWith(prefix));
-        Rect bounds = reveal(activity, vessel);
-        TouchGestureDriver finger = new TouchGestureDriver(instrumentation, vessel);
-        try {
-            finger.down(new int[]{bounds.centerX(), bounds.centerY()});
-            object(device, By.text(activity.getString(R.string.today_end_day_question)));
-        } finally {
-            finger.up();
-        }
+        reveal(activity, vessel);
+        // The dialog can still own the input window after its cancel button was tapped.
+        // Wait for the vessel in the active accessibility window before sending another real press.
+        object(device, By.descStartsWith(prefix).longClickable(true)).longClick();
+        object(device, By.text(activity.getString(R.string.today_end_day_question)));
     }
 
     private static UiObject2 object(UiDevice device, BySelector selector) {
