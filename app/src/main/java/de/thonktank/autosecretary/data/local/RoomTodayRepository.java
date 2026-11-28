@@ -35,7 +35,8 @@ public final class RoomTodayRepository implements TodayRepository {
         return result;
     }
 
-    @Override public void putResumption(de.thonktank.autosecretary.domain.today.TaskResumption value) {
+    @Override public void putResumption(de.thonktank.autosecretary.domain.today.TaskResumption value, LocalDate day) {
+        dao.pruneResumptions(day.toString());
         dao.putResumption(new TaskResumptionEntity(value.kind().name(), value.ownerId(), value.stepId(),
                 value.resumeOn().toString()));
     }

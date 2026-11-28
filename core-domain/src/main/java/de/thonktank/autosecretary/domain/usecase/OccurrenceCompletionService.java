@@ -192,7 +192,7 @@ public final class OccurrenceCompletionService {
                 else if (continuing && !step.done)
                     today.putResumption(new de.thonktank.autosecretary.domain.today.TaskResumption(
                             de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE,
-                            occurrenceId, step.id, java.time.LocalDate.MAX));
+                            occurrenceId, step.id, java.time.LocalDate.MAX), day);
             }
             int collected = uncollectedXp(today.rewardBookings(occurrenceId));
             List<RewardBooking> bookings = collected > 0

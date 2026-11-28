@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
@@ -236,9 +237,10 @@ class WidgetObservableUpdateTest {
         override fun changes(): Flow<PresentationInvalidation> = flow {
             starts.incrementAndGet()
             try {
-                emit(event(PresentationInvalidationCause.INITIAL))
-                eventsSubscribed.countDown()
-                events.collect { emit(it) }
+                events.onSubscription {
+                    eventsSubscribed.countDown()
+                    emit(event(PresentationInvalidationCause.INITIAL))
+                }.collect { emit(it) }
             } finally {
                 stops.incrementAndGet()
             }

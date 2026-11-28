@@ -35,7 +35,7 @@ public final class MoveTodayItem {
                         && (stepId.isEmpty() || sheet.entries.stream().anyMatch(entry -> entry.targetId.equals(stepId))));
             if (!exists) return false;
             repository.putResumption(new de.thonktank.autosecretary.domain.today.TaskResumption(
-                    kind, id, stepId, day.plusDays(1)));
+                    kind, id, stepId, day.plusDays(1)), day);
             return true;
         });
     }

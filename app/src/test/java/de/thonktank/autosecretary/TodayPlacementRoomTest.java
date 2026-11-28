@@ -150,6 +150,9 @@ public final class TodayPlacementRoomTest {
             assertEquals(occurrence.id, queue().get(0).id);
             assertEquals(5, repository.steps.findOccurrenceStep(second).repetitionProgress.results.get(0).repetitions);
             assertEquals(previousXp, repository.today.xp());
+            var projection = new DashboardUiMapper((key, args) -> "Test")
+                    .map(repository.dashboard().execute(date), date);
+            assertEquals(0, projection.focus.reward.resultXp);
             app.today.recordRepetitionResult.execute(second, 8);
             var finalReward = app.today.harvest.collectReady(occurrence.id);
             assertTrue(finalReward.xp > 0);
