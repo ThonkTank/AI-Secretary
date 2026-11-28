@@ -88,7 +88,7 @@ public final class DashboardRenderer {
             lastList = shell.navigation;
             boolean all = shell.navigation == NavigationDestination.ALL_TASKS;
             boolean priority = sortPriority == null ? all : sortPriority;
-            listControls.bind(all, priority, allTasksState, shell.palette,
+            listControls.bind(all, priority, allTasksState == null ? AllTasksUiState.empty() : allTasksState, shell.palette,
                     () -> navigate.accept(all ? NavigationDestination.TODAY : NavigationDestination.ALL_TASKS),
                     () -> {
                         sortPriority = !priority;
