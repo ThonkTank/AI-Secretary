@@ -1,5 +1,7 @@
 package de.thonktank.autosecretary;
 
+import android.os.Bundle;
+
 import de.thonktank.autosecretary.presentation.alltasks.AllTasksAction;
 import de.thonktank.autosecretary.presentation.alltasks.AllTasksPresentationState;
 import de.thonktank.autosecretary.presentation.alltasks.AllTasksRequest;
