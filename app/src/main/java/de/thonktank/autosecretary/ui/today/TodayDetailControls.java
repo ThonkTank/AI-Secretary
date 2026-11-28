@@ -26,6 +26,7 @@ import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.ui.leaf.LeafShape;
+import de.thonktank.autosecretary.ui.leaf.GrainOcclusion;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -63,6 +64,11 @@ public final class TodayDetailControls {
     }
 
     public View tools() { return tools; }
+
+    void appendGrainMasks(List<GrainOcclusion> masks) {
+        for (TextView text : List.of(stepsLabel, edit, menu))
+            if (text.getVisibility() == View.VISIBLE) masks.add(GrainOcclusion.text(text));
+    }
 
     public void hide() {
         tools.setVisibility(View.GONE);

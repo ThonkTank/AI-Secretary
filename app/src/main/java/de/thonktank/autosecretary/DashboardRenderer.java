@@ -256,7 +256,7 @@ public final class DashboardRenderer {
         else detailControls.bind(dashboard, palette);
         FocusCardUiModel model = selected == null ? null : new FocusCardUiModel(selected, state.feature.focus,
                 palette, state.focusStepLimit, state.repetitionInput, state.feature.reorder, state.timers, true);
-        overview.bindDetails(key, model, detailControls.tools(), scrollHost);
+        overview.bindDetails(key, model, detailControls, scrollHost);
         if (anchor != null && anchor.isShown())
             androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
                 if (java.util.Objects.equals(key, selectedKey) && anchor.isAttachedToWindow())

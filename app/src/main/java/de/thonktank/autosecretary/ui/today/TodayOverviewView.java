@@ -189,7 +189,7 @@ public final class TodayOverviewView extends LinearLayout {
     private FocusCardView inlineCard;
     private FocusTaskView standaloneCard;
 
-    public void bindDetails(String key, FocusCardUiModel model, View tools,
+    public void bindDetails(String key, FocusCardUiModel model, TodayDetailControls controls,
                             EdgeAutoScroller.ScrollHost scrollHost) {
         TaskRow row = rows.get(key);
         if (inlineCard != null) inlineCard.setVisibility(model != null && row != null ? VISIBLE : GONE);
@@ -203,7 +203,7 @@ public final class TodayOverviewView extends LinearLayout {
                 standaloneCard.setId(R.id.dashboard_focus);
             }
             attach(this, standaloneCard);
-            attach(this, tools);
+            attach(this, controls.tools());
             standaloneCard.bind(model, false, actions);
             return;
         }
@@ -213,11 +213,11 @@ public final class TodayOverviewView extends LinearLayout {
             inlineCard.setId(R.id.dashboard_focus);
             inlineCard.setInline(true);
         }
-        attach(row.body, tools);
+        attach(row.body, controls.tools());
         attach(row.body, inlineCard);
         inlineCard.bind(model, actions, () -> {});
         inlineCard.registerRewardAnchors(rewardAnchors, model.task);
-        row.bindGrain(inlineCard);
+        row.bindGrain(inlineCard, controls);
     }
 
     private static void attach(LinearLayout parent, View view) {
@@ -332,7 +332,8 @@ public final class TodayOverviewView extends LinearLayout {
         void bind(TimelineTaskUiModel item, DayPalette palette, FocusTaskUiModel detail, boolean expanded) {
             int fill = variant % 3 == 0 ? palette.leaf2 : palette.leaf1;
             int edge = variant % 3 == 0 ? palette.leaf2Edge : palette.leaf1Edge;
-            bindSurface(palette, fill, edge, 0f, 0f);
+            title.setTextSize(expanded ? 25 : 21);
+            bindSurface(palette, fill, edge, expanded ? 3f : 2f, .6f);
             float angle = switch (variant) {
                 case 0 -> -1.35f;
                 case 1 -> .55f;
@@ -413,13 +414,16 @@ public final class TodayOverviewView extends LinearLayout {
             return new SwipeHeader.Action(R.string.swipe_open_steps, () -> actions.emit(TodayAction.selectTask(item.actionTarget)));
         }
 
-        private void bindGrain(FocusCardView card) {
+        private void bindGrain(FocusCardView card, TodayDetailControls controls) {
             List<GrainSpec.Anchor> anchors = new ArrayList<>(chains.anchors());
             if (vessel.getVisibility() == VISIBLE) anchors.add(GrainSpec.anchor(vessel, vesselLevel));
             List<GrainOcclusion> masks = new ArrayList<>(chains.occlusions());
             masks.add(GrainOcclusion.text(title));
             masks.add(GrainOcclusion.text(progress));
-            if (card != null) card.appendStepGrain(anchors, masks);
+            if (card != null) {
+                controls.appendGrainMasks(masks);
+                card.appendStepGrain(anchors, masks);
+            }
             setGrainSpec(GrainSpec.anchors(anchors, masks));
         }
 
@@ -429,7 +433,7 @@ public final class TodayOverviewView extends LinearLayout {
             chains.bind(detail == null ? java.util.List.of() : detail.chains, palette, actions);
             chains.registerRewardAnchors(rewardAnchors);
             vesselLevel = detail == null ? item.reward.comboStage : detail.grainLevel;
-            bindGrain(null);
+            bindGrain(null, null);
             if (flow) return;
 
             boolean hasSteps = !item.steps.isEmpty();

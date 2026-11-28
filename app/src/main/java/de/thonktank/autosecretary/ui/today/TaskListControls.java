@@ -51,20 +51,23 @@ public final class TaskListControls extends LinearLayout {
 
     public void bind(boolean all, boolean priority, AllTasksUiState state, DayPalette palette,
                      Consumer<Boolean> selectScope, Runnable openManagement) {
-        setBackground(style.pill(palette.leaf2, 14));
+        int canopy = getContext().getColor(R.color.journal_canopy);
+        int parchment = getContext().getColor(R.color.journal_parchment);
+        setPadding(style.dp(4), style.dp(3), style.dp(4), style.dp(3));
+        setBackground(style.pill(canopy, 14));
         for (TextView tab : new TextView[]{today, allTasks}) {
             boolean targetAll = tab == allTasks;
             boolean active = all == targetAll;
             tab.setSelected(active);
-            tab.setTextColor(active ? palette.accentText : palette.ink2);
-            tab.setBackground(active ? style.pill(palette.accent, 12) : null);
+            tab.setTextColor(active ? canopy : parchment);
+            tab.setBackground(active ? style.pill(parchment, 11) : null);
             tab.setOnClickListener(v -> {
                 if (!targetAll && state.status != AllTasksUiState.Status.ACTIVE)
                     actions.emit(AllTasksAction.statusChanged(AllTasksUiState.Status.ACTIVE));
                 if (!active) selectScope.accept(targetAll);
             });
         }
-        filter.setTextColor(palette.ink);
+        filter.setTextColor(parchment);
         filter.setOnClickListener(v -> {
             PopupMenu menu = new PopupMenu(getContext(), filter);
             for (boolean byPriority : new boolean[]{false, true}) {
