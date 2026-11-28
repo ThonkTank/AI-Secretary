@@ -126,6 +126,11 @@ final class TodayProductInteractionScenario {
                 object(device, By.text(context.getString(R.string.action_undo))).click();
                 object(device, By.descStartsWith(context.getString(R.string.today_open_task, secondTitle)));
                 assertEquals(expected, keys(queue(container)));
+
+                object(device, By.descStartsWith(firstTitle + " erledigen,")).click();
+                object(device, By.text("Heute erledigt (1)"));
+                assertFalse(keys(queue(container)).contains(a.key()));
+                assertTrue(keys(queue(container)).contains(b.key()));
             }
 
         } finally {

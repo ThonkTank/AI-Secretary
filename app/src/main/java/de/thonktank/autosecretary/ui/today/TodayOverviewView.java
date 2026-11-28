@@ -152,7 +152,7 @@ public final class TodayOverviewView extends LinearLayout {
 
     public void expand(String key, View steps, View tools) {
         TaskRow row = rows.get(key);
-        LinearLayout destination = row == null ? timeline : row.body;
+        LinearLayout destination = row == null ? this : row.body;
         attach(destination, steps);
         attach(destination, tools);
     }

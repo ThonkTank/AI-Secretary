@@ -83,7 +83,6 @@ public final class DashboardRenderer {
             return;
         }
         List<View> leaves = new ArrayList<>();
-        if (focus != null && focus.getVisibility() == View.VISIBLE) leaves.add(focus);
         if (overview != null && overview.isShown()) leaves.add(overview);
         if (leaves.isEmpty()) {
             trace("editor-settled", "leaves=0");
