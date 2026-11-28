@@ -16,6 +16,7 @@ public final class AllTasksSavedStateAdapter {
     public Bundle encode(AllTasksPresentationState presentation) {
         AllTasksFilter filter = presentation.filter;
         Bundle value = new Bundle();
+        if (presentation.priorityOrder != null) value.putBoolean("priorityOrder", presentation.priorityOrder);
         value.putString("query", filter.query);
         value.putString("status", filter.status.name());
         value.putString("mode", presentation.mode.name());
@@ -44,7 +45,8 @@ public final class AllTasksSavedStateAdapter {
         return new AllTasksPresentationState(filter,
                 enumValue(AllTasksUiState.Mode.class, value.getString("mode"),
                         AllTasksUiState.Mode.LIST),
-                expanded == null ? Collections.emptySet() : new LinkedHashSet<>(expanded));
+                expanded == null ? Collections.emptySet() : new LinkedHashSet<>(expanded),
+                value.containsKey("priorityOrder") ? value.getBoolean("priorityOrder") : null);
     }
 
     private static <T extends Enum<T>> Set<T> decodeEnums(Class<T> type,

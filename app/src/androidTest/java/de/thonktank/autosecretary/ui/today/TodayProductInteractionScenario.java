@@ -72,18 +72,20 @@ final class TodayProductInteractionScenario {
                 root = activity.getWindow().getDecorView();
                 awaitFocus(root, secondTitle);
                 for (String step : List.of("Messer holen", "Gemüse schneiden", "Reis aufsetzen")) {
-                    View add = awaitView(root, view -> view.getId() == R.id.today_add_step);
+                    View add = awaitView(root, view -> view.getId() == R.id.today_edit_steps);
                     reveal(activity, add);
                     instrumentation.runOnMainSync(add::performClick);
+                    object(device, By.text(context.getString(R.string.step_add))).click();
                     object(device, By.res(context.getPackageName(), "today_step_name_field")).setText(step);
                     device.waitForIdle();
                     object(device, By.text(context.getString(R.string.today_step_submit))).click();
                     awaitView(root, view -> view instanceof TextView
                             && step.contentEquals(((TextView) view).getText()));
                 }
-                View sort = awaitView(root, view -> view.getId() == R.id.today_sort_steps);
+                View sort = awaitView(root, view -> view.getId() == R.id.today_edit_steps);
                 reveal(activity, sort);
                 instrumentation.runOnMainSync(sort::performClick);
+                object(device, By.text(context.getString(R.string.today_sort_step_title))).click();
                 object(device, By.desc(context.getString(R.string.today_sort_step_up, "Gemüse schneiden"))).click();
                 Rect from = object(device, By.desc(context.getString(R.string.today_drag_step, "Reis aufsetzen")))
                         .getVisibleBounds();

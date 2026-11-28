@@ -135,6 +135,8 @@ public final class AllTasksViewModel extends ViewModel {
                     ((AllTasksAction.RecurrencesChanged) action).value));
         else if (action instanceof AllTasksAction.WeekdayChanged)
             updateFilter(filter -> filter.withWeekday(((AllTasksAction.WeekdayChanged) action).value));
+        else if (action instanceof AllTasksAction.PriorityOrderChanged order)
+            updatePresentation(presentation -> presentation.withPriorityOrder(order.priority));
         else if (action instanceof AllTasksAction.ModeChanged)
             updatePresentation(presentation -> presentation.withMode(
                     ((AllTasksAction.ModeChanged) action).value));

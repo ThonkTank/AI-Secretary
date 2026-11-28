@@ -213,8 +213,8 @@ public final class TodayOverviewView extends LinearLayout {
             inlineCard.setId(R.id.dashboard_focus);
             inlineCard.setInline(true);
         }
-        attach(row.body, inlineCard);
         attach(row.body, tools);
+        attach(row.body, inlineCard);
         inlineCard.bind(model, actions, () -> {});
         inlineCard.registerRewardAnchors(rewardAnchors, model.task);
         row.bindGrain(inlineCard);

@@ -80,6 +80,7 @@ public final class HeaderView extends FrameLayout {
 
     public void bind(LocalTime time, DayPalette palette, XpProgress value) {
         setPadding(style.dp(60), style.dp(12), style.dp(22), 0);
+        greeting.setVisibility(VISIBLE);
         greeting.setText(DayPalette.greetingRes(time));
         greeting.setTextSize(16);
         date.setVisibility(GONE);
@@ -88,14 +89,14 @@ public final class HeaderView extends FrameLayout {
 
     public void bindOverview(java.time.LocalDate today, DayPalette palette, XpProgress value) {
         setPadding(style.dp(24), style.dp(12), style.dp(16), 0);
-        greeting.setText(R.string.today_title);
-        greeting.setTextSize(26);
+        greeting.setVisibility(GONE);
         date.setVisibility(VISIBLE);
         String pattern = getResources().getConfiguration().screenWidthDp < 365
                 ? "EEE, d. MMM" : "EEEE, d. MMMM";
         date.setText(today.format(java.time.format.DateTimeFormatter.ofPattern(pattern,
                 java.util.Locale.GERMANY)));
-        date.setTextColor(palette.hint);
+        date.setTextSize(16);
+        date.setTextColor(palette.ink);
         bindLevel(palette, value);
     }
 

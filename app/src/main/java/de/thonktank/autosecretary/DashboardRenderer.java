@@ -39,21 +39,12 @@ public final class DashboardRenderer {
     private NavigationDestination mounted;
     private TaskListControls listControls;
     private java.util.function.Consumer<NavigationDestination> navigate;
-    private Boolean sortPriority;
     private NavigationDestination lastList = NavigationDestination.TODAY;
 
     public void setNavigate(java.util.function.Consumer<NavigationDestination> navigate) {
         this.navigate = navigate;
     }
 
-    public void saveSort(android.os.Bundle state) {
-        if (sortPriority != null) state.putBoolean("tasks.priorityOrder", sortPriority);
-    }
-
-    public void restoreSort(android.os.Bundle state) {
-        if (state != null && state.containsKey("tasks.priorityOrder"))
-            sortPriority = state.getBoolean("tasks.priorityOrder");
-    }
     private final EdgeAutoScroller.ScrollHost scrollHost;
     private TodayOverviewView overview;
     private TodayDetailControls detailControls;
@@ -88,13 +79,12 @@ public final class DashboardRenderer {
         if (shell.navigation.isTaskList()) {
             lastList = shell.navigation;
             boolean all = shell.navigation == NavigationDestination.ALL_TASKS;
-            boolean priority = sortPriority == null ? all : sortPriority;
-            listControls.bind(all, priority, allTasksState == null ? AllTasksUiState.empty() : allTasksState, shell.palette,
-                    () -> navigate.accept(all ? NavigationDestination.TODAY : NavigationDestination.ALL_TASKS),
-                    () -> {
-                        sortPriority = !priority;
-                        render(shell, todayState, allTasksState, optionsState);
-                    }, () -> navigate.accept(NavigationDestination.MANAGEMENT));
+            AllTasksUiState catalog = allTasksState == null ? AllTasksUiState.empty() : allTasksState;
+            Boolean order = catalog.presentation.priorityOrder;
+            boolean priority = order == null ? all : order;
+            listControls.bind(all, priority, catalog, shell.palette,
+                    scope -> navigate.accept(scope ? NavigationDestination.ALL_TASKS : NavigationDestination.TODAY),
+                    () -> navigate.accept(NavigationDestination.MANAGEMENT));
             bindToday(todayState, shell.palette, allTasksState, all, priority);
         }
         else if (shell.navigation == NavigationDestination.MANAGEMENT)

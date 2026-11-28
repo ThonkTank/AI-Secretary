@@ -2,7 +2,7 @@
 <resources>
     <item name="action_swipe_left" type="id" />
     <item name="action_swipe_right" type="id" />
-    <item name="task_list_management" type="id" />
+    <item name="task_list_filter" type="id" />
     <item name="set_bars" type="id" />
     <item name="step_note_input" type="id" />
     <item name="step_note_error" type="id" />
@@ -35,4 +35,5 @@
     <item name="today_sort_steps" type="id" />
     <item name="today_add_step" type="id" />
     <item name="today_step_name_field" type="id" />
+    <item type="id" name="today_edit_steps"/>
 </resources>
