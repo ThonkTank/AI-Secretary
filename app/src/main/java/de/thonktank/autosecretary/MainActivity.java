@@ -10,7 +10,6 @@ import de.thonktank.autosecretary.presentation.alltasks.AllTasksViewModel;
 import de.thonktank.autosecretary.presentation.legacy.LegacyStateFlowBinder;
 import de.thonktank.autosecretary.presentation.editor.TaskEditorComposeHostView;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
-import de.thonktank.autosecretary.presentation.navigation.AppNavigator;
 import de.thonktank.autosecretary.presentation.navigation.TaskEditorNavigator;
 import de.thonktank.autosecretary.presentation.options.OptionsAction;
 import de.thonktank.autosecretary.presentation.options.OptionsRequest;
@@ -87,7 +86,8 @@ public class MainActivity extends ComponentActivity {
         @Override public void onReject(String id) { secretary.reject(id); }
         @Override public void onOpenTask(String key) { openChatTask(key); }
     };
-    private AppNavigator appNavigator;
+    private TaskEditorNavigator editorNavigator;
+    private AlertDialog creationDialog;
     private UpdateDialogs updateDialogs;
     private UpdatePlatform updatePlatform;
     private AppShellScreenState shellState;
@@ -145,19 +145,15 @@ public class MainActivity extends ComponentActivity {
         buildShell();
         editorViewModel = new ViewModelProvider(this,
                 new TaskEditorViewModel.Factory(container)).get(TaskEditorViewModel.class);
-        appNavigator = new TaskEditorNavigator(editorViewModel, this::prepareEditorFlight,
-                createTask -> runOnUiThread(() -> new AlertDialog.Builder(this)
-                        .setItems(new String[]{"Aufgabe", "Ablauf"}, (dialog, choice) -> {
-                            if (choice == 0) createTask.run();
-                            else startActivity(new Intent(this, FlowSetupActivity.class));
-                        }).show()));
+        editorNavigator = new TaskEditorNavigator(editorViewModel, this::prepareEditorFlight,
+                this::chooseCreation);
         shellViewModel = new ViewModelProvider(this,
                 new AppShellViewModel.Factory(container)).get(AppShellViewModel.class);
         todayViewModel = new ViewModelProvider(this,
-                new TodayViewModel.Factory(container, appNavigator)).get(TodayViewModel.class);
+                new TodayViewModel.Factory(container, shellViewModel::requestEditor)).get(TodayViewModel.class);
         stepNoteDialog = new de.thonktank.autosecretary.ui.today.StepNoteDialog(this, todayViewModel);
         allTasksViewModel = new ViewModelProvider(this,
-                new AllTasksViewModel.Factory(container, appNavigator)).get(AllTasksViewModel.class);
+                new AllTasksViewModel.Factory(container, shellViewModel::requestEditor)).get(AllTasksViewModel.class);
         optionsViewModel = new ViewModelProvider(this,
                 new OptionsViewModel.Factory(container)).get(OptionsViewModel.class);
         shellState = shellViewModel.state().getValue();
@@ -210,6 +206,7 @@ public class MainActivity extends ComponentActivity {
                 setEnabled(true);
             }
         });
+        LegacyStateFlowBinder.observe(this, shellViewModel.editorTarget(), this::openEditorTarget);
         handleLaunchIntent();
         syncCalendarPermission();
     }
@@ -246,6 +243,7 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onDestroy() {
         if (PresentationTrace.enabled()) PresentationTrace.emit("main-host", "destroy", "");
+        if (creationDialog != null) creationDialog.dismiss();
         if (stepNoteDialog != null) stepNoteDialog.dismiss();
         if (todayRequestWindow != null) todayRequestWindow.dismiss();
         if (renderer != null) renderer.dispose();
@@ -401,8 +399,32 @@ public class MainActivity extends ComponentActivity {
         if (!showDraft) handleTodayRequest(first);
     }
 
+    private void openEditorTarget(AppDestination target) {
+        if (target == null || target != shellViewModel.editorTarget().getValue()) return;
+        if (editorViewModel.state().getValue().content.open) {
+            shellViewModel.consumeEditorTarget(target);
+            return;
+        }
+        if (((AppDestination.TaskEditor) target).taskId != null)
+            shellViewModel.consumeEditorTarget(target);
+        editorNavigator.navigate(target);
+    }
+
+    private void chooseCreation(Runnable createTask) {
+        if (creationDialog != null && creationDialog.isShowing()) return;
+        AppDestination target = shellViewModel.editorTarget().getValue();
+        creationDialog = new AlertDialog.Builder(this)
+                .setItems(new String[]{"Aufgabe", "Ablauf"}, (dialog, choice) -> {
+                    if (!shellViewModel.consumeEditorTarget(target)) return;
+                    if (choice == 0) createTask.run();
+                    else startActivity(new Intent(this, FlowSetupActivity.class));
+                })
+                .setOnCancelListener(dialog -> shellViewModel.consumeEditorTarget(target))
+                .show();
+    }
+
     private void openEditorWithFlight() {
-        if (appNavigator != null) appNavigator.navigate(AppDestination.newTaskFromHeader());
+        if (shellViewModel != null) shellViewModel.requestEditor(AppDestination.newTaskFromHeader());
     }
 
     private void prepareEditorFlight() {
@@ -702,7 +724,7 @@ public class MainActivity extends ComponentActivity {
                     confirmTitle == null ? getString(R.string.this_project) : confirmTitle));
         boolean openEditor = getIntent().getBooleanExtra(OPEN_EDITOR, false);
         getIntent().removeExtra(OPEN_EDITOR);
-        if (openEditor) appNavigator.navigate(AppDestination.newTask());
+        if (openEditor) shellViewModel.requestEditor(AppDestination.newTask());
     }
 
     private String versionName() {
