@@ -319,6 +319,40 @@ public final class CompletionInMemoryTest {
         assertEquals(earned, repository.xp());
     }
 
+    @Test public void endDayCarriesAccumulatedRemainderOnceAcrossSuccessiveDays() {
+        TaskDefinition basic = TaskDefinition.basic("Rückstand", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Erledigt", "Offen"));
+        TaskDefinition accumulating = new TaskDefinition(basic.title, null, TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
+                null, null, null, null, "", de.thonktank.autosecretary.domain.model.MissedOccurrenceMode.ACCUMULATE,
+                basic.steps);
+        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, this::nextId).execute(accumulating);
+        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+                repository.flows, repository.transactions, clock, this::nextId);
+        plan.execute();
+        Occurrence oldest = repository.earliestOpenOccurrence(task);
+        clock.set(TODAY.plusDays(1));
+        plan.execute();
+        var first = repository.occurrenceSteps(oldest.id).get(0);
+        int earned = new ToggleStep(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock).execute(first.id).xp;
+        new HarvestOccurrence(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock).endForToday(oldest.id, clock.today());
+        assertEquals(1, repository.openOccurrences(task).size());
+        for (int elapsed = 2; elapsed <= 3; elapsed++) {
+            clock.set(TODAY.plusDays(elapsed));
+            plan.execute();
+            plan.execute();
+            assertEquals(elapsed + 1, repository.openOccurrences(task).size());
+            Occurrence carried = repository.earliestOpenOccurrence(task);
+            assertEquals(TODAY, carried.scheduledOn);
+            assertEquals("carry:" + oldest.id, carried.sourceKey);
+            assertEquals(List.of("Offen"), texts(carried.id));
+            assertEquals(earned, repository.xp());
+        }
+    }
+
     private Occurrence dailyRoutine(String title, String... steps) {
         create(title, TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList(steps), false, "");
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, this::nextId).execute();

@@ -301,16 +301,12 @@ public final class TodayActionIntegrationRobolectricTest {
         mount();
         var target = viewModel.state().getValue().today().openTasks.get(0).row.actionTarget;
         var current = repository.steps.occurrenceSteps(target.item.id);
-        int earned = useCases.today.toggleStep.execute(current.get(0).id).xp;
+        useCases.today.toggleStep.execute(current.get(0).id);
 
         viewModel.dispatch(TodayAction.requestEndDay(target));
         viewModel.dispatch(TodayAction.confirmEndDay(viewModel.state().getValue().firstRequest().id));
         render();
         assertOrder();
-        assertEquals(earned, repository.today.xp());
-        assertEquals(1, repository.today.occurrences(id).stream()
-                .filter(value -> value.state == OccurrenceState.OPEN).count());
-
         day = day.plusDays(1);
         reopen();
         useCases.today.materializeDue.execute();
