@@ -112,53 +112,63 @@ public final class TodayPlacementRoomTest {
         assertTrue(repository.today.todayPlacements().isEmpty()); assertOrder(a, b);
     }
     @Test public void deferredSetResumesWithSameIdentityAfterPartialHarvestAndReopen() {
-        for (MissedOccurrenceMode mode : MissedOccurrenceMode.values()) {
-            var context = ApplicationProvider.<android.content.Context>getApplicationContext();
-            String name = "step-resume-" + mode.name();
-            database.close();
-            context.deleteDatabase(name);
-            database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
-            var app = composition();
-            var definition = new TaskDefinition("Training", null, TaskSlot.MORNING, Recurrence.DAILY,
-                    1, 0, 1, TaskBoundKind.FOREVER, null, null, null, null, "", mode, List.of(
-                    new TaskStepDefinition(null, 0, "Start", 0, 0, StepPrescription.forAmount(StepAmount.none()),
-                            "", StepActivationKind.SCHEDULED),
-                    new TaskStepDefinition(null, 1, "Sätze", 0, 0, StepPrescription.forAmount(StepAmount.setsReps(2, 8)),
-                            "", StepActivationKind.SCHEDULED)));
-            var taskId = app.catalog.create.execute(definition);
-            app.today.materializeDue.execute();
-            repository = new RoomRepositoryFixture(database);
-            Occurrence occurrence = repository.today.openOccurrence(taskId);
-            var steps = repository.steps.occurrenceSteps(occurrence.id);
-            String first = steps.get(0).id, second = steps.get(1).id;
-            app.today.recordRepetitionResult.execute(second, 5);
-            assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, second));
+        for (MissedOccurrenceMode mode : MissedOccurrenceMode.values()) verifyResumption(mode, false);
+    }
+
+    @Test public void deferredWholeRoutineRetainsItsRecordedSetAfterReopening() {
+        for (MissedOccurrenceMode mode : MissedOccurrenceMode.values()) verifyResumption(mode, true);
+    }
+
+    private void verifyResumption(MissedOccurrenceMode mode, boolean whole) {
+        var context = ApplicationProvider.<android.content.Context>getApplicationContext();
+        String name = "step-resume-" + mode.name() + whole;
+        database.close();
+        context.deleteDatabase(name);
+        database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+        var app = composition();
+        var definition = new TaskDefinition("Training", null, TaskSlot.MORNING, Recurrence.DAILY,
+                1, 0, 1, TaskBoundKind.FOREVER, null, null, null, null, "", mode, List.of(
+                new TaskStepDefinition(null, 0, "Start", 0, 0, StepPrescription.forAmount(StepAmount.none()),
+                        "", StepActivationKind.SCHEDULED),
+                new TaskStepDefinition(null, 1, "Sätze", 0, 0, StepPrescription.forAmount(StepAmount.setsReps(2, 8)),
+                        "", StepActivationKind.SCHEDULED)));
+        var taskId = app.catalog.create.execute(definition);
+        app.today.materializeDue.execute();
+        repository = new RoomRepositoryFixture(database);
+        Occurrence occurrence = repository.today.openOccurrence(taskId);
+        var steps = repository.steps.occurrenceSteps(occurrence.id);
+        String first = steps.get(0).id, second = steps.get(1).id;
+        app.today.recordRepetitionResult.execute(second, 5);
+        assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, whole ? "" : second));
+        if (!whole) {
             assertEquals(first, queue().get(0).task.steps.get(0).id);
             app.today.toggleStep.execute(first);
-            assertTrue(queue().isEmpty());
-            var partial = app.today.harvest.endForToday(occurrence.id, date);
-            assertTrue(partial.reward.xp > 0);
-            int previousXp = repository.today.xp();
+            assertTrue(app.today.harvest.endForToday(occurrence.id, date).reward.xp > 0);
             assertEquals(0, app.today.harvest.endForToday(occurrence.id, date).reward.xp);
-            database.close();
-            date = date.plusDays(1);
-            database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
-            repository = new RoomRepositoryFixture(database);
-            app = composition();
-            app.today.settlePreviousPartialOccurrences.execute();
-            app.today.materializeDue.execute();
-            assertEquals(occurrence.id, queue().get(0).id);
-            assertEquals(5, repository.steps.findOccurrenceStep(second).repetitionProgress.results.get(0).repetitions);
-            assertEquals(previousXp, repository.today.xp());
-            var projection = new DashboardUiMapper((key, args) -> "Test")
-                    .map(repository.dashboard().execute(date), date);
-            assertEquals(0, projection.focus.reward.resultXp);
-            app.today.recordRepetitionResult.execute(second, 8);
-            var finalReward = app.today.harvest.collectReady(occurrence.id);
-            assertTrue(finalReward.xp > 0);
-            assertEquals(0, app.today.harvest.collectReady(occurrence.id).xp);
-            assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
         }
+        assertTrue(queue().isEmpty());
+        int previousXp = repository.today.xp();
+        database.close();
+        date = date.plusDays(1);
+        database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+        repository = new RoomRepositoryFixture(database);
+        app = composition();
+        app.today.settlePreviousPartialOccurrences.execute();
+        app.today.materializeDue.execute();
+        assertEquals(occurrence.id, queue().get(0).id);
+        assertEquals(5, repository.steps.findOccurrenceStep(second).repetitionProgress.results.get(0).repetitions);
+        assertEquals(previousXp, repository.today.xp());
+        var projection = new DashboardUiMapper((key, args) -> "Test")
+                .map(repository.dashboard().execute(date), date);
+        if (!whole) assertEquals(0, projection.focus.reward.resultXp);
+        assertEquals(!whole, repository.steps.findOccurrenceStep(first).done);
+        if (whole) app.today.toggleStep.execute(first);
+        app.today.recordRepetitionResult.execute(second, 8);
+        var finalReward = app.today.harvest.collectReady(occurrence.id);
+        assertTrue(finalReward.xp > 0);
+        assertEquals(0, app.today.harvest.collectReady(occurrence.id).xp);
+        assertEquals(previousXp + finalReward.xp, repository.today.xp());
+        assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
     }
 
     @Test public void wholeOccurrenceReturnsWithOriginalStepsAfterDayPlanning() {

@@ -67,10 +67,12 @@ public final class TodayQueue {
             } else {
                 DashboardTask task = entry.task;
                 List<OccurrenceStep> visible = new ArrayList<>(task.steps);
-                boolean removed = visible.removeIf(step -> steps.contains(step.id));
+                boolean removed = visible.removeIf(step -> !step.done && steps.contains(step.id));
                 if (!removed) continue;
                 boolean pendingTomorrow = dashboard.resumptions.stream().anyMatch(row ->
-                        row.ownerId().equals(entry.id) && row.pending(date) && !row.resumeOn().equals(LocalDate.MAX));
+                        row.kind() == entry.kind && row.ownerId().equals(entry.id) && row.pending(date)
+                        && !row.resumeOn().equals(LocalDate.MAX) && task.steps.stream().anyMatch(
+                                step -> !step.done && step.id.equals(row.stepId())));
                 if (pendingTomorrow && visible.stream().allMatch(step -> step.done)) { iterator.remove(); continue; }
                 filtered = new Entry(new DashboardTask(task.task, task.occurrence, visible, task.done,
                         task.stepEarnedXp, task.awardedXp, task.displaySlot, task.backlogCount, task.stepPlannedXp, task.collectedStepXp), null);

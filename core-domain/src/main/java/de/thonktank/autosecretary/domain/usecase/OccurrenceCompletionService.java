@@ -262,7 +262,11 @@ public final class OccurrenceCompletionService {
             hasMissedSteps = true;
             break;
         }
-        if (routine && collected <= 0 && hasMissedSteps) return RewardReceipt.none();
+        if (routine && collected <= 0 && hasMissedSteps) {
+            Set<String> skipped = heldSteps(occurrence.id, clock.today(), true);
+            if (occurrenceSteps.stream().anyMatch(step -> !step.done && !skipped.contains(step.id)))
+                return RewardReceipt.none();
+        }
         java.time.LocalDate day = clock.today();
         List<RewardBooking> bookings = bookHarvest(task, occurrence, routine, collected, transactionId, day, false);
         Occurrence harvested = hasMissedSteps
@@ -307,9 +311,9 @@ public final class OccurrenceCompletionService {
             return RewardReceipt.none();
         RewardBooking original = activeOriginal(occurrence.id, null, RewardBooking.Target.HEAD);
         if (original == null) {
-            boolean completedWithZeroXp = occurrence.state == OccurrenceState.COMPLETED
+            boolean completedWithZeroXp = occurrence.state.isHarvested()
                     && !steps.occurrenceSteps(occurrence.id).isEmpty()
-                    && netXp(today.rewardBookings(occurrence.id), RewardBooking.Target.VESSEL) == 0;
+                    && uncollectedXp(today.rewardBookings(occurrence.id)) == 0;
             if (!endedToday && !completedWithZeroXp) return RewardReceipt.none();
             today.updateOccurrence(states.reopenOccurrence(occurrence));
             if (!endedToday) projectSchedule(task.id);
