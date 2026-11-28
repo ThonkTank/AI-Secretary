@@ -25,8 +25,10 @@ public final class MoveTodayItem {
         return transactions.inTransaction(() -> {
             LocalDate day = clock.today();
             Dashboard snapshot = dashboard.execute(day);
+            var executions = new java.util.ArrayList<>(snapshot.tasks);
+            executions.addAll(snapshot.additionalExecutions);
             boolean exists = kind == TodayPlacement.Kind.OCCURRENCE
-                    ? snapshot.tasks.stream().anyMatch(task -> !task.done && task.occurrence != null
+                    ? executions.stream().anyMatch(task -> !task.done && task.occurrence != null
                         && task.occurrence.id.equals(id) && (stepId.isEmpty() || task.steps.stream()
                         .anyMatch(step -> !step.done && step.id.equals(stepId))))
                     : snapshot.flowTaskSheets.stream().anyMatch(sheet -> sheet.placement.id.equals(id)

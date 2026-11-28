@@ -12,6 +12,7 @@ public final class Dashboard {
     public final List<de.thonktank.autosecretary.domain.today.TaskResumption> resumptions;
     public final int xp;
     public final List<DashboardTask> tasks;
+    public final List<DashboardTask> additionalExecutions;
     public final Map<String, ComboProgress> combos;
     public final List<FlowRunSummary> flowRuns;
     public final List<FlowTaskSheet> flowTaskSheets;
@@ -43,14 +44,16 @@ public final class Dashboard {
     public Dashboard(int xp, List<DashboardTask> tasks, Map<String, ComboProgress> combos,
                      List<FlowRunSummary> flowRuns, List<FlowTaskSheet> flowTaskSheets,
                      List<TodayPlacement> placements, java.util.Set<String> hiddenToday) {
-        this(xp, tasks, combos, flowRuns, flowTaskSheets, placements, hiddenToday, Collections.emptyList());
+        this(xp, tasks, combos, flowRuns, flowTaskSheets, placements, hiddenToday, Collections.emptyList(), Collections.emptyList());
     }
 
     public Dashboard(int xp, List<DashboardTask> tasks, Map<String, ComboProgress> combos,
                      List<FlowRunSummary> flowRuns, List<FlowTaskSheet> flowTaskSheets,
                      List<TodayPlacement> placements, java.util.Set<String> hiddenToday,
+                     List<DashboardTask> additionalExecutions,
                      List<de.thonktank.autosecretary.domain.today.TaskResumption> resumptions) {
         this.resumptions = Collections.unmodifiableList(new ArrayList<>(resumptions));
+        this.additionalExecutions = Collections.unmodifiableList(new ArrayList<>(additionalExecutions));
         this.hiddenToday = Collections.unmodifiableSet(new java.util.HashSet<>(hiddenToday));
         this.todayPlacements = Collections.unmodifiableList(new ArrayList<>(placements));
         this.xp = Math.max(0, xp);

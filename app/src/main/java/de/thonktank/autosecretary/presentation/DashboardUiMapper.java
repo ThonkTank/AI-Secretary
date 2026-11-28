@@ -119,7 +119,9 @@ public final class DashboardUiMapper {
                 if (row.stepId().isEmpty() || !visible.contains(key)) postponed.add(key);
                 if (!row.stepId().isEmpty() && !row.resumeOn().equals(LocalDate.MAX)) withHeldSteps.add(key);
             }
-            for (DashboardTask task : dashboard.tasks) {
+            List<DashboardTask> executions = new ArrayList<>(dashboard.tasks);
+            executions.addAll(dashboard.additionalExecutions);
+            for (DashboardTask task : executions) {
                 String key = actionTarget(task).item.key();
                 if (task.done || (visible.contains(key) && !withHeldSteps.contains(key))) continue;
                 var row = timeline(task, today, dashboard, task.displaySlot);

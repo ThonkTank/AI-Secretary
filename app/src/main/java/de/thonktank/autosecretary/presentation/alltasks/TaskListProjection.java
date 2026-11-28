@@ -20,6 +20,7 @@ public final class TaskListProjection {
     }
 
     public static List<Row> rows(TodayUiModel today, AllTasksUiState catalog, boolean all, boolean priority) {
+        if (catalog == null) catalog = AllTasksUiState.empty();
         Map<String, AllTasksUiState.TaskItem> definitions = new HashMap<>();
         for (var item : catalog.tasks) definitions.put(item.cardKey, item);
         Set<String> represented = new HashSet<>();

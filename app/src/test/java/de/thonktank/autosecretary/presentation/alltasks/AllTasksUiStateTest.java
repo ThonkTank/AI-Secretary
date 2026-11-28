@@ -144,6 +144,23 @@ public final class AllTasksUiStateTest {
         assertEquals("archive", state.tasks.get(0).task.id.value);
     }
 
+    @Test public void allIncludesFutureTemplatesAndSortsByPriorityBeforeCatalogOrder() {
+        var original = catalog();
+        var items = new java.util.ArrayList<TaskCatalog.Item>();
+        for (var item : original.items) {
+            var priority = item.task.id.value.equals("weekday")
+                    ? de.thonktank.autosecretary.domain.model.TaskPriority.HIGH : item.task.priority;
+            items.add(new TaskCatalog.Item(item.task.withPriority(priority), item.steps, item.schedule));
+        }
+        var state = AllTasksUiState.empty().withCatalog(new TaskCatalog(items));
+        var today = de.thonktank.autosecretary.presentation.today.TodayUiModel.empty();
+        assertTrue(TaskListProjection.rows(today, state, false, true).isEmpty());
+        var all = TaskListProjection.rows(today, state, true, true);
+        assertEquals("weekday", all.get(0).definition().task.id.value);
+        assertEquals(3, all.size());
+        assertTrue(all.stream().allMatch(row -> row.entry() == null));
+    }
+
     private static TaskCatalog catalog() {
         Task gym = Task.restore(TaskId.of("gym"), "Gym", Recurrence.DAILY, 1, 0,
                 false, "", false, false, MONDAY, null, null, MONDAY, 1_024, false, 45,
