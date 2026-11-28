@@ -76,7 +76,7 @@ public interface TodayDao {
             + "needed(id) AS (SELECT id FROM occurrences WHERE state='OPEN' "
             + "UNION ALL SELECT id FROM occurrences WHERE state='ENDED_FOR_TODAY' AND completedOn=:day "
             + "UNION ALL SELECT o.id FROM activeSlots a JOIN occurrences o ON o.taskId=a.taskId "
-            + "AND o.slot=a.slot AND o.scheduledOn BETWEEN a.nextDueOn AND :day AND o.kind!='FLOW_STEP' "
+            + "AND o.slot=a.slot AND a.nextDueOn!='' AND o.scheduledOn BETWEEN a.nextDueOn AND :day AND o.kind!='FLOW_STEP' "
             + "UNION ALL SELECT (SELECT o.id FROM occurrences o WHERE o.taskId=a.taskId AND o.slot=a.slot "
             + "AND o.kind!='FLOW_STEP' ORDER BY o.scheduledOn DESC, o.rowid ASC LIMIT 1) "
             + "FROM activeSlots a WHERE a.missedOccurrenceMode='COLLAPSE') "
