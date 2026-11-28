@@ -304,7 +304,7 @@ public class MainActivity extends ComponentActivity {
                         + " editorOpen=" + editorState.content.open);
         forest.setPalette(shellState.palette);
         renderTodayDialogs();
-        if (shellState.navigation == NavigationDestination.TODAY && todayState.today().focus == null) {
+        if (shellState.navigation == NavigationDestination.TODAY) {
             header.bindOverview(container.clock.now().toLocalDate(), shellState.palette, todayState.today().xpProgress);
         } else {
             header.bind(container.clock.time(), shellState.palette, todayState.today().xpProgress);
@@ -536,6 +536,13 @@ public class MainActivity extends ComponentActivity {
                     .setPositiveButton(R.string.condition_met, (dialog, which) ->
                             todayViewModel.dispatch(
                                     TodayAction.confirmCloseTask(request.id)))
+                    .setOnCancelListener(dialog -> acknowledgeTodayRequest(request.id)).show();
+        } else if (request.kind == TodayRequest.Kind.CONFIRM_END_DAY) {
+            todayRequestWindow = new AlertDialog.Builder(this).setTitle(R.string.today_end_day_question)
+                    .setMessage(getString(R.string.today_end_day_message, request.title))
+                    .setNegativeButton(R.string.cancel, (dialog, which) -> acknowledgeTodayRequest(request.id))
+                    .setPositiveButton(R.string.today_end_day, (dialog, which) ->
+                            todayViewModel.dispatch(TodayAction.confirmEndDay(request.id)))
                     .setOnCancelListener(dialog -> acknowledgeTodayRequest(request.id)).show();
         } else if (request.kind == TodayRequest.Kind.REQUEST_TIMER_PERMISSIONS) {
             todayRequestWindow = new AlertDialog.Builder(this)

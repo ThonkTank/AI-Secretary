@@ -49,7 +49,10 @@ final class OccurrenceCarryForward {
             if (latest == null || !latest.scheduledOn.isBefore(today)) continue;
             List<OccurrenceStep> unfinished = unfinished(stepsByOccurrence.getOrDefault(
                     latest.id, Collections.emptyList()));
-            if (!unfinished.isEmpty()) {
+            boolean endedForToday = latest.state == OccurrenceState.ENDED_FOR_TODAY;
+            if (endedForToday && !latest.completedOn.isBefore(today)) continue;
+            if (!unfinished.isEmpty() || (endedForToday
+                    && stepsByOccurrence.getOrDefault(latest.id, Collections.emptyList()).isEmpty())) {
                 carry.put(slot, unfinished);
                 origins.put(slot, latest.id);
             }

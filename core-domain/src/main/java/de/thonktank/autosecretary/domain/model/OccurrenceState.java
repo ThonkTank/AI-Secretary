@@ -6,7 +6,8 @@ public enum OccurrenceState {
     OPEN,
     COMPLETED,
     HARVESTED_WITH_MISSED_STEPS,
-    MISSED;
+    MISSED,
+    ENDED_FOR_TODAY;
 
     public String storageCode() {
         return name();
@@ -19,6 +20,10 @@ public enum OccurrenceState {
         } catch (IllegalArgumentException error) {
             throw new IllegalArgumentException("Unsupported occurrence state: " + value, error);
         }
+    }
+
+    public boolean isClosedForHistory() {
+        return isHarvested() || this == ENDED_FOR_TODAY;
     }
 
     public boolean isHarvested() {

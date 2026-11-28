@@ -1,6 +1,13 @@
 package de.thonktank.autosecretary.ui.today;
 
 import android.content.Context;
+import android.view.ViewGroup;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
+import de.thonktank.autosecretary.RewardAnchorKey;
+import de.thonktank.autosecretary.RewardAnchorRegistry;
+import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
+import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -15,12 +22,17 @@ import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
+import de.thonktank.autosecretary.ui.leaf.GrainOcclusion;
+import de.thonktank.autosecretary.ui.leaf.GrainSpec;
 import de.thonktank.autosecretary.ui.leaf.LeafShape;
+import de.thonktank.autosecretary.ui.leaf.LeafSurface;
+import de.thonktank.autosecretary.ui.leaf.WoodGrainView;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
-/** Compact task leaves with an independent day-only action on each row. */
+/** Keeps every leaf in the timeline and mounts one reusable step panel below its header. */
 public final class TodayOverviewView extends LinearLayout {
     private static final LeafShape LEAF = new LeafShape(6, 28, 6, 25);
     private static final LeafShape REVERSED = new LeafShape(28, 6, 25, 6);
@@ -31,22 +43,23 @@ public final class TodayOverviewView extends LinearLayout {
     private final TextView count;
     private final TextView hiddenToggle;
     private final Map<String, TaskRow> rows = new HashMap<>();
-    private final java.util.function.Consumer<TimelineTaskUiModel> onHide;
+    private final RewardAnchorRegistry rewardAnchors;
     private boolean hiddenExpanded;
-    private TodayUiModel bound;
     private DayPalette palette;
 
     public TodayOverviewView(Context context, TodayActionSink actions,
-                             java.util.function.Consumer<TimelineTaskUiModel> onHide) {
+                             RewardAnchorRegistry rewardAnchors) {
         super(context);
         this.actions = actions;
-        this.onHide = onHide;
+        this.rewardAnchors = rewardAnchors;
+        setClipChildren(false);
         style = new UiStyle(context);
         setOrientation(VERTICAL);
         count = style.sans("", 16, 0, true);
         count.setPadding(style.dp(9), 0, style.dp(8), style.dp(6));
         addView(count);
         timeline = column(context);
+        timeline.setClipChildren(false);
         timeline.setId(R.id.dashboard_timeline);
         addView(timeline);
         hiddenToggle = button("", 16);
@@ -68,21 +81,23 @@ public final class TodayOverviewView extends LinearLayout {
     }
 
     public void bind(TodayUiModel dashboard, DayPalette palette) {
-        if (bound == dashboard && this.palette == palette) return;
-        bound = dashboard;
         this.palette = palette;
         int taskCount = dashboard.openTasks.size();
         count.setText(getResources().getQuantityString(R.plurals.today_open_tasks, taskCount, taskCount));
         count.setTextColor(palette.ink2);
         Map<String, TaskRow> retained = new HashMap<>();
+        Map<String, FocusTaskUiModel> details = new HashMap<>();
+        for (TodayUiModel.OpenTask task : dashboard.openTasks)
+            details.put(task.row.actionTarget.item.key(), task.detail);
+        String selected = dashboard.focus == null ? null : dashboard.focus.actionTarget.item.key();
         int index = 0;
         for (TimelineItemUiModel item : dashboard.timeline) {
             View row;
             if (item.task != null) {
                 String key = item.task.actionTarget.item.key();
                 TaskRow taskRow = rows.get(key);
-                if (taskRow == null) taskRow = new TaskRow(false);
-                taskRow.bind(item.task, palette, index);
+                if (taskRow == null) taskRow = new TaskRow(item.task.taskId, false);
+                taskRow.bind(item.task, palette, details.get(key), key.equals(selected));
                 retained.put(key, taskRow);
                 row = taskRow;
             } else {
@@ -105,8 +120,8 @@ public final class TodayOverviewView extends LinearLayout {
         rows.putAll(retained);
         hiddenRows.removeAllViews();
         for (TimelineTaskUiModel item : dashboard.hiddenTasks) {
-            TaskRow row = new TaskRow(true);
-            row.bind(item, palette, hiddenRows.getChildCount());
+            TaskRow row = new TaskRow(item.taskId, true);
+            row.bind(item, palette, null, false);
             place(hiddenRows, row, hiddenRows.getChildCount());
         }
         hiddenToggle.setText(getContext().getString(R.string.today_hidden_group, dashboard.hiddenTasks.size()));
@@ -120,8 +135,32 @@ public final class TodayOverviewView extends LinearLayout {
         if (parent.indexOfChild(row) == index) return;
         if (row.getParent() == parent) parent.removeView(row);
         LayoutParams params = new LayoutParams(-1, -2);
-        params.bottomMargin = style.dp(5);
+        if (parent == timeline && row instanceof TaskRow task) {
+            int stagger = getResources().getConfiguration().screenWidthDp < 365 ? 4 : 10;
+            params.setMarginStart(style.dp(task.variant % 2 == 0 ? stagger : 0));
+            params.setMarginEnd(style.dp(task.variant % 2 == 0 ? 0 : stagger));
+            params.topMargin = style.dp(2);
+            params.bottomMargin = style.dp(6 + task.variant % 3 * 3);
+        } else params.bottomMargin = style.dp(6);
         parent.addView(row, index, params);
+    }
+
+    public View header(String key) {
+        TaskRow row = rows.get(key);
+        return row == null ? null : row.header;
+    }
+
+    public void expand(String key, View steps, View tools) {
+        TaskRow row = rows.get(key);
+        LinearLayout destination = row == null ? timeline : row.body;
+        attach(destination, steps);
+        attach(destination, tools);
+    }
+
+    private static void attach(LinearLayout parent, View view) {
+        if (view.getParent() == parent) return;
+        if (view.getParent() instanceof ViewGroup old) old.removeView(view);
+        parent.addView(view, new LayoutParams(-1, -2));
     }
 
     private void applyHidden() {
@@ -140,40 +179,51 @@ public final class TodayOverviewView extends LinearLayout {
         return button;
     }
 
-    private final class TaskRow extends LinearLayout {
+    private static int leafVariant(String taskId) {
+        return Math.floorMod(taskId.hashCode(), 5);
+    }
+
+    private final class TaskRow extends LeafSurface {
+        private final LinearLayout body;
+        private final LinearLayout header;
         private final LinearLayout titleTarget;
         private final TextView title;
         private final TextView progress;
-        private final TextView chevron;
-        private final TextView visibility;
+        private final TextView restore;
+        private final XpVesselView vessel;
+        private final FlowChainStripView chains;
+        private final int variant;
         private final boolean hidden;
 
-        TaskRow(boolean hidden) {
-            super(TodayOverviewView.this.getContext());
+        TaskRow(String taskId, boolean hidden) {
+            super(TodayOverviewView.this.getContext(), leafVariant(taskId) % 2 == 0 ? LEAF : REVERSED);
+            this.variant = leafVariant(taskId);
             this.hidden = hidden;
-            setGravity(Gravity.CENTER_VERTICAL);
-            setMinimumHeight(style.dp(60));
-            setPadding(style.dp(12), 0, style.dp(8), 0);
-            titleTarget = new LinearLayout(getContext());
+            body = column(getContext());
+            front().addView(body, new android.widget.FrameLayout.LayoutParams(-1, -2));
+            header = new LinearLayout(getContext());
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setMinimumHeight(style.dp(62));
+            header.setPadding(style.dp(14), 0, style.dp(13), 0);
+            body.addView(header, new LinearLayout.LayoutParams(-1, -2));
+            titleTarget = column(getContext());
             titleTarget.setGravity(Gravity.CENTER_VERTICAL);
             titleTarget.setMinimumHeight(style.dp(48));
             titleTarget.setPadding(0, style.dp(7), style.dp(6), style.dp(7));
             title = style.serif("", 21, 0, false, 400);
             progress = style.sans("", 15, 0, false);
-            LinearLayout labels = column(getContext());
-            labels.addView(title);
-            labels.addView(progress);
-            titleTarget.addView(labels, new LayoutParams(0, -2, 1));
-            chevron = style.sans("›", 23, 0, false);
-            chevron.setGravity(Gravity.CENTER);
-            chevron.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            chevron.setVisibility(hidden ? GONE : VISIBLE);
-            titleTarget.addView(chevron, new LayoutParams(style.dp(22), -2));
-            addView(titleTarget, new LayoutParams(0, -2, 1));
-            visibility = button(getContext().getString(
-                    hidden ? R.string.today_restore : R.string.today_hide), 15);
-            visibility.setPadding(style.dp(7), 0, style.dp(5), 0);
-            addView(visibility, new LayoutParams(-2, -2));
+            titleTarget.addView(title);
+            titleTarget.addView(progress);
+            header.addView(titleTarget, new LinearLayout.LayoutParams(0, -2, 1));
+            restore = hidden ? button(getContext().getString(R.string.today_restore), 15) : null;
+            if (hidden) header.addView(restore, new LinearLayout.LayoutParams(-2, -2));
+            vessel = hidden ? null : new XpVesselView(getContext());
+            chains = hidden ? null : new FlowChainStripView(getContext());
+            if (!hidden) {
+                vessel.setCompact(true);
+                header.addView(vessel, new LinearLayout.LayoutParams(style.dp(50), style.dp(50)));
+                body.addView(chains, new LinearLayout.LayoutParams(-1, -2));
+            }
             if (!hidden) {
                 AccessibilityRoles.button(titleTarget);
                 title.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -181,40 +231,96 @@ public final class TodayOverviewView extends LinearLayout {
             }
         }
 
-        void bind(TimelineTaskUiModel item, DayPalette palette, int index) {
-            setBackground((index % 2 == 0 ? LEAF : REVERSED).drawable(getContext(),
-                    index % 2 == 0 ? palette.leaf1 : palette.leaf2,
-                    index % 2 == 0 ? palette.leaf1Edge : palette.leaf2Edge, 1));
+        void bind(TimelineTaskUiModel item, DayPalette palette, FocusTaskUiModel detail, boolean expanded) {
+            int fill = variant % 3 == 0 ? palette.leaf2 : palette.leaf1;
+            int edge = variant % 3 == 0 ? palette.leaf2Edge : palette.leaf1Edge;
+            bindSurface(palette, fill, edge, 0f, 0f);
+            float angle = switch (variant) {
+                case 0 -> -1.35f;
+                case 1 -> .55f;
+                case 2 -> 1.2f;
+                case 3 -> -.65f;
+                default -> .8f;
+            };
+            boolean narrow = getResources().getConfiguration().screenWidthDp < 365;
+            setRotation(hidden || expanded ? 0 : angle * (narrow ? .68f : 1f));
             title.setText(item.title);
             title.setTextColor(palette.ink);
+            WoodGrainView.applyTextHalo(title, fill);
             int done = 0;
             for (var step : item.steps) if (step.done) done++;
             String status = item.steps.isEmpty() ? "" : getContext().getString(
                     R.string.today_progress, done, item.steps.size());
-            chevron.setTextColor(palette.ink2);
             if (item.overdue) {
                 String overdue = getContext().getString(R.string.marker_overdue);
                 status = status.isEmpty() ? overdue : overdue + " · " + status;
             }
+            if (detail != null && detail.backlogCount > 0)
+                status += (status.isEmpty() ? "" : " · ") + getContext().getString(
+                        R.string.today_backlog_count, detail.backlogCount);
             progress.setText(status);
             progress.setTextColor(item.overdue ? palette.bad : palette.hint);
             progress.setVisibility(!hidden && !status.isEmpty() ? VISIBLE : GONE);
-            if (!hidden) {
-                String description = getContext().getString(R.string.today_open_task, item.title);
-                titleTarget.setContentDescription(status.isEmpty() ? description : description + ", " + status);
-                titleTarget.setOnClickListener(view -> actions.emit(TodayAction.selectTask(item.actionTarget)));
-                titleTarget.setOnLongClickListener(view -> {
-                    actions.emit(TodayAction.openTaskMenu(item.actionTarget));
-                    return true;
-                });
+            if (hidden) {
+                restore.setTextColor(palette.hint);
+                restore.setContentDescription(getContext().getString(R.string.today_restore_task, item.title));
+                restore.setOnClickListener(view -> actions.emit(TodayAction.restoreTask(item.actionTarget)));
+                return;
             }
-            visibility.setTextColor(palette.hint);
-            visibility.setContentDescription(getContext().getString(
-                    hidden ? R.string.today_restore_task : R.string.today_hide_task, item.title));
-            visibility.setOnClickListener(view -> {
-                if (hidden) actions.emit(TodayAction.restoreTask(item.actionTarget));
-                else onHide.accept(item);
+            String description = getContext().getString(expanded
+                    ? R.string.today_collapse_task : R.string.today_open_task, item.title);
+            titleTarget.setContentDescription(status.isEmpty() ? description : description + ", " + status);
+            titleTarget.setOnClickListener(view -> actions.emit(TodayAction.selectTask(item.actionTarget)));
+            titleTarget.setOnLongClickListener(view -> {
+                actions.emit(TodayAction.openTaskMenu(item.actionTarget));
+                return true;
             });
+            bindVessel(item, detail, palette);
+        }
+
+        private void bindVessel(TimelineTaskUiModel item, FocusTaskUiModel detail, DayPalette palette) {
+            boolean flow = item.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET;
+            vessel.setVisibility(flow ? GONE : VISIBLE);
+            chains.bind(detail == null ? java.util.List.of() : detail.chains, palette, actions);
+            chains.registerRewardAnchors(rewardAnchors);
+            if (flow) return;
+
+            int level = detail == null ? item.reward.comboStage : detail.grainLevel;
+            setGrainSpec(GrainSpec.anchors(List.of(GrainSpec.anchor(vessel, level)),
+                    List.of(GrainOcclusion.text(title), GrainOcclusion.text(progress))));
+
+            boolean hasSteps = !item.steps.isEmpty();
+            boolean ready = hasSteps && item.steps.stream().allMatch(step -> step.done);
+            vessel.setPalette(palette);
+            vessel.bind(detail == null
+                    ? de.thonktank.autosecretary.presentation.today.XpVesselUiModel.of(
+                    item.reward, 0, item.steps.size(), false,
+                    new de.thonktank.autosecretary.presentation.today.RewardTextFormatter(java.util.Locale.GERMANY))
+                    : detail.vessel.withReady(ready));
+            vessel.setEnabled(true);
+            TodayAction tap = item.terminalCondition
+                    ? TodayAction.requestClose(item.taskId, item.title)
+                    : !hasSteps || ready ? TodayAction.collectReady(item.itemId)
+                    : TodayAction.endDayHint(item.itemId);
+            vessel.setOnClickListener(view -> actions.emit(tap));
+            boolean canEnd = !item.terminalCondition && !ready
+                    && item.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE;
+            vessel.setOnLongClickListener(canEnd ? view -> {
+                actions.emit(TodayAction.requestEndDay(item.actionTarget));
+                return true;
+            } : null);
+            vessel.setLongClickable(canEnd);
+            AccessibilityNodeInfoCompat.AccessibilityActionCompat longClick =
+                    AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK;
+            if (canEnd) ViewCompat.replaceAccessibilityAction(vessel, longClick,
+                    getContext().getString(R.string.today_end_day), (view, args) -> view.performLongClick());
+            else ViewCompat.removeAccessibilityAction(vessel, longClick.getId());
+            vessel.setContentDescription(hasSteps
+                    ? item.title + ", " + vessel.getContentDescription()
+                    : getContext().getString(R.string.content_complete_task, item.title, item.reward.resultXp));
+            RewardAnchorKey.Kind kind = item.terminalCondition ? RewardAnchorKey.Kind.TASK
+                    : hasSteps ? RewardAnchorKey.Kind.VESSEL : RewardAnchorKey.Kind.OCCURRENCE;
+            rewardAnchors.register(new RewardAnchorKey(kind, item.terminalCondition ? item.taskId : item.itemId), vessel);
         }
     }
 }

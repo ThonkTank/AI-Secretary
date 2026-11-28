@@ -539,4 +539,10 @@
         <item quantity="one">%1$d Aufgabe offen</item>
         <item quantity="other">%1$d Aufgaben offen</item>
     </plurals>
+    <string name="today_collapse_task">Aufgabe „%1$s“ zuklappen</string>
+    <string name="today_end_day_question">Für heute beenden?</string>
+    <string name="today_end_day_message">„%1$s“ für heute beenden? Du erhältst XP für deinen erfassten Teilstand.</string>
+    <string name="today_end_day">Für heute beenden</string>
+    <string name="today_end_hint">Halte das Tau-Gefäß gedrückt, um die Aufgabe für heute zu beenden.</string>
+    <string name="today_ended_row">%1$s – für heute beendet</string>
 </resources>

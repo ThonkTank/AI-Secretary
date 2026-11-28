@@ -212,6 +212,15 @@ public final class StepExecutionService {
 
     RewardReceipt completeStep(Occurrence occurrence, OccurrenceStep step,
                                String transactionId, Long chosenDelayMillis) {
+        return completeStep(occurrence, step, transactionId, chosenDelayMillis, true);
+    }
+
+    void settleRecordedStep(Occurrence occurrence, OccurrenceStep step, String transactionId) {
+        completeStep(occurrence, step, transactionId, null, false);
+    }
+
+    private RewardReceipt completeStep(Occurrence occurrence, OccurrenceStep step, String transactionId,
+                                       Long chosenDelayMillis, boolean finalizeZero) {
         if (step != null && step.repetitionProgress != null) {
             if (occurrence == null || occurrence.state != OccurrenceState.OPEN)
                 return RewardReceipt.none();
@@ -222,7 +231,7 @@ public final class StepExecutionService {
                     catalog.findTask(occurrence.taskId), occurrence, clock.today());
             if (!step.done && completed.done)
                 flows.onStepCompleted(occurrence, completed, chosenDelayMillis);
-            finalizeZeroOccurrenceIfComplete(occurrence);
+            if (finalizeZero) finalizeZeroOccurrenceIfComplete(occurrence);
             return receipt;
         }
         if (occurrence == null || occurrence.state != OccurrenceState.OPEN || step == null

@@ -112,7 +112,7 @@ public final class XpVesselView extends View {
         this.base = model.reward.baseXp;
         multiplierLabel = model.multiplierLabel;
         breakdownLabel = model.breakdownLabel;
-        float nextFill = compact && model.ready ? 1f : model.plannedXp == 0 ? 0f
+        float nextFill = compact && chain != null && model.ready ? 1f : model.plannedXp == 0 ? 0f
                 : Math.min(1f, model.earnedXp / (float) model.plannedXp);
         this.fill = nextFill;
         this.ready = model.ready;

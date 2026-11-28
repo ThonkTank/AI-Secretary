@@ -41,7 +41,7 @@ public final class Occurrence {
         if (id == null || id.trim().isEmpty() || taskId == null || scheduledOn == null
                 || slot == null || state == null || kind == null)
             throw new IllegalArgumentException("Occurrence identity, task, date and state are required");
-        if (state.isHarvested() && completedOn == null)
+        if (state.isClosedForHistory() && completedOn == null)
             throw new IllegalArgumentException("Completed occurrence needs a completion date");
         if (sourceKey == null || sourceKey.trim().isEmpty())
             throw new IllegalArgumentException("Occurrence source key is required");
@@ -72,6 +72,13 @@ public final class Occurrence {
         return new Occurrence(id, taskId, scheduledOn, slot,
                 OccurrenceState.HARVESTED_WITH_MISSED_STEPS, sortOrder, date, kind,
                 sourceKey, flowRunId, flowExecutionSequence);
+    }
+
+    public Occurrence endForToday(LocalDate day) {
+        if (state != OccurrenceState.OPEN)
+            throw new IllegalStateException("Only an open occurrence can end for today");
+        return new Occurrence(id, taskId, scheduledOn, slot, OccurrenceState.ENDED_FOR_TODAY,
+                sortOrder, day, kind, sourceKey, flowRunId, flowExecutionSequence);
     }
 
     public Occurrence missed() {

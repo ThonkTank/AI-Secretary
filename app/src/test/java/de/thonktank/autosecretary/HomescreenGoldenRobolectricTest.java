@@ -46,6 +46,12 @@ public final class HomescreenGoldenRobolectricTest {
     }
 
     @Test
+    @Config(sdk = 35, qualifiers = "w320dp-h700dp-xhdpi")
+    public void renderNarrowExpandedLeaf() throws Exception {
+        render("full", "expanded-320", 640, 1400, true);
+    }
+
+    @Test
     @Config(sdk = 35, qualifiers = "xxhdpi")
     public void renderWidgetReferenceStates() throws Exception {
         AssertionError mismatch = null;

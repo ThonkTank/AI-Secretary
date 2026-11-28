@@ -136,12 +136,14 @@ public final class MaterializeDueOccurrences {
         boolean changed = false;
         boolean hasOpen;
         if (task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE) {
+            AccumulatingOccurrenceAssembler assembler =
+                    new AccumulatingOccurrenceAssembler(steps, this.today, ids);
             AccumulatingOccurrenceAssembler.Result assembled =
-                    new AccumulatingOccurrenceAssembler(steps, this.today, ids).assemble(task, planned,
-                            globalNextOrders, scheduleRanks);
-            changed |= assembled.changed;
+                    assembler.assemble(task, planned, globalNextOrders, scheduleRanks);
+            boolean carried = assembler.carryEndedOccurrences(today, history, stepsByOccurrence);
+            changed |= assembled.changed || carried;
             changed |= materializeAccumulatedObligations(task, planned, assembled.byDue);
-            hasOpen = hasOpen(history) || assembled.changed;
+            hasOpen = hasOpen(history) || assembled.changed || carried;
         } else {
             OccurrenceCarryForward.Result carry = new OccurrenceCarryForward()
                     .collect(this.today, today, history, stepsByOccurrence);
@@ -156,7 +158,8 @@ public final class MaterializeDueOccurrences {
         if (planned.nextDueChanged || planned.materializedCount > 0) {
             catalog.updateTask(task.afterPlanning(planned.nextDue, planned.materializedCount));
             changed = true;
-        } else if (task.recurrence == Recurrence.ONCE && !hasOpen) {
+        } else if (task.recurrence == Recurrence.ONCE && !hasOpen && history.stream().noneMatch(value ->
+                value.state == OccurrenceState.ENDED_FOR_TODAY && today.equals(value.completedOn))) {
             catalog.updateTask(task.withOccurrenceState(true, null, task.lastScheduledOn,
                     task.lastCompletedOn, task.hasCompletedOccurrence));
             changed = true;

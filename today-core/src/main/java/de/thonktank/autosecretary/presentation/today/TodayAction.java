@@ -14,6 +14,7 @@ public final class TodayAction {
         REQUEST_CLOSE,
         COMPLETE_REMAINING,
         HARVEST,
+        COLLECT_READY, REQUEST_END_DAY, CONFIRM_END_DAY, END_DAY_HINT,
         DEFER,
         START_FLOW_CANDIDATE,
         START_FLOW_CANDIDATE_WITH_DELAY,
@@ -102,6 +103,22 @@ public final class TodayAction {
 
     public static TodayAction harvest(String occurrenceId) {
         return identified(Kind.HARVEST, occurrenceId);
+    }
+
+    public static TodayAction collectReady(String occurrenceId) {
+        return identified(Kind.COLLECT_READY, occurrenceId);
+    }
+
+    public static TodayAction requestEndDay(TaskActionTarget target) {
+        return taskTarget(Kind.REQUEST_END_DAY, target);
+    }
+
+    public static TodayAction confirmEndDay(String requestId) {
+        return identified(Kind.CONFIRM_END_DAY, requestId);
+    }
+
+    public static TodayAction endDayHint(String occurrenceId) {
+        return identified(Kind.END_DAY_HINT, occurrenceId);
     }
 
     public static TodayAction selectTask(TaskActionTarget target) {

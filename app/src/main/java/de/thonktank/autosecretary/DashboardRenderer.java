@@ -21,7 +21,6 @@ import android.content.Context;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 
 
 import java.util.ArrayList;
@@ -41,14 +40,8 @@ public final class DashboardRenderer {
     private FocusTaskView focus;
     private TodayOverviewView overview;
     private TodayDetailControls detailControls;
-    private TimelineTaskUiModel pendingUndo;
-    private TodayUiModel boundToday;
     private String selectedKey;
     private int overviewScroll;
-    private final Runnable expireUndo = () -> {
-        pendingUndo = null;
-        if (detailControls != null) detailControls.undoStrip().setVisibility(View.GONE);
-    };
     private CompletedTodayView completedToday;
     private AllTasksComposeHostView allTasks;
     private OptionsView options;
@@ -145,11 +138,10 @@ public final class DashboardRenderer {
     }
 
     private void mount(NavigationDestination destination) {
-        if (mounted == NavigationDestination.TODAY && selectedKey == null)
+        if (mounted == NavigationDestination.TODAY)
             overviewScroll = scroll.getScrollY();
         if (detailControls != null) detailControls.hide();
         selectedKey = null;
-        boundToday = null;
         content.removeAllViews();
         scroll.setVisibility(destination == NavigationDestination.ALL_TASKS
                 ? View.GONE : View.VISIBLE);
@@ -174,7 +166,7 @@ public final class DashboardRenderer {
         }
         if (destination == NavigationDestination.TODAY)
             androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
-                if (mounted == NavigationDestination.TODAY && selectedKey == null)
+                if (mounted == NavigationDestination.TODAY)
                     scroll.scrollTo(0, overviewScroll);
             });
         else if (destination != NavigationDestination.ALL_TASKS) scroll.scrollTo(0, 0);
@@ -199,7 +191,6 @@ public final class DashboardRenderer {
     }
 
     public void dispose() {
-        scroll.removeCallbacks(expireUndo);
         if (detailControls != null) detailControls.hide();
     }
 
@@ -210,26 +201,13 @@ public final class DashboardRenderer {
     }
 
     private void mountToday() {
-        if (detailControls == null) {
-            detailControls = new TodayDetailControls(context, todayActions);
-            if (scroll.getParent() instanceof LinearLayout) {
-                LinearLayout parent = (LinearLayout) scroll.getParent();
-                parent.addView(detailControls.navigation(), parent.indexOfChild(scroll), controlInsets());
-                parent.addView(detailControls.tools(), parent.indexOfChild(scroll) + 1, controlInsets());
-                parent.addView(detailControls.undoStrip(), parent.indexOfChild(scroll) + 1, controlInsets());
-            }
-        }
+        if (detailControls == null) detailControls = new TodayDetailControls(context, todayActions);
         content.setPadding(style.dp(24), style.dp(7), style.dp(16), style.dp(14));
         focus = new FocusTaskView(context, rewardAnchors,
                 new EdgeAutoScroller.AndroidScrollHost(scroll));
         focus.setId(R.id.dashboard_focus);
-        content.addView(focus, new LinearLayout.LayoutParams(-1, -2));
-        overview = new TodayOverviewView(context, todayActions, item -> {
-            pendingUndo = item;
-            scroll.removeCallbacks(expireUndo);
-            scroll.postDelayed(expireUndo, 9000);
-            todayActions.emit(TodayAction.hideTask(item.actionTarget));
-        });
+        focus.setVisibility(View.GONE);
+        overview = new TodayOverviewView(context, todayActions, rewardAnchors);
         content.addView(overview, new LinearLayout.LayoutParams(-1, -2));
         completedToday = new CompletedTodayView(context, todayActions);
         LinearLayout.LayoutParams completedParams = new LinearLayout.LayoutParams(-1, -2);
@@ -237,41 +215,39 @@ public final class DashboardRenderer {
         content.addView(completedToday, completedParams);
     }
 
-    private LinearLayout.LayoutParams controlInsets() {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMarginStart(style.dp(24));
-        params.setMarginEnd(style.dp(16));
-        return params;
-    }
-
     private void bindToday(TodayScreenState state, DayPalette palette) {
         TodayUiModel dashboard = state.today();
         FocusTaskUiModel selected = dashboard.focus;
         String key = selected == null ? null : selected.actionTarget.item.key();
-        if (!java.util.Objects.equals(selectedKey, key) || boundToday == null) {
-            if (selectedKey == null && key != null && boundToday != null)
-                overviewScroll = scroll.getScrollY();
-            selectedKey = key;
-            androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
-                if (java.util.Objects.equals(key, selectedKey))
-                    scroll.scrollTo(0, key == null ? overviewScroll : 0);
-            });
-        }
-        boundToday = dashboard;
+        boolean changed = !java.util.Objects.equals(selectedKey, key);
+        String anchorKey = key == null ? selectedKey : key;
+        View anchor = changed && anchorKey != null ? overview.header(anchorKey) : null;
+        int before = anchor == null ? 0 : windowY(anchor);
+        selectedKey = key;
         rewardAnchors.clearDynamic();
-        focus.setVisibility(selected == null ? View.GONE : View.VISIBLE);
-        overview.setVisibility(selected == null ? View.VISIBLE : View.GONE);
+        overview.bind(dashboard, palette);
+        completedToday.bind(dashboard.completedToday, palette);
         detailControls.bind(dashboard, palette);
-        if (selected == null) {
-            overview.bind(dashboard, palette);
-            completedToday.bind(dashboard.completedToday, palette);
-            detailControls.bindUndo(dashboard, pendingUndo, palette, expireUndo);
-            return;
+        focus.setVisibility(selected == null ? View.GONE : View.VISIBLE);
+        if (selected != null) {
+            boolean inline = overview.header(key) != null;
+            overview.expand(key, focus, detailControls.tools());
+            focus.setInline(inline);
+            FocusCardUiModel model = new FocusCardUiModel(selected, state.feature.focus,
+                    palette, state.focusStepLimit, state.repetitionInput, state.feature.reorder,
+                    state.timers, true);
+            focus.bind(model, false, todayActions);
         }
-        completedToday.setVisibility(View.GONE);
-        FocusCardUiModel focusModel = new FocusCardUiModel(selected, state.feature.focus,
-                palette, state.focusStepLimit, state.repetitionInput, state.feature.reorder,
-                state.timers, true);
-        focus.bind(focusModel, false, todayActions);
+        if (anchor != null && anchor.isShown())
+            androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
+                if (java.util.Objects.equals(key, selectedKey) && anchor.isAttachedToWindow())
+                    scroll.scrollBy(0, windowY(anchor) - before);
+            });
+    }
+
+    private static int windowY(View view) {
+        int[] location = new int[2];
+        view.getLocationInWindow(location);
+        return location[1];
     }
 }

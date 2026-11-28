@@ -171,12 +171,19 @@ public final class DebugPreviewFixtures {
         }
         FocusTaskUiModel focus = focusSource == null ? null : focusSource.focus(open > 1);
         List<TimelineItemUiModel> timeline = new ArrayList<>();
+        List<TodayUiModel.OpenTask> choices = new ArrayList<>();
         List<CompletedTaskUiModel> completed = new ArrayList<>();
         for (PreviewTask example : examples) {
             if (example.done) completed.add(example.completed());
-            else if (example != focusSource) timeline.add(TimelineItemUiModel.task(example.timeline()));
+            else {
+                var row = example.timeline();
+                timeline.add(TimelineItemUiModel.task(row));
+                choices.add(new TodayUiModel.OpenTask(row,
+                        example == focusSource ? focus : example.focus(open > 1)));
+            }
         }
-        return new TodayUiModel(new XpProgress(xp), focus, timeline, completed);
+        return new TodayUiModel(new XpProgress(xp), focus, timeline, completed,
+                List.of(), choices, List.of());
     }
 
     private static final class PreviewTask {

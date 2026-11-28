@@ -210,7 +210,10 @@ public final class TodayViewModel extends ViewModel {
 
     private void reduce(TodayAction action) {
         switch (action.kind) {
-            case SELECT_TASK -> selectTodayItem(action.target.item.key());
+            case SELECT_TASK -> {
+                String key = action.target.item.key();
+                selectTodayItem(key.equals(selectedItemKey) ? null : key);
+            }
             case SHOW_OVERVIEW -> selectTodayItem(null);
             case HIDE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.HIDE);
             case RESTORE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.RESTORE);
@@ -256,6 +259,15 @@ public final class TodayViewModel extends ViewModel {
             case REQUEST_CLOSE -> enqueue(TodayRequest.close(nextRequestId(), action.id, action.text));
             case COMPLETE_REMAINING -> completeRemaining(action.id);
             case HARVEST -> harvest(action.id);
+            case COLLECT_READY -> runTodayReward(command(UiCommand.Kind.HARVEST, action.id),
+                    () -> today.harvest.collectReady(action.id));
+            case END_DAY_HINT -> enqueue(TodayRequest.feedback(nextRequestId(),
+                    TodayRequest.Kind.INFO, texts.text(R.string.today_end_hint)));
+            case REQUEST_END_DAY -> enqueue(TodayRequest.endDay(nextRequestId(), action.target, clock.today()));
+            case CONFIRM_END_DAY -> {
+                TodayRequest request = consume(action.id, TodayRequest.Kind.CONFIRM_END_DAY);
+                if (request != null) endDay(request);
+            }
             case START_FLOW_CANDIDATE -> startFlowCandidate(action.id, null);
             case START_FLOW_CANDIDATE_WITH_DELAY -> startFlowCandidate(action.id, action.longValue);
             case COMPLETE_FLOW_STEP -> completeFlowStep(action.id, null);
@@ -422,6 +434,15 @@ public final class TodayViewModel extends ViewModel {
     private void harvest(String occurrenceId) {
         runTodayReward(command(UiCommand.Kind.HARVEST, occurrenceId),
                 () -> today.harvest.execute(occurrenceId));
+    }
+
+    private void endDay(TodayRequest request) {
+        String occurrenceId = request.target.item.id;
+        runTodayReward(command(UiCommand.Kind.HARVEST, occurrenceId), () -> {
+            var result = today.harvest.endForToday(occurrenceId, request.requestedDay);
+            if (timers != null) for (String stepId : result.timerSteps) timers.resetForStep(stepId);
+            return result.reward;
+        });
     }
 
     private void moveTodayItem(TodayItemTarget target, MoveTodayItem.Action action) {

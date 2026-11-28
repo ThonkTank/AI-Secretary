@@ -51,7 +51,9 @@ final class OccurrenceAssembler {
 
         boolean changed = false;
         for (TaskSlot slot : targetSlots) {
-            if (carry.open.containsKey(slot)) continue;
+            if (carry.open.containsKey(slot) || history.stream().anyMatch(value ->
+                    value.slot == slot && value.state == OccurrenceState.ENDED_FOR_TODAY
+                            && today.equals(value.completedOn))) continue;
             Set<String> sourceIds = new HashSet<>();
             List<OccurrenceStep> carried = carry.carry.get(slot);
             if (carried != null) for (OccurrenceStep step : carried) {

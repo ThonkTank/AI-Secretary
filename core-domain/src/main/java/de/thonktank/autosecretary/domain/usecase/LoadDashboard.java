@@ -76,6 +76,9 @@ public final class LoadDashboard {
             openCounts.put(key, openCounts.getOrDefault(key, 0) + 1);
         }
         Set<String> accumulatedSlots = new HashSet<>();
+        for (Occurrence occurrence : completed)
+            if (occurrence.state == de.thonktank.autosecretary.domain.model.OccurrenceState.ENDED_FOR_TODAY)
+                accumulatedSlots.add(occurrence.taskId.value + '|' + occurrence.slot.name());
         for (FlowTaskSheet sheet : graph.sheets) included.add(sheet.task.id);
         for (Occurrence occurrence : open) {
             Task task = tasks.get(occurrence.taskId);
