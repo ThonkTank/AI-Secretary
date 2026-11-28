@@ -112,7 +112,9 @@ public final class DashboardUiMapper {
             Set<String> postponed = new java.util.HashSet<>();
             for (var placement : dashboard.todayPlacements)
                 if (placement.displayOn.isAfter(today)) postponed.add(placement.key());
-            for (DashboardTask task : dashboard.tasks) {
+            List<DashboardTask> executions = new ArrayList<>(dashboard.tasks);
+            executions.addAll(dashboard.additionalExecutions);
+            for (DashboardTask task : executions) {
                 if (task.done || visible.contains(actionTarget(task).item.key())) continue;
                 var row = timeline(task, today, dashboard, task.displaySlot);
                 other.add(new TodayUiModel.OpenTask(row, focus(task, today, dashboard, true),

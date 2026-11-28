@@ -65,6 +65,7 @@ public final class LoadDashboard {
         Map<String, List<RewardBooking>> rewards = groupRewards(
                 this.today.rewardBookings(occurrenceIds));
 
+        List<DashboardTask> additional = new ArrayList<>();
         List<DashboardTask> result = new ArrayList<>();
         Set<TaskId> included = new HashSet<>();
         open.sort(Comparator.comparing((Occurrence value) -> value.scheduledOn)
@@ -88,7 +89,10 @@ public final class LoadDashboard {
             String key = occurrence.taskId.value + '|' + occurrence.slot.name();
             if (occurrence.kind != OccurrenceKind.FLOW_STEP
                     && task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
-                    && !accumulatedSlots.add(key)) continue;
+                    && !accumulatedSlots.add(key)) {
+                additional.add(item(task, occurrence, steps, rewards, false, 0));
+                continue;
+            }
             int backlog = occurrence.kind != OccurrenceKind.FLOW_STEP
                     && task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
                     ? Math.max(0, openCounts.getOrDefault(key, 1) - 1) : 0;
@@ -124,7 +128,7 @@ public final class LoadDashboard {
         Map<String, ComboProgress> combos = new HashMap<>();
         for (ComboProgress combo : this.today.combos()) combos.put(combo.ownerId, combo);
         return new Dashboard(this.today.xp(), result, combos, graph.runs, graph.sheets,
-                this.today.todayPlacements(), this.today.hiddenToday(today));
+                this.today.todayPlacements(), this.today.hiddenToday(today), additional);
     }
 
     private static DashboardTask item(Task task, Occurrence occurrence,
