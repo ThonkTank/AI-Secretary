@@ -109,13 +109,11 @@ final class TodayProductInteractionScenario {
 
                 assertTrue(device.pressBack());
                 object(device, By.descStartsWith(context.getString(R.string.today_open_task, secondTitle)));
-                UiObject2 vessel = object(device, By.descStartsWith(secondTitle + ", "));
-                vessel.longClick();
-                object(device, By.text(context.getString(R.string.today_end_day_question)));
+                holdVesselUntilConfirmation(activity, device, secondTitle);
                 object(device, By.text(context.getString(R.string.cancel))).click();
                 assertTrue(keys(queue(container)).contains(b.key()));
 
-                object(device, By.descStartsWith(secondTitle + ", ")).longClick();
+                holdVesselUntilConfirmation(activity, device, secondTitle);
                 object(device, By.text(context.getString(R.string.today_end_day))).click();
                 object(device, By.text("Heute erledigt (1)"));
                 assertFalse(keys(queue(container)).contains(b.key()));
@@ -135,6 +133,24 @@ final class TodayProductInteractionScenario {
 
         } finally {
             for (TaskId id : created) container.catalog.delete.execute(id);
+        }
+    }
+
+    private void holdVesselUntilConfirmation(MainActivity activity, UiDevice device, String title) {
+        String prefix = title + ", ";
+        View vessel = awaitView(activity.getWindow().getDecorView(), view ->
+                view instanceof XpVesselView && view.isLongClickable() && view.getContentDescription() != null
+                        && view.getContentDescription().toString().startsWith(prefix));
+        reveal(activity, vessel);
+        instrumentation.waitForIdleSync();
+        UiObject2 target = object(device, By.descStartsWith(prefix).longClickable(true));
+        Rect bounds = target.getVisibleBounds();
+        TouchGestureDriver finger = new TouchGestureDriver(instrumentation, vessel);
+        try {
+            finger.down(new int[]{bounds.centerX(), bounds.centerY()});
+            object(device, By.text(activity.getString(R.string.today_end_day_question)));
+        } finally {
+            finger.up();
         }
     }
 
