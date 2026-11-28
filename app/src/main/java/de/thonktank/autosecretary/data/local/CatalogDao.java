@@ -18,6 +18,7 @@ public interface CatalogDao {
     @Update void updateTask(TaskEntity task);
     @Query("SELECT * FROM tasks WHERE archived = 0 AND conditionDone = 0")
     List<TaskEntity> activeTasks();
+    @Query("SELECT COALESCE(MAX(catalogOrder), 0) FROM tasks") long maxCatalogOrder();
     @Query("SELECT * FROM tasks") List<TaskEntity> allTasks();
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1") TaskEntity task(String id);
     @Query("DELETE FROM tasks WHERE id = :id") void deleteTask(String id);

@@ -8,6 +8,7 @@ import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.TaskWriteReceipts;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 import java.util.ArrayList;
@@ -20,15 +21,17 @@ public final class ApplyAgentTaskChangeSet {
     private final TransactionRunner transactions;
     private final CreateTask create;
     private final UpdateTask update;
+    private final TaskWriteReceipts receipts;
     private final LoadAgentTaskCatalog agentCatalog;
 
     public ApplyAgentTaskChangeSet(CatalogRepository catalog, TransactionRunner transactions,
                                    CreateTask create, UpdateTask update,
-                                   LoadAgentTaskCatalog agentCatalog) {
+                                   LoadAgentTaskCatalog agentCatalog, TaskWriteReceipts receipts) {
         if (catalog == null || transactions == null || create == null || update == null
-                || agentCatalog == null)
+                || agentCatalog == null || receipts == null)
             throw new IllegalArgumentException("Agent task dependencies are required");
         this.catalog = catalog;
+        this.receipts = receipts;
         this.transactions = transactions;
         this.create = create;
         this.update = update;
@@ -47,6 +50,8 @@ public final class ApplyAgentTaskChangeSet {
     }
 
     private AgentTaskChangeResult applyInsideTransaction(AgentTaskChangeSet changeSet) {
+        List<TaskId> prior = receipts.find(TaskWriteReceipts.Scope.AGENT_PROPOSAL, changeSet.id);
+        if (prior != null) return AgentTaskChangeResult.applied(prior);
         Map<TaskId, AgentTaskSnapshot> snapshots = null;
         for (AgentTaskOperation operation : changeSet.operations) {
             if (operation.kind == AgentTaskOperation.Kind.CREATE) continue;
@@ -74,6 +79,7 @@ public final class ApplyAgentTaskChangeSet {
                 update.executeInsideTransaction(operation.taskId, operation.definition, true);
             else catalog.deleteTask(operation.taskId);
         }
+        receipts.record(TaskWriteReceipts.Scope.AGENT_PROPOSAL, changeSet.id, created);
         return AgentTaskChangeResult.applied(created);
     }
 }

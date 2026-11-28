@@ -91,6 +91,7 @@ final class ApplicationUseCaseComposition {
                 transactions, ids, clock);
         LoadTaskCatalog loadTaskCatalog = new LoadTaskCatalog(catalogRepository, stepRepository, transactions);
         LoadAgentTaskCatalog loadAgentTaskCatalog = new LoadAgentTaskCatalog(loadTaskCatalog);
+        var receipts = new de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts(database.catalog());
         catalog = new CatalogUseCases(create, update,
                 new MoveTaskPlacement(catalogRepository, todayRepository, transactions),
                 new DeleteTask(catalogRepository, transactions),
@@ -99,10 +100,9 @@ final class ApplicationUseCaseComposition {
                 new MoveScheduleEntry(catalogRepository, todayRepository, transactions),
                 new MoveTaskStep(catalogRepository, stepRepository, todayRepository, transactions),
                 new SwapTaskSteps(catalogRepository, stepRepository, todayRepository, transactions),
-                new SaveTaskConfiguration(transactions, create, update,
-                        new de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts(database.catalog())), loadAgentTaskCatalog,
+                new SaveTaskConfiguration(transactions, create, update, receipts), loadAgentTaskCatalog,
                 new ApplyAgentTaskChangeSet(catalogRepository, transactions, create, update,
-                        loadAgentTaskCatalog));
+                        loadAgentTaskCatalog, receipts));
 
         ToggleStep toggleStep = new ToggleStep(catalogRepository, stepRepository,
                 todayRepository, transactions, clock, policies, flowRuntime);
