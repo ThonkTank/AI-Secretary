@@ -417,9 +417,11 @@ public final class FocusStepRowView extends LinearLayout {
         if (step.repetitionProgress != null && !step.isDone())
             popup.getMenu().add(0, finishId, finishOrder + 1, R.string.action_finish_today);
         int stepEditId = 3;
-        popup.getMenu().add(0, stepEditId, 0, R.string.action_edit_step);
         int noteId = 2;
-        popup.getMenu().add(0, noteId, 0, R.string.action_edit_step_note);
+        if (step.activeAction.kind != StepExecutionUiAction.Kind.COLLECT_FLOW) {
+            popup.getMenu().add(0, stepEditId, 0, R.string.action_edit_step);
+            popup.getMenu().add(0, noteId, 0, R.string.action_edit_step_note);
+        }
         popup.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 4 || item.getItemId() == 5) {
                 var action = item.getItemId() == 4 ? header.right() : header.left();

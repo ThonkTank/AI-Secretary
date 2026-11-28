@@ -11,7 +11,17 @@ import de.thonktank.autosecretary.R;
 
 /** A horizontal gesture belongs to this header only after direction lock. */
 public final class SwipeHeader extends LinearLayout {
-    public record Action(int label, Runnable perform) {}
+    public static final class Action {
+        private final int label;
+        private final Runnable perform;
+
+        Action(int label, Runnable perform) {
+            this.label = label;
+            this.perform = perform;
+        }
+        public int label() { return label; }
+        public Runnable perform() { return perform; }
+    }
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int slop;
     private final float density;

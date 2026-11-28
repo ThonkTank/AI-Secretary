@@ -104,8 +104,7 @@ public final class TodayOverviewView extends LinearLayout {
         for (var task : available) {
             String key = task.row.actionTarget.item.key();
             details.put(key, task.detail);
-            executions.put(key, task);
-            occurrences.merge(task.row.taskId, 1, Integer::sum);
+            if (executions.put(key, task) == null) occurrences.merge(task.row.taskId, 1, Integer::sum);
         }
         String selected = dashboard.focus == null ? null : dashboard.focus.actionTarget.item.key();
         int index = 0;
@@ -129,8 +128,9 @@ public final class TodayOverviewView extends LinearLayout {
                 taskRow.bind(item.task, palette, details.get(key), key.equals(selected));
                 var execution = executions.get(key);
                 if (execution != null && (execution.tomorrow || occurrences.get(item.task.taskId) > 1)) {
-                    String qualifier = execution.tomorrow ? getContext().getString(R.string.task_tomorrow)
-                            : dateAndSlot(execution.scheduledOn, item.task.actionTarget.slot);
+                    String qualifier = execution.tomorrow ? getContext().getString(R.string.task_tomorrow) : "";
+                    if (occurrences.get(item.task.taskId) > 1) qualifier += (qualifier.isEmpty() ? "" : " · ")
+                            + dateAndSlot(execution.scheduledOn, item.task.actionTarget.slot);
                     taskRow.qualify(qualifier);
                 }
                 retained.put(key, taskRow);
@@ -374,7 +374,8 @@ public final class TodayOverviewView extends LinearLayout {
                         () -> FocusStepRowView.emitExecution(getContext(), action, actions)));
             }
             for (var chain : detail.chains)
-                if (chain.mode == de.thonktank.autosecretary.presentation.today.FlowChainUiModel.Mode.READY)
+                if (chain.mode == de.thonktank.autosecretary.presentation.today.FlowChainUiModel.Mode.READY
+                        && detail.steps.stream().noneMatch(step -> step.id.equals(chain.runId)))
                     choices.add(new SwipeHeader.Action(R.string.swipe_collect, () -> actions.emit(TodayAction.collectFlow(chain.runId))));
             if (choices.size() == 1) return choices.get(0);
             if (expanded) return null;
