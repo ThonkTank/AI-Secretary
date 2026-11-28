@@ -159,7 +159,7 @@ public final class FocusCardView extends ViewGroup {
         }
 
         steps.bind(model);
-        chains.bind(task.chains, model.palette, events);
+        if (!inline) chains.bind(task.chains, model.palette, events);
         primary.setText(R.string.action_complete_rest);
         primary.setTextColor(model.palette.accentText);
         primary.setBackground(style.pill(model.palette.accent, 26));
@@ -267,18 +267,17 @@ public final class FocusCardView extends ViewGroup {
         List<GrainSpec.Anchor> anchors = new ArrayList<>();
         if (mainRewardAnchor().getVisibility() == VISIBLE) anchors.add(grainAnchor(mainRewardAnchor(), task.grainLevel));
         anchors.addAll(chains.anchors());
-        anchors.addAll(steps.grainAnchors());
-        return GrainSpec.anchors(anchors, grainOcclusions());
+        List<GrainOcclusion> masks = new ArrayList<>(chains.occlusions());
+        masks.add(GrainOcclusion.text(title));
+        appendStepGrain(anchors, masks);
+        return GrainSpec.anchors(anchors, masks);
     }
 
-    List<GrainOcclusion> grainOcclusions() {
-        List<GrainOcclusion> faded = new ArrayList<>();
-        faded.add(GrainOcclusion.text(title));
-        faded.addAll(steps.grainOcclusions());
-        faded.addAll(chains.occlusions());
-        if (primary.getVisibility() == VISIBLE) faded.add(GrainOcclusion.text(primary));
-        if (later.getVisibility() == VISIBLE) faded.add(GrainOcclusion.text(later));
-        return faded;
+    void appendStepGrain(List<GrainSpec.Anchor> anchors, List<GrainOcclusion> masks) {
+        anchors.addAll(steps.grainAnchors());
+        masks.addAll(steps.grainOcclusions());
+        if (primary.getVisibility() == VISIBLE) masks.add(GrainOcclusion.text(primary));
+        if (later.getVisibility() == VISIBLE) masks.add(GrainOcclusion.text(later));
     }
 
     private GrainSpec.Anchor grainAnchor(View anchor, int level) {

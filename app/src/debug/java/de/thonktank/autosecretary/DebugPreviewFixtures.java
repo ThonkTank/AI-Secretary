@@ -66,6 +66,10 @@ public final class DebugPreviewFixtures {
     }
 
     public static TodayUiModel reference(String state) {
+        if ("grown-leaf".equals(state)) return today(120, morning(false, false).combo(16).steps(List.of(
+                step("wash", "Haare waschen", false, RewardBreakdown.fromStage(10, 9)),
+                step("dress", "Anziehen", false, RewardBreakdown.fromStage(10, 5)),
+                step("tablets", "Tabletten nehmen", false))));
         if ("empty-vessel".equals(state)) return today(70, vesselTask(0, false));
         if ("partial-vessel".equals(state)) return today(70, vesselTask(1, false));
         if ("harvest-ready".equals(state)) return today(70, vesselTask(3, true));

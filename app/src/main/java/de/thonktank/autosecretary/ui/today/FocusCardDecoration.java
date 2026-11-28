@@ -39,7 +39,7 @@ final class FocusCardDecoration {
     }
 
     void bind(FocusTaskUiModel task, boolean stacked, boolean compact, DayPalette palette,
-              FocusCardView card, boolean inline) {
+              FocusCardView card) {
         card.registerRewardAnchors(rewardAnchors, task);
         back.setVisibility(stacked && !compact ? View.VISIBLE : View.GONE);
         middle.setVisibility(stacked && !compact ? View.VISIBLE : View.GONE);
@@ -49,10 +49,7 @@ final class FocusCardDecoration {
         middle.setBackground(style.leaf(palette.leaf2, style.edge(palette, 2), 56, 8, 56, 8));
         middle.setRotation(-1.5f);
         style.shadow(middle, palette, 5, .75f);
-        surface.setRotation(inline ? 0 : -.7f);
-        surface.bindSurface(palette, inline ? android.graphics.Color.TRANSPARENT : palette.leaf1,
-                inline ? android.graphics.Color.TRANSPARENT : style.edge(palette, 1),
-                inline ? 0 : 12, inline ? 0 : 1f);
+        surface.bindSurface(palette, palette.leaf1, style.edge(palette, 1), 12, 1f);
         surface.setGrainSpec(card.grainSpec(task));
         card.setChainScrollListener(() -> surface.setGrainSpec(card.grainSpec(task)));
     }

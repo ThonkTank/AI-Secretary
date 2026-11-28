@@ -54,7 +54,7 @@ public final class DashboardRenderer {
         if (state != null && state.containsKey("tasks.priorityOrder"))
             sortPriority = state.getBoolean("tasks.priorityOrder");
     }
-    private FocusTaskView focus;
+    private final EdgeAutoScroller.ScrollHost scrollHost;
     private TodayOverviewView overview;
     private TodayDetailControls detailControls;
     private String selectedKey;
@@ -71,6 +71,7 @@ public final class DashboardRenderer {
                              AllTasksActionSink allTasksActions) {
         this.context = context;
         this.scroll = scroll;
+        scrollHost = new EdgeAutoScroller.AndroidScrollHost(scroll);
         this.content = content;
         this.todayActions = todayActions;
         this.optionsActions = optionsActions;
@@ -237,10 +238,6 @@ public final class DashboardRenderer {
     private void mountToday() {
         if (detailControls == null) detailControls = new TodayDetailControls(context, todayActions);
         content.setPadding(style.dp(24), style.dp(7), style.dp(16), style.dp(14));
-        focus = new FocusTaskView(context, rewardAnchors,
-                new EdgeAutoScroller.AndroidScrollHost(scroll));
-        focus.setId(R.id.dashboard_focus);
-        focus.setVisibility(View.GONE);
         overview = new TodayOverviewView(context, todayActions, rewardAnchors);
         listControls = new TaskListControls(context, allTasksActions);
         content.addView(listControls);
@@ -265,17 +262,11 @@ public final class DashboardRenderer {
         if (selected != null && overview.header(key) == null && (!dashboard.openTasks.isEmpty() || !dashboard.otherTasks.isEmpty()))
             selected = null;
         completedToday.bind(dashboard.completedToday, palette);
-        detailControls.bind(dashboard, palette);
-        focus.setVisibility(selected == null ? View.GONE : View.VISIBLE);
-        if (selected != null) {
-            boolean inline = overview.header(key) != null;
-            overview.expand(key, focus, detailControls.tools());
-            focus.setInline(inline);
-            FocusCardUiModel model = new FocusCardUiModel(selected, state.feature.focus,
-                    palette, state.focusStepLimit, state.repetitionInput, state.feature.reorder,
-                    state.timers, true);
-            focus.bind(model, false, todayActions);
-        }
+        if (selected == null) detailControls.hide();
+        else detailControls.bind(dashboard, palette);
+        FocusCardUiModel model = selected == null ? null : new FocusCardUiModel(selected, state.feature.focus,
+                palette, state.focusStepLimit, state.repetitionInput, state.feature.reorder, state.timers, true);
+        overview.bindDetails(key, model, detailControls.tools(), scrollHost);
         if (anchor != null && anchor.isShown())
             androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
                 if (java.util.Objects.equals(key, selectedKey) && anchor.isAttachedToWindow())

@@ -516,6 +516,7 @@ public final class FocusStepRowView extends LinearLayout {
     public List<GrainOcclusion> grainOcclusions() {
         List<GrainOcclusion> views = new ArrayList<>();
         views.add(GrainOcclusion.text(title));
+        if (menu.getVisibility() == VISIBLE) views.add(GrainOcclusion.text(menu));
         if (amount.getVisibility() == VISIBLE) views.add(GrainOcclusion.text(amount));
         if (note.getVisibility() == VISIBLE) views.add(GrainOcclusion.text(note));
         if (controls.getVisibility() == VISIBLE) {

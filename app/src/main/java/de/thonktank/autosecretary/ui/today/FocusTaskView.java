@@ -22,7 +22,6 @@ public final class FocusTaskView extends FrameLayout {
     private String boundTaskId;
     private boolean deferPending;
     private boolean detailed;
-    private boolean inline;
     private TodayActionSink actions = action -> { };
 
     public FocusTaskView(Context context) {
@@ -53,8 +52,6 @@ public final class FocusTaskView extends FrameLayout {
         animations = new FocusCardAnimationController(context, this, surface);
     }
 
-    public void setInline(boolean inline) { this.inline = inline; }
-
     public void bind(FocusCardUiModel model, boolean stacked, TodayActionSink events) {
         detailed = model.detailed;
         FocusTaskUiModel task = model.task;
@@ -63,16 +60,15 @@ public final class FocusTaskView extends FrameLayout {
         boolean focusChanged = boundTaskId != null && !boundTaskId.equals(task.taskId());
         boundTaskId = task.taskId();
         boolean compact = task.ongoing && task.steps.isEmpty();
-        setMinimumHeight(inline ? 0 : compact ? style.dimen(R.dimen.focus_card_compact_min_height)
+        setMinimumHeight(compact ? style.dimen(R.dimen.focus_card_compact_min_height)
                 : task.steps.isEmpty() && task.chains.isEmpty() ? style.dimen(R.dimen.focus_card_empty_min_height) : 0);
-        cardParams.topMargin = compact || inline ? 0 : style.dimen(R.dimen.focus_card_top);
+        cardParams.topMargin = compact ? 0 : style.dimen(R.dimen.focus_card_top);
         surface.setLayoutParams(cardParams);
         surface.setTranslationY(0f);
         surface.setAlpha(1f);
-        card.setInline(inline);
         card.bind(model, actions, () -> deferPending = true);
-        decoration.bind(task, stacked, compact, palette, card, inline);
-        if (focusChanged && !inline) {
+        decoration.bind(task, stacked, compact, palette, card);
+        if (focusChanged) {
             boolean deferred = deferPending;
             deferPending = false;
             animations.focusChanged(palette, deferred);
