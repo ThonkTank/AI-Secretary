@@ -33,7 +33,7 @@ public final class FocusStepRowView extends LinearLayout {
     private final View topLine;
     private final View bottomLine;
     private final LinearLayout body;
-    private final LinearLayout header;
+    private final SwipeHeader header;
     private final DewDotView reward;
     private final TextView title;
     private final LinearLayout titleArea;
@@ -67,7 +67,7 @@ public final class FocusStepRowView extends LinearLayout {
         bottomLine = new View(context);
         addView(bottomLine, new LayoutParams(-1, style.dp(1)));
 
-        header = new LinearLayout(context);
+        header = new SwipeHeader(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setMinimumHeight(style.dp(48));
         reward = new DewDotView(context);
@@ -336,6 +336,10 @@ public final class FocusStepRowView extends LinearLayout {
     }
 
     private void emitExecution(StepExecutionUiAction action, TodayActionSink events) {
+        emitExecution(getContext(), action, events);
+    }
+
+    static void emitExecution(Context context, StepExecutionUiAction action, TodayActionSink events) {
         switch (action.kind) {
             case TOGGLE:
                 events.emit(TodayAction.toggleStep(action.stepId));
@@ -345,19 +349,19 @@ public final class FocusStepRowView extends LinearLayout {
             case COLLECT_FLOW:
                 events.emit(TodayAction.collectFlow(action.stepId)); return;
             case TOGGLE_WITH_DELAY:
-                FlowDurationDialog.show(getContext(), getContext().getString(
+                FlowDurationDialog.show(context, context.getString(
                                 R.string.flow_delay_prompt_title), action.proposedDelayMillis,
                         delay -> events.emit(TodayAction.toggleStep(action.stepId, delay)));
                 return;
             case TOGGLE_FLOW_RUN_STEP_WITH_DELAY:
-                FlowDurationDialog.show(getContext(), getContext().getString(R.string.flow_delay_prompt_title),
+                FlowDurationDialog.show(context, context.getString(R.string.flow_delay_prompt_title),
                         action.proposedDelayMillis, delay -> events.emit(TodayAction.completeFlowStep(action.stepId, delay)));
                 return;
             case START_FLOW_CANDIDATE:
                 events.emit(TodayAction.startFlowCandidate(action.stepId));
                 return;
             case START_FLOW_CANDIDATE_WITH_DELAY:
-                FlowDurationDialog.show(getContext(), getContext().getString(
+                FlowDurationDialog.show(context, context.getString(
                                 R.string.flow_delay_prompt_title), action.proposedDelayMillis,
                         delay -> events.emit(TodayAction.startFlowCandidate(
                                 action.stepId, delay)));
@@ -374,8 +378,32 @@ public final class FocusStepRowView extends LinearLayout {
         throw new AssertionError("Unhandled step action " + action.kind);
     }
 
+    static int label(StepExecutionUiAction action) {
+        return switch (action.kind) {
+            case ADVANCE_PLANNED_REPETITIONS, SUBMIT_REPETITION -> R.string.swipe_record_set;
+            case START_FLOW_CANDIDATE, START_FLOW_CANDIDATE_WITH_DELAY -> R.string.swipe_start_flow;
+            case COLLECT_FLOW -> R.string.swipe_collect;
+            default -> R.string.action_complete;
+        };
+    }
+
+    void bindSwipe(de.thonktank.autosecretary.presentation.today.TaskActionTarget owner,
+                   FocusStepRowUiModel row, DayPalette palette, TodayActionSink events) {
+        int label = row.step.repetitionProgress == null && row.action.kind == StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS
+                ? R.string.action_complete : label(row.action);
+        if (row.step.repetitionProgress != null && row.step.repetitionProgress.kind == RepetitionProgressUiModel.Kind.SINGLE)
+            label = R.string.swipe_record_reps;
+        Runnable complete = row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION
+                ? () -> events.emit(TodayAction.submitNextRepetition(row.id())) : () -> emitExecution(row.action, events);
+        var right = reward.isClickable() ? new SwipeHeader.Action(label, complete) : null;
+        var left = new SwipeHeader.Action(R.string.swipe_tomorrow, () -> events.emit(TodayAction.tomorrow(owner, row.id())));
+        header.bind(owner.item.key() + ":" + row.id(), palette, right, left);
+    }
+
     private void showStepMenu(View anchor, FocusStepUiModel step, TodayActionSink events) {
         PopupMenu popup = new PopupMenu(getContext(), anchor);
+        if (header.right() != null) popup.getMenu().add(0, 4, 0, header.right().label());
+        if (header.left() != null) popup.getMenu().add(0, 5, 0, header.left().label());
         int editBase = 1_000;
         if (step.repetitionProgress != null && !step.isDone()) {
             for (int index = 0; index < step.repetitionProgress.repetitions.size(); index++) {
@@ -389,10 +417,17 @@ public final class FocusStepRowView extends LinearLayout {
         if (step.repetitionProgress != null && !step.isDone())
             popup.getMenu().add(0, finishId, finishOrder + 1, R.string.action_finish_today);
         int stepEditId = 3;
-        popup.getMenu().add(0, stepEditId, 0, R.string.action_edit_step);
         int noteId = 2;
-        popup.getMenu().add(0, noteId, 0, R.string.action_edit_step_note);
+        if (step.activeAction.kind != StepExecutionUiAction.Kind.COLLECT_FLOW) {
+            popup.getMenu().add(0, stepEditId, 0, R.string.action_edit_step);
+            popup.getMenu().add(0, noteId, 0, R.string.action_edit_step_note);
+        }
         popup.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 4 || item.getItemId() == 5) {
+                var action = item.getItemId() == 4 ? header.right() : header.left();
+                if (action != null) action.perform().run();
+                return true;
+            }
             if (item.getItemId() == stepEditId) {
                 events.emit(TodayAction.editStep(step.noteTargetId));
                 return true;
@@ -420,6 +455,8 @@ public final class FocusStepRowView extends LinearLayout {
         title.setLongClickable(longClick != null);
         body.setLongClickable(longClick != null);
         body.setOnLongClickListener(longClick);
+        header.setOnLongClickListener(longClick);
+        header.setLongClickable(longClick != null);
         title.setOnLongClickListener(longClick);
         bindAccessibility(stepId, stepTitle, canMoveUp, canMoveDown, canSelect, action);
     }
@@ -433,6 +470,8 @@ public final class FocusStepRowView extends LinearLayout {
             @Override public void onInitializeAccessibilityNodeInfo(
                     View host, AccessibilityNodeInfo info) {
                 super.onInitializeAccessibilityNodeInfo(host, info);
+                if (header.right() != null) info.addAction(accessibilityAction(R.id.action_swipe_right, header.right().label()));
+                if (header.left() != null) info.addAction(accessibilityAction(R.id.action_swipe_left, header.left().label()));
                 if (canSelect) info.addAction(accessibilityAction(
                         R.id.action_today_step_select, R.string.a11y_today_step_select));
                 if (canMoveUp) {
@@ -451,6 +490,9 @@ public final class FocusStepRowView extends LinearLayout {
 
             @Override public boolean performAccessibilityAction(View host, int actionId,
                                                                 android.os.Bundle arguments) {
+                var swipe = actionId == R.id.action_swipe_right ? header.right()
+                        : actionId == R.id.action_swipe_left ? header.left() : null;
+                if (swipe != null) { swipe.perform().run(); return true; }
                 return action.perform(stepId, actionId)
                         || super.performAccessibilityAction(host, actionId, arguments);
             }

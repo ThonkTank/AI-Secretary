@@ -268,7 +268,17 @@ public final class DashboardUiMapper {
     private List<FocusStepUiModel> flowSteps(FlowTaskSheet sheet, LocalDate today, Dashboard dashboard) {
         List<FocusStepUiModel> result = new ArrayList<>();
         for (FlowTaskSheet.Entry entry : sheet.entries) {
-            if (entry.kind == FlowTaskSheet.Entry.Kind.COLLECTION) continue;
+            if (entry.kind == FlowTaskSheet.Entry.Kind.COLLECTION) {
+                if (sheet.entries.size() > 1) {
+                    RewardBreakdown reward = RewardPolicy.routine(Math.toIntExact(entry.run.uncollectedTau),
+                            dashboard.combos.get(ComboProgress.taskOwner(sheet.task.id)));
+                    result.add(FocusStepUiModel.executable(entry.targetId, entry.title,
+                            resumptionLabel(dashboard, TodayPlacement.Kind.FLOW_TASK_SHEET, sheet.placement.id,
+                                    entry.targetId, today, ""), "", false, StepExecutionUiAction.collectFlow(entry.targetId),
+                            null, reward, 0, reward.resultXp));
+                }
+                continue;
+            }
             de.thonktank.autosecretary.domain.model.StepPrescription prescription;
             String note;
             String id;
@@ -317,8 +327,12 @@ public final class DashboardUiMapper {
         runs.sort(java.util.Comparator.comparingLong((FlowRunSummary run) -> run.queueOrder)
                 .thenComparing(run -> run.id));
         List<de.thonktank.autosecretary.presentation.today.FlowChainUiModel> result = new ArrayList<>();
-        for (FlowRunSummary run : runs) result.add(
+        for (FlowRunSummary run : runs) {
+            if (run.collectionAvailable && sheet.entries.stream().noneMatch(entry ->
+                    entry.kind == FlowTaskSheet.Entry.Kind.COLLECTION && entry.targetId.equals(run.id))) continue;
+            result.add(
                 new de.thonktank.autosecretary.presentation.today.FlowChainUiModel(run, dashboard.combos, rewardTexts));
+        }
         return result;
     }
 

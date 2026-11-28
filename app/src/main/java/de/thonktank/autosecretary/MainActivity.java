@@ -496,9 +496,15 @@ public class MainActivity extends ComponentActivity {
             Toast.makeText(this, request.message, Toast.LENGTH_LONG).show();
             acknowledgeTodayRequest(request.id);
         } else if (request.kind == TodayRequest.Kind.TASK_MENU) {
+            var header = renderer.taskHeader(request.target.item.key());
+            var entries = new java.util.ArrayList<>(java.util.List.of(getString(R.string.task_edit),
+                    getString(R.string.task_move), getString(R.string.task_delete), getString(R.string.task_priority)));
+            var gestures = new java.util.ArrayList<de.thonktank.autosecretary.ui.today.SwipeHeader.Action>();
+            if (header != null && header.right() != null) gestures.add(header.right());
+            if (header != null && header.left() != null) gestures.add(header.left());
+            for (var gesture : gestures) entries.add(getString(gesture.label()));
             todayRequestWindow = new AlertDialog.Builder(this).setTitle(request.title)
-                    .setItems(new String[]{getString(R.string.task_edit),
-                            getString(R.string.task_move), getString(R.string.task_delete), getString(R.string.task_priority)},
+                    .setItems(entries.toArray(new String[0]),
                             (dialog, which) -> {
                                 if (which == 0) todayViewModel.dispatch(
                                         TodayAction.editTask(request.id));
@@ -506,7 +512,10 @@ public class MainActivity extends ComponentActivity {
                                         TodayAction.requestMoveTask(request.id));
                                 else if (which == 2) todayViewModel.dispatch(
                                         TodayAction.requestDeleteTask(request.id));
-                                else {
+                                else if (which >= 4) {
+                                    acknowledgeTodayRequest(request.id);
+                                    gestures.get(which - 4).perform().run();
+                                } else {
                                     acknowledgeTodayRequest(request.id);
                                     de.thonktank.autosecretary.ui.today.TaskListControls.choosePriority(this,
                                             de.thonktank.autosecretary.domain.model.TaskId.of(request.target.taskId),

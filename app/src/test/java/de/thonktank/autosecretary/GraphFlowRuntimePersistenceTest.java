@@ -112,6 +112,32 @@ public final class GraphFlowRuntimePersistenceTest {
         runtime.collect(runId); assertEquals(paid, repository.today.xp()); assertTrue(projection().sheets.isEmpty());
     }
 
+    @Test public void postponingOneReadyRunKeepsItsSiblingCollectable() {
+        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Wäsche")
+                .addStep("Start", FlowDelayPolicy.fixed(100)).edit());
+        String first = runtime.start(candidate(task, "Start"), null).runId;
+        String second = runtime.start(candidate(task, "Start"), null).runId;
+        now += 100;
+        runtime.activateReady();
+        var mapper = new de.thonktank.autosecretary.presentation.DashboardUiMapper((key, args) -> "Text");
+        var dashboard = app.today.loadDashboard.execute(DATE);
+        var details = mapper.mapOverview(dashboard, DATE).openTasks.get(0).detail;
+        assertEquals(Set.of(first, second), new HashSet<>(details.steps.stream()
+                .map(step -> step.activeAction.stepId).toList()));
+        String sheetId = dashboard.flowTaskSheets.get(0).placement.id;
+        assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.FLOW_TASK_SHEET, sheetId, second));
+        var today = mapper.mapOverview(app.today.loadDashboard.execute(DATE), DATE);
+        assertEquals(List.of(first), today.openTasks.get(0).detail.chains.stream().map(run -> run.runId).toList());
+        assertEquals(2, today.otherTasks.get(0).detail.steps.size());
+        assertTrue(runtime.collect(first).reward.xp > 0);
+        assertTrue(mapper.mapOverview(app.today.loadDashboard.execute(DATE), DATE).openTasks.isEmpty());
+        LocalDate tomorrow = DATE.plusDays(1);
+        var resumed = mapper.mapOverview(app.today.loadDashboard.execute(tomorrow), tomorrow);
+        assertEquals(second, resumed.openTasks.get(0).detail.chains.get(0).runId);
+        assertTrue(runtime.collect(second).reward.xp > 0);
+    }
+
     @Test public void oneStepCollectsThroughTheRealLedgerOnceAndLeavesNoOpenExecution() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Ein Ablauf").addStep("Beginnen", FlowDelayPolicy.fixed(0)).edit());
         String candidate = candidate(task, "Beginnen");

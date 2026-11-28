@@ -137,6 +137,76 @@ final class TodayProductInteractionScenario {
         }
     }
 
+    void swipes() {
+        Context context = instrumentation.getTargetContext();
+        assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
+        AppContainer app = AutoSecretaryApplication.from(context).container();
+        UiDevice device = UiDevice.getInstance(instrumentation);
+        List<TaskId> created = new ArrayList<>();
+        try (ProductActivitySession session = new ProductActivitySession(instrumentation)) {
+            MainActivity activity = session.launch();
+            View root = activity.getWindow().getDecorView();
+            for (boolean all : new boolean[]{false, true}) {
+                String title = "Wischen " + UUID.randomUUID().toString().substring(0, 8);
+                var id = app.catalog.create.execute(definition(title));
+                created.add(id);
+                app.today.materializeDue.execute();
+                var owner = queue(app).stream().filter(e -> e.task != null && e.task.task.id.equals(id)).findFirst().get();
+                app.today.addTodayStep.execute(owner.id, "Erster");
+                app.today.addTodayStep.execute(owner.id, "Zweiter");
+                if (all) object(device, By.res(context.getPackageName(), "navigation_all_tasks")).click();
+                var titleNode = awaitView(root, v -> v.getContentDescription() != null
+                        && v.getContentDescription().toString().startsWith(context.getString(R.string.today_open_task, title)));
+                reveal(activity, titleNode);
+                object(device, By.descStartsWith(context.getString(R.string.today_open_task, title))).click();
+                awaitFocus(root, title);
+                var second = awaitView(root, v -> v instanceof TextView label && "Zweiter".contentEquals(label.getText()));
+                SwipeHeader header = ancestorHeader(second);
+                swipe(activity, header, true, true);
+                assertFalse(app.database.steps().occurrenceSteps(owner.id).get(1).done);
+                swipe(activity, header, true, false);
+                awaitView(root, v -> v instanceof TextView label && context.getResources().getQuantityString(
+                        R.plurals.focus_steps_done, 1, 1).contentEquals(label.getText())
+                        || v instanceof TextView group && context.getString(R.string.today_step_done_group, 1).contentEquals(group.getText()));
+                var results = app.database.steps().occurrenceSteps(owner.id);
+                assertFalse(results.get(0).done);
+                assertTrue(results.get(1).done);
+                var first = awaitView(root, v -> v instanceof TextView label && "Erster".contentEquals(label.getText()));
+                swipe(activity, ancestorHeader(first), false, false);
+                PresentationAwaiter.await(instrumentation, "Wiedervorlage wurde nicht angezeigt", () -> {
+                    var label = find(root, v -> v.getContentDescription() != null
+                            && v.getContentDescription().toString().startsWith(context.getString(R.string.today_collapse_task, title)));
+                    return all ? label != null && label.getContentDescription().toString().contains(context.getString(R.string.task_tomorrow))
+                            : !header.isAttachedToWindow() && find(root, v -> v instanceof TextView text
+                            && title.contentEquals(text.getText())) == null;
+                }, root);
+                assertTrue(app.database.today().resumptions().stream().anyMatch(value -> value.ownerId.equals(owner.id)
+                        && value.stepId.equals(results.get(0).id)));
+                assertFalse(keys(queue(app)).contains(owner.key()));
+            }
+        } finally {
+            for (var task : created) app.catalog.delete.execute(task);
+        }
+    }
+
+    private static SwipeHeader ancestorHeader(View label) {
+        View current = label;
+        while (!(current instanceof SwipeHeader)) current = (View) current.getParent();
+        return (SwipeHeader) current;
+    }
+
+    private void swipe(MainActivity activity, SwipeHeader view, boolean right, boolean cancel) {
+        Rect bounds = reveal(activity, view);
+        int y = bounds.centerY();
+        int a = bounds.left + bounds.width() / 4, b = bounds.right - bounds.width() / 4;
+        TouchGestureDriver finger = new TouchGestureDriver(instrumentation, view);
+        try {
+            finger.down(new int[]{right ? a : b, y});
+            finger.moveTo(new int[]{right ? b : a, y});
+            if (cancel) finger.moveTo(new int[]{right ? a : b, y});
+        } finally { finger.up(); }
+    }
+
     private void holdVesselUntilConfirmation(MainActivity activity, UiDevice device, String title) {
         String prefix = title + ", ";
         View vessel = awaitView(activity.getWindow().getDecorView(), view ->

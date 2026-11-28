@@ -134,6 +134,7 @@ public final class FocusStepListLayout extends ViewGroup {
                 addView(row, getChildCount() - 1, new MarginLayoutParams(-1, -2));
             row.bind(projected, model.palette,
                     model.repetitionInput, model.timers, actions);
+            row.bindSwipe(model.task.actionTarget, projected, model.palette, actions);
             boolean reorderable = !projected.step.activeAction.isFlowExecution();
             final int renderedIndex = index;
             row.bindInteractions(projected.id(), projected.step.title,

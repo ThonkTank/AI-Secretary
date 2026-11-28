@@ -104,8 +104,7 @@ public final class TodayOverviewView extends LinearLayout {
         for (var task : available) {
             String key = task.row.actionTarget.item.key();
             details.put(key, task.detail);
-            executions.put(key, task);
-            occurrences.merge(task.row.taskId, 1, Integer::sum);
+            if (executions.put(key, task) == null) occurrences.merge(task.row.taskId, 1, Integer::sum);
         }
         String selected = dashboard.focus == null ? null : dashboard.focus.actionTarget.item.key();
         int index = 0;
@@ -129,8 +128,9 @@ public final class TodayOverviewView extends LinearLayout {
                 taskRow.bind(item.task, palette, details.get(key), key.equals(selected));
                 var execution = executions.get(key);
                 if (execution != null && (execution.tomorrow || occurrences.get(item.task.taskId) > 1)) {
-                    String qualifier = execution.tomorrow ? getContext().getString(R.string.task_tomorrow)
-                            : dateAndSlot(execution.scheduledOn, item.task.actionTarget.slot);
+                    String qualifier = execution.tomorrow ? getContext().getString(R.string.task_tomorrow) : "";
+                    if (occurrences.get(item.task.taskId) > 1) qualifier += (qualifier.isEmpty() ? "" : " · ")
+                            + dateAndSlot(execution.scheduledOn, item.task.actionTarget.slot);
                     taskRow.qualify(qualifier);
                 }
                 retained.put(key, taskRow);
@@ -226,7 +226,7 @@ public final class TodayOverviewView extends LinearLayout {
 
     private final class TaskRow extends LeafSurface {
         private final LinearLayout body;
-        private final LinearLayout header;
+        private final SwipeHeader header;
         private final LinearLayout titleTarget;
         private final TextView title;
         private final TextView progress;
@@ -242,7 +242,7 @@ public final class TodayOverviewView extends LinearLayout {
             this.hidden = hidden;
             body = column(getContext());
             front().addView(body, new android.widget.FrameLayout.LayoutParams(-1, -2));
-            header = new LinearLayout(getContext());
+            header = new SwipeHeader(getContext());
             header.setGravity(Gravity.CENTER_VERTICAL);
             header.setMinimumHeight(style.dp(62));
             header.setPadding(style.dp(14), 0, style.dp(13), 0);
@@ -344,6 +344,43 @@ public final class TodayOverviewView extends LinearLayout {
                 return true;
             });
             bindVessel(item, detail, palette);
+            boolean flow = item.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET;
+            SwipeHeader.Action right = item.actionTarget.item.kind == TodayItemTarget.Kind.TASK ? null
+                    : flow ? flowSwipe(item, detail, expanded)
+                    : item.terminalCondition
+                    ? new SwipeHeader.Action(R.string.condition_met, () -> actions.emit(TodayAction.requestClose(item.taskId, item.title)))
+                    : item.steps.stream().allMatch(step -> step.done)
+                    ? new SwipeHeader.Action(R.string.action_complete, () -> actions.emit(TodayAction.collectReady(item.itemId)))
+                    : new SwipeHeader.Action(R.string.today_end_day, () -> actions.emit(TodayAction.requestEndDay(item.actionTarget)));
+            var left = item.actionTarget.item.kind == TodayItemTarget.Kind.TASK ? null
+                    : new SwipeHeader.Action(R.string.swipe_tomorrow, () -> actions.emit(TodayAction.tomorrow(item.actionTarget, null)));
+            header.bind(item.actionTarget.item.key(), palette, right, left);
+            accessibleSwipe(R.id.action_swipe_left, left);
+            accessibleSwipe(R.id.action_swipe_right, right);
+        }
+
+        private void accessibleSwipe(int id, SwipeHeader.Action action) {
+            if (action == null) { ViewCompat.removeAccessibilityAction(titleTarget, id); return; }
+            ViewCompat.replaceAccessibilityAction(titleTarget,
+                    new AccessibilityNodeInfoCompat.AccessibilityActionCompat(id, null),
+                    getContext().getString(action.label()), (view, args) -> { action.perform().run(); return true; });
+        }
+
+        private SwipeHeader.Action flowSwipe(TimelineTaskUiModel item, FocusTaskUiModel detail, boolean expanded) {
+            if (detail == null) return null;
+            var choices = new java.util.ArrayList<SwipeHeader.Action>();
+            for (var step : detail.steps) if (!step.done) {
+                var action = step.activeAction;
+                choices.add(new SwipeHeader.Action(FocusStepRowView.label(action),
+                        () -> FocusStepRowView.emitExecution(getContext(), action, actions)));
+            }
+            for (var chain : detail.chains)
+                if (chain.mode == de.thonktank.autosecretary.presentation.today.FlowChainUiModel.Mode.READY
+                        && detail.steps.stream().noneMatch(step -> step.id.equals(chain.runId)))
+                    choices.add(new SwipeHeader.Action(R.string.swipe_collect, () -> actions.emit(TodayAction.collectFlow(chain.runId))));
+            if (choices.size() == 1) return choices.get(0);
+            if (expanded) return null;
+            return new SwipeHeader.Action(R.string.swipe_open_steps, () -> actions.emit(TodayAction.selectTask(item.actionTarget)));
         }
 
         private void bindVessel(TimelineTaskUiModel item, FocusTaskUiModel detail, DayPalette palette) {

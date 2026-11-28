@@ -47,9 +47,10 @@ public final class RepetitionInputReducer {
         if (action.kind == TodayAction.Kind.EDIT_REPETITION) {
             return new Result(current.edit(active, action.value), null);
         }
-        if (action.kind == TodayAction.Kind.SUBMIT_REPETITION) {
+        if (action.kind == TodayAction.Kind.SUBMIT_REPETITION || action.kind == TodayAction.Kind.SUBMIT_NEXT_REPETITION) {
             return new Result(RepetitionInputState.idle(), new Submission(active.id,
-                    current.valueFor(active), current.editingIndexFor(active)));
+                    current.valueFor(active), action.kind == TodayAction.Kind.SUBMIT_NEXT_REPETITION
+                    ? -1 : current.editingIndexFor(active)));
         }
         return new Result(current, null);
     }
@@ -59,6 +60,7 @@ public final class RepetitionInputReducer {
             case ADJUST_REPETITION:
             case EDIT_REPETITION:
             case SUBMIT_REPETITION:
+            case SUBMIT_NEXT_REPETITION:
                 return action.id;
             default:
                 return null;
