@@ -28,6 +28,7 @@ import de.thonktank.autosecretary.ui.leaf.LeafShape;
 import de.thonktank.autosecretary.ui.leaf.LeafSurface;
 import de.thonktank.autosecretary.ui.leaf.WoodGrainView;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -185,11 +186,38 @@ public final class TodayOverviewView extends LinearLayout {
         return row == null ? null : row.header;
     }
 
-    public void expand(String key, View steps, View tools) {
+    private FocusCardView inlineCard;
+    private FocusTaskView standaloneCard;
+
+    public void bindDetails(String key, FocusCardUiModel model, View tools,
+                            EdgeAutoScroller.ScrollHost scrollHost) {
         TaskRow row = rows.get(key);
-        LinearLayout destination = row == null ? this : row.body;
-        attach(destination, steps);
-        attach(destination, tools);
+        if (inlineCard != null) inlineCard.setVisibility(model != null && row != null ? VISIBLE : GONE);
+        if (standaloneCard != null) standaloneCard.setVisibility(model != null && row == null ? VISIBLE : GONE);
+        if (model == null) return;
+        View inactive = row == null ? inlineCard : standaloneCard;
+        if (inactive != null && inactive.getParent() instanceof ViewGroup parent) parent.removeView(inactive);
+        if (row == null) {
+            if (standaloneCard == null) {
+                standaloneCard = new FocusTaskView(getContext(), rewardAnchors, scrollHost);
+                standaloneCard.setId(R.id.dashboard_focus);
+            }
+            attach(this, standaloneCard);
+            attach(this, tools);
+            standaloneCard.bind(model, false, actions);
+            return;
+        }
+
+        if (inlineCard == null) {
+            inlineCard = new FocusCardView(getContext(), actions, scrollHost, System::currentTimeMillis);
+            inlineCard.setId(R.id.dashboard_focus);
+            inlineCard.setInline(true);
+        }
+        attach(row.body, inlineCard);
+        attach(row.body, tools);
+        inlineCard.bind(model, actions, () -> {});
+        inlineCard.registerRewardAnchors(rewardAnchors, model.task);
+        row.bindGrain(inlineCard);
     }
 
     private static void attach(LinearLayout parent, View view) {
@@ -235,6 +263,7 @@ public final class TodayOverviewView extends LinearLayout {
         private final FlowChainStripView chains;
         private final int variant;
         private final boolean hidden;
+        private int vesselLevel;
 
         TaskRow(String taskId, boolean hidden) {
             super(TodayOverviewView.this.getContext(), leafVariant(taskId) % 2 == 0 ? LEAF : REVERSED);
@@ -261,6 +290,7 @@ public final class TodayOverviewView extends LinearLayout {
             vessel = hidden ? null : new XpVesselView(getContext());
             chains = hidden ? null : new FlowChainStripView(getContext());
             if (!hidden) {
+                chains.setGrainChanged(this::requestLayout);
                 vessel.setCompact(true);
                 header.addView(vessel, new LinearLayout.LayoutParams(style.dp(50), style.dp(50)));
                 body.addView(chains, new LinearLayout.LayoutParams(-1, -2));
@@ -383,16 +413,24 @@ public final class TodayOverviewView extends LinearLayout {
             return new SwipeHeader.Action(R.string.swipe_open_steps, () -> actions.emit(TodayAction.selectTask(item.actionTarget)));
         }
 
+        private void bindGrain(FocusCardView card) {
+            List<GrainSpec.Anchor> anchors = new ArrayList<>(chains.anchors());
+            if (vessel.getVisibility() == VISIBLE) anchors.add(GrainSpec.anchor(vessel, vesselLevel));
+            List<GrainOcclusion> masks = new ArrayList<>(chains.occlusions());
+            masks.add(GrainOcclusion.text(title));
+            masks.add(GrainOcclusion.text(progress));
+            if (card != null) card.appendStepGrain(anchors, masks);
+            setGrainSpec(GrainSpec.anchors(anchors, masks));
+        }
+
         private void bindVessel(TimelineTaskUiModel item, FocusTaskUiModel detail, DayPalette palette) {
             boolean flow = item.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET;
             vessel.setVisibility(flow ? GONE : VISIBLE);
             chains.bind(detail == null ? java.util.List.of() : detail.chains, palette, actions);
             chains.registerRewardAnchors(rewardAnchors);
+            vesselLevel = detail == null ? item.reward.comboStage : detail.grainLevel;
+            bindGrain(null);
             if (flow) return;
-
-            int level = detail == null ? item.reward.comboStage : detail.grainLevel;
-            setGrainSpec(GrainSpec.anchors(List.of(GrainSpec.anchor(vessel, level)),
-                    List.of(GrainOcclusion.text(title), GrainOcclusion.text(progress))));
 
             boolean hasSteps = !item.steps.isEmpty();
             boolean ready = hasSteps && item.steps.stream().allMatch(step -> step.done);

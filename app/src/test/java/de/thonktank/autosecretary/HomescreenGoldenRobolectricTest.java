@@ -48,7 +48,7 @@ public final class HomescreenGoldenRobolectricTest {
     @Test
     @Config(sdk = 35, qualifiers = "w320dp-h700dp-xhdpi")
     public void renderNarrowExpandedLeaf() throws Exception {
-        render("full", "expanded-320", 640, 1400, true);
+        render("grown-leaf", "expanded-320", 640, 1400, true);
     }
 
     @Test
