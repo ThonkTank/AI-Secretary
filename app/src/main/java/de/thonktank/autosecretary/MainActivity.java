@@ -152,7 +152,6 @@ public class MainActivity extends ComponentActivity {
                 todayViewModel::dispatch,
                 optionsViewModel::dispatch, versionName(),
                 rewardAnchors, allTasksViewModel::dispatch);
-        renderer.restoreSort(savedInstanceState);
         renderer.setNavigate(destination -> shellViewModel.dispatch(AppShellAction.destinationSelected(destination)));
         editorState = editorViewModel.state().getValue();
         editorCoordinator = new TaskEditorCoordinator(this, root, dashboardScreen,
@@ -221,7 +220,6 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        renderer.saveSort(outState);
         if (todayRequestWindow != null && todayRequestWindow.isShowing() && handledTodayRequestId != null)
             outState.putString(VISIBLE_TODAY_REQUEST, handledTodayRequestId);
     }

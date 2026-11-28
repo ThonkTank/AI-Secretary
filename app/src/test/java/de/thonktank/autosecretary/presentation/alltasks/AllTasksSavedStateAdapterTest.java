@@ -45,6 +45,12 @@ public final class AllTasksSavedStateAdapterTest {
         assertFalse(encoded.containsKey("drag"));
     }
 
+    @Test public void explicitDayOrderSurvivesRecreation() {
+        AllTasksPresentationState state = AllTasksPresentationState.defaults().withPriorityOrder(false);
+        assertEquals(Boolean.FALSE, adapter.decode(adapter.encode(state)).priorityOrder);
+        assertEquals(null, adapter.decode(new Bundle()).priorityOrder);
+    }
+
     @Test public void legacyTaskExpansionKeyIsDeliberatelyIgnored() {
         Bundle legacy = new Bundle();
         legacy.putStringArrayList("expanded", new ArrayList<>(Collections.singleton("task")));

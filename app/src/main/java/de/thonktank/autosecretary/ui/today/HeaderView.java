@@ -31,6 +31,7 @@ public final class HeaderView extends FrameLayout {
     private final LeafSurface leaf;
     private final TextView greeting;
     private final TextView date;
+    private final LinearLayout status;
     private final TextView level;
     private final TextView progress;
     private final TextView add;
@@ -43,16 +44,16 @@ public final class HeaderView extends FrameLayout {
         LinearLayout row = new LinearLayout(context); row.setGravity(Gravity.CENTER_VERTICAL);
         leaf = new LeafSurface(context, SHAPE); leaf.setRotation(1.1f);
         leaf.setId(R.id.header_reward_anchor);
-        LinearLayout status = new LinearLayout(context); status.setGravity(Gravity.CENTER_VERTICAL);
+        status = new LinearLayout(context); status.setGravity(Gravity.CENTER_VERTICAL);
         status.setPadding(style.dp(22), style.dp(10), style.dp(24), style.dp(13));
         greeting = style.serif("", 16, 0, true, 300);
         LinearLayout heading = new LinearLayout(context);
         heading.setOrientation(LinearLayout.VERTICAL);
-        date = style.sans("", 13, 0, false);
+        date = style.serif("", 20, 0, false, 500);
         date.setSingleLine();
         date.setEllipsize(android.text.TextUtils.TruncateAt.END);
         date.setVisibility(GONE);
-        heading.addView(date);
+        row.addView(date, new LinearLayout.LayoutParams(0, -2, 1));
         heading.addView(greeting);
         status.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout values = new LinearLayout(context); values.setOrientation(LinearLayout.VERTICAL);
@@ -80,6 +81,9 @@ public final class HeaderView extends FrameLayout {
 
     public void bind(LocalTime time, DayPalette palette, XpProgress value) {
         setPadding(style.dp(60), style.dp(12), style.dp(22), 0);
+        setBackgroundColor(Color.TRANSPARENT);
+        sizeLeaf(true);
+        greeting.setVisibility(VISIBLE);
         greeting.setText(DayPalette.greetingRes(time));
         greeting.setTextSize(16);
         date.setVisibility(GONE);
@@ -87,16 +91,33 @@ public final class HeaderView extends FrameLayout {
     }
 
     public void bindOverview(java.time.LocalDate today, DayPalette palette, XpProgress value) {
-        setPadding(style.dp(24), style.dp(12), style.dp(16), 0);
-        greeting.setText(R.string.today_title);
-        greeting.setTextSize(26);
+        setPadding(style.dp(18), style.dp(6), style.dp(8), 0);
+        setBackgroundColor(getContext().getColor(R.color.journal_canopy));
+        greeting.setVisibility(GONE);
         date.setVisibility(VISIBLE);
         String pattern = getResources().getConfiguration().screenWidthDp < 365
                 ? "EEE, d. MMM" : "EEEE, d. MMMM";
         date.setText(today.format(java.time.format.DateTimeFormatter.ofPattern(pattern,
                 java.util.Locale.GERMANY)));
-        date.setTextColor(palette.hint);
+        date.setTextColor(getContext().getColor(R.color.journal_parchment));
         bindLevel(palette, value);
+        sizeLeaf(false);
+    }
+
+    private void sizeLeaf(boolean full) {
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) leaf.getLayoutParams();
+        int width = full ? 0 : style.dp(32) + (int) Math.ceil(Math.max(
+                level.getPaint().measureText(level.getText().toString()),
+                progress.getPaint().measureText(progress.getText().toString())));
+        if (params.width != width) {
+            params.width = width;
+            params.weight = full ? 1 : 0;
+            params.height = style.dp(full ? 69 : 60);
+            status.setLayoutParams(new LayoutParams(full ? -1 : -2, -1, Gravity.END));
+            leaf.setLayoutParams(params);
+        }
+        int side = style.dp(full ? 22 : 16);
+        status.setPadding(side, 0, side, 0);
     }
 
     private void bindLevel(DayPalette palette, XpProgress value) {
@@ -105,13 +126,12 @@ public final class HeaderView extends FrameLayout {
         progress.setText(getContext().getString(R.string.xp_progress, value.inLevel, value.required));
         progress.setTextColor(palette.muted);
         WoodGrainView.applyTextHalo(greeting, palette.leaf2);
-        WoodGrainView.applyTextHalo(date, palette.leaf2);
         WoodGrainView.applyTextHalo(level, palette.leaf2);
         WoodGrainView.applyTextHalo(progress, palette.leaf2);
         leaf.bindSurface(palette, palette.leaf2, palette.leaf2Edge, 7, .7f);
         add.setTextColor(palette.lightText); add.setBackground(style.pill(palette.light, 24));
         leaf.setGrainSpec(GrainSpec.corner(LeafShape.Corner.TOP_RIGHT, value.ratio,
-                Arrays.asList(GrainOcclusion.text(greeting), GrainOcclusion.text(date),
+                Arrays.asList(GrainOcclusion.text(greeting),
                         GrainOcclusion.text(level),
                         GrainOcclusion.text(progress))));
     }

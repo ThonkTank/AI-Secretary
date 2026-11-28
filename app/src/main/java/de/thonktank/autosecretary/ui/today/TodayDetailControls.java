@@ -11,6 +11,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -25,6 +26,7 @@ import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.ui.leaf.LeafShape;
+import de.thonktank.autosecretary.ui.leaf.GrainOcclusion;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,8 +38,8 @@ public final class TodayDetailControls {
     private final UiStyle style;
     private final TodayActionSink actions;
     private final LinearLayout tools;
-    private final TextView sort;
-    private final TextView add;
+    private final TextView stepsLabel;
+    private final TextView edit;
     private final TextView menu;
     private AlertDialog openDialog;
 
@@ -46,25 +48,27 @@ public final class TodayDetailControls {
         this.actions = actions;
         style = new UiStyle(context);
         tools = bar();
-        sort = button(R.string.today_sort_steps, true);
-        sort.setId(R.id.today_sort_steps);
-        add = button(R.string.today_step_add_short, true);
-        add.setId(R.id.today_add_step);
-        add.setContentDescription(context.getString(R.string.step_add));
+        stepsLabel = style.sans(context.getString(R.string.today_steps_label), 15, 0, true);
+        edit = button(R.string.today_edit_steps, false);
+        edit.setId(R.id.today_edit_steps);
         menu = style.sans("⋮", 21, 0, true);
         menu.setGravity(Gravity.CENTER);
         menu.setMinHeight(style.dp(48));
         menu.setMinWidth(style.dp(48));
         menu.setContentDescription(context.getString(R.string.content_task_menu));
         AccessibilityRoles.button(menu);
-        tools.addView(sort);
-        tools.addView(new View(context), new LinearLayout.LayoutParams(0, 0, 1));
-        tools.addView(add);
+        tools.addView(stepsLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        tools.addView(edit);
         tools.addView(menu);
         hide();
     }
 
     public View tools() { return tools; }
+
+    void appendGrainMasks(List<GrainOcclusion> masks) {
+        for (TextView text : List.of(stepsLabel, edit, menu))
+            if (text.getVisibility() == View.VISIBLE) masks.add(GrainOcclusion.text(text));
+    }
 
     public void hide() {
         tools.setVisibility(View.GONE);
@@ -78,15 +82,25 @@ public final class TodayDetailControls {
             return;
         }
         tools.setVisibility(View.VISIBLE);
-        tint(tools, palette);
         boolean occurrence = selected.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE;
-        sort.setVisibility(occurrence && selected.remainingSteps > 1 ? View.VISIBLE : View.GONE);
-        sort.setTextColor(palette.ink2);
-        sort.setOnClickListener(view -> showSort(selected, palette));
-        add.setVisibility(occurrence ? View.VISIBLE : View.GONE);
-        add.setTextColor(palette.accentText);
-        add.setBackground(style.pill(palette.accent, 24));
-        add.setOnClickListener(view -> showAddStep(selected.itemId()));
+        stepsLabel.setTextColor(palette.hint);
+        stepsLabel.setVisibility(selected.steps.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+        edit.setVisibility(occurrence ? View.VISIBLE : View.GONE);
+        edit.setTextColor(palette.ink);
+        edit.setOnClickListener(view -> {
+            PopupMenu popup = new PopupMenu(context, edit);
+            popup.getMenu().add(R.string.step_add).setOnMenuItemClickListener(item -> {
+                showAddStep(selected.itemId());
+                return true;
+            });
+            if (selected.remainingSteps > 1) {
+                popup.getMenu().add(R.string.today_sort_step_title).setOnMenuItemClickListener(item -> {
+                    showSort(selected, palette);
+                    return true;
+                });
+            }
+            popup.show();
+        });
         menu.setTextColor(palette.ink2);
         menu.setOnClickListener(view -> actions.emit(TodayAction.openTaskMenu(selected.actionTarget)));
     }

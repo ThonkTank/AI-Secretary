@@ -72,18 +72,20 @@ final class TodayProductInteractionScenario {
                 root = activity.getWindow().getDecorView();
                 awaitFocus(root, secondTitle);
                 for (String step : List.of("Messer holen", "Gemüse schneiden", "Reis aufsetzen")) {
-                    View add = awaitView(root, view -> view.getId() == R.id.today_add_step);
+                    View add = awaitView(root, view -> view.getId() == R.id.today_edit_steps);
                     reveal(activity, add);
                     instrumentation.runOnMainSync(add::performClick);
+                    object(device, By.text(context.getString(R.string.step_add))).click();
                     object(device, By.res(context.getPackageName(), "today_step_name_field")).setText(step);
                     device.waitForIdle();
                     object(device, By.text(context.getString(R.string.today_step_submit))).click();
                     awaitView(root, view -> view instanceof TextView
                             && step.contentEquals(((TextView) view).getText()));
                 }
-                View sort = awaitView(root, view -> view.getId() == R.id.today_sort_steps);
+                View sort = awaitView(root, view -> view.getId() == R.id.today_edit_steps);
                 reveal(activity, sort);
                 instrumentation.runOnMainSync(sort::performClick);
+                object(device, By.text(context.getString(R.string.today_sort_step_title))).click();
                 object(device, By.desc(context.getString(R.string.today_sort_step_up, "Gemüse schneiden"))).click();
                 Rect from = object(device, By.desc(context.getString(R.string.today_drag_step, "Reis aufsetzen")))
                         .getVisibleBounds();
@@ -112,6 +114,8 @@ final class TodayProductInteractionScenario {
                 assertTrue(device.pressBack());
                 holdVesselUntilConfirmation(activity, device, secondTitle);
                 object(device, By.text(context.getString(R.string.cancel))).click();
+                assertTrue("End-day dialog did not close", device.wait(Until.gone(
+                        By.text(context.getString(R.string.today_end_day_question))), 12_000));
                 assertTrue(keys(queue(container)).contains(b.key()));
 
                 holdVesselUntilConfirmation(activity, device, secondTitle);
@@ -212,14 +216,11 @@ final class TodayProductInteractionScenario {
         View vessel = awaitView(activity.getWindow().getDecorView(), view ->
                 view instanceof XpVesselView && view.isLongClickable() && view.getContentDescription() != null
                         && view.getContentDescription().toString().startsWith(prefix));
-        Rect bounds = reveal(activity, vessel);
-        TouchGestureDriver finger = new TouchGestureDriver(instrumentation, vessel);
-        try {
-            finger.down(new int[]{bounds.centerX(), bounds.centerY()});
-            object(device, By.text(activity.getString(R.string.today_end_day_question)));
-        } finally {
-            finger.up();
-        }
+        reveal(activity, vessel);
+        // The dialog can still own the input window after its cancel button was tapped.
+        // Wait for the vessel in the active accessibility window before sending another real press.
+        object(device, By.descStartsWith(prefix).longClickable(true)).longClick();
+        object(device, By.text(activity.getString(R.string.today_end_day_question)));
     }
 
     private static UiObject2 object(UiDevice device, BySelector selector) {
