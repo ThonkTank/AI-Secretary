@@ -13,18 +13,22 @@ import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.today.TaskResumption;
+import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+import java.util.function.Predicate;
 
 /** Transactional orchestrator for completion, reward projection, undo and scheduling. */
 public final class OccurrenceCompletionService {
@@ -119,11 +123,11 @@ public final class OccurrenceCompletionService {
 
     private List<RewardBooking> completeOpenSteps(Occurrence occurrence, String transactionId) {
         List<RewardBooking> bookings = new ArrayList<>();
-        var pending = heldSteps(occurrence.id, clock.today(), false);
-        var skipped = heldSteps(occurrence.id, clock.today(), true);
+        LocalDate day = clock.today();
+        Set<String> unavailable = resumptionStepIds(occurrence.id, row -> row.isHeldOn(day));
         for (OccurrenceStep step : steps.occurrenceSteps(occurrence.id)) {
-            if (!step.done && !pending.contains(step.id) && !skipped.contains(step.id)) bookings.addAll(stepExecution.completeWithPlannedResults(
-                    occurrence, step, transactionId).bookings);
+            if (!step.done && !unavailable.contains(step.id))
+                bookings.addAll(stepExecution.completeWithPlannedResults(occurrence, step, transactionId).bookings);
         }
         return bookings;
     }
@@ -136,12 +140,12 @@ public final class OccurrenceCompletionService {
         });
     }
 
-    private java.util.Set<String> heldSteps(String owner, java.time.LocalDate day, boolean skipped) {
-        java.util.Set<String> ids = new java.util.HashSet<>();
-        for (var row : today.resumptions()) {
-            if (row.kind() == de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE
-                    && row.ownerId().equals(owner) && row.pending(day)
-                    && row.resumeOn().equals(java.time.LocalDate.MAX) == skipped) ids.add(row.stepId());
+    private Set<String> resumptionStepIds(String occurrenceId, Predicate<TaskResumption> matches) {
+        Set<String> ids = new HashSet<>();
+        for (TaskResumption row : today.resumptions()) {
+            if (row.belongsTo(TodayPlacement.Kind.OCCURRENCE, occurrenceId)
+                    && !row.isWholeExecution() && matches.test(row))
+                ids.add(row.stepId());
         }
         return ids;
     }
@@ -154,7 +158,7 @@ public final class OccurrenceCompletionService {
                 return RewardReceipt.none();
 
             Task task = catalog.findTask(occurrence.taskId);
-            var skipped = heldSteps(occurrenceId, clock.today(), true);
+            Set<String> skipped = resumptionStepIds(occurrenceId, TaskResumption::isSkippedStep);
             if (task == null || task.archived || task.conditionDone
                     || (task.ongoing && !task.conditionText.isEmpty())
                     || steps.occurrenceSteps(occurrenceId).stream().anyMatch(step -> !step.done && !skipped.contains(step.id)))
@@ -180,8 +184,7 @@ public final class OccurrenceCompletionService {
 
             String transactionId = newId();
             List<String> timerSteps = new ArrayList<>();
-            var held = heldSteps(occurrenceId, day, false);
-            held.remove("");
+            Set<String> held = resumptionStepIds(occurrenceId, row -> row.isDeferredStepOn(day));
             boolean continuing = current.stream().anyMatch(step -> !step.done && held.contains(step.id));
             for (OccurrenceStep step : current) {
                 if (continuing && held.contains(step.id)) continue;
@@ -190,9 +193,7 @@ public final class OccurrenceCompletionService {
                         && step.repetitionProgress.results.stream().anyMatch(value -> value.repetitions > 0))
                     stepExecution.settleRecordedStep(occurrence, step, transactionId);
                 else if (continuing && !step.done)
-                    today.putResumption(new de.thonktank.autosecretary.domain.today.TaskResumption(
-                            de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE,
-                            occurrenceId, step.id, java.time.LocalDate.MAX), day);
+                    today.putResumption(TaskResumption.skipOccurrenceStep(occurrenceId, step.id), day);
             }
             int collected = uncollectedXp(today.rewardBookings(occurrenceId));
             List<RewardBooking> bookings = collected > 0
@@ -252,8 +253,9 @@ public final class OccurrenceCompletionService {
             return RewardReceipt.none();
         if (!flows.canHarvestOccurrence(occurrence)) return RewardReceipt.none();
         List<OccurrenceStep> occurrenceSteps = steps.occurrenceSteps(occurrence.id);
-        if (heldSteps(occurrence.id, clock.today(), false).stream().anyMatch(id ->
-                !id.isEmpty() && occurrenceSteps.stream().anyMatch(step -> step.id.equals(id) && !step.done)))
+        LocalDate day = clock.today();
+        Set<String> deferred = resumptionStepIds(occurrence.id, row -> row.isDeferredStepOn(day));
+        if (occurrenceSteps.stream().anyMatch(step -> !step.done && deferred.contains(step.id)))
             return RewardReceipt.none();
         int collected = uncollectedXp(today.rewardBookings(occurrence.id));
         boolean routine = !occurrenceSteps.isEmpty();
@@ -263,11 +265,10 @@ public final class OccurrenceCompletionService {
             break;
         }
         if (routine && collected <= 0 && hasMissedSteps) {
-            Set<String> skipped = heldSteps(occurrence.id, clock.today(), true);
+            Set<String> skipped = resumptionStepIds(occurrence.id, TaskResumption::isSkippedStep);
             if (occurrenceSteps.stream().anyMatch(step -> !step.done && !skipped.contains(step.id)))
                 return RewardReceipt.none();
         }
-        java.time.LocalDate day = clock.today();
         List<RewardBooking> bookings = bookHarvest(task, occurrence, routine, collected, transactionId, day, false);
         Occurrence harvested = hasMissedSteps
                 ? states.harvestWithMissedSteps(occurrence, day)

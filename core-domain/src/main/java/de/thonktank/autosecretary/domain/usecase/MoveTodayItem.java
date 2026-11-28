@@ -3,6 +3,7 @@ package de.thonktank.autosecretary.domain.usecase;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import java.time.LocalDate;
@@ -21,21 +22,22 @@ public final class MoveTodayItem {
         this.transactions = transactions; this.clock = clock;
     }
     public boolean tomorrow(TodayPlacement.Kind kind, String id, String stepId) {
-        if (kind == TodayPlacement.Kind.TASK) return false;
+        if (kind == null || kind == TodayPlacement.Kind.TASK || id == null || id.isEmpty()) return false;
         return transactions.inTransaction(() -> {
             LocalDate day = clock.today();
+            TaskResumption deferred = TaskResumption.deferUntil(kind, id, stepId, day.plusDays(1));
             Dashboard snapshot = dashboard.execute(day);
             var executions = new java.util.ArrayList<>(snapshot.tasks);
             executions.addAll(snapshot.additionalExecutions);
             boolean exists = kind == TodayPlacement.Kind.OCCURRENCE
                     ? executions.stream().anyMatch(task -> !task.done && task.occurrence != null
-                        && task.occurrence.id.equals(id) && (stepId.isEmpty() || task.steps.stream()
-                        .anyMatch(step -> !step.done && step.id.equals(stepId))))
+                        && task.occurrence.id.equals(id) && (deferred.isWholeExecution() || task.steps.stream()
+                        .anyMatch(step -> !step.done && step.id.equals(deferred.stepId()))))
                     : snapshot.flowTaskSheets.stream().anyMatch(sheet -> sheet.placement.id.equals(id)
-                        && (stepId.isEmpty() || sheet.entries.stream().anyMatch(entry -> entry.targetId.equals(stepId))));
+                        && (deferred.isWholeExecution() || sheet.entries.stream()
+                        .anyMatch(entry -> entry.targetId.equals(deferred.stepId()))));
             if (!exists) return false;
-            repository.putResumption(new de.thonktank.autosecretary.domain.today.TaskResumption(
-                    kind, id, stepId, day.plusDays(1)), day);
+            repository.putResumption(deferred, day);
             return true;
         });
     }
