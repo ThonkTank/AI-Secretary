@@ -40,7 +40,7 @@ public final class ProductActivitySession implements AutoCloseable, Application.
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)));
     }
 
-    MainActivity recreate() {
+    public MainActivity recreate() {
         MainActivity old = resumed;
         if (old == null) throw new AssertionError("No resumed product activity to recreate");
         return resumeAfter(old, old::recreate);

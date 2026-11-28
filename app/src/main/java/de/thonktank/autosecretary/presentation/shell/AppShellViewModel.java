@@ -31,6 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 
 import kotlinx.coroutines.flow.MutableStateFlow;
+import de.thonktank.autosecretary.presentation.navigation.AppDestination;
 import kotlinx.coroutines.flow.StateFlow;
 import kotlinx.coroutines.flow.StateFlowKt;
 
@@ -46,6 +47,7 @@ public final class AppShellViewModel extends ViewModel {
     private final ExecutorService worker;
     private final LatestReadPipeline<PresentationInvalidation, Appearance> appearanceReads;
     private final MutableStateFlow<AppShellScreenState> state;
+    private final MutableStateFlow<AppDestination> editorTarget = StateFlowKt.MutableStateFlow(null);
     private final Object lock = new Object();
     private AppShellScreenState current;
 
@@ -80,6 +82,16 @@ public final class AppShellViewModel extends ViewModel {
     }
 
     public StateFlow<AppShellScreenState> state() { return state; }
+
+    public StateFlow<AppDestination> editorTarget() { return editorTarget; }
+
+    public void requestEditor(AppDestination destination) {
+        editorTarget.compareAndSet(null, destination);
+    }
+
+    public boolean consumeEditorTarget(AppDestination destination) {
+        return editorTarget.compareAndSet(destination, null);
+    }
 
     public NavigationDestination taskListDestination() {
         synchronized (lock) {
