@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <item name="action_swipe_left" type="id" />
+    <item name="action_swipe_right" type="id" />
     <item name="task_list_management" type="id" />
     <item name="set_bars" type="id" />
     <item name="step_note_input" type="id" />

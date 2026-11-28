@@ -99,6 +99,10 @@ public final class TodayInteractionInstrumentationTest {
         new FlowDeadlineProductScenario().execute(true);
     }
 
+    @Test public void swipingTheSecondStepOnlyChangesThatExecutionInBothFilters() {
+        new TodayProductInteractionScenario().swipes();
+    }
+
     @Test public void longPressStartsReorder() {
         GestureScenario scenario = gestureScenario();
 

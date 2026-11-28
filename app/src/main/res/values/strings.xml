@@ -1,4 +1,11 @@
 <resources>
+    <string name="swipe_tomorrow">Auf morgen</string>
+    <string name="swipe_record_set">Satz buchen</string>
+    <string name="swipe_open_steps">Schritte anzeigen</string>
+    <string name="swipe_collect">Einsammeln</string>
+    <string name="swipe_start_flow">Ablauf starten</string>
+    <string name="swipe_right_hint">✓ %1$s</string>
+    <string name="swipe_left_hint">↶ %1$s</string>
     <string name="today_end_day_continue">„%1$s“ für heute beenden? Dein Teilfortschritt wird verbucht. Verschobene Schritte bleiben für morgen erhalten.</string>
     <string name="task_list_name">Aufgaben</string>
     <string name="task_list_today">Heute</string>

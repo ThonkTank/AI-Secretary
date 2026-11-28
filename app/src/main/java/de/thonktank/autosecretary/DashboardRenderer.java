@@ -216,6 +216,10 @@ public final class DashboardRenderer {
         }
     }
 
+    public SwipeHeader taskHeader(String key) {
+        return overview == null ? null : (SwipeHeader) overview.header(key);
+    }
+
     public void dispose() {
         if (detailControls != null) detailControls.hide();
     }
