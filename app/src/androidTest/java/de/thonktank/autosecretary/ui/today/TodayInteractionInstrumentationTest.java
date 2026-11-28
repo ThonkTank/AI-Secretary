@@ -351,7 +351,8 @@ public final class TodayInteractionInstrumentationTest {
         currentGesture = new TouchGestureDriver(instrumentation, target.get());
         accessibleAfter(() -> {
             currentGesture.down(new int[]{bounds.centerX(), bounds.centerY()});
-            currentGesture.holdForLongPress(); currentGesture.up();
+            awaitCondition("Long press opens the wait editor", () -> !activity.hasWindowFocus());
+            currentGesture.up();
         }, node -> "android.widget.EditText".contentEquals(node.getClassName()));
         assertTrue(recorded.isEmpty());
         assertTrue(currentAccessibleNode(node -> activity.getString(android.R.string.cancel)

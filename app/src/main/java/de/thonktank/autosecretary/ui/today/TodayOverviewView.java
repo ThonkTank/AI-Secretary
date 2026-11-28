@@ -345,7 +345,8 @@ public final class TodayOverviewView extends LinearLayout {
             });
             bindVessel(item, detail, palette);
             boolean flow = item.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET;
-            var right = flow ? flowSwipe(item, detail, expanded)
+            SwipeHeader.Action right = item.actionTarget.item.kind == TodayItemTarget.Kind.TASK ? null
+                    : flow ? flowSwipe(item, detail, expanded)
                     : item.terminalCondition
                     ? new SwipeHeader.Action(R.string.condition_met, () -> actions.emit(TodayAction.requestClose(item.taskId, item.title)))
                     : item.steps.stream().allMatch(step -> step.done)
