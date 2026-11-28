@@ -52,9 +52,7 @@ public final class CreateTask {
     }
 
     private long nextCatalogOrder() {
-        long last = 0;
-        for (Task task : catalog.allTasks()) last = Math.max(last, task.catalogOrder);
-        return last + CATALOG_ORDER_STEP;
+        return Math.max(0, catalog.maxCatalogOrder()) + CATALOG_ORDER_STEP;
     }
 
     private List<TaskStepTemplate> templates(TaskId taskId,

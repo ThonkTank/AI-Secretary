@@ -14,6 +14,7 @@ public interface CatalogRepository {
     Task findTask(TaskId id);
     List<Task> activeTasks();
     List<Task> allTasks();
+    long maxCatalogOrder();
     void deleteTask(TaskId id);
     void putScheduleEntries(List<TaskScheduleEntry> entries);
     void deleteScheduleEntry(String id);

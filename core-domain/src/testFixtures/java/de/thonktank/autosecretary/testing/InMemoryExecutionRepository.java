@@ -112,6 +112,9 @@ public final class InMemoryExecutionRepository {
         for (Task task : tasks.values()) if (!task.archived && !task.conditionDone) result.add(task);
         return result;
     }
+    public synchronized long maxCatalogOrder() {
+        return tasks.values().stream().mapToLong(task -> task.catalogOrder).max().orElse(0);
+    }
     public synchronized List<Task> allTasks() { return new ArrayList<>(tasks.values()); }
     public synchronized void deleteTask(TaskId id) {
         tasks.remove(id);

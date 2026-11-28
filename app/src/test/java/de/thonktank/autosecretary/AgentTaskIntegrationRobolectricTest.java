@@ -39,10 +39,12 @@ public final class AgentTaskIntegrationRobolectricTest {
     private AppDatabase database;
     private ApplicationUseCaseComposition app;
     private int ids;
+    private final List<String> queries = new ArrayList<>();
 
     @Before public void setup() {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),
-                AppDatabase.class).allowMainThreadQueries().build();
+                AppDatabase.class).allowMainThreadQueries()
+                .setQueryCallback((sql, args) -> queries.add(sql.trim()), Runnable::run).build();
         Clock clock = new Clock() {
             @Override public LocalDate today() { return LocalDate.of(2026, 10, 5); }
             @Override public LocalTime time() { return LocalTime.NOON; }
@@ -106,6 +108,22 @@ public final class AgentTaskIntegrationRobolectricTest {
                 .anyMatch(value -> value.definition.title.equals("Erste")));
     }
 
+    @Test public void failureBeforeReceiptCommitRollsBackTheWholeProposalAndAllowsRetry() {
+        AgentTaskChangeSet proposal = new AgentTaskChangeSet("retry", "Anlegen",
+                List.of(AgentTaskOperation.create(task("Erste")), AgentTaskOperation.create(task("Zweite"))));
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TEMP TRIGGER fail_receipt BEFORE INSERT ON task_write_receipts "
+                + "BEGIN SELECT RAISE(ABORT, 'test write failure'); END");
+        assertEquals(AgentTaskChangeResult.Status.REJECTED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
+        assertTrue(app.catalog.loadTaskCatalog.execute().items.isEmpty());
+
+        sql.execSQL("DROP TRIGGER fail_receipt");
+        AgentTaskChangeResult applied = app.catalog.applyAgentTaskChangeSet.execute(proposal);
+        assertEquals(2, applied.createdTaskIds.size());
+        assertEquals(applied.createdTaskIds, app.catalog.applyAgentTaskChangeSet.execute(proposal).createdTaskIds);
+        assertEquals(2, app.catalog.loadTaskCatalog.execute().items.size());
+    }
+
     @Test public void readsTheCatalogOnceForTwentyTargetsAndSkipsItForCreates() {
         RoomRepositoryFixture repository = new RoomRepositoryFixture(database);
         AtomicInteger reads = new AtomicInteger();
@@ -115,21 +133,31 @@ public final class AgentTaskIntegrationRobolectricTest {
             return app.catalog.loadTaskCatalog.execute();
         });
         ApplyAgentTaskChangeSet apply = new ApplyAgentTaskChangeSet(repository.catalog,
-                repository.transactions, app.catalog.create, app.catalog.update, countedCatalog);
+                repository.transactions, app.catalog.create, app.catalog.update, countedCatalog,
+                new de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts(database.catalog()));
 
         List<AgentTaskOperation> operations = new ArrayList<>();
         for (int i = 0; i < AgentTaskChangeSet.MAX_OPERATIONS; i++)
             operations.add(AgentTaskOperation.create(task("Aufgabe " + i)));
-        assertEquals(AgentTaskChangeResult.Status.APPLIED,
-                apply.execute(new AgentTaskChangeSet("create", "Erstellen", operations)).status);
+        AgentTaskChangeSet proposal = new AgentTaskChangeSet("create", "Erstellen", operations);
+        queries.clear();
+        AgentTaskChangeResult created = apply.execute(proposal);
+        assertEquals(AgentTaskChangeResult.Status.APPLIED, created.status);
+        assertEquals(20, created.createdTaskIds.size());
+        assertFalse(queries.stream().anyMatch(sql -> sql.equalsIgnoreCase("SELECT * FROM tasks")));
+        assertEquals(created.createdTaskIds, apply.execute(proposal).createdTaskIds);
+        assertEquals(created.createdTaskIds, app.catalog.loadTaskCatalog.execute().items.stream()
+                .map(item -> item.task.id).toList());
         assertEquals(0, reads.get());
 
         operations.clear();
         for (AgentTaskSnapshot snapshot : app.catalog.loadAgentTaskCatalog.execute())
             operations.add(AgentTaskOperation.delete(snapshot.id, snapshot.fingerprint));
         assertEquals(AgentTaskChangeSet.MAX_OPERATIONS, operations.size());
-        assertEquals(AgentTaskChangeResult.Status.APPLIED,
-                apply.execute(new AgentTaskChangeSet("delete", "Löschen", operations)).status);
+        AgentTaskChangeSet delete = new AgentTaskChangeSet("delete", "Löschen", operations);
+        assertEquals(AgentTaskChangeResult.Status.APPLIED, apply.execute(delete).status);
+        assertEquals(AgentTaskChangeResult.Status.APPLIED, apply.execute(delete).status);
+        assertEquals(created.createdTaskIds, apply.execute(proposal).createdTaskIds);
         assertEquals(1, reads.get());
         assertTrue(app.catalog.loadAgentTaskCatalog.execute().isEmpty());
     }
