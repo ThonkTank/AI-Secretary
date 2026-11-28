@@ -721,6 +721,30 @@ public final class PresentationStateRobolectricTest {
         assertFalse(editorValue().saving);
         assertEquals("Nicht verloren", editorValue().title);
         assertFalse(editorValue().storageError.isEmpty());
+        editorViewModel.dispatch(TaskEditorAction.save(editorValue()));
+        assertEquals(1, repository.catalog.allTasks().size());
+    }
+
+    @Test public void committedCreationRestoresWithoutDuplicatingOrResurrectingTheTask() {
+        SavedStateHandle original = new SavedStateHandle();
+        ManualExecutor worker = new ManualExecutor();
+        editorViewModel = newEditorViewModel(original, worker);
+        editorViewModel.dispatch(TaskEditorAction.openNew());
+        EditorUiState draft = EditorUiState.create().withDraft("Nur einmal",
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, Collections.emptyList());
+        editorViewModel.dispatch(TaskEditorAction.save(draft));
+        Bundle beforeCommit = new Bundle(original.<Bundle>get("editor"));
+        worker.runAll();
+        TaskId created = repository.catalog.allTasks().get(0).id;
+
+        for (boolean deleted : new boolean[]{false, true}) {
+            if (deleted) repository.catalog.deleteTask(created);
+            SavedStateHandle restored = new SavedStateHandle();
+            restored.set("editor", new Bundle(beforeCommit));
+            editorViewModel = newEditorViewModel(restored, new DirectExecutor());
+            assertFalse(editorValue().open);
+            assertEquals(deleted ? 0 : 1, repository.catalog.allTasks().size());
+        }
     }
 
     @Test public void editorErrorRequestSurvivesProcessStateUntilAcknowledged() {

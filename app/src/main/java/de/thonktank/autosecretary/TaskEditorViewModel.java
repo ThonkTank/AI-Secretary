@@ -58,6 +58,8 @@ public final class TaskEditorViewModel extends ViewModel {
     private TaskEditorScreenState current;
     private long requestSequence;
     private long openGeneration;
+    private String creationRequest;
+    private static final String CREATION_REQUEST = "creation_request";
 
     TaskEditorViewModel(CatalogUseCases catalog, FlowUseCases flows, TodayUseCases today,
                         Clock clock, AppLogger logger, UiTextProvider texts,
@@ -80,6 +82,7 @@ public final class TaskEditorViewModel extends ViewModel {
         this.wakeScheduler = wakeScheduler;
         Bundle savedEditor = savedState.get(SAVED_EDITOR);
         EditorUiState editor = EditorUiState.fromBundle(savedEditor);
+        creationRequest = savedEditor == null ? null : savedEditor.getString(CREATION_REQUEST);
         if (editor.saving) {
             editor = TaskEditorStateReducer.feedback(
                     TaskEditorStateReducer.saving(editor, false), Collections.emptySet(),
@@ -96,7 +99,22 @@ public final class TaskEditorViewModel extends ViewModel {
             enqueueLocked(TaskEditorRequest.notice(nextRequestIdLocked(),
                     texts.text(R.string.editor_legacy_flow_removed_message)));
         }
-        if (savedEditor != null) persistContent();
+        if (creationRequest != null && editor.open && editor.taskId == null) {
+            EditorUiState restored = editor;
+            String request = creationRequest;
+            long generation = openGeneration;
+            setContent(TaskEditorStateReducer.saving(restored, true));
+            worker.execute(() -> {
+                try {
+                    publishIfCurrent(generation, catalog.saveTaskConfiguration.alreadyCreated(request)
+                            ? EditorUiState.closed() : restored);
+                } catch (RuntimeException error) {
+                    logger.error("TaskEditorViewModel", "Unable to read creation receipt", error);
+                    publishIfCurrent(generation, TaskEditorStateReducer.feedback(restored,
+                            Collections.emptySet(), EditorUiState.Prompt.NONE, texts.text(R.string.error_change_save)));
+                }
+            });
+        } else if (savedEditor != null) persistContent();
         if (editor.open && editor.loading)
             open(editor.taskId, null, false);
     }
@@ -127,7 +145,10 @@ public final class TaskEditorViewModel extends ViewModel {
 
     private void open(String taskId, String stepId, boolean addStep) {
         if (taskId == null) {
-            synchronized (lock) { openGeneration++; }
+            synchronized (lock) {
+                openGeneration++;
+                creationRequest = java.util.UUID.randomUUID().toString();
+            }
             setContent(EditorUiState.create(defaultSlot(clock.time())));
             return;
         }
@@ -186,13 +207,18 @@ public final class TaskEditorViewModel extends ViewModel {
                 : UiCommand.Kind.UPDATE, draft.taskId == null ? "new" : draft.taskId);
         if (!begin(key)) return;
         long generation;
-        synchronized (lock) { generation = openGeneration; }
+        String request;
+        synchronized (lock) {
+            generation = openGeneration;
+            if (draft.taskId == null && creationRequest == null)
+                creationRequest = java.util.UUID.randomUUID().toString();
+            request = creationRequest;
+        }
         setContent(TaskEditorStateReducer.saving(draft, true));
         worker.execute(() -> {
             try {
-                catalog.saveTaskConfiguration.execute(
-                        draft.taskId == null ? null : TaskId.of(draft.taskId),
-                        draft.definition());
+                if (draft.taskId == null) catalog.saveTaskConfiguration.createOnce(request, draft.definition());
+                else catalog.saveTaskConfiguration.execute(TaskId.of(draft.taskId), draft.definition());
                 try {
                     today.materializeDue.execute();
                     flows.activateReadyFlows.execute();
@@ -309,7 +335,13 @@ public final class TaskEditorViewModel extends ViewModel {
     }
 
     private void persistContent() {
-        savedState.set(SAVED_EDITOR, current.content.open ? current.content.toBundle() : null);
+        Bundle bundle = current.content.open ? current.content.toBundle() : null;
+        if (bundle == null || current.content.taskId != null) creationRequest = null;
+        else {
+            if (creationRequest == null) creationRequest = java.util.UUID.randomUUID().toString();
+            bundle.putString(CREATION_REQUEST, creationRequest);
+        }
+        savedState.set(SAVED_EDITOR, bundle);
     }
 
     private void persistRequests() {

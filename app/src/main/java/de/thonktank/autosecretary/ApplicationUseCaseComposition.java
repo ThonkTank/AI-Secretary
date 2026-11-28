@@ -99,7 +99,8 @@ final class ApplicationUseCaseComposition {
                 new MoveScheduleEntry(catalogRepository, todayRepository, transactions),
                 new MoveTaskStep(catalogRepository, stepRepository, todayRepository, transactions),
                 new SwapTaskSteps(catalogRepository, stepRepository, todayRepository, transactions),
-                new SaveTaskConfiguration(transactions, create, update), loadAgentTaskCatalog,
+                new SaveTaskConfiguration(transactions, create, update,
+                        new de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts(database.catalog())), loadAgentTaskCatalog,
                 new ApplyAgentTaskChangeSet(catalogRepository, transactions, create, update,
                         loadAgentTaskCatalog));
 
