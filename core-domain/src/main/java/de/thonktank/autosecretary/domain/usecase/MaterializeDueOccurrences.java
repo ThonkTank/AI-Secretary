@@ -100,7 +100,10 @@ public final class MaterializeDueOccurrences {
             Map<String, Integer> scheduleRanks = scheduleRanks(schedule.entries());
             List<Occurrence> planningRows = today.planningOccurrences(currentDate);
             Map<TaskId, List<Occurrence>> occurrences = groupOccurrences(planningRows);
-            List<Occurrence> pending = today.pendingAccumulatedCarries(currentDate);
+            boolean hasAccumulatingTasks = active.stream().anyMatch(task ->
+                    task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE);
+            List<Occurrence> pending = hasAccumulatingTasks
+                    ? today.pendingAccumulatedCarries(currentDate) : Collections.emptyList();
             Map<TaskId, List<Occurrence>> carries = groupOccurrences(pending);
             Set<String> occurrenceIds = new java.util.LinkedHashSet<>();
             for (Occurrence occurrence : pending) occurrenceIds.add(occurrence.id);
