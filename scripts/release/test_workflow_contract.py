@@ -421,6 +421,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("fromJSON(needs.release_scope.outputs.upgrade_matrix)", upgrade)
         self.assertIn("FIXTURE_ID: ${{ matrix.fixture_id }}", upgrade)
         self.assertIn("EXPECTED_SOURCE_TAG: ${{ matrix.source_tag }}", upgrade)
+        self.assertIn('unzip -p "$CANDIDATE/upgrade-test.apk" "assets/$FIXTURE_ID.json" > "$FIXTURE"', upgrade)
         self.assertIn("upgrade_fixture_tool.py verify-source", upgrade)
         self.assertIn("releases/tags/$SOURCE_TAG", upgrade)
         self.assertIn("git/ref/tags/$SOURCE_TAG", upgrade)

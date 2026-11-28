@@ -8,8 +8,9 @@ import sqlite3
 import tempfile
 import unittest
 
-from current_upgrade_smoke import DATABASE_CONTRACT, database_version, fixture, select_source
-from upgrade_fixture_tool import UpgradeFixtureError, validate_fixture, validate_current_smoke, verify_source
+from current_upgrade_smoke import fixture, select_source
+from upgrade_fixture_tool import (DATABASE_CONTRACT, UpgradeFixtureError, database_version,
+                                  validate_current_smoke, validate_fixture, verify_source)
 
 ROOT = Path(__file__).resolve().parents[2]
 

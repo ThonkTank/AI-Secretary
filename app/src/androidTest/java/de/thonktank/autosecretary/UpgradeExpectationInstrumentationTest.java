@@ -1,15 +1,38 @@
 package de.thonktank.autosecretary;
 
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import android.database.sqlite.SQLiteDatabase;
+
+import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
 
-/** Exercise the release runner's actual row verifier against an isolated in-memory database. */
+import java.io.File;
+
+/** Exercise the release runner's database checks against isolated SQLite databases. */
 public final class UpgradeExpectationInstrumentationTest {
+    @Test public void installedDatabaseWithUnexpectedVersionIsRejected() throws Exception {
+        int expected = DatabaseContract.VERSION;
+        int installed = expected + 1;
+        File path = File.createTempFile("upgrade-version", ".db",
+                InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir());
+        try {
+            try (SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(path, null)) {
+                db.setVersion(installed);
+            }
+            AssertionError wrongVersion = assertThrows(AssertionError.class,
+                    () -> UpgradePersistenceProbe.awaitDatabaseVersion(
+                            path, expected, SQLiteDatabase.OPEN_READONLY, "product"));
+            assertTrue(wrongVersion.getMessage().contains("Unexpected future database version " + installed));
+        } finally {
+            SQLiteDatabase.deleteDatabase(path);
+        }
+    }
+
     @Test public void absenceRejectsExistingRowsAndPreservesValueChecks() throws Exception {
         try (SQLiteDatabase db = SQLiteDatabase.create(null)) {
             db.execSQL("CREATE TABLE snapshots(id TEXT, note TEXT)");

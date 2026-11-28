@@ -73,7 +73,8 @@ Der explizite Current-Smoke-Vertrag hat `contractVersion: 2`, `kind: current-smo
 `id: current-production`. Er erlaubt gleiche Datenbankschemata bei höherer App-Version und sät
 Aufgabe, offene Today-Platzierung und abgeschlossenen Verlauf ausschließlich im isolierten
 Emulator. Historische Fixtures behalten Vertrag 1 mit strikt höherem Zielschema. Generierte
-Current-Smoke-Assets liegen separat vom vollständig manifestierten historischen Korpus.
+Current-Smoke-Assets liegen separat vom vollständig manifestierten historischen Korpus. Seine
+ausführbaren Assets erhalten das Kandidatenschema beim Test-APK-Build gemäß ADR-035.
 
 ## Einführung und Nachweise
 

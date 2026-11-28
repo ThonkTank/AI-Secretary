@@ -1,8 +1,62 @@
 import java.util.Properties
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+abstract class PrepareHistoricalUpgradeFixtures : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val fixtureTool: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val targetContract: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val corpus: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @get:Inject
+    abstract val fileSystem: FileSystemOperations
+
+    @TaskAction
+    fun prepare() {
+        val prepared = temporaryDir.resolve("prepared")
+        fileSystem.delete { delete(prepared) }
+        execOperations.exec {
+            commandLine(
+                "python3", fixtureTool.get().asFile, "prepare",
+                "--fixtures", corpus.get().asFile,
+                "--target-contract", targetContract.get().asFile,
+                "--output-dir", prepared,
+            )
+        }
+        fileSystem.sync {
+            from(prepared)
+            into(assets)
+        }
+    }
+}
+
+val prepareHistoricalUpgradeFixtures = tasks.register<PrepareHistoricalUpgradeFixtures>(
+    "prepareHistoricalUpgradeFixtures",
+) {
+    fixtureTool.set(rootProject.layout.projectDirectory.file("scripts/release/upgrade_fixture_tool.py"))
+    targetContract.set(layout.projectDirectory.file(
+        "src/main/java/de/thonktank/autosecretary/DatabaseContract.java",
+    ))
+    corpus.set(rootProject.layout.projectDirectory.dir("release/upgrade-fixtures"))
+    assets.set(layout.buildDirectory.dir("generated/historicalUpgradeFixtures"))
 }
 
 val releaseContract = Properties().apply {
@@ -130,9 +184,6 @@ android {
             getByName("androidTest").manifest.srcFile("src/androidTest/AndroidManifest-upgrade.xml")
         }
         getByName("androidTest").assets.directories.add("$projectDir/schemas")
-        getByName("androidTest").assets.directories.add(
-            rootProject.file("release/upgrade-fixtures").absolutePath,
-        )
         getByName("test").resources.directories.add(
             rootProject.file("release/upgrade-fixtures").absolutePath,
         )
@@ -144,6 +195,14 @@ android {
             }
             getByName("androidTest").assets.directories.add(smokeAssets.absolutePath)
         }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("instrumentation")) { variant ->
+        variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(
+            prepareHistoricalUpgradeFixtures, PrepareHistoricalUpgradeFixtures::assets,
+        )
     }
 }
 

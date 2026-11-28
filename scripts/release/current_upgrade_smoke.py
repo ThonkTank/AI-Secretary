@@ -12,17 +12,8 @@ import re
 import subprocess
 import sys
 
-from upgrade_fixture_tool import (COMMIT, UpgradeFixtureError, read_json, write_json,
-                                  validate_current_smoke, verify_source)
-
-DATABASE_CONTRACT = "app/src/main/java/de/thonktank/autosecretary/DatabaseContract.java"
-
-
-def database_version(source: str) -> int:
-    matches = re.findall(r"\bint\s+VERSION\s*=\s*(\d+)\s*;", source)
-    if len(matches) != 1 or int(matches[0]) <= 0:
-        raise UpgradeFixtureError("Immutable source has no unique database version")
-    return int(matches[0])
+from upgrade_fixture_tool import (COMMIT, DATABASE_CONTRACT, UpgradeFixtureError, database_version,
+                                  read_json, write_json, validate_current_smoke, verify_source)
 
 
 def select_source(plan: dict, releases: list[dict]) -> dict:

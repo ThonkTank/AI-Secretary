@@ -529,9 +529,7 @@ jobs:
           CANDIDATE="$RUNNER_TEMP/release-candidate"
           PLAN="$CANDIDATE/release-plan.json"
           FIXTURE="$RUNNER_TEMP/upgrade-fixture.json"
-          python3 scripts/release/upgrade_fixture_tool.py fixture \
-            --fixtures release/upgrade-fixtures --fixture-id "$FIXTURE_ID" \
-            --output "$FIXTURE"
+          unzip -p "$CANDIDATE/upgrade-test.apk" "assets/$FIXTURE_ID.json" > "$FIXTURE"
           SOURCE_TAG=$(jq -r .source.tag "$FIXTURE")
           test "$SOURCE_TAG" = "$EXPECTED_SOURCE_TAG"
           SOURCE_APK_ASSET=$(jq -r .source.apkAsset "$FIXTURE")
