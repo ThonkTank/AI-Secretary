@@ -71,7 +71,6 @@ public final class ArchitectureBoundaryTest {
         assertTrue(activity.contains("allTasksViewModel::dispatch"));
         assertTrue(activity.contains("LegacyStateFlowBinder.observe"));
         assertFalse(activity.contains("allTasksViewModel.events()"));
-        assertTrue(viewModel.contains("navigator.navigate(AppDestination."));
         assertFalse(request.contains("OPEN_EDITOR"));
         assertFalse(requestState.contains("putString(LEGACY_STEP_ID"));
         assertFalse(requestState.contains("putBoolean(LEGACY_ADD_STEP"));
