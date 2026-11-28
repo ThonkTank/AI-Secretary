@@ -36,6 +36,7 @@ public final class ViewportColumnTest {
         column.submit(rows, "100");
         layout(scroll);
         View selected = column.row("100");
+        assertTrue(selected.isAttachedToWindow());
         var detached = new AtomicInteger();
         selected.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             public void onViewAttachedToWindow(View v) {}
@@ -53,11 +54,13 @@ public final class ViewportColumnTest {
         assertEquals(before.key, column.anchor().key);
         assertEquals(before.offset, column.anchor().offset);
 
+        assertTrue(selected.requestFocus());
         scroll.scrollTo(0, column.getHeight() - scroll.getHeight());
         column.submit(rows, "100");
         layout(scroll);
         assertSame(selected, column.row("100"));
         assertEquals(0, detached.get());
+        assertTrue(selected.hasFocus());
         assertTrue(column.getChildCount() < 40);
     }
 
