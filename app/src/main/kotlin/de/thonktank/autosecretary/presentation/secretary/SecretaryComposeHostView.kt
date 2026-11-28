@@ -54,7 +54,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
     }
 
-    fun bind(state: SecretaryScreenState, palette: DayPalette, listener: Listener, key: String?, title: String) {
+    fun bind(state: SecretaryScreenState, palette: DayPalette, listener: Listener?, key: String?, title: String) {
         taskKey = key
         taskTitle = title
         this.state = state
