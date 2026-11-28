@@ -39,6 +39,13 @@ import de.thonktank.autosecretary.timer.AndroidTimerScheduler;
 import de.thonktank.autosecretary.timer.RoomTimerSessionStore;
 import de.thonktank.autosecretary.timer.TimerManager;
 import de.thonktank.autosecretary.timer.TimerNotificationPublisher;
+import de.thonktank.autosecretary.agent.AgentConnectionStore;
+import de.thonktank.autosecretary.agent.AgentConversationStore;
+import de.thonktank.autosecretary.agent.AgentGatewayClient;
+import de.thonktank.autosecretary.agent.AgentJsonCodec;
+import de.thonktank.autosecretary.agent.AndroidAgentConnectionStore;
+import de.thonktank.autosecretary.agent.UrlConnectionAgentGatewayClient;
+import de.thonktank.autosecretary.agent.RoomAgentConversationStore;
 
 public final class AppContainer {
     public final AppDatabase database;
@@ -68,6 +75,10 @@ public final class AppContainer {
     public final UpdateExecutorFactory updateExecutors;
     public final UpdateInstaller updateInstaller;
     public final TimerManager timers;
+    public final AgentConnectionStore agentConnections;
+    public final AgentConversationStore agentConversation;
+    public final AgentGatewayClient agentGateway;
+    public final AgentJsonCodec agentJson;
 
     public AppContainer(Context context, Clock clock, ZoneIdProvider zones,
                         IdGenerator ids, AppLogger logger, DatabaseFactory databases) {
@@ -121,6 +132,10 @@ public final class AppContainer {
                         new UrlConnectionHttpTransport(updateTrust), updateTrust)
                 : new DisabledUpdateRepository();
         this.updateInstaller = new UpdateInstaller();
+        this.agentConnections = new AndroidAgentConnectionStore(app);
+        this.agentConversation = new RoomAgentConversationStore(database);
+        this.agentGateway = new UrlConnectionAgentGatewayClient();
+        this.agentJson = new AgentJsonCodec();
     }
 
     public static AppContainer create(Context context, AppLogger logger) {

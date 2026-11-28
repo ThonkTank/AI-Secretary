@@ -292,33 +292,39 @@ public final class UiComponentRobolectricTest {
             View item = footer.getChildAt(index);
             android.widget.TextView text = (android.widget.TextView) item;
             assertTrue(text.getMinHeight() >= target);
-            android.graphics.Rect touchBounds = footer.effectiveTouchBounds(item);
+            android.graphics.Rect touchBounds = new android.graphics.Rect();
+            item.getHitRect(touchBounds);
             assertTrue(touchBounds.width() >= target);
             assertTrue(touchBounds.height() >= target);
             assertTrue(text.getText().length() > 0);
         }
     }
 
-    @Test public void narrowFooterLabelReceivesClicksAcrossItsExpandedTouchTarget() {
-        Context context = ApplicationProvider.getApplicationContext();
-        UiStyle style = new UiStyle(context);
-        AtomicReference<NavigationDestination> clicked = new AtomicReference<>();
-        FooterNavigationView footer = new FooterNavigationView(context, clicked::set);
-        footer.measure(View.MeasureSpec.makeMeasureSpec(style.dp(412), View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(style.dp(80), View.MeasureSpec.EXACTLY));
-        footer.layout(0, 0, footer.getMeasuredWidth(), footer.getMeasuredHeight());
-        View today = footer.findViewById(R.id.navigation_today);
-        android.graphics.Rect target = footer.effectiveTouchBounds(today);
-        float x = target.left + 1;
-        float y = target.centerY();
-        long now = android.os.SystemClock.uptimeMillis();
-        MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0);
-        MotionEvent up = MotionEvent.obtain(now, now + 10, MotionEvent.ACTION_UP, x, y, 0);
-        footer.dispatchTouchEvent(down);
-        footer.dispatchTouchEvent(up);
-        down.recycle();
-        up.recycle();
-        assertEquals(NavigationDestination.TODAY, clicked.get());
+    @Test public void footerTabReceivesClicksAcrossItsRealBounds() {
+        try (var controller = Robolectric.buildActivity(android.app.Activity.class).setup()) {
+            android.app.Activity context = controller.get();
+            UiStyle style = new UiStyle(context);
+            AtomicReference<NavigationDestination> clicked = new AtomicReference<>();
+            FooterNavigationView footer = new FooterNavigationView(context, clicked::set);
+            context.setContentView(footer);
+            footer.measure(View.MeasureSpec.makeMeasureSpec(style.dp(412), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(style.dp(80), View.MeasureSpec.EXACTLY));
+            footer.layout(0, 0, footer.getMeasuredWidth(), footer.getMeasuredHeight());
+            View today = footer.findViewById(R.id.navigation_today);
+            android.graphics.Rect target = new android.graphics.Rect();
+            today.getHitRect(target);
+            float x = target.left + 1;
+            float y = target.centerY();
+            long now = android.os.SystemClock.uptimeMillis();
+            MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0);
+            MotionEvent up = MotionEvent.obtain(now, now + 10, MotionEvent.ACTION_UP, x, y, 0);
+            footer.dispatchTouchEvent(down);
+            footer.dispatchTouchEvent(up);
+            down.recycle();
+            up.recycle();
+            ShadowLooper.idleMainLooper();
+            assertEquals(NavigationDestination.TODAY, clicked.get());
+        }
     }
 
     @Test public void valueDewAndVesselExposeLabelsAndFortyEightDpTouchTargets() {

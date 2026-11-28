@@ -17,6 +17,8 @@ import de.thonktank.autosecretary.presentation.options.OptionsRequest;
 import de.thonktank.autosecretary.presentation.options.OptionsScreenState;
 import de.thonktank.autosecretary.presentation.options.OptionsViewModel;
 import de.thonktank.autosecretary.presentation.shell.AppShellAction;
+import de.thonktank.autosecretary.presentation.secretary.SecretaryViewModel;
+import de.thonktank.autosecretary.presentation.secretary.SecretaryComposeHostView;
 import de.thonktank.autosecretary.presentation.shell.AppShellScreenState;
 import de.thonktank.autosecretary.presentation.shell.AppShellViewModel;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
@@ -72,6 +74,19 @@ public class MainActivity extends ComponentActivity {
     private TaskEditorViewModel editorViewModel;
     private AllTasksViewModel allTasksViewModel;
     private OptionsViewModel optionsViewModel;
+    private SecretaryViewModel secretary;
+    private final SecretaryComposeHostView.Listener chatActions = new SecretaryComposeHostView.Listener() {
+        @Override public void onConfigure(String url, String token) { secretary.configure(url, token); }
+        @Override public void onSend(String message) {
+            secretary.send(message, container.clock.today(), todayViewModel.state().getValue().today());
+        }
+        @Override public void onRetry(String id) {
+            secretary.retry(id, container.clock.today(), todayViewModel.state().getValue().today());
+        }
+        @Override public void onConfirm(String id) { secretary.confirm(id); }
+        @Override public void onReject(String id) { secretary.reject(id); }
+        @Override public void onOpenTask(String key) { openChatTask(key); }
+    };
     private AppNavigator appNavigator;
     private UpdateDialogs updateDialogs;
     private UpdatePlatform updatePlatform;
@@ -184,6 +199,11 @@ public class MainActivity extends ComponentActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
                 if (editorCoordinator != null && editorCoordinator.handleBack()) return;
+                if (shellState.navigation == NavigationDestination.MANAGEMENT
+                        || shellState.navigation == NavigationDestination.ASSISTANT) {
+                    shellViewModel.dispatch(AppShellAction.destinationSelected(shellViewModel.taskListDestination()));
+                    return;
+                }
                 if (renderer != null && renderer.handleTodayBack()) return;
                 setEnabled(false);
                 getOnBackPressedDispatcher().onBackPressed();
@@ -262,7 +282,8 @@ public class MainActivity extends ComponentActivity {
         screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         footer = new FooterNavigationView(this, destination -> {
             if (shellViewModel != null)
-                shellViewModel.dispatch(AppShellAction.destinationSelected(destination));
+                shellViewModel.dispatch(AppShellAction.destinationSelected(destination == NavigationDestination.TODAY
+                        ? shellViewModel.taskListDestination() : destination));
         });
         screen.addView(footer, new LinearLayout.LayoutParams(-1,
                 getResources().getDimensionPixelSize(R.dimen.footer_height)));
@@ -288,7 +309,7 @@ public class MainActivity extends ComponentActivity {
     private void renderShellState(AppShellScreenState state) {
         if (state == null) return;
         shellState = state;
-        todayViewModel.showAllExecutions(state.navigation == NavigationDestination.ALL_TASKS);
+        todayViewModel.showAllExecutions(shellViewModel.taskListDestination() == NavigationDestination.ALL_TASKS);
         render();
     }
 
@@ -306,6 +327,7 @@ public class MainActivity extends ComponentActivity {
                         + " editorOpen=" + editorState.content.open);
         forest.setPalette(shellState.palette);
         renderTodayDialogs();
+        header.setVisibility(shellState.navigation == NavigationDestination.ASSISTANT ? View.GONE : View.VISIBLE);
         if (shellState.navigation.isTaskList()) {
             header.bindOverview(container.clock.now().toLocalDate(), shellState.palette, todayState.today().xpProgress);
         } else {
@@ -313,6 +335,14 @@ public class MainActivity extends ComponentActivity {
         }
         footer.bind(shellState.navigation, shellState.palette);
         renderer.render(shellState, todayState, allTasksState, optionsState);
+        if (shellState.navigation == NavigationDestination.ASSISTANT) {
+            if (secretary == null) {
+                secretary = new ViewModelProvider(this, new SecretaryViewModel.Factory(container))
+                        .get(SecretaryViewModel.class);
+                LegacyStateFlowBinder.observe(this, secretary.state(), ignored -> bindChat());
+            }
+            bindChat();
+        }
         boolean light = luminance(shellState.palette.background) > .55;
         WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(),
                 getWindow().getDecorView());
@@ -320,6 +350,37 @@ public class MainActivity extends ComponentActivity {
         controller.setAppearanceLightNavigationBars(light);
         editorCoordinator.render(editorState, shellState.palette,
                 container.clock.today());
+    }
+
+    private void bindChat() {
+        if (shellState.navigation != NavigationDestination.ASSISTANT || renderer.assistant() == null) return;
+        TodayUiModel today = todayViewModel.state().getValue().today();
+        var task = today.focus;
+        if (task == null && !today.openTasks.isEmpty()) task = today.openTasks.get(0).detail;
+        renderer.assistant().bind(secretary.state().getValue(), shellState.palette, chatActions,
+                task == null ? null : task.actionTarget.item.key(), task == null ? "" : task.title());
+    }
+
+    private void openChatTask(String key) {
+        TodayUiModel day = todayViewModel.state().getValue().today();
+        java.util.List<TodayUiModel.OpenTask> tasks = new java.util.ArrayList<>(day.openTasks);
+        tasks.addAll(day.otherTasks);
+        for (var task : tasks) if (task.row.actionTarget.item.key().equals(key)) {
+            boolean all = !day.openTasks.contains(task);
+            if (allTasksState != null && !de.thonktank.autosecretary.presentation.alltasks.TaskListProjection
+                    .rows(day, allTasksState, all, false).stream().anyMatch(row -> row.entry() != null
+                    && row.entry().task != null && key.equals(row.entry().task.actionTarget.item.key()))) {
+                allTasksViewModel.dispatch(AllTasksAction.resetFilters());
+                allTasksViewModel.dispatch(AllTasksAction.queryChanged(""));
+            }
+            shellViewModel.dispatch(AppShellAction.destinationSelected(all
+                    ? NavigationDestination.ALL_TASKS : NavigationDestination.TODAY));
+            todayViewModel.showAllExecutions(all);
+            var focus = todayViewModel.state().getValue().today().focus;
+            if (focus == null || !focus.actionTarget.item.key().equals(key))
+                todayViewModel.dispatch(TodayAction.selectTask(task.row.actionTarget));
+            return;
+        }
     }
 
     private void renderTodayDialogs() {

@@ -4,6 +4,7 @@ import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
+import androidx.room.Transaction;
 
 import java.util.List;
 
@@ -15,11 +16,26 @@ public interface AgentDao {
     @Query("SELECT * FROM agent_messages ORDER BY sequence")
     List<AgentMessageEntity> messages();
 
+    @Query("SELECT COALESCE(MAX(sequence), 0) + 1 FROM agent_messages")
+    long nextMessageSequence();
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertProposal(AgentProposalEntity proposal);
 
     @Query("SELECT * FROM agent_proposals ORDER BY createdAtEpochMillis, id")
     List<AgentProposalEntity> proposals();
+
+    @Query("SELECT * FROM agent_proposals WHERE status='PENDING' ORDER BY createdAtEpochMillis, id LIMIT 1")
+    AgentProposalEntity firstPendingProposal();
+
+    @Transaction
+    default void appendTurnMessage(String id, String role, String body, long createdAt, AgentProposalEntity proposal) {
+        insertMessage(new AgentMessageEntity(id, nextMessageSequence(), role, body, createdAt));
+        if (proposal != null) insertProposal(proposal);
+    }
+
+    @Query("SELECT * FROM agent_proposals WHERE id=:id LIMIT 1")
+    AgentProposalEntity proposal(String id);
 
     @Query("UPDATE agent_proposals SET status=:status, resolvedAtEpochMillis=:resolvedAt "
             + "WHERE id=:id AND status='PENDING'")
