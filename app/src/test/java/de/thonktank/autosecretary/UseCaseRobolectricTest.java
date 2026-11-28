@@ -261,9 +261,14 @@ public final class UseCaseRobolectricTest {
     }
 
     @Test public void idlePlanningLeavesArchivedHistoryAndStepPayloadsInRoom() {
+        assertIdlePlanningReads(Recurrence.DAILY);
+        assertIdlePlanningReads(Recurrence.ONCE);
+    }
+
+    private void assertIdlePlanningReads(Recurrence recurrence) {
         CreateTask create = new CreateTask(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock, ids);
-        TaskId task = create.execute(TaskDefinition.basic("Aktiv", TaskSlot.MORNING, Recurrence.DAILY,
+        TaskId task = create.execute(TaskDefinition.basic("Aktiv", TaskSlot.MORNING, recurrence,
                 1, 0, List.of("Tun")));
         MaterializeDueOccurrences plan = new MaterializeDueOccurrences(repository.catalog, repository.steps,
                 repository.today, repository.flows, repository.transactions, clock, ids);
@@ -281,6 +286,7 @@ public final class UseCaseRobolectricTest {
             assertTrue(queries.stream().noneMatch(sql -> sql.startsWith("SELECT * FROM occurrence_steps")));
             assertEquals(open, repository.today.openOccurrence(task).id);
         }
+        repository.catalog.deleteTask(task);
     }
 
     @Test public void materializationLoadsOpenTasksAndTemplatesInBulk() {

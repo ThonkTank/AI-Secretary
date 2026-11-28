@@ -29,6 +29,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 
@@ -60,7 +61,7 @@ public final class TodayInteractionInstrumentationTest {
     private TodayInteractionHarnessActivity activity;
     private Harness currentHarness;
     private TouchGestureDriver currentGesture;
-    private String currentGeometry = "geometry=not-initialized";
+    private volatile String currentGeometry = "geometry=not-initialized";
 
     @Before public void clearTrace() { PresentationTrace.clear(); }
 
@@ -452,7 +453,7 @@ public final class TodayInteractionInstrumentationTest {
 
     private void awaitCondition(String message, BooleanSupplier condition) {
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
-        PresentationAwaiter.await(instrumentation, message + "\n" + diagnostics(), condition,
+        PresentationAwaiter.await(instrumentation, message, condition,
                 activity == null ? null : activity.getWindow().getDecorView(),
                 currentHarness == null ? null : currentHarness.list);
     }
@@ -515,8 +516,8 @@ public final class TodayInteractionInstrumentationTest {
     private static final class Harness {
         final FocusTaskUiModel focus;
         final TodayUiModel today;
-        final List<TodayAction> actions = new ArrayList<>();
-        final List<ReorderWrite> writes = new ArrayList<>();
+        final List<TodayAction> actions = new CopyOnWriteArrayList<>();
+        final List<ReorderWrite> writes = new CopyOnWriteArrayList<>();
         final AtomicReference<TodayFeatureState> state = new AtomicReference<>();
         final RecordingScrollHost scrollHost;
         final FocusStepListLayout list;
@@ -589,7 +590,7 @@ public final class TodayInteractionInstrumentationTest {
 
     private static final class RecordingScrollHost implements EdgeAutoScroller.ScrollHost {
         private final View scheduler;
-        int distance;
+        volatile int distance;
 
         RecordingScrollHost(View scheduler) { this.scheduler = scheduler; }
 

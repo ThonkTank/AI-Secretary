@@ -73,7 +73,7 @@ final class TodayRequestSavedStateAdapter {
                         result.add(TodayRequest.endDay(id, target, java.time.LocalDate.parse(item.getString("requested_day"))));
                     else result.add(TodayRequest.task(id, kind, target));
                 }
-            } catch (IllegalArgumentException | NullPointerException ignored) {
+            } catch (java.time.format.DateTimeParseException | IllegalArgumentException | NullPointerException ignored) {
                 // Corrupt or obsolete process state must not prevent Today from opening.
             }
         }

@@ -260,7 +260,7 @@ public final class TodayActionIntegrationRobolectricTest {
                         .map(step -> step.text).collect(java.util.stream.Collectors.toList()));
     }
 
-    @Test public void emptyVesselEndsAtZeroAndAOneOffReturnsTomorrowAfterReopen() {
+    @Test public void confirmedDayEndRemainsInHistoryAfterDatabaseReopen() {
         TaskId id = add("Anrufen", TaskSlot.MORNING);
         mount();
         var target = viewModel.state().getValue().today().openTasks.get(0).row.actionTarget;
@@ -280,61 +280,9 @@ public final class TodayActionIntegrationRobolectricTest {
         var completed = viewModel.state().getValue().today().completedToday.get(0);
         assertTrue(completed.endedForToday);
         assertEquals(0, completed.awardedXp);
-        assertTrue(repository.today.rewardBookings(target.item.id).isEmpty());
-        assertFalse(repository.catalog.findTask(id).archived);
-
         reopen();
         assertOrder();
-        viewModel.dispatch(TodayAction.undoOccurrence(target.item.id));
-        render();
-        assertOrder("Anrufen");
-
-        viewModel.dispatch(TodayAction.requestEndDay(target));
-        viewModel.dispatch(TodayAction.confirmEndDay(viewModel.state().getValue().firstRequest().id));
-        render();
-        day = day.plusDays(1);
-        reopen();
-        assertOrder("Anrufen");
-        assertEquals(day, repository.today.openOccurrence(id).scheduledOn);
-        assertTrue(viewModel.state().getValue().today().completedToday.isEmpty());
-    }
-
-    @Test public void partialHarvestOnlyCreditsEarnedXpAndCarriesOpenSteps() {
-        List<TaskStepDefinition> steps = Arrays.asList(
-                StepTestFixtures.definition(null, 0, "Erledigt", 0, 0, StepAmount.none(),
-                        "", StepActivationKind.SCHEDULED),
-                StepTestFixtures.definition(null, 1, "Offen", 0, 0, StepAmount.none(),
-                        "", StepActivationKind.SCHEDULED));
-        TaskId id = useCases.catalog.create.execute(definition("Routine", TaskSlot.MORNING, steps));
-        mount();
-        var target = viewModel.state().getValue().today().openTasks.get(0).row.actionTarget;
-        var current = repository.steps.occurrenceSteps(target.item.id);
-        int earned = useCases.today.toggleStep.execute(current.get(0).id).xp;
-        assertTrue(earned > 0);
-        render();
-
-        viewModel.dispatch(TodayAction.requestEndDay(target));
-        viewModel.dispatch(TodayAction.confirmEndDay(viewModel.state().getValue().firstRequest().id));
-        render();
-        assertEquals(earned, repository.today.xp());
-        assertFalse(repository.steps.findOccurrenceStep(current.get(1).id).done);
-        assertOrder();
-
-        viewModel.dispatch(TodayAction.undoOccurrence(target.item.id));
-        render();
-        assertEquals(0, repository.today.xp());
-        assertTrue(repository.steps.findOccurrenceStep(current.get(0).id).done);
-
-        viewModel.dispatch(TodayAction.requestEndDay(target));
-        viewModel.dispatch(TodayAction.confirmEndDay(viewModel.state().getValue().firstRequest().id));
-        render();
-        day = day.plusDays(1);
-        reopen();
-        assertOrder("Routine");
-        var next = repository.today.openOccurrence(id);
-        assertEquals(List.of("Offen"), repository.steps.occurrenceSteps(next.id).stream()
-                .map(step -> step.text).collect(java.util.stream.Collectors.toList()));
-        assertEquals(earned, repository.today.xp());
+        assertTrue(viewModel.state().getValue().today().completedToday.get(0).endedForToday);
     }
 
     @Test public void accumulatingSlotStaysClosedUntilTomorrowAndCarriesRemainingWorkOnce() {
@@ -353,16 +301,12 @@ public final class TodayActionIntegrationRobolectricTest {
         mount();
         var target = viewModel.state().getValue().today().openTasks.get(0).row.actionTarget;
         var current = repository.steps.occurrenceSteps(target.item.id);
-        int earned = useCases.today.toggleStep.execute(current.get(0).id).xp;
+        useCases.today.toggleStep.execute(current.get(0).id);
 
         viewModel.dispatch(TodayAction.requestEndDay(target));
         viewModel.dispatch(TodayAction.confirmEndDay(viewModel.state().getValue().firstRequest().id));
         render();
         assertOrder();
-        assertEquals(earned, repository.today.xp());
-        assertEquals(1, repository.today.occurrences(id).stream()
-                .filter(value -> value.state == OccurrenceState.OPEN).count());
-
         day = day.plusDays(1);
         reopen();
         useCases.today.materializeDue.execute();

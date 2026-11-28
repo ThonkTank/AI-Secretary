@@ -21,11 +21,15 @@ Eine kleine, private ADHS-Task-App für Android mit **jetzt**, **danach** und ei
 
 ## Einstieg für Änderungen
 
-Kläre vor der ersten Codeänderung drei Fragen. Die [Architekturkarte mit Einstiegstests](docs/architecture/architecture-map.md#featurepfade) führt für jeden betroffenen Pfad zu Code und Testbefehl.
+Kläre vor der ersten Codeänderung die folgenden Fragen. Die [Architekturkarte mit Einstiegstests](docs/architecture/architecture-map.md#featurepfade) führt für jeden betroffenen Pfad zu Code und Testbefehl.
 
 1. Wer besitzt die Fachregel oder den zu ändernden Zustand?
 2. Über welchen bestehenden Lese- oder Schreibpfad erreicht die Änderung die Nutzerdaten?
 3. Welcher Test würde ein falsches Ergebnis für die Nutzer erkennen?
+
+Bei dauerhaften Schreibaufträgen gehört in den Feature-PR, was eine Wiederholung nach Prozessabbruch bewirkt.
+Bei häufigen Lesezugriffen beschreibe, welche Arbeit bei gleichem sichtbarem Ergebnis mit dem Alter des Nutzerbestands wächst.
+Belege die jeweils betroffene Zusage am tatsächlichen Einstieg.
 
 - [Schrittregeln](docs/architecture/adr-025-mengenbasierte-schritt-rewards.md) für Mengen, XP und
   Tagesabschluss sowie [Speicherregeln für Schrittänderungen](docs/architecture/adr-040-schritte-direkt-bearbeiten.md#speichervertrag)
