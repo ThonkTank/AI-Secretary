@@ -28,7 +28,7 @@ public final class TodayAction {
         EDIT_REPETITION,
         EDIT_STEP,
         EDIT_STEP_NOTE,
-        SUBMIT_REPETITION,
+        SUBMIT_REPETITION, SUBMIT_NEXT_REPETITION,
         START_DURATION_TIMER,
         PAUSE_TIMER,
         RESUME_TIMER,
@@ -244,6 +244,10 @@ public final class TodayAction {
 
 
 
+
+    public static TodayAction submitNextRepetition(String stepId) {
+        return identified(Kind.SUBMIT_NEXT_REPETITION, stepId);
+    }
 
     public static TodayAction submitRepetition(String stepId) {
         return identified(Kind.SUBMIT_REPETITION, stepId);

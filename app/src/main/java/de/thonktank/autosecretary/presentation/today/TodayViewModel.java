@@ -291,7 +291,7 @@ public final class TodayViewModel extends ViewModel {
             case ADVANCE_STEP -> runTodayAdvance(command(UiCommand.Kind.ADVANCE_TODAY_STEP,
                     action.id), action.id);
             case UNDO_OCCURRENCE -> undoOccurrence(action.id);
-            case ADJUST_REPETITION, EDIT_REPETITION, SUBMIT_REPETITION -> reduceRepetitionInput(action);
+            case ADJUST_REPETITION, EDIT_REPETITION, SUBMIT_REPETITION, SUBMIT_NEXT_REPETITION -> reduceRepetitionInput(action);
             case START_DURATION_TIMER -> startDurationTimer(action.id, action.text, action.value);
             case PAUSE_TIMER -> {
                 if (timers != null) timers.pause(action.id);
@@ -374,7 +374,7 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private void reduceRepetitionInput(TodayAction action) {
-        if (action.kind == TodayAction.Kind.SUBMIT_REPETITION
+        if ((action.kind == TodayAction.Kind.SUBMIT_REPETITION || action.kind == TodayAction.Kind.SUBMIT_NEXT_REPETITION)
                 && restTimerBlocks(action.id)) {
             enqueue(TodayRequest.feedback(nextRequestId(), TodayRequest.Kind.INFO,
                     texts.text(R.string.rest_timer_still_running)));

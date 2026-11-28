@@ -389,8 +389,13 @@ public final class FocusStepRowView extends LinearLayout {
 
     void bindSwipe(de.thonktank.autosecretary.presentation.today.TaskActionTarget owner,
                    FocusStepRowUiModel row, DayPalette palette, TodayActionSink events) {
-        var right = reward.isEnabled() && reward.isClickable() && row.action.kind != StepExecutionUiAction.Kind.NONE
-                ? new SwipeHeader.Action(label(row.action), () -> emitExecution(row.action, events)) : null;
+        int label = row.step.repetitionProgress == null && row.action.kind == StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS
+                ? R.string.action_complete : label(row.action);
+        if (row.step.repetitionProgress != null && row.step.repetitionProgress.kind == RepetitionProgressUiModel.Kind.SINGLE)
+            label = R.string.swipe_record_reps;
+        Runnable complete = row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION
+                ? () -> events.emit(TodayAction.submitNextRepetition(row.id())) : () -> emitExecution(row.action, events);
+        var right = reward.isClickable() ? new SwipeHeader.Action(label, complete) : null;
         var left = new SwipeHeader.Action(R.string.swipe_tomorrow, () -> events.emit(TodayAction.tomorrow(owner, row.id())));
         header.bind(owner.item.key() + ":" + row.id(), palette, right, left);
     }

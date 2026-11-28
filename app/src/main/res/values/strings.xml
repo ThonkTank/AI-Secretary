@@ -1,4 +1,5 @@
 <resources>
+    <string name="swipe_record_reps">Wiederholungen buchen</string>
     <string name="swipe_tomorrow">Auf morgen</string>
     <string name="swipe_record_set">Satz buchen</string>
     <string name="swipe_open_steps">Schritte anzeigen</string>
