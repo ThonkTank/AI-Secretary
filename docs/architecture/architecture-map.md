@@ -37,6 +37,10 @@ Regeln für Mengen, XP und Tageswechsel fest. Die [Ablaufkandidaten und gemeinsa
 trennen fällige Kandidaten vom nutzergestarteten Lauf. [ADR-036](adr-036-kachel-editor-und-parallele-ablaeufe.md)
 beschreibt Kachelgraph und parallele Ausführung.
 
+Der [Fachtest für den Tagesabschluss](../../core-domain/src/test/java/de/thonktank/autosecretary/CompletionInMemoryTest.java)
+prüft Null-XP, Teilarbeit, Undo und den erneuten Planungslauf am Folgetag.
+`./gradlew :core-domain:test --tests '*CompletionInMemoryTest.endDay*'` führt diese Fälle aus.
+
 ## Dialogzustand in Heute
 
 Das Today-ViewModel delegiert beide Bearbeitungsdialoge an `TodayStepDialogs`. Der Besitzer

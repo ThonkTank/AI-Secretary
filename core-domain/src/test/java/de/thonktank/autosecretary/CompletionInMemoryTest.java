@@ -269,6 +269,56 @@ public final class CompletionInMemoryTest {
         assertEquals(12, dashboard.tasks.get(0).steps.size());
     }
 
+    @Test public void endDayWithZeroXpReopensAndCarriesAnUnfinishedOneOffExactlyOnce() {
+        create("Anrufen", TaskSlot.MORNING, Recurrence.ONCE, List.of(), false, "");
+        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+                repository.flows, repository.transactions, clock, this::nextId);
+        plan.execute();
+        Occurrence original = repository.openOccurrences().get(0);
+        var harvest = new HarvestOccurrence(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock);
+        harvest.endForToday(original.id, TODAY);
+        assertTrue(repository.rewardBookings(original.id).isEmpty());
+        assertFalse(repository.findTask(original.taskId).archived);
+        new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions,
+                clock).execute(original.id);
+        assertEquals(OccurrenceState.OPEN, repository.findOccurrence(original.id).state);
+        harvest.endForToday(original.id, TODAY);
+        clock.set(TODAY.plusDays(1));
+        plan.execute();
+        plan.execute();
+        assertEquals(1, repository.openOccurrences().size());
+        assertEquals(clock.today(), repository.openOccurrences().get(0).scheduledOn);
+    }
+
+    @Test public void endDayCreditsOnlyEarnedXpAndCarriesOnlyOpenSteps() {
+        create("Routine", TaskSlot.MORNING, Recurrence.ONCE, List.of("Erledigt", "Offen"), false, "");
+        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+                repository.flows, repository.transactions, clock, this::nextId);
+        plan.execute();
+        Occurrence original = repository.openOccurrences().get(0);
+        var first = repository.occurrenceSteps(original.id).get(0);
+        int earned = new ToggleStep(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock).execute(first.id).xp;
+        assertTrue(earned > 0);
+        var harvest = new HarvestOccurrence(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock);
+        harvest.endForToday(original.id, TODAY);
+        harvest.endForToday(original.id, TODAY);
+        assertEquals(earned, repository.xp());
+        new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions,
+                clock).execute(original.id);
+        assertEquals(0, repository.xp());
+        assertTrue(repository.findOccurrenceStep(first.id).done);
+        harvest.endForToday(original.id, TODAY);
+        clock.set(TODAY.plusDays(1));
+        plan.execute();
+        plan.execute();
+        assertEquals(1, repository.openOccurrences().size());
+        assertEquals(List.of("Offen"), texts(repository.openOccurrences().get(0).id));
+        assertEquals(earned, repository.xp());
+    }
+
     private Occurrence dailyRoutine(String title, String... steps) {
         create(title, TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList(steps), false, "");
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, this::nextId).execute();
