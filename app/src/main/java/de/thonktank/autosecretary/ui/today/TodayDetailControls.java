@@ -30,45 +30,21 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Fixed navigation and step actions for the selected Today task. */
+/** Step tools for the expanded leaf and their editors. */
 public final class TodayDetailControls {
     private final Context context;
     private final UiStyle style;
     private final TodayActionSink actions;
-    private final LinearLayout navigation;
     private final LinearLayout tools;
-    private final TextView back;
-    private final TextView progress;
-    private final TextView picker;
     private final TextView sort;
     private final TextView add;
     private final TextView menu;
-    private final LinearLayout undoStrip;
-    private final TextView undoMessage;
-    private final TextView undo;
     private AlertDialog openDialog;
 
     public TodayDetailControls(Context context, TodayActionSink actions) {
         this.context = context;
         this.actions = actions;
         style = new UiStyle(context);
-        navigation = bar();
-        navigation.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout navButtons = new LinearLayout(context);
-        navButtons.setGravity(Gravity.CENTER_VERTICAL);
-        back = button(R.string.today_back, false);
-        back.setContentDescription(context.getString(R.string.today_title));
-        back.setId(R.id.today_back_to_overview);
-        progress = style.sans("", 14, 0, false);
-        progress.setGravity(Gravity.CENTER);
-        picker = button(R.string.today_switch_task, true);
-        picker.setId(R.id.today_choose_task);
-        navButtons.addView(back);
-        navButtons.addView(new View(context), new LinearLayout.LayoutParams(0, 0, 1));
-        navButtons.addView(picker);
-        navigation.addView(navButtons, new LinearLayout.LayoutParams(-1, -2));
-        navigation.addView(progress, new LinearLayout.LayoutParams(-1, -2));
-        back.setOnClickListener(view -> actions.emit(TodayAction.showOverview()));
         tools = bar();
         sort = button(R.string.today_sort_steps, true);
         sort.setId(R.id.today_sort_steps);
@@ -85,23 +61,13 @@ public final class TodayDetailControls {
         tools.addView(new View(context), new LinearLayout.LayoutParams(0, 0, 1));
         tools.addView(add);
         tools.addView(menu);
-        undoStrip = bar();
-        undoMessage = style.sans("", 15, 0, false);
-        undoMessage.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        undo = button(R.string.action_undo, true);
-        undoStrip.addView(undoMessage, new LinearLayout.LayoutParams(0, -2, 1));
-        undoStrip.addView(undo);
         hide();
     }
 
-    public View navigation() { return navigation; }
     public View tools() { return tools; }
-    public View undoStrip() { return undoStrip; }
 
     public void hide() {
-        navigation.setVisibility(View.GONE);
         tools.setVisibility(View.GONE);
-        undoStrip.setVisibility(View.GONE);
         if (openDialog != null) openDialog.dismiss();
     }
 
@@ -111,21 +77,8 @@ public final class TodayDetailControls {
             hide();
             return;
         }
-        navigation.setVisibility(View.VISIBLE);
         tools.setVisibility(View.VISIBLE);
-        undoStrip.setVisibility(View.GONE);
-        tint(navigation, palette);
         tint(tools, palette);
-        back.setTextColor(palette.ink2);
-        picker.setTextColor(palette.ink2);
-        int total = selected.steps.size();
-        progress.setText(total == 0 ? "" : context.getString(
-                R.string.today_progress, total - selected.remainingSteps, total));
-        progress.setTextColor(palette.hint);
-        progress.setVisibility(total == 0 ? View.GONE : View.VISIBLE);
-        progress.setPadding(0, 0, 0, style.dp(5));
-        picker.setEnabled(dashboard.openTasks.size() > 1);
-        picker.setOnClickListener(view -> showPicker(dashboard));
         boolean occurrence = selected.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE;
         sort.setVisibility(occurrence && selected.remainingSteps > 1 ? View.VISIBLE : View.GONE);
         sort.setTextColor(palette.ink2);
@@ -136,25 +89,6 @@ public final class TodayDetailControls {
         add.setOnClickListener(view -> showAddStep(selected.itemId()));
         menu.setTextColor(palette.ink2);
         menu.setOnClickListener(view -> actions.emit(TodayAction.openTaskMenu(selected.actionTarget)));
-    }
-
-    public void bindUndo(TodayUiModel dashboard,
-                         de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel pending,
-                         DayPalette palette, Runnable clear) {
-        if (pending == null || dashboard.focus != null || dashboard.hiddenTasks.stream().noneMatch(
-                task -> task.actionTarget.item.key().equals(pending.actionTarget.item.key()))) {
-            undoStrip.setVisibility(View.GONE);
-            return;
-        }
-        undoStrip.setVisibility(View.VISIBLE);
-        tint(undoStrip, palette);
-        undoMessage.setTextColor(palette.ink2);
-        undoMessage.setText(context.getString(R.string.today_hidden_feedback, pending.title));
-        undo.setTextColor(palette.accent);
-        undo.setOnClickListener(view -> {
-            clear.run();
-            actions.emit(TodayAction.restoreTask(pending.actionTarget));
-        });
     }
 
     private LinearLayout bar() {
@@ -177,23 +111,6 @@ public final class TodayDetailControls {
         view.setGravity(Gravity.CENTER);
         AccessibilityRoles.button(view);
         return view;
-    }
-
-    private void showPicker(TodayUiModel dashboard) {
-        String[] labels = new String[dashboard.openTasks.size()];
-        int selected = -1;
-        for (int i = 0; i < labels.length; i++) {
-            TodayUiModel.OpenTask task = dashboard.openTasks.get(i);
-            labels[i] = task.row.title;
-            if (task.row.actionTarget.item.key().equals(dashboard.focus.actionTarget.item.key()))
-                selected = i;
-        }
-        show(new AlertDialog.Builder(context).setTitle(R.string.today_switch_task)
-                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
-                    dialog.dismiss();
-                    actions.emit(TodayAction.selectTask(dashboard.openTasks.get(which).row.actionTarget));
-                })
-                .setNegativeButton(R.string.today_cancel, null).create());
     }
 
     private void showAddStep(String occurrenceId) {

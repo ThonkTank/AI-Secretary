@@ -56,16 +56,19 @@ public final class CompletedTodayView extends LinearLayout {
         header.setTextColor(palette.muted);
         rows.removeAllViews();
         for (CompletedTaskUiModel task : completed) rows.addView(row(task, palette),
-                new LayoutParams(-1, style.dp(48)));
+                new LayoutParams(-1, LayoutParams.WRAP_CONTENT));
         applyExpanded();
     }
 
     private View row(CompletedTaskUiModel task, DayPalette palette) {
         LinearLayout row = new LinearLayout(getContext());
+        row.setMinimumHeight(style.dp(48));
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(style.dp(12), 0, style.dp(8), 0);
-        TextView title = style.sans(task.title, 16, palette.done, false);
-        title.setSingleLine(true);
+        TextView title = style.sans(task.endedForToday
+                ? getContext().getString(R.string.today_ended_row, task.title) : task.title,
+                16, palette.done, false);
+        title.setMaxLines(task.endedForToday ? 2 : 1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         row.addView(title, new LayoutParams(0, -2, 1));
         TextView xp = style.sans(task.awardedXp + " XP", 14, palette.muted, false);

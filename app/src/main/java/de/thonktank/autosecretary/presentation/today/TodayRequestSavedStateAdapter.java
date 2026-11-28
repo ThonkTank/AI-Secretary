@@ -33,6 +33,7 @@ final class TodayRequestSavedStateAdapter {
             item.putString(TASK_ID, request.taskId);
             item.putString(TITLE, request.title);
             item.putBoolean(ROUTINE, request.routine);
+            if (request.requestedDay != null) item.putString("requested_day", request.requestedDay.toString());
             if (request.target != null) {
                 item.putString(OCCURRENCE_ID, request.target.item.id);
                 item.putString(TARGET_KIND, request.target.item.kind.name());
@@ -68,7 +69,9 @@ final class TodayRequestSavedStateAdapter {
                             target(item), item.getString(TITLE),
                             TaskSlot.valueOf(item.getString(SLOT)), item.getBoolean(ROUTINE),
                             item.getBoolean(TERMINAL));
-                    result.add(TodayRequest.task(id, kind, target));
+                    if (kind == TodayRequest.Kind.CONFIRM_END_DAY)
+                        result.add(TodayRequest.endDay(id, target, java.time.LocalDate.parse(item.getString("requested_day"))));
+                    else result.add(TodayRequest.task(id, kind, target));
                 }
             } catch (IllegalArgumentException | NullPointerException ignored) {
                 // Corrupt or obsolete process state must not prevent Today from opening.

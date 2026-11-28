@@ -49,7 +49,7 @@ HS-01	homescreen/complete.png	Die abgeschlossene Aufgabe erscheint im einklappba
 HS-02	homescreen/empty-vessel.png	Ein leeres XP-Gefäß behält Boden, Kontur und Nullfüllung.
 HS-03	homescreen/empty.png	Ein Tag ohne offene Inhalte zeigt die ruhige globale Leerdarstellung.
 HS-04	homescreen/evening.png	Die Abendpalette und verbleibenden Tagesinhalte bleiben zusammen lesbar.
-HS-05	homescreen/full.png	Die ausgewählte Aufgabe hält XP-Gefäß, Fortschritt, Aufgabenwechsel und Schrittwerkzeuge sichtbar.
+HS-05	homescreen/full.png	Das ausgeklappte Blatt hält Gefäß und Schrittwerkzeuge in der Aufgabenliste sichtbar.
 HS-06	homescreen/harvest-ready.png	Ein erntereifer Zustand kommuniziert die bevorstehende Ernte ohne Layoutsprung.
 HS-07	homescreen/later.png	Eine ausgewählte Aufgabe ohne Schritte passt neben die direkte Hinzufügen-Aktion.
 HS-08	homescreen/night.png	Die komplette Heute-Oberfläche behält nachts Kontrast und Tiefenstaffelung.
@@ -85,5 +85,6 @@ SQE-01	step-editor/compact-light.png	Der kompakte Schritteditor zeigt direkte Ei
 SQE-02	step-editor/compact-dark.png	Dunkle Schrittbearbeitung erhält kontrastreiche Eingaben und eindeutige Speicheraktionen.
 SQE-03	step-editor/compact-large-text.png	Große Schrift lässt die Dialogaktionen erreichbar und den Formularinhalt scrollbar.
 FT-13	focus-task/hidden-following-rings.png	Ausgeblendete Folgeschritte hinterlassen bei begrenzter Kartenhöhe keine verwaisten Jahresringe neben dem Fertig-Zähler.
-HS-20	homescreen/overview.png	Die Heute-Übersicht hält Aufgabenblätter, Termin und direktes Ausblenden im Wald sichtbar.
-HS-21	homescreen/overview-320.png	Aufgabenname, Fortschritt und Ausblenden bleiben bei 320 dp lesbar.
+HS-20	homescreen/overview.png	Versetzte, leicht gedrehte Aufgabenblätter zeigen Termine und Tau-Gefäße.
+HS-21	homescreen/overview-320.png	Aufgabentitel, Fortschritt und Tau-Gefäße bleiben in der gefalteten Liste bei 320 dp sichtbar.
+HS-22	homescreen/expanded-320.png	Schritte, Bearbeitungsaktionen und Tau-Gefäß passen bei 320 dp in das ausgeklappte Blatt.

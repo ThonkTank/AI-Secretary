@@ -28,6 +28,11 @@ public final class XpVesselUiModel {
         this.breakdownLabel = breakdownLabel;
     }
 
+    public XpVesselUiModel withReady(boolean ready) {
+        return new XpVesselUiModel(reward, done, total, earnedXp, plannedXp, ready,
+                multiplierLabel, breakdownLabel);
+    }
+
     public static XpVesselUiModel of(RewardBreakdown reward, int done, int total,
                                      boolean ready, RewardTextFormatter formatter) {
         if (formatter == null) throw new IllegalArgumentException("Reward formatter is required");

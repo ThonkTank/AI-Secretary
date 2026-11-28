@@ -9,7 +9,7 @@ import java.util.List;
 import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.domain.model.FlowRunSummary;
 
-/** Disjoint Today projection: focus, open timeline and completed history never overlap. */
+/** Today projection with an optional expanded task in the open timeline. */
 public final class TodayUiModel {
     public final XpProgress xpProgress;
     public final FocusTaskUiModel focus;
@@ -79,7 +79,7 @@ public final class TodayUiModel {
         List<TimelineItemUiModel> values = new ArrayList<>();
         for (OpenTask task : openTasks) {
             if (task.row.actionTarget.item.key().equals(selectedKey)) selected = task.detail;
-            else values.add(TimelineItemUiModel.task(task.row));
+            values.add(TimelineItemUiModel.task(task.row));
         }
         List<CalendarEventSnapshot> events = new ArrayList<>();
         for (TimelineItemUiModel item : timeline) if (item.event != null) events.add(item.event);

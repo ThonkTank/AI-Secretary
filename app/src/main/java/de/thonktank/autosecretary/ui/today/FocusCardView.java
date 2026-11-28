@@ -41,6 +41,7 @@ public final class FocusCardView extends ViewGroup {
 
     private int maximumContentHeight = Integer.MAX_VALUE;
     private boolean reorderingSteps;
+    private boolean inline;
 
     FocusCardView(Context context, TodayActionSink events,
                   EdgeAutoScroller.ScrollHost scrollHost, java.util.function.LongSupplier currentTimeMillis) {
@@ -109,22 +110,28 @@ public final class FocusCardView extends ViewGroup {
         actions.addView(later, laterParams);
     }
 
+    void setInline(boolean inline) { this.inline = inline; }
+
     void bind(FocusCardUiModel model, TodayActionSink events, Runnable onDefer) {
         FocusTaskUiModel task = model.task;
         boolean compact = task.ongoing && task.steps.isEmpty();
-        setPadding(style.dimen(R.dimen.focus_card_padding_start),
-                style.dimen(R.dimen.focus_card_padding_vertical),
-                style.dimen(R.dimen.focus_card_padding_end),
-                style.dimen(compact ? R.dimen.focus_card_compact_padding_bottom
-                        : R.dimen.focus_card_padding_vertical));
+        int vertical = style.dimen(R.dimen.focus_card_padding_vertical);
+        setPadding(inline ? style.dp(14) : style.dimen(R.dimen.focus_card_padding_start),
+                inline ? 0 : vertical,
+                inline ? style.dp(14) : style.dimen(R.dimen.focus_card_padding_end),
+                inline ? style.dp(12) : compact
+                        ? style.dimen(R.dimen.focus_card_compact_padding_bottom) : vertical);
+        ((MarginLayoutParams) steps.getLayoutParams()).topMargin =
+                inline ? style.dp(6) : style.dimen(R.dimen.focus_card_steps_gap);
         MarginLayoutParams actionParams = (MarginLayoutParams) actions.getLayoutParams();
-        actionParams.topMargin = style.dimen(compact
+        actionParams.topMargin = inline ? style.dp(12) : style.dimen(compact
                 ? R.dimen.focus_card_compact_actions_gap : R.dimen.focus_card_actions_gap);
 
         placement.setText(task.placementLabel);
         placement.setTextColor(model.palette.hint);
         placement.setVisibility(task.placementLabel.isEmpty() ? GONE : VISIBLE);
         placement.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        titleRow.setVisibility(inline ? GONE : VISIBLE);
         title.setText(task.title());
         title.setTextColor(model.palette.ink);
         backlog.setText(task.backlogCount == 0 ? "" : getContext().getString(
@@ -192,12 +199,12 @@ public final class FocusCardView extends ViewGroup {
             titleParams.width = innerWidth - chainParams.width;
             titleParams.gravity = Gravity.CENTER_VERTICAL | Gravity.START;
         } else { titleParams.width = -1; titleParams.gravity = Gravity.TOP; }
-        titleRow.measure(childWidth, naturalHeight);
+        if (!inline) titleRow.measure(childWidth, naturalHeight);
         actions.measure(childWidth, naturalHeight);
 
 
         int fixedHeight = getPaddingTop() + getPaddingBottom()
-                + titleRow.getMeasuredHeight() + childExtentWithoutHeight(actions);
+                + (inline ? 0 : titleRow.getMeasuredHeight()) + childExtentWithoutHeight(actions);
         int listBudget = reorderingSteps ? Integer.MAX_VALUE
                 : Math.max(0, maximumContentHeight - fixedHeight - topMargin(steps));
         if (steps.getVisibility() != GONE)
@@ -212,7 +219,7 @@ public final class FocusCardView extends ViewGroup {
 
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         int y = getPaddingTop();
-        y = layoutChild(titleRow, y);
+        if (!inline) y = layoutChild(titleRow, y);
         if (steps.getVisibility() != GONE) y = layoutChild(steps, y);
 
         layoutChild(actions, y);
@@ -242,14 +249,14 @@ public final class FocusCardView extends ViewGroup {
     }
 
     void registerRewardAnchors(RewardAnchorRegistry registry, FocusTaskUiModel task) {
-        if (ring.getVisibility() == VISIBLE)
+        if (!inline && ring.getVisibility() == VISIBLE)
             registry.register(new RewardAnchorKey(RewardAnchorKey.Kind.VESSEL,
                     task.itemId()), ring);
-        else if (taskDew.getVisibility() == VISIBLE) registry.register(new RewardAnchorKey(task.terminalCondition()
+        else if (!inline && taskDew.getVisibility() == VISIBLE) registry.register(new RewardAnchorKey(task.terminalCondition()
                         ? RewardAnchorKey.Kind.TASK : RewardAnchorKey.Kind.OCCURRENCE,
                 task.terminalCondition() ? task.taskId() : task.itemId()), taskDew);
         steps.registerRewardAnchors(registry);
-        chains.registerRewardAnchors(registry);
+        if (!inline) chains.registerRewardAnchors(registry);
         registry.register(new RewardAnchorKey(RewardAnchorKey.Kind.REST,
                 task.itemId()), primary);
     }

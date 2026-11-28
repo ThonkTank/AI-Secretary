@@ -190,7 +190,8 @@ public final class DashboardCharacterizationTest {
         assertEquals(3, timeline.getChildCount());
         assertFalse(text.contains(context.getString(R.string.marker_done)));
         assertTrue(text.contains("Termin"));
-        assertEquals(2, text.stream().filter(context.getString(R.string.today_hide)::equals).count());
+        assertEquals(2, timelineChildrenOfType(timeline,
+                de.thonktank.autosecretary.ui.today.XpVesselView.class));
         CompletedTodayView completed = content.findViewById(R.id.dashboard_completed_today);
         assertEquals(View.VISIBLE, completed.getVisibility());
         assertEquals(View.GONE, completed.getChildAt(1).getVisibility());
@@ -254,6 +255,14 @@ public final class DashboardCharacterizationTest {
         for (int index = 0; index < parent.getChildCount(); index++)
             if (type.isInstance(parent.getChildAt(index))) return parent.getChildAt(index);
         return null;
+    }
+
+    private static int timelineChildrenOfType(View view, Class<? extends View> type) {
+        int count = type.isInstance(view) && view.getVisibility() == View.VISIBLE ? 1 : 0;
+        if (view instanceof ViewGroup group)
+            for (int i = 0; i < group.getChildCount(); i++)
+                count += timelineChildrenOfType(group.getChildAt(i), type);
+        return count;
     }
 
     private static void collectText(View view, List<String> result) {

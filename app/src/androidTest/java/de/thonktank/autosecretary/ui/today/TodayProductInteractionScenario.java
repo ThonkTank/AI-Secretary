@@ -64,8 +64,7 @@ final class TodayProductInteractionScenario {
                 } finally { touch.up(); }
                 awaitFocus(root, firstTitle);
 
-                object(device, By.res(context.getPackageName(), "today_choose_task")).click();
-                object(device, By.text(secondTitle)).click();
+                object(device, By.descStartsWith(context.getString(R.string.today_open_task, secondTitle))).click();
                 awaitFocus(root, secondTitle);
                 assertEquals(expected, keys(queue(container)));
 
@@ -73,12 +72,16 @@ final class TodayProductInteractionScenario {
                 root = activity.getWindow().getDecorView();
                 awaitFocus(root, secondTitle);
                 for (String step : List.of("Messer holen", "Gemüse schneiden", "Reis aufsetzen")) {
-                    object(device, By.res(context.getPackageName(), "today_add_step")).click();
+                    View add = awaitView(root, view -> view.getId() == R.id.today_add_step);
+                    reveal(activity, add);
+                    instrumentation.runOnMainSync(add::performClick);
                     object(device, By.res(context.getPackageName(), "today_step_name_field")).setText(step);
                     object(device, By.text(context.getString(R.string.today_step_submit))).click();
                     object(device, By.text(step));
                 }
-                object(device, By.res(context.getPackageName(), "today_sort_steps")).click();
+                View sort = awaitView(root, view -> view.getId() == R.id.today_sort_steps);
+                reveal(activity, sort);
+                instrumentation.runOnMainSync(sort::performClick);
                 object(device, By.desc(context.getString(R.string.today_sort_step_up, "Gemüse schneiden"))).click();
                 Rect from = object(device, By.desc(context.getString(R.string.today_drag_step, "Reis aufsetzen")))
                         .getVisibleBounds();
@@ -104,19 +107,30 @@ final class TodayProductInteractionScenario {
                 assertEquals(List.of("Gemüse schneiden", "Reis aufsetzen", "Messer holen"),
                         sorted.stream().map(step -> step.text).collect(java.util.stream.Collectors.toList()));
 
-                object(device, By.res(context.getPackageName(), "today_back_to_overview")).click();
-                object(device, By.desc(context.getString(R.string.today_hide_task, secondTitle))).click();
-                object(device, By.text(context.getString(R.string.today_hidden_feedback, secondTitle)));
+                assertTrue(device.pressBack());
+                object(device, By.descStartsWith(context.getString(R.string.today_open_task, secondTitle)));
+                UiObject2 vessel = object(device, By.descStartsWith(secondTitle + ", "));
+                vessel.longClick();
+                object(device, By.text(context.getString(R.string.today_end_day_question)));
+                object(device, By.text(context.getString(R.string.cancel))).click();
+                assertTrue(keys(queue(container)).contains(b.key()));
+
+                object(device, By.descStartsWith(secondTitle + ", ")).longClick();
+                object(device, By.text(context.getString(R.string.today_end_day))).click();
+                object(device, By.text("Heute erledigt (1)"));
                 assertFalse(keys(queue(container)).contains(b.key()));
-                object(device, By.text(context.getString(R.string.action_undo))).click();
-                object(device, By.desc(context.getString(R.string.today_hide_task, secondTitle))).click();
-                object(device, By.text(context.getString(R.string.today_hidden_feedback, secondTitle)));
 
                 scenario.recreate();
-                object(device, By.text(context.getString(R.string.today_hidden_group, 1))).click();
-                object(device, By.desc(context.getString(R.string.today_restore_task, secondTitle))).click();
+                object(device, By.text("Heute erledigt (1)")).click();
+                object(device, By.text(context.getString(R.string.today_ended_row, secondTitle)));
+                object(device, By.text(context.getString(R.string.action_undo))).click();
                 object(device, By.descStartsWith(context.getString(R.string.today_open_task, secondTitle)));
                 assertEquals(expected, keys(queue(container)));
+
+                object(device, By.descStartsWith(firstTitle + " erledigen,")).click();
+                object(device, By.text("Heute erledigt (1)"));
+                assertFalse(keys(queue(container)).contains(a.key()));
+                assertTrue(keys(queue(container)).contains(b.key()));
             }
 
         } finally {
@@ -144,9 +158,11 @@ final class TodayProductInteractionScenario {
     }
     private void awaitFocus(View root, String title) {
         PresentationAwaiter.await(instrumentation, "Expected product focus: " + title, () -> {
-            View card = find(root, view -> view instanceof FocusCardView);
-            return card != null && find(card, view -> view instanceof TextView
-                    && title.contentEquals(((TextView) view).getText())) != null;
+            View panel = root.findViewById(R.id.dashboard_focus);
+            String expanded = instrumentation.getTargetContext().getString(R.string.today_collapse_task, title);
+            return panel != null && panel.isShown() && panel.getParent() instanceof View row
+                    && find(row, view -> view.getContentDescription() != null
+                    && view.getContentDescription().toString().startsWith(expanded)) != null;
         }, root);
     }
     private View awaitView(View root, Predicate<View> match) {

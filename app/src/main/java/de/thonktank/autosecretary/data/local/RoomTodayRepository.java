@@ -116,7 +116,9 @@ public final class RoomTodayRepository implements TodayRepository {
         return value == null ? null : mapper.toDomain(value);
     }
     @Override public List<Occurrence> completedOccurrences(LocalDate date) {
-        return mapOccurrences(dao.completedOccurrences(harvestedStates(), date.toString()));
+        List<String> states = harvestedStates();
+        states.add(OccurrenceState.ENDED_FOR_TODAY.storageCode());
+        return mapOccurrences(dao.completedOccurrences(states, date.toString()));
     }
     @Override public void assignRewardBookings(String occurrenceStepId, String occurrenceId) {
         List<RewardAssignmentEntity> assignments = new ArrayList<>();

@@ -278,7 +278,7 @@ public final class InMemoryExecutionRepository {
     public synchronized List<Occurrence> completedOccurrences(LocalDate date) {
         List<Occurrence> result = new ArrayList<>();
         for (Occurrence value : occurrences.values())
-            if (value.state.isHarvested() && date.equals(value.completedOn))
+            if (value.state.isClosedForHistory() && date.equals(value.completedOn))
                 result.add(value);
         return result;
     }

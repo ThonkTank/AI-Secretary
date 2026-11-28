@@ -13,6 +13,7 @@ public final class TodayRequest {
         CHOOSE_MOVE,
         CONFIRM_DELETE,
         CONFIRM_CLOSE,
+        CONFIRM_END_DAY,
         REQUEST_TIMER_PERMISSIONS
     }
 
@@ -23,10 +24,19 @@ public final class TodayRequest {
     @Nullable public final String taskId;
     @Nullable public final String title;
     public final boolean routine;
+    @Nullable public final java.time.LocalDate requestedDay;
 
     private TodayRequest(String id, Kind kind, @Nullable String message,
                          @Nullable TaskActionTarget target, @Nullable String taskId,
                          @Nullable String title, boolean routine) {
+        this(id, kind, message, target, taskId, title, routine, null);
+    }
+
+    private TodayRequest(String id, Kind kind, @Nullable String message,
+                         @Nullable TaskActionTarget target, @Nullable String taskId,
+                         @Nullable String title, boolean routine,
+                         @Nullable java.time.LocalDate requestedDay) {
+        this.requestedDay = requestedDay;
         if (id == null || id.trim().isEmpty() || kind == null)
             throw new IllegalArgumentException("Today request identity is required");
         if ((kind == Kind.ERROR || kind == Kind.INFO)
@@ -65,6 +75,12 @@ public final class TodayRequest {
                 taskId, title, false);
     }
 
+    public static TodayRequest endDay(String id, TaskActionTarget target, java.time.LocalDate day) {
+        if (target.item.kind != TodayItemTarget.Kind.OCCURRENCE || day == null)
+            throw new IllegalArgumentException("Day-end request must name an occurrence and a day");
+        return new TodayRequest(id, Kind.CONFIRM_END_DAY, null, target, null, null, false, day);
+    }
+
     public static TodayRequest timerPermissions(String id) {
         return new TodayRequest(id, Kind.REQUEST_TIMER_PERMISSIONS, null, null,
                 null, null, false);
@@ -72,6 +88,9 @@ public final class TodayRequest {
 
     public boolean sameWorkAs(TodayRequest other) {
         if (other == null || kind != other.kind) return false;
+        if (kind == Kind.CONFIRM_END_DAY)
+            return target.item.key().equals(other.target.item.key())
+                    && requestedDay.equals(other.requestedDay);
         if (taskId != null || other.taskId != null)
             return Objects.equals(taskId, other.taskId);
         return Objects.equals(message, other.message);

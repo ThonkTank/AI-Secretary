@@ -33,7 +33,7 @@ public final class CompletionStateMachine {
     }
 
     public Occurrence reopenOccurrence(Occurrence occurrence) {
-        if (occurrence == null || !occurrence.state.isHarvested())
+        if (occurrence == null || !occurrence.state.isClosedForHistory())
             throw new IllegalStateException("Only a completed occurrence can be reopened");
         return occurrence.reopen();
     }

@@ -1340,6 +1340,10 @@ public final class DatabaseMigrations {
                                 + "kind TEXT NOT NULL, id TEXT NOT NULL, hiddenOn TEXT NOT NULL, "
                                 + "PRIMARY KEY(kind,id))");
                     }
+                }, new Migration(30, 31) {
+                    @Override public void migrate(SupportSQLiteDatabase database) {
+                        // The occurrence state column also stores the new day-end state.
+                    }
                 }};
         if (version < 1 || version > DatabaseContract.VERSION)
             throw new IllegalArgumentException("Unsupported database version: " + version);

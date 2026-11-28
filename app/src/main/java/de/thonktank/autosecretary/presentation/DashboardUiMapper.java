@@ -98,8 +98,10 @@ public final class DashboardUiMapper {
         for (DashboardTask item : dashboard.tasks) {
             if (item.done) {
                 if (item.occurrence != null)
-                    completed.add(CompletedTaskUiModel.of(item.occurrence.id, item.task.title,
-                            item.awardedXp, true));
+                    completed.add(item.occurrence.state
+                            == de.thonktank.autosecretary.domain.model.OccurrenceState.ENDED_FOR_TODAY
+                            ? CompletedTaskUiModel.endedForToday(item.occurrence.id, item.task.title, item.awardedXp)
+                            : CompletedTaskUiModel.of(item.occurrence.id, item.task.title, item.awardedXp, true));
             }
         }
         return new TodayUiModel(new XpProgress(dashboard.xp), focus,

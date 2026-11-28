@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.Occurrence;
+import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Task;
@@ -9,11 +10,14 @@ import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Materializes every genuine due date as its own open occurrence. */
 final class AccumulatingOccurrenceAssembler {
@@ -55,7 +59,36 @@ final class AccumulatingOccurrenceAssembler {
         return new Result(changed, byDue);
     }
 
-    static String key(java.time.LocalDate date, TaskSlot slot) {
+    boolean carryEndedOccurrences(LocalDate date, List<Occurrence> history,
+                                  Map<String, List<OccurrenceStep>> stepsByOccurrence) {
+        Set<String> sources = new HashSet<>();
+        for (Occurrence occurrence : history) sources.add(occurrence.sourceKey);
+        boolean changed = false;
+        for (Occurrence occurrence : history) {
+            if (occurrence.state != OccurrenceState.ENDED_FOR_TODAY
+                    || !occurrence.completedOn.isBefore(date)) continue;
+            String sourceKey = "carry:" + occurrence.id;
+            if (sources.contains(sourceKey)) continue;
+
+            List<OccurrenceStep> original = stepsByOccurrence.getOrDefault(
+                    occurrence.id, Collections.emptyList());
+            if (!original.isEmpty() && original.stream().allMatch(step -> step.done)) continue;
+
+            Occurrence carry = new Occurrence(ids.nextId(), occurrence.taskId, occurrence.scheduledOn,
+                    occurrence.slot, OccurrenceState.OPEN, occurrence.sortOrder, null,
+                    OccurrenceKind.SCHEDULED, sourceKey, null, 0);
+            today.insertOccurrence(carry);
+            List<OccurrenceStep> remaining = new ArrayList<>();
+            for (OccurrenceStep step : original)
+                if (!step.done)
+                    remaining.add(snapshots.carryForward(step, carry.id, remaining.size(), occurrence.id));
+            if (!remaining.isEmpty()) steps.insertOccurrenceSteps(remaining);
+            changed = true;
+        }
+        return changed;
+    }
+
+    static String key(LocalDate date, TaskSlot slot) {
         return date + "|" + slot.name();
     }
 
