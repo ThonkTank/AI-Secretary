@@ -37,6 +37,23 @@ public final class DashboardRenderer {
     private final RewardAnchorRegistry rewardAnchors;
     private final AllTasksActionSink allTasksActions;
     private NavigationDestination mounted;
+    private TaskListControls listControls;
+    private java.util.function.Consumer<NavigationDestination> navigate;
+    private Boolean sortPriority;
+    private NavigationDestination lastList = NavigationDestination.TODAY;
+
+    public void setNavigate(java.util.function.Consumer<NavigationDestination> navigate) {
+        this.navigate = navigate;
+    }
+
+    public void saveSort(android.os.Bundle state) {
+        if (sortPriority != null) state.putBoolean("tasks.priorityOrder", sortPriority);
+    }
+
+    public void restoreSort(android.os.Bundle state) {
+        if (state != null && state.containsKey("tasks.priorityOrder"))
+            sortPriority = state.getBoolean("tasks.priorityOrder");
+    }
     private FocusTaskView focus;
     private TodayOverviewView overview;
     private TodayDetailControls detailControls;
@@ -67,9 +84,19 @@ public final class DashboardRenderer {
                        AllTasksUiState allTasksState,
                        OptionsScreenState optionsState) {
         if (mounted != shell.navigation) mount(shell.navigation);
-        if (shell.navigation == NavigationDestination.TODAY)
-            bindToday(todayState, shell.palette);
-        else if (shell.navigation == NavigationDestination.ALL_TASKS)
+        if (shell.navigation.isTaskList()) {
+            lastList = shell.navigation;
+            boolean all = shell.navigation == NavigationDestination.ALL_TASKS;
+            boolean priority = sortPriority == null ? all : sortPriority;
+            listControls.bind(all, priority, allTasksState == null ? AllTasksUiState.empty() : allTasksState, shell.palette,
+                    () -> navigate.accept(all ? NavigationDestination.TODAY : NavigationDestination.ALL_TASKS),
+                    () -> {
+                        sortPriority = !priority;
+                        render(shell, todayState, allTasksState, optionsState);
+                    }, () -> navigate.accept(NavigationDestination.MANAGEMENT));
+            bindToday(todayState, shell.palette, allTasksState, all, priority);
+        }
+        else if (shell.navigation == NavigationDestination.MANAGEMENT)
             allTasks.bind(allTasksState, shell.palette, allTasksActions,
                     todayState.today().flowRuns, shell.nowEpochMillis,
                     () -> optionsActions.emit(OptionsAction.openFlowRunsSelected()));
@@ -137,21 +164,21 @@ public final class DashboardRenderer {
     }
 
     private void mount(NavigationDestination destination) {
-        if (mounted == NavigationDestination.TODAY)
+        if (mounted != null && mounted.isTaskList())
             overviewScroll = scroll.getScrollY();
         if (detailControls != null) detailControls.hide();
         selectedKey = null;
         content.removeAllViews();
-        scroll.setVisibility(destination == NavigationDestination.ALL_TASKS
+        scroll.setVisibility(destination == NavigationDestination.MANAGEMENT
                 ? View.GONE : View.VISIBLE);
         if (allTasks != null) {
-            if (destination != NavigationDestination.ALL_TASKS) allTasks.closeTransientState();
-            allTasks.setVisibility(destination == NavigationDestination.ALL_TASKS
+            if (destination != NavigationDestination.MANAGEMENT) allTasks.closeTransientState();
+            allTasks.setVisibility(destination == NavigationDestination.MANAGEMENT
                     ? View.VISIBLE : View.GONE);
         }
         mounted = destination;
-        if (destination == NavigationDestination.TODAY) mountToday();
-        else if (destination == NavigationDestination.ALL_TASKS) {
+        if (destination.isTaskList()) mountToday();
+        else if (destination == NavigationDestination.MANAGEMENT) {
             content.setPadding(0, 0, 0, 0);
             if (allTasks == null) {
                 allTasks = new AllTasksComposeHostView(context);
@@ -163,12 +190,12 @@ public final class DashboardRenderer {
             if (options == null) options = new OptionsView(context, optionsActions);
             content.addView(options, new LinearLayout.LayoutParams(-1, -2));
         }
-        if (destination == NavigationDestination.TODAY)
+        if (destination.isTaskList())
             androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
-                if (mounted == NavigationDestination.TODAY)
+                if (mounted != null && mounted.isTaskList())
                     scroll.scrollTo(0, overviewScroll);
             });
-        else if (destination != NavigationDestination.ALL_TASKS) scroll.scrollTo(0, 0);
+        else if (destination != NavigationDestination.MANAGEMENT) scroll.scrollTo(0, 0);
     }
 
     private static final class ViewGroupParent {
@@ -194,7 +221,11 @@ public final class DashboardRenderer {
     }
 
     public boolean handleTodayBack() {
-        if (mounted != NavigationDestination.TODAY || selectedKey == null) return false;
+        if (mounted == NavigationDestination.MANAGEMENT && navigate != null) {
+            navigate.accept(lastList);
+            return true;
+        }
+        if (mounted == null || !mounted.isTaskList() || selectedKey == null) return false;
         todayActions.emit(TodayAction.showOverview());
         return true;
     }
@@ -207,6 +238,8 @@ public final class DashboardRenderer {
         focus.setId(R.id.dashboard_focus);
         focus.setVisibility(View.GONE);
         overview = new TodayOverviewView(context, todayActions, rewardAnchors);
+        listControls = new TaskListControls(context, allTasksActions);
+        content.addView(listControls);
         content.addView(overview, new LinearLayout.LayoutParams(-1, -2));
         completedToday = new CompletedTodayView(context, todayActions);
         LinearLayout.LayoutParams completedParams = new LinearLayout.LayoutParams(-1, -2);
@@ -214,7 +247,7 @@ public final class DashboardRenderer {
         content.addView(completedToday, completedParams);
     }
 
-    private void bindToday(TodayScreenState state, DayPalette palette) {
+    private void bindToday(TodayScreenState state, DayPalette palette, AllTasksUiState catalog, boolean all, boolean priority) {
         TodayUiModel dashboard = state.today();
         FocusTaskUiModel selected = dashboard.focus;
         String key = selected == null ? null : selected.actionTarget.item.key();
@@ -224,7 +257,9 @@ public final class DashboardRenderer {
         int before = anchor == null ? 0 : windowY(anchor);
         selectedKey = key;
         rewardAnchors.clearDynamic();
-        overview.bind(dashboard, palette);
+        overview.bind(dashboard, palette, catalog, all, priority, allTasksActions);
+        if (selected != null && overview.header(key) == null && (!dashboard.openTasks.isEmpty() || !dashboard.otherTasks.isEmpty()))
+            selected = null;
         completedToday.bind(dashboard.completedToday, palette);
         detailControls.bind(dashboard, palette);
         focus.setVisibility(selected == null ? View.GONE : View.VISIBLE);

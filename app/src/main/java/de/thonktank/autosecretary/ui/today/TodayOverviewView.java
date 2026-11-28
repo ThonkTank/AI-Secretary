@@ -31,6 +31,10 @@ import de.thonktank.autosecretary.ui.leaf.WoodGrainView;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import de.thonktank.autosecretary.presentation.alltasks.AllTasksAction;
+import de.thonktank.autosecretary.presentation.alltasks.AllTasksActionSink;
+import de.thonktank.autosecretary.presentation.alltasks.AllTasksUiState;
+import de.thonktank.autosecretary.presentation.alltasks.TaskListProjection;
 
 /** Keeps every leaf in the timeline and mounts one reusable step panel below its header. */
 public final class TodayOverviewView extends LinearLayout {
@@ -81,23 +85,54 @@ public final class TodayOverviewView extends LinearLayout {
     }
 
     public void bind(TodayUiModel dashboard, DayPalette palette) {
+        bind(dashboard, palette, AllTasksUiState.empty(), false, false, action -> {});
+    }
+
+    public void bind(TodayUiModel dashboard, DayPalette palette, AllTasksUiState catalog, boolean all,
+                     boolean priority, AllTasksActionSink catalogActions) {
         this.palette = palette;
-        int taskCount = dashboard.openTasks.size();
+        List<TaskListProjection.Row> items = TaskListProjection.rows(dashboard, catalog, all, priority);
+        int taskCount = (int) items.stream().filter(item -> item.entry() == null || item.entry().task != null).count();
         count.setText(getResources().getQuantityString(R.plurals.today_open_tasks, taskCount, taskCount));
         count.setTextColor(palette.ink2);
         Map<String, TaskRow> retained = new HashMap<>();
         Map<String, FocusTaskUiModel> details = new HashMap<>();
-        for (TodayUiModel.OpenTask task : dashboard.openTasks)
-            details.put(task.row.actionTarget.item.key(), task.detail);
+        Map<String, TodayUiModel.OpenTask> executions = new HashMap<>();
+        List<TodayUiModel.OpenTask> available = new java.util.ArrayList<>(dashboard.openTasks);
+        if (all) available.addAll(dashboard.otherTasks);
+        Map<String, Integer> occurrences = new HashMap<>();
+        for (var task : available) {
+            String key = task.row.actionTarget.item.key();
+            details.put(key, task.detail);
+            executions.put(key, task);
+            occurrences.merge(task.row.taskId, 1, Integer::sum);
+        }
         String selected = dashboard.focus == null ? null : dashboard.focus.actionTarget.item.key();
         int index = 0;
-        for (TimelineItemUiModel item : dashboard.timeline) {
+        for (var projected : items) {
+            TimelineItemUiModel item = projected.entry();
+            if (item == null) {
+                var definition = projected.definition();
+                String key = "template:" + definition.cardKey;
+                TaskRow template = rows.get(key);
+                if (template == null) template = new TaskRow(definition.task.id.value, false);
+                template.bindTemplate(definition, palette, catalogActions);
+                retained.put(key, template);
+                place(timeline, template, index++);
+                continue;
+            }
             View row;
             if (item.task != null) {
                 String key = item.task.actionTarget.item.key();
                 TaskRow taskRow = rows.get(key);
                 if (taskRow == null) taskRow = new TaskRow(item.task.taskId, false);
                 taskRow.bind(item.task, palette, details.get(key), key.equals(selected));
+                var execution = executions.get(key);
+                if (execution != null && (execution.tomorrow || occurrences.get(item.task.taskId) > 1)) {
+                    String qualifier = execution.tomorrow ? getContext().getString(R.string.task_tomorrow)
+                            : dateAndSlot(execution.scheduledOn, item.task.actionTarget.slot);
+                    taskRow.qualify(qualifier);
+                }
                 retained.put(key, taskRow);
                 row = taskRow;
             } else {
@@ -107,7 +142,7 @@ public final class TodayOverviewView extends LinearLayout {
             }
             place(timeline, row, index++);
         }
-        if (dashboard.timeline.isEmpty()) {
+        if (items.isEmpty()) {
             TextView empty = style.sans(getContext().getString(R.string.today_no_open_work),
                     16, palette.hint, false);
             empty.setPadding(style.dp(12), style.dp(12), style.dp(12), style.dp(12));
@@ -127,7 +162,7 @@ public final class TodayOverviewView extends LinearLayout {
         hiddenToggle.setText(getContext().getString(R.string.today_hidden_group, dashboard.hiddenTasks.size()));
         hiddenToggle.setTextColor(palette.ink2);
         hiddenToggle.setBackground(REVERSED.drawable(getContext(), palette.leaf2, palette.leaf2Edge, 1));
-        hiddenToggle.setVisibility(dashboard.hiddenTasks.isEmpty() ? GONE : VISIBLE);
+        hiddenToggle.setVisibility(all || dashboard.hiddenTasks.isEmpty() ? GONE : VISIBLE);
         applyHidden();
     }
 
@@ -164,7 +199,7 @@ public final class TodayOverviewView extends LinearLayout {
     }
 
     private void applyHidden() {
-        hiddenRows.setVisibility(hiddenExpanded ? VISIBLE : GONE);
+        hiddenRows.setVisibility(hiddenExpanded && hiddenToggle.getVisibility() == VISIBLE ? VISIBLE : GONE);
         hiddenToggle.setSelected(hiddenExpanded);
         hiddenToggle.setCompoundDrawablesWithIntrinsicBounds(0, 0,
                 hiddenExpanded ? R.drawable.ic_expand_less : R.drawable.ic_expand_more, 0);
@@ -177,6 +212,12 @@ public final class TodayOverviewView extends LinearLayout {
         button.setMinHeight(style.dp(48));
         AccessibilityRoles.button(button);
         return button;
+    }
+
+    private String dateAndSlot(java.time.LocalDate date, de.thonktank.autosecretary.domain.model.TaskSlot slot) {
+        int[] slots = {R.string.slot_morning, R.string.slot_midday, R.string.slot_evening, R.string.slot_later};
+        return (date == null ? "" : date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(
+                java.time.format.FormatStyle.SHORT)) + " · ") + getContext().getString(slots[slot.ordinal()]);
     }
 
     private static int leafVariant(String taskId) {
@@ -229,6 +270,33 @@ public final class TodayOverviewView extends LinearLayout {
                 title.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
                 progress.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             }
+        }
+
+        void qualify(String qualifier) {
+            String previous = progress.getText().toString();
+            progress.setText(previous.isEmpty() ? qualifier : qualifier + " · " + previous);
+            progress.setVisibility(VISIBLE);
+            titleTarget.setContentDescription(titleTarget.getContentDescription() + ", " + qualifier);
+        }
+
+        void bindTemplate(AllTasksUiState.TaskItem definition, DayPalette colors, AllTasksActionSink sink) {
+            bindSurface(colors, colors.leaf1, colors.leaf1Edge, 0f, 0f);
+            var task = definition.task;
+            title.setText(task.title);
+            title.setTextColor(colors.ink);
+            progress.setTextColor(colors.hint);
+            String status = definition.archived ? getContext().getString(R.string.all_archived)
+                    : getContext().getString(R.string.task_next_due, dateAndSlot(task.nextDueOn, definition.slot));
+            progress.setText(status);
+            progress.setVisibility(VISIBLE);
+            vessel.setVisibility(GONE);
+            chains.setVisibility(GONE);
+            titleTarget.setContentDescription(task.title + ", " + status);
+            titleTarget.setOnClickListener(v -> sink.emit(AllTasksAction.editTask(task.id)));
+            titleTarget.setOnLongClickListener(v -> {
+                TaskListControls.choosePriority(getContext(), task.id, sink);
+                return true;
+            });
         }
 
         void bind(TimelineTaskUiModel item, DayPalette palette, FocusTaskUiModel detail, boolean expanded) {

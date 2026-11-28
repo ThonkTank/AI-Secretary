@@ -2,6 +2,7 @@ package de.thonktank.autosecretary.presentation.alltasks;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TaskPriority;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepId;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveRequest;
@@ -48,6 +49,14 @@ public abstract class AllTasksAction {
     public static final class CardToggled extends AllTasksAction {
         public final String cardKey;
         private CardToggled(String cardKey) { this.cardKey = requiredText(cardKey); }
+    }
+    public static final class SetPriority extends AllTasksAction {
+        public final TaskId taskId;
+        public final TaskPriority priority;
+        public SetPriority(TaskId taskId, TaskPriority priority) {
+            this.taskId = required(taskId);
+            this.priority = required(priority);
+        }
     }
     public static final class EditTask extends AllTasksAction {
         public final TaskId taskId;

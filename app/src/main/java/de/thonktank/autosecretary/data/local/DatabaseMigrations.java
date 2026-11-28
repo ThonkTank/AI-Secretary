@@ -1354,6 +1354,10 @@ public final class DatabaseMigrations {
                         database.execSQL("CREATE INDEX index_occurrences_taskId_slot_scheduledOn "
                                 + "ON occurrences(taskId,slot,scheduledOn)");
                     }
+                }, new Migration(33, 34) {
+                    @Override public void migrate(SupportSQLiteDatabase database) {
+                        database.execSQL("ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'NORMAL'");
+                    }
                 }};
         if (version < 1 || version > DatabaseContract.VERSION)
             throw new IllegalArgumentException("Unsupported database version: " + version);

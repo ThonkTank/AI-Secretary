@@ -17,13 +17,23 @@ public final class TodayUiModel {
     public final List<CompletedTaskUiModel> completedToday;
     public final List<FlowRunSummary> flowRuns;
     public final List<OpenTask> openTasks;
+    public final List<OpenTask> otherTasks;
     public final List<TimelineTaskUiModel> hiddenTasks;
 
     public static final class OpenTask {
         public final TimelineTaskUiModel row;
         public final FocusTaskUiModel detail;
 
+        public final java.time.LocalDate scheduledOn;
+        public final boolean tomorrow;
         public OpenTask(TimelineTaskUiModel row, FocusTaskUiModel detail) {
+            this(row, detail, null, false);
+        }
+
+        public OpenTask(TimelineTaskUiModel row, FocusTaskUiModel detail,
+                        java.time.LocalDate scheduledOn, boolean tomorrow) {
+            this.scheduledOn = scheduledOn;
+            this.tomorrow = tomorrow;
             this.row = row;
             this.detail = detail;
         }
@@ -47,6 +57,14 @@ public final class TodayUiModel {
                         List<TimelineItemUiModel> timeline, List<CompletedTaskUiModel> completedToday,
                         List<FlowRunSummary> flowRuns, List<OpenTask> openTasks,
                         List<TimelineTaskUiModel> hiddenTasks) {
+        this(xpProgress, focus, timeline, completedToday, flowRuns, openTasks, hiddenTasks, Collections.emptyList());
+    }
+
+    public TodayUiModel(XpProgress xpProgress, FocusTaskUiModel focus,
+                        List<TimelineItemUiModel> timeline, List<CompletedTaskUiModel> completedToday,
+                        List<FlowRunSummary> flowRuns, List<OpenTask> openTasks,
+                        List<TimelineTaskUiModel> hiddenTasks, List<OpenTask> otherTasks) {
+        this.otherTasks = Collections.unmodifiableList(new ArrayList<>(otherTasks));
         if (xpProgress == null || timeline == null || completedToday == null || flowRuns == null)
             throw new IllegalArgumentException("Today projection is required");
         this.xpProgress = xpProgress;
@@ -71,25 +89,31 @@ public final class TodayUiModel {
         }
         values.addAll(scheduled.subList(nextEvent, scheduled.size()));
         return new TodayUiModel(xpProgress, focus, values, completedToday, flowRuns,
-                openTasks, hiddenTasks);
+                openTasks, hiddenTasks, otherTasks);
     }
 
     public TodayUiModel select(String selectedKey) {
+        return select(selectedKey, false);
+    }
+
+    public TodayUiModel select(String selectedKey, boolean all) {
         FocusTaskUiModel selected = null;
         List<TimelineItemUiModel> values = new ArrayList<>();
         for (OpenTask task : openTasks) {
             if (task.row.actionTarget.item.key().equals(selectedKey)) selected = task.detail;
             values.add(TimelineItemUiModel.task(task.row));
         }
+        if (all) for (OpenTask task : otherTasks)
+            if (task.row.actionTarget.item.key().equals(selectedKey)) selected = task.detail;
         List<CalendarEventSnapshot> events = new ArrayList<>();
         for (TimelineItemUiModel item : timeline) if (item.event != null) events.add(item.event);
         return new TodayUiModel(xpProgress, selected, values, completedToday, flowRuns,
-                openTasks, hiddenTasks).withCalendar(events);
+                openTasks, hiddenTasks, otherTasks).withCalendar(events);
     }
 
     TodayUiModel withUpdatedFocus(FocusTaskUiModel updatedFocus) {
         return new TodayUiModel(xpProgress, updatedFocus, timeline, completedToday, flowRuns,
-                openTasks, hiddenTasks);
+                openTasks, hiddenTasks, otherTasks);
     }
 
     public static TodayUiModel compose(TodayUiModel today, List<CalendarEventSnapshot> events) {

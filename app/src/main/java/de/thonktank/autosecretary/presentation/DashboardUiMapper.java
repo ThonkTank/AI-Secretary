@@ -84,7 +84,8 @@ public final class DashboardUiMapper {
             timeline.add(TimelineItemUiModel.task(row));
             if (overview) choices.add(new TodayUiModel.OpenTask(row, item.sheet == null
                     ? focus(item.task, today, dashboard, true)
-                    : focus(item.sheet, dashboard, true)));
+                    : focus(item.sheet, dashboard, true), item.sheet != null ? item.sheet.placement.displayOn
+                    : item.task.occurrence == null ? null : item.task.occurrence.scheduledOn, false));
         }
         List<TimelineTaskUiModel> hidden = new ArrayList<>();
         if (overview) {
@@ -104,8 +105,31 @@ public final class DashboardUiMapper {
                             : CompletedTaskUiModel.of(item.occurrence.id, item.task.title, item.awardedXp, true));
             }
         }
+        List<TodayUiModel.OpenTask> other = new ArrayList<>();
+        if (overview) {
+            Set<String> visible = new java.util.HashSet<>();
+            for (var choice : choices) visible.add(choice.row.actionTarget.item.key());
+            Set<String> postponed = new java.util.HashSet<>();
+            for (var placement : dashboard.todayPlacements)
+                if (placement.displayOn.isAfter(today)) postponed.add(placement.key());
+            List<DashboardTask> executions = new ArrayList<>(dashboard.tasks);
+            executions.addAll(dashboard.additionalExecutions);
+            for (DashboardTask task : executions) {
+                if (task.done || visible.contains(actionTarget(task).item.key())) continue;
+                var row = timeline(task, today, dashboard, task.displaySlot);
+                other.add(new TodayUiModel.OpenTask(row, focus(task, today, dashboard, true),
+                        task.occurrence == null ? null : task.occurrence.scheduledOn,
+                        postponed.contains(row.actionTarget.item.key())));
+            }
+            for (var sheet : dashboard.flowTaskSheets) {
+                String key = TodayItemTarget.flowTaskSheet(sheet.placement.id).key();
+                if (!visible.contains(key)) other.add(new TodayUiModel.OpenTask(
+                        timeline(sheet, dashboard, sheet.placement.slot), focus(sheet, dashboard, true),
+                        sheet.placement.displayOn, postponed.contains(key)));
+            }
+        }
         return new TodayUiModel(new XpProgress(dashboard.xp), focus,
-                timeline, completed, dashboard.flowRuns, choices, hidden);
+                timeline, completed, dashboard.flowRuns, choices, hidden, other);
     }
 
     private FocusTaskUiModel focus(DashboardTask item, LocalDate today, Dashboard dashboard,

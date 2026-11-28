@@ -38,7 +38,8 @@ public final class TaskEntityMapper {
                 date(entity.boundUntilOn), entity.boundWeeks, entity.remainingCount,
                 date(entity.deadlineOn), entity.note,
                 MissedOccurrenceMode.valueOf(entity.missedOccurrenceMode))
-                .withKind(de.thonktank.autosecretary.domain.model.TaskKind.valueOf(entity.taskKind));
+                .withKind(de.thonktank.autosecretary.domain.model.TaskKind.valueOf(entity.taskKind))
+                .withPriority(de.thonktank.autosecretary.domain.model.TaskPriority.valueOf(entity.priority));
     }
 
     public TaskEntity toEntity(Task task) {
@@ -52,6 +53,7 @@ public final class TaskEntityMapper {
                 task.remainingCount, nullableText(task.deadlineOn), task.note,
                 task.missedOccurrenceMode.name());
         entity.taskKind = task.kind.name();
+        entity.priority = task.priority.name();
         return entity;
     }
 

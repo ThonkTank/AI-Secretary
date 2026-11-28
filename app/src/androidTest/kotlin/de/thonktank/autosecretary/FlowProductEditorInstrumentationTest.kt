@@ -128,9 +128,9 @@ class FlowProductEditorInstrumentationTest {
 
     private fun openFromAllTasks(title: String) {
         val context = instrumentation.targetContext
-        val tab = By.res(context.resources.getResourceName(R.id.navigation_all_tasks))
+        val tab = By.res(context.resources.getResourceName(R.id.task_list_management))
         click(tab, "Alles öffnen")
-        assertTrue("Der Tap muss den Tab Alles auswählen", device.wait(Until.hasObject(tab.selected(true)), 5_000))
+        assertTrue("Die Verwaltung zeigt die Suche", device.wait(Until.hasObject(By.clazz("android.widget.EditText")), 5_000))
         editText().text = title
         click(By.desc(context.getString(R.string.a11y_edit_task, title)), "Gespeicherten Eintrag bearbeiten")
     }

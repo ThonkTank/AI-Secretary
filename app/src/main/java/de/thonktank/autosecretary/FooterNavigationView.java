@@ -16,8 +16,8 @@ import java.util.function.Consumer;
 @SuppressLint("ViewConstructor")
 public final class FooterNavigationView extends LinearLayout {
     private final UiStyle style;
-    private final NavLabel[] labels = new NavLabel[3];
-    private final NavigationDestination[] destinations = NavigationDestination.values();
+    private final NavLabel[] labels = new NavLabel[2];
+    private final NavigationDestination[] destinations = {NavigationDestination.TODAY, NavigationDestination.OPTIONS};
 
     public FooterNavigationView(Context context, Consumer<NavigationDestination> navigate) {
         super(context);
@@ -25,8 +25,8 @@ public final class FooterNavigationView extends LinearLayout {
         setOrientation(HORIZONTAL);
         setGravity(Gravity.TOP);
         setPadding(style.dp(60), style.dp(16), style.dp(26), style.dp(16));
-        int[] names = {R.string.nav_today, R.string.nav_all, R.string.nav_options};
-        int[] ids = {R.id.navigation_today, R.id.navigation_all_tasks, R.id.navigation_options};
+        int[] names = {R.string.task_list_name, R.string.nav_options};
+        int[] ids = {R.id.navigation_today, R.id.navigation_options};
         for (int i = 0; i < labels.length; i++) {
             NavLabel label = new NavLabel(context);
             label.setId(ids[i]);
@@ -51,7 +51,7 @@ public final class FooterNavigationView extends LinearLayout {
             for (int i = 0; i < labels.length; i++) {
                 LayoutParams params = (LayoutParams) labels[i].getLayoutParams();
                 params.width = narrow ? 0 : LayoutParams.WRAP_CONTENT;
-                params.weight = narrow ? (i == 1 ? 1.6f : 1f) : 0f;
+                params.weight = narrow ? 1f : 0f;
                 params.rightMargin = narrow ? 0 : style.dp(26);
             }
         }
@@ -62,7 +62,7 @@ public final class FooterNavigationView extends LinearLayout {
 
     public void bind(NavigationDestination selected, DayPalette palette) {
         for (int i = 0; i < labels.length; i++) {
-            boolean active = destinations[i] == selected;
+            boolean active = destinations[i] == selected || i == 0 && selected != NavigationDestination.OPTIONS;
             NavLabel label = labels[i];
             label.setTextColor(active ? palette.ink2 : palette.status);
             label.setActive(active, palette.light);

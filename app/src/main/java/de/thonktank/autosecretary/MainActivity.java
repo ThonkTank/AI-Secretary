@@ -152,6 +152,8 @@ public class MainActivity extends ComponentActivity {
                 todayViewModel::dispatch,
                 optionsViewModel::dispatch, versionName(),
                 rewardAnchors, allTasksViewModel::dispatch);
+        renderer.restoreSort(savedInstanceState);
+        renderer.setNavigate(destination -> shellViewModel.dispatch(AppShellAction.destinationSelected(destination)));
         editorState = editorViewModel.state().getValue();
         editorCoordinator = new TaskEditorCoordinator(this, root, dashboardScreen,
                 new TaskEditorComposeHostView.Listener() {
@@ -219,6 +221,7 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
+        renderer.saveSort(outState);
         if (todayRequestWindow != null && todayRequestWindow.isShowing() && handledTodayRequestId != null)
             outState.putString(VISIBLE_TODAY_REQUEST, handledTodayRequestId);
     }
@@ -287,6 +290,7 @@ public class MainActivity extends ComponentActivity {
     private void renderShellState(AppShellScreenState state) {
         if (state == null) return;
         shellState = state;
+        todayViewModel.showAllExecutions(state.navigation == NavigationDestination.ALL_TASKS);
         render();
     }
 
@@ -304,7 +308,7 @@ public class MainActivity extends ComponentActivity {
                         + " editorOpen=" + editorState.content.open);
         forest.setPalette(shellState.palette);
         renderTodayDialogs();
-        if (shellState.navigation == NavigationDestination.TODAY) {
+        if (shellState.navigation.isTaskList()) {
             header.bindOverview(container.clock.now().toLocalDate(), shellState.palette, todayState.today().xpProgress);
         } else {
             header.bind(container.clock.time(), shellState.palette, todayState.today().xpProgress);
@@ -321,7 +325,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void renderTodayDialogs() {
-        boolean available = shellState.navigation == NavigationDestination.TODAY && !editorState.content.open;
+        boolean available = shellState.navigation.isTaskList() && !editorState.content.open;
         todayViewModel.setStepDialogsAvailable(available);
         TodayScreenState current = todayViewModel.state().getValue();
         TodayRequest first = current.firstRequest();
@@ -344,7 +348,7 @@ public class MainActivity extends ComponentActivity {
 
     private void prepareEditorFlight() {
         if (renderer == null || shellState == null
-                || shellState.navigation != NavigationDestination.TODAY) return;
+                || !shellState.navigation.isTaskList()) return;
         editorCoordinator.deferNextOpen();
         renderer.animateEditorTransition(editorCoordinator::completeDeferredOpen);
     }
@@ -494,14 +498,20 @@ public class MainActivity extends ComponentActivity {
         } else if (request.kind == TodayRequest.Kind.TASK_MENU) {
             todayRequestWindow = new AlertDialog.Builder(this).setTitle(request.title)
                     .setItems(new String[]{getString(R.string.task_edit),
-                            getString(R.string.task_move), getString(R.string.task_delete)},
+                            getString(R.string.task_move), getString(R.string.task_delete), getString(R.string.task_priority)},
                             (dialog, which) -> {
                                 if (which == 0) todayViewModel.dispatch(
                                         TodayAction.editTask(request.id));
                                 else if (which == 1) todayViewModel.dispatch(
                                         TodayAction.requestMoveTask(request.id));
-                                else todayViewModel.dispatch(
+                                else if (which == 2) todayViewModel.dispatch(
                                         TodayAction.requestDeleteTask(request.id));
+                                else {
+                                    acknowledgeTodayRequest(request.id);
+                                    de.thonktank.autosecretary.ui.today.TaskListControls.choosePriority(this,
+                                            de.thonktank.autosecretary.domain.model.TaskId.of(request.target.taskId),
+                                            allTasksViewModel::dispatch);
+                                }
                             })
                     .setOnCancelListener(dialog -> acknowledgeTodayRequest(request.id)).show();
         } else if (request.kind == TodayRequest.Kind.CHOOSE_MOVE) {

@@ -28,6 +28,7 @@ public final class Task {
     public final Integer boundWeeks;
     public final Integer remainingCount;
     public final LocalDate deadlineOn;
+    public final TaskPriority priority;
     public final String note;
     public final MissedOccurrenceMode missedOccurrenceMode;
 
@@ -57,7 +58,7 @@ public final class Task {
                 conditionDone, archived, nextDueOn, cadenceAnchorOn, lastScheduledOn,
                 lastCompletedOn, catalogOrder, hasCompletedOccurrence, estimatedMinutes,
                 boundKind, boundUntilOn, boundWeeks, remainingCount, deadlineOn, note,
-                missedOccurrenceMode, TaskKind.TASK);
+                missedOccurrenceMode, TaskKind.TASK, TaskPriority.NORMAL);
     }
 
     private Task(TaskId id, String title, Recurrence recurrence, int intervalDays,
@@ -67,7 +68,8 @@ public final class Task {
                  boolean hasCompletedOccurrence, Integer estimatedMinutes,
                  TaskBoundKind boundKind, LocalDate boundUntilOn, Integer boundWeeks,
                  Integer remainingCount, LocalDate deadlineOn, String note,
-                 MissedOccurrenceMode missedOccurrenceMode, TaskKind kind) {
+                 MissedOccurrenceMode missedOccurrenceMode, TaskKind kind, TaskPriority priority) {
+        this.priority = java.util.Objects.requireNonNull(priority);
         if (id == null || kind == null || recurrence == null || boundKind == null || missedOccurrenceMode == null)
             throw new IllegalArgumentException("Task identity, recurrence and bound are required");
         if (title == null || title.trim().isEmpty() || title.trim().length() > 120)
@@ -168,12 +170,20 @@ public final class Task {
     public Task withCatalogOrder(long newCatalogOrder) { return edit(title, newCatalogOrder); }
 
     public Task withKind(TaskKind value) {
-        if (kind == value) return this;
+        return withAttributes(value, priority);
+    }
+
+    public Task withPriority(TaskPriority value) {
+        return withAttributes(kind, value);
+    }
+
+    private Task withAttributes(TaskKind value, TaskPriority newPriority) {
+        if (kind == value && priority == newPriority) return this;
         return new Task(id, title, recurrence, intervalDays, weekdayMask, ongoing, conditionText,
                 conditionDone, archived, nextDueOn, cadenceAnchorOn, lastScheduledOn,
                 lastCompletedOn, catalogOrder, hasCompletedOccurrence, estimatedMinutes,
                 boundKind, boundUntilOn, boundWeeks, remainingCount, deadlineOn, note,
-                missedOccurrenceMode, value);
+                missedOccurrenceMode, value, newPriority);
     }
 
     public Task afterPlanning(LocalDate newNextDueOn, int count) {
@@ -242,6 +252,6 @@ public final class Task {
                 newLastScheduledOn, newLastCompletedOn, cadenceAnchorOn, newCatalogOrder,
                 newHasCompletedOccurrence, newEstimatedMinutes, newBoundKind,
                 newBoundUntilOn, newBoundWeeks, newRemainingCount, newDeadlineOn, newNote,
-                newMissedOccurrenceMode).withKind(kind);
+                newMissedOccurrenceMode).withAttributes(kind, priority);
     }
 }

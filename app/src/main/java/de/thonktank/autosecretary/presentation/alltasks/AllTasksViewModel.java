@@ -13,6 +13,7 @@ import de.thonktank.autosecretary.UiCommand;
 
 import de.thonktank.autosecretary.domain.model.TaskCatalog;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.usecase.UpdateTask;
 import de.thonktank.autosecretary.domain.repository.TaskCatalogQuery;
 import de.thonktank.autosecretary.domain.usecase.DeleteTask;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
@@ -49,6 +50,7 @@ public final class AllTasksViewModel extends ViewModel {
     private static final String SAVED_REQUESTS = "all_tasks_requests";
     private static final String SAVED_REQUEST_SEQUENCE = "all_tasks_request_sequence";
 
+    private final UpdateTask update;
     private final TaskCatalogQuery catalog;
     private final MoveScheduleEntry moveSchedule;
     private final MoveTaskStep moveStep;
@@ -69,12 +71,13 @@ public final class AllTasksViewModel extends ViewModel {
     private AllTasksScreenState current;
     private long requestSequence;
 
-    public AllTasksViewModel(TaskCatalogQuery catalog, MoveScheduleEntry moveSchedule,
+    public AllTasksViewModel(TaskCatalogQuery catalog, UpdateTask update, MoveScheduleEntry moveSchedule,
                       MoveTaskStep moveStep, SwapTaskSteps swapSteps, DeleteTask deleteTask,
                       UiTextProvider texts, SavedStateHandle savedState,
                       ExecutorService worker, PresentationInvalidationSource invalidations,
                       Executor collectionExecutor, AppNavigator navigator) {
         this.catalog = catalog;
+        this.update = update;
         this.moveSchedule = moveSchedule;
         this.moveStep = moveStep;
         this.swapSteps = swapSteps;
@@ -140,7 +143,12 @@ public final class AllTasksViewModel extends ViewModel {
         else if (action instanceof AllTasksAction.CardToggled)
             updatePresentation(presentation -> presentation.toggleExpanded(
                     ((AllTasksAction.CardToggled) action).cardKey));
-        else if (action instanceof AllTasksAction.EditTask) {
+        else if (action instanceof AllTasksAction.SetPriority change) {
+            run(new UiCommand(UiCommand.Kind.ORGANIZE, change.taskId.value), () -> {
+                update.setPriority(change.taskId, change.priority);
+                return 0;
+            });
+        } else if (action instanceof AllTasksAction.EditTask) {
             AllTasksAction.EditTask edit = (AllTasksAction.EditTask) action;
             navigator.navigate(AppDestination.editTask(edit.taskId));
         } else if (action instanceof AllTasksAction.EditStep) {
@@ -357,7 +365,7 @@ public final class AllTasksViewModel extends ViewModel {
                                               @NonNull CreationExtras extras) {
             if (!modelClass.isAssignableFrom(AllTasksViewModel.class))
                 throw new IllegalArgumentException("Unsupported ViewModel " + modelClass);
-            return (T) new AllTasksViewModel(container.catalog.loadTaskCatalog,
+            return (T) new AllTasksViewModel(container.catalog.loadTaskCatalog, container.catalog.update,
                     container.catalog.moveScheduleEntry, container.catalog.moveTaskStep,
                     container.catalog.swapTaskSteps, container.catalog.delete, container.texts,
                     SavedStateHandleSupport.createSavedStateHandle(extras), workers.get(),
