@@ -35,7 +35,7 @@ import de.thonktank.autosecretary.data.local.TaskWriteReceiptEntity;
 import androidx.room.Database;
 import androidx.room.RoomDatabase;
 
-@Database(entities = {de.thonktank.autosecretary.data.local.TodayHiddenItemEntity.class, de.thonktank.autosecretary.data.local.MigrationRecoveryEntity.class, de.thonktank.autosecretary.data.local.TodayPlacementEntity.class, TaskEntity.class, TaskStepEntity.class, OccurrenceEntity.class,
+@Database(entities = {de.thonktank.autosecretary.data.local.TaskResumptionEntity.class, de.thonktank.autosecretary.data.local.TodayHiddenItemEntity.class, de.thonktank.autosecretary.data.local.MigrationRecoveryEntity.class, de.thonktank.autosecretary.data.local.TodayPlacementEntity.class, TaskEntity.class, TaskStepEntity.class, OccurrenceEntity.class,
         OccurrenceStepEntity.class, StatsEntity.class, ComboEntity.class,
         RewardBookingEntity.class, RewardAssignmentEntity.class,
         RepetitionResultEntity.class, TaskScheduleEntity.class,

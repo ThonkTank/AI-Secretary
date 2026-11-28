@@ -44,7 +44,40 @@ public final class TodayQueue {
     public static List<Entry> visible(Dashboard dashboard, LocalDate date) {
         List<Entry> result = ordered(dashboard, date);
         result.removeIf(entry -> dashboard.hiddenToday.contains(entry.key()));
+        if (!dashboard.resumptions.isEmpty()) applyResumptions(result, dashboard, date);
         return result;
+    }
+
+    private static void applyResumptions(List<Entry> result, Dashboard dashboard, LocalDate date) {
+        Map<String, Set<String>> pending = new HashMap<>();
+        for (var row : dashboard.resumptions) if (row.pending(date))
+            pending.computeIfAbsent(row.kind().name() + ":" + row.ownerId(), k -> new HashSet<>()).add(row.stepId());
+        for (var iterator = result.listIterator(); iterator.hasNext();) {
+            Entry entry = iterator.next();
+            Set<String> steps = pending.get(entry.key());
+            if (steps == null) continue;
+            if (steps.contains("")) { iterator.remove(); continue; }
+            Entry filtered;
+            if (entry.sheet != null) {
+                FlowTaskSheet sheet = entry.sheet;
+                List<FlowTaskSheet.Entry> visible = new ArrayList<>(sheet.entries);
+                visible.removeIf(step -> steps.contains(step.targetId));
+                if (visible.isEmpty()) { iterator.remove(); continue; }
+                filtered = new Entry(null, new FlowTaskSheet(sheet.placement, sheet.task, visible, sheet.running));
+            } else {
+                DashboardTask task = entry.task;
+                List<OccurrenceStep> visible = new ArrayList<>(task.steps);
+                boolean removed = visible.removeIf(step -> steps.contains(step.id));
+                if (!removed) continue;
+                boolean pendingTomorrow = dashboard.resumptions.stream().anyMatch(row ->
+                        row.ownerId().equals(entry.id) && row.pending(date) && !row.resumeOn().equals(LocalDate.MAX));
+                if (pendingTomorrow && visible.stream().allMatch(step -> step.done)) { iterator.remove(); continue; }
+                filtered = new Entry(new DashboardTask(task.task, task.occurrence, visible, task.done,
+                        task.stepEarnedXp, task.awardedXp, task.displaySlot, task.backlogCount, task.stepPlannedXp), null);
+            }
+            filtered.slot = entry.slot;
+            iterator.set(filtered);
+        }
     }
 
     public static List<Entry> hidden(Dashboard dashboard, LocalDate date) {

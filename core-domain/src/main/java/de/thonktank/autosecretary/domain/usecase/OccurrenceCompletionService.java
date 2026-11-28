@@ -119,8 +119,10 @@ public final class OccurrenceCompletionService {
 
     private List<RewardBooking> completeOpenSteps(Occurrence occurrence, String transactionId) {
         List<RewardBooking> bookings = new ArrayList<>();
+        var pending = heldSteps(occurrence.id, clock.today(), false);
+        var skipped = heldSteps(occurrence.id, clock.today(), true);
         for (OccurrenceStep step : steps.occurrenceSteps(occurrence.id)) {
-            if (!step.done) bookings.addAll(stepExecution.completeWithPlannedResults(
+            if (!step.done && !pending.contains(step.id) && !skipped.contains(step.id)) bookings.addAll(stepExecution.completeWithPlannedResults(
                     occurrence, step, transactionId).bookings);
         }
         return bookings;
@@ -134,6 +136,16 @@ public final class OccurrenceCompletionService {
         });
     }
 
+    private java.util.Set<String> heldSteps(String owner, java.time.LocalDate day, boolean skipped) {
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (var row : today.resumptions()) {
+            if (row.kind() == de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE
+                    && row.ownerId().equals(owner) && row.pending(day)
+                    && row.resumeOn().equals(java.time.LocalDate.MAX) == skipped) ids.add(row.stepId());
+        }
+        return ids;
+    }
+
     public RewardReceipt collectReadyOccurrence(String occurrenceId) {
         return transactions.inTransaction(() -> {
             Occurrence occurrence = today.findOccurrence(occurrenceId);
@@ -142,9 +154,10 @@ public final class OccurrenceCompletionService {
                 return RewardReceipt.none();
 
             Task task = catalog.findTask(occurrence.taskId);
+            var skipped = heldSteps(occurrenceId, clock.today(), true);
             if (task == null || task.archived || task.conditionDone
                     || (task.ongoing && !task.conditionText.isEmpty())
-                    || steps.occurrenceSteps(occurrenceId).stream().anyMatch(step -> !step.done))
+                    || steps.occurrenceSteps(occurrenceId).stream().anyMatch(step -> !step.done && !skipped.contains(step.id)))
                 return RewardReceipt.none();
 
             return harvest(occurrence, task, newId());
@@ -167,17 +180,25 @@ public final class OccurrenceCompletionService {
 
             String transactionId = newId();
             List<String> timerSteps = new ArrayList<>();
+            var held = heldSteps(occurrenceId, day, false);
+            held.remove("");
+            boolean continuing = current.stream().anyMatch(step -> !step.done && held.contains(step.id));
             for (OccurrenceStep step : current) {
+                if (continuing && held.contains(step.id)) continue;
                 timerSteps.add(step.id);
                 if (!step.done && step.repetitionProgress != null
                         && step.repetitionProgress.results.stream().anyMatch(value -> value.repetitions > 0))
                     stepExecution.settleRecordedStep(occurrence, step, transactionId);
+                else if (continuing && !step.done)
+                    today.putResumption(new de.thonktank.autosecretary.domain.today.TaskResumption(
+                            de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE,
+                            occurrenceId, step.id, java.time.LocalDate.MAX));
             }
-            int collected = netXp(today.rewardBookings(occurrenceId), RewardBooking.Target.VESSEL);
+            int collected = uncollectedXp(today.rewardBookings(occurrenceId));
             List<RewardBooking> bookings = collected > 0
-                    ? bookHarvest(task, occurrence, true, collected, transactionId, day)
+                    ? bookHarvest(task, occurrence, true, collected, transactionId, day, continuing)
                     : Collections.emptyList();
-            today.updateOccurrence(occurrence.endForToday(day));
+            if (!continuing) today.updateOccurrence(occurrence.endForToday(day));
             return new EndForTodayResult(
                     RewardReceipt.of(transactionId, bookings, RewardReceipt.Target.HEAD), timerSteps);
         });
@@ -231,7 +252,10 @@ public final class OccurrenceCompletionService {
             return RewardReceipt.none();
         if (!flows.canHarvestOccurrence(occurrence)) return RewardReceipt.none();
         List<OccurrenceStep> occurrenceSteps = steps.occurrenceSteps(occurrence.id);
-        int collected = netXp(today.rewardBookings(occurrence.id), RewardBooking.Target.VESSEL);
+        if (heldSteps(occurrence.id, clock.today(), false).stream().anyMatch(id ->
+                !id.isEmpty() && occurrenceSteps.stream().anyMatch(step -> step.id.equals(id) && !step.done)))
+            return RewardReceipt.none();
+        int collected = uncollectedXp(today.rewardBookings(occurrence.id));
         boolean routine = !occurrenceSteps.isEmpty();
         boolean hasMissedSteps = false;
         for (OccurrenceStep step : occurrenceSteps) if (!step.done) {
@@ -240,7 +264,7 @@ public final class OccurrenceCompletionService {
         }
         if (routine && collected <= 0 && hasMissedSteps) return RewardReceipt.none();
         java.time.LocalDate day = clock.today();
-        List<RewardBooking> bookings = bookHarvest(task, occurrence, routine, collected, transactionId, day);
+        List<RewardBooking> bookings = bookHarvest(task, occurrence, routine, collected, transactionId, day, false);
         Occurrence harvested = hasMissedSteps
                 ? states.harvestWithMissedSteps(occurrence, day)
                 : states.completeOccurrence(occurrence, day);
@@ -251,7 +275,7 @@ public final class OccurrenceCompletionService {
 
     private List<RewardBooking> bookHarvest(Task task, Occurrence occurrence, boolean routine,
                                              int collected, String transactionId,
-                                             java.time.LocalDate day) {
+                                             java.time.LocalDate day, boolean partial) {
         ComboProgress settled = combo(ComboProgress.taskOwner(task.id), task.id,
                 ComboProgress.Kind.TASK);
         RewardCalculator.HarvestReward calculated = rewards.harvest(task, occurrence, routine,
@@ -259,8 +283,8 @@ public final class OccurrenceCompletionService {
         ComboProgress.Change change = settled.change(calculated.requestedComboDelta, day);
         if (calculated.xp == 0 && change.appliedDelta == 0) return Collections.emptyList();
         RewardBooking booking = new RewardBooking(newId(), transactionId, occurrence.id, null,
-                ComboProgress.taskOwner(task.id), calculated.kind, RewardBooking.Target.HEAD,
-                calculated.xp, change.appliedDelta, day, null);
+                ComboProgress.taskOwner(task.id), partial ? RewardBooking.Kind.PARTIAL_HARVEST : calculated.kind, RewardBooking.Target.HEAD,
+                calculated.xp, change.appliedDelta, day, null, partial ? collected : null);
         today.putCombo(change.progress);
         today.setXp(today.xp() + booking.xpDelta);
         today.insertRewardBooking(booking);
@@ -323,11 +347,19 @@ public final class OccurrenceCompletionService {
         RewardBooking match = null;
         for (RewardBooking booking : bookings) {
             if (booking.reversesBookingId != null || reversed.contains(booking.id)
-                    || booking.kind == RewardBooking.Kind.COMBO_DECAY
+                    || booking.kind == RewardBooking.Kind.PARTIAL_HARVEST || booking.kind == RewardBooking.Kind.COMBO_DECAY
                     || booking.target != target || !same(stepId, booking.occurrenceStepId)) continue;
             match = booking;
         }
         return match;
+    }
+
+    private static int uncollectedXp(List<RewardBooking> bookings) {
+        int remaining = netXp(bookings, RewardBooking.Target.VESSEL);
+        for (RewardBooking booking : bookings)
+            if (booking.kind == RewardBooking.Kind.PARTIAL_HARVEST && booking.plannedXp != null)
+                remaining -= booking.plannedXp;
+        return Math.max(0, remaining);
     }
 
     private static int netXp(List<RewardBooking> bookings, RewardBooking.Target target) {

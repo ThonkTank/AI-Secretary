@@ -27,6 +27,19 @@ public final class RoomTodayRepository implements TodayRepository {
         idQueries = new RoomIdQueries(database);
     }
 
+    @Override public List<de.thonktank.autosecretary.domain.today.TaskResumption> resumptions() {
+        var result = new ArrayList<de.thonktank.autosecretary.domain.today.TaskResumption>();
+        for (var row : dao.resumptions()) result.add(new de.thonktank.autosecretary.domain.today.TaskResumption(
+                de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.valueOf(row.kind),
+                row.ownerId, row.stepId, LocalDate.parse(row.resumeOn)));
+        return result;
+    }
+
+    @Override public void putResumption(de.thonktank.autosecretary.domain.today.TaskResumption value) {
+        dao.putResumption(new TaskResumptionEntity(value.kind().name(), value.ownerId(), value.stepId(),
+                value.resumeOn().toString()));
+    }
+
     @Override public java.util.Set<String> hiddenToday(LocalDate day) {
         return new java.util.HashSet<>(dao.hiddenToday(day.toString()));
     }

@@ -305,6 +305,7 @@ public class MainActivity extends ComponentActivity {
         if (PresentationTrace.enabled()) PresentationTrace.emit("dashboard", "render",
                 "navigation=" + shellState.navigation + " loading=" + todayState.loading
                         + " editorOpen=" + editorState.content.open);
+        todayViewModel.showAllExecutions(shellState.navigation == NavigationDestination.ALL_TASKS);
         forest.setPalette(shellState.palette);
         renderTodayDialogs();
         if (shellState.navigation.isTaskList()) {
@@ -548,7 +549,9 @@ public class MainActivity extends ComponentActivity {
                     .setOnCancelListener(dialog -> acknowledgeTodayRequest(request.id)).show();
         } else if (request.kind == TodayRequest.Kind.CONFIRM_END_DAY) {
             todayRequestWindow = new AlertDialog.Builder(this).setTitle(R.string.today_end_day_question)
-                    .setMessage(getString(R.string.today_end_day_message, request.title))
+                    .setMessage(getString(todayState.today().otherTasks.stream().anyMatch(task ->
+                            task.row.actionTarget.item.key().equals(request.target.item.key()) && task.hasDeferredSteps)
+                            ? R.string.today_end_day_continue : R.string.today_end_day_message, request.title))
                     .setNegativeButton(R.string.cancel, (dialog, which) -> acknowledgeTodayRequest(request.id))
                     .setPositiveButton(R.string.today_end_day, (dialog, which) ->
                             todayViewModel.dispatch(TodayAction.confirmEndDay(request.id)))

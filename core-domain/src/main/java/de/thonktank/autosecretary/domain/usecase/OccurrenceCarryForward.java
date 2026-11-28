@@ -21,7 +21,7 @@ import java.util.Set;
 final class OccurrenceCarryForward {
     Result collect(TodayRepository repository, LocalDate today,
                    List<Occurrence> history,
-                   Map<String, List<OccurrenceStep>> stepsByOccurrence) {
+                   Map<String, List<OccurrenceStep>> stepsByOccurrence, Set<String> held) {
         List<Occurrence> values = new ArrayList<>(history);
         Map<TaskSlot, Occurrence> open = latestOpen(values);
         Map<TaskSlot, List<OccurrenceStep>> carry = new HashMap<>();
@@ -30,7 +30,7 @@ final class OccurrenceCarryForward {
 
         for (Map.Entry<TaskSlot, Occurrence> entry : new ArrayList<>(open.entrySet())) {
             Occurrence occurrence = entry.getValue();
-            if (!occurrence.scheduledOn.isBefore(today)) continue;
+            if (held.contains(occurrence.id) || !occurrence.scheduledOn.isBefore(today)) continue;
             List<OccurrenceStep> existingSteps = stepsByOccurrence.getOrDefault(occurrence.id,
                     Collections.emptyList());
             List<OccurrenceStep> unfinished = unfinished(existingSteps);

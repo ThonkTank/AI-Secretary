@@ -111,6 +111,67 @@ public final class TodayPlacementRoomTest {
         try { later(a); fail("Expected transaction failure"); } catch (RuntimeException expected) { }
         assertTrue(repository.today.todayPlacements().isEmpty()); assertOrder(a, b);
     }
+    @Test public void deferredSetResumesWithSameIdentityAfterPartialHarvestAndReopen() {
+        for (MissedOccurrenceMode mode : MissedOccurrenceMode.values()) {
+            var context = ApplicationProvider.<android.content.Context>getApplicationContext();
+            String name = "step-resume-" + mode.name();
+            database.close();
+            context.deleteDatabase(name);
+            database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+            var app = composition();
+            var definition = new TaskDefinition("Training", null, TaskSlot.MORNING, Recurrence.DAILY,
+                    1, 0, 1, TaskBoundKind.FOREVER, null, null, null, null, "", mode, List.of(
+                    new TaskStepDefinition(null, 0, "Start", 0, 0, StepPrescription.forAmount(StepAmount.none()),
+                            "", StepActivationKind.SCHEDULED),
+                    new TaskStepDefinition(null, 1, "Sätze", 0, 0, StepPrescription.forAmount(StepAmount.setsReps(2, 8)),
+                            "", StepActivationKind.SCHEDULED)));
+            var taskId = app.catalog.create.execute(definition);
+            app.today.materializeDue.execute();
+            repository = new RoomRepositoryFixture(database);
+            Occurrence occurrence = repository.today.openOccurrence(taskId);
+            var steps = repository.steps.occurrenceSteps(occurrence.id);
+            String first = steps.get(0).id, second = steps.get(1).id;
+            app.today.recordRepetitionResult.execute(second, 5);
+            assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, second));
+            assertEquals(first, queue().get(0).task.steps.get(0).id);
+            app.today.toggleStep.execute(first);
+            assertTrue(queue().isEmpty());
+            var partial = app.today.harvest.endForToday(occurrence.id, date);
+            assertTrue(partial.reward.xp > 0);
+            int previousXp = repository.today.xp();
+            assertEquals(0, app.today.harvest.endForToday(occurrence.id, date).reward.xp);
+            database.close();
+            date = date.plusDays(1);
+            database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+            repository = new RoomRepositoryFixture(database);
+            app = composition();
+            app.today.settlePreviousPartialOccurrences.execute();
+            app.today.materializeDue.execute();
+            assertEquals(occurrence.id, queue().get(0).id);
+            assertEquals(5, repository.steps.findOccurrenceStep(second).repetitionProgress.results.get(0).repetitions);
+            assertEquals(previousXp, repository.today.xp());
+            app.today.recordRepetitionResult.execute(second, 8);
+            var finalReward = app.today.harvest.collectReady(occurrence.id);
+            assertTrue(finalReward.xp > 0);
+            assertEquals(0, app.today.harvest.collectReady(occurrence.id).xp);
+            assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
+        }
+    }
+
+    @Test public void wholeOccurrenceReturnsWithOriginalStepsAfterDayPlanning() {
+        var occurrence = add("Verschieben", TaskSlot.MORNING, date);
+        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, ""));
+        assertTrue(queue().isEmpty());
+        date = date.plusDays(1);
+        composition().today.materializeDue.execute();
+        assertEquals(occurrence.id, queue().get(0).id);
+    }
+
+    private ApplicationUseCaseComposition composition() {
+        return new ApplicationUseCaseComposition(database, clock, () -> "resume-" + (++sequence),
+                de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());
+    }
+
     private Occurrence add(String title, TaskSlot slot, LocalDate due) {
         TaskDefinition definition = new TaskDefinition(title, null, slot, Recurrence.ONCE,
                 1, 0, 0, TaskBoundKind.FOREVER, null, null, null, null, "", Collections.emptyList());

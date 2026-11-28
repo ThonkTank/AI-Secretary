@@ -99,6 +99,14 @@ public final class TodayViewModel extends ViewModel {
     private TodayScreenState current;
     private LocalDate loadedDate;
     private TodayUiModel overview = TodayUiModel.empty();
+    private boolean allTasksVisible;
+    public void showAllExecutions(boolean all) {
+        synchronized (actionLock) {
+            if (all == allTasksVisible) return;
+            allTasksVisible = all;
+            selectTodayItem(selectedItemKey);
+        }
+    }
     private String selectedItemKey;
     private List<CalendarEventSnapshot> calendarEvents = Collections.emptyList();
     private long requestSequence;
@@ -217,6 +225,9 @@ public final class TodayViewModel extends ViewModel {
             case SHOW_OVERVIEW -> selectTodayItem(null);
             case HIDE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.HIDE);
             case RESTORE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.RESTORE);
+            case TOMORROW -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> today.moveItem.tomorrow(
+                    TodayPlacement.Kind.valueOf(action.target.item.kind.name()), action.id,
+                    action.relatedId == null ? "" : action.relatedId));
             case DEFER -> moveTodayItem(action.target.item, MoveTodayItem.Action.LATER);
             case ADD_TODAY_STEP -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> {
                 if (!today.addTodayStep.execute(action.id, action.text))
@@ -299,7 +310,7 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private void selectTodayItem(@Nullable String key) {
-        TodayUiModel selected = overview.select(key);
+        TodayUiModel selected = overview.select(key, allTasksVisible);
         selectedItemKey = selected.focus == null ? null : key;
         savedState.set("today_selected_item", selectedItemKey);
         todayCoordinator.rebind(selected);
