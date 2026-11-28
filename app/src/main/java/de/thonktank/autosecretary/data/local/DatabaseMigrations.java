@@ -1349,6 +1349,11 @@ public final class DatabaseMigrations {
                         database.execSQL("CREATE TABLE task_write_receipts (scope TEXT NOT NULL, "
                                 + "requestId TEXT NOT NULL, createdIds TEXT NOT NULL, PRIMARY KEY(scope,requestId))");
                     }
+                }, new Migration(32, 33) {
+                    @Override public void migrate(SupportSQLiteDatabase database) {
+                        database.execSQL("CREATE INDEX index_occurrences_taskId_slot_scheduledOn "
+                                + "ON occurrences(taskId,slot,scheduledOn)");
+                    }
                 }};
         if (version < 1 || version > DatabaseContract.VERSION)
             throw new IllegalArgumentException("Unsupported database version: " + version);

@@ -12,7 +12,7 @@ import androidx.room.ColumnInfo;
 @Entity(tableName = "occurrences",
         foreignKeys = @ForeignKey(entity = TaskEntity.class, parentColumns = "id",
                 childColumns = "taskId", onDelete = ForeignKey.CASCADE),
-        indices = {@Index("taskId"), @Index(value = {"state", "completedOn"}),
+        indices = {@Index("taskId"), @Index(value = {"taskId", "slot", "scheduledOn"}), @Index(value = {"state", "completedOn"}),
                 @Index(value = "sourceKey", unique = true), @Index("flowRunId")})
 public class OccurrenceEntity {
     @PrimaryKey @NonNull public String id;

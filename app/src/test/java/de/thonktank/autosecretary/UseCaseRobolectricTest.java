@@ -84,7 +84,8 @@ public final class UseCaseRobolectricTest {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, arguments) -> {
-                    if (sql.trim().toUpperCase(java.util.Locale.ROOT).startsWith("SELECT")
+                    if ((sql.trim().toUpperCase(java.util.Locale.ROOT).startsWith("SELECT")
+                            || sql.startsWith("WITH "))
                             && !sql.contains("room_table_modification_log"))
                         queries.add(sql);
                 }, Runnable::run)
@@ -256,6 +257,29 @@ public final class UseCaseRobolectricTest {
             int budget = count == 0 ? 1 : 4;
             assertTrue(count + " active runs used " + snapshots + " snapshot SELECTs",
                     snapshots >= 1 && snapshots <= budget);
+        }
+    }
+
+    @Test public void idlePlanningLeavesArchivedHistoryAndStepPayloadsInRoom() {
+        CreateTask create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        TaskId task = create.execute(TaskDefinition.basic("Aktiv", TaskSlot.MORNING, Recurrence.DAILY,
+                1, 0, List.of("Tun")));
+        MaterializeDueOccurrences plan = new MaterializeDueOccurrences(repository.catalog, repository.steps,
+                repository.today, repository.flows, repository.transactions, clock, ids);
+        plan.execute();
+        String open = repository.today.openOccurrence(task).id;
+        for (int i = 1; i <= 500; i++) {
+            LocalDate date = TODAY.minusDays(i);
+            repository.today.insertOccurrence(new Occurrence("old-" + i, task, date, TaskSlot.MORNING,
+                    OccurrenceState.COMPLETED, 0, date));
+            if (i != 100 && i != 500) continue;
+            assertEquals(List.of(open), repository.today.planningOccurrences(TODAY).stream()
+                    .map(row -> row.id).toList());
+            queries.clear();
+            assertFalse(plan.execute());
+            assertTrue(queries.stream().noneMatch(sql -> sql.startsWith("SELECT * FROM occurrence_steps")));
+            assertEquals(open, repository.today.openOccurrence(task).id);
         }
     }
 

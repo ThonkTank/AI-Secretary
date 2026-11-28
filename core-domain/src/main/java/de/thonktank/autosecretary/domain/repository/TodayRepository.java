@@ -31,6 +31,9 @@ public interface TodayRepository {
     List<Occurrence> openOccurrences();
     List<Occurrence> openOccurrences(TaskSlot slot);
     List<Occurrence> allOccurrences();
+    /** Open rows, due-date collisions, same-day endings and the latest collapse candidate per slot. */
+    List<Occurrence> planningOccurrences(LocalDate day);
+    List<Occurrence> pendingAccumulatedCarries(LocalDate day);
     List<Occurrence> occurrences(TaskId taskId);
     Occurrence earliestOpenOccurrence(TaskId taskId);
     Occurrence latestCompletedOccurrence(TaskId taskId);
