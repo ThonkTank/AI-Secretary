@@ -73,7 +73,7 @@ public final class TodayQueue {
                         row.ownerId().equals(entry.id) && row.pending(date) && !row.resumeOn().equals(LocalDate.MAX));
                 if (pendingTomorrow && visible.stream().allMatch(step -> step.done)) { iterator.remove(); continue; }
                 filtered = new Entry(new DashboardTask(task.task, task.occurrence, visible, task.done,
-                        task.stepEarnedXp, task.awardedXp, task.displaySlot, task.backlogCount, task.stepPlannedXp), null);
+                        task.stepEarnedXp, task.awardedXp, task.displaySlot, task.backlogCount, task.stepPlannedXp, task.collectedStepXp), null);
             }
             filtered.slot = entry.slot;
             iterator.set(filtered);

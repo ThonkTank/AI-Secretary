@@ -155,8 +155,8 @@ public final class DashboardUiMapper {
         if (next == null || next.isEmpty())
             next = texts.text(steps.isEmpty() ? R.string.next_mark_done : R.string.next_all_done);
         ComboProgress taskCombo = dashboard.combos.get(ComboProgress.taskOwner(task.id));
-        int collected = collectedXp(steps);
-        int planned = plannedXp(steps);
+        int collected = Math.max(0, collectedXp(steps) - item.collectedStepXp);
+        int planned = Math.max(0, plannedXp(steps) - item.collectedStepXp);
         RewardBreakdown reward = taskReward(item, today, taskCombo, steps, collected);
         int done = steps.size() - remaining;
         TaskActionTarget target = actionTarget(item);
@@ -206,7 +206,7 @@ public final class DashboardUiMapper {
             steps.add(TimelineStepUiModel.completion(step.isDone()));
         ComboProgress taskCombo = dashboard.combos.get(ComboProgress.taskOwner(item.task.id));
         RewardBreakdown reward = taskReward(item, today, taskCombo, focusSteps,
-                collectedXp(focusSteps));
+                Math.max(0, collectedXp(focusSteps) - item.collectedStepXp));
         TaskSlot slot = displaySlot;
         return TimelineTaskUiModel.of(actionTarget(item), item.task.id.value,
                 item.task.title, slot,
