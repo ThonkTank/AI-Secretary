@@ -100,6 +100,12 @@ public final class RoomTodayRepository implements TodayRepository {
         return mapOccurrences(dao.occurrencesByStateAndSlot(OccurrenceState.OPEN.storageCode(),
                 slot.storageCode));
     }
+    @Override public List<Occurrence> planningOccurrences(LocalDate day) {
+        return mapOccurrences(dao.planningOccurrences(day.toString()));
+    }
+    @Override public List<Occurrence> pendingAccumulatedCarries(LocalDate day) {
+        return mapOccurrences(dao.pendingAccumulatedCarries(day.toString()));
+    }
     @Override public List<Occurrence> allOccurrences() {
         return mapOccurrences(dao.allOccurrences());
     }

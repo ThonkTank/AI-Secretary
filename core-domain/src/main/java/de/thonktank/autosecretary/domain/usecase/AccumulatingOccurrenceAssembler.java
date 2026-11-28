@@ -14,10 +14,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Materializes every genuine due date as its own open occurrence. */
 final class AccumulatingOccurrenceAssembler {
@@ -59,16 +57,11 @@ final class AccumulatingOccurrenceAssembler {
         return new Result(changed, byDue);
     }
 
-    boolean carryEndedOccurrences(LocalDate date, List<Occurrence> history,
+    boolean carryEndedOccurrences(List<Occurrence> pending,
                                   Map<String, List<OccurrenceStep>> stepsByOccurrence) {
-        Set<String> sources = new HashSet<>();
-        for (Occurrence occurrence : history) sources.add(occurrence.sourceKey);
         boolean changed = false;
-        for (Occurrence occurrence : history) {
-            if (occurrence.state != OccurrenceState.ENDED_FOR_TODAY
-                    || !occurrence.completedOn.isBefore(date)) continue;
+        for (Occurrence occurrence : pending) {
             String sourceKey = "carry:" + occurrence.id;
-            if (sources.contains(sourceKey)) continue;
 
             List<OccurrenceStep> original = stepsByOccurrence.getOrDefault(
                     occurrence.id, Collections.emptyList());

@@ -60,6 +60,19 @@ final class OccurrenceCarryForward {
         return new Result(open, carry, origins, changed);
     }
 
+    static void addStepSources(List<Occurrence> history, LocalDate day, Set<String> ids) {
+        Map<TaskSlot, Occurrence> open = latestOpen(history);
+        for (TaskSlot slot : TaskSlot.values()) {
+            Occurrence candidate = open.get(slot);
+            if (candidate != null) {
+                if (!candidate.scheduledOn.isBefore(day)) continue;
+                ids.add(candidate.id);
+            }
+            Occurrence latest = latest(history, slot);
+            if (latest != null && latest.scheduledOn.isBefore(day)) ids.add(latest.id);
+        }
+    }
+
     private static List<OccurrenceStep> unfinished(List<OccurrenceStep> steps) {
         List<OccurrenceStep> result = new ArrayList<>();
         for (OccurrenceStep step : steps) if (!step.done) result.add(step);

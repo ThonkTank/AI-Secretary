@@ -256,6 +256,23 @@ public final class InMemoryExecutionRepository {
                 .thenComparing(value -> value.scheduledOn).thenComparing(value -> value.id));
         return result;
     }
+    public synchronized List<Occurrence> planningOccurrences(LocalDate day) {
+        return allOccurrences();
+    }
+
+    public synchronized List<Occurrence> pendingAccumulatedCarries(LocalDate day) {
+        Set<String> sources = new java.util.HashSet<>();
+        for (Occurrence row : occurrences.values()) sources.add(row.sourceKey);
+        return occurrences.values().stream()
+                .filter(row -> row.state == OccurrenceState.ENDED_FOR_TODAY && row.completedOn.isBefore(day))
+                .filter(row -> !sources.contains("carry:" + row.id))
+                .filter(row -> {
+                    Task task = tasks.get(row.taskId);
+                    return task != null && !task.archived && !task.conditionDone
+                            && task.missedOccurrenceMode == de.thonktank.autosecretary.domain.model.MissedOccurrenceMode.ACCUMULATE;
+                }).toList();
+    }
+
     public synchronized List<Occurrence> allOccurrences() {
         return new ArrayList<>(occurrences.values());
     }

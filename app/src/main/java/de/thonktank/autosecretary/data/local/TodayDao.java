@@ -69,6 +69,29 @@ public interface TodayDao {
     @Query("SELECT * FROM occurrences WHERE state = :state AND slot = :slot "
             + "ORDER BY sortOrder, scheduledOn, id")
     List<OccurrenceEntity> occurrencesByStateAndSlot(String state, String slot);
+    // SQLite versions on the API 26 floor support CTEs and scalar indexed lookups.
+    @Query("WITH slots(slot) AS (VALUES ('MORNING'),('MIDDAY'),('EVENING'),('LATER')), "
+            + "activeSlots AS (SELECT t.id AS taskId, t.nextDueOn, t.missedOccurrenceMode, slots.slot "
+            + "FROM tasks t CROSS JOIN slots WHERE t.archived=0 AND t.conditionDone=0), "
+            + "needed(id) AS (SELECT id FROM occurrences WHERE state='OPEN' "
+            + "UNION ALL SELECT id FROM occurrences WHERE state='ENDED_FOR_TODAY' AND completedOn=:day "
+            + "UNION ALL SELECT o.id FROM activeSlots a JOIN occurrences o ON o.taskId=a.taskId "
+            + "AND o.slot=a.slot AND o.scheduledOn BETWEEN a.nextDueOn AND :day AND o.kind!='FLOW_STEP' "
+            + "UNION ALL SELECT (SELECT o.id FROM occurrences o WHERE o.taskId=a.taskId AND o.slot=a.slot "
+            + "AND o.kind!='FLOW_STEP' ORDER BY o.scheduledOn DESC, o.rowid ASC LIMIT 1) "
+            + "FROM activeSlots a WHERE a.missedOccurrenceMode='COLLAPSE') "
+            + "SELECT * FROM occurrences WHERE id IN (SELECT id FROM needed) ORDER BY rowid")
+    List<OccurrenceEntity> planningOccurrences(String day);
+
+    @Query("SELECT o.* FROM occurrences o JOIN tasks t ON t.id=o.taskId "
+            + "WHERE o.state='ENDED_FOR_TODAY' AND o.completedOn<:day AND t.archived=0 "
+            + "AND t.conditionDone=0 AND t.missedOccurrenceMode='ACCUMULATE' "
+            + "AND NOT EXISTS (SELECT 1 FROM occurrences c WHERE c.sourceKey='carry:' || o.id) "
+            + "AND (NOT EXISTS (SELECT 1 FROM occurrence_steps s WHERE s.occurrenceId=o.id) "
+            + "OR EXISTS (SELECT 1 FROM occurrence_steps s WHERE s.occurrenceId=o.id AND s.done=0)) "
+            + "ORDER BY o.rowid")
+    List<OccurrenceEntity> pendingAccumulatedCarries(String day);
+
     @Query("SELECT * FROM occurrences") List<OccurrenceEntity> allOccurrences();
     @Query("SELECT * FROM occurrences WHERE taskId = :taskId")
     List<OccurrenceEntity> occurrencesForTask(String taskId);

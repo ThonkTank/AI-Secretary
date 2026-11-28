@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Transactional orchestration for the current calendar plan.
@@ -97,17 +98,29 @@ public final class MaterializeDueOccurrences {
                     steps.templatesFor(taskIds));
             TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntriesFor(taskIds));
             Map<String, Integer> scheduleRanks = scheduleRanks(schedule.entries());
-            List<Occurrence> allOccurrences = today.allOccurrences();
-            Map<TaskId, List<Occurrence>> occurrences = groupOccurrences(allOccurrences);
-            List<String> occurrenceIds = new ArrayList<>();
-            for (Occurrence occurrence : allOccurrences) occurrenceIds.add(occurrence.id);
+            List<Occurrence> planningRows = today.planningOccurrences(currentDate);
+            Map<TaskId, List<Occurrence>> occurrences = groupOccurrences(planningRows);
+            boolean hasAccumulatingTasks = active.stream().anyMatch(task ->
+                    task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE);
+            List<Occurrence> pending = hasAccumulatingTasks
+                    ? today.pendingAccumulatedCarries(currentDate) : Collections.emptyList();
+            Map<TaskId, List<Occurrence>> carries = groupOccurrences(pending);
+            Set<String> occurrenceIds = new java.util.LinkedHashSet<>();
+            for (Occurrence occurrence : pending) occurrenceIds.add(occurrence.id);
+            for (Task task : active) {
+                if (task.kind != de.thonktank.autosecretary.domain.model.TaskKind.FLOW
+                        && task.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE)
+                    OccurrenceCarryForward.addStepSources(
+                            occurrences.getOrDefault(task.id, Collections.emptyList()), currentDate, occurrenceIds);
+            }
             Map<String, List<OccurrenceStep>> stepsByOccurrence = groupSteps(
-                    steps.occurrenceStepsFor(occurrenceIds));
-            Map<TaskSlot, Integer> globalNextOrders = nextOrders(allOccurrences);
+                    steps.occurrenceStepsFor(new ArrayList<>(occurrenceIds)));
+            Map<TaskSlot, Integer> globalNextOrders = nextOrders(planningRows);
             boolean changed = false;
             for (Task task : active)
                 changed |= prepareTask(task, currentDate,
                         occurrences.getOrDefault(task.id, Collections.emptyList()),
+                        carries.getOrDefault(task.id, Collections.emptyList()),
                         templates.getOrDefault(task.id, Collections.emptyList()),
                         globalNextOrders, stepsByOccurrence, schedule, scheduleRanks);
             return changed;
@@ -115,7 +128,7 @@ public final class MaterializeDueOccurrences {
     }
 
     private boolean prepareTask(Task task, LocalDate today, List<Occurrence> history,
-                                List<TaskStepTemplate> templates,
+                                List<Occurrence> pendingCarries, List<TaskStepTemplate> templates,
                                 Map<TaskSlot, Integer> globalNextOrders,
                                 Map<String, List<OccurrenceStep>> stepsByOccurrence,
                                 TaskSchedule schedule,
@@ -140,7 +153,7 @@ public final class MaterializeDueOccurrences {
                     new AccumulatingOccurrenceAssembler(steps, this.today, ids);
             AccumulatingOccurrenceAssembler.Result assembled =
                     assembler.assemble(task, planned, globalNextOrders, scheduleRanks);
-            boolean carried = assembler.carryEndedOccurrences(today, history, stepsByOccurrence);
+            boolean carried = assembler.carryEndedOccurrences(pendingCarries, stepsByOccurrence);
             changed |= assembled.changed || carried;
             changed |= materializeAccumulatedObligations(task, planned, assembled.byDue);
             hasOpen = hasOpen(history) || assembled.changed || carried;
