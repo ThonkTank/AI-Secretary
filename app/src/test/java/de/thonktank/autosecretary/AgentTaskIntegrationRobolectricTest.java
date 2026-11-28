@@ -39,7 +39,7 @@ public final class AgentTaskIntegrationRobolectricTest {
     private AppDatabase database;
     private ApplicationUseCaseComposition app;
     private int ids;
-    private final List<String> queries = new ArrayList<>();
+    private final List<String> queries = new java.util.concurrent.CopyOnWriteArrayList<>();
 
     @Before public void setup() {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),
