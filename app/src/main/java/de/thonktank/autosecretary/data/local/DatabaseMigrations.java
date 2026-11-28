@@ -1344,6 +1344,11 @@ public final class DatabaseMigrations {
                     @Override public void migrate(SupportSQLiteDatabase database) {
                         // The occurrence state column also stores the new day-end state.
                     }
+                }, new Migration(31, 32) {
+                    @Override public void migrate(SupportSQLiteDatabase database) {
+                        database.execSQL("CREATE TABLE task_write_receipts (scope TEXT NOT NULL, "
+                                + "requestId TEXT NOT NULL, createdIds TEXT NOT NULL, PRIMARY KEY(scope,requestId))");
+                    }
                 }};
         if (version < 1 || version > DatabaseContract.VERSION)
             throw new IllegalArgumentException("Unsupported database version: " + version);

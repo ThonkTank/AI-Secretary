@@ -30,6 +30,8 @@ import de.thonktank.autosecretary.data.local.AgentMessageEntity;
 import de.thonktank.autosecretary.data.local.AgentProposalEntity;
 import de.thonktank.autosecretary.data.local.AgentDao;
 
+import de.thonktank.autosecretary.data.local.TaskWriteReceiptEntity;
+
 import androidx.room.Database;
 import androidx.room.RoomDatabase;
 
@@ -45,7 +47,7 @@ import androidx.room.RoomDatabase;
         de.thonktank.autosecretary.data.local.GraphRunStepEntity.class,
         de.thonktank.autosecretary.data.local.GraphRunResourceEntity.class,
         de.thonktank.autosecretary.data.local.GraphRunEdgeEntity.class, FlowCandidateEntity.class,
-        FlowTaskSheetPlacementEntity.class, AgentMessageEntity.class, AgentProposalEntity.class},
+        FlowTaskSheetPlacementEntity.class, AgentMessageEntity.class, AgentProposalEntity.class, TaskWriteReceiptEntity.class},
         version = DatabaseContract.VERSION,
         exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
