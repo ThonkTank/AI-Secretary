@@ -50,7 +50,8 @@ public final class DashboardRenderer {
     private TodayOverviewView overview;
     private TodayDetailControls detailControls;
     private String selectedKey;
-    private int overviewScroll;
+    private final java.util.EnumMap<NavigationDestination, TodayOverviewView.ScrollPosition> listPositions =
+            new java.util.EnumMap<>(NavigationDestination.class);
     private CompletedTodayView completedToday;
     private AllTasksComposeHostView allTasks;
     private OptionsView options;
@@ -156,7 +157,7 @@ public final class DashboardRenderer {
 
     private void mount(NavigationDestination destination) {
         if (mounted != null && mounted.isTaskList())
-            overviewScroll = scroll.getScrollY();
+            listPositions.put(mounted, overview.scrollPosition(scroll));
         if (detailControls != null) detailControls.hide();
         selectedKey = null;
         content.removeAllViews();
@@ -190,8 +191,7 @@ public final class DashboardRenderer {
         }
         if (destination.isTaskList())
             androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
-                if (mounted != null && mounted.isTaskList())
-                    scroll.scrollTo(0, overviewScroll);
+                if (mounted == destination) overview.restorePosition(scroll, listPositions.get(destination));
             });
         else if (destination != NavigationDestination.MANAGEMENT) scroll.scrollTo(0, 0);
     }

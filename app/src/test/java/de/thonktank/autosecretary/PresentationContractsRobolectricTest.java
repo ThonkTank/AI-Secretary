@@ -39,8 +39,16 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class PresentationContractsRobolectricTest {
     @Test public void anchorRegistryUsesTypedKeysAndIgnoresHiddenAnchors() {
         RewardAnchorRegistry registry = new RewardAnchorRegistry();
-        View first = new View(ApplicationProvider.getApplicationContext());
-        View second = new View(ApplicationProvider.getApplicationContext());
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        var root = new android.widget.FrameLayout(activity);
+        View first = new View(activity);
+        View second = new View(activity);
+        activity.setContentView(root);
+        root.addView(first, 50, 50);
+        root.addView(second, 50, 50);
+        root.layout(0, 0, 100, 100);
+        first.layout(0, 0, 50, 50);
+        second.layout(50, 0, 100, 50);
         RewardAnchorKey key = new RewardAnchorKey(RewardAnchorKey.Kind.STEP, "step-1");
 
         registry.register(key, first);
@@ -50,6 +58,8 @@ public final class PresentationContractsRobolectricTest {
         assertSame(second, registry.firstVisible(RewardAnchorKey.Kind.VESSEL));
         first.setVisibility(View.GONE);
         assertNull(registry.find(key));
+        root.removeView(second);
+        assertNull(registry.firstVisible(RewardAnchorKey.Kind.VESSEL));
     }
 
     @Test public void rewardAnimatorAcknowledgesImmediatelyWhenMotionIsDisabled() {
