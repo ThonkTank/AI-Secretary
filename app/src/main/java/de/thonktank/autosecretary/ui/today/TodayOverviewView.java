@@ -43,11 +43,11 @@ public final class TodayOverviewView extends LinearLayout {
     private static final LeafShape REVERSED = new LeafShape(28, 6, 25, 6);
     private final UiStyle style;
     private final TodayActionSink actions;
-    private final LinearLayout timeline;
-    private final LinearLayout hiddenRows;
+    private final ViewportColumn timeline;
+    private final ViewportColumn hiddenRows;
+    private List<TimelineTaskUiModel> hiddenItems = List.of();
     private final TextView count;
     private final TextView hiddenToggle;
-    private final Map<String, TaskRow> rows = new HashMap<>();
     private final RewardAnchorRegistry rewardAnchors;
     private boolean hiddenExpanded;
     private DayPalette palette;
@@ -63,7 +63,7 @@ public final class TodayOverviewView extends LinearLayout {
         count = style.sans("", 16, 0, true);
         count.setPadding(style.dp(9), 0, style.dp(8), style.dp(6));
         addView(count);
-        timeline = column(context);
+        timeline = new ViewportColumn(context);
         timeline.setClipChildren(false);
         timeline.setId(R.id.dashboard_timeline);
         addView(timeline);
@@ -75,7 +75,7 @@ public final class TodayOverviewView extends LinearLayout {
             applyHidden();
         });
         addView(hiddenToggle, new LayoutParams(-1, -2));
-        hiddenRows = column(context);
+        hiddenRows = new ViewportColumn(context);
         addView(hiddenRows);
     }
 
@@ -96,70 +96,32 @@ public final class TodayOverviewView extends LinearLayout {
         int taskCount = (int) items.stream().filter(item -> item.entry() == null || item.entry().task != null).count();
         count.setText(getResources().getQuantityString(R.plurals.today_open_tasks, taskCount, taskCount));
         count.setTextColor(palette.ink2);
-        Map<String, TaskRow> retained = new HashMap<>();
-        Map<String, FocusTaskUiModel> details = new HashMap<>();
         Map<String, TodayUiModel.OpenTask> executions = new HashMap<>();
         List<TodayUiModel.OpenTask> available = new java.util.ArrayList<>(dashboard.openTasks);
         if (all) available.addAll(dashboard.otherTasks);
         Map<String, Integer> occurrences = new HashMap<>();
         for (var task : available) {
             String key = task.row.actionTarget.item.key();
-            details.put(key, task.detail);
             if (executions.put(key, task) == null) occurrences.merge(task.row.taskId, 1, Integer::sum);
         }
         String selected = dashboard.focus == null ? null : dashboard.focus.actionTarget.item.key();
-        int index = 0;
-        for (var projected : items) {
-            TimelineItemUiModel item = projected.entry();
-            if (item == null) {
-                var definition = projected.definition();
-                String key = "template:" + definition.cardKey;
-                TaskRow template = rows.get(key);
-                if (template == null) template = new TaskRow(definition.task.id.value, false);
-                template.bindTemplate(definition, palette, catalogActions);
-                retained.put(key, template);
-                place(timeline, template, index++);
-                continue;
+        timeline.submit(new ViewportColumn.Rows() {
+            public int size() { return Math.max(1, items.size()); }
+            public String key(int index) {
+                if (items.isEmpty()) return "empty";
+                TaskListProjection.Row item = items.get(index);
+                if (item.entry() == null) return "template:" + item.definition().cardKey;
+                if (item.entry().task != null) return item.entry().task.actionTarget.item.key();
+                return "calendar:" + index;
             }
-            View row;
-            if (item.task != null) {
-                String key = item.task.actionTarget.item.key();
-                TaskRow taskRow = rows.get(key);
-                if (taskRow == null) taskRow = new TaskRow(item.task.taskId, false);
-                taskRow.bind(item.task, palette, details.get(key), key.equals(selected));
-                var execution = executions.get(key);
-                if (execution != null && (execution.tomorrow || occurrences.get(item.task.taskId) > 1)) {
-                    String qualifier = execution.tomorrow ? getContext().getString(R.string.task_tomorrow) : "";
-                    if (occurrences.get(item.task.taskId) > 1) qualifier += (qualifier.isEmpty() ? "" : " · ")
-                            + dateAndSlot(execution.scheduledOn, item.task.actionTarget.slot);
-                    taskRow.qualify(qualifier);
-                }
-                retained.put(key, taskRow);
-                row = taskRow;
-            } else {
-                CalendarLeafView event = new CalendarLeafView(getContext());
-                event.bind(item.event, palette);
-                row = event;
+            public View bind(int index, View previous) {
+                View row = items.isEmpty() ? emptyRow(previous)
+                        : bindRow(items.get(index), previous, selected, executions, occurrences, catalogActions);
+                if (previous == null) row.setLayoutParams(rowLayout(row, true));
+                return row;
             }
-            place(timeline, row, index++);
-        }
-        if (items.isEmpty()) {
-            TextView empty = style.sans(getContext().getString(R.string.today_no_open_work),
-                    16, palette.hint, false);
-            empty.setPadding(style.dp(12), style.dp(12), style.dp(12), style.dp(12));
-            empty.setBackground(LEAF.drawable(getContext(), palette.leaf1, palette.leaf1Edge, 1));
-            place(timeline, empty, index++);
-        }
-        while (timeline.getChildCount() > index)
-            timeline.removeViewAt(timeline.getChildCount() - 1);
-        rows.clear();
-        rows.putAll(retained);
-        hiddenRows.removeAllViews();
-        for (TimelineTaskUiModel item : dashboard.hiddenTasks) {
-            TaskRow row = new TaskRow(item.taskId, true);
-            row.bind(item, palette, null, false);
-            place(hiddenRows, row, hiddenRows.getChildCount());
-        }
+        }, selected);
+        hiddenItems = dashboard.hiddenTasks;
         hiddenToggle.setText(getContext().getString(R.string.today_hidden_group, dashboard.hiddenTasks.size()));
         hiddenToggle.setTextColor(palette.ink2);
         hiddenToggle.setBackground(REVERSED.drawable(getContext(), palette.leaf2, palette.leaf2Edge, 1));
@@ -167,22 +129,77 @@ public final class TodayOverviewView extends LinearLayout {
         applyHidden();
     }
 
-    private void place(LinearLayout parent, View row, int index) {
-        if (parent.indexOfChild(row) == index) return;
-        if (row.getParent() == parent) parent.removeView(row);
+    private View emptyRow(View previous) {
+        TextView empty = previous == null ? style.sans("", 16, palette.hint, false) : (TextView) previous;
+        empty.setText(R.string.today_no_open_work);
+        empty.setTextColor(palette.hint);
+        empty.setPadding(style.dp(12), style.dp(12), style.dp(12), style.dp(12));
+        empty.setBackground(LEAF.drawable(getContext(), palette.leaf1, palette.leaf1Edge, 1));
+        return empty;
+    }
+
+    private View bindRow(TaskListProjection.Row projected, View previous, String selected,
+                         Map<String, TodayUiModel.OpenTask> executions, Map<String, Integer> occurrences,
+                         AllTasksActionSink catalogActions) {
+        TimelineItemUiModel item = projected.entry();
+        if (item == null) {
+            var definition = projected.definition();
+            TaskRow template = previous == null ? new TaskRow(definition.task.id.value, false) : (TaskRow) previous;
+            template.bindTemplate(definition, palette, catalogActions);
+            return template;
+        }
+        if (item.task == null) {
+            CalendarLeafView event = previous == null ? new CalendarLeafView(getContext()) : (CalendarLeafView) previous;
+            event.bind(item.event, palette);
+            return event;
+        }
+        String key = item.task.actionTarget.item.key();
+        var execution = executions.get(key);
+        TaskRow task = previous == null ? new TaskRow(item.task.taskId, false) : (TaskRow) previous;
+        task.bind(item.task, palette, execution == null ? null : execution.detail, key.equals(selected));
+        if (execution != null) {
+            boolean multiple = occurrences.get(item.task.taskId) > 1;
+            String qualifier = execution.tomorrow ? getContext().getString(R.string.task_tomorrow) : "";
+            if (multiple) qualifier += (qualifier.isEmpty() ? "" : " · ") + dateAndSlot(execution.scheduledOn, item.task.actionTarget.slot);
+            if (!qualifier.isEmpty()) task.qualify(qualifier);
+        }
+        return task;
+    }
+
+    private LayoutParams rowLayout(View row, boolean staggered) {
         LayoutParams params = new LayoutParams(-1, -2);
-        if (parent == timeline && row instanceof TaskRow task) {
+        if (staggered && row instanceof TaskRow task) {
             int stagger = getResources().getConfiguration().screenWidthDp < 365 ? 4 : 10;
             params.setMarginStart(style.dp(task.variant % 2 == 0 ? stagger : 0));
             params.setMarginEnd(style.dp(task.variant % 2 == 0 ? 0 : stagger));
             params.topMargin = style.dp(2);
             params.bottomMargin = style.dp(6 + task.variant % 3 * 3);
         } else params.bottomMargin = style.dp(6);
-        parent.addView(row, index, params);
+        return params;
+    }
+
+    public static final class ScrollPosition {
+        private final ViewportColumn.Anchor anchor;
+        private final int pixels;
+        private ScrollPosition(ViewportColumn.Anchor anchor, int pixels) {
+            this.anchor = anchor;
+            this.pixels = pixels;
+        }
+    }
+
+    public ScrollPosition scrollPosition(android.widget.ScrollView scroll) {
+        var anchor = timeline.anchor();
+        return new ScrollPosition(anchor == null ? hiddenRows.anchor() : anchor, scroll.getScrollY());
+    }
+
+    public void restorePosition(android.widget.ScrollView scroll, ScrollPosition position) {
+        if (position == null) scroll.scrollTo(0, 0);
+        else if (!timeline.restore(position.anchor) && !hiddenRows.restore(position.anchor))
+            scroll.scrollTo(0, position.pixels);
     }
 
     public View header(String key) {
-        TaskRow row = rows.get(key);
+        TaskRow row = (TaskRow) timeline.row(key);
         return row == null ? null : row.header;
     }
 
@@ -191,7 +208,7 @@ public final class TodayOverviewView extends LinearLayout {
 
     public void bindDetails(String key, FocusCardUiModel model, TodayDetailControls controls,
                             EdgeAutoScroller.ScrollHost scrollHost) {
-        TaskRow row = rows.get(key);
+        TaskRow row = (TaskRow) timeline.row(key);
         if (inlineCard != null) inlineCard.setVisibility(model != null && row != null ? VISIBLE : GONE);
         if (standaloneCard != null) standaloneCard.setVisibility(model != null && row == null ? VISIBLE : GONE);
         if (model == null) return;
@@ -227,7 +244,19 @@ public final class TodayOverviewView extends LinearLayout {
     }
 
     private void applyHidden() {
-        hiddenRows.setVisibility(hiddenExpanded && hiddenToggle.getVisibility() == VISIBLE ? VISIBLE : GONE);
+        boolean show = hiddenExpanded && hiddenToggle.getVisibility() == VISIBLE;
+        hiddenRows.setVisibility(show ? VISIBLE : GONE);
+        hiddenRows.submit(new ViewportColumn.Rows() {
+            public int size() { return show ? hiddenItems.size() : 0; }
+            public String key(int i) { return hiddenItems.get(i).actionTarget.item.key(); }
+            public View bind(int i, View previous) {
+                TimelineTaskUiModel item = hiddenItems.get(i);
+                TaskRow row = previous == null ? new TaskRow(item.taskId, true) : (TaskRow) previous;
+                row.bind(item, palette, null, false);
+                if (previous == null) row.setLayoutParams(rowLayout(row, false));
+                return row;
+            }
+        }, null);
         hiddenToggle.setSelected(hiddenExpanded);
         hiddenToggle.setCompoundDrawablesWithIntrinsicBounds(0, 0,
                 hiddenExpanded ? R.drawable.ic_expand_less : R.drawable.ic_expand_more, 0);

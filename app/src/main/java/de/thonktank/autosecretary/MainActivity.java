@@ -82,6 +82,7 @@ public class MainActivity extends ComponentActivity {
         @Override public void onRetry(String id) {
             secretary.retry(id, container.clock.today(), todayViewModel.state().getValue().today());
         }
+        @Override public void onLoadOlderMessages() { secretary.loadOlderMessages(); }
         @Override public void onConfirm(String id) { secretary.confirm(id); }
         @Override public void onReject(String id) { secretary.reject(id); }
         @Override public void onOpenTask(String key) { openChatTask(key); }
@@ -275,6 +276,8 @@ public class MainActivity extends ComponentActivity {
         content.setId(R.id.dashboard_content);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setLayoutTransition(new LayoutTransition());
+        // The scroll range belongs to the measured content, including offscreen rows.
+        content.getLayoutTransition().setAnimateParentHierarchy(false);
         content.getLayoutTransition().setDuration(MotionTokens.standard().stateChangeDurationMs);
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));

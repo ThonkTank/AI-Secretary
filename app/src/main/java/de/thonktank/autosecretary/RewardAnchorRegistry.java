@@ -19,21 +19,24 @@ public final class RewardAnchorRegistry {
     public synchronized View find(RewardAnchorKey key) {
         WeakReference<View> reference = anchors.get(key);
         View view = reference == null ? null : reference.get();
-        return view != null && view.getVisibility() == View.VISIBLE ? view : null;
+        return visible(view) ? view : null;
     }
 
     public synchronized View firstVisible(RewardAnchorKey.Kind kind) {
         prune();
         for (Map.Entry<RewardAnchorKey, WeakReference<View>> entry : anchors.entrySet()) {
             View view = entry.getValue().get();
-            if (entry.getKey().kind == kind && view != null
-                    && view.getVisibility() == View.VISIBLE) return view;
+            if (entry.getKey().kind == kind && visible(view)) return view;
         }
         return null;
     }
 
     public synchronized void clearDynamic() {
         anchors.keySet().removeIf(key -> key.kind != RewardAnchorKey.Kind.HEAD);
+    }
+
+    private static boolean visible(View view) {
+        return view != null && view.isShown() && view.getGlobalVisibleRect(new android.graphics.Rect());
     }
 
     private void prune() {

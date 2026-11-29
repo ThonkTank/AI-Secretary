@@ -13,8 +13,14 @@ public interface AgentDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertMessage(AgentMessageEntity message);
 
-    @Query("SELECT * FROM agent_messages ORDER BY sequence")
-    List<AgentMessageEntity> messages();
+    @Query("SELECT * FROM agent_messages ORDER BY sequence DESC LIMIT :limit")
+    List<AgentMessageEntity> latestMessages(int limit);
+
+    @Query("SELECT * FROM agent_messages WHERE sequence < :beforeSequence ORDER BY sequence DESC LIMIT :limit")
+    List<AgentMessageEntity> olderMessages(long beforeSequence, int limit);
+
+    @Query("SELECT id FROM agent_messages ORDER BY sequence DESC LIMIT 1")
+    String latestMessageId();
 
     @Query("SELECT COALESCE(MAX(sequence), 0) + 1 FROM agent_messages")
     long nextMessageSequence();
@@ -29,9 +35,12 @@ public interface AgentDao {
     AgentProposalEntity firstPendingProposal();
 
     @Transaction
-    default void appendTurnMessage(String id, String role, String body, long createdAt, AgentProposalEntity proposal) {
-        insertMessage(new AgentMessageEntity(id, nextMessageSequence(), role, body, createdAt));
+    default AgentMessageEntity appendTurnMessage(String id, String role, String body, long createdAt,
+                                                 AgentProposalEntity proposal) {
+        AgentMessageEntity message = new AgentMessageEntity(id, nextMessageSequence(), role, body, createdAt);
+        insertMessage(message);
         if (proposal != null) insertProposal(proposal);
+        return message;
     }
 
     @Query("SELECT * FROM agent_proposals WHERE id=:id LIMIT 1")
