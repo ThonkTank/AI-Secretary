@@ -38,6 +38,8 @@ public final class BundledAssistant implements AgentInference {
     @Override public synchronized String turn(String requestJson) throws IOException {
         try {
             AssistantPrompt prompt = new AssistantPrompt(new JSONObject(requestJson));
+            JSONObject today = prompt.todayOverviewIfRequested();
+            if (today != null) return today.toString();
             String output = NativeInference.reply(modelFile().getPath(), prompt.text(), prompt.grammar());
             return prompt.response(new JSONObject(output), UUID.randomUUID().toString()).toString();
         } catch (IllegalStateException inferenceFailed) {

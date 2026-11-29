@@ -122,6 +122,16 @@ final class AssistantPrompt {
         return "";
     }
 
+    // A direct request for the Today list has an exact answer in the local snapshot.
+    JSONObject todayOverviewIfRequested() throws JSONException {
+        String normalized = userInput.trim().toLowerCase(Locale.GERMAN).replaceFirst("[?!.]+$", "").trim();
+        return switch (normalized) {
+            case "was steht heute noch an", "was steht heute an", "was steht noch an",
+                 "was ist heute noch offen", "was ist heute offen", "was ist heute noch zu tun" -> reply(openToday());
+            default -> null;
+        };
+    }
+
     String grammar() {
         String action = directAction();
         if (action.isEmpty()) return GRAMMAR;

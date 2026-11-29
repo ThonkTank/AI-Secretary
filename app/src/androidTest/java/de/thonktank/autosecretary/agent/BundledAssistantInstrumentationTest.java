@@ -19,13 +19,13 @@ public class BundledAssistantInstrumentationTest {
         BundledAssistant assistant = new BundledAssistant(context);
         JSONObject day = new JSONObject().put("date", "2026-11-29").put("today", new JSONArray()
                 .put(new JSONObject().put("title", "Einkauf").put("openSteps", new JSONArray().put("Brot kaufen"))));
-        long start = SystemClock.elapsedRealtime();
         AgentJsonCodec.Turn today = ask(assistant, day, "Was steht heute noch an?");
         assertNull(today.proposal);
         assertTrue(today.message, today.message.contains("Brot"));
-        android.util.Log.i("BundledAssistantTest", "First answer incl. extraction in ms: "
-                + (SystemClock.elapsedRealtime() - start));
+        long start = SystemClock.elapsedRealtime();
         AgentJsonCodec.Turn create = ask(assistant, day, "Lege eine Aufgabe Staubsaugen an.");
+        android.util.Log.i("BundledAssistantTest", "First model proposal incl. extraction in ms: "
+                + (SystemClock.elapsedRealtime() - start));
         assertNotNull(create.message, create.proposal);
         assertEquals("Staubsaugen", create.proposal.operations.get(0).definition.title);
     }

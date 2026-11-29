@@ -53,6 +53,13 @@ public class AssistantPromptTest {
         assertEquals("Wochenendeinkauf", op.getJSONObject("definition").getString("title"));
     }
 
+    @Test public void overviewUsesCurrentDataAndLeavesSpecificQuestionsToTheModel() throws Exception {
+        JSONArray tasks = new JSONArray();
+        assertEquals("Für heute sind keine offenen Aufgaben eingetragen.",
+                prompt("Was steht heute noch an?", tasks).todayOverviewIfRequested().getString("message"));
+        assertNull(prompt("Was steht heute bei Einkauf an?", tasks).todayOverviewIfRequested());
+    }
+
     @Test public void largeCatalogKeepsNamedTaskWithinPromptBudget() throws Exception {
         JSONArray tasks = new JSONArray();
         for (int i = 0; i < 500; i++) tasks.put(task("id" + i, "Aufgabe Nummer " + i));
