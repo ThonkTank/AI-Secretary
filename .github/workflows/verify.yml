@@ -215,7 +215,7 @@ jobs:
           python3 scripts/ci/check-assistant-apk.py app/build/outputs/apk/release/app-release-unsigned.apk 8
           test "$(du -cb app/src/main/res/font/*.ttf | tail -1 | cut -f1)" -lt 1677722
       - name: Extract verified inference libraries for emulator tests
-        run: unzip -q app/build/outputs/apk/release/app-release-unsigned.apk 'lib/*' -d "$RUNNER_TEMP/assistant"
+        run: unzip -q app/build/outputs/apk/release/app-release-unsigned.apk 'lib/*/libautosecretary_assistant.so' -d "$RUNNER_TEMP/assistant"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: assistant-runtime-${{ github.run_id }}

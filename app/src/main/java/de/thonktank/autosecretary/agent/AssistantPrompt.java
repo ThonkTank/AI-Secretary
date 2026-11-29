@@ -41,11 +41,12 @@ final class AssistantPrompt {
     private static final Pattern EXPLICIT_RENAME = Pattern.compile(
             "^(?:bitte\\s+)?benenn(?:e)?\\s+(?:die Aufgabe\\s+)?(.+?)\\s+in\\s+(.+?)\\s+um[.!]?\\s*$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final String CHOOSE = "Welche Aufgabe meinst du? Nenne bitte die Kennung:";
     private static final String DAY_MARKER = "\n\nTagesstand der App (Lesekontext):\n";
     private final JSONArray history;
     private final List<JSONObject> catalog = new ArrayList<>();
     private final List<JSONObject> visible = new ArrayList<>();
-    private static final String CHOOSE = "Welche Aufgabe meinst du? Nenne bitte die Kennung:";
+    private final StringBuilder catalogContext = new StringBuilder();
     private final String question;
     private final String userInput;
     private final JSONObject day;
@@ -66,13 +67,27 @@ final class AssistantPrompt {
         String search = (question + " " + userInput).toLowerCase(Locale.ROOT);
         catalog.sort(Comparator.comparingInt(task -> search.contains(title(task).toLowerCase(Locale.ROOT))
                 || search.contains("#" + task.optString("id").toLowerCase(Locale.ROOT)) ? 0 : 1));
-        int budget = 1100;
         for (JSONObject task : catalog) {
-            int cost = title(task).length() + 2;
-            if (cost <= budget) {
-                visible.add(task);
-                budget -= cost;
+            if (catalogContext.length() >= 1100) break;
+            String name = title(task);
+            String line = name;
+            if (search.contains(name.toLowerCase(Locale.ROOT))) {
+                JSONObject definition = task.getJSONObject("definition");
+                List<String> details = new ArrayList<>();
+                for (String field : List.of("note", "recurrence", "deadlineOn", "estimatedMinutes", "fallbackSlot"))
+                    if (!definition.isNull(field) && !definition.optString(field).isEmpty())
+                        details.add(field + "=" + definition.optString(field));
+                JSONArray steps = definition.optJSONArray("steps");
+                if (steps != null) {
+                    for (int i = 0; i < steps.length() && i < 12; i++)
+                        details.add(steps.getJSONObject(i).getString("text"));
+                }
+                if (!details.isEmpty()) line += " · " + String.join(" · ", details);
             }
+            int room = 1100 - catalogContext.length() - 1;
+            if (room < name.length()) continue;
+            visible.add(task);
+            catalogContext.append('\n').append(line, 0, Math.min(line.length(), room));
         }
     }
 
@@ -130,7 +145,7 @@ final class AssistantPrompt {
         }
         if (day.has("selectedTitle")) context.append("\nIm Fokus: ").append(day.getString("selectedTitle"));
         context.append("\nAufgabenkatalog (Auszug):");
-        for (JSONObject task : visible) context.append("\n").append(title(task));
+        context.append(catalogContext);
         StringBuilder previous = new StringBuilder();
         for (int i = history.length() - 2; i >= 0; i--) {
             JSONObject message = history.getJSONObject(i);
@@ -214,6 +229,8 @@ final class AssistantPrompt {
                 }
                 if (selected == null) return reply(choices.substring(0, Math.min(choices.length(), 7900)));
             }
+            if (!userInput.equals(question) && !mentionsRef(userInput, "#" + selected.getString("id")))
+                return reply("Die ausgewählte Aufgabe hat sich geändert. Welche Aufgabe meinst du jetzt?");
             if (!visible.contains(selected) || (target.startsWith("#") && !mentionsRef(userInput, target)))
                 return reply("Bitte nenne die Aufgabe in deiner Nachricht.");
             op.put("taskId", selected.getString("id")).put("expectedFingerprint", selected.getString("fingerprint"));

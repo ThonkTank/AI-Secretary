@@ -58,7 +58,7 @@ public class AssistantPromptTest {
         for (int i = 0; i < 500; i++) tasks.put(task("id" + i, "Aufgabe Nummer " + i));
         tasks.put(task("ziel", "Gartentor reparieren"));
         AssistantPrompt prompt = prompt("Was weißt du über Gartentor reparieren?", tasks);
-        assertTrue(prompt.text().contains("Gartentor reparieren\n"));
+        assertTrue(prompt.text().contains("Gartentor reparieren · note=bestehende Notiz"));
         assertTrue(prompt.text().length() < 4000);
     }
 }
