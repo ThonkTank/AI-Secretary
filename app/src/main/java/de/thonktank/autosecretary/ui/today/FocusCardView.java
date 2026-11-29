@@ -178,7 +178,7 @@ public final class FocusCardView extends ViewGroup {
         primary.setTextColor(model.palette.accentText);
         if (inline) {
             primary.setBackground(new android.graphics.drawable.InsetDrawable(
-                    style.pill(JournalColors.moss(model.palette), 20), 0, style.dp(5), 0, style.dp(5)));
+                    style.pill(model.palette.accent, 20), 0, style.dp(5), 0, style.dp(5)));
             primary.setPadding(style.dp(15), 0, style.dp(15), 0);
         } else {
             primary.setBackground(style.pill(model.palette.accent, 26));
