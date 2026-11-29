@@ -7,6 +7,7 @@ import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 
 import android.content.Context;
+import android.graphics.Typeface;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
@@ -113,12 +114,12 @@ public final class FocusCardView extends ViewGroup {
     void setInline(boolean inline) {
         this.inline = inline;
         if (inline) {
-            primary.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
+            primary.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             primary.setTextSize(13);
             primary.setMinHeight(style.dp(48));
             primary.getLayoutParams().height = style.dp(48);
             later.setTextSize(13);
-            later.setTypeface(android.graphics.Typeface.DEFAULT);
+            later.setTypeface(Typeface.DEFAULT);
             later.setText(R.string.journal_later);
             ((LinearLayout.LayoutParams) later.getLayoutParams()).leftMargin = style.dp(6);
             later.getLayoutParams().height = style.dp(48);

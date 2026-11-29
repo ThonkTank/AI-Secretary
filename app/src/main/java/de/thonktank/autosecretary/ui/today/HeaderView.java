@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.ui.leaf.WoodGrainView;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.animation.ValueAnimator;
@@ -50,7 +51,7 @@ public final class HeaderView extends FrameLayout {
         LinearLayout heading = new LinearLayout(context);
         heading.setOrientation(LinearLayout.VERTICAL);
         date = style.journalText("", 12);
-        date.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
+        date.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         date.setLetterSpacing(.025f);
         date.setSingleLine();
         date.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -132,7 +133,7 @@ public final class HeaderView extends FrameLayout {
     private void bindLevel(DayPalette palette, XpProgress value) {
         boolean overview = date.getVisibility() == VISIBLE;
         int face = overview ? JournalColors.CANOPY : palette.leaf2;
-        level.setTypeface(overview ? android.graphics.Typeface.SERIF : style.serif);
+        level.setTypeface(overview ? Typeface.SERIF : style.serif);
         level.setTextSize(overview ? 17 : 20);
         progress.setTextSize(overview ? 11 : 14);
         greeting.setTextColor(palette.ink2);
