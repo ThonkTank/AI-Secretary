@@ -114,10 +114,10 @@ public final class DashboardUiMapper {
             for (var placement : dashboard.todayPlacements)
                 if (placement.displayOn.isAfter(today)) postponed.add(placement.key());
             Set<String> withHeldSteps = new java.util.HashSet<>();
-            for (var row : dashboard.resumptions) if (row.pending(today)) {
-                String key = row.kind().name() + ":" + row.ownerId();
-                if (row.stepId().isEmpty() || !visible.contains(key)) postponed.add(key);
-                if (!row.stepId().isEmpty() && !row.resumeOn().equals(LocalDate.MAX)) withHeldSteps.add(key);
+            for (var row : dashboard.resumptions) if (row.isHeldOn(today)) {
+                String key = row.ownerKey();
+                if (row.isWholeExecution() || !visible.contains(key)) postponed.add(key);
+                if (row.isDeferredStepOn(today)) withHeldSteps.add(key);
             }
             List<DashboardTask> executions = new ArrayList<>(dashboard.tasks);
             executions.addAll(dashboard.additionalExecutions);
@@ -229,8 +229,8 @@ public final class DashboardUiMapper {
     private List<FocusStepUiModel> focusSteps(DashboardTask item, LocalDate today, Dashboard dashboard) {
         List<FocusStepUiModel> steps = new ArrayList<>();
         for (OccurrenceStep step : item.steps) {
-            if (dashboard.resumptions.stream().anyMatch(row -> row.ownerId().equals(step.occurrenceId)
-                    && row.stepId().equals(step.id) && row.resumeOn().equals(LocalDate.MAX))) continue;
+            if (dashboard.resumptions.stream().anyMatch(row -> row.belongsTo(TodayPlacement.Kind.OCCURRENCE,
+                    step.occurrenceId) && row.stepId().equals(step.id) && row.isSkippedStep())) continue;
             if (item.done && !step.done) continue;
             boolean done = item.done || step.done;
             ComboProgress combo = dashboard.combos.get(step.comboOwnerId);
@@ -258,8 +258,8 @@ public final class DashboardUiMapper {
 
     private String resumptionLabel(Dashboard dashboard, TodayPlacement.Kind kind, String owner,
                                    String stepId, LocalDate date, String amount) {
-        boolean tomorrow = dashboard.resumptions.stream().anyMatch(row -> row.kind() == kind
-                && row.ownerId().equals(owner) && row.stepId().equals(stepId) && row.pending(date));
+        boolean tomorrow = dashboard.resumptions.stream().anyMatch(row -> row.belongsTo(kind, owner)
+                && row.stepId().equals(stepId) && row.isDeferredStepOn(date));
         if (!tomorrow) return amount;
         String label = texts.text(R.string.task_tomorrow);
         return amount.isEmpty() ? label : label + " · " + amount;
