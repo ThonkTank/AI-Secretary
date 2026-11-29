@@ -28,6 +28,7 @@ import java.util.Locale;
 import java.util.function.IntConsumer;
 
 public final class GitHubUpdateRepository implements UpdateRepository {
+    private static final String OFFLINE_TAG_PREFIX = "forest-offline-";
     private static final int MAX_RELEASE_FEED_BYTES = 1_000_000;
     private static final int MAX_METADATA_BYTES = 16_384;
 
@@ -144,7 +145,7 @@ public final class GitHubUpdateRepository implements UpdateRepository {
             JSONObject release = releases.getJSONObject(index);
             if (release.optBoolean("draft") || release.optBoolean("prerelease")) continue;
             String tag = release.optString("tag_name", "");
-            if (!tag.startsWith(tagPrefix)) continue;
+            if (!tag.startsWith(tagPrefix) && !tag.startsWith(OFFLINE_TAG_PREFIX)) continue;
             long version = taggedVersion(tag);
             if (version > best) {
                 best = version;
@@ -155,11 +156,12 @@ public final class GitHubUpdateRepository implements UpdateRepository {
     }
 
     private long taggedVersion(String tag) throws UpdateFailure {
-        if (!tag.startsWith(tagPrefix))
+        String prefix = tag.startsWith(OFFLINE_TAG_PREFIX) ? OFFLINE_TAG_PREFIX : tagPrefix;
+        if (!tag.startsWith(prefix))
             throw new UpdateFailure(UpdateFailure.Kind.INVALID_RELEASE,
                     "Unexpected release tag");
         try {
-            long value = Long.parseLong(tag.substring(tagPrefix.length()));
+            long value = Long.parseLong(tag.substring(prefix.length()));
             if (value <= 0) throw new NumberFormatException();
             return value;
         } catch (NumberFormatException error) {

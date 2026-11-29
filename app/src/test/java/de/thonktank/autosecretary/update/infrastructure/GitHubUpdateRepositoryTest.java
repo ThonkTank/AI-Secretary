@@ -58,6 +58,21 @@ public final class GitHubUpdateRepositoryTest {
         assertEquals(apk.length, update.sizeBytes);
     }
 
+    @Test public void bridgeDiscoversModelApkAlongsideOldChannel() throws Exception {
+        FakeHttp http = feed(9, new byte[]{1}, PACKAGE, SIGNER, COMMIT);
+        String offline = new String(http.responses.get(FEED), StandardCharsets.UTF_8)
+                .replace("forest-android-9", "forest-offline-9");
+        http.responses.put(FEED, ("[{\"tag_name\":\"forest-android-8\"},"
+                + offline.substring(1)).getBytes(StandardCharsets.UTF_8));
+        String metadata = new String(http.responses.get(METADATA_URL), StandardCharsets.UTF_8)
+                .replace("\"apkSizeBytes\":1", "\"apkSizeBytes\":639446688");
+        http.responses.put(METADATA_URL, metadata.getBytes(StandardCharsets.UTF_8));
+        UpdateInfo update = repository(http, new FakePackages(8, 9, PACKAGE, SIGNER))
+                .check().availableUpdate();
+        assertEquals(9, update.versionCode);
+        assertEquals(639446688L, update.sizeBytes);
+    }
+
     @Test public void checkReturnsCurrentWithoutACompatibilityReleaseOrNewerVersion()
             throws Exception {
         FakeHttp empty = new FakeHttp();
@@ -140,7 +155,7 @@ public final class GitHubUpdateRepositoryTest {
         assertEquals(3, new ReleaseMetadataJsonParser().parse(valid).versionCode);
         assertMetadataRejected(valid.replace("\"schemaVersion\":1", "\"schemaVersion\":2"));
         assertMetadataRejected(valid.replace("\"apkSizeBytes\":1",
-                "\"apkSizeBytes\":10485761"));
+                "\"apkSizeBytes\":805306369"));
         assertMetadataRejected(valid.substring(0, valid.length() - 1) + ",\"extra\":true}");
     }
 

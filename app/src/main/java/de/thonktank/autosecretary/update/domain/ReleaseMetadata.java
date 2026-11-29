@@ -4,7 +4,7 @@ import java.util.Locale;
 
 /** Validated schema-v1 metadata from a production release. */
 public final class ReleaseMetadata {
-    public static final long MAX_APK_BYTES = 10L * 1024L * 1024L;
+    public static final long MAX_APK_BYTES = 768L * 1024L * 1024L;
 
     public final long versionCode;
     public final String versionName;
