@@ -104,7 +104,7 @@ public final class HeaderView extends FrameLayout {
                 ? "EEE, d. MMM" : "EEEE, d. MMMM";
         date.setText(today.format(java.time.format.DateTimeFormatter.ofPattern(pattern,
                 java.util.Locale.GERMANY)));
-        date.setTextColor(JournalColors.CREAM);
+        date.setTextColor(palette.ink);
         bindLevel(palette, value);
         sizeLeaf(false);
     }
@@ -132,21 +132,20 @@ public final class HeaderView extends FrameLayout {
 
     private void bindLevel(DayPalette palette, XpProgress value) {
         boolean overview = date.getVisibility() == VISIBLE;
-        int face = overview ? JournalColors.CANOPY : palette.leaf2;
         level.setTypeface(overview ? Typeface.SERIF : style.serif);
         level.setTextSize(overview ? 17 : 20);
         progress.setTextSize(overview ? 11 : 14);
         greeting.setTextColor(palette.ink2);
-        level.setText(getContext().getString(R.string.xp_level, value.level)); level.setTextColor(overview ? JournalColors.CREAM : palette.ink2);
+        level.setText(getContext().getString(R.string.xp_level, value.level)); level.setTextColor(palette.ink2);
         progress.setText(getContext().getString(overview ? R.string.journal_level_progress : R.string.xp_progress, value.inLevel, value.required));
-        progress.setTextColor(overview ? JournalColors.LICHEN : palette.muted);
+        progress.setTextColor(palette.muted);
         WoodGrainView.applyTextHalo(greeting, palette.leaf2);
-        WoodGrainView.applyTextHalo(level, face);
-        WoodGrainView.applyTextHalo(progress, face);
+        WoodGrainView.applyTextHalo(level, palette.leaf2);
+        WoodGrainView.applyTextHalo(progress, palette.leaf2);
         leaf.setRotation(overview ? 0 : 1.1f);
-        leaf.bindSurface(palette, face, overview ? 0xff8ba08a : palette.leaf2Edge, overview ? 0 : 7, .7f);
-        add.setTextColor(overview ? JournalColors.CREAM : palette.lightText);
-        add.setBackground(style.pill(overview ? 0x80223e35 : palette.light, 24));
+        leaf.bindSurface(palette, palette.leaf2, palette.leaf2Edge, overview ? 0 : 7, .7f);
+        add.setTextColor(palette.lightText);
+        add.setBackground(style.pill(palette.light, 24));
         leaf.setGrainSpec(overview ? null : GrainSpec.corner(LeafShape.Corner.TOP_RIGHT, value.ratio,
                 Arrays.asList(GrainOcclusion.text(greeting),
                         GrainOcclusion.text(level),

@@ -16,7 +16,6 @@ import android.widget.TextView;
 
 import de.thonktank.autosecretary.AccessibilityRoles;
 import de.thonktank.autosecretary.DayPalette;
-import de.thonktank.autosecretary.JournalColors;
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.UiStyle;
 import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
@@ -373,8 +372,8 @@ public final class TodayOverviewView extends LinearLayout {
 
         void bind(TimelineTaskUiModel item, DayPalette palette, FocusTaskUiModel detail, boolean expanded) {
             this.expanded = expanded;
-            int fill = JournalColors.paper(palette);
-            int edge = JournalColors.edge(palette);
+            int fill = palette.leaf1;
+            int edge = palette.leaf1Edge;
             boolean narrow = getResources().getConfiguration().screenWidthDp < 365;
             title.setTextSize(expanded ? (narrow ? 21 : 24) : 18);
             header.setMinimumHeight(style.dp(expanded ? 73 : 48));
@@ -384,7 +383,7 @@ public final class TodayOverviewView extends LinearLayout {
             if (expanded) {
                 // The exposed lower sheet is part of the silhouette, including on software canvases.
                 var stack = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
-                        shape().drawable(getContext(), JournalColors.sheetEdge(palette), edge, 1),
+                        shape().drawable(getContext(), palette.leaf3, edge, 1),
                         getBackground()});
                 stack.setLayerInset(0, style.dp(3), style.dp(4), 0, 0);
                 stack.setLayerInset(1, 0, 0, style.dp(4), style.dp(5));
@@ -468,7 +467,7 @@ public final class TodayOverviewView extends LinearLayout {
         }
 
         private void bindGrain(FocusCardView card, TodayDetailControls controls) {
-            setGrainInk(JournalColors.wood(palette));
+            setGrainInk(palette.light);
             List<GrainSpec.Anchor> anchors = new ArrayList<>(chains.anchors());
             if (vessel.getVisibility() == VISIBLE) anchors.add(GrainSpec.anchor(vessel, vesselLevel));
             List<GrainOcclusion> masks = new ArrayList<>(chains.occlusions());

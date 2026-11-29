@@ -59,7 +59,6 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
         DayPalette palette = DayPalette.at(time, DayPalette.Mode.AUTO);
         FrameLayout root = new FrameLayout(this);
         ForestBackdropView forest = new ForestBackdropView(this);
-        forest.setJournal(true);
         forest.setPalette(palette);
         root.addView(forest, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout screen = new LinearLayout(this);

@@ -28,7 +28,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import de.thonktank.autosecretary.JournalColors
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.domain.model.AgentTaskOperation
 import java.time.LocalTime
@@ -69,8 +68,8 @@ class SecretaryComposeHostView @JvmOverloads constructor(
     @Composable override fun Content() {
         val ink = Color(palette.ink)
         val muted = Color(palette.muted)
-        val surface = Color(JournalColors.paper(palette))
-        val edge = Color(JournalColors.edge(palette))
+        val surface = Color(palette.leaf1)
+        val edge = Color(palette.leaf1Edge)
         val paper = RoundedCornerShape(7.dp, 28.dp, 7.dp, 20.dp)
         var draft by rememberSaveable { mutableStateOf("") }
         var configuring by remember(state.configured) { mutableStateOf(!state.configured) }
@@ -92,10 +91,10 @@ class SecretaryComposeHostView @JvmOverloads constructor(
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.text.BasicText("Assistent", Modifier.weight(1f),
-                    style = TextStyle(color = Color(JournalColors.CREAM), fontSize = 34.sp,
+                    style = TextStyle(color = Color(palette.ink), fontSize = 34.sp,
                         fontFamily = FontFamily.Serif))
                 if (state.configured) TextButton(if (configuring) "schließen" else "Verbindung",
-                    Color(JournalColors.CREAM)) { configuring = !configuring }
+                    Color(palette.ink)) { configuring = !configuring }
             }
             Column(Modifier.fillMaxSize().background(surface, paper).border(1.dp, edge, paper).padding(14.dp)) {
                 if (state.error.isNotEmpty())
@@ -165,7 +164,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                         if (outgoing.isNotEmpty()) draft = ""
                         listener?.onSend(outgoing)
                     }.semantics { contentDescription = "Senden" }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(36.dp).background(Color(JournalColors.moss(palette))
+                        Box(Modifier.size(36.dp).background(Color(palette.accent)
                             .copy(alpha = if (canSend) 1f else .55f), RoundedCornerShape(50)),
                             contentAlignment = Alignment.Center) {
                             Text(if (state.sending) "…" else "↑", Color(palette.accentText), 20)

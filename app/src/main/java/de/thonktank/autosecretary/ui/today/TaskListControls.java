@@ -34,7 +34,6 @@ public final class TaskListControls extends LinearLayout {
         filter = button(R.string.task_list_filter);
         filter.setId(R.id.task_list_filter);
         filter.setCompoundDrawablesWithIntrinsicBounds(R.drawable.nav_options, 0, 0, 0);
-        filter.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(JournalColors.CREAM));
         filter.setCompoundDrawablePadding(style.dp(5));
     }
 
@@ -58,18 +57,16 @@ public final class TaskListControls extends LinearLayout {
 
     public void bind(boolean all, boolean priority, AllTasksUiState state, DayPalette palette,
                      Consumer<Boolean> selectScope, Runnable openManagement) {
-        int canopy = JournalColors.CANOPY;
-        int parchment = JournalColors.CREAM;
         setGravity(Gravity.BOTTOM);
-        filter.setBackground(new android.graphics.drawable.InsetDrawable(style.pill(0xcc284639, 12), 0, style.dp(5), 0, style.dp(5)));
+        filter.setBackground(new android.graphics.drawable.InsetDrawable(style.pill(palette.leaf2, 12), 0, style.dp(5), 0, style.dp(5)));
         for (TextView tab : new TextView[]{today, allTasks}) {
             boolean targetAll = tab == allTasks;
             boolean active = all == targetAll;
             tab.setSelected(active);
             tab.setTypeface(active ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
-            tab.setTextColor(active ? canopy : parchment);
+            tab.setTextColor(active ? palette.accentText : palette.ink);
             tab.setBackground(active ? new android.graphics.drawable.InsetDrawable(new de.thonktank.autosecretary.ui.leaf.LeafShape(8, 8, 0, 0)
-                    .drawable(getContext(), parchment, parchment, 0), 0, style.dp(9), 0, 0) : null);
+                    .drawable(getContext(), palette.accent, palette.accent, 0), 0, style.dp(9), 0, 0) : null);
             tab.setPadding(style.dp(12), style.dp(9), style.dp(12), 0);
             tab.setOnClickListener(v -> {
                 if (!targetAll && state.status != AllTasksUiState.Status.ACTIVE)
@@ -78,7 +75,8 @@ public final class TaskListControls extends LinearLayout {
             });
         }
         filter.setPadding(style.dp(12), 0, style.dp(12), 0);
-        filter.setTextColor(parchment);
+        filter.setTextColor(palette.ink);
+        filter.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(palette.ink));
         boolean filtered = !state.query.trim().isEmpty() || state.status != AllTasksUiState.Status.ACTIVE
                 || !state.slots.isEmpty() || !state.recurrences.isEmpty() || state.weekday != 0 || priority != all;
         filter.setText(filtered ? R.string.journal_filter_active : R.string.task_list_filter);
@@ -87,7 +85,7 @@ public final class TaskListControls extends LinearLayout {
 
     private void showFilter(boolean all, boolean priority, AllTasksUiState state, DayPalette palette,
                             Consumer<Boolean> selectScope, Runnable openManagement) {
-        Context theme = new ContextThemeWrapper(getContext(), JournalColors.night(palette)
+        Context theme = new ContextThemeWrapper(getContext(), android.graphics.Color.luminance(palette.leaf1) < .25
                 ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
         LinearLayout form = new LinearLayout(theme);
         form.setOrientation(VERTICAL);
@@ -131,7 +129,7 @@ public final class TaskListControls extends LinearLayout {
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.show();
         dialog.getWindow().setBackgroundDrawable(new de.thonktank.autosecretary.ui.leaf.LeafShape(18, 18, 0, 0)
-                .drawable(theme, JournalColors.paper(palette), JournalColors.edge(palette), 1));
+                .drawable(theme, palette.leaf1, palette.leaf1Edge, 1));
         dialog.getWindow().setLayout(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
     }
 
