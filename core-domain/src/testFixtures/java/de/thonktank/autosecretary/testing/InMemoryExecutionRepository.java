@@ -386,6 +386,23 @@ public final class InMemoryExecutionRepository {
         return new ArrayList<>(comboObligations.values());
     }
 
+    public synchronized List<ComboObligation> openComboObligations() {
+        return comboObligations.values().stream()
+                .filter(value -> value.state == ComboObligation.State.OPEN).toList();
+    }
+
+    public synchronized List<ComboObligation> openComboObligations(String ownerId, TaskSlot slot) {
+        return openComboObligations().stream()
+                .filter(value -> value.ownerId.equals(ownerId) && value.slot == slot).toList();
+    }
+
+    public synchronized List<ComboObligation> resolvedComboObligations(String ownerId, TaskSlot slot,
+                                                                     String occurrenceId, LocalDate resolvedOn) {
+        return comboObligations.values().stream().filter(value -> value.state == ComboObligation.State.RESOLVED
+                && value.ownerId.equals(ownerId) && value.slot == slot && value.occurrenceId.equals(occurrenceId)
+                && resolvedOn.equals(value.resolvedOn)).toList();
+    }
+
     public synchronized void insertComboObligations(List<ComboObligation> values) {
         for (ComboObligation value : values) comboObligations.putIfAbsent(value.id, value);
     }

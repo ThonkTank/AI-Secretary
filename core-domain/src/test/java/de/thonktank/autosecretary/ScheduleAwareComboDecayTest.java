@@ -147,6 +147,15 @@ public final class ScheduleAwareComboDecayTest {
                 .findFirst().orElseThrow().occurrence.scheduledOn);
         assertEquals(1, next.tasks.stream().filter(value -> !value.done)
                 .findFirst().orElseThrow().backlogCount);
+
+        // Completing a later execution must leave the older outstanding date open.
+        Occurrence latest = fixture.repository.openOccurrences().stream()
+                .filter(value -> value.scheduledOn.equals(MONDAY.plusDays(2))).findFirst().orElseThrow();
+        new CompleteOccurrence(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today,
+                fixture.repository.transactions, fixture.clock).execute(latest.id);
+        var outstanding = fixture.repository.openComboObligations(ComboProgress.taskOwner(latest.taskId), latest.slot);
+        assertEquals(1, outstanding.size());
+        assertEquals(MONDAY.plusDays(1), outstanding.get(0).scheduledOn);
     }
 
     private static final class Fixture {

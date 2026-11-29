@@ -45,10 +45,9 @@ public final class ApplyComboDecay {
         return transactions.inTransaction(() -> {
             ComboPolicy policy = policies.current();
             Map<String, List<ComboObligation>> openByOwner = new LinkedHashMap<>();
-            for (ComboObligation obligation : today.comboObligations())
-                if (obligation.state == ComboObligation.State.OPEN)
-                    openByOwner.computeIfAbsent(obligation.ownerId,
-                            ignored -> new ArrayList<>()).add(obligation);
+            for (ComboObligation obligation : today.openComboObligations())
+                openByOwner.computeIfAbsent(obligation.ownerId,
+                        ignored -> new ArrayList<>()).add(obligation);
             boolean changed = false;
             for (List<ComboObligation> values : openByOwner.values()) {
                 values.sort(Comparator.comparing((ComboObligation value) -> value.scheduledOn)

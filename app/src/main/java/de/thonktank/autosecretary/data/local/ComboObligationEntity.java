@@ -16,7 +16,7 @@ import androidx.room.PrimaryKey;
         },
         indices = {
                 @Index("taskId"), @Index("occurrenceId"),
-                @Index(value = {"ownerId", "state", "scheduledOn"})
+                @Index(value = {"state", "ownerId", "slot", "occurrenceId", "resolvedOn"})
         })
 public final class ComboObligationEntity {
     @PrimaryKey @NonNull public String id;

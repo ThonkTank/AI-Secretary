@@ -7,7 +7,6 @@ import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
@@ -21,13 +20,14 @@ final class ComboObligationResolver {
 
     void resolve(String ownerId, Task task, Occurrence occurrence, LocalDate date) {
         if (task == null || occurrence == null) return;
-        List<ComboObligation> matches = open(ownerId, occurrence);
+        List<ComboObligation> matches = repository.openComboObligations(ownerId, occurrence.slot);
         if (matches.isEmpty()) return;
         if (task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE) {
-            ComboObligation selected = null;
-            for (ComboObligation value : matches)
-                if (value.occurrenceId.equals(occurrence.id)) { selected = value; break; }
-            if (selected == null) selected = matches.get(0);
+            // Prefer this execution's obligation, then the oldest matching scheduled date.
+            ComboObligation selected = matches.stream().min(Comparator
+                    .comparing((ComboObligation value) -> !value.occurrenceId.equals(occurrence.id))
+                    .thenComparing(value -> value.scheduledOn)
+                    .thenComparing(value -> value.id)).get();
             repository.updateComboObligation(selected.resolve(date));
             return;
         }
@@ -37,22 +37,8 @@ final class ComboObligationResolver {
 
     void reopen(String ownerId, Occurrence occurrence, LocalDate date) {
         if (occurrence == null) return;
-        for (ComboObligation value : repository.comboObligations())
-            if (value.ownerId.equals(ownerId) && value.slot == occurrence.slot
-                    && value.occurrenceId.equals(occurrence.id)
-                    && value.state == ComboObligation.State.RESOLVED
-                    && date.equals(value.resolvedOn))
-                repository.updateComboObligation(value.reopen());
-    }
-
-    private List<ComboObligation> open(String ownerId, Occurrence occurrence) {
-        List<ComboObligation> result = new ArrayList<>();
-        for (ComboObligation value : repository.comboObligations())
-            if (value.ownerId.equals(ownerId) && value.slot == occurrence.slot
-                    && value.state == ComboObligation.State.OPEN)
-                result.add(value);
-        result.sort(Comparator.comparing((ComboObligation value) -> value.scheduledOn)
-                .thenComparing(value -> value.id));
-        return result;
+        for (ComboObligation value : repository.resolvedComboObligations(
+                ownerId, occurrence.slot, occurrence.id, date))
+            repository.updateComboObligation(value.reopen());
     }
 }

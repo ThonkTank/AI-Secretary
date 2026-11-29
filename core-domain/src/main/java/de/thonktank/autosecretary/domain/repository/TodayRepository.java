@@ -49,7 +49,10 @@ public interface TodayRepository {
     void insertRewardBooking(RewardBooking booking);
     List<RewardBooking> rewardBookings(String occurrenceId);
     List<RewardBooking> rewardBookings(List<String> occurrenceIds);
-    List<ComboObligation> comboObligations();
+    List<ComboObligation> openComboObligations();
+    List<ComboObligation> openComboObligations(String ownerId, TaskSlot slot);
+    List<ComboObligation> resolvedComboObligations(String ownerId, TaskSlot slot,
+                                                  String occurrenceId, LocalDate resolvedOn);
     void insertComboObligations(List<ComboObligation> obligations);
     void updateComboObligation(ComboObligation obligation);
     ComboDecayEvent comboDecayEvent(String ownerId, LocalDate eventOn);
