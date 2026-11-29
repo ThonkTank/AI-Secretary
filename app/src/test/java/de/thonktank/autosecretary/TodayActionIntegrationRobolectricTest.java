@@ -424,7 +424,7 @@ public final class TodayActionIntegrationRobolectricTest {
         render();
     }
     private void later() {
-        View target = find(content, view -> view instanceof TextView && context.getString(R.string.action_later)
+        View target = find(content, view -> view instanceof TextView && context.getString(R.string.journal_later)
                 .contentEquals(((TextView) view).getText()));
         assertNotNull("Missing Later action", target);
         assertTrue(target.performClick());

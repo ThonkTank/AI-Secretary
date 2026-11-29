@@ -274,9 +274,9 @@ public final class UiComponentRobolectricTest {
         Context context = ApplicationProvider.getApplicationContext();
         int target = context.getResources().getDimensionPixelSize(R.dimen.touch_target);
         UiStyle style = new UiStyle(context);
-        assertEquals(style.dp(82), context.getResources().getDimensionPixelSize(R.dimen.header_height));
+        assertEquals(style.dp(96), context.getResources().getDimensionPixelSize(R.dimen.header_height));
         int footerHeight = context.getResources().getDimensionPixelSize(R.dimen.footer_height);
-        assertEquals(style.dp(64), footerHeight);
+        assertEquals(style.dp(54), footerHeight);
         HeaderView header = new HeaderView(context, () -> { });
         View add = header.findViewById(R.id.header_add_task);
         assertTrue(add.getLayoutParams().width >= target);
@@ -545,7 +545,8 @@ public final class UiComponentRobolectricTest {
         TextView menu = descendants(focus).stream()
                 .filter(view -> view instanceof TextView)
                 .map(view -> (TextView) view)
-                .filter(view -> "⋮".contentEquals(view.getText()))
+                .filter(view -> context.getString(R.string.content_step_actions, set.title)
+                        .equals(view.getContentDescription()))
                 .findFirst().orElse(null);
         assertNotNull(menu);
         assertTrue(menu.performClick());
