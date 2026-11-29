@@ -40,6 +40,10 @@ import android.widget.TextView;
 
 import de.thonktank.autosecretary.calendar.CalendarResult;
 
+import de.thonktank.autosecretary.presentation.today.TodayAction;
+import de.thonktank.autosecretary.timer.TimerManager;
+import de.thonktank.autosecretary.timer.TimerSession;
+
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -214,6 +218,68 @@ public final class DashboardCharacterizationTest {
                 recorded.lastToday(
                         de.thonktank.autosecretary.presentation.today.TodayAction.Kind
                                 .UNDO_OCCURRENCE).id);
+    }
+
+    @Test public void tenTimerTicksUpdateTheOpenStepWithoutRebuildingTheLargeList() {
+        var context = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup().get();
+        ScrollView scroll = new ScrollView(context);
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(content);
+        context.setContentView(scroll);
+        var recorded = new TodayActionRecorder();
+        var renderer = new DashboardRenderer(context, scroll, content, recorded, action -> {},
+                "test", new RewardAnchorRegistry(), action -> {});
+        var focus = DashboardFixtures.taskWithSteps();
+        var entries = new ArrayList<TimelineItemUiModel>();
+        for (int i = 0; i < 1200; i++) {
+            var task = i == 0 ? focus : FocusTaskFixtures.task("task-" + i, "Aufgabe " + i).build();
+            entries.add(TimelineItemUiModel.task(FocusTaskFixtures.timeline(task, "", i)));
+        }
+        var day = TodayScreenStateFixtures.today(new TodayUiModel(new XpProgress(0), focus, entries,
+                List.of(), List.of(), List.of(new TodayUiModel.OpenTask(entries.get(0).task, focus)), List.of()));
+        var palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);
+        var shell = TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette);
+        var catalog = AllTasksUiState.empty();
+        var timer = new TimerSession("timer", "step-2", "Anziehen", TimerSession.Kind.DURATION,
+                TimerSession.State.RUNNING, 60, 60000, 60000, 60000, 1, false);
+        var projections = new ArrayList<String>();
+        try (var subscription = PresentationTrace.subscribe(event -> {
+            if (event.owner.equals("task-list") && event.kind.equals("projected")) projections.add(event.detail);
+        })) {
+            renderer.render(shell, day, catalog, options(palette));
+            View card = content.findViewById(R.id.dashboard_focus);
+            org.junit.Assert.assertNotNull(card);
+            scroll.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY));
+            scroll.layout(0, 0, 360, 640);
+            card.setFocusableInTouchMode(true);
+            assertTrue(card.requestFocus());
+            scroll.scrollTo(0, 35);
+            assertEquals(35, scroll.getScrollY());
+            for (int tick = 1; tick <= 10; tick++) {
+                var snapshot = TimerManager.Snapshot.of(List.of(timer), tick * 1000L, true, true);
+                renderer.render(shell, day.withTimers(snapshot), catalog, options(palette));
+                var labels = new ArrayList<String>();
+                collectText(card, labels);
+                assertTrue("Timer tick " + tick + ": " + labels, labels.contains("0:" + (60 - tick)));
+                assertSame(card, content.findViewById(R.id.dashboard_focus));
+                assertTrue(card.hasFocus());
+                assertEquals(35, scroll.getScrollY());
+            }
+            assertEquals(List.of("rows=1200"), projections);
+            var menus = new ArrayList<View>();
+            content.findViewsWithText(menus, context.getString(R.string.content_task_menu),
+                    View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            assertEquals(1, menus.size());
+            assertTrue(menus.get(0).performClick());
+            var menuAction = recorded.lastToday(TodayAction.Kind.OPEN_TASK_MENU);
+            org.junit.Assert.assertNotNull(menuAction);
+            assertEquals(focus.actionTarget.item.key(), menuAction.target.item.key());
+            renderer.render(shell, day, catalog.withQuery("kein Treffer"), options(palette));
+            assertEquals(List.of("rows=1200", "rows=0"), projections);
+            assertNull(renderer.taskHeader(focus.actionTarget.item.key()));
+        }
     }
 
     @Test public void completedHistoryFollowsTheEmptyStateWhenNothingIsOpen() {

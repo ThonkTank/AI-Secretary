@@ -50,6 +50,9 @@ public final class DashboardRenderer {
     private TodayOverviewView overview;
     private TodayDetailControls detailControls;
     private String selectedKey;
+    private TodayUiModel boundDashboard;
+    private AllTasksUiState boundCatalog;
+    private DayPalette boundPalette;
     private final java.util.EnumMap<NavigationDestination, TodayOverviewView.ScrollPosition> listPositions =
             new java.util.EnumMap<>(NavigationDestination.class);
     private CompletedTodayView completedToday;
@@ -79,14 +82,7 @@ public final class DashboardRenderer {
                        OptionsScreenState optionsState) {
         if (mounted != shell.navigation) mount(shell.navigation);
         if (shell.navigation.isTaskList()) {
-            boolean all = shell.navigation == NavigationDestination.ALL_TASKS;
-            AllTasksUiState catalog = allTasksState == null ? AllTasksUiState.empty() : allTasksState;
-            Boolean order = catalog.presentation.priorityOrder;
-            boolean priority = order == null ? all : order;
-            listControls.bind(all, priority, catalog, shell.palette,
-                    scope -> navigate.accept(scope ? NavigationDestination.ALL_TASKS : NavigationDestination.TODAY),
-                    () -> navigate.accept(NavigationDestination.MANAGEMENT));
-            bindToday(todayState, shell.palette, allTasksState, all, priority);
+            bindToday(todayState, shell.palette, allTasksState);
         }
         else if (shell.navigation == NavigationDestination.MANAGEMENT)
             allTasks.bind(allTasksState, shell.palette, allTasksActions,
@@ -160,6 +156,9 @@ public final class DashboardRenderer {
             listPositions.put(mounted, overview.scrollPosition(scroll));
         if (detailControls != null) detailControls.hide();
         selectedKey = null;
+        boundDashboard = null;
+        boundCatalog = null;
+        boundPalette = null;
         content.removeAllViews();
         if (assistant != null) assistant.setVisibility(destination == NavigationDestination.ASSISTANT ? View.VISIBLE : View.GONE);
         scroll.setVisibility(destination == NavigationDestination.MANAGEMENT || destination == NavigationDestination.ASSISTANT
@@ -245,7 +244,7 @@ public final class DashboardRenderer {
         content.addView(completedToday, completedParams);
     }
 
-    private void bindToday(TodayScreenState state, DayPalette palette, AllTasksUiState catalog, boolean all, boolean priority) {
+    private void bindToday(TodayScreenState state, DayPalette palette, AllTasksUiState catalog) {
         TodayUiModel dashboard = state.today();
         FocusTaskUiModel selected = dashboard.focus;
         String key = selected == null ? null : selected.actionTarget.item.key();
@@ -254,13 +253,29 @@ public final class DashboardRenderer {
         View anchor = changed && anchorKey != null ? overview.header(anchorKey) : null;
         int before = anchor == null ? 0 : windowY(anchor);
         selectedKey = key;
-        rewardAnchors.clearDynamic();
-        overview.bind(dashboard, palette, catalog, all, priority, allTasksActions);
+        // Timer and input snapshots retain these immutable list inputs.
+        boolean listChanged = boundDashboard != dashboard || boundCatalog != catalog || boundPalette != palette;
+        if (listChanged) {
+            boundDashboard = dashboard;
+            boundCatalog = catalog;
+            boundPalette = palette;
+            boolean all = mounted == NavigationDestination.ALL_TASKS;
+            AllTasksUiState filters = catalog == null ? AllTasksUiState.empty() : catalog;
+            Boolean order = filters.presentation.priorityOrder;
+            boolean priority = order == null ? all : order;
+            listControls.bind(all, priority, filters, palette,
+                    scope -> navigate.accept(scope ? NavigationDestination.ALL_TASKS : NavigationDestination.TODAY),
+                    () -> navigate.accept(NavigationDestination.MANAGEMENT));
+            rewardAnchors.clearDynamic();
+            overview.bind(dashboard, palette, filters, all, priority, allTasksActions);
+            completedToday.bind(dashboard.completedToday, palette);
+        }
         if (selected != null && overview.header(key) == null && (!dashboard.openTasks.isEmpty() || !dashboard.otherTasks.isEmpty()))
             selected = null;
-        completedToday.bind(dashboard.completedToday, palette);
-        if (selected == null) detailControls.hide();
-        else detailControls.bind(dashboard, palette);
+        if (listChanged) {
+            if (selected == null) detailControls.hide();
+            else detailControls.bind(dashboard, palette);
+        }
         FocusCardUiModel model = selected == null ? null : new FocusCardUiModel(selected, state.feature.focus,
                 palette, state.focusStepLimit, state.repetitionInput, state.feature.reorder, state.timers, true);
         overview.bindDetails(key, model, detailControls, scrollHost);
