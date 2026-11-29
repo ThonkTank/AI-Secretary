@@ -30,9 +30,9 @@ class ReleaseToolTest(unittest.TestCase):
         plan = release_plan(contract, "c" * 40, [legacy])
         self.assertEqual("forest-offline-1022301", plan["tag"])
         recent = [dict(tag_name=f"forest-offline-{1022301 + n * 100}") for n in range(30)]
-        self.assertFalse(refresh_needed(recent[:26] + [legacy], COMMIT))
-        self.assertTrue(refresh_needed(recent[:27] + [legacy], COMMIT))
-        self.assertTrue(refresh_needed(recent + [legacy], COMMIT))
+        self.assertFalse(refresh_needed(recent[:26] + [legacy]))
+        self.assertTrue(refresh_needed(recent[:27] + [legacy]))
+        self.assertTrue(refresh_needed(recent + [legacy]))
 
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

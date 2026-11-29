@@ -30,6 +30,12 @@ def select_source(plan: dict, releases: list[dict]) -> dict:
         candidates.append((version, release))
     if not candidates:
         raise UpgradeFixtureError("Current published production source is missing")
+    # Once available, exercise the actual previously shipped offline product. A feed
+    # renewal uses frozen bridge code and is released by the current build recipe.
+    if prefix == "forest-offline-":
+        offline = [(code, release) for code, release in candidates
+                   if release["tag_name"].startswith(prefix)]
+        candidates = offline or candidates
     highest = max(version for version, _ in candidates)
     latest = [release for version, release in candidates if version == highest]
     if len(latest) != 1:

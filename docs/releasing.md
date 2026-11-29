@@ -182,6 +182,8 @@ Alte Clients lesen 30 Releases und akzeptieren höchstens 10 MiB. Die signierte
 Zwischenversion im Kanal `forest-android-` versteht beide Kanäle. Vor jeder Veröffentlichung
 prüft die Pipeline die ersten 27 Einträge desselben Feeds. Bei Bedarf baut sie den
 festgelegten Quellstand der Zwischenversion erneut, prüft Signatur, Paket, Größe und
-Versionscode und veröffentlicht die kleine APK vor dem neuen Offline-Release. Die
+Versionscode und veröffentlicht die kleine APK vor dem neuen Offline-Release. Der Tag
+verweist auf den aktuellen Commit der Buildanleitung mit dem festgeschriebenen Quellstand.
+Die Pipeline liest danach denselben 30-Einträge-Feed wie der alte Updater. Die
 Versionscodes steigen über beide Kanäle. Das neueste Offline-Paket bleibt der Einstieg
 für Neuinstallationen.
