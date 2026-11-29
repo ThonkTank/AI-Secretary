@@ -96,9 +96,9 @@ public final class ProductionUpgradeFixtureContractTest {
     }
 
     @Test public void everyExpectedValueAndSelectorExistsInTargetSchema() throws Exception {
+        Map<String, Set<String>> schema = columns(DatabaseContract.VERSION);
         for (JSONObject fixture : fixtures().values()) {
-            assertEquals(DatabaseContract.VERSION, fixture.getInt("targetDatabaseVersion"));
-            Map<String, Set<String>> schema = columns(fixture.getInt("targetDatabaseVersion"));
+            assertFalse(fixture.has("targetDatabaseVersion"));
             JSONArray expected = fixture.getJSONArray("expectedTarget");
             assertTrue("Fixture has no target expectations", expected.length() > 0);
             for (int index = 0; index < expected.length(); index++) {
@@ -156,6 +156,7 @@ public final class ProductionUpgradeFixtureContractTest {
                         .allowMainThreadQueries().build();
                 try {
                     androidx.sqlite.db.SupportSQLiteDatabase db = upgraded.getOpenHelper().getWritableDatabase();
+                    assertEquals(DatabaseContract.VERSION, db.getVersion());
                     JSONArray expected = fixture.getJSONArray("expectedTarget");
                     for (int i = 0; i < expected.length(); i++) {
                         JSONObject entry = expected.getJSONObject(i), where = entry.getJSONObject("where");

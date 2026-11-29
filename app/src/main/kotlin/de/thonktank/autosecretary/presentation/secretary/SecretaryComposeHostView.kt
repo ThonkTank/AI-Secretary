@@ -38,6 +38,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
         fun onConfigure(endpoint: String, token: String)
         fun onSend(message: String)
         fun onRetry(messageId: String)
+        fun onLoadOlderMessages()
         fun onConfirm(proposalId: String)
         fun onReject(proposalId: String)
         fun onOpenTask(key: String)
@@ -71,8 +72,16 @@ class SecretaryComposeHostView @JvmOverloads constructor(
         var endpoint by remember(state.endpoint) { mutableStateOf(state.endpoint) }
         var token by remember { mutableStateOf("") }
         val history = rememberLazyListState()
-        LaunchedEffect(state.messages.size, state.pendingProposal?.id) {
-            if (state.messages.isNotEmpty()) history.scrollToItem(state.messages.lastIndex + if (state.pendingProposal != null) 1 else 0)
+        var hasShownMessages by rememberSaveable { mutableStateOf(false) }
+        val newest = state.messages.lastOrNull()
+        val showRetry = newest?.role == "user" && !state.sending && state.configured
+        val followNewest = !history.canScrollBackward
+        LaunchedEffect(newest?.id, state.pendingProposal?.id, showRetry) {
+            if (newest != null) {
+                // The empty list can initially be anchored to the connection card.
+                if (!hasShownMessages || followNewest) history.scrollToItem(0)
+                hasShownMessages = true
+            }
         }
         Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 14.dp, vertical = 8.dp)
             .background(surface, RoundedCornerShape(8.dp, 28.dp, 8.dp, 20.dp)).padding(14.dp)) {
@@ -84,21 +93,18 @@ class SecretaryComposeHostView @JvmOverloads constructor(
             if (state.error.isNotEmpty())
                 Text(state.error, Color(palette.bad), 13,
                     modifier = Modifier.padding(vertical = 8.dp))
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = history,
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (configuring) item {
-                ConnectionCard(endpoint, token, palette,
-                    onEndpoint = { endpoint = it }, onToken = { token = it }) {
-                    listener?.onConfigure(endpoint, token)
-                    token = ""
+            // Start measuring at the newest end so paging at the top preserves the visible rows.
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = history, reverseLayout = true,
+                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)) {
+                state.pendingProposal?.let { proposal -> item(key = "proposal:${proposal.id}") {
+                    ProposalCard(proposal.summary, proposal.operations, palette,
+                        confirm = { listener?.onConfirm(proposal.id) },
+                        reject = { listener?.onReject(proposal.id) })
+                } }
+                if (showRetry) item(key = "retry") {
+                    TextButton("Erneut senden", ink) { listener?.onRetry(newest.id) }
                 }
-                }
-                if (state.messages.isEmpty() && !configuring) item {
-                    Text("Womit möchtest du anfangen?",
-                        muted, 15, fontStyle = FontStyle.Italic,
-                        modifier = Modifier.padding(vertical = 24.dp))
-                }
-                items(state.messages, key = { it.id }) { message ->
+                items(state.messages.asReversed(), key = { "message:${it.id}" }) { message ->
                     val own = message.role == "user"
                     Row(Modifier.fillMaxWidth(),
                         horizontalArrangement = if (own) Arrangement.End else Arrangement.Start) {
@@ -109,15 +115,27 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                         }
                     }
                 }
-                val unanswered = state.messages.lastOrNull()
-                if (unanswered?.role == "user" && !state.sending && state.configured) item {
-                    TextButton("Erneut senden", ink) { listener?.onRetry(unanswered.id) }
+                if (state.hasOlderMessages) item(key = "older-messages") {
+                    if (state.loadingOlderMessages) {
+                        Text("Ältere Nachrichten werden geladen", muted, 14,
+                            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp))
+                    } else {
+                        TextButton("Ältere Nachrichten laden", ink, enabled = !state.sending) {
+                            listener?.onLoadOlderMessages()
+                        }
+                    }
                 }
-                state.pendingProposal?.let { proposal -> item(key = "proposal:${proposal.id}") {
-                    ProposalCard(proposal.summary, proposal.operations, palette,
-                        confirm = { listener?.onConfirm(proposal.id) },
-                        reject = { listener?.onReject(proposal.id) })
-                } }
+                if (state.messages.isEmpty() && !configuring) item(key = "empty") {
+                    Text("Womit möchtest du anfangen?", muted, 15, fontStyle = FontStyle.Italic,
+                        modifier = Modifier.padding(vertical = 24.dp))
+                }
+                if (configuring) item(key = "connection") {
+                    ConnectionCard(endpoint, token, palette,
+                        onEndpoint = { endpoint = it }, onToken = { token = it }) {
+                        listener?.onConfigure(endpoint, token)
+                        token = ""
+                    }
+                }
             }
             val key = taskKey
             if (key != null) TextButton("Aufgabe öffnen · " + taskTitle, ink) { listener?.onOpenTask(key) }
@@ -153,7 +171,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
             Modifier.fillMaxWidth(), changed = onEndpoint)
         BasicInput(token, "Zugriffstoken", ink, Color(palette.background), Modifier.fillMaxWidth(),
             obscure = true, changed = onToken)
-        Text("Beim Senden erhält das Gateway den Verlauf, den Aufgabenkatalog und die offenen Schritte von heute.",
+        Text("Beim Senden erhält das Gateway bis zu 20 der jüngsten Nachrichten, den Aufgabenkatalog und die offenen Schritte von heute.",
             Color(palette.muted), 13)
         ActionButton("Speichern", palette, endpoint.isNotBlank() && token.isNotBlank(), save)
     }
@@ -187,7 +205,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                     RoundedCornerShape(12.dp)).padding(10.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton("Verwerfen", Color(palette.bad), reject)
+            TextButton("Verwerfen", Color(palette.bad), action = reject)
             ActionButton("Bestätigen", palette, true, confirm)
         }
     }
@@ -223,8 +241,8 @@ class SecretaryComposeHostView @JvmOverloads constructor(
     }
 }
 
-@Composable private fun TextButton(label: String, color: Color, action: () -> Unit) {
-    Box(Modifier.heightIn(min = 48.dp).clickable(onClick = action).padding(horizontal = 8.dp),
+@Composable private fun TextButton(label: String, color: Color, enabled: Boolean = true, action: () -> Unit) {
+    Box(Modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClick = action).padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center) { Text(label, color, 14, FontWeight.SemiBold) }
 }
 

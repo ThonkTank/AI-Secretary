@@ -64,7 +64,9 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
    und Produktionsidentität gebunden. Sie wird mit dem Kandidaten archiviert.
    Die Produktions-APK wird einmal signiert und auf Paketname, Version, Größe, Hash und
    Zertifikat geprüft. APK, Metadaten, Releaseplan und signiertes Test-APK werden als kurzlebiges
-   internes Workflow-Artefakt weitergereicht.
+   internes Workflow-Artefakt weitergereicht. Gradle liest das Zielschema einmal aus
+   `DatabaseContract.java` desselben Kandidaten und bindet es beim Erzeugen der historischen
+   Test-APK-Assets. Jede historische Lane liest ihre Fixture aus dem signierten Test-APK.
 6. Der aktuelle In-place-Smoke auf API 35 erhält Aufgaben, Today-Platzierung und Verlauf auch bei
    unverändertem Schema. Im aktuellen Template bindet `${TODAY}` die offene Fälligkeit und
    ihre Platzierung gemeinsam an den UTC-Planungstag; historische Datumswerte bleiben erhalten.
@@ -107,8 +109,9 @@ Der Upgrade-Test lädt ausschließlich die vier im Korpus festgeschriebenen Tags
 Schemaexporte und ihre Migrationen bleiben zusätzlich durch schnelle Robolectric- und
 Lineage-Tests abgedeckt; der signierte Korpus verspricht gezielt die vier dokumentierten
 Produktionsquellen und keinen beliebigen Rolling-Installationspfad. Der normale Unit-Test prüft
-alle Fixture-Spalten gegen das exportierte Ausgangs- und Zielschema sowie die zentrale
-`DatabaseContract.VERSION`. Das Test-APK wird mit demselben Produktionsschlüssel signiert, damit
+alle Fixture-Spalten gegen das exportierte Ausgangsschema und das von
+`DatabaseContract.VERSION` bezeichnete Zielschema. Der Korpus hält die Quellidentitäten, Seed-Zeilen
+und erwarteten Zielwerte fest. Das Test-APK wird mit demselben Produktionsschlüssel signiert, damit
 es den nicht-debugbaren Releaseprozess vor und nach dem Android-Upgrade prüfen kann. Alle sechs historischen
 Upgrade-Lanes und der Veröffentlichungsschritt laden dasselbe interne Produktionsartefakt
 herunter; der Veröffentlichungsschritt beweist die Bytegleichheit zusätzlich mit `cmp`.

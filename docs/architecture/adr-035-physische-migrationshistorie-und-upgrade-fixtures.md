@@ -91,7 +91,11 @@ sechs historischen Lanes verwenden denselben signierten Kandidaten. Nach [ADR-03
 bei vollständigen Änderungen verpflichtend; Publish hängt dann von ihrem gemeinsamen Erfolg ab.
 Jeder Produktrelease ergänzt den separat gebundenen aktuellen Smoke. Dessen expliziter Vertrag 2
 erlaubt gleiche Schemata bei höherer App-Version; historische Fixtures behalten Vertrag 1 mit
-strikt höherem Zielschema und bleiben vollständig manifestiert.
+strikt höherem Zielschema und bleiben vollständig manifestiert. Der versionierte Korpus hält
+Quellidentität, Seed-Daten und Zielerwartungen fest. Gradle liest `DatabaseContract.VERSION` aus
+dem Kandidatenquellstand einmal für den gesamten Korpus und erzeugt daraus die historischen
+Assets mit `targetDatabaseVersion`. Für die Quellenprüfung und die native Upgrade-Probe
+ist die jeweilige Fixture aus demselben signierten Test-APK maßgeblich.
 
 Zielerwartungen bestehen aus `table`, einem nichtleeren `where` und genau einem Modus:
 `values` mit nichtleeren Spaltenwerten verlangt genau eine passende Zeile; `absent: true`
@@ -111,9 +115,8 @@ releasewirksam und müssen die zugehörigen Lineage- und Produktionspfade besteh
 werden nur ergänzt, wenn sie ein eigenes Datenhistorien- oder Plattformrisiko abdecken; der
 Korpus wird nicht pauschal über alle Android-Versionen kreuzmultipliziert.
 
-Zum ursprünglichen Entscheidungszeitpunkt war das Zielschema 24. Maßgeblich sind heute
-`DatabaseContract.VERSION` und die damit abgeglichenen Fixture-Zielversionen. Diese ADR ändert
-keine App-, Domain- oder UI-API. Den
+Zum ursprünglichen Entscheidungszeitpunkt war das Zielschema 24. Seitdem folgt das Zielschema
+der Probe `DatabaseContract.VERSION` des jeweils gebauten Kandidaten. Den
 operativen, datenbewahrenden Gerätepfad beschreibt das
 [Signing- und Recovery-Runbook](../signing-and-recovery.md); die phasenweise Herleitung steht in
 der [Migrationssicherheits-Roadmap](database-migration-safety-roadmap.md) und ihrem

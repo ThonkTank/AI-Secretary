@@ -101,8 +101,8 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
         if (chat) {
             boolean connected = preview.equals("assistant-conversation");
             List<Message> messages = connected ? List.of(
-                    new Message("1", "user", "Was ist heute noch offen?", 1),
-                    new Message("2", "assistant", "Zur Morgenroutine gehören noch Haare waschen und Anziehen.", 2))
+                    new Message("1", 1, "user", "Was ist heute noch offen?", 1),
+                    new Message("2", 2, "assistant", "Zur Morgenroutine gehören noch Haare waschen und Anziehen.", 2))
                     : List.of();
             renderer.assistant().bind(new SecretaryScreenState(connected, "", messages, null, false, ""),
                     palette, null, "routine", "Morgenroutine");

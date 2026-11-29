@@ -173,11 +173,97 @@ public final class TodayPlacementRoomTest {
 
     @Test public void wholeOccurrenceReturnsWithOriginalStepsAfterDayPlanning() {
         var occurrence = add("Verschieben", TaskSlot.MORNING, date);
-        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, ""));
+        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, null));
+        var stored = database.today().resumptions().get(0);
+        assertEquals("", stored.stepId);
+        assertEquals(date.plusDays(1).toString(), stored.resumeOn);
         assertTrue(queue().isEmpty());
         date = date.plusDays(1);
         composition().today.materializeDue.execute();
         assertEquals(occurrence.id, queue().get(0).id);
+    }
+
+    @Test public void completedDeferredAndSkippedStepsProjectAcrossDaysAndAwardXpOnce() {
+        var context = ApplicationProvider.<android.content.Context>getApplicationContext();
+        String name = "mixed-resumption";
+        database.close();
+        context.deleteDatabase(name);
+        database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+        repository = new RoomRepositoryFixture(database);
+        try {
+            var app = composition();
+            TaskId taskId = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                    Recurrence.ONCE, 1, 0, List.of("Erledigt", "Verschoben", "Übersprungen")));
+            app.today.materializeDue.execute();
+            Occurrence occurrence = repository.today.openOccurrence(taskId);
+            List<OccurrenceStep> steps = repository.steps.occurrenceSteps(occurrence.id);
+            String done = steps.get(0).id;
+            String deferred = steps.get(1).id;
+            String skipped = steps.get(2).id;
+
+            app.today.toggleStep.execute(done);
+            assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, deferred));
+            var partial = app.today.harvest.endForToday(occurrence.id, date).reward;
+            assertTrue(partial.xp > 0);
+            assertTrue(app.today.harvest.endForToday(occurrence.id, date).reward.bookings.isEmpty());
+            assertTrue(app.today.complete.execute(occurrence.id).bookings.isEmpty());
+            assertEquals(partial.xp, repository.today.xp());
+            assertEquals(Map.of(deferred, date.plusDays(1).toString(), skipped, LocalDate.MAX.toString()),
+                    database.today().resumptions().stream().collect(Collectors.toMap(row -> row.stepId, row -> row.resumeOn)));
+
+            var appMapper = new DashboardUiMapper((id, args) -> id == R.string.task_tomorrow ? "Morgen" : "Text");
+            var widgetMapper = new WidgetDashboardMapper((id, args) -> "Text");
+            Dashboard dashboard = repository.dashboard().execute(date);
+            assertNull(appMapper.map(dashboard, date).focus);
+            assertNull(widgetMapper.map(dashboard, date).focus);
+            var later = appMapper.mapOverview(dashboard, date).otherTasks.get(0);
+            assertEquals(occurrence.id, later.row.actionTarget.item.id);
+            assertTrue(later.tomorrow);
+            assertTrue(later.hasDeferredSteps);
+            assertEquals(List.of(done, deferred), later.detail.steps.stream().map(step -> step.id)
+                    .collect(Collectors.toList()));
+            assertEquals("Morgen", later.detail.steps.get(1).amountLabel);
+
+            database.close();
+            date = date.plusDays(1);
+            database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+            repository = new RoomRepositoryFixture(database);
+            app = composition();
+            app.today.settlePreviousPartialOccurrences.execute();
+            app.today.materializeDue.execute();
+            dashboard = repository.dashboard().execute(date);
+            var focus = appMapper.map(dashboard, date).focus;
+            var widget = widgetMapper.map(dashboard, date).focus;
+            assertEquals(occurrence.id, focus.actionTarget.item.id);
+            assertEquals(occurrence.id, widget.itemId);
+            assertEquals(List.of(done, deferred), focus.steps.stream().map(step -> step.id).collect(Collectors.toList()));
+            assertEquals(List.of(done, deferred), widget.steps.stream().map(step -> step.id).collect(Collectors.toList()));
+            assertEquals("", focus.steps.get(1).amountLabel);
+            assertTrue(focus.steps.get(0).done);
+            assertTrue(widget.steps.get(0).done);
+            assertFalse(focus.steps.get(1).done);
+            assertFalse(widget.steps.get(1).done);
+            assertEquals(partial.xp, repository.today.xp());
+
+            assertTrue(app.today.completeRemainingSteps.execute(occurrence.id).xp > 0);
+            assertTrue(app.today.completeRemainingSteps.execute(occurrence.id).bookings.isEmpty());
+            assertFalse(repository.steps.findOccurrenceStep(skipped).done);
+            var collected = app.today.harvest.collectReady(occurrence.id);
+            assertTrue(collected.xp > 0);
+            assertEquals(partial.xp + collected.xp, repository.today.xp());
+            assertEquals(OccurrenceState.HARVESTED_WITH_MISSED_STEPS, repository.today.findOccurrence(occurrence.id).state);
+            var bookings = repository.today.rewardBookings(occurrence.id);
+            assertEquals(List.of(done, deferred), bookings.stream()
+                    .filter(booking -> booking.kind == RewardBooking.Kind.STEP_EARNED)
+                    .map(booking -> booking.occurrenceStepId).collect(Collectors.toList()));
+            assertTrue(app.today.complete.execute(occurrence.id).bookings.isEmpty());
+            assertTrue(app.today.harvest.collectReady(occurrence.id).bookings.isEmpty());
+            assertEquals(bookings.size(), repository.today.rewardBookings(occurrence.id).size());
+            assertEquals(partial.xp + collected.xp, repository.today.xp());
+        } finally {
+            database.close();
+            context.deleteDatabase(name);
+        }
     }
 
     private ApplicationUseCaseComposition composition() {
