@@ -36,4 +36,7 @@
     <item type="id" name="today_edit_steps"/>
     <item type="id" name="navigation_assistant"/>
     <item type="id" name="secretary_host"/>
+    <item type="id" name="task_filter_query"/>
+    <item type="id" name="task_filter_status"/>
+    <item type="id" name="task_filter_order"/>
 </resources>

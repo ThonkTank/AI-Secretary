@@ -35,7 +35,8 @@ public final class FooterNavigationView extends LinearLayout {
     }
 
     public void bind(NavigationDestination selected, DayPalette palette) {
-        setBackgroundColor(palette.leaf1);
+        setBackgroundColor(selected.isTaskList() || selected == NavigationDestination.ASSISTANT
+                ? JournalColors.paper(palette) : palette.leaf1);
         NavigationDestination active = selected.isTaskList() || selected == NavigationDestination.MANAGEMENT
                 ? NavigationDestination.TODAY : selected;
         for (int index = 0; index < getChildCount(); index++) {

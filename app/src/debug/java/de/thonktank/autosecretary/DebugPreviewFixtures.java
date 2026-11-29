@@ -66,6 +66,7 @@ public final class DebugPreviewFixtures {
     }
 
     public static TodayUiModel reference(String state) {
+        if ("journal-overview".equals(state)) return journalOverview();
         if ("grown-leaf".equals(state)) return today(120, morning(false, false).combo(16).steps(List.of(
                 step("wash", "Haare waschen", false, RewardBreakdown.fromStage(10, 9)),
                 step("dress", "Anziehen", false, RewardBreakdown.fromStage(10, 5)),
@@ -116,8 +117,38 @@ public final class DebugPreviewFixtures {
         return today(120, morning, after, laundry, hiddenOne, hiddenTwo);
     }
 
+    /** A closed chain, mature combos and two separate executions of the same task. */
+    private static TodayUiModel journalOverview() {
+        List<TodayUiModel.OpenTask> tasks = new ArrayList<>();
+        String[] titles = {"Wäsche", "Aufstehen", "Gym", "Hygiene", "Animal Crossing", "Zocken", "Zocken"};
+        int[] counts = {1, 5, 9, 8, 12, 2, 2};
+        int[] stages = {9, 16, 1, 13, 5, 0, 0};
+        for (int index = 0; index < titles.length; index++) {
+            String title = titles[index];
+            TaskSlot slot = index == 6 ? TaskSlot.LATER : index == 5 ? TaskSlot.EVENING : TaskSlot.MORNING;
+            String id = "journal-" + index;
+            var item = index == 0 ? de.thonktank.autosecretary.presentation.today.TodayItemTarget.flowTaskSheet(id)
+                    : de.thonktank.autosecretary.presentation.today.TodayItemTarget.occurrence(id);
+            TaskActionTarget target = TaskActionTarget.of(title, item, title, slot, true, false);
+            List<FocusStepUiModel> steps = new ArrayList<>();
+            for (int n = 0; n < counts[index]; n++)
+                steps.add(step(id + "-" + n, index == 0 ? "Bettwäsche" : "Schritt " + (n + 1), false));
+            RewardBreakdown reward = RewardBreakdown.fromStage(0, stages[index]);
+            var detail = FocusTaskUiModel.builder(target).steps(steps, steps.size()).grainLevel(stages[index])
+                    .reward(reward, XpVesselUiModel.of(reward, 0, steps.size(), false, REWARDS));
+            if (index == 0) detail.chains(List.of(FlowChainFixtures.chain(id, "Bettwäsche",
+                    de.thonktank.autosecretary.presentation.today.FlowChainUiModel.Mode.TAU, 0)));
+            var row = TimelineTaskUiModel.of(target, title, title, slot, "",
+                    Collections.nCopies(steps.size(), TimelineStepUiModel.completion(false)),
+                    false, false, index, reward);
+            tasks.add(new TodayUiModel.OpenTask(row, detail.build(), java.time.LocalDate.of(2026, 11, 29), false));
+        }
+        return new TodayUiModel(new XpProgress(242948), null, List.of(), List.of(),
+                List.of(), tasks, List.of()).select(null);
+    }
+
     public static List<CalendarEventSnapshot> referenceCalendar(String state) {
-        if ("empty".equals(state) || "evening".equals(state)) return Collections.emptyList();
+        if ("empty".equals(state) || "evening".equals(state) || "journal-overview".equals(state)) return Collections.emptyList();
         return Collections.singletonList(new CalendarEventSnapshot("11:00", "Zahnarzt", 11 * 60));
     }
 

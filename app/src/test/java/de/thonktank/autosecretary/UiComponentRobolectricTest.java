@@ -23,6 +23,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.animation.Animator;
 import android.animation.ValueAnimator;
+import de.thonktank.autosecretary.ui.today.TaskListControls;
 import android.app.AlertDialog;
 import android.app.Activity;
 import android.content.Context;
@@ -274,7 +275,8 @@ public final class UiComponentRobolectricTest {
         int target = context.getResources().getDimensionPixelSize(R.dimen.touch_target);
         UiStyle style = new UiStyle(context);
         assertEquals(style.dp(82), context.getResources().getDimensionPixelSize(R.dimen.header_height));
-        assertEquals(style.dp(80), context.getResources().getDimensionPixelSize(R.dimen.footer_height));
+        int footerHeight = context.getResources().getDimensionPixelSize(R.dimen.footer_height);
+        assertEquals(style.dp(64), footerHeight);
         HeaderView header = new HeaderView(context, () -> { });
         View add = header.findViewById(R.id.header_add_task);
         assertTrue(add.getLayoutParams().width >= target);
@@ -286,7 +288,7 @@ public final class UiComponentRobolectricTest {
 
         FooterNavigationView footer = new FooterNavigationView(context, destination -> { });
         footer.measure(View.MeasureSpec.makeMeasureSpec(style.dp(412), View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(style.dp(80), View.MeasureSpec.EXACTLY));
+                View.MeasureSpec.makeMeasureSpec(context.getResources().getDimensionPixelSize(R.dimen.footer_height), View.MeasureSpec.EXACTLY));
         footer.layout(0, 0, footer.getMeasuredWidth(), footer.getMeasuredHeight());
         for (int index = 0; index < footer.getChildCount(); index++) {
             View item = footer.getChildAt(index);
@@ -300,6 +302,37 @@ public final class UiComponentRobolectricTest {
         }
     }
 
+    @Test public void journalFiltersOnlyApplyWhenConfirmedAndArchiveOpensAllTasks() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            var activity = controller.get();
+            var events = new java.util.ArrayList<AllTasksAction>();
+            var all = new java.util.concurrent.atomic.AtomicBoolean();
+            var controls = new TaskListControls(activity, events::add);
+            activity.setContentView(controls);
+            controls.bind(false, false, AllTasksUiState.empty(),
+                    DayPalette.at(java.time.LocalTime.NOON, DayPalette.Mode.AUTO), all::set, () -> {});
+            controls.findViewById(R.id.task_list_filter).performClick();
+            AlertDialog draft = ShadowAlertDialog.getLatestAlertDialog();
+            draft.<android.widget.EditText>findViewById(R.id.task_filter_query).setText("Gym");
+            draft.cancel();
+            assertTrue(events.isEmpty());
+            controls.findViewById(R.id.task_list_filter).performClick();
+            AlertDialog sheet = ShadowAlertDialog.getLatestAlertDialog();
+            assertEquals("", sheet.<android.widget.EditText>findViewById(R.id.task_filter_query).getText().toString());
+            sheet.<android.widget.Spinner>findViewById(R.id.task_filter_status).setSelection(1);
+            sheet.<android.widget.Spinner>findViewById(R.id.task_filter_order).setSelection(1);
+            sheet.<android.widget.EditText>findViewById(R.id.task_filter_query).setText("Gym");
+            sheet.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            ShadowLooper.idleMainLooper();
+            assertTrue(all.get());
+            assertEquals(3, events.size());
+            assertEquals(AllTasksUiState.Status.ARCHIVED,
+                    ((AllTasksAction.StatusChanged) events.get(0)).value);
+            assertEquals("Gym", ((AllTasksAction.QueryChanged) events.get(1)).value);
+            assertEquals(Boolean.TRUE, ((AllTasksAction.PriorityOrderChanged) events.get(2)).priority);
+        }
+    }
+
     @Test public void footerTabReceivesClicksAcrossItsRealBounds() {
         try (var controller = Robolectric.buildActivity(android.app.Activity.class).setup()) {
             android.app.Activity context = controller.get();
@@ -308,7 +341,7 @@ public final class UiComponentRobolectricTest {
             FooterNavigationView footer = new FooterNavigationView(context, clicked::set);
             context.setContentView(footer);
             footer.measure(View.MeasureSpec.makeMeasureSpec(style.dp(412), View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(style.dp(80), View.MeasureSpec.EXACTLY));
+                    View.MeasureSpec.makeMeasureSpec(context.getResources().getDimensionPixelSize(R.dimen.footer_height), View.MeasureSpec.EXACTLY));
             footer.layout(0, 0, footer.getMeasuredWidth(), footer.getMeasuredHeight());
             View today = footer.findViewById(R.id.navigation_today);
             android.graphics.Rect target = new android.graphics.Rect();
@@ -397,7 +430,7 @@ public final class UiComponentRobolectricTest {
         ShadowLooper.shadowMainLooper().idle();
         LeafSurface headerLeaf = first(header, LeafSurface.class);
         assertNotNull(headerLeaf);
-        assertEquals(new LeafShape(8, 56, 8, 56), headerLeaf.shape());
+        assertEquals(new LeafShape(16, 5, 15, 5), headerLeaf.shape());
 
         FocusTaskView focus = new FocusTaskView(activity);
         focus.bind(FocusCardTestModels.of(DashboardFixtures.taskWithSteps(), palette),

@@ -39,7 +39,7 @@ public final class AllTasksPresentationState {
         return new AllTasksPresentationState(value, mode, expandedCardKeys, priorityOrder);
     }
 
-    public AllTasksPresentationState withPriorityOrder(boolean priority) {
+    public AllTasksPresentationState withPriorityOrder(Boolean priority) {
         return new AllTasksPresentationState(filter, mode, expandedCardKeys, priority);
     }
 

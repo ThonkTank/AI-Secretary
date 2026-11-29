@@ -52,8 +52,11 @@ public class LeafSurface extends FrameLayout {
 
     public void setGrainSpec(GrainSpec grainSpec) {
         this.grainSpec = grainSpec;
+        grain.setVisibility(grainSpec == null ? GONE : VISIBLE);
         requestLayout();
     }
+
+    protected void setGrainInk(int color) { grain.setInk(color); }
 
     public LeafShape shape() { return shape; }
 

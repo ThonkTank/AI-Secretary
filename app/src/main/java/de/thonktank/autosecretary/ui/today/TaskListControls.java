@@ -5,7 +5,11 @@ import android.content.Context;
 import android.view.Gravity;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
+import android.widget.ArrayAdapter;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.view.WindowManager;
+import android.view.ContextThemeWrapper;
 import android.widget.TextView;
 import de.thonktank.autosecretary.*;
 import de.thonktank.autosecretary.presentation.alltasks.*;
@@ -29,6 +33,9 @@ public final class TaskListControls extends LinearLayout {
         addView(new android.view.View(context), new LayoutParams(0, 1, 1));
         filter = button(R.string.task_list_filter);
         filter.setId(R.id.task_list_filter);
+        filter.setCompoundDrawablesWithIntrinsicBounds(R.drawable.nav_options, 0, 0, 0);
+        filter.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(JournalColors.CREAM));
+        filter.setCompoundDrawablePadding(style.dp(5));
     }
 
     public static void choosePriority(Context context, de.thonktank.autosecretary.domain.model.TaskId task,
@@ -39,7 +46,7 @@ public final class TaskListControls extends LinearLayout {
     }
 
     private TextView button(int label) {
-        TextView button = style.sans(getContext().getString(label), 16, 0, false);
+        TextView button = style.sans(getContext().getString(label), 14, 0, false);
         button.setGravity(Gravity.CENTER);
         button.setMinHeight(style.dp(48));
         button.setMinWidth(style.dp(48));
@@ -51,16 +58,17 @@ public final class TaskListControls extends LinearLayout {
 
     public void bind(boolean all, boolean priority, AllTasksUiState state, DayPalette palette,
                      Consumer<Boolean> selectScope, Runnable openManagement) {
-        int canopy = getContext().getColor(R.color.journal_canopy);
-        int parchment = getContext().getColor(R.color.journal_parchment);
-        setPadding(style.dp(4), style.dp(3), style.dp(4), style.dp(3));
-        setBackground(style.pill(canopy, 14));
+        int canopy = JournalColors.CANOPY;
+        int parchment = JournalColors.CREAM;
+        setGravity(Gravity.BOTTOM);
+        filter.setBackground(style.pill(canopy, 12));
         for (TextView tab : new TextView[]{today, allTasks}) {
             boolean targetAll = tab == allTasks;
             boolean active = all == targetAll;
             tab.setSelected(active);
             tab.setTextColor(active ? canopy : parchment);
-            tab.setBackground(active ? style.pill(parchment, 11) : null);
+            tab.setBackground(active ? new de.thonktank.autosecretary.ui.leaf.LeafShape(8, 8, 0, 0)
+                    .drawable(getContext(), parchment, parchment, 0) : null);
             tab.setOnClickListener(v -> {
                 if (!targetAll && state.status != AllTasksUiState.Status.ACTIVE)
                     actions.emit(AllTasksAction.statusChanged(AllTasksUiState.Status.ACTIVE));
@@ -68,43 +76,78 @@ public final class TaskListControls extends LinearLayout {
             });
         }
         filter.setTextColor(parchment);
-        filter.setOnClickListener(v -> {
-            PopupMenu menu = new PopupMenu(getContext(), filter);
-            for (boolean byPriority : new boolean[]{false, true}) {
-                menu.getMenu().add(byPriority ? R.string.task_priority : R.string.task_sort_day)
-                        .setCheckable(true).setChecked(byPriority == priority)
-                        .setOnMenuItemClickListener(item -> {
-                            actions.emit(new AllTasksAction.PriorityOrderChanged(byPriority));
-                            return true;
-                        });
-            }
-            menu.getMenu().add(R.string.all_search_hint).setOnMenuItemClickListener(i -> {
-                EditText field = new EditText(getContext());
-                field.setSingleLine(true);
-                field.setText(state.query);
-                new AlertDialog.Builder(getContext()).setTitle(R.string.all_search_hint).setView(field)
-                        .setPositiveButton(R.string.okay, (d, w) -> actions.emit(AllTasksAction.queryChanged(field.getText().toString())))
-                        .setNegativeButton(android.R.string.cancel, null).show();
-                return true;
-            });
-            int[] labels = {R.string.all_status_active, R.string.all_status_archived, R.string.all_status_all};
-            for (var status : AllTasksUiState.Status.values())
-                menu.getMenu().add(labels[status.ordinal()]).setCheckable(true).setChecked(status == state.status)
-                        .setOnMenuItemClickListener(i -> {
-                            if (status != AllTasksUiState.Status.ACTIVE && !all) selectScope.accept(true);
-                            actions.emit(AllTasksAction.statusChanged(status));
-                            return true;
-                        });
-            menu.getMenu().add(R.string.all_filter_reset).setOnMenuItemClickListener(i -> {
-                actions.emit(AllTasksAction.resetFilters());
-                actions.emit(AllTasksAction.queryChanged(""));
-                return true;
-            });
-            menu.getMenu().add(R.string.task_manage).setOnMenuItemClickListener(item -> {
-                openManagement.run();
-                return true;
-            });
-            menu.show();
-        });
+        boolean filtered = !state.query.trim().isEmpty() || state.status != AllTasksUiState.Status.ACTIVE
+                || !state.slots.isEmpty() || !state.recurrences.isEmpty() || state.weekday != 0 || priority != all;
+        filter.setText(filtered ? R.string.journal_filter_active : R.string.task_list_filter);
+        filter.setOnClickListener(v -> showFilter(all, priority, state, palette, selectScope, openManagement));
+    }
+
+    private void showFilter(boolean all, boolean priority, AllTasksUiState state, DayPalette palette,
+                            Consumer<Boolean> selectScope, Runnable openManagement) {
+        Context theme = new ContextThemeWrapper(getContext(), JournalColors.night(palette)
+                ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
+        LinearLayout form = new LinearLayout(theme);
+        form.setOrientation(VERTICAL);
+        form.setPadding(style.dp(20), style.dp(12), style.dp(20), 0);
+        form.setFocusableInTouchMode(true);
+        ScrollView scroll = new ScrollView(theme);
+        scroll.addView(form);
+        Spinner order = choice(form, R.id.task_filter_order, R.string.journal_order, priority ? 1 : 0,
+                R.string.task_sort_day, R.string.task_priority);
+        EditText search = new EditText(theme);
+        search.setId(R.id.task_filter_query);
+        search.setSingleLine(true);
+        search.setHint(R.string.all_search_hint);
+        search.setText(state.query);
+        form.addView(search, new LayoutParams(-1, -2));
+        Spinner status = choice(form, R.id.task_filter_status, R.string.journal_status, state.status.ordinal(),
+                R.string.all_status_active, R.string.all_status_archived, R.string.all_status_all);
+        TextView manage = style.sans(theme.getString(R.string.task_manage), 16, palette.ink, true);
+        manage.setGravity(Gravity.CENTER_VERTICAL);
+        manage.setMinHeight(style.dp(48));
+        AccessibilityRoles.button(manage);
+        form.addView(manage);
+        AlertDialog dialog = new AlertDialog.Builder(theme).setTitle(R.string.all_filter_sheet_title)
+                .setView(scroll).setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.all_filter_reset, (d, w) -> {
+                    actions.emit(AllTasksAction.resetFilters());
+                    actions.emit(AllTasksAction.queryChanged(""));
+                    actions.emit(new AllTasksAction.PriorityOrderChanged(null));
+                })
+                .setPositiveButton(R.string.step_apply, (d, w) -> {
+                    var selected = AllTasksUiState.Status.values()[status.getSelectedItemPosition()];
+                    if (!all && selected != AllTasksUiState.Status.ACTIVE) selectScope.accept(true);
+                    if (selected != state.status) actions.emit(AllTasksAction.statusChanged(selected));
+                    String query = search.getText().toString();
+                    if (!query.equals(state.query)) actions.emit(AllTasksAction.queryChanged(query));
+                    boolean byPriority = order.getSelectedItemPosition() == 1;
+                    if (byPriority != priority) actions.emit(new AllTasksAction.PriorityOrderChanged(byPriority));
+                }).create();
+        manage.setOnClickListener(v -> { dialog.dismiss(); openManagement.run(); });
+        dialog.getWindow().setGravity(Gravity.BOTTOM);
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dialog.show();
+        dialog.getWindow().setBackgroundDrawable(new de.thonktank.autosecretary.ui.leaf.LeafShape(18, 18, 0, 0)
+                .drawable(theme, JournalColors.paper(palette), JournalColors.edge(palette), 1));
+        dialog.getWindow().setLayout(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+    }
+
+    private Spinner choice(LinearLayout form, int id, int label, int selected, int... options) {
+        Context theme = form.getContext();
+        TextView title = new TextView(theme);
+        title.setText(label);
+        form.addView(title);
+        String[] values = new String[options.length];
+        for (int i = 0; i < options.length; i++) values[i] = theme.getString(options[i]);
+        ArrayAdapter<String> choices = new ArrayAdapter<>(theme, android.R.layout.simple_spinner_item, values);
+        choices.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        Spinner field = new Spinner(theme);
+        field.setId(id);
+        title.setLabelFor(field.getId());
+        field.setAdapter(choices);
+        field.setSelection(selected);
+        field.setMinimumHeight(style.dp(48));
+        form.addView(field, new LayoutParams(-1, -2));
+        return field;
     }
 }

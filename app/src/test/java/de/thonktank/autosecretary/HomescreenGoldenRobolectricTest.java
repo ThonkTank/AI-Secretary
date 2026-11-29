@@ -40,6 +40,12 @@ public final class HomescreenGoldenRobolectricTest {
     }
 
     @Test
+    @Config(sdk = 35, qualifiers = "w392dp-h848dp-xhdpi")
+    public void renderJournalOverview() throws Exception {
+        render("journal-overview", 784, 1696, true);
+    }
+
+    @Test
     @Config(sdk = 35, qualifiers = "w320dp-h700dp-xhdpi")
     public void renderNarrowOverview() throws Exception {
         render("overview", "overview-320", 640, 1400, true);

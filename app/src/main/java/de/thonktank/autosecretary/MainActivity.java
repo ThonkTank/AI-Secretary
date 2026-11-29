@@ -326,6 +326,8 @@ public class MainActivity extends ComponentActivity {
         if (PresentationTrace.enabled()) PresentationTrace.emit("dashboard", "render",
                 "navigation=" + shellState.navigation + " loading=" + todayState.loading
                         + " editorOpen=" + editorState.content.open);
+        boolean journal = shellState.navigation.isTaskList() || shellState.navigation == NavigationDestination.ASSISTANT;
+        forest.setJournal(journal);
         forest.setPalette(shellState.palette);
         renderTodayDialogs();
         header.setVisibility(shellState.navigation == NavigationDestination.ASSISTANT ? View.GONE : View.VISIBLE);
@@ -347,7 +349,7 @@ public class MainActivity extends ComponentActivity {
         boolean light = luminance(shellState.palette.background) > .55;
         WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(),
                 getWindow().getDecorView());
-        controller.setAppearanceLightStatusBars(light);
+        controller.setAppearanceLightStatusBars(light && !journal);
         controller.setAppearanceLightNavigationBars(light);
         editorCoordinator.render(editorState, shellState.palette,
                 container.clock.today());

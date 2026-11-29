@@ -60,6 +60,14 @@ public final class WoodGrainView extends View {
         setLayerType(LAYER_TYPE_SOFTWARE, null);
     }
 
+    private Integer ink;
+
+    void setInk(int color) {
+        if (ink != null && ink == color) return;
+        ink = color;
+        invalidate();
+    }
+
     public void bind(DayPalette palette, List<Anchor> anchors) {
         bind(palette, anchors, Collections.emptyList());
     }
@@ -136,8 +144,8 @@ public final class WoodGrainView extends View {
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
         for (WoodGrainRenderData.Stroke stroke : data.strokes) {
-            paint.setStrokeWidth(stroke.width);
-            paint.setColor(UiStyle.alpha(colors.light, stroke.alpha));
+            paint.setStrokeWidth(ink == null ? stroke.width : stroke.width * .64f);
+            paint.setColor(UiStyle.alpha(ink == null ? colors.light : ink, ink == null ? stroke.alpha : .48f + stroke.alpha * .5f));
             canvas.drawPath(stroke.path, paint);
         }
         if (layer >= 0) {
