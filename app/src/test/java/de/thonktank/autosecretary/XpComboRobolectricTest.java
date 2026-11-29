@@ -58,11 +58,16 @@ public final class XpComboRobolectricTest {
     private TodayUseCases commands;
     private MutableClock clock;
     private int id;
+    private final java.util.List<androidx.sqlite.db.SimpleSQLiteQuery> obligationReads = new java.util.ArrayList<>();
 
     @Before public void setUp() {
         Context context = ApplicationProvider.getApplicationContext();
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
-                .allowMainThreadQueries().build();
+                .allowMainThreadQueries()
+                .setQueryCallback((sql, args) -> {
+                    if (sql.startsWith("SELECT") && sql.contains("FROM combo_obligations"))
+                        obligationReads.add(new androidx.sqlite.db.SimpleSQLiteQuery("EXPLAIN QUERY PLAN " + sql, args.toArray()));
+                }, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
         clock = new MutableClock(today);
         commands = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
@@ -225,6 +230,37 @@ public final class XpComboRobolectricTest {
         createQuantitativeTask(ids, StepAmount.repetitions(10));
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
+        assertQuantitativeBookings(occurrence, step);
+    }
+
+    @Test public void oldResolvedObligationsDoNotEnterCompletionCorrectionUndoOrDecay() {
+        createQuantitativeTask(() -> "id-" + ++id, StepAmount.repetitions(10));
+        Occurrence occurrence = repository.today.openOccurrences().get(0);
+        OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<25000) "
+                + "INSERT INTO combo_obligations(id,ownerId,taskId,kind,slot,scheduledOn,occurrenceId,state,resolvedOn) "
+                + "SELECT 'history-'||n,?,?,'STEP','MORNING','2025-01-01',?,'RESOLVED','2025-01-01' FROM seq",
+                new Object[]{step.comboOwnerId, occurrence.taskId.value, occurrence.id});
+        assertEquals(1, repository.today.openComboObligations(step.comboOwnerId, occurrence.slot).size());
+        assertQuantitativeBookings(occurrence, step);
+        clock.date = today.plusDays(1);
+        assertTrue(commands.applyComboDecay.execute());
+        assertFalse(commands.applyComboDecay.execute());
+        assertFalse(obligationReads.isEmpty());
+        for (var query : obligationReads) {
+            try (var plan = sql.query(query)) {
+                assertTrue(plan.moveToFirst());
+                assertTrue(plan.getString(3), plan.getString(3).contains("SEARCH"));
+            }
+        }
+        try (var rows = sql.query("SELECT count(*) FROM combo_obligations WHERE resolvedOn='2025-01-01'")) {
+            assertTrue(rows.moveToFirst());
+            assertEquals(25000, rows.getInt(0));
+        }
+    }
+
+    private void assertQuantitativeBookings(Occurrence occurrence, OccurrenceStep step) {
         RecordRepetitionResult record = new RecordRepetitionResult(repository.catalog, repository.steps, repository.today, repository.transactions, clock);
         CorrectRepetitionResult correct = new CorrectRepetitionResult(repository.catalog, repository.steps, repository.today, repository.transactions, clock);
 
@@ -295,12 +331,10 @@ public final class XpComboRobolectricTest {
                 repository.today.findOccurrence(occurrence.id).state);
         assertTrue(repository.today.rewardBookings(occurrence.id).isEmpty());
         assertEquals(0, repository.today.combo(step.comboOwnerId).points);
-        assertTrue(repository.today.comboObligations().stream()
-                .anyMatch(value -> step.comboOwnerId.equals(value.ownerId)
-                        && value.resolvedOn != null));
-        assertTrue(repository.today.comboObligations().stream()
-                .anyMatch(value -> ComboProgress.taskOwner(occurrence.taskId).equals(value.ownerId)
-                        && value.resolvedOn != null));
+        assertEquals(1, repository.today.resolvedComboObligations(step.comboOwnerId,
+                occurrence.slot, occurrence.id, today).size());
+        assertEquals(1, repository.today.resolvedComboObligations(ComboProgress.taskOwner(occurrence.taskId),
+                occurrence.slot, occurrence.id, today).size());
     }
 
     @Test public void finishForTodayPreservesPartialActualsAndRestFillsOnlyMissingSlots() {

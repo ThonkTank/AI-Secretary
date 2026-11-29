@@ -182,9 +182,23 @@ public final class RoomTodayRepository implements TodayRepository {
                 Comparator.comparing((RewardBookingEntity row) -> row.bookedOn)
                         .thenComparing(row -> row.id, RoomIdQueries::compareText)));
     }
-    @Override public List<ComboObligation> comboObligations() {
-        List<ComboObligation> result = new ArrayList<>();
-        for (ComboObligationEntity value : dao.comboObligations())
+    @Override public List<ComboObligation> openComboObligations() {
+        return mapObligations(dao.openComboObligations());
+    }
+
+    @Override public List<ComboObligation> openComboObligations(String ownerId, TaskSlot slot) {
+        return mapObligations(dao.openComboObligations(ownerId, slot.storageCode));
+    }
+
+    @Override public List<ComboObligation> resolvedComboObligations(String ownerId, TaskSlot slot,
+                                                                   String occurrenceId, LocalDate resolvedOn) {
+        return mapObligations(dao.resolvedComboObligations(ownerId, slot.storageCode,
+                occurrenceId, resolvedOn.toString()));
+    }
+
+    private static List<ComboObligation> mapObligations(List<ComboObligationEntity> rows) {
+        List<ComboObligation> result = new ArrayList<>(rows.size());
+        for (ComboObligationEntity value : rows)
             result.add(new ComboObligation(value.id, value.ownerId, TaskId.of(value.taskId),
                     ComboProgress.Kind.valueOf(value.kind), TaskSlot.fromStorage(value.slot),
                     LocalDate.parse(value.scheduledOn), value.occurrenceId,

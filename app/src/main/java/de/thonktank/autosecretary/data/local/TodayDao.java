@@ -149,8 +149,14 @@ public interface TodayDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertComboObligations(List<ComboObligationEntity> obligations);
     @Update void updateComboObligation(ComboObligationEntity obligation);
-    @Query("SELECT * FROM combo_obligations ORDER BY scheduledOn,slot,ownerId")
-    List<ComboObligationEntity> comboObligations();
+    @Query("SELECT * FROM combo_obligations WHERE state='OPEN'")
+    List<ComboObligationEntity> openComboObligations();
+    @Query("SELECT * FROM combo_obligations WHERE state='OPEN' AND ownerId=:ownerId AND slot=:slot")
+    List<ComboObligationEntity> openComboObligations(String ownerId, String slot);
+    @Query("SELECT * FROM combo_obligations WHERE occurrenceId=:occurrenceId AND ownerId=:ownerId "
+            + "AND slot=:slot AND state='RESOLVED' AND resolvedOn=:resolvedOn")
+    List<ComboObligationEntity> resolvedComboObligations(String ownerId, String slot,
+                                                        String occurrenceId, String resolvedOn);
     @Query("SELECT * FROM combo_decay_events WHERE ownerId = :ownerId "
             + "AND eventOn = :eventOn LIMIT 1")
     ComboDecayEventEntity comboDecayEvent(String ownerId, String eventOn);

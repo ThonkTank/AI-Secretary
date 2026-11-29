@@ -1363,6 +1363,12 @@ public final class DatabaseMigrations {
                         database.execSQL("CREATE TABLE task_resumptions (kind TEXT NOT NULL, ownerId TEXT NOT NULL, "
                                 + "stepId TEXT NOT NULL, resumeOn TEXT NOT NULL, PRIMARY KEY(kind,ownerId,stepId))");
                     }
+                }, new Migration(35, 36) {
+                    @Override public void migrate(SupportSQLiteDatabase database) {
+                        database.execSQL("DROP INDEX index_combo_obligations_ownerId_state_scheduledOn");
+                        database.execSQL("CREATE INDEX index_combo_obligations_state_ownerId_slot_occurrenceId_resolvedOn "
+                                + "ON combo_obligations(state,ownerId,slot,occurrenceId,resolvedOn)");
+                    }
                 }};
         if (version < 1 || version > DatabaseContract.VERSION)
             throw new IllegalArgumentException("Unsupported database version: " + version);
