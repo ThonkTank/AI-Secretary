@@ -34,7 +34,7 @@ public final class WoodGrainView extends View {
     }
 
     private final UiStyle style;
-    private final LeafShape leafShape;
+    private LeafShape leafShape;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private List<Anchor> anchors = Collections.emptyList();
     private List<RectF> fadedText = Collections.emptyList();
@@ -59,6 +59,8 @@ public final class WoodGrainView extends View {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setLayerType(LAYER_TYPE_SOFTWARE, null);
     }
+
+    void setShape(LeafShape shape) { leafShape = shape; }
 
     private Integer ink;
 

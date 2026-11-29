@@ -7,6 +7,7 @@ import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 
 import android.content.Context;
+import android.graphics.Typeface;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
@@ -110,7 +111,20 @@ public final class FocusCardView extends ViewGroup {
         actions.addView(later, laterParams);
     }
 
-    void setInline(boolean inline) { this.inline = inline; }
+    void setInline(boolean inline) {
+        this.inline = inline;
+        if (inline) {
+            primary.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            primary.setTextSize(13);
+            primary.setMinHeight(style.dp(48));
+            primary.getLayoutParams().height = style.dp(48);
+            later.setTextSize(13);
+            later.setTypeface(Typeface.DEFAULT);
+            later.setText(R.string.journal_later);
+            ((LinearLayout.LayoutParams) later.getLayoutParams()).leftMargin = style.dp(6);
+            later.getLayoutParams().height = style.dp(48);
+        }
+    }
 
     void bind(FocusCardUiModel model, TodayActionSink events, Runnable onDefer) {
         FocusTaskUiModel task = model.task;
@@ -122,9 +136,9 @@ public final class FocusCardView extends ViewGroup {
                 inline ? style.dp(12) : compact
                         ? style.dimen(R.dimen.focus_card_compact_padding_bottom) : vertical);
         ((MarginLayoutParams) steps.getLayoutParams()).topMargin =
-                inline ? style.dp(6) : style.dimen(R.dimen.focus_card_steps_gap);
+                inline ? 0 : style.dimen(R.dimen.focus_card_steps_gap);
         MarginLayoutParams actionParams = (MarginLayoutParams) actions.getLayoutParams();
-        actionParams.topMargin = inline ? style.dp(12) : style.dimen(compact
+        actionParams.topMargin = inline ? style.dp(2) : style.dimen(compact
                 ? R.dimen.focus_card_compact_actions_gap : R.dimen.focus_card_actions_gap);
 
         placement.setText(task.placementLabel);
@@ -162,14 +176,20 @@ public final class FocusCardView extends ViewGroup {
         if (!inline) chains.bind(task.chains, model.palette, events);
         primary.setText(R.string.action_complete_rest);
         primary.setTextColor(model.palette.accentText);
-        primary.setBackground(style.pill(model.palette.accent, 26));
-        style.shadow(primary, model.palette, 5, .7f);
+        if (inline) {
+            primary.setBackground(new android.graphics.drawable.InsetDrawable(
+                    style.pill(JournalColors.moss(model.palette), 20), 0, style.dp(5), 0, style.dp(5)));
+            primary.setPadding(style.dp(15), 0, style.dp(15), 0);
+        } else {
+            primary.setBackground(style.pill(model.palette.accent, 26));
+            style.shadow(primary, model.palette, 5, .7f);
+        }
         primary.setOnClickListener(view -> events.emit(
                 TodayAction.completeRemaining(task.itemId())));
         primary.setVisibility(vessel && task.remainingSteps > 0 && task.allowBulkComplete
                 ? VISIBLE : GONE);
         later.setVisibility(task.allowDefer ? VISIBLE : GONE);
-        later.bind(model.palette.hint, model.palette.dot);
+        later.bind(model.palette.hint, inline ? Color.TRANSPARENT : model.palette.dot);
         later.setOnClickListener(view -> {
             onDefer.run();
             events.emit(TodayAction.defer(task.actionTarget));

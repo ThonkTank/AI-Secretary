@@ -35,8 +35,8 @@ public final class XpVesselView extends View {
     void setSummary(String value) {
         if (java.util.Objects.equals(summary, value)) return;
         summary = value;
-        summaryPaint.setTypeface(style.sans);
-        summaryPaint.setTextSize(textSize(14));
+        summaryPaint.setTypeface(android.graphics.Typeface.DEFAULT);
+        summaryPaint.setTextSize(textSize(12));
         requestLayout();
         invalidate();
     }
@@ -194,6 +194,7 @@ public final class XpVesselView extends View {
         }
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
         float r = Math.min(getWidth(), getHeight()) / 2f;
+        if (compact && chain == null) r -= style.dp(2);
         paint.setStyle(Paint.Style.FILL); paint.setColor(palette.leaf1);
         canvas.drawCircle(cx, cy, r, paint);
         if (chain != null && (chain.mode == de.thonktank.autosecretary.presentation.today.FlowChainUiModel.Mode.COUNTDOWN
@@ -230,7 +231,7 @@ public final class XpVesselView extends View {
         paint.setTextSize(textSize(result >= 100 ? 13 : 15));
         canvas.drawText(String.valueOf(result), cx, cy - style.dp(3), paint);
         paint.setTypeface(style.sans); paint.setTextSize(textSize(9));
-        canvas.drawText(breakdownLabel, cx,
+        canvas.drawText(compact && chain == null ? getResources().getString(R.string.journal_tau_unit) : breakdownLabel, cx,
                 cy + style.dp(12), paint);
     }
 

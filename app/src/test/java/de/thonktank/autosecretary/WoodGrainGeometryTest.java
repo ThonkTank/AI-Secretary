@@ -8,21 +8,21 @@ import java.util.Arrays;
 
 public final class WoodGrainGeometryTest {
     @Test public void spacingAndVisibleRingCapFollowTheHandoffFormula() {
-        assertEquals(7f, WoodGrainGeometry.ringDistance(1f, 0), .001f);
-        assertEquals(14.29f, WoodGrainGeometry.ringDistance(1f, 1), .001f);
+        assertEquals(6.13f, WoodGrainGeometry.ringDistance(1f, 0), .001f);
+        assertEquals(13.72f, WoodGrainGeometry.ringDistance(1f, 1), .001f);
         WoodGrainGeometry.Shape point = new WoodGrainGeometry.Shape(
                 50f, 50f, 0f, 0f, 99);
-        assertEquals(5, WoodGrainGeometry.maximumRingCount(100f, 100f, point, 1f));
+        assertEquals(6, WoodGrainGeometry.maximumRingCount(100f, 100f, point, 1f));
     }
 
-    @Test public void capsuleSdfTracksCircleAndWideDewEdges() {
+    @Test public void wideDewExtendsTheSameGrainFieldFromEachRoundedEnd() {
         WoodGrainGeometry.Shape circle = new WoodGrainGeometry.Shape(
                 20f, 20f, 26f, 26f, 1);
-        assertEquals(-13f, WoodGrainGeometry.capsuleDistance(circle, 20f, 20f), .001f);
-        assertEquals(0f, WoodGrainGeometry.capsuleDistance(circle, 33f, 20f), .001f);
+        assertEquals(-13f, WoodGrainGeometry.grainDistance(circle, 20f, 20f), .001f);
+        float edge = WoodGrainGeometry.grainDistance(circle, 33f, 20f);
         WoodGrainGeometry.Shape capsule = new WoodGrainGeometry.Shape(
                 30f, 20f, 42f, 26f, 1);
-        assertEquals(0f, WoodGrainGeometry.capsuleDistance(capsule, 51f, 20f), .001f);
+        assertEquals(edge, WoodGrainGeometry.grainDistance(capsule, 51f, 20f), .001f);
     }
 
     @Test public void outsideInLayersPairOuterRingsAndNeverFreezeASmallerSystem() {
@@ -36,14 +36,14 @@ public final class WoodGrainGeometryTest {
                 layers.get(0).rings.get(0).distance, .001f);
         assertEquals(WoodGrainGeometry.ringDistance(1, 3),
                 layers.get(0).rings.get(1).distance, .001f);
-        assertEquals(7f, layers.get(3).rings.get(1).distance, .001f);
+        assertEquals(6.13f, layers.get(3).rings.get(1).distance, .001f);
         assertEquals(1, layers.get(4).rings.size());
-        assertEquals(7f, layers.get(7).rings.get(0).distance, .001f);
+        assertEquals(6.13f, layers.get(7).rings.get(0).distance, .001f);
     }
 
-    @Test public void smoothMinimumIsLocalToTheThreePointFiveDpBlendBand() {
-        assertEquals(2f, WoodGrainGeometry.smoothMinimum(2f, 20f, 3.5f), .001f);
-        float blended = WoodGrainGeometry.smoothMinimum(2f, 3f, 3.5f);
+    @Test public void smoothMinimumIsLocalToTheJournalBlendBand() {
+        assertEquals(2f, WoodGrainGeometry.smoothMinimum(2f, 20f, WoodGrainGeometry.SMOOTH_MIN_DP), .001f);
+        float blended = WoodGrainGeometry.smoothMinimum(2f, 3f, WoodGrainGeometry.SMOOTH_MIN_DP);
         assertEquals(true, blended < 2f);
     }
 }

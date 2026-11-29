@@ -16,7 +16,7 @@ import de.thonktank.autosecretary.UiStyle;
 
 /** Owns a leaf's outline, clipping, shadow, grain and front content coordinate space. */
 public class LeafSurface extends FrameLayout {
-    private final LeafShape shape;
+    private LeafShape shape;
     private final WoodGrainView grain;
     private final FrameLayout front;
     private GrainSpec grainSpec;
@@ -57,6 +57,11 @@ public class LeafSurface extends FrameLayout {
     }
 
     protected void setGrainInk(int color) { grain.setInk(color); }
+
+    public void setShape(LeafShape shape) {
+        this.shape = shape;
+        grain.setShape(shape);
+    }
 
     public LeafShape shape() { return shape; }
 
