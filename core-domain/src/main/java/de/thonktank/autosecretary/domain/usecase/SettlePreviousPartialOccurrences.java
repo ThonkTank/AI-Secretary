@@ -10,7 +10,10 @@ import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+
+import java.util.Set;
 
 /** Idempotently closes and harvests positive work left open across a day boundary. */
 public final class SettlePreviousPartialOccurrences {
@@ -34,12 +37,9 @@ public final class SettlePreviousPartialOccurrences {
 
     public boolean execute() {
         boolean changed = false;
-        java.util.Set<String> held = new java.util.HashSet<>();
-        for (var row : today.resumptions())
-            if (row.kind() == de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE)
-                held.add(row.ownerId());
+        Set<String> resumableOccurrences = TaskResumption.occurrencesToPreserve(today.resumptions());
         for (Occurrence occurrence : today.openOccurrences()) {
-            if (held.contains(occurrence.id)) continue;
+            if (resumableOccurrences.contains(occurrence.id)) continue;
             if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
             if (!occurrence.scheduledOn.isBefore(clock.today())) continue;
             for (OccurrenceStep step : steps.occurrenceSteps(occurrence.id)) {

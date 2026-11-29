@@ -9,7 +9,9 @@ import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.today.TaskResumption;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -27,15 +29,15 @@ public final class RoomTodayRepository implements TodayRepository {
         idQueries = new RoomIdQueries(database);
     }
 
-    @Override public List<de.thonktank.autosecretary.domain.today.TaskResumption> resumptions() {
-        var result = new ArrayList<de.thonktank.autosecretary.domain.today.TaskResumption>();
-        for (var row : dao.resumptions()) result.add(new de.thonktank.autosecretary.domain.today.TaskResumption(
-                de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.valueOf(row.kind),
+    @Override public List<TaskResumption> resumptions() {
+        var result = new ArrayList<TaskResumption>();
+        for (var row : dao.resumptions()) result.add(TaskResumption.fromStorage(
+                TodayPlacement.Kind.valueOf(row.kind),
                 row.ownerId, row.stepId, LocalDate.parse(row.resumeOn)));
         return result;
     }
 
-    @Override public void putResumption(de.thonktank.autosecretary.domain.today.TaskResumption value, LocalDate day) {
+    @Override public void putResumption(TaskResumption value, LocalDate day) {
         dao.pruneResumptions(day.toString());
         dao.putResumption(new TaskResumptionEntity(value.kind().name(), value.ownerId(), value.stepId(),
                 value.resumeOn().toString()));

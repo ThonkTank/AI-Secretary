@@ -22,6 +22,7 @@ import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
@@ -116,12 +117,10 @@ public final class MaterializeDueOccurrences {
             Map<String, List<OccurrenceStep>> stepsByOccurrence = groupSteps(
                     steps.occurrenceStepsFor(new ArrayList<>(occurrenceIds)));
             Map<TaskSlot, Integer> globalNextOrders = nextOrders(planningRows);
-            Set<String> held = new java.util.HashSet<>();
+            Set<String> resumableOccurrences = Collections.emptySet();
             if (planningRows.stream().anyMatch(row -> row.state == OccurrenceState.OPEN
                     && row.scheduledOn.isBefore(currentDate))) {
-                for (var value : today.resumptions())
-                    if (value.kind() == de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE)
-                        held.add(value.ownerId());
+                resumableOccurrences = TaskResumption.occurrencesToPreserve(today.resumptions());
             }
             boolean changed = false;
             for (Task task : active)
@@ -129,7 +128,7 @@ public final class MaterializeDueOccurrences {
                         occurrences.getOrDefault(task.id, Collections.emptyList()),
                         carries.getOrDefault(task.id, Collections.emptyList()),
                         templates.getOrDefault(task.id, Collections.emptyList()),
-                        globalNextOrders, stepsByOccurrence, schedule, scheduleRanks, held);
+                        globalNextOrders, stepsByOccurrence, schedule, scheduleRanks, resumableOccurrences);
             return changed;
         });
     }
@@ -139,7 +138,7 @@ public final class MaterializeDueOccurrences {
                                 Map<TaskSlot, Integer> globalNextOrders,
                                 Map<String, List<OccurrenceStep>> stepsByOccurrence,
                                 TaskSchedule schedule,
-                                Map<String, Integer> scheduleRanks, java.util.Set<String> held) {
+                                Map<String, Integer> scheduleRanks, Set<String> resumableOccurrences) {
         DueDatePlanner.Plan planned = planner.throughToday(
                 task, schedule, today, history, templates);
         if (task.kind == de.thonktank.autosecretary.domain.model.TaskKind.FLOW) {
@@ -166,7 +165,7 @@ public final class MaterializeDueOccurrences {
             hasOpen = hasOpen(history) || assembled.changed || carried;
         } else {
             OccurrenceCarryForward.Result carry = new OccurrenceCarryForward()
-                    .collect(this.today, today, history, stepsByOccurrence, held);
+                    .collect(this.today, today, history, stepsByOccurrence, resumableOccurrences);
             changed |= carry.changed;
             OccurrenceAssembler.Result assembled = new OccurrenceAssembler(steps, this.today, ids).assemble(
                     task, today, history, globalNextOrders, carry, planned, schedule, scheduleRanks);

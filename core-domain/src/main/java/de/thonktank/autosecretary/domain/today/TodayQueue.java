@@ -49,14 +49,16 @@ public final class TodayQueue {
     }
 
     private static void applyResumptions(List<Entry> result, Dashboard dashboard, LocalDate date) {
-        Map<String, Set<String>> pending = new HashMap<>();
-        for (var row : dashboard.resumptions) if (row.pending(date))
-            pending.computeIfAbsent(row.kind().name() + ":" + row.ownerId(), k -> new HashSet<>()).add(row.stepId());
+        Map<String, List<TaskResumption>> heldByOwner = new HashMap<>();
+        for (TaskResumption row : dashboard.resumptions) if (row.isHeldOn(date))
+            heldByOwner.computeIfAbsent(row.ownerKey(), key -> new ArrayList<>()).add(row);
         for (var iterator = result.listIterator(); iterator.hasNext();) {
             Entry entry = iterator.next();
-            Set<String> steps = pending.get(entry.key());
-            if (steps == null) continue;
-            if (steps.contains("")) { iterator.remove(); continue; }
+            List<TaskResumption> held = heldByOwner.get(entry.key());
+            if (held == null) continue;
+            if (held.stream().anyMatch(TaskResumption::isWholeExecution)) { iterator.remove(); continue; }
+            Set<String> steps = new HashSet<>();
+            for (TaskResumption row : held) steps.add(row.stepId());
             Entry filtered;
             if (entry.sheet != null) {
                 FlowTaskSheet sheet = entry.sheet;
@@ -69,11 +71,9 @@ public final class TodayQueue {
                 List<OccurrenceStep> visible = new ArrayList<>(task.steps);
                 boolean removed = visible.removeIf(step -> !step.done && steps.contains(step.id));
                 if (!removed) continue;
-                boolean pendingTomorrow = dashboard.resumptions.stream().anyMatch(row ->
-                        row.kind() == entry.kind && row.ownerId().equals(entry.id) && row.pending(date)
-                        && !row.resumeOn().equals(LocalDate.MAX) && task.steps.stream().anyMatch(
-                                step -> !step.done && step.id.equals(row.stepId())));
-                if (pendingTomorrow && visible.stream().allMatch(step -> step.done)) { iterator.remove(); continue; }
+                boolean hasDeferredStep = held.stream().anyMatch(row -> row.isDeferredStepOn(date)
+                        && task.steps.stream().anyMatch(step -> !step.done && step.id.equals(row.stepId())));
+                if (hasDeferredStep && visible.stream().allMatch(step -> step.done)) { iterator.remove(); continue; }
                 filtered = new Entry(new DashboardTask(task.task, task.occurrence, visible, task.done,
                         task.stepEarnedXp, task.awardedXp, task.displaySlot, task.backlogCount, task.stepPlannedXp, task.collectedStepXp), null);
             }
