@@ -72,7 +72,7 @@ public final class SecretaryViewModel extends ViewModel {
         synchronized (lock) {
             SecretaryScreenState current = state.getValue();
             if (!current.hasOlderMessages || current.loadingOlderMessages || current.sending) return;
-            state.setValue(current.withLoadingOlder(true));
+            state.setValue(current.withLoadingOlder(true, ""));
             long beforeSequence = current.messages.get(0).sequence;
             worker.execute(() -> {
                 try {
@@ -80,8 +80,8 @@ public final class SecretaryViewModel extends ViewModel {
                 } catch (RuntimeException failure) {
                     logger.error("SecretaryViewModel", "Could not load older messages", failure);
                     synchronized (lock) {
-                        state.setValue(state.getValue().withLoadingOlder(false)
-                                .withError("Ältere Nachrichten konnten nicht geladen werden."));
+                        state.setValue(state.getValue().withLoadingOlder(false,
+                                "Ältere Nachrichten konnten nicht geladen werden."));
                     }
                 }
             });
@@ -179,18 +179,31 @@ public final class SecretaryViewModel extends ViewModel {
     }
 
     private void refreshDetails(String error, boolean actionFinished) {
-        AgentTaskChangeSet pending = null;
-        AgentConversationStore.Proposal proposal = conversation.pendingProposal();
-        if (proposal != null) {
-            try { pending = codec.proposal(proposal.payloadJson); }
-            catch (RuntimeException invalid) {
-                logger.error("SecretaryViewModel", "Stored proposal is invalid", invalid);
-            }
+        SecretaryScreenState previous = state.getValue();
+        String endpoint = previous.endpoint;
+        AgentTaskChangeSet pending = previous.pendingProposal;
+        try {
+            String storedEndpoint = connections.endpoint();
+            pending = readPendingProposal();
+            endpoint = storedEndpoint;
+        } catch (RuntimeException failure) {
+            logger.error("SecretaryViewModel", "Could not refresh assistant details", failure);
+            if (error == null || error.isEmpty()) error = "Die Assistentendaten konnten nicht geladen werden.";
         }
-        String endpoint = connections.endpoint();
         synchronized (lock) {
             SecretaryScreenState current = state.getValue();
             state.setValue(current.withDetails(endpoint, pending, error, !actionFinished && current.sending));
+        }
+    }
+
+    private AgentTaskChangeSet readPendingProposal() {
+        AgentConversationStore.Proposal proposal = conversation.pendingProposal();
+        if (proposal == null) return null;
+        try {
+            return codec.proposal(proposal.payloadJson);
+        } catch (RuntimeException invalid) {
+            logger.error("SecretaryViewModel", "Stored proposal is invalid", invalid);
+            return null;
         }
     }
 

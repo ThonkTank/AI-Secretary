@@ -59,7 +59,7 @@ public final class SecretaryScreenState {
                 loadingOlder, pendingProposal, sending, error);
     }
 
-    SecretaryScreenState withLoadingOlder(boolean value) {
+    SecretaryScreenState withLoadingOlder(boolean value, String error) {
         return new SecretaryScreenState(configured, endpoint, messages, hasOlderMessages,
                 value, pendingProposal, sending, error);
     }

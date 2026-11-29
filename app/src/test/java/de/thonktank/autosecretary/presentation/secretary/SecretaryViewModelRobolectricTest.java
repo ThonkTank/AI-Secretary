@@ -15,6 +15,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -40,6 +41,9 @@ public final class SecretaryViewModelRobolectricTest {
     private ExecutorService worker;
     private int ids;
     private boolean failFirst;
+    private boolean failNextOlderRead;
+    private boolean failNextProposalRead;
+    private boolean failNextEndpointRead;
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final List<MessageQuery> messageQueries = new CopyOnWriteArrayList<>();
 
@@ -68,7 +72,7 @@ public final class SecretaryViewModelRobolectricTest {
                 .put("message", "Ich habe einen Vorschlag vorbereitet.")
                 .put("proposal", new JSONObject(codec.proposal(proposal))).toString();
         worker = Executors.newSingleThreadExecutor();
-        viewModel = new SecretaryViewModel(conversation, app.catalog,
+        viewModel = new SecretaryViewModel(new FaultingConversationStore(), app.catalog,
                 new FixedConnection(), (connection, request) -> {
                     requests.add(request);
                     if (failFirst) {
@@ -120,11 +124,7 @@ public final class SecretaryViewModelRobolectricTest {
     }
 
     @Test public void longHistoryPagesInOrderAndRetriesUseOneBoundedContextRead() throws Exception {
-        database.runInTransaction(() -> {
-            for (int i = 1; i <= 10_000; i++)
-                database.agent().insertMessage(new AgentMessageEntity("seed-" + i, i,
-                        i % 2 == 0 ? "assistant" : "user", "Nachricht " + i, 10_000 - i));
-        });
+        seedHistory(10_000);
         startViewModel();
         assertReads(new MessageQuery(LATEST, List.of(41L)));
         assertTrue(viewModel.state().getValue().hasOlderMessages);
@@ -175,6 +175,77 @@ public final class SecretaryViewModelRobolectricTest {
         assertTrue(messageQueries.isEmpty());
     }
 
+    @Test public void loadingOlderMessagesCanRecoverFromAReadFailure() throws Exception {
+        seedHistory(45);
+        startViewModel();
+        failNextOlderRead = true;
+
+        viewModel.loadOlderMessages();
+        awaitIdle();
+        var failed = viewModel.state().getValue();
+        assertFalse(failed.loadingOlderMessages);
+        assertTrue(failed.hasOlderMessages);
+        assertFalse(failed.error.isEmpty());
+        assertVisibleSequence(6, 45);
+
+        viewModel.loadOlderMessages();
+        awaitIdle();
+        var recovered = viewModel.state().getValue();
+        assertFalse(recovered.loadingOlderMessages);
+        assertFalse(recovered.hasOlderMessages);
+        assertTrue(recovered.error.isEmpty());
+        assertVisibleSequence(1, 45);
+    }
+
+    @Test public void endpointReadFailureReleasesTheActionForAnotherSend() throws Exception {
+        startViewModel();
+        failNextEndpointRead = true;
+
+        viewModel.configure("https://agent.example", "x".repeat(20));
+        awaitIdle();
+        var failed = viewModel.state().getValue();
+        assertTrue(failed.configured);
+        assertFalse(failed.sending);
+        assertFalse(failed.error.isEmpty());
+
+        viewModel.send("Routine", DATE, TodayUiModel.empty());
+        awaitIdle();
+        assertEquals(1, requests.size());
+        assertTrue(viewModel.state().getValue().error.isEmpty());
+        assertNotNull(viewModel.state().getValue().pendingProposal);
+    }
+
+    @Test public void proposalReadFailureKeepsTheTurnAndAllowsARefresh() throws Exception {
+        startViewModel();
+        failNextProposalRead = true;
+
+        viewModel.send("Routine", DATE, TodayUiModel.empty());
+        awaitIdle();
+        var failed = viewModel.state().getValue();
+        assertFalse(failed.sending);
+        assertFalse(failed.error.isEmpty());
+        assertEquals(2, failed.messages.size());
+        assertNull(failed.pendingProposal);
+        assertNotNull(conversation.proposal("proposal-1"));
+
+        viewModel.configure("https://agent.example", "x".repeat(20));
+        awaitIdle();
+        var recovered = viewModel.state().getValue();
+        assertTrue(recovered.error.isEmpty());
+        assertNotNull(recovered.pendingProposal);
+        assertEquals("proposal-1", recovered.pendingProposal.id);
+        assertEquals(2, recovered.messages.size());
+        assertEquals(1, requests.size());
+    }
+
+    private void seedHistory(int count) {
+        database.runInTransaction(() -> {
+            for (int i = 1; i <= count; i++)
+                database.agent().insertMessage(new AgentMessageEntity("seed-" + i, i,
+                        i % 2 == 0 ? "assistant" : "user", "Nachricht " + i, count - i));
+        });
+    }
+
     private void awaitIdle() throws Exception {
         worker.submit(() -> {}).get(10, TimeUnit.SECONDS);
     }
@@ -199,8 +270,57 @@ public final class SecretaryViewModelRobolectricTest {
 
     private record MessageQuery(String sql, List<Object> args) {}
 
-    private static final class FixedConnection implements AgentConnectionStore {
-        public String endpoint() { return "https://agent.example"; }
+    private final class FaultingConversationStore implements AgentConversationStore {
+        @Override public <T> T transact(Callable<T> change) {
+            return conversation.transact(change);
+        }
+
+        @Override public List<Message> latestMessages(int limit) {
+            return conversation.latestMessages(limit);
+        }
+
+        @Override public List<Message> olderMessages(long beforeSequence, int limit) {
+            if (failNextOlderRead) {
+                failNextOlderRead = false;
+                throw new IllegalStateException("Older message query unavailable");
+            }
+            return conversation.olderMessages(beforeSequence, limit);
+        }
+
+        @Override public Message appendMessage(String id, String role, String body, long createdAt) {
+            return conversation.appendMessage(id, role, body, createdAt);
+        }
+
+        @Override public Proposal pendingProposal() {
+            if (failNextProposalRead) {
+                failNextProposalRead = false;
+                throw new IllegalStateException("Pending proposal query unavailable");
+            }
+            return conversation.pendingProposal();
+        }
+
+        @Override public Proposal proposal(String id) {
+            return conversation.proposal(id);
+        }
+
+        @Override public Message appendReply(String questionId, String messageId, String body,
+                                             String proposalId, String payload, long createdAt) {
+            return conversation.appendReply(questionId, messageId, body, proposalId, payload, createdAt);
+        }
+
+        @Override public boolean resolve(String id, String status, long resolvedAt) {
+            return conversation.resolve(id, status, resolvedAt);
+        }
+    }
+
+    private final class FixedConnection implements AgentConnectionStore {
+        public String endpoint() {
+            if (failNextEndpointRead) {
+                failNextEndpointRead = false;
+                throw new IllegalStateException("Endpoint unavailable");
+            }
+            return "https://agent.example";
+        }
         public Connection connection() { return new Connection(endpoint(), "x".repeat(20)); }
         public void save(String endpoint, String token) { }
     }
