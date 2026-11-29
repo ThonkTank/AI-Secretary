@@ -27,7 +27,7 @@ REQUIRED_PROPERTIES = {
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 MAX_VERSION_CODE = 2_100_000_000
-MAX_APK_BYTES = 8 * 1024 * 1024
+MAX_APK_BYTES = 768 * 1024 * 1024
 
 
 class ReleaseContractError(ValueError):
@@ -73,7 +73,7 @@ def read_properties(path: Path) -> dict[str, str]:
     for key in ("apkAsset", "metadataAsset"):
         if Path(values[key]).name != values[key]:
             raise ReleaseContractError(f"{key} must be a plain asset name")
-    upgrade_code = version_from_tag(values["supportedUpgradeTag"], values["tagPrefix"])
+    upgrade_code = production_code(values["supportedUpgradeTag"], values["tagPrefix"])
     if upgrade_code is None:
         raise ReleaseContractError("supportedUpgradeTag must follow the production tag contract")
     return values
@@ -99,6 +99,18 @@ def version_from_tag(tag: str, prefix: str) -> int | None:
     return value if 0 < value <= MAX_VERSION_CODE else None
 
 
+def production_code(tag: str, prefix: str) -> int | None:
+    code = version_from_tag(tag, prefix)
+    if code is None and prefix == "forest-offline-":
+        return version_from_tag(tag, "forest-android-")
+    return code
+
+
+def file_sha256(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
 def version_name_for_code(series: str, floor: int, version_code: int) -> str:
     delta = version_code - floor
     run_number, run_attempt = divmod(delta, 100)
@@ -118,14 +130,14 @@ def allocate_version(contract: dict[str, str], releases: list[dict]) -> tuple[in
     stable_codes = [
         code for release in releases
         if not release.get("draft") and not release.get("prerelease")
-        and (code := version_from_tag(release.get("tag_name"), contract["tagPrefix"])) is not None
+        and (code := production_code(release.get("tag_name"), contract["tagPrefix"])) is not None
     ]
     last_product = max(((code - floor) // 100 for code in stable_codes), default=0)
     next_product = last_product + 1
     window_start = floor + next_product * 100
     occupied = {
         code for release in releases
-        if (code := version_from_tag(release.get("tag_name"), contract["tagPrefix"])) is not None
+        if (code := production_code(release.get("tag_name"), contract["tagPrefix"])) is not None
     }
     version_code = next((window_start + retry for retry in range(1, 100)
                          if window_start + retry not in occupied), None)
@@ -187,7 +199,7 @@ def build_metadata(plan: dict, apk: Path) -> dict:
     size = apk.stat().st_size
     if size <= 0 or size > MAX_APK_BYTES:
         raise ReleaseContractError("APK size is outside the updater limit")
-    digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+    digest = file_sha256(apk)
     metadata = {
         "schemaVersion": 1,
         "versionCode": integer(plan["versionCode"], "versionCode"),
@@ -222,7 +234,7 @@ def validate_metadata(metadata: dict, apk: Path, plan: dict | None = None) -> No
         raise ReleaseContractError("Signer SHA-256 is invalid")
     if not COMMIT.fullmatch(metadata.get("commitSha", "")):
         raise ReleaseContractError("Commit SHA is invalid")
-    if apk.stat().st_size != size or hashlib.sha256(apk.read_bytes()).hexdigest() != metadata["sha256"]:
+    if apk.stat().st_size != size or file_sha256(apk) != metadata["sha256"]:
         raise ReleaseContractError("APK bytes do not match release metadata")
     if plan is not None:
         mapping = {
@@ -240,7 +252,7 @@ def previous_release(plan: dict, releases: list[dict]) -> str:
     prefix = plan["tagPrefix"]
     candidate = integer(plan["versionCode"], "versionCode")
     for release in releases:
-        code = version_from_tag(release.get("tag_name"), prefix)
+        code = production_code(release.get("tag_name"), prefix)
         if (release.get("tag_name") == expected and code is not None and code < candidate
                 and not release.get("draft") and not release.get("prerelease")):
             return expected

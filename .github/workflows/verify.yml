@@ -211,9 +211,18 @@ jobs:
         run: ./scripts/ci/verify-instrumentation-identity.sh
       - name: Enforce compact install artifacts
         run: |
-          test "$(stat -c%s app/build/outputs/apk/debug/app-debug.apk)" -lt 10485760
-          test "$(stat -c%s app/build/outputs/apk/release/app-release-unsigned.apk)" -lt 8388608
+          python3 scripts/ci/check-assistant-apk.py app/build/outputs/apk/debug/app-debug.apk 10
+          python3 scripts/ci/check-assistant-apk.py app/build/outputs/apk/release/app-release-unsigned.apk 8
           test "$(du -cb app/src/main/res/font/*.ttf | tail -1 | cut -f1)" -lt 1677722
+      - name: Extract verified inference libraries for emulator tests
+        run: unzip -q app/build/outputs/apk/release/app-release-unsigned.apk 'lib/*/libautosecretary_assistant.so' -d "$RUNNER_TEMP/assistant"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: assistant-runtime-${{ github.run_id }}
+          path: ${{ runner.temp }}/assistant/lib/
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 3
       - name: Upload build failure diagnostics
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -261,6 +270,12 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: assistant-runtime-${{ github.run_id }}
+          path: ${{ runner.temp }}/assistant/lib
+      - name: Use verified native runtime
+        run: echo "ORG_GRADLE_PROJECT_assistantRuntimeDirectory=$RUNNER_TEMP/assistant/lib" >> "$GITHUB_ENV"
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
@@ -277,6 +292,7 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: ${{ matrix.target }}
           arch: ${{ matrix.arch }}
+          disk-size: 6G
           channel: ${{ matrix.channel }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
@@ -321,6 +337,12 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: assistant-runtime-${{ github.run_id }}
+          path: ${{ runner.temp }}/assistant/lib
+      - name: Use verified native runtime
+        run: echo "ORG_GRADLE_PROJECT_assistantRuntimeDirectory=$RUNNER_TEMP/assistant/lib" >> "$GITHUB_ENV"
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
@@ -337,6 +359,7 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: ${{ matrix.target }}
           arch: ${{ matrix.arch }}
+          disk-size: 6G
           channel: ${{ matrix.channel }}
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
@@ -488,6 +511,7 @@ jobs:
           UPGRADE_MANIFEST=$($AAPT dump xmltree "$CANDIDATE/upgrade-test.apk" AndroidManifest.xml)
           python3 scripts/ci/instrumentation_manifest.py --mode upgrade <<< "$UPGRADE_MANIFEST"
           cp "$PLAN" "$CANDIDATE/release-plan.json"
+          python3 scripts/release/legacy_bridge.py prepare "$CANDIDATE/bridge" --plan "$PLAN" --releases "$RUNNER_TEMP/releases.json"
           python3 scripts/release/release_tool.py metadata --plan "$PLAN" \
             --apk "$CANDIDATE/$APK_ASSET" --output "$CANDIDATE/$METADATA_ASSET"
           python3 scripts/release/release_tool.py validate --plan "$PLAN" \
@@ -596,6 +620,7 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: ${{ matrix.target }}
           arch: ${{ matrix.arch }}
+          disk-size: 6G
           channel: ${{ matrix.channel }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
@@ -691,6 +716,7 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: ${{ matrix.target }}
           arch: ${{ matrix.arch }}
+          disk-size: 6G
           channel: ${{ matrix.channel }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
@@ -744,6 +770,8 @@ jobs:
           METADATA_ASSET=$(jq -r .metadataAsset "$ARTIFACT_PLAN")
           python3 scripts/release/release_tool.py validate --plan "$ARTIFACT_PLAN" \
             --metadata "$CANDIDATE/$METADATA_ASSET" --apk "$CANDIDATE/$APK_ASSET"
+
+          python3 scripts/release/legacy_bridge.py publish "$CANDIDATE/bridge"
 
           if [ "$ACTION" = create_draft ]; then
             TAG_REF="$RUNNER_TEMP/tag-ref.json"

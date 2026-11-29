@@ -34,7 +34,7 @@ Eine persönliche, deutschsprachige ADHS-Task-App. Die Aufgabenliste öffnet ein
 
 ## Bewusste Grenzen
 
-- Der optionale Assistent sendet erst beim Abschicken einer Nachricht den jüngsten Verlauf, den Aufgabenkatalog und den Tageskontext einschließlich offener Schritte an das konfigurierte Gateway. Vorschläge werden lokal gespeichert. Erst die ausdrückliche Bestätigung übernimmt vorgeschlagene Aufgabenänderungen.
+- Der mitgelieferte Assistent verarbeitet Nachrichten, relevante Aufgaben und offene Schritte auf dem Gerät. Auch der erste Chat funktioniert ohne Internet. Vorschläge werden lokal gespeichert. Erst die ausdrückliche Bestätigung übernimmt vorgeschlagene Aufgabenänderungen.
 - Die App verzichtet auf soziale Vergleiche, Bestrafungs-Tracking und eine zum Erledigen drängende Gesamtliste.
 - Manuelle Reihenfolgen werden nie automatisch aus dem Nutzungsverhalten überschrieben.
 - Release-APKs kommen über GitHub Releases; reguläre Updates erhalten den lokalen Zustand.

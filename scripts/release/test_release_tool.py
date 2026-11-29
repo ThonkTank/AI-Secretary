@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from legacy_bridge import refresh_needed
 from release_tool import (
     ReleaseContractError,
     allocate_version,
@@ -21,6 +22,18 @@ SIGNER = "b" * 64
 
 
 class ReleaseToolTest(unittest.TestCase):
+    def test_offline_channel_advances_past_legacy_and_refreshes_before_feed_boundary(self):
+        legacy = dict(tag_name="forest-android-1022201", target_commitish=COMMIT,
+                      draft=False, prerelease=False)
+        contract = read_properties(self.properties)
+        contract["tagPrefix"] = "forest-offline-"
+        plan = release_plan(contract, "c" * 40, [legacy])
+        self.assertEqual("forest-offline-1022301", plan["tag"])
+        recent = [dict(tag_name=f"forest-offline-{1022301 + n * 100}") for n in range(30)]
+        self.assertFalse(refresh_needed(recent[:26] + [legacy]))
+        self.assertTrue(refresh_needed(recent[:27] + [legacy]))
+        self.assertTrue(refresh_needed(recent + [legacy]))
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
@@ -123,7 +136,7 @@ class ReleaseToolTest(unittest.TestCase):
     def test_apk_larger_than_eight_mib_is_rejected(self):
         apk = self.root / "AutoSecretary.apk"
         with apk.open("wb") as target:
-            target.truncate(8 * 1024 * 1024 + 1)
+            target.truncate(768 * 1024 * 1024 + 1)
         plan = release_plan(self.contract, COMMIT, [])
         with self.assertRaises(ReleaseContractError):
             build_metadata(plan, apk)

@@ -169,3 +169,21 @@ Der lokale Quality-Gate bleibt:
 Ein lokaler `assembleRelease` bleibt absichtlich unsigned. Ein signierter Build erfordert den
 Produktionsschlüssel und `-PrequireReleaseSigning=true`; reguläre signierte Builds entstehen nur
 in GitHub Actions.
+
+## Offline-Assistent und bestehende Installationen
+
+Das signierte Produkt trägt den Tag-Präfix `forest-offline-`. Die APK enthält die
+unkomprimierten, per SHA-256 geprüften Qwen-Gewichte und die native CPU-Laufzeit für die
+vier Android-ABIs. Das Gesamtlimit beträgt 768 MiB. Der Build prüft Modell, native
+Bibliotheken und verbleibenden App-Anteil separat. Beim ersten Senden braucht Android
+zusätzlich rund 639 MB privaten Speicher für die per mmap geladene Modelldatei.
+
+Alte Clients lesen 30 Releases und akzeptieren höchstens 10 MiB. Die signierte
+Zwischenversion im Kanal `forest-android-` versteht beide Kanäle. Vor jeder Veröffentlichung
+prüft die Pipeline die ersten 27 Einträge desselben Feeds. Bei Bedarf baut sie den
+festgelegten Quellstand der Zwischenversion erneut, prüft Signatur, Paket, Größe und
+Versionscode und veröffentlicht die kleine APK vor dem neuen Offline-Release. Der Tag
+verweist auf den aktuellen Commit der Buildanleitung mit dem festgeschriebenen Quellstand.
+Die Pipeline liest danach denselben 30-Einträge-Feed wie der alte Updater. Die
+Versionscodes steigen über beide Kanäle. Das neueste Offline-Paket bleibt der Einstieg
+für Neuinstallationen.

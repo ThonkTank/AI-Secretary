@@ -104,12 +104,12 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
                         CalendarUiState.from(new CalendarResult.Success(events)),
                         UpdateUiState.idle(), Collections.emptyList()));
         if (chat) {
-            boolean connected = preview.equals("assistant-conversation");
-            List<Message> messages = connected ? List.of(
+            boolean hasConversation = preview.equals("assistant-conversation");
+            List<Message> messages = hasConversation ? List.of(
                     new Message("1", 1, "user", "Was ist heute noch offen?", 1),
                     new Message("2", 2, "assistant", "Zur Morgenroutine gehören noch Haare waschen und Anziehen.", 2))
                     : List.of();
-            renderer.assistant().bind(new SecretaryScreenState(connected, "", messages, null, false, ""),
+            renderer.assistant().bind(new SecretaryScreenState(messages, null, false, ""),
                     palette, null, "routine", "Morgenroutine");
         }
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {

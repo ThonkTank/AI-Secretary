@@ -88,6 +88,12 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
         with self.assertRaises(UpgradeFixtureError):
             validate_current_smoke(result)
 
+    def test_first_offline_upgrade_uses_bridge_then_prefers_last_full_product(self):
+        plan = dict(self.plan, tagPrefix="forest-offline-")
+        old_product = dict(self.release, tag_name="forest-offline-1017101")
+        self.assertEqual(self.release, select_source(plan, [self.release]))
+        self.assertEqual(old_product, select_source(plan, [self.release, old_product]))
+
     def test_current_source_is_highest_published_and_never_silently_falls_back(self):
         old = deepcopy(self.release)
         old["tag_name"] = "forest-android-1017101"

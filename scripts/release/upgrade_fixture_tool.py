@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from release_tool import file_sha256
 import hashlib
 import json
 from pathlib import Path
@@ -102,7 +103,7 @@ def _validate_fixture(fixture: dict, expected_id: str | None, *,
         target_version = _positive_integer(fixture["targetDatabaseVersion"], "targetDatabaseVersion")
         if target_version < source_version or (not current_smoke and target_version == source_version):
             raise UpgradeFixtureError(f"Fixture {fixture_id} target schema is not newer")
-    if source["tag"] != f"forest-android-{version_code}":
+    if source["tag"] not in {f"forest-android-{version_code}", f"forest-offline-{version_code}"}:
         raise UpgradeFixtureError(f"Fixture {fixture_id} tag and versionCode differ")
     if not isinstance(source["versionName"], str) or not source["versionName"]:
         raise UpgradeFixtureError(f"Fixture {fixture_id} source versionName is missing")
@@ -260,10 +261,9 @@ def verify_source(fixture: dict, release: dict, tag_ref: dict,
     for field, expected in expected_metadata.items():
         if metadata.get(field) != expected:
             raise UpgradeFixtureError(f"Source metadata {field} differs from fixture")
-    apk_bytes = apk_path.read_bytes()
-    if len(apk_bytes) != metadata["apkSizeBytes"]:
+    if apk_path.stat().st_size != metadata["apkSizeBytes"]:
         raise UpgradeFixtureError("Source APK size differs from metadata")
-    if hashlib.sha256(apk_bytes).hexdigest() != source["apkSha256"]:
+    if file_sha256(apk_path) != source["apkSha256"]:
         raise UpgradeFixtureError("Source APK bytes differ from fixture")
 
 

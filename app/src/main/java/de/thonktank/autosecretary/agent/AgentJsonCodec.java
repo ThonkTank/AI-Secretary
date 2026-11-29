@@ -10,7 +10,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** One strict wire contract shared by the Android client and the gateway. */
+/** Conversation snapshot and persistent proposal format. */
 public final class AgentJsonCodec {
     public static final int MAX_HISTORY = 20;
 
@@ -65,13 +65,13 @@ public final class AgentJsonCodec {
         try {
             JSONObject root = new JSONObject(json);
             if (root.optInt("contractVersion", -1) != 1)
-                throw new IllegalArgumentException("Unbekannte Gateway-Antwort.");
+                throw new IllegalArgumentException("Unbekannte Modellantwort.");
             String message = required(root, "message", 1, 8000);
             AgentTaskChangeSet proposal = root.isNull("proposal") || !root.has("proposal")
                     ? null : changeSet(root.getJSONObject("proposal"));
             return new Turn(message, proposal);
         } catch (JSONException invalid) {
-            throw new IllegalArgumentException("Gateway-Antwort ist kein gültiges JSON.", invalid);
+            throw new IllegalArgumentException("Modellantwort ist kein gültiges JSON.", invalid);
         }
     }
 
@@ -134,7 +134,7 @@ public final class AgentJsonCodec {
         return new AgentTaskChangeSet(id, summary, operations);
     }
 
-    private static JSONObject definition(TaskDefinition value) throws JSONException {
+    static JSONObject definition(TaskDefinition value) throws JSONException {
         JSONObject result = new JSONObject().put("title", value.title)
                 .put("fallbackSlot", value.fallbackSlot.name())
                 .put("recurrence", value.recurrence.name())
