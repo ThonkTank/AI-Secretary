@@ -7,7 +7,6 @@ import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
-import android.widget.EditText;
 import android.widget.ScrollView;
 
 import androidx.lifecycle.ViewModelProvider;
@@ -54,8 +53,7 @@ public final class TaskListViewportTest {
                 openCatalog(activity);
                 checkScrollAndReturn(activity);
                 node(By.res(context.getPackageName(), "task_list_filter")).click();
-                node(By.text(context.getString(R.string.all_search_hint))).click();
-                node(By.clazz(EditText.class)).setText(target);
+                node(By.res(context.getPackageName(), "task_filter_query")).setText(target);
                 node(By.res("android", "button1")).click();
                 node(By.descContains(target)).click();
                 node(By.text("Messschritt"));

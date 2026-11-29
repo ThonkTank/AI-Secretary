@@ -28,6 +28,28 @@ public final class XpVesselView extends View {
     private boolean ready;
     private boolean bound;
     private boolean compact;
+    private String summary;
+    private final android.text.TextPaint summaryPaint = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+
+    /** The collapsed row keeps its normal click, long-press and accessibility target. */
+    void setSummary(String value) {
+        if (java.util.Objects.equals(summary, value)) return;
+        summary = value;
+        summaryPaint.setTypeface(style.sans);
+        summaryPaint.setTextSize(textSize(14));
+        requestLayout();
+        invalidate();
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        if (summary == null) {
+            super.onMeasure(widthSpec, heightSpec);
+            return;
+        }
+        int width = Math.max(style.dp(48), (int) Math.ceil(summaryPaint.measureText(summary)) + style.dp(12));
+        setMeasuredDimension(resolveSize(width, widthSpec),
+                resolveSize(Math.max(style.dp(48), (int) Math.ceil(summaryPaint.getFontSpacing())), heightSpec));
+    }
     private de.thonktank.autosecretary.presentation.today.FlowChainUiModel chain;
     private final Runnable clockFrame = () -> { invalidate(); scheduleClock(); };
     private final Runnable animationVisibility = this::refreshAnimationVisibility;
@@ -51,7 +73,7 @@ public final class XpVesselView extends View {
     }
 
     void refreshAnimationVisibility() {
-        if (ready && isAnimationVisible() && ValueAnimator.areAnimatorsEnabled()) startPulse();
+        if (summary == null && ready && isAnimationVisible() && ValueAnimator.areAnimatorsEnabled()) startPulse();
         else stopPulse();
         scheduleClock();
     }
@@ -163,6 +185,13 @@ public final class XpVesselView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         if (palette == null) return;
+        if (summary != null) {
+            summaryPaint.setTextAlign(Paint.Align.RIGHT);
+            summaryPaint.setColor(palette.ink2);
+            float baseline = (getHeight() - summaryPaint.ascent() - summaryPaint.descent()) / 2f;
+            canvas.drawText(summary, getWidth() - style.dp(4), baseline, summaryPaint);
+            return;
+        }
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
         float r = Math.min(getWidth(), getHeight()) / 2f;
         paint.setStyle(Paint.Style.FILL); paint.setColor(palette.leaf1);

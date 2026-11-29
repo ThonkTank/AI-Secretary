@@ -23,6 +23,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.animation.Animator;
 import android.animation.ValueAnimator;
+import de.thonktank.autosecretary.ui.today.TaskListControls;
 import android.app.AlertDialog;
 import android.app.Activity;
 import android.content.Context;
@@ -297,6 +298,37 @@ public final class UiComponentRobolectricTest {
             assertTrue(touchBounds.width() >= target);
             assertTrue(touchBounds.height() >= target);
             assertTrue(text.getText().length() > 0);
+        }
+    }
+
+    @Test public void journalFiltersOnlyApplyWhenConfirmedAndArchiveOpensAllTasks() {
+        try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
+            var activity = controller.get();
+            var events = new java.util.ArrayList<AllTasksAction>();
+            var all = new java.util.concurrent.atomic.AtomicBoolean();
+            var controls = new TaskListControls(activity, events::add);
+            activity.setContentView(controls);
+            controls.bind(false, false, AllTasksUiState.empty(),
+                    DayPalette.at(java.time.LocalTime.NOON, DayPalette.Mode.AUTO), all::set, () -> {});
+            controls.findViewById(R.id.task_list_filter).performClick();
+            AlertDialog draft = ShadowAlertDialog.getLatestAlertDialog();
+            draft.<android.widget.EditText>findViewById(R.id.task_filter_query).setText("Gym");
+            draft.cancel();
+            assertTrue(events.isEmpty());
+            controls.findViewById(R.id.task_list_filter).performClick();
+            AlertDialog sheet = ShadowAlertDialog.getLatestAlertDialog();
+            assertEquals("", sheet.<android.widget.EditText>findViewById(R.id.task_filter_query).getText().toString());
+            sheet.<android.widget.Spinner>findViewById(R.id.task_filter_status).setSelection(1);
+            sheet.<android.widget.Spinner>findViewById(R.id.task_filter_order).setSelection(1);
+            sheet.<android.widget.EditText>findViewById(R.id.task_filter_query).setText("Gym");
+            sheet.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            ShadowLooper.idleMainLooper();
+            assertTrue(all.get());
+            assertEquals(3, events.size());
+            assertEquals(AllTasksUiState.Status.ARCHIVED,
+                    ((AllTasksAction.StatusChanged) events.get(0)).value);
+            assertEquals("Gym", ((AllTasksAction.QueryChanged) events.get(1)).value);
+            assertEquals(Boolean.TRUE, ((AllTasksAction.PriorityOrderChanged) events.get(2)).priority);
         }
     }
 

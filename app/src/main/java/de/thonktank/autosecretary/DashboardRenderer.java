@@ -233,10 +233,15 @@ public final class DashboardRenderer {
 
     private void mountToday() {
         if (detailControls == null) detailControls = new TodayDetailControls(context, todayActions);
-        content.setPadding(style.dp(24), style.dp(7), style.dp(16), style.dp(14));
+        content.setPadding(style.dp(14), 0, style.dp(14), style.dp(14));
         overview = new TodayOverviewView(context, todayActions, rewardAnchors);
         listControls = new TaskListControls(context, allTasksActions);
         content.addView(listControls);
+        View rule = new View(context);
+        rule.setBackgroundColor(0x99c2cfaf);
+        LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, style.dp(1));
+        ruleParams.bottomMargin = style.dp(8);
+        content.addView(rule, ruleParams);
         content.addView(overview, new LinearLayout.LayoutParams(-1, -2));
         completedToday = new CompletedTodayView(context, todayActions);
         LinearLayout.LayoutParams completedParams = new LinearLayout.LayoutParams(-1, -2);

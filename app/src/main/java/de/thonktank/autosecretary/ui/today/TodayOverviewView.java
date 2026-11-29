@@ -16,6 +16,7 @@ import android.widget.TextView;
 
 import de.thonktank.autosecretary.AccessibilityRoles;
 import de.thonktank.autosecretary.DayPalette;
+import de.thonktank.autosecretary.JournalColors;
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.UiStyle;
 import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
@@ -47,7 +48,6 @@ public final class TodayOverviewView extends LinearLayout {
     private final ViewportColumn timeline;
     private final ViewportColumn hiddenRows;
     private List<TimelineTaskUiModel> hiddenItems = List.of();
-    private final TextView count;
     private final TextView hiddenToggle;
     private final RewardAnchorRegistry rewardAnchors;
     private boolean hiddenExpanded;
@@ -61,9 +61,6 @@ public final class TodayOverviewView extends LinearLayout {
         setClipChildren(false);
         style = new UiStyle(context);
         setOrientation(VERTICAL);
-        count = style.sans("", 16, 0, true);
-        count.setPadding(style.dp(9), 0, style.dp(8), style.dp(6));
-        addView(count);
         timeline = new ViewportColumn(context);
         timeline.setClipChildren(false);
         timeline.setId(R.id.dashboard_timeline);
@@ -97,8 +94,8 @@ public final class TodayOverviewView extends LinearLayout {
         if (PresentationTrace.enabled())
             PresentationTrace.emit("task-list", "projected", "rows=" + items.size());
         int taskCount = (int) items.stream().filter(item -> item.entry() == null || item.entry().task != null).count();
-        count.setText(getResources().getQuantityString(R.plurals.today_open_tasks, taskCount, taskCount));
-        count.setTextColor(palette.ink2);
+        ViewCompat.setAccessibilityPaneTitle(timeline, getResources().getQuantityString(
+                R.plurals.today_open_tasks, taskCount, taskCount));
         Map<String, TodayUiModel.OpenTask> executions = new HashMap<>();
         List<TodayUiModel.OpenTask> available = new java.util.ArrayList<>(dashboard.openTasks);
         if (all) available.addAll(dashboard.otherTasks);
@@ -119,7 +116,7 @@ public final class TodayOverviewView extends LinearLayout {
             }
             public View bind(int index, View previous) {
                 View row = items.isEmpty() ? emptyRow(previous)
-                        : bindRow(items.get(index), previous, selected, executions, occurrences, catalogActions);
+                        : bindRow(items.get(index), previous, selected, executions, occurrences, all, catalogActions);
                 if (previous == null) row.setLayoutParams(rowLayout(row, true));
                 return row;
             }
@@ -142,7 +139,7 @@ public final class TodayOverviewView extends LinearLayout {
     }
 
     private View bindRow(TaskListProjection.Row projected, View previous, String selected,
-                         Map<String, TodayUiModel.OpenTask> executions, Map<String, Integer> occurrences,
+                         Map<String, TodayUiModel.OpenTask> executions, Map<String, Integer> occurrences, boolean allDates,
                          AllTasksActionSink catalogActions) {
         TimelineItemUiModel item = projected.entry();
         if (item == null) {
@@ -163,7 +160,7 @@ public final class TodayOverviewView extends LinearLayout {
         if (execution != null) {
             boolean multiple = occurrences.get(item.task.taskId) > 1;
             String qualifier = execution.tomorrow ? getContext().getString(R.string.task_tomorrow) : "";
-            if (multiple) qualifier += (qualifier.isEmpty() ? "" : " · ") + dateAndSlot(execution.scheduledOn, item.task.actionTarget.slot);
+            if (multiple) qualifier += (qualifier.isEmpty() ? "" : " · ") + dateAndSlot(allDates ? execution.scheduledOn : null, item.task.actionTarget.slot);
             if (!qualifier.isEmpty()) task.qualify(qualifier);
         }
         return task;
@@ -296,6 +293,8 @@ public final class TodayOverviewView extends LinearLayout {
         private final int variant;
         private final boolean hidden;
         private int vesselLevel;
+        private boolean expanded;
+        private String summary;
 
         TaskRow(String taskId, boolean hidden) {
             super(TodayOverviewView.this.getContext(), leafVariant(taskId) % 2 == 0 ? LEAF : REVERSED);
@@ -305,15 +304,15 @@ public final class TodayOverviewView extends LinearLayout {
             front().addView(body, new android.widget.FrameLayout.LayoutParams(-1, -2));
             header = new SwipeHeader(getContext());
             header.setGravity(Gravity.CENTER_VERTICAL);
-            header.setMinimumHeight(style.dp(62));
+            header.setMinimumHeight(style.dp(48));
             header.setPadding(style.dp(14), 0, style.dp(13), 0);
             body.addView(header, new LinearLayout.LayoutParams(-1, -2));
             titleTarget = column(getContext());
             titleTarget.setGravity(Gravity.CENTER_VERTICAL);
             titleTarget.setMinimumHeight(style.dp(48));
             titleTarget.setPadding(0, style.dp(7), style.dp(6), style.dp(7));
-            title = style.serif("", 21, 0, false, 400);
-            progress = style.sans("", 15, 0, false);
+            title = style.serif("", 19, 0, false, 400);
+            progress = style.sans("", 13, 0, false);
             titleTarget.addView(title);
             titleTarget.addView(progress);
             header.addView(titleTarget, new LinearLayout.LayoutParams(0, -2, 1));
@@ -324,7 +323,7 @@ public final class TodayOverviewView extends LinearLayout {
             if (!hidden) {
                 chains.setGrainChanged(this::requestLayout);
                 vessel.setCompact(true);
-                header.addView(vessel, new LinearLayout.LayoutParams(style.dp(50), style.dp(50)));
+                header.addView(vessel, new LinearLayout.LayoutParams(-2, style.dp(48)));
                 body.addView(chains, new LinearLayout.LayoutParams(-1, -2));
             }
             if (!hidden) {
@@ -335,6 +334,11 @@ public final class TodayOverviewView extends LinearLayout {
         }
 
         void qualify(String qualifier) {
+            if (!expanded && !hidden && summary != null && qualifier.length() < 17) {
+                vessel.setSummary(qualifier + " · " + summary);
+                titleTarget.setContentDescription(titleTarget.getContentDescription() + ", " + qualifier);
+                return;
+            }
             String previous = progress.getText().toString();
             progress.setText(previous.isEmpty() ? qualifier : qualifier + " · " + previous);
             progress.setVisibility(VISIBLE);
@@ -362,19 +366,13 @@ public final class TodayOverviewView extends LinearLayout {
         }
 
         void bind(TimelineTaskUiModel item, DayPalette palette, FocusTaskUiModel detail, boolean expanded) {
-            int fill = variant % 3 == 0 ? palette.leaf2 : palette.leaf1;
-            int edge = variant % 3 == 0 ? palette.leaf2Edge : palette.leaf1Edge;
-            title.setTextSize(expanded ? 25 : 21);
+            this.expanded = expanded;
+            int fill = JournalColors.paper(palette);
+            int edge = JournalColors.edge(palette);
+            title.setTextSize(expanded ? 25 : 19);
+            header.setMinimumHeight(style.dp(expanded ? 68 : 48));
             bindSurface(palette, fill, edge, expanded ? 3f : 2f, .6f);
-            float angle = switch (variant) {
-                case 0 -> -1.35f;
-                case 1 -> .55f;
-                case 2 -> 1.2f;
-                case 3 -> -.65f;
-                default -> .8f;
-            };
-            boolean narrow = getResources().getConfiguration().screenWidthDp < 365;
-            setRotation(hidden || expanded ? 0 : angle * (narrow ? .68f : 1f));
+            setRotation(hidden || expanded ? 0 : variant % 2 == 0 ? -.6f : .5f);
             title.setText(item.title);
             title.setTextColor(palette.ink);
             WoodGrainView.applyTextHalo(title, fill);
@@ -389,9 +387,10 @@ public final class TodayOverviewView extends LinearLayout {
             if (detail != null && detail.backlogCount > 0)
                 status += (status.isEmpty() ? "" : " · ") + getContext().getString(
                         R.string.today_backlog_count, detail.backlogCount);
-            progress.setText(status);
+            boolean showStatus = expanded || item.overdue || (detail != null && detail.backlogCount > 0);
+            progress.setText(showStatus ? status : "");
             progress.setTextColor(item.overdue ? palette.bad : palette.hint);
-            progress.setVisibility(!hidden && !status.isEmpty() ? VISIBLE : GONE);
+            progress.setVisibility(!hidden && showStatus && !status.isEmpty() ? VISIBLE : GONE);
             if (hidden) {
                 restore.setTextColor(palette.hint);
                 restore.setContentDescription(getContext().getString(R.string.today_restore_task, item.title));
@@ -406,6 +405,8 @@ public final class TodayOverviewView extends LinearLayout {
                 actions.emit(TodayAction.openTaskMenu(item.actionTarget));
                 return true;
             });
+            summary = item.steps.isEmpty() ? getContext().getString(R.string.journal_tau, item.reward.resultXp)
+                    : getContext().getString(R.string.journal_fraction, done, item.steps.size());
             bindVessel(item, detail, palette);
             boolean flow = item.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET;
             SwipeHeader.Action right = item.actionTarget.item.kind == TodayItemTarget.Kind.TASK ? null
@@ -447,6 +448,7 @@ public final class TodayOverviewView extends LinearLayout {
         }
 
         private void bindGrain(FocusCardView card, TodayDetailControls controls) {
+            setGrainInk(JournalColors.wood(palette));
             List<GrainSpec.Anchor> anchors = new ArrayList<>(chains.anchors());
             if (vessel.getVisibility() == VISIBLE) anchors.add(GrainSpec.anchor(vessel, vesselLevel));
             List<GrainOcclusion> masks = new ArrayList<>(chains.occlusions());
@@ -461,16 +463,27 @@ public final class TodayOverviewView extends LinearLayout {
 
         private void bindVessel(TimelineTaskUiModel item, FocusTaskUiModel detail, DayPalette palette) {
             boolean flow = item.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET;
-            vessel.setVisibility(flow ? GONE : VISIBLE);
-            chains.bind(detail == null ? java.util.List.of() : detail.chains, palette, actions);
+            vessel.setSummary(expanded ? null : summary);
+            LinearLayout.LayoutParams vesselParams = (LinearLayout.LayoutParams) vessel.getLayoutParams();
+            int width = expanded ? style.dp(48) : LayoutParams.WRAP_CONTENT;
+            if (vesselParams.width != width) {
+                vesselParams.width = width;
+                vessel.setLayoutParams(vesselParams);
+            }
+            vessel.setVisibility(flow && expanded ? GONE : VISIBLE);
+            chains.bind(expanded && detail != null ? detail.chains : List.of(), palette, actions);
             chains.registerRewardAnchors(rewardAnchors);
             vesselLevel = detail == null ? item.reward.comboStage : detail.grainLevel;
-            bindGrain(null, null);
-            if (flow) return;
+            if (!expanded) setGrainSpec(null);
+            vessel.setPalette(palette);
+            if (flow) {
+                vessel.setContentDescription(getContext().getString(R.string.today_open_task, item.title));
+                vessel.setOnClickListener(v -> actions.emit(TodayAction.selectTask(item.actionTarget)));
+                return;
+            }
 
             boolean hasSteps = !item.steps.isEmpty();
             boolean ready = hasSteps && item.steps.stream().allMatch(step -> step.done);
-            vessel.setPalette(palette);
             vessel.bind(detail == null
                     ? de.thonktank.autosecretary.presentation.today.XpVesselUiModel.of(
                     item.reward, 0, item.steps.size(), false,

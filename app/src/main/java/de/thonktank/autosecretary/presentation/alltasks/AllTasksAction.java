@@ -40,8 +40,8 @@ public abstract class AllTasksAction {
         private WeekdayChanged(int value) { this.value = value; }
     }
     public static final class PriorityOrderChanged extends AllTasksAction {
-        public final boolean priority;
-        public PriorityOrderChanged(boolean priority) { this.priority = priority; }
+        public final Boolean priority;
+        public PriorityOrderChanged(Boolean priority) { this.priority = priority; }
     }
     public static final class ModeChanged extends AllTasksAction {
         public final AllTasksUiState.Mode value;
