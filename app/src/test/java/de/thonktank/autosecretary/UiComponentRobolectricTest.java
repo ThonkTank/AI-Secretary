@@ -275,7 +275,8 @@ public final class UiComponentRobolectricTest {
         int target = context.getResources().getDimensionPixelSize(R.dimen.touch_target);
         UiStyle style = new UiStyle(context);
         assertEquals(style.dp(82), context.getResources().getDimensionPixelSize(R.dimen.header_height));
-        assertEquals(style.dp(80), context.getResources().getDimensionPixelSize(R.dimen.footer_height));
+        int footerHeight = context.getResources().getDimensionPixelSize(R.dimen.footer_height);
+        assertEquals(style.dp(64), footerHeight);
         HeaderView header = new HeaderView(context, () -> { });
         View add = header.findViewById(R.id.header_add_task);
         assertTrue(add.getLayoutParams().width >= target);
@@ -287,7 +288,7 @@ public final class UiComponentRobolectricTest {
 
         FooterNavigationView footer = new FooterNavigationView(context, destination -> { });
         footer.measure(View.MeasureSpec.makeMeasureSpec(style.dp(412), View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(style.dp(80), View.MeasureSpec.EXACTLY));
+                View.MeasureSpec.makeMeasureSpec(context.getResources().getDimensionPixelSize(R.dimen.footer_height), View.MeasureSpec.EXACTLY));
         footer.layout(0, 0, footer.getMeasuredWidth(), footer.getMeasuredHeight());
         for (int index = 0; index < footer.getChildCount(); index++) {
             View item = footer.getChildAt(index);
@@ -340,7 +341,7 @@ public final class UiComponentRobolectricTest {
             FooterNavigationView footer = new FooterNavigationView(context, clicked::set);
             context.setContentView(footer);
             footer.measure(View.MeasureSpec.makeMeasureSpec(style.dp(412), View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(style.dp(80), View.MeasureSpec.EXACTLY));
+                    View.MeasureSpec.makeMeasureSpec(context.getResources().getDimensionPixelSize(R.dimen.footer_height), View.MeasureSpec.EXACTLY));
             footer.layout(0, 0, footer.getMeasuredWidth(), footer.getMeasuredHeight());
             View today = footer.findViewById(R.id.navigation_today);
             android.graphics.Rect target = new android.graphics.Rect();
@@ -429,7 +430,7 @@ public final class UiComponentRobolectricTest {
         ShadowLooper.shadowMainLooper().idle();
         LeafSurface headerLeaf = first(header, LeafSurface.class);
         assertNotNull(headerLeaf);
-        assertEquals(new LeafShape(8, 56, 8, 56), headerLeaf.shape());
+        assertEquals(new LeafShape(16, 5, 15, 5), headerLeaf.shape());
 
         FocusTaskView focus = new FocusTaskView(activity);
         focus.bind(FocusCardTestModels.of(DashboardFixtures.taskWithSteps(), palette),
