@@ -64,6 +64,9 @@ class FlowProductEditorInstrumentationTest {
                 click(By.desc(titleRow), "Titel aus der Zusammenfassung bearbeiten")
                 awaitText(R.string.editor_frage_titel)
                 editText(title).text = renamed
+                scenario.recreate()
+                awaitText(R.string.editor_frage_titel)
+                assertEquals(renamed, editText(renamed).text)
                 click(next, "Geänderten Titel übernehmen")
                 click(save, "Normale Aufgabe bearbeiten")
                 assertTrue(device.wait(Until.gone(By.text(context.getString(R.string.editor_ctx_edit))), 5_000))
