@@ -39,6 +39,7 @@ public final class DashboardRenderer {
     private final AllTasksActionSink allTasksActions;
     private NavigationDestination mounted;
     private TaskListControls listControls;
+    private View listRule;
     private java.util.function.Consumer<NavigationDestination> navigate;
     private SecretaryComposeHostView assistant;
 
@@ -237,11 +238,10 @@ public final class DashboardRenderer {
         overview = new TodayOverviewView(context, todayActions, rewardAnchors);
         listControls = new TaskListControls(context, allTasksActions);
         content.addView(listControls);
-        View rule = new View(context);
-        rule.setBackgroundColor(0x99c2cfaf);
+        listRule = new View(context);
         LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, style.dp(1));
         ruleParams.bottomMargin = style.dp(8);
-        content.addView(rule, ruleParams);
+        content.addView(listRule, ruleParams);
         content.addView(overview, new LinearLayout.LayoutParams(-1, -2));
         completedToday = new CompletedTodayView(context, todayActions);
         LinearLayout.LayoutParams completedParams = new LinearLayout.LayoutParams(-1, -2);
@@ -268,6 +268,7 @@ public final class DashboardRenderer {
             AllTasksUiState filters = catalog == null ? AllTasksUiState.empty() : catalog;
             Boolean order = filters.presentation.priorityOrder;
             boolean priority = order == null ? all : order;
+            listRule.setBackgroundColor(palette.leaf1Edge);
             listControls.bind(all, priority, filters, palette,
                     scope -> navigate.accept(scope ? NavigationDestination.ALL_TASKS : NavigationDestination.TODAY),
                     () -> navigate.accept(NavigationDestination.MANAGEMENT));
