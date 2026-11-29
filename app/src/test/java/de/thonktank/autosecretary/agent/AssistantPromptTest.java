@@ -36,6 +36,23 @@ public class AssistantPromptTest {
         assertEquals("bestehende Notiz", confirmedTarget.getJSONObject("definition").getString("note"));
     }
 
+    @Test public void clarificationRestoresRequestedActionAndExactGermanTitle() throws Exception {
+        JSONArray tasks = new JSONArray().put(task("a", "Einkauf")).put(task("b", "Einkauf"));
+        String question = "Benenne Einkauf in Wochenendeinkauf um.";
+        JSONObject rename = new JSONObject().put("umbenennen", "Einkauf").put("neuerTitel", "Wochenende");
+        String choices = prompt(question, tasks).response(rename, "p").getString("message");
+        JSONArray messages = new JSONArray().put(new JSONObject().put("role", "user").put("content", question))
+                .put(new JSONObject().put("role", "assistant").put("content", choices))
+                .put(new JSONObject().put("role", "user").put("content",
+                        "#b\n\nTagesstand der App (Lesekontext):\n{\"date\":\"2026-11-29\",\"today\":[]}"));
+        AssistantPrompt clarified = new AssistantPrompt(new JSONObject().put("tasks", tasks).put("messages", messages));
+        assertTrue(clarified.text().contains(question));
+        JSONObject op = clarified.response(rename, "p").getJSONObject("proposal")
+                .getJSONArray("operations").getJSONObject(0);
+        assertEquals("b", op.getString("taskId"));
+        assertEquals("Wochenendeinkauf", op.getJSONObject("definition").getString("title"));
+    }
+
     @Test public void largeCatalogKeepsNamedTaskWithinPromptBudget() throws Exception {
         JSONArray tasks = new JSONArray();
         for (int i = 0; i < 500; i++) tasks.put(task("id" + i, "Aufgabe Nummer " + i));
