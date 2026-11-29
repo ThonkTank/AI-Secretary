@@ -4,6 +4,7 @@ import android.content.Context;
 import android.view.ViewGroup;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
+import de.thonktank.autosecretary.PresentationTrace;
 import de.thonktank.autosecretary.RewardAnchorKey;
 import de.thonktank.autosecretary.RewardAnchorRegistry;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
@@ -93,6 +94,8 @@ public final class TodayOverviewView extends LinearLayout {
                      boolean priority, AllTasksActionSink catalogActions) {
         this.palette = palette;
         List<TaskListProjection.Row> items = TaskListProjection.rows(dashboard, catalog, all, priority);
+        if (PresentationTrace.enabled())
+            PresentationTrace.emit("task-list", "projected", "rows=" + items.size());
         int taskCount = (int) items.stream().filter(item -> item.entry() == null || item.entry().task != null).count();
         count.setText(getResources().getQuantityString(R.plurals.today_open_tasks, taskCount, taskCount));
         count.setTextColor(palette.ink2);
