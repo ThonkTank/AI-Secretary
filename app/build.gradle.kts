@@ -235,6 +235,7 @@ val robolectricTempDir = layout.buildDirectory.dir("tmp/robolectric")
 tasks.withType<Test>().configureEach {
     inputs.dir(rootProject.file("release/current-smoke"))
     doFirst { robolectricTempDir.get().asFile.mkdirs() }
+    systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
     systemProperty("java.io.tmpdir", robolectricTempDir.get().asFile.absolutePath)
     System.getProperty("woodgrain.benchmark")?.let {
         systemProperty("woodgrain.benchmark", it)
