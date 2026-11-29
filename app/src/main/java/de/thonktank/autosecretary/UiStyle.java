@@ -48,6 +48,16 @@ public final class UiStyle {
         return view;
     }
 
+    /** System sans used on journal paper, paired with the serif task titles. */
+    public TextView journalText(String value, float sp) {
+        TextView text = new TextView(context);
+        text.setTypeface(Typeface.DEFAULT);
+        text.setText(value);
+        text.setTextSize(sp);
+        text.setIncludeFontPadding(false);
+        return text;
+    }
+
     public TextView primaryButton(String value, DayPalette palette) {
         TextView view = sans(value, 17, palette.accentText, true);
         view.setGravity(Gravity.CENTER);

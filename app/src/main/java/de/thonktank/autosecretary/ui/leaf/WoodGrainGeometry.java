@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Pure geometry for the shared wood-grain renderer. Coordinates are pixels. */
 final class WoodGrainGeometry {
-    static final float SMOOTH_MIN_DP = 3.5f;
+    static final float SMOOTH_MIN_DP = 18f;
 
     static final class Shape {
         final float cx, cy, width, height;
@@ -38,7 +38,8 @@ final class WoodGrainGeometry {
     private WoodGrainGeometry() { }
 
     static float ringDistance(float density, int index) {
-        return density * (7f + 6.9f * index + .39f * index * index);
+        int rank = index + 1;
+        return density * (5.4f * rank + .73f * rank * rank);
     }
 
     static int maximumRingCount(float boxWidth, float boxHeight, Shape shape, float density) {
@@ -49,12 +50,8 @@ final class WoodGrainGeometry {
     }
 
     static float requiredDistance(float boxWidth, float boxHeight, Shape shape) {
-        float halfWidth = shape.width / 2f;
-        float halfHeight = shape.height / 2f;
-        return Math.max(Math.max(shape.cx - halfWidth,
-                        boxWidth - (shape.cx + halfWidth)),
-                Math.max(shape.cy - halfHeight,
-                        boxHeight - (shape.cy + halfHeight)));
+        return Math.max(Math.max(grainDistance(shape, 0, 0), grainDistance(shape, boxWidth, 0)),
+                Math.max(grainDistance(shape, 0, boxHeight), grainDistance(shape, boxWidth, boxHeight)));
     }
 
     static List<Group> groups(float boxWidth, float boxHeight, float density,
@@ -92,21 +89,23 @@ final class WoodGrainGeometry {
     static float groupDistance(Group group, float x, float y, float smoothRadius) {
         float result = Float.POSITIVE_INFINITY;
         for (Ring ring : group.rings) {
-            float distance = capsuleDistance(ring.shape, x, y) - ring.distance;
+            float distance = grainDistance(ring.shape, x, y) - ring.distance;
             result = Float.isInfinite(result) ? distance
                     : smoothMinimum(result, distance, smoothRadius);
         }
         return result;
     }
 
-    static float capsuleDistance(Shape shape, float x, float y) {
+    /** Distance from the vessel along a slightly irregular, horizontally stretched radius. */
+    static float grainDistance(Shape shape, float x, float y) {
         float radius = Math.min(shape.width, shape.height) / 2f;
-        float qx = Math.abs(x - shape.cx) - (shape.width / 2f - radius);
-        float qy = Math.abs(y - shape.cy) - (shape.height / 2f - radius);
-        float outsideX = Math.max(qx, 0f);
-        float outsideY = Math.max(qy, 0f);
-        return (float) Math.hypot(outsideX, outsideY)
-                + Math.min(Math.max(qx, qy), 0f) - radius;
+        // Wide XP labels have a straight centre section between the two rounded ends.
+        double dx = x - shape.cx;
+        dx = Math.copySign(Math.max(0, Math.abs(dx) - (shape.width / 2f - radius)), dx) / 1.12;
+        double dy = (y - shape.cy) / .98;
+        double angle = Math.atan2(dy, dx);
+        double growth = 1 + .045 * Math.sin(3 * angle + .8) + .035 * Math.cos(2 * angle - .5);
+        return (float) (Math.hypot(dx, dy) / growth - radius);
     }
 
     static float smoothMinimum(float first, float second, float radius) {

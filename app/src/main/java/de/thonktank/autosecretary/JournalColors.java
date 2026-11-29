@@ -13,5 +13,8 @@ public final class JournalColors {
     public static int edge(DayPalette palette) { return night(palette) ? 0xff61634d : 0xffd8c7a8; }
     public static int wood(DayPalette palette) { return night(palette) ? 0xffddb980 : 0xffa66f36; }
 
+    public static int sheetEdge(DayPalette palette) { return night(palette) ? 0xff515442 : 0xffcabe9b; }
+    public static int moss(DayPalette palette) { return night(palette) ? 0xffb8c697 : 0xff345443; }
+
     private JournalColors() {}
 }

@@ -49,7 +49,9 @@ public final class HeaderView extends FrameLayout {
         greeting = style.serif("", 16, 0, true, 300);
         LinearLayout heading = new LinearLayout(context);
         heading.setOrientation(LinearLayout.VERTICAL);
-        date = style.sans("", 15, 0, true);
+        date = style.journalText("", 12);
+        date.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
+        date.setLetterSpacing(.025f);
         date.setSingleLine();
         date.setEllipsize(android.text.TextUtils.TruncateAt.END);
         date.setVisibility(GONE);
@@ -87,14 +89,16 @@ public final class HeaderView extends FrameLayout {
         greeting.setText(DayPalette.greetingRes(time));
         greeting.setTextSize(16);
         date.setVisibility(GONE);
+        ((LinearLayout) leaf.getParent()).bringChildToFront((View) add.getParent());
         bindLevel(palette, value);
     }
 
     public void bindOverview(java.time.LocalDate today, DayPalette palette, XpProgress value) {
-        setPadding(style.dp(18), style.dp(6), style.dp(8), 0);
+        setPadding(style.dp(22), style.dp(4), style.dp(20), 0);
         setBackgroundColor(Color.TRANSPARENT);
         greeting.setVisibility(GONE);
         date.setVisibility(VISIBLE);
+        ((LinearLayout) leaf.getParent()).bringChildToFront(leaf);
         String pattern = getResources().getConfiguration().screenWidthDp < 365
                 ? "EEE, d. MMM" : "EEEE, d. MMMM";
         date.setText(today.format(java.time.format.DateTimeFormatter.ofPattern(pattern,
@@ -106,23 +110,29 @@ public final class HeaderView extends FrameLayout {
 
     private void sizeLeaf(boolean full) {
         LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) leaf.getLayoutParams();
-        int width = full ? 0 : style.dp(32) + (int) Math.ceil(Math.max(
+        int width = full ? 0 : style.dp(24) + (int) Math.ceil(Math.max(
                 level.getPaint().measureText(level.getText().toString()),
                 progress.getPaint().measureText(progress.getText().toString())));
         if (params.width != width) {
             params.width = width;
             params.weight = full ? 1 : 0;
-            params.height = style.dp(full ? 69 : 46);
+            params.height = style.dp(full ? 69 : 51);
             status.setLayoutParams(new LayoutParams(full ? -1 : -2, -1, Gravity.END));
             leaf.setLayoutParams(params);
         }
-        int side = style.dp(full ? 22 : 16);
+        int gap = full || getResources().getConfiguration().screenWidthDp < 365 ? 0 : style.dp(28);
+        if (params.leftMargin != gap) {
+            params.leftMargin = gap;
+            leaf.setLayoutParams(params);
+        }
+        int side = style.dp(full ? 22 : 12);
         status.setPadding(side, 0, side, 0);
     }
 
     private void bindLevel(DayPalette palette, XpProgress value) {
         boolean overview = date.getVisibility() == VISIBLE;
         int face = overview ? JournalColors.CANOPY : palette.leaf2;
+        level.setTypeface(overview ? android.graphics.Typeface.SERIF : style.serif);
         level.setTextSize(overview ? 17 : 20);
         progress.setTextSize(overview ? 11 : 14);
         greeting.setTextColor(palette.ink2);
@@ -135,7 +145,7 @@ public final class HeaderView extends FrameLayout {
         leaf.setRotation(overview ? 0 : 1.1f);
         leaf.bindSurface(palette, face, overview ? 0xff8ba08a : palette.leaf2Edge, overview ? 0 : 7, .7f);
         add.setTextColor(overview ? JournalColors.CREAM : palette.lightText);
-        add.setBackground(style.pill(overview ? JournalColors.CANOPY : palette.light, 24));
+        add.setBackground(style.pill(overview ? 0x80223e35 : palette.light, 24));
         leaf.setGrainSpec(overview ? null : GrainSpec.corner(LeafShape.Corner.TOP_RIGHT, value.ratio,
                 Arrays.asList(GrainOcclusion.text(greeting),
                         GrainOcclusion.text(level),

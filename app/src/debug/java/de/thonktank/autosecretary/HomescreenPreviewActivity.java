@@ -68,7 +68,12 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
         root.addView(screen, new FrameLayout.LayoutParams(-1, -1));
         HeaderView header = new HeaderView(this, () -> { });
         TodayUiModel dashboard = DebugPreviewFixtures.reference(preview);
-        header.bindOverview(java.time.LocalDate.of(2026, 11, "journal-overview".equals(preview) ? 29 : 18), palette, dashboard.xpProgress);
+        int day = switch (preview) {
+            case "journal-overview" -> 29;
+            case "journal-open" -> 28;
+            default -> 18;
+        };
+        header.bindOverview(java.time.LocalDate.of(2026, 11, day), palette, dashboard.xpProgress);
         screen.addView(header, new LinearLayout.LayoutParams(-1,
                 getResources().getDimensionPixelSize(R.dimen.header_height)));
         ScrollView scroll = new ScrollView(this);

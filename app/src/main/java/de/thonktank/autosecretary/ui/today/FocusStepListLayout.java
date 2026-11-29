@@ -61,7 +61,7 @@ public final class FocusStepListLayout extends ViewGroup {
         style = new UiStyle(context);
         autoScroller = scrollHost == null ? null : new EdgeAutoScroller(scrollHost,
                 () -> android.os.SystemClock.uptimeMillis(), style.dp(56), style.dp(360));
-        doneStatus = style.serif("", 15, 0, true, 400);
+        doneStatus = style.journalText("", 12);
         addView(doneStatus, new MarginLayoutParams(-1, -2));
         doneDetails = new LinearLayout(context);
         doneDetails.setOrientation(LinearLayout.VERTICAL);
@@ -134,6 +134,7 @@ public final class FocusStepListLayout extends ViewGroup {
                 addView(row, getChildCount() - 1, new MarginLayoutParams(-1, -2));
             row.bind(projected, model.palette,
                     model.repetitionInput, model.timers, actions);
+            if (detailed) row.setJournalDivider(index > 0);
             row.bindSwipe(model.task.actionTarget, projected, model.palette, actions);
             boolean reorderable = !projected.step.activeAction.isFlowExecution();
             final int renderedIndex = index;
@@ -195,8 +196,9 @@ public final class FocusStepListLayout extends ViewGroup {
     }
 
     private void applyDoneVisibility() {
-        doneStatus.setCompoundDrawablesWithIntrinsicBounds(0, 0,
-                expandedDone ? R.drawable.ic_expand_less : R.drawable.ic_expand_more, 0);
+        doneStatus.setCompoundDrawablesWithIntrinsicBounds(expandedDone
+                ? R.drawable.ic_expand_more : R.drawable.journal_chevron_right, 0, 0, 0);
+        doneStatus.setCompoundDrawablePadding(style.dp(4));
         doneStatus.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(palette.dot));
         doneDetails.setVisibility(expandedDone ? VISIBLE : GONE);
         requestLayout();
@@ -265,7 +267,7 @@ public final class FocusStepListLayout extends ViewGroup {
 
     private void updateRowMargin(FocusStepRowView row, int index) {
         MarginLayoutParams params = (MarginLayoutParams) row.getLayoutParams();
-        params.topMargin = index == 0
+        params.topMargin = detailed ? 0 : index == 0
                 ? (!detailed && doneStatus.getVisibility() == VISIBLE
                         ? style.dimen(R.dimen.focus_step_done_gap) : 0)
                 : style.dimen(index == 1 ? R.dimen.focus_step_first_following_gap

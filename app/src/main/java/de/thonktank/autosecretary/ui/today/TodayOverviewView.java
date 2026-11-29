@@ -41,8 +41,9 @@ import de.thonktank.autosecretary.presentation.alltasks.TaskListProjection;
 
 /** Keeps every leaf in the timeline and mounts one reusable step panel below its header. */
 public final class TodayOverviewView extends LinearLayout {
-    private static final LeafShape LEAF = new LeafShape(6, 28, 6, 25);
-    private static final LeafShape REVERSED = new LeafShape(28, 6, 25, 6);
+    private static final LeafShape LEAF = new LeafShape(6, 28, 6, 22);
+    private static final LeafShape REVERSED = new LeafShape(20, 6, 22, 5);
+    private static final LeafShape FORWARD = new LeafShape(6, 23, 5, 24);
     private final UiStyle style;
     private final TodayActionSink actions;
     private final ViewportColumn timeline;
@@ -116,8 +117,8 @@ public final class TodayOverviewView extends LinearLayout {
             }
             public View bind(int index, View previous) {
                 View row = items.isEmpty() ? emptyRow(previous)
-                        : bindRow(items.get(index), previous, selected, executions, occurrences, all, catalogActions);
-                if (previous == null) row.setLayoutParams(rowLayout(row, true));
+                        : bindRow(items.get(index), index, previous, selected, executions, occurrences, all, catalogActions);
+                row.setLayoutParams(rowLayout(row, index));
                 return row;
             }
         }, selected);
@@ -138,13 +139,13 @@ public final class TodayOverviewView extends LinearLayout {
         return empty;
     }
 
-    private View bindRow(TaskListProjection.Row projected, View previous, String selected,
+    private View bindRow(TaskListProjection.Row projected, int index, View previous, String selected,
                          Map<String, TodayUiModel.OpenTask> executions, Map<String, Integer> occurrences, boolean allDates,
                          AllTasksActionSink catalogActions) {
         TimelineItemUiModel item = projected.entry();
         if (item == null) {
             var definition = projected.definition();
-            TaskRow template = previous == null ? new TaskRow(definition.task.id.value, false) : (TaskRow) previous;
+            TaskRow template = previous == null ? new TaskRow(false) : (TaskRow) previous;
             template.bindTemplate(definition, palette, catalogActions);
             return template;
         }
@@ -155,7 +156,9 @@ public final class TodayOverviewView extends LinearLayout {
         }
         String key = item.task.actionTarget.item.key();
         var execution = executions.get(key);
-        TaskRow task = previous == null ? new TaskRow(item.task.taskId, false) : (TaskRow) previous;
+        TaskRow task = previous == null ? new TaskRow(false) : (TaskRow) previous;
+        task.setShape(key.equals(selected) ? LEAF : index % 2 == 0 ? REVERSED : FORWARD);
+        task.setRotation(key.equals(selected) ? 0 : index % 2 == 0 ? .5f : -.6f);
         task.bind(item.task, palette, execution == null ? null : execution.detail, key.equals(selected));
         if (execution != null) {
             boolean multiple = occurrences.get(item.task.taskId) > 1;
@@ -166,14 +169,14 @@ public final class TodayOverviewView extends LinearLayout {
         return task;
     }
 
-    private LayoutParams rowLayout(View row, boolean staggered) {
+    private LayoutParams rowLayout(View row, int index) {
         LayoutParams params = new LayoutParams(-1, -2);
-        if (staggered && row instanceof TaskRow task) {
-            int stagger = getResources().getConfiguration().screenWidthDp < 365 ? 4 : 10;
-            params.setMarginStart(style.dp(task.variant % 2 == 0 ? stagger : 0));
-            params.setMarginEnd(style.dp(task.variant % 2 == 0 ? 0 : stagger));
-            params.topMargin = style.dp(2);
-            params.bottomMargin = style.dp(6 + task.variant % 3 * 3);
+        if (row instanceof TaskRow task && !task.hidden) {
+            if (!task.expanded) {
+                params.setMarginStart(style.dp(index % 2 == 0 ? 8 : 1));
+                params.setMarginEnd(style.dp(index % 2 == 0 ? 3 : 7));
+            }
+            params.bottomMargin = style.dp(9);
         } else params.bottomMargin = style.dp(6);
         return params;
     }
@@ -211,7 +214,7 @@ public final class TodayOverviewView extends LinearLayout {
         TaskRow row = (TaskRow) timeline.row(key);
         if (inlineCard != null) inlineCard.setVisibility(model != null && row != null ? VISIBLE : GONE);
         if (standaloneCard != null) standaloneCard.setVisibility(model != null && row == null ? VISIBLE : GONE);
-        if (model == null) return;
+        if (model == null) { controls.placeMenu(null); return; }
         View inactive = row == null ? inlineCard : standaloneCard;
         if (inactive != null && inactive.getParent() instanceof ViewGroup parent) parent.removeView(inactive);
         if (row == null) {
@@ -220,6 +223,7 @@ public final class TodayOverviewView extends LinearLayout {
                 standaloneCard.setId(R.id.dashboard_focus);
             }
             attach(this, standaloneCard);
+            controls.placeMenu(null);
             attach(this, controls.tools());
             standaloneCard.bind(model, false, actions);
             return;
@@ -230,6 +234,7 @@ public final class TodayOverviewView extends LinearLayout {
             inlineCard.setId(R.id.dashboard_focus);
             inlineCard.setInline(true);
         }
+        controls.placeMenu(row.header);
         attach(row.body, controls.tools());
         attach(row.body, inlineCard);
         inlineCard.bind(model, actions, () -> {});
@@ -251,9 +256,9 @@ public final class TodayOverviewView extends LinearLayout {
             public String key(int i) { return hiddenItems.get(i).actionTarget.item.key(); }
             public View bind(int i, View previous) {
                 TimelineTaskUiModel item = hiddenItems.get(i);
-                TaskRow row = previous == null ? new TaskRow(item.taskId, true) : (TaskRow) previous;
+                TaskRow row = previous == null ? new TaskRow(true) : (TaskRow) previous;
                 row.bind(item, palette, null, false);
-                if (previous == null) row.setLayoutParams(rowLayout(row, false));
+                if (previous == null) row.setLayoutParams(rowLayout(row, i));
                 return row;
             }
         }, null);
@@ -277,10 +282,6 @@ public final class TodayOverviewView extends LinearLayout {
                 java.time.format.FormatStyle.SHORT)) + " · ") + getContext().getString(slots[slot.ordinal()]);
     }
 
-    private static int leafVariant(String taskId) {
-        return Math.floorMod(taskId.hashCode(), 5);
-    }
-
     private final class TaskRow extends LeafSurface {
         private final LinearLayout body;
         private final SwipeHeader header;
@@ -288,17 +289,16 @@ public final class TodayOverviewView extends LinearLayout {
         private final TextView title;
         private final TextView progress;
         private final TextView restore;
+        private final View divider;
         private final XpVesselView vessel;
         private final FlowChainStripView chains;
-        private final int variant;
         private final boolean hidden;
         private int vesselLevel;
         private boolean expanded;
         private String summary;
 
-        TaskRow(String taskId, boolean hidden) {
-            super(TodayOverviewView.this.getContext(), leafVariant(taskId) % 2 == 0 ? LEAF : REVERSED);
-            this.variant = leafVariant(taskId);
+        TaskRow(boolean hidden) {
+            super(TodayOverviewView.this.getContext(), LEAF);
             this.hidden = hidden;
             body = column(getContext());
             front().addView(body, new android.widget.FrameLayout.LayoutParams(-1, -2));
@@ -307,12 +307,18 @@ public final class TodayOverviewView extends LinearLayout {
             header.setMinimumHeight(style.dp(48));
             header.setPadding(style.dp(14), 0, style.dp(13), 0);
             body.addView(header, new LinearLayout.LayoutParams(-1, -2));
+            divider = new View(getContext());
+            LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, style.dp(1));
+            dividerParams.setMargins(style.dp(14), 0, style.dp(14), 0);
+            divider.setVisibility(GONE);
+            body.addView(divider, dividerParams);
             titleTarget = column(getContext());
             titleTarget.setGravity(Gravity.CENTER_VERTICAL);
             titleTarget.setMinimumHeight(style.dp(48));
             titleTarget.setPadding(0, style.dp(7), style.dp(6), style.dp(7));
-            title = style.serif("", 19, 0, false, 400);
-            progress = style.sans("", 13, 0, false);
+            title = style.serif("", 18, 0, false, 400);
+            title.setTypeface(android.graphics.Typeface.SERIF);
+            progress = style.journalText("", 12);
             titleTarget.addView(title);
             titleTarget.addView(progress);
             header.addView(titleTarget, new LinearLayout.LayoutParams(0, -2, 1));
@@ -369,10 +375,24 @@ public final class TodayOverviewView extends LinearLayout {
             this.expanded = expanded;
             int fill = JournalColors.paper(palette);
             int edge = JournalColors.edge(palette);
-            title.setTextSize(expanded ? 25 : 19);
-            header.setMinimumHeight(style.dp(expanded ? 68 : 48));
+            boolean narrow = getResources().getConfiguration().screenWidthDp < 365;
+            title.setTextSize(expanded ? (narrow ? 21 : 24) : 18);
+            header.setMinimumHeight(style.dp(expanded ? 73 : 48));
+            header.setPadding(style.dp(expanded && narrow ? 12 : expanded ? 18 : 15), expanded ? style.dp(6) : 0,
+                    style.dp(expanded ? 8 : 12), 0);
             bindSurface(palette, fill, edge, expanded ? 3f : 2f, .6f);
-            setRotation(hidden || expanded ? 0 : variant % 2 == 0 ? -.6f : .5f);
+            if (expanded) {
+                // The exposed lower sheet is part of the silhouette, including on software canvases.
+                var stack = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                        shape().drawable(getContext(), JournalColors.sheetEdge(palette), edge, 1),
+                        getBackground()});
+                stack.setLayerInset(0, style.dp(3), style.dp(4), 0, 0);
+                stack.setLayerInset(1, 0, 0, style.dp(4), style.dp(5));
+                setBackground(stack);
+            }
+            setPadding(0, 0, expanded ? style.dp(4) : 0, expanded ? style.dp(5) : 0);
+            divider.setVisibility(expanded ? VISIBLE : GONE);
+            divider.setBackgroundColor(edge);
             title.setText(item.title);
             title.setTextColor(palette.ink);
             WoodGrainView.applyTextHalo(title, fill);

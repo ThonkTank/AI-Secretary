@@ -48,9 +48,11 @@ public final class TodayDetailControls {
         this.actions = actions;
         style = new UiStyle(context);
         tools = bar();
-        stepsLabel = style.sans(context.getString(R.string.today_steps_label), 15, 0, true);
-        edit = button(R.string.today_edit_steps, false);
+        stepsLabel = style.journalText(context.getString(R.string.today_steps_label), 12);
+        edit = button(R.string.today_edit_steps);
         edit.setId(R.id.today_edit_steps);
+        edit.setCompoundDrawablesWithIntrinsicBounds(R.drawable.journal_pencil, 0, 0, 0);
+        edit.setCompoundDrawablePadding(style.dp(6));
         menu = style.sans("⋮", 21, 0, true);
         menu.setGravity(Gravity.CENTER);
         menu.setMinHeight(style.dp(48));
@@ -61,6 +63,13 @@ public final class TodayDetailControls {
         tools.addView(edit);
         tools.addView(menu);
         hide();
+    }
+
+    void placeMenu(LinearLayout header) {
+        LinearLayout parent = header == null ? tools : header;
+        if (menu.getParent() == parent) return;
+        ((LinearLayout) menu.getParent()).removeView(menu);
+        parent.addView(menu);
     }
 
     public View tools() { return tools; }
@@ -86,7 +95,8 @@ public final class TodayDetailControls {
         stepsLabel.setTextColor(palette.hint);
         stepsLabel.setVisibility(selected.steps.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         edit.setVisibility(occurrence ? View.VISIBLE : View.GONE);
-        edit.setTextColor(palette.ink);
+        edit.setTextColor(palette.ink2);
+        edit.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(palette.ink2));
         edit.setOnClickListener(view -> {
             PopupMenu popup = new PopupMenu(context, edit);
             popup.getMenu().add(R.string.step_add).setOnMenuItemClickListener(item -> {
@@ -117,8 +127,8 @@ public final class TodayDetailControls {
                 .drawable(context, palette.leaf2, palette.leaf2Edge, 1));
     }
 
-    private TextView button(int label, boolean bold) {
-        TextView view = style.sans(context.getString(label), 16, 0, bold);
+    private TextView button(int label) {
+        TextView view = style.journalText(context.getString(label), 13);
         view.setMinHeight(style.dp(48));
         view.setMinWidth(style.dp(48));
         view.setPadding(style.dp(8), 0, style.dp(8), 0);

@@ -72,12 +72,12 @@ public final class FocusStepRowView extends LinearLayout {
         header.setMinimumHeight(style.dp(48));
         reward = new DewDotView(context);
         header.addView(reward, new LinearLayout.LayoutParams(style.dp(48), style.dp(48)));
-        title = style.sans("", 19, 0, false);
+        title = style.journalText("", 15);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1);
-        titleParams.setMargins(style.dp(4), 0, style.dp(8), 0);
+        titleParams.setMargins(0, 0, style.dp(8), 0);
         titleArea = new LinearLayout(context);
         titleArea.setOrientation(VERTICAL);
         titleArea.addView(title, new LinearLayout.LayoutParams(-1, -2));
@@ -86,7 +86,7 @@ public final class FocusStepRowView extends LinearLayout {
         amount.setSingleLine(true);
         amount.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         header.addView(amount, new LinearLayout.LayoutParams(-2, -2));
-        menu = style.sans("⋮", 24, 0, true);
+        menu = style.journalText("⋯", 21);
         menu.setGravity(Gravity.CENTER);
         menu.setMinWidth(style.dp(48));
         menu.setMinHeight(style.dp(48));
@@ -151,6 +151,14 @@ public final class FocusStepRowView extends LinearLayout {
         bindRepetition(row, step, input, palette, events, restBlocks);
         bindAction(row.action, step, input, events, restBlocks);
         bindTimer(step, timer, timers.elapsedRealtime, palette, events);
+    }
+
+    void setJournalDivider(boolean following) {
+        bottomLine.setVisibility(GONE);
+        topLine.setVisibility(following ? VISIBLE : GONE);
+        LayoutParams params = (LayoutParams) topLine.getLayoutParams();
+        params.setMarginStart(style.dp(38));
+        body.setPadding(0, 0, 0, 0);
     }
 
     private void bindSurface(FocusStepUiModel step, boolean active, DayPalette palette) {

@@ -46,10 +46,10 @@ public final class TaskListControls extends LinearLayout {
     }
 
     private TextView button(int label) {
-        TextView button = style.sans(getContext().getString(label), 14, 0, false);
+        TextView button = style.journalText(getContext().getString(label), 13);
         button.setGravity(Gravity.CENTER);
         button.setMinHeight(style.dp(48));
-        button.setMinWidth(style.dp(48));
+        button.setMinWidth(style.dp(58));
         AccessibilityRoles.button(button);
         button.setPadding(style.dp(12), 0, style.dp(12), 0);
         addView(button, new LayoutParams(-2, -2));
@@ -61,20 +61,23 @@ public final class TaskListControls extends LinearLayout {
         int canopy = JournalColors.CANOPY;
         int parchment = JournalColors.CREAM;
         setGravity(Gravity.BOTTOM);
-        filter.setBackground(style.pill(canopy, 12));
+        filter.setBackground(new android.graphics.drawable.InsetDrawable(style.pill(0xcc284639, 12), 0, style.dp(5), 0, style.dp(5)));
         for (TextView tab : new TextView[]{today, allTasks}) {
             boolean targetAll = tab == allTasks;
             boolean active = all == targetAll;
             tab.setSelected(active);
+            tab.setTypeface(active ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
             tab.setTextColor(active ? canopy : parchment);
-            tab.setBackground(active ? new de.thonktank.autosecretary.ui.leaf.LeafShape(8, 8, 0, 0)
-                    .drawable(getContext(), parchment, parchment, 0) : null);
+            tab.setBackground(active ? new android.graphics.drawable.InsetDrawable(new de.thonktank.autosecretary.ui.leaf.LeafShape(8, 8, 0, 0)
+                    .drawable(getContext(), parchment, parchment, 0), 0, style.dp(9), 0, 0) : null);
+            tab.setPadding(style.dp(12), style.dp(9), style.dp(12), 0);
             tab.setOnClickListener(v -> {
                 if (!targetAll && state.status != AllTasksUiState.Status.ACTIVE)
                     actions.emit(AllTasksAction.statusChanged(AllTasksUiState.Status.ACTIVE));
                 if (!active) selectScope.accept(targetAll);
             });
         }
+        filter.setPadding(style.dp(12), 0, style.dp(12), 0);
         filter.setTextColor(parchment);
         boolean filtered = !state.query.trim().isEmpty() || state.status != AllTasksUiState.Status.ACTIVE
                 || !state.slots.isEmpty() || !state.recurrences.isEmpty() || state.weekday != 0 || priority != all;

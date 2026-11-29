@@ -67,6 +67,14 @@ public final class DebugPreviewFixtures {
 
     public static TodayUiModel reference(String state) {
         if ("journal-overview".equals(state)) return journalOverview();
+        if ("journal-open".equals(state)) return today(120,
+                morning(false, false).combo(9).reward(RewardBreakdown.fromStage(10, 0)).steps(List.of(
+                        step("wash", "Haare waschen", false, RewardBreakdown.fromStage(30, 0), 5),
+                        step("dress", "Anziehen", false, RewardBreakdown.fromStage(20, 0), 4),
+                        step("tablets", "Tabletten nehmen", false, RewardBreakdown.fromStage(10, 0), 2),
+                        step("shower", "Duschen", true))),
+                PreviewTask.named("laundry", "Wäsche aufhängen").order(2000),
+                PreviewTask.named("call", "Praxis anrufen").order(3000));
         if ("grown-leaf".equals(state)) return today(120, morning(false, false).combo(16).steps(List.of(
                 step("wash", "Haare waschen", false, RewardBreakdown.fromStage(10, 9)),
                 step("dress", "Anziehen", false, RewardBreakdown.fromStage(10, 5)),
@@ -148,7 +156,7 @@ public final class DebugPreviewFixtures {
     }
 
     public static List<CalendarEventSnapshot> referenceCalendar(String state) {
-        if ("empty".equals(state) || "evening".equals(state) || "journal-overview".equals(state)) return Collections.emptyList();
+        if ("empty".equals(state) || "evening".equals(state) || "journal-overview".equals(state) || "journal-open".equals(state)) return Collections.emptyList();
         return Collections.singletonList(new CalendarEventSnapshot("11:00", "Zahnarzt", 11 * 60));
     }
 

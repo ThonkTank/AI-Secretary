@@ -12,8 +12,8 @@ public final class FooterNavigationView extends LinearLayout {
     public FooterNavigationView(Context context, Consumer<NavigationDestination> navigate) {
         super(context);
         style = new UiStyle(context);
-        setGravity(Gravity.CENTER_VERTICAL);
-        setPadding(style.dp(8), style.dp(8), style.dp(8), style.dp(8));
+        setGravity(Gravity.CENTER);
+        setPadding(style.dp(4), 0, style.dp(4), 0);
         addTab(NavigationDestination.TODAY, R.id.navigation_today, R.string.task_list_name, R.drawable.nav_tasks, navigate);
         addTab(NavigationDestination.ASSISTANT, R.id.navigation_assistant, R.string.nav_assistant, R.drawable.nav_chat, navigate);
         addTab(NavigationDestination.OPTIONS, R.id.navigation_options, R.string.nav_options, R.drawable.nav_options, navigate);
@@ -21,7 +21,7 @@ public final class FooterNavigationView extends LinearLayout {
 
     private void addTab(NavigationDestination destination, int id, int name, int icon,
                         Consumer<NavigationDestination> navigate) {
-        TextView tab = style.sans(getContext().getString(name), 14, 0, false);
+        TextView tab = style.journalText(getContext().getString(name), 12);
         tab.setId(id);
         tab.setTag(destination);
         tab.setGravity(Gravity.CENTER);
@@ -43,10 +43,12 @@ public final class FooterNavigationView extends LinearLayout {
             TextView tab = (TextView) getChildAt(index);
             boolean current = tab.getTag() == active;
             tab.setSelected(current);
+            tab.setTypeface(current ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
             int ink = current ? palette.ink : palette.ink2;
             tab.setTextColor(ink);
             tab.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(ink));
-            tab.setBackground(current ? style.pill(palette.leaf2, 13) : null);
+            tab.setBackground(current ? new android.graphics.drawable.InsetDrawable(
+                    style.pill(palette.leaf2, 13), .16f, 0f, .16f, 0f) : null);
         }
     }
 }
