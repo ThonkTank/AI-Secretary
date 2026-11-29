@@ -549,7 +549,12 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertNotIn("gh release download", current)
         self.assertNotIn("releases/latest", current)
         self.assertIn('"$SOURCE_APK" "$CANDIDATE/$APK_ASSET" "$CANDIDATE/upgrade-test.apk"', current)
-        self.assertIn("./scripts/ci/run-upgrade-test.sh", current)
+        self.assertIn('CURRENT_FIXTURE=%s', current)
+        self.assertIn('-timezone Etc/UTC', current)
+        self.assertIn('python3 scripts/ci/current_upgrade_clock.py "$CURRENT_FIXTURE"', current)
+        historical = WORKFLOW.split("\n  upgrade:", 1)[1].split("\n  current-upgrade:", 1)[0]
+        self.assertIn("./scripts/ci/run-upgrade-test.sh", historical)
+        self.assertNotIn("current_upgrade_clock.py", historical)
         self.assertIn("needs.current-upgrade.result == 'success'", publish)
         self.assertIn("needs: [package, upgrade, current-upgrade, release_scope]", publish)
         self.assertLess(publish.index("verification_gate.py publish"), publish.index("gh release create"))

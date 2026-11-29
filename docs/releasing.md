@@ -70,7 +70,11 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
 6. Der aktuelle In-place-Smoke auf API 35 erhält Aufgaben, Today-Platzierung und Verlauf auch bei
    unverändertem Schema. Im aktuellen Template bindet `${TODAY}` die offene Fälligkeit und
    ihre Platzierung gemeinsam an den UTC-Planungstag; historische Datumswerte bleiben erhalten.
-   So wird eine reguläre Tagesfortschreibung nicht fälschlich als Updateverlust geprüft.
+   `scripts/ci/current_upgrade_clock.py` setzt den isolierten API-35-Emulator für diesen Smoke
+   auf UTC-Mittag des gebundenen Fixture-Tags. Das Skript prüft den Tag vor und nach dem Upgrade
+   und stellt die Uhr und ihre Automatik anschließend wieder her. Eine abweichende Uhr blockiert
+   den Lauf. So bleibt die offene Today-Platzierung auch bei einem UTC-Tageswechsel zwischen
+   Planung und Test aktiv.
    Im selben aktuellen Lane wird der frühe Diagnosezugang mit dem regulär signierten Helper
    geprüft: Die vorherige APK muss einen Bericht oder eine ausdrückliche Nichtunterstützung
    liefern, der neue Kandidat zwingend einen erfolgreichen Bericht. Ein generischer Absturz
