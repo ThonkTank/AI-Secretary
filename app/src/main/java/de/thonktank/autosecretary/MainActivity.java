@@ -82,6 +82,7 @@ public class MainActivity extends ComponentActivity {
         @Override public void onRetry(String id) {
             secretary.retry(id, container.clock.today(), todayViewModel.state().getValue().today());
         }
+        @Override public void onLoadOlderMessages() { secretary.loadOlderMessages(); }
         @Override public void onConfirm(String id) { secretary.confirm(id); }
         @Override public void onReject(String id) { secretary.reject(id); }
         @Override public void onOpenTask(String key) { openChatTask(key); }

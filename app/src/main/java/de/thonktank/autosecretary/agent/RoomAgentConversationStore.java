@@ -1,34 +1,47 @@
 package de.thonktank.autosecretary.agent;
 
+import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.data.local.AgentDao;
 import de.thonktank.autosecretary.data.local.AgentMessageEntity;
 import de.thonktank.autosecretary.data.local.AgentProposalEntity;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
 
 public final class RoomAgentConversationStore implements AgentConversationStore {
     private final AgentDao dao;
+    private final AppDatabase database;
 
-    private final de.thonktank.autosecretary.AppDatabase database;
-
-    public RoomAgentConversationStore(de.thonktank.autosecretary.AppDatabase database) {
+    public RoomAgentConversationStore(AppDatabase database) {
         this.database = database;
         this.dao = database.agent();
     }
 
-    @Override public String transact(java.util.concurrent.Callable<String> change) {
+    @Override public <T> T transact(Callable<T> change) {
         return database.runInTransaction(change);
     }
 
-    @Override public List<Message> messages() {
-        List<Message> result = new ArrayList<>();
-        for (AgentMessageEntity value : dao.messages())
-            result.add(new Message(value.id, value.role, value.body, value.createdAtEpochMillis));
+    @Override public List<Message> latestMessages(int limit) {
+        return chronological(dao.latestMessages(limit));
+    }
+
+    @Override public List<Message> olderMessages(long beforeSequence, int limit) {
+        return chronological(dao.olderMessages(beforeSequence, limit));
+    }
+
+    private static List<Message> chronological(List<AgentMessageEntity> newestFirst) {
+        List<Message> result = new ArrayList<>(newestFirst.size());
+        for (int i = newestFirst.size() - 1; i >= 0; i--)
+            result.add(message(newestFirst.get(i)));
         return result;
     }
 
-    @Override public void appendMessage(String id, String role, String body, long createdAt) {
-        dao.appendTurnMessage(id, role, body, createdAt, null);
+    private static Message message(AgentMessageEntity value) {
+        return new Message(value.id, value.sequence, value.role, value.body, value.createdAtEpochMillis);
+    }
+
+    @Override public Message appendMessage(String id, String role, String body, long createdAt) {
+        return message(dao.appendTurnMessage(id, role, body, createdAt, null));
     }
 
     @Override public Proposal pendingProposal() { return proposal(dao.firstPendingProposal()); }
@@ -39,10 +52,14 @@ public final class RoomAgentConversationStore implements AgentConversationStore 
         return value == null ? null : new Proposal(value.id, value.status, value.payloadJson);
     }
 
-    @Override public void appendReply(String messageId, String body, String proposalId, String payload, long createdAt) {
-        AgentProposalEntity proposal = proposalId == null ? null :
-                new AgentProposalEntity(proposalId, messageId, "PENDING", payload, createdAt, 0);
-        dao.appendTurnMessage(messageId, "assistant", body, createdAt, proposal);
+    @Override public Message appendReply(String questionId, String messageId, String body,
+                                         String proposalId, String payload, long createdAt) {
+        return transact(() -> {
+            if (!questionId.equals(dao.latestMessageId())) return null;
+            AgentProposalEntity proposal = proposalId == null ? null :
+                    new AgentProposalEntity(proposalId, messageId, "PENDING", payload, createdAt, 0);
+            return message(dao.appendTurnMessage(messageId, "assistant", body, createdAt, proposal));
+        });
     }
 
     @Override public boolean resolve(String id, String status, long resolvedAt) {
