@@ -5,10 +5,9 @@ import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.lifecycle.viewmodel.CreationExtras;
 import de.thonktank.autosecretary.AppContainer;
-import de.thonktank.autosecretary.agent.AgentConnectionStore;
 import de.thonktank.autosecretary.agent.AgentConversationStore;
 import de.thonktank.autosecretary.agent.AgentConversationStore.Message;
-import de.thonktank.autosecretary.agent.AgentGatewayClient;
+import de.thonktank.autosecretary.agent.AgentInference;
 import de.thonktank.autosecretary.agent.AgentJsonCodec;
 import de.thonktank.autosecretary.domain.model.AgentTaskChangeResult;
 import de.thonktank.autosecretary.domain.model.AgentTaskChangeSet;
@@ -28,11 +27,10 @@ import kotlinx.coroutines.flow.StateFlowKt;
 /** Owns the local conversation and is the only path from a confirmed proposal to task writes. */
 public final class SecretaryViewModel extends ViewModel {
     private static final int PAGE_SIZE = 40;
-    private static final String ACTION_FAILED = "Der Sekretär ist gerade nicht erreichbar.";
+    private static final String ACTION_FAILED = "Der lokale Assistent konnte die Anfrage nicht abschließen.";
     private final AgentConversationStore conversation;
     private final CatalogUseCases catalog;
-    private final AgentConnectionStore connections;
-    private final AgentGatewayClient gateway;
+    private final AgentInference inference;
     private final AgentJsonCodec codec;
     private final IdGenerator ids;
     private final AppLogger logger;
@@ -41,18 +39,17 @@ public final class SecretaryViewModel extends ViewModel {
     private final Object lock = new Object();
 
     public SecretaryViewModel(AgentConversationStore conversation, CatalogUseCases catalog,
-                       AgentConnectionStore connections, AgentGatewayClient gateway,
+                       AgentInference inference,
                        AgentJsonCodec codec, IdGenerator ids, AppLogger logger,
                        ExecutorService worker) {
         this.conversation = conversation;
         this.catalog = catalog;
-        this.connections = connections;
-        this.gateway = gateway;
+        this.inference = inference;
         this.codec = codec;
         this.ids = ids;
         this.logger = logger;
         this.worker = worker;
-        state = StateFlowKt.MutableStateFlow(SecretaryScreenState.empty(false, ""));
+        state = StateFlowKt.MutableStateFlow(SecretaryScreenState.empty());
         worker.execute(() -> {
             publishPage(conversation.latestMessages(PAGE_SIZE + 1));
             refreshDetails("", false);
@@ -60,13 +57,6 @@ public final class SecretaryViewModel extends ViewModel {
     }
 
     public StateFlow<SecretaryScreenState> state() { return state; }
-
-    public void configure(String endpoint, String token) {
-        runExclusive(() -> {
-            connections.save(endpoint, token);
-            return "";
-        });
-    }
 
     public void loadOlderMessages() {
         synchronized (lock) {
@@ -92,7 +82,6 @@ public final class SecretaryViewModel extends ViewModel {
         String message = text == null ? "" : text.trim();
         if (message.isEmpty()) { publishError("Bitte zuerst eine Nachricht eingeben."); return; }
         if (message.length() > 4000) { publishError("Die Nachricht ist zu lang."); return; }
-        if (!state.getValue().configured) { publishError("Bitte zuerst das Gateway verbinden."); return; }
         runExclusive(() -> {
             Message question = conversation.appendMessage(ids.nextId(), "user", message,
                     System.currentTimeMillis());
@@ -117,7 +106,7 @@ public final class SecretaryViewModel extends ViewModel {
 
         String request = codec.request(history, catalog.loadAgentTaskCatalog.execute(), date, today);
         AgentJsonCodec.Turn turn = codec.response(
-                gateway.turn(connections.connection(), request));
+                inference.turn(request));
         Message reply = conversation.appendReply(questionId, ids.nextId(), turn.message,
                 turn.proposal == null ? null : turn.proposal.id,
                 turn.proposal == null ? null : codec.proposal(turn.proposal), System.currentTimeMillis());
@@ -171,7 +160,8 @@ public final class SecretaryViewModel extends ViewModel {
                     error = action.run();
                 } catch (Exception failure) {
                     logger.error("SecretaryViewModel", "Agent action failed", failure);
-                    error = failure instanceof IllegalArgumentException ? failure.getMessage() : ACTION_FAILED;
+                    error = failure instanceof IllegalArgumentException || failure instanceof java.io.IOException
+                            ? failure.getMessage() : ACTION_FAILED;
                 }
                 refreshDetails(error, true);
             });
@@ -180,19 +170,16 @@ public final class SecretaryViewModel extends ViewModel {
 
     private void refreshDetails(String error, boolean actionFinished) {
         SecretaryScreenState previous = state.getValue();
-        String endpoint = previous.endpoint;
         AgentTaskChangeSet pending = previous.pendingProposal;
         try {
-            String storedEndpoint = connections.endpoint();
             pending = readPendingProposal();
-            endpoint = storedEndpoint;
         } catch (RuntimeException failure) {
             logger.error("SecretaryViewModel", "Could not refresh assistant details", failure);
             if (error == null || error.isEmpty()) error = "Die Assistentendaten konnten nicht geladen werden.";
         }
         synchronized (lock) {
             SecretaryScreenState current = state.getValue();
-            state.setValue(current.withDetails(endpoint, pending, error, !actionFinished && current.sending));
+            state.setValue(current.withDetails(pending, error, !actionFinished && current.sending));
         }
     }
 
@@ -257,7 +244,7 @@ public final class SecretaryViewModel extends ViewModel {
             if (!modelClass.isAssignableFrom(SecretaryViewModel.class))
                 throw new IllegalArgumentException("Unsupported ViewModel " + modelClass);
             return (T) new SecretaryViewModel(container.agentConversation, container.catalog,
-                    container.agentConnections, container.agentGateway, container.agentJson,
+                    container.agentInference, container.agentJson,
                     container.ids, container.logger, Executors.newSingleThreadExecutor());
         }
     }

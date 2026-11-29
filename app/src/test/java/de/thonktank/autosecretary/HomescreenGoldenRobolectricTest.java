@@ -65,8 +65,8 @@ public final class HomescreenGoldenRobolectricTest {
 
     @Test
     @Config(sdk = 35, qualifiers = "w320dp-h700dp-xhdpi")
-    public void renderNarrowAssistantConnection() throws Exception {
-        render("assistant-connection", 640, 1400, true);
+    public void renderNarrowAssistantEmpty() throws Exception {
+        render("assistant-empty", 640, 1400, true);
     }
 
     @Test

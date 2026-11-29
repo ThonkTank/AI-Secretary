@@ -68,7 +68,7 @@ final class TodayProductInteractionScenario {
                 awaitFocus(root, secondTitle);
                 assertEquals(expected, keys(queue(container)));
                 object(device, By.res(context.getPackageName(), "navigation_assistant")).click();
-                object(device, By.text("Gateway verbinden"));
+                object(device, By.desc("Senden"));
                 activity = scenario.recreate();
                 root = activity.getWindow().getDecorView();
                 object(device, By.text("Aufgabe öffnen · " + secondTitle)).click();

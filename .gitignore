@@ -7,3 +7,5 @@ local.properties
 *.jks
 __pycache__/
 *.pyc
+
+.cxx/

@@ -7,6 +7,26 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+abstract class PrepareAssistantModel : DefaultTask() {
+    @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val script: RegularFileProperty
+    @get:Internal abstract val cache: DirectoryProperty
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+    @get:Inject abstract val execOperations: ExecOperations
+
+    @TaskAction fun prepare() {
+        execOperations.exec {
+            commandLine("python3", script.get().asFile, cache.get().asFile, assets.get().asFile)
+        }
+    }
+}
+
+val prepareAssistantModel = tasks.register<PrepareAssistantModel>("prepareAssistantModel") {
+    script.set(rootProject.layout.projectDirectory.file("scripts/assistant/prepare_model.py"))
+    cache.set(gradle.gradleUserHomeDir.resolve("caches/autosecretary-model"))
+    assets.set(layout.buildDirectory.dir("generated/assistantAssets"))
+}
+
 abstract class PrepareHistoricalUpgradeFixtures : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -84,6 +104,7 @@ if (requireReleaseSigning && !signingReady) {
 android {
     namespace = "de.thonktank.autosecretary"
     compileSdk = 37
+    androidResources.noCompress += "gguf"
 
     defaultConfig {
         applicationId = "de.thonktank.autosecretary"
@@ -135,6 +156,7 @@ android {
 
     buildTypes {
         getByName("debug") {
+            matchingFallbacks += "release"
             // Keep the debuggable product surface readable while trimming unused library code.
             // Compose Foundation otherwise pushes the unshrunk APK beyond the roadmap budget.
             isMinifyEnabled = true
@@ -148,7 +170,7 @@ android {
             // graph is deliberately not inferred while shrinking the compact debug product.
             initWith(getByName("debug"))
             isMinifyEnabled = false
-            matchingFallbacks += listOf("debug")
+            matchingFallbacks += listOf("debug", "release")
             if (!useUpgradeProbeRunner) {
                 applicationIdSuffix = ".test"
                 manifestPlaceholders["appLabel"] = "Auto Secretary Test"
@@ -199,6 +221,9 @@ android {
 }
 
 androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(prepareAssistantModel, PrepareAssistantModel::assets)
+    }
     onVariants(selector().withBuildType("instrumentation")) { variant ->
         variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(
             prepareHistoricalUpgradeFixtures, PrepareHistoricalUpgradeFixtures::assets,
@@ -225,6 +250,7 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 dependencies {
+    implementation(project(":assistant-runtime"))
     implementation(project(":core-domain"))
     implementation(project(":today-core"))
     implementation("androidx.core:core:1.18.0")

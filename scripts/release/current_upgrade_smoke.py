@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 
+from release_tool import production_code, file_sha256
 from upgrade_fixture_tool import (COMMIT, DATABASE_CONTRACT, UpgradeFixtureError, database_version,
                                   read_json, write_json, validate_current_smoke, verify_source)
 
@@ -23,9 +24,10 @@ def select_source(plan: dict, releases: list[dict]) -> dict:
         if release.get("draft") is not False or release.get("prerelease") is not False:
             continue
         tag = release.get("tag_name", "")
-        if not isinstance(tag, str) or not re.fullmatch(re.escape(prefix) + r"[0-9]+", tag):
+        version = production_code(tag, prefix)
+        if version is None:
             continue
-        candidates.append((int(tag[len(prefix):]), release))
+        candidates.append((version, release))
     if not candidates:
         raise UpgradeFixtureError("Current published production source is missing")
     highest = max(version for version, _ in candidates)
@@ -68,7 +70,7 @@ def fixture(plan: dict, release: dict, tag_ref: dict, metadata_path: Path, apk_p
             "versionCode": metadata["versionCode"], "databaseVersion": source_version,
             "commitSha": release["target_commitish"], "packageName": metadata["packageName"],
             "apkAsset": plan["apkAsset"], "metadataAsset": plan["metadataAsset"],
-            "apkSha256": hashlib.sha256(apk_path.read_bytes()).hexdigest(),
+            "apkSha256": file_sha256(apk_path),
             "metadataSha256": hashlib.sha256(metadata_path.read_bytes()).hexdigest(),
             "signerSha256": plan["signerSha256"],
         },

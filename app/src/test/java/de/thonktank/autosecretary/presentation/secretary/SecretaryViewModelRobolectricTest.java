@@ -43,7 +43,6 @@ public final class SecretaryViewModelRobolectricTest {
     private boolean failFirst;
     private boolean failNextOlderRead;
     private boolean failNextProposalRead;
-    private boolean failNextEndpointRead;
     private final List<String> requests = new CopyOnWriteArrayList<>();
     private final List<MessageQuery> messageQueries = new CopyOnWriteArrayList<>();
 
@@ -73,7 +72,7 @@ public final class SecretaryViewModelRobolectricTest {
                 .put("proposal", new JSONObject(codec.proposal(proposal))).toString();
         worker = Executors.newSingleThreadExecutor();
         viewModel = new SecretaryViewModel(new FaultingConversationStore(), app.catalog,
-                new FixedConnection(), (connection, request) -> {
+                request -> {
                     requests.add(request);
                     if (failFirst) {
                         failFirst = false;
@@ -83,7 +82,6 @@ public final class SecretaryViewModelRobolectricTest {
                 }, codec,
                 () -> "message-" + ++ids, new SilentLogger(), worker);
         awaitIdle();
-        assertTrue(viewModel.state().getValue().configured);
     }
 
     @After public void close() {
@@ -197,24 +195,6 @@ public final class SecretaryViewModelRobolectricTest {
         assertVisibleSequence(1, 45);
     }
 
-    @Test public void endpointReadFailureReleasesTheActionForAnotherSend() throws Exception {
-        startViewModel();
-        failNextEndpointRead = true;
-
-        viewModel.configure("https://agent.example", "x".repeat(20));
-        awaitIdle();
-        var failed = viewModel.state().getValue();
-        assertTrue(failed.configured);
-        assertFalse(failed.sending);
-        assertFalse(failed.error.isEmpty());
-
-        viewModel.send("Routine", DATE, TodayUiModel.empty());
-        awaitIdle();
-        assertEquals(1, requests.size());
-        assertTrue(viewModel.state().getValue().error.isEmpty());
-        assertNotNull(viewModel.state().getValue().pendingProposal);
-    }
-
     @Test public void proposalReadFailureKeepsTheTurnAndAllowsARefresh() throws Exception {
         startViewModel();
         failNextProposalRead = true;
@@ -228,7 +208,7 @@ public final class SecretaryViewModelRobolectricTest {
         assertNull(failed.pendingProposal);
         assertNotNull(conversation.proposal("proposal-1"));
 
-        viewModel.configure("https://agent.example", "x".repeat(20));
+        viewModel.retry(failed.messages.get(0).id, DATE, TodayUiModel.empty());
         awaitIdle();
         var recovered = viewModel.state().getValue();
         assertTrue(recovered.error.isEmpty());
@@ -311,18 +291,6 @@ public final class SecretaryViewModelRobolectricTest {
         @Override public boolean resolve(String id, String status, long resolvedAt) {
             return conversation.resolve(id, status, resolvedAt);
         }
-    }
-
-    private final class FixedConnection implements AgentConnectionStore {
-        public String endpoint() {
-            if (failNextEndpointRead) {
-                failNextEndpointRead = false;
-                throw new IllegalStateException("Endpoint unavailable");
-            }
-            return "https://agent.example";
-        }
-        public Connection connection() { return new Connection(endpoint(), "x".repeat(20)); }
-        public void save(String endpoint, String token) { }
     }
 
     private static final class SilentLogger implements AppLogger {

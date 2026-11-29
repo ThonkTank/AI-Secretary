@@ -12,8 +12,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +36,6 @@ class SecretaryComposeHostView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : AbstractComposeView(context, attrs) {
     interface Listener {
-        fun onConfigure(endpoint: String, token: String)
         fun onSend(message: String)
         fun onRetry(messageId: String)
         fun onLoadOlderMessages()
@@ -47,7 +44,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
         fun onOpenTask(key: String)
     }
 
-    private var state by mutableStateOf(SecretaryScreenState.empty(false, ""))
+    private var state by mutableStateOf(SecretaryScreenState.empty())
     private var palette by mutableStateOf(DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO))
     private var listener: Listener? = null
 
@@ -73,17 +70,13 @@ class SecretaryComposeHostView @JvmOverloads constructor(
         val edge = Color(JournalColors.edge(palette))
         val paper = RoundedCornerShape(7.dp, 28.dp, 7.dp, 20.dp)
         var draft by rememberSaveable { mutableStateOf("") }
-        var configuring by remember(state.configured) { mutableStateOf(!state.configured) }
-        var endpoint by remember(state.endpoint) { mutableStateOf(state.endpoint) }
-        var token by remember { mutableStateOf("") }
         val history = rememberLazyListState()
         var hasShownMessages by rememberSaveable { mutableStateOf(false) }
         val newest = state.messages.lastOrNull()
-        val showRetry = newest?.role == "user" && !state.sending && state.configured
+        val showRetry = newest?.role == "user" && !state.sending
         val followNewest = !history.canScrollBackward
         LaunchedEffect(newest?.id, state.pendingProposal?.id, showRetry) {
             if (newest != null) {
-                // The empty list can initially be anchored to the connection card.
                 if (!hasShownMessages || followNewest) history.scrollToItem(0)
                 hasShownMessages = true
             }
@@ -94,8 +87,6 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                 androidx.compose.foundation.text.BasicText("Assistent", Modifier.weight(1f),
                     style = TextStyle(color = Color(JournalColors.CREAM), fontSize = 34.sp,
                         fontFamily = FontFamily.Serif))
-                if (state.configured) TextButton(if (configuring) "schließen" else "Verbindung",
-                    Color(JournalColors.CREAM)) { configuring = !configuring }
             }
             Column(Modifier.fillMaxSize().background(surface, paper).border(1.dp, edge, paper).padding(14.dp)) {
                 if (state.error.isNotEmpty())
@@ -137,28 +128,22 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                             }
                         }
                     }
-                    if (state.messages.isEmpty() && !configuring) item(key = "empty") {
-                        Text("Womit möchtest du anfangen?", muted, 15, fontStyle = FontStyle.Italic,
+                    if (state.messages.isEmpty()) item(key = "empty") {
+                        Text("Welche Aufgabe möchtest du planen? Der Assistent arbeitet auf diesem Gerät.", muted, 15, fontStyle = FontStyle.Italic,
                             modifier = Modifier.padding(vertical = 24.dp))
                     }
-                    if (configuring) item(key = "connection") {
-                        ConnectionCard(endpoint, token, palette,
-                            onEndpoint = { endpoint = it }, onToken = { token = it }) {
-                            listener?.onConfigure(endpoint, token)
-                            token = ""
-                        }
-                    }
                 }
+                if (state.sending) Text("Lokaler Assistent arbeitet …", muted, 13)
                 val key = taskKey
                 if (key != null) TextButton("Aufgabe öffnen · " + taskTitle, ink) { listener?.onOpenTask(key) }
-                if (!configuring) Row(Modifier.fillMaxWidth().padding(top = 6.dp)
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp)
                     .background(Color(palette.leaf2), RoundedCornerShape(15.dp))
                     .border(1.dp, edge, RoundedCornerShape(15.dp)).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     BasicInput(draft, "Nachricht", ink, Color(palette.leaf2), Modifier.weight(1f).heightIn(min = 48.dp)) {
                         draft = it
                     }
-                    val canSend = !state.sending && state.configured && draft.isNotBlank() && draft.trim().length <= 4000
+                    val canSend = !state.sending && draft.isNotBlank() && draft.trim().length <= 4000
                     Box(Modifier.size(48.dp).clickable(enabled = canSend,
                         role = androidx.compose.ui.semantics.Role.Button) {
                         val outgoing = draft.trim()
@@ -174,28 +159,6 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                 }
             }
         }
-    }
-}
-
-@Composable private fun ConnectionCard(
-    endpoint: String,
-    token: String,
-    palette: DayPalette,
-    onEndpoint: (String) -> Unit,
-    onToken: (String) -> Unit,
-    save: () -> Unit,
-) {
-    val ink = Color(palette.ink)
-    Column(Modifier.fillMaxWidth().background(Color(palette.leaf2), RoundedCornerShape(18.dp))
-        .padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text("Gateway verbinden", ink, 17, FontWeight.SemiBold)
-        BasicInput(endpoint, "https://…run.app", ink, Color(palette.background),
-            Modifier.fillMaxWidth(), changed = onEndpoint)
-        BasicInput(token, "Zugriffstoken", ink, Color(palette.background), Modifier.fillMaxWidth(),
-            obscure = true, changed = onToken)
-        Text("Beim Senden erhält das Gateway bis zu 20 der jüngsten Nachrichten, den Aufgabenkatalog und die offenen Schritte von heute.",
-            Color(palette.muted), 13)
-        ActionButton("Speichern", palette, endpoint.isNotBlank() && token.isNotBlank(), save)
     }
 }
 
@@ -239,13 +202,11 @@ class SecretaryComposeHostView @JvmOverloads constructor(
     ink: Color,
     background: Color,
     modifier: Modifier,
-    obscure: Boolean = false,
     changed: (String) -> Unit,
 ) {
     Box(modifier.background(background, RoundedCornerShape(14.dp)).padding(13.dp)) {
         if (value.isEmpty()) Text(hint, ink.copy(alpha = .55f), 15)
-        BasicTextField(value, changed, Modifier.fillMaxWidth().semantics { contentDescription = hint }, textStyle = TextStyle(ink, 15.sp),
-            visualTransformation = if (obscure) PasswordVisualTransformation() else VisualTransformation.None)
+        BasicTextField(value, changed, Modifier.fillMaxWidth().semantics { contentDescription = hint }, textStyle = TextStyle(ink, 15.sp))
     }
 }
 

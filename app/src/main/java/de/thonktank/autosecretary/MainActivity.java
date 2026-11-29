@@ -75,7 +75,6 @@ public class MainActivity extends ComponentActivity {
     private OptionsViewModel optionsViewModel;
     private SecretaryViewModel secretary;
     private final SecretaryComposeHostView.Listener chatActions = new SecretaryComposeHostView.Listener() {
-        @Override public void onConfigure(String url, String token) { secretary.configure(url, token); }
         @Override public void onSend(String message) {
             secretary.send(message, container.clock.today(), todayViewModel.state().getValue().today());
         }

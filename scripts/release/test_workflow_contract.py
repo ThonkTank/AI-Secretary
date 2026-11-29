@@ -224,7 +224,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn('android:exported="false"', DEBUG_MANIFEST)
         self.assertNotIn("ComposeSmokeActivity", MAIN_MANIFEST)
         self.assertIn(
-            'test "$(stat -c%s app/build/outputs/apk/debug/app-debug.apk)" -lt 10485760',
+            'python3 scripts/ci/check-assistant-apk.py app/build/outputs/apk/debug/app-debug.apk 10',
             WORKFLOW,
         )
 
@@ -367,14 +367,14 @@ class WorkflowContractTest(unittest.TestCase):
         upgrade = WORKFLOW.split("\n  upgrade:", 1)[1].split("\n  publish:", 1)[0]
 
         self.assertIn(
-            'test "$(stat -c%s app/build/outputs/apk/release/app-release-unsigned.apk)" -lt 8388608',
+            'python3 scripts/ci/check-assistant-apk.py app/build/outputs/apk/release/app-release-unsigned.apk 8',
             quality_build,
         )
         self.assertIn(
             'test "$(du -cb app/src/main/res/font/*.ttf | tail -1 | cut -f1)" -lt 1677722',
             quality_build,
         )
-        self.assertIn("MAX_APK_BYTES = 8 * 1024 * 1024", RELEASE_TOOL)
+        self.assertIn("MAX_APK_BYTES = 768 * 1024 * 1024", RELEASE_TOOL)
         for job in (instrumentation, animation):
             with self.subTest(job=job[:40]):
                 self.assertIn("fromJSON(needs.release_scope.outputs.native_matrix)", job)
