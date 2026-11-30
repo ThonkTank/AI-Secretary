@@ -138,7 +138,7 @@ public final class TaskEditorFeatureRobolectricTest {
 
         TaskStepDefinition edited = de.thonktank.autosecretary.testing.StepTestFixtures.definition(stableId, 0, "Neu", 0,
                 StepAmount.setsReps(4, 10), "25 kg");
-        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, ids, clock).execute(task.id,
+        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.transactions, ids, clock).execute(task.id,
                 definition("Training neu", Recurrence.DAILY, 0, TaskBoundKind.FOREVER,
                         null, Collections.singletonList(edited)));
 
@@ -201,7 +201,7 @@ public final class TaskEditorFeatureRobolectricTest {
                         StepAmount.none(), ""),
                 de.thonktank.autosecretary.testing.StepTestFixtures.definition(templates.get(1).id, 1, "Intervall", 0, 2,
                         StepAmount.none(), "")));
-        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, ids, clock).execute(task.id, edited);
+        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.transactions, ids, clock).execute(task.id, edited);
         repository = new RoomRepositoryFixture(database);
         assertEquals(TODAY, repository.catalog.findTask(task.id).cadenceAnchorOn);
 
@@ -242,7 +242,7 @@ public final class TaskEditorFeatureRobolectricTest {
         TaskDefinition everyFiveDays = new TaskDefinition("Intervall", null, TaskSlot.MORNING,
                 Recurrence.INTERVAL, 5, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", Collections.emptyList());
-        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, ids, clock).execute(task.id, everyFiveDays);
+        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.transactions, ids, clock).execute(task.id, everyFiveDays);
 
         Task updated = repository.catalog.findTask(task.id);
         assertEquals(TODAY.plusDays(1), updated.nextDueOn);

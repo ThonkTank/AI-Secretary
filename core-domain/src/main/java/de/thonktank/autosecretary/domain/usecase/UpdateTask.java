@@ -10,10 +10,7 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskPriority;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
-import de.thonktank.autosecretary.domain.model.StepActivationKind;
-import de.thonktank.autosecretary.domain.model.StepFlowDefinition;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 
@@ -28,18 +25,15 @@ public final class UpdateTask {
     private final CatalogRepository catalog;
     private final StepRepository steps;
     private final TodayRepository today;
-    private final FlowRepository flows;
     private final TransactionRunner transactions;
     private final IdGenerator ids;
     private final Clock clock;
 
     public UpdateTask(CatalogRepository catalog, StepRepository steps, TodayRepository today,
-                      FlowRepository flows,
                       TransactionRunner transactions, IdGenerator ids, Clock clock) {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
-        this.flows = flows;
         this.transactions = transactions;
         this.ids = ids;
         this.clock = clock;
@@ -55,15 +49,14 @@ public final class UpdateTask {
 
     public void execute(TaskId id, TaskDefinition definition) {
         transactions.inTransaction(() -> {
-            executeInsideTransaction(id, definition, true);
+            executeInsideTransaction(id, definition);
             return null;
         });
     }
 
-    void executeInsideTransaction(TaskId id, TaskDefinition definition,
-                                  boolean validateFlow) {
+    void executeInsideTransaction(TaskId id, TaskDefinition definition) {
         Task current = catalog.findTask(id);
-        if (current == null) return;
+        if (current == null) throw new IllegalArgumentException("Die Aufgabe existiert nicht mehr.");
         if (current.kind == de.thonktank.autosecretary.domain.model.TaskKind.FLOW)
             throw new IllegalArgumentException("Abläufe werden im Ablaufeditor bearbeitet.");
         LocalDate nextDue = current.nextDueOn;
@@ -77,27 +70,8 @@ public final class UpdateTask {
         }
         catalog.updateTask(current.editDefinition(definition, current.catalogOrder, nextDue));
         syncTemplates(id, definition.steps);
-        if (validateFlow) validateRetainedFlow(id);
         new TaskScheduleService(catalog, today, transactions, ids).sync(
                 catalog.findTask(id), definition);
-    }
-
-    private void validateRetainedFlow(TaskId taskId) {
-        if (flows == null) return;
-        List<TaskStepTemplate> templates = steps.templates(taskId);
-        boolean hasFollowUp = false;
-        for (TaskStepTemplate template : templates)
-            if (template.activationKind == StepActivationKind.FOLLOW_UP) {
-                hasFollowUp = true;
-                break;
-            }
-        List<de.thonktank.autosecretary.domain.model.StepTransition> transitions =
-                flows.stepTransitions(taskId);
-        List<de.thonktank.autosecretary.domain.model.StepResourceLease> leases =
-                flows.stepResourceLeases(taskId);
-        if (!hasFollowUp && transitions.isEmpty() && leases.isEmpty()) return;
-        new StepFlowDefinition(taskId, templates, transitions, leases,
-                flows.capacityResources());
     }
 
     private void syncTemplates(TaskId taskId, List<TaskStepDefinition> definitions) {

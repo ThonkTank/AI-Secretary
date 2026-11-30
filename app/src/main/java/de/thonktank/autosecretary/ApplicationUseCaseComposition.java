@@ -87,7 +87,6 @@ final class ApplicationUseCaseComposition {
         CreateTask create = new CreateTask(catalogRepository, stepRepository, todayRepository,
                 transactions, clock, ids);
         UpdateTask update = new UpdateTask(catalogRepository, stepRepository, todayRepository,
-                flowRepository,
                 transactions, ids, clock);
         LoadTaskCatalog loadTaskCatalog = new LoadTaskCatalog(catalogRepository, stepRepository, transactions);
         LoadAgentTaskCatalog loadAgentTaskCatalog = new LoadAgentTaskCatalog(loadTaskCatalog);
