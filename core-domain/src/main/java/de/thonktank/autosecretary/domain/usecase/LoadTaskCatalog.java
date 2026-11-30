@@ -29,16 +29,21 @@ public final class LoadTaskCatalog implements TaskCatalogQuery {
     }
 
     @Override public TaskCatalog execute() {
-        return transactions.inTransaction(this::read);
+        return transactions.inTransaction(() -> assemble(catalog.allTasks(), steps.allTemplates(), catalog.scheduleEntries()));
     }
 
-    private TaskCatalog read() {
-        List<Task> tasks = catalog.allTasks();
+    public TaskCatalog forIds(List<TaskId> ids) {
+        return transactions.inTransaction(() -> assemble(catalog.tasksFor(ids), steps.templatesFor(ids),
+                catalog.scheduleEntriesFor(ids)));
+    }
+
+    private TaskCatalog assemble(List<Task> tasks, List<TaskStepTemplate> templates,
+                                 List<de.thonktank.autosecretary.domain.model.TaskScheduleEntry> placements) {
         tasks.sort(Comparator.comparingLong(value -> value.catalogOrder));
         Map<TaskId, List<TaskStepTemplate>> stepsByTask = new LinkedHashMap<>();
-        for (TaskStepTemplate step : steps.allTemplates())
+        for (TaskStepTemplate step : templates)
             stepsByTask.computeIfAbsent(step.taskId, ignored -> new ArrayList<>()).add(step);
-        TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntries());
+        TaskSchedule schedule = new TaskSchedule(placements);
         List<TaskCatalog.Item> items = new ArrayList<>();
         for (Task task : tasks)
             items.add(new TaskCatalog.Item(task,

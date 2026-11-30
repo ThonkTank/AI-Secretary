@@ -130,7 +130,8 @@ public final class AppContainer {
                 : new DisabledUpdateRepository();
         this.updateInstaller = new UpdateInstaller();
         this.agentConversation = new RoomAgentConversationStore(database);
-        this.agentInference = new BundledAssistant(app);
+        this.agentInference = new BundledAssistant(app, new de.thonktank.autosecretary.agent.RoomAssistantTaskLookup(
+                database.catalog(), catalog.loadAgentTaskCatalog));
         this.agentJson = new AgentJsonCodec();
     }
 

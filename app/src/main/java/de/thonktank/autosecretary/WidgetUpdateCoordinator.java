@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
@@ -39,12 +40,11 @@ public final class WidgetUpdateCoordinator {
         void materializeHostChange();
     }
 
-    private static final Runnable NO_COMPLETION = () -> { };
     private final Object lifecycleLock = new Object();
     private final Executor executor;
     private final AppLogger logger;
     private final WidgetSizeClassifier sizes;
-    private final Runnable preparation;
+    private final Consumer<PresentationInvalidation> preparation;
     private final CycleLoader loader;
     private final LatestCycleLoader latestLoader;
     private final Projector projector;
@@ -58,12 +58,12 @@ public final class WidgetUpdateCoordinator {
     WidgetUpdateCoordinator(Context context, Executor executor, AppLogger logger,
                             WidgetSizeClassifier sizes, CycleLoader loader,
                             Projector projector, ViewsFactory viewsFactory) {
-        this(executor, logger, sizes, NO_COMPLETION, loader, ignored -> loader.load(), projector,
+        this(executor, logger, sizes, ignored -> { }, loader, ignored -> loader.load(), projector,
                 viewsFactory, null, null, null);
     }
 
     WidgetUpdateCoordinator(Executor executor, AppLogger logger, WidgetSizeClassifier sizes,
-                            Runnable preparation, CycleLoader loader,
+                            Consumer<PresentationInvalidation> preparation, CycleLoader loader,
                             LatestCycleLoader latestLoader, Projector projector,
                             ViewsFactory viewsFactory, InstalledHost installedHost,
                             Invalidations invalidations) {
@@ -72,7 +72,7 @@ public final class WidgetUpdateCoordinator {
     }
 
     WidgetUpdateCoordinator(Executor executor, AppLogger logger, WidgetSizeClassifier sizes,
-                            Runnable preparation, CycleLoader loader,
+                            Consumer<PresentationInvalidation> preparation, CycleLoader loader,
                             LatestCycleLoader latestLoader, Projector projector,
                             ViewsFactory viewsFactory, InstalledHost installedHost,
                             Invalidations invalidations, Executor collectionExecutor) {
@@ -210,11 +210,11 @@ public final class WidgetUpdateCoordinator {
         if (reads != null) return;
         if (collectionExecutor == null) {
             reads = LatestReadPipeline.prepared(invalidations.changes(), executor,
-                    ignored -> preparation.run(), latestLoader::load, this::publish,
+                    preparation::accept, latestLoader::load, this::publish,
                     this::readFailed);
         } else {
             reads = LatestReadPipeline.prepared(invalidations.changes(), executor,
-                    collectionExecutor, ignored -> preparation.run(), latestLoader::load,
+                    collectionExecutor, preparation::accept, latestLoader::load,
                     this::publish, this::readFailed);
         }
     }

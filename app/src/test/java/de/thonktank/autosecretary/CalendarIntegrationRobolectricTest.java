@@ -38,6 +38,9 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -139,6 +142,37 @@ public final class CalendarIntegrationRobolectricTest {
         assertEquals(2, provider.queries);
     }
 
+    @Test public void lateProviderReadCannotReplaceAnInvalidatedSnapshot() throws Exception {
+        CalendarRepository repository = repository(ZoneId.of("UTC"));
+        provider.add("Alt", 0L, true);
+        CountDownLatch captured = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        provider.afterSnapshot = () -> {
+            captured.countDown();
+            try {
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                throw new AssertionError(interrupted);
+            }
+        };
+        var worker = Executors.newSingleThreadExecutor();
+        try {
+            var oldRead = worker.submit(repository::loadToday);
+            assertTrue(captured.await(5, TimeUnit.SECONDS));
+            provider.rows.clear();
+            provider.add("Neu", 0L, true);
+            context.getContentResolver().notifyChange(CalendarContract.Events.CONTENT_URI, null);
+            assertEquals("Neu", repository.loadToday().events().get(0).title);
+            release.countDown();
+            assertEquals("Neu", oldRead.get(5, TimeUnit.SECONDS).events().get(0).title);
+            assertEquals("Neu", repository.loadToday().events().get(0).title);
+            assertEquals(2, provider.queries);
+        } finally {
+            release.countDown();
+            worker.shutdownNow();
+        }
+    }
+
     @Test public void unavailableProviderAndUnexpectedErrorStayDistinguishable() {
         provider.returnNull = true;
         assertTrue(repository(ZoneId.of("UTC")).loadToday()
@@ -176,6 +210,7 @@ public final class CalendarIntegrationRobolectricTest {
         String[] selectionArgs;
         boolean returnNull;
         RuntimeException failure;
+        Runnable afterSnapshot;
 
         void add(String title, long begin, boolean allDay) {
             rows.add(new Object[]{title, begin, allDay ? 1 : 0});
@@ -192,6 +227,9 @@ public final class CalendarIntegrationRobolectricTest {
             MatrixCursor cursor = new MatrixCursor(new String[]{CalendarContract.Instances.TITLE,
                     CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY});
             for (Object[] row : rows) cursor.addRow(row);
+            Runnable pause = afterSnapshot;
+            afterSnapshot = null;
+            if (pause != null) pause.run();
             return cursor;
         }
         @Override public String getType(Uri uri) { return null; }

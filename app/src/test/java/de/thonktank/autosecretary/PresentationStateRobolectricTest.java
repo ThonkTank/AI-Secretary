@@ -991,6 +991,35 @@ public final class PresentationStateRobolectricTest {
         management.onCleared();
     }
 
+    @Test public void restoredAllSelectionWaitsForScopeAndLoadedExecutionsInEitherOrder() {
+        var task = tasks.catalog.create.execute(TaskDefinition.basic("Später", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, Collections.emptyList()));
+        tasks.today.materializeDue.execute();
+        String id = repository.today.openOccurrence(task).id;
+        repository.today.setTodayHidden(de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE,
+                id, TODAY, true);
+        String key = "OCCURRENCE:" + id;
+        for (boolean scopeFirst : List.of(true, false)) {
+            SavedStateHandle handle = new SavedStateHandle();
+            handle.set("today_selected_item", key);
+            ManualExecutor worker = new ManualExecutor();
+            viewModel = newViewModel(handle, worker);
+            if (scopeFirst) viewModel.showAllExecutions(true);
+            worker.runAll();
+            if (!scopeFirst) viewModel.showAllExecutions(true);
+            assertEquals(key, handle.get("today_selected_item"));
+            assertTrue(value().today().openTasks.isEmpty());
+            assertEquals(key, value().today().focus.actionTarget.item.key());
+            viewModel.onCleared();
+            viewModel = null;
+        }
+        SavedStateHandle missing = new SavedStateHandle();
+        missing.set("today_selected_item", "OCCURRENCE:removed");
+        viewModel = newViewModel(missing);
+        viewModel.showAllExecutions(true);
+        assertNull(missing.get("today_selected_item"));
+    }
+
     @Test public void managementRequestSurvivesRecreationUntilExplicitConfirmation() {
         tasks.catalog.create.execute(TaskDefinition.basic("Löschen", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));

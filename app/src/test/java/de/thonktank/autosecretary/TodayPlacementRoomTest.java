@@ -96,8 +96,15 @@ public final class TodayPlacementRoomTest {
             repository = new RoomRepositoryFixture(database);
             assertOrder(b, a);
             repository.today.updateOccurrence(b.complete(date));
+            var sql = database.getOpenHelper().getWritableDatabase();
+            sql.execSQL("CREATE TRIGGER dashboard_must_not_delete BEFORE DELETE ON today_placements "
+                    + "BEGIN SELECT RAISE(ABORT,'dashboard read deleted data'); END");
             assertOrder(a);
             assertFalse(repository.today.todayPlacements().stream().anyMatch(p -> p.id.equals(b.id)));
+            assertTrue(database.today().todayPlacements().stream().anyMatch(p -> p.id.equals(b.id)));
+            sql.execSQL("DROP TRIGGER dashboard_must_not_delete");
+            composition().today.materializeDue.execute();
+            assertFalse(database.today().todayPlacements().stream().anyMatch(p -> p.id.equals(b.id)));
         } finally { database.close(); context.deleteDatabase(name); }
     }
 

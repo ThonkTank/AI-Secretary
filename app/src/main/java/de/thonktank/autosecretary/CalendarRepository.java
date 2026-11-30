@@ -50,7 +50,8 @@ public final class CalendarRepository implements CalendarDataSource {
     private CalendarPolicy cachedPolicy;
     private boolean cachedPermissionGranted;
     private CalendarResult cachedResult;
-    private boolean dirty = true;
+    private long generation;
+    private long cachedGeneration = -1;
 
     public CalendarRepository(Context context, Clock clock, ZoneIdProvider zones,
                               CalendarPolicyProvider policies, AppLogger logger,
@@ -70,26 +71,31 @@ public final class CalendarRepository implements CalendarDataSource {
     }
 
     @Override public CalendarResult loadToday() {
-        LocalDate day = clock.today();
-        ZoneId zone = zones.zoneId();
-        CalendarPolicy policy = policies.policy();
-        boolean permissionGranted = context.checkSelfPermission(Manifest.permission.READ_CALENDAR)
-                == PackageManager.PERMISSION_GRANTED;
-        if (permissionGranted) ensureContentObserverRegistered();
-        synchronized (cacheLock) {
-            if (!dirty && day.equals(cachedDate) && zone.equals(cachedZone)
-                    && policy == cachedPolicy && permissionGranted == cachedPermissionGranted
-                    && cachedResult != null) return cachedResult;
-        }
-        CalendarResult loaded = query(day, zone, policy);
-        synchronized (cacheLock) {
-            cachedDate = day;
-            cachedZone = zone;
-            cachedPolicy = policy;
-            cachedPermissionGranted = permissionGranted;
-            cachedResult = loaded;
-            dirty = false;
-            return cachedResult;
+        while (true) {
+            LocalDate day = clock.today();
+            ZoneId zone = zones.zoneId();
+            CalendarPolicy policy = policies.policy();
+            boolean permissionGranted = context.checkSelfPermission(Manifest.permission.READ_CALENDAR)
+                    == PackageManager.PERMISSION_GRANTED;
+            if (permissionGranted) ensureContentObserverRegistered();
+            long readGeneration;
+            synchronized (cacheLock) {
+                readGeneration = generation;
+                if (readGeneration == cachedGeneration && day.equals(cachedDate) && zone.equals(cachedZone)
+                        && policy == cachedPolicy && permissionGranted == cachedPermissionGranted
+                        && cachedResult != null) return cachedResult;
+            }
+            CalendarResult loaded = query(day, zone, policy);
+            synchronized (cacheLock) {
+                if (readGeneration != generation) continue;
+                cachedDate = day;
+                cachedZone = zone;
+                cachedPolicy = policy;
+                cachedPermissionGranted = permissionGranted;
+                cachedResult = loaded;
+                cachedGeneration = readGeneration;
+                return cachedResult;
+            }
         }
     }
 
@@ -165,7 +171,7 @@ public final class CalendarRepository implements CalendarDataSource {
     }
 
     private void invalidate() {
-        synchronized (cacheLock) { dirty = true; }
+        synchronized (cacheLock) { generation++; }
         for (Runnable observer : observers) observer.run();
     }
 }

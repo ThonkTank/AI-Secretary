@@ -33,6 +33,11 @@ public final class RoomCatalogRepository implements CatalogRepository {
     @Override public List<Task> activeTasks() { return mapTasks(dao.activeTasks()); }
     @Override public long maxCatalogOrder() { return dao.maxCatalogOrder(); }
     @Override public List<Task> allTasks() { return mapTasks(dao.allTasks()); }
+    @Override public List<Task> tasksFor(List<TaskId> ids) {
+        List<String> keys = new ArrayList<>();
+        for (TaskId id : ids) keys.add(id.value);
+        return mapTasks(idQueries.byId(keys, dao::tasksFor));
+    }
     @Override public void deleteTask(TaskId id) { dao.deleteTask(id.value); }
 
     @Override public void putScheduleEntries(List<TaskScheduleEntry> entries) {
