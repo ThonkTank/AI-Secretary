@@ -401,7 +401,7 @@ public final class TaskEditorFeatureRobolectricTest {
         assertTrue(restored.returnToSummary);
     }
 
-    @Test public void stepCadenceBundleKeepsSelectedEmptyIntervalAndReadsLegacyValues() {
+    @Test public void stepCadenceBundleKeepsSelectedEmptyInterval() {
         EditorStepState interval = new EditorStepState("step", "Gießen",
                 StepCadenceMode.INTERVAL, 0, null,
                 StepPrescription.forAmount(StepAmount.none()), "",
@@ -410,13 +410,6 @@ public final class TaskEditorFeatureRobolectricTest {
         assertEquals(StepCadenceMode.INTERVAL, restored.cadenceMode);
         assertEquals(null, restored.intervalDays);
 
-        Bundle legacy = new Bundle();
-        legacy.putString("id", "legacy"); legacy.putString("text", "Alt");
-        legacy.putInt("weekdays", 0); legacy.putInt("interval", 4);
-        legacy.putString("amount", StepAmountKind.NONE.name());
-        EditorStepState migrated = EditorStepState.fromBundle(legacy);
-        assertEquals(StepCadenceMode.INTERVAL, migrated.cadenceMode);
-        assertEquals(Integer.valueOf(4), migrated.intervalDays);
     }
 
     private static TaskDefinition definition(String title, Recurrence recurrence, int weekdays,

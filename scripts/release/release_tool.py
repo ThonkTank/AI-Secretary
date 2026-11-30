@@ -73,7 +73,7 @@ def read_properties(path: Path) -> dict[str, str]:
     for key in ("apkAsset", "metadataAsset"):
         if Path(values[key]).name != values[key]:
             raise ReleaseContractError(f"{key} must be a plain asset name")
-    upgrade_code = production_code(values["supportedUpgradeTag"], values["tagPrefix"])
+    upgrade_code = version_from_tag(values["supportedUpgradeTag"], values["tagPrefix"])
     if upgrade_code is None:
         raise ReleaseContractError("supportedUpgradeTag must follow the production tag contract")
     return values
@@ -97,13 +97,6 @@ def version_from_tag(tag: str, prefix: str) -> int | None:
         return None
     value = int(suffix)
     return value if 0 < value <= MAX_VERSION_CODE else None
-
-
-def production_code(tag: str, prefix: str) -> int | None:
-    code = version_from_tag(tag, prefix)
-    if code is None and prefix == "forest-offline-":
-        return version_from_tag(tag, "forest-android-")
-    return code
 
 
 def file_sha256(path: Path) -> str:
@@ -130,14 +123,14 @@ def allocate_version(contract: dict[str, str], releases: list[dict]) -> tuple[in
     stable_codes = [
         code for release in releases
         if not release.get("draft") and not release.get("prerelease")
-        and (code := production_code(release.get("tag_name"), contract["tagPrefix"])) is not None
+        and (code := version_from_tag(release.get("tag_name"), contract["tagPrefix"])) is not None
     ]
     last_product = max(((code - floor) // 100 for code in stable_codes), default=0)
     next_product = last_product + 1
     window_start = floor + next_product * 100
     occupied = {
         code for release in releases
-        if (code := production_code(release.get("tag_name"), contract["tagPrefix"])) is not None
+        if (code := version_from_tag(release.get("tag_name"), contract["tagPrefix"])) is not None
     }
     version_code = next((window_start + retry for retry in range(1, 100)
                          if window_start + retry not in occupied), None)
@@ -252,7 +245,7 @@ def previous_release(plan: dict, releases: list[dict]) -> str:
     prefix = plan["tagPrefix"]
     candidate = integer(plan["versionCode"], "versionCode")
     for release in releases:
-        code = production_code(release.get("tag_name"), prefix)
+        code = version_from_tag(release.get("tag_name"), prefix)
         if (release.get("tag_name") == expected and code is not None and code < candidate
                 and not release.get("draft") and not release.get("prerelease")):
             return expected

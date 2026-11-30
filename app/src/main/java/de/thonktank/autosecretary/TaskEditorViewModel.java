@@ -95,10 +95,6 @@ public final class TaskEditorViewModel extends ViewModel {
             requestSequence = Math.max(requestSequence, sequenceOf(request.id));
         current = new TaskEditorScreenState(editor, requests);
         state = StateFlowKt.MutableStateFlow(current);
-        if (EditorUiState.discardsLegacyFlow(savedEditor)) {
-            enqueueLocked(TaskEditorRequest.notice(nextRequestIdLocked(),
-                    texts.text(R.string.editor_legacy_flow_removed_message)));
-        }
         if (creationRequest != null && editor.open && editor.taskId == null) {
             EditorUiState restored = editor;
             String request = creationRequest;

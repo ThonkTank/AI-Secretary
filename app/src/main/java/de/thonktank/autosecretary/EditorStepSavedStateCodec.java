@@ -39,9 +39,9 @@ final class EditorStepSavedStateCodec {
 
     static EditorStepState decode(Bundle bundle) {
         int weekdays = bundle.getInt("weekdays");
-        Integer interval = bundle.containsKey("cadence") ? integer(bundle, "interval")
-                : bundle.getInt("interval") == 0 ? null : bundle.getInt("interval");
-        StepCadenceMode cadence = cadence(bundle.getString("cadence"), weekdays, interval);
+        Integer interval = integer(bundle, "interval");
+        StepCadenceMode cadence = BundleValues.enumValue(StepCadenceMode.class,
+                bundle.getString("cadence"), StepCadenceMode.ALWAYS);
         StepAmount amount = StepAmount.fromStorage(enumValue(bundle.getString("amount")),
                 integer(bundle, "sets"), integer(bundle, "reps"), integer(bundle, "duration"));
         RestTimerPolicy rest = RestTimerPolicy.fromStorage(bundle.getString("rest_timer_mode"),
@@ -53,13 +53,6 @@ final class EditorStepSavedStateCodec {
                 bundle.getString("note", ""),
                 BundleValues.enumValue(StepActivationKind.class, bundle.getString("activation"),
                         StepActivationKind.SCHEDULED));
-    }
-
-    private static StepCadenceMode cadence(String value, int weekdays, Integer interval) {
-        try { return value == null ? weekdays != 0 ? StepCadenceMode.WEEKDAYS
-                : interval != null ? StepCadenceMode.INTERVAL : StepCadenceMode.ALWAYS
-                : StepCadenceMode.valueOf(value); }
-        catch (IllegalArgumentException error) { return StepCadenceMode.ALWAYS; }
     }
 
     private static StepAmountKind enumValue(String value) {

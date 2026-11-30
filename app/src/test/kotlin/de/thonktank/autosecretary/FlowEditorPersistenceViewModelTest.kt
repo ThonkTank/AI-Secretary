@@ -109,41 +109,6 @@ class FlowEditorPersistenceViewModelTest {
         }
     }
 
-    @Test fun failedLegacyImportKeepsInlineInputUntilItsRetryIsDurable() {
-        val app = ApplicationProvider.getApplicationContext<Context>()
-        val root = java.nio.file.Files.createTempDirectory(app.cacheDir.toPath(), "legacy-editor").toFile()
-        val context = object : ContextWrapper(app) {
-            override fun getApplicationContext(): Context = this
-            override fun getNoBackupFilesDir(): File = root
-        }
-        val draft = FlowEditorDraft.empty().rename("Alter Entwurf")
-        val legacy = Bundle().apply { putBundle("draft", draft.toBundle()) }
-        val handle = SavedStateHandle(mapOf("flow_tile_editor" to legacy))
-        val worker = QueuedWorker()
-        val blocker = File(root, "flow-editor")
-        assertTrue(blocker.createNewFile())
-        val vm = FlowEditorViewModel(context, FlowEditorDraft.empty(), handle, MemoryGateway(), worker)
-        try {
-            worker.runNext()
-            vm.checkpoint()
-            assertNotNull(parcel(handle).get<Bundle>("flow_tile_editor")!!.getBundle("draft"))
-            idle()
-            assertTrue(vm.state.value.loadFailed)
-            assertTrue(vm.state.value.canDiscard)
-            assertTrue(blocker.delete())
-            vm.retryLoad()
-            assertFalse(vm.state.value.canDiscard)
-            worker.runNext()
-            vm.checkpoint() // Android saves the host before it processes the import callback.
-            assertEquals(setOf("version", "sessionId"), parcel(handle).get<Bundle>("flow_tile_editor")!!.keySet())
-            idle()
-            assertEquals("Alter Entwurf", vm.state.value.draft.name)
-            assertTrue(vm.discardSession())
-        } finally {
-            clear(vm)
-            root.deleteRecursively()
-        }
-    }
 
     @Test fun aSavedUnsavedFormIsNeverOverwrittenByLoadingTheRepositoryAgain() {
         val gateway = MemoryGateway()

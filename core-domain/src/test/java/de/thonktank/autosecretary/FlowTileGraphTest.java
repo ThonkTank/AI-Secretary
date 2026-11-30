@@ -31,7 +31,7 @@ public final class FlowTileGraphTest {
     @Test public void lateralPlacementKeepsTheExistingCommonContinuation() {
         FlowTileGraph original = new FlowTileGraph(Arrays.asList("a", "b", "c", "new"),
                 Arrays.asList(link("a", "b"), link("b", "c")));
-        FlowTileGraph proposal = original.place("new", "b", Placement.BESIDE, false);
+        FlowTileGraph proposal = original.place("new", "b", Placement.RIGHT, false);
         assertEquals(Collections.singletonList("a"), proposal.predecessors("new"));
         assertEquals(Collections.singletonList("c"), proposal.successors("new"));
         assertEquals(Arrays.asList("b", "new"), proposal.predecessors("c"));
@@ -96,7 +96,7 @@ public final class FlowTileGraphTest {
 
     @Test public void cyclesDuplicateEdgesAndForeignTargetsAreRejected() {
         assertThrows(FlowDefinitionException.class, () -> dinner().join(Collections.singletonList("s"), "v"));
-        assertThrows(FlowDefinitionException.class, () -> dinner().place("k", "b", Placement.BESIDE, true));
+        assertThrows(FlowDefinitionException.class, () -> dinner().place("k", "b", Placement.RIGHT, true));
         assertThrows(FlowDefinitionException.class, () -> new FlowTileGraph(Arrays.asList("a", "a"), Collections.emptyList()));
         assertThrows(FlowDefinitionException.class, () -> new FlowTileGraph(Arrays.asList("a", "b"), Arrays.asList(link("a", "b"), link("a", "b"))));
         assertThrows(FlowDefinitionException.class, () -> dinner().join(Collections.singletonList("missing"), "s"));

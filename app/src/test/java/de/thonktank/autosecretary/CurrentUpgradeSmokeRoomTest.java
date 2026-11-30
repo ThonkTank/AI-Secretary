@@ -81,8 +81,15 @@ public final class CurrentUpgradeSmokeRoomTest {
                     JSONArray expected = fixture.getJSONArray("expectedTarget");
                     for (int i = 0; i < expected.length(); i++) {
                         JSONObject entry = expected.getJSONObject(i);
-                        try (var row = sql.query("SELECT * FROM " + entry.getString("table") + " WHERE id=?",
-                                new Object[]{entry.getJSONObject("where").getString("id")})) {
+                        JSONObject where = entry.getJSONObject("where");
+                        List<String> conditions = new ArrayList<>();
+                        List<Object> bindings = new ArrayList<>();
+                        for (String column : keys(where)) {
+                            conditions.add(column + "=?");
+                            bindings.add(where.get(column));
+                        }
+                        try (var row = sql.query("SELECT * FROM " + entry.getString("table")
+                                + " WHERE " + String.join(" AND ", conditions), bindings.toArray())) {
                             assertTrue(row.moveToFirst());
                             JSONObject values = entry.getJSONObject("values");
                             for (String column : keys(values)) {

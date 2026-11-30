@@ -17,7 +17,6 @@ import java.math.RoundingMode
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.Future
 
 data class FlowEditorForm(val kind: String, val id: String?, val fields: Map<String, String>)
 data class FlowEditorState(
@@ -61,7 +60,7 @@ class FlowEditorViewModel(
     } ?: UUID.randomUUID().toString()
     private val session = FlowEditorSessionStore(context.applicationContext, sessionId)
     private var recovering = restored != null
-    private var legacyImport: Future<Result<FlowSessionSnapshot>>? = null
+
 
     init {
         if (restored == null) {
@@ -74,12 +73,6 @@ class FlowEditorViewModel(
         val source = requireNotNull(restored)
         mutableState.value = state.value.copy(loading = true, restoringSession = true, loadFailed = false, error = null)
         fun read(): FlowSessionSnapshot {
-            if (!source.containsKey("sessionId")) {
-                val imported = importLegacy(source)
-                session.schedule(imported)
-                session.checkpoint()
-                return imported
-            }
             require(sessionId == originalId && source.getInt("version") == 1) { "Unbekannte Entwurfsversion" }
             return session.restore()
         }
@@ -93,7 +86,6 @@ class FlowEditorViewModel(
                 pendingKey = saved.pendingKey
                 pending = saved.pending
                 recovering = false
-                legacyImport = null
                 restored = null
                 rememberSession()
                 mutableState.value = FlowEditorState(revision.draft, saved.page, restoreForm(saved.form), saved.error,
@@ -110,12 +102,10 @@ class FlowEditorViewModel(
         }
         if (worker == null) apply(runCatching { read() })
         else {
-            val job = worker.submit<Result<FlowSessionSnapshot>> {
+            worker.execute {
                 val result = runCatching { read() }
                 main.post { apply(result) }
-                result
             }
-            if (!source.containsKey("sessionId")) legacyImport = job
         }
     }
 
@@ -419,19 +409,7 @@ class FlowEditorViewModel(
 
     fun checkpoint() {
         if (closed) return
-        if (recovering) {
-            // Android can request saved state before the main-loop restore callback has run.
-            // Replace the old inline bundle only after its disk import has succeeded.
-            val importJob = legacyImport ?: return
-            try {
-                if (importJob.get().isSuccess) rememberSession()
-            } catch (interrupted: InterruptedException) {
-                Thread.currentThread().interrupt()
-            } catch (failure: java.util.concurrent.ExecutionException) {
-                Log.e("FlowEditor", "Unable to checkpoint legacy draft", failure)
-            }
-            return
-        }
+        if (recovering) return
         try {
             persist()
             session.checkpoint()
@@ -453,23 +431,6 @@ class FlowEditorViewModel(
         return true
     }
 
-    @Suppress("DEPRECATION")
-    private fun importLegacy(bundle: Bundle): FlowSessionSnapshot {
-        val draft = FlowSessionRevision.fresh(FlowEditorDraft.fromBundle(requireNotNull(bundle.getBundle("draft"))))
-        val oldHistory = bundle.getParcelableArrayList<Bundle>("history").orEmpty().map {
-            FlowSessionRevision.fresh(FlowEditorDraft.fromBundle(it))
-        }
-        val pending = bundle.getBundle("pendingDraft")?.let { FlowSessionRevision.fresh(FlowEditorDraft.fromBundle(it)) }
-        require((pending == null) == (bundle.getString("pendingKey") == null))
-        val form = bundle.getBundle("form")?.let { value ->
-            val fields = value.getBundle("fields") ?: Bundle()
-            FlowEditorForm(requireNotNull(value.getString("kind")), value.getString("id"),
-                fields.keySet().associateWith { fields.getString(it, "") })
-        }
-        return FlowSessionSnapshot(draft, oldHistory, bundle.getInt("page", 1), form, bundle.getString("error"),
-            bundle.getBoolean("loading"), bundle.getBoolean("loadFailed"), bundle.getString("loadId"),
-            bundle.getString("pendingKey"), pending, bundle.getString("savedTaskId"))
-    }
     companion object {
         private const val KEY = "flow_tile_editor"
         const val MINUTE = 60_000L

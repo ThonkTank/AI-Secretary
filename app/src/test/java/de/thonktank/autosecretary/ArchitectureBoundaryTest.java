@@ -255,35 +255,6 @@ public final class ArchitectureBoundaryTest {
         assertFalse(Files.exists(main("data/local/Task" + "Dao.java")));
     }
 
-    @Test public void productionMigrationGraphStartsAtSupportedSchemaEight() throws Exception {
-        String source = read(main("data/local/DatabaseFactory.java"));
-        for (int version = 1; version < 8; version++)
-            assertFalse("unsupported migration " + version + " registered",
-                    source.contains("MIGRATION_" + version + "_" + (version + 1)));
-    }
-
-    @Test public void productionMigrationsAvoidRenameColumnForApiTwentySixSqlite()
-            throws Exception {
-        String source = read(main("data/local/DatabaseMigrations.java"));
-        assertFalse(source.contains("RENAME COLUMN"));
-    }
-
-    @Test public void productionMigrationsCopyRowsByNamedColumns() throws Exception {
-        String source = read(main("data/local/DatabaseMigrations.java"));
-        Matcher calls = Pattern.compile("database\\.execSQL\\((.*?)\\);", Pattern.DOTALL)
-                .matcher(source);
-        Pattern literal = Pattern.compile("\"((?:\\\\.|[^\"\\\\])*)\"");
-        Pattern positionalCopy = Pattern.compile(
-                "(?is).*\\bINSERT\\s+INTO\\b.*\\bSELECT\\s+\\*\\s+FROM\\b.*");
-        while (calls.find()) {
-            StringBuilder sql = new StringBuilder();
-            Matcher fragments = literal.matcher(calls.group(1));
-            while (fragments.find()) sql.append(fragments.group(1));
-            assertFalse("Migration writes must name source and target columns: " + sql,
-                    positionalCopy.matcher(sql).matches());
-        }
-    }
-
     @Test public void removedCompatibilityMutationFacadesStayRemoved() throws Exception {
         assertFalse(Files.exists(main("TaskService.java")));
         assertFalse(Files.exists(main("domain/usecase/MoveTask.java")));

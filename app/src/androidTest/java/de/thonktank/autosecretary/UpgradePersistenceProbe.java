@@ -32,7 +32,6 @@ final class UpgradePersistenceProbe {
     private static final String PREVIOUS_DATABASE_VERSION = "previous_database_version";
     private static final String EXPECTED_LAST_CHECK = "expected_last_check";
     private static final String SELECTED_FIXTURE_ID = "selected_fixture_id";
-    private static final long DEDICATED_UPDATE_PREFERENCES_VERSION = 1_002_301L;
     private static final long SEEDED_POSTPONED_CODE = 987_654L;
     private static final long SEEDED_POSTPONED_AT = 123_450_000L;
     private static final Pattern FIXTURE_ID = Pattern.compile("^[a-z0-9]+(?:-[a-z0-9]+)*$");
@@ -51,13 +50,11 @@ final class UpgradePersistenceProbe {
                 "Installed source version differs from fixture " + fixtureId);
         equal(source.getString("packageName"), targetContext.getPackageName(),
                 "Installed source package differs from fixture " + fixtureId);
-        if (previousVersion >= DEDICATED_UPDATE_PREFERENCES_VERSION) {
-            check(targetContext.getSharedPreferences("forest_updates", Context.MODE_PRIVATE).edit()
-                    .putLong("last_update_check", expectedLastCheck)
-                    .putLong("postponed_update_code", SEEDED_POSTPONED_CODE)
-                    .putLong("postponed_update_at", SEEDED_POSTPONED_AT)
-                    .commit(), "Could not prepare dedicated update preferences");
-        }
+        check(targetContext.getSharedPreferences("forest_updates", Context.MODE_PRIVATE).edit()
+                .putLong("last_update_check", expectedLastCheck)
+                .putLong("postponed_update_code", SEEDED_POSTPONED_CODE)
+                .putLong("postponed_update_at", SEEDED_POSTPONED_AT)
+                .commit(), "Could not prepare dedicated update preferences");
 
         Activity activity = startMainActivity(targetContext, instrumentation);
         try (SQLiteDatabase database = awaitDatabaseVersion(targetContext.getDatabasePath(DATABASE),
@@ -78,17 +75,12 @@ final class UpgradePersistenceProbe {
         check(targetContext.getSharedPreferences("forest_ui", Context.MODE_PRIVATE).edit()
                 .putString("theme_mode", "DARK")
                 .putString("calendar_policy", "GOOGLE_ONLY")
+                .commit(), "Could not seed display preferences");
+        check(targetContext.getSharedPreferences("forest_updates", Context.MODE_PRIVATE).edit()
                 .putLong("last_update_check", expectedLastCheck)
                 .putLong("postponed_update_code", SEEDED_POSTPONED_CODE)
                 .putLong("postponed_update_at", SEEDED_POSTPONED_AT)
-                .commit(), "Could not seed UI and legacy update preferences");
-        if (previousVersion >= DEDICATED_UPDATE_PREFERENCES_VERSION) {
-            check(targetContext.getSharedPreferences("forest_updates", Context.MODE_PRIVATE).edit()
-                    .putLong("last_update_check", expectedLastCheck)
-                    .putLong("postponed_update_code", SEEDED_POSTPONED_CODE)
-                    .putLong("postponed_update_at", SEEDED_POSTPONED_AT)
-                    .commit(), "Could not seed dedicated update preferences");
-        }
+                .commit(), "Could not seed dedicated update preferences");
         check(targetContext.getSharedPreferences(PROBE_PREFERENCES, Context.MODE_PRIVATE).edit()
                 .putLong(PREVIOUS_VERSION, previousVersion)
                 .putInt(PREVIOUS_DATABASE_VERSION, sourceDatabaseVersion)
@@ -115,8 +107,7 @@ final class UpgradePersistenceProbe {
                 "Source schema marker differs from pinned fixture");
         equal(fixture.getJSONObject("source").getLong("versionCode"), previousVersion,
                 "Source version marker differs from pinned fixture");
-        check(currentSmoke(fixture) ? targetDatabaseVersion >= previousDatabaseVersion
-                        : targetDatabaseVersion > previousDatabaseVersion,
+        check(targetDatabaseVersion >= previousDatabaseVersion,
                 "The fixture target violates its declared upgrade contract");
         check(installedVersion(context) > previousVersion,
                 "adb install -r did not install a newer version");
@@ -249,9 +240,6 @@ final class UpgradePersistenceProbe {
         equal(expectedLastCheck, updates.getLong("last_update_check", -1L));
         equal(SEEDED_POSTPONED_CODE, updates.getLong("postponed_update_code", -1L));
         equal(SEEDED_POSTPONED_AT, updates.getLong("postponed_update_at", -1L));
-        check(!ui.contains("last_update_check"), "Legacy last-update check reappeared");
-        check(!ui.contains("postponed_update_code"), "Legacy postponed code reappeared");
-        check(!ui.contains("postponed_update_at"), "Legacy postponed time reappeared");
     }
 
     @SuppressWarnings("deprecation")
@@ -292,12 +280,11 @@ final class UpgradePersistenceProbe {
             while ((count = stream.read(buffer)) != -1) bytes.write(buffer, 0, count);
             JSONObject fixture = new JSONObject(bytes.toString(StandardCharsets.UTF_8.name()));
             equal(fixtureId, fixture.getString("id"), "Loaded upgrade fixture ID differs");
-            int contract = fixture.getInt("contractVersion");
-            check((contract == 1 && !fixture.has("kind")) || currentSmoke(fixture),
+            check(currentSmoke(fixture),
                     "Unsupported upgrade fixture contract");
             int sourceSchema = fixture.getJSONObject("source").getInt("databaseVersion");
             int targetSchema = fixture.getInt("targetDatabaseVersion");
-            check(currentSmoke(fixture) ? targetSchema >= sourceSchema : targetSchema > sourceSchema,
+            check(targetSchema >= sourceSchema,
                     "Unsupported source/target schema pair");
             return fixture;
         }
@@ -306,7 +293,8 @@ final class UpgradePersistenceProbe {
     private static boolean currentSmoke(JSONObject fixture) {
         return fixture.optInt("contractVersion") == 2
                 && "current-smoke".equals(fixture.optString("kind"))
-                && "current-production".equals(fixture.optString("id"));
+                && ("current-production".equals(fixture.optString("id"))
+                    || "baseline-production".equals(fixture.optString("id")));
     }
 
     private static String[] keys(JSONObject object) {
