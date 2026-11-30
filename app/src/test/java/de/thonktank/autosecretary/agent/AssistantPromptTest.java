@@ -24,7 +24,6 @@ public class AssistantPromptTest {
     private static final LocalDate DATE = LocalDate.of(2026, 11, 29);
     private final AssistantDay day = new AssistantDay(DATE, List.of(
             new AssistantDay.Item("OCCURRENCE:1", "Bewegen", List.of("Anziehen"))), null);
-    private final List<String> queries = new ArrayList<>();
     private final List<TaskId> loaded = new ArrayList<>();
     private AppDatabase database;
     private RoomCatalogRepository tasks;
@@ -32,8 +31,7 @@ public class AssistantPromptTest {
 
     @Before public void open() {
         Context context = ApplicationProvider.getApplicationContext();
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries()
-                .setQueryCallback((sql, args) -> queries.add(sql), Runnable::run).build();
+        database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries().build();
         tasks = new RoomCatalogRepository(database);
         var transactions = new RoomTransactionRunner(database);
         var catalog = new LoadTaskCatalog(tasks, new RoomStepRepository(database, transactions), transactions);
@@ -61,11 +59,19 @@ public class AssistantPromptTest {
     }
 
     @Test public void dayAndCreateSkipAllCatalogQueries() throws Exception {
-        task("e", "Einkauf", 1);
-        queries.clear();
+        lookup = new AssistantTaskLookup() {
+            @Override public List<Name> candidates(String question, String latest) {
+                throw new AssertionError("Unexpected catalog search");
+            }
+            @Override public List<Name> matches(String target, String latest) {
+                throw new AssertionError("Unexpected target search");
+            }
+            @Override public AgentTaskSnapshot definition(String id) {
+                throw new AssertionError("Unexpected definition read");
+            }
+        };
         assertTrue(prompt("Was steht heute noch an?").todayOverviewIfRequested().getString("message").contains("Anziehen"));
         assertTrue(prompt("Erstelle eine Aufgabe Blumen gießen").grammar().contains("root ::= \"{\" create"));
-        assertTrue(queries.toString(), queries.isEmpty());
     }
 
     @Test public void clarificationLoadsOnlyChosenDuplicateAndKeepsOriginalCommand() throws Exception {
