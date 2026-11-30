@@ -1,4 +1,4 @@
-# ADR-019: Dauer-Schritte und Satzpausen
+# ADR-041: Dauer-Schritte und Satzpausen
 
 ## Entscheidung
 

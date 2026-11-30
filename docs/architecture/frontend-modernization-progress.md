@@ -5,7 +5,7 @@ Kanonische Grundlage:
 
 Das ausführliche historische Protokoll bis einschließlich der bisherigen Phase-6b-Arbeit liegt
 unverändert im
-[Archiv](../archive/frontend-modernization-2026-08/frontend-modernization-progress.md). Es enthält
+[Archiv](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/archive/frontend-modernization-2026-08/frontend-modernization-progress.md). Es enthält
 den damaligen Releasevertrag und bleibt ausschließlich historischer Nachweis. Der aktuelle
 Phasenabschluss folgt ADR-030 und kennt keinen nachgelagerten offenen Abnahmestatus.
 

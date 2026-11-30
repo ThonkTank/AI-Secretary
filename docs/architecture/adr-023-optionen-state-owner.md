@@ -50,5 +50,5 @@ beendeten Owners nicht mehr publiziert werden.
 
 Die Java-View und die Androidadapter bleiben bis zum Compose-Cutover in Phase 7 erhalten. Der
 Releaseabschluss richtet sich nach
-[ADR-030](adr-030-minimale-trainingsarchitektur-und-automatisierter-abschluss.md); diese
+[ADR-030](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/adr-030-minimale-trainingsarchitektur-und-automatisierter-abschluss.md); diese
 Entscheidung führt keinen eigenen nachgelagerten Gate-Zustand.

@@ -91,7 +91,7 @@ or receiver safety; the new early contract and native event tests address that g
 
 ## Preventing orphan generation during 22→23
 
-The bounded [origin investigation](../architecture/recovery-origin-investigation.md)
+The bounded [origin investigation](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/recovery-origin-investigation.md)
 reproduced one generator: Room runs migration22→23 with foreign keys disabled, so deleting
 unused pending run headers did not cascade to their snapshots. This is separate from the
 previously repaired column permutation and does not establish the Pixel's personal history.

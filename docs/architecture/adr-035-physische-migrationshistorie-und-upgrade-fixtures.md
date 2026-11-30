@@ -1,6 +1,6 @@
 # ADR-035: Physische Migrationshistorie und signierte Upgrade-Fixtures
 
-- Status: angenommen
+- Status: Historische Entscheidung für Upgrades ab Schema 8. Der heutige [Releasevertrag](../releasing.md) beginnt bei 0.2.226. Die Erkenntnisse zu physischen SQLite-Daten und spaltenweiser Übernahme gelten weiter.
 - Datum: 2026-09-08
 
 ## Kontext
@@ -119,5 +119,5 @@ Zum ursprünglichen Entscheidungszeitpunkt war das Zielschema 24. Seitdem folgt 
 der Probe `DatabaseContract.VERSION` des jeweils gebauten Kandidaten. Den
 operativen, datenbewahrenden Gerätepfad beschreibt das
 [Signing- und Recovery-Runbook](../signing-and-recovery.md); die phasenweise Herleitung steht in
-der [Migrationssicherheits-Roadmap](database-migration-safety-roadmap.md) und ihrem
-[Ausführungsprotokoll](database-migration-safety-execution.md).
+der [Migrationssicherheits-Roadmap](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/database-migration-safety-roadmap.md) und ihrem
+[Ausführungsprotokoll](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/database-migration-safety-execution.md).

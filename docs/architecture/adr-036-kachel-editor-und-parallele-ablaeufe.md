@@ -4,7 +4,7 @@ Status: umgesetzt und mit 0.2.167 veröffentlicht; physische Geräteabnahme offe
 
 Datum: 2026-09-10
 
-Auslieferungsnachweis vom 2026-09-11: [Anforderungsabgleich und getrennte Gates](flow-tiles-acceptance.md).
+Auslieferungsnachweis vom 2026-09-11: [Anforderungsabgleich und getrennte Gates](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/flow-tiles-acceptance.md).
 
 ## Grundlage und Freigabe
 

@@ -65,7 +65,7 @@ zwischen Alles-Tab und Ablaufansicht geteilt werden; ein allgemeines Design-Syst
 Teil dieser Entscheidung.
 
 Die Umsetzung erfolgt in zwei nacheinander gemergten Phasen nach der
-[mobilen Aufgaben-/Ablauf-Roadmap](all-tasks-mobile-roadmap.md). Jede Phase benötigt eigenen
+[mobilen Aufgaben-/Ablauf-Roadmap](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/all-tasks-mobile-roadmap.md). Jede Phase benötigt eigenen
 Themenbranch, Pull Request, grünen Squash-Merge und den anwendbaren Main-Nachweis.
 
 Die nachgelagerte Darstellungs- und Verifikationshärtung ändert keine dieser Fachgrenzen.

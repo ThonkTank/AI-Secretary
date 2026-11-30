@@ -52,8 +52,7 @@ zur aktiven Sitzung gehören. Das Verlassen von Heute verwirft einen ausstehende
 Ein bereits offener Entwurf bleibt für die Rückkehr erhalten. Die Activity zeigt weitere
 Today-Anfragen nach dem Schließen des sichtbaren Entwurfs. [Dialogbesitzer](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayStepDialogs.java) · [Screen State](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayScreenState.java) · [Activity](../../app/src/main/java/de/thonktank/autosecretary/MainActivity.java)
 
-`SavedStateHandle` speichert den Entwurf unter `today.stepDialog`. Der Besitzer übernimmt
-auch die früheren Schlüssel `today.stepNote` und `today.stepEdit`. Ein unterbrochener
+`SavedStateHandle` speichert den Entwurf unter `today.stepDialog`. Ein unterbrochener
 Speicherversuch hinterlässt nach der Wiederherstellung einen editierbaren Entwurf, dessen
 Speichern erneut bestätigt werden muss. `EditStepNote` und `EditStep` regeln Vorlagenbezug
 und Fortschrittsschutz. [Notizvertrag](adr-039-schrittnotizen-ohne-trainingsassistent.md) · [Schrittbearbeitung](adr-040-schritte-direkt-bearbeiten.md)
@@ -66,7 +65,7 @@ Die Befehle starten im Repository-Stamm. Wähle den Test für das Verhalten, das
 | --- | --- | --- |
 | Zwischen „Heute“ und „Alle“ wechseln und filtern | Die Shell wählt den Umfang, `AllTasksViewModel` besitzt die Filter. `TaskListProjection.rows` führt Tagesausführungen mit ihren Katalogplatzierungen zusammen. | `./gradlew :app:testInstrumentationUnitTest --tests "*AllTasksUiStateTest.allIncludesFutureTemplatesAndSortsByPriorityBeforeCatalogOrder"` · [Nativer Listenpfad](../../app/src/androidTest/java/de/thonktank/autosecretary/TaskListViewportTest.java) für Filter, Scrollposition, geöffnetes Blatt und Wischen bei 1.200 Aufgaben. |
 | Countdown im offenen Aufgabenblatt | `TodayViewModel` veröffentlicht den Timerstand. `DashboardRenderer` aktualisiert das Detail. Tagesmodell, Katalog und Palette bestimmen, wann die Liste erneut gebunden wird. | `./gradlew :app:testInstrumentationUnitTest --tests '*DashboardCharacterizationTest.tenTimerTicksUpdateTheOpenStepWithoutRebuildingTheLargeList'` |
-| Nachricht senden und Vorschlag übernehmen | `SecretaryViewModel` liest Gespräch und Katalog, `AgentJsonCodec` baut den Tageskontext. `BundledAssistant` erzeugt die Modellantwort mit llama.cpp auf dem Gerät. Bei Bestätigung führt `ApplyAgentTaskChangeSet` die Änderungen in der Gesprächstransaktion aus. | `./gradlew :app:testInstrumentationUnitTest --tests "*SecretaryViewModelRobolectricTest"` |
+| Nachricht senden und Vorschlag übernehmen | `SecretaryViewModel` liest die letzten Nachrichten und die fachliche Tageswarteschlange. Der Assistent lädt passende Aufgabennamen und die Definition der gewählten Aufgabe bei Bedarf. `BundledAssistant` erzeugt die Modellantwort mit llama.cpp auf dem Gerät. Bei Bestätigung führt `ApplyAgentTaskChangeSet` die Änderungen in der Gesprächstransaktion aus. | `./gradlew :app:testInstrumentationUnitTest --tests "*SecretaryViewModelRobolectricTest"` |
 | Normalaufgabe anlegen oder bearbeiten | [TaskEditorViewModel](../../app/src/main/java/de/thonktank/autosecretary/TaskEditorViewModel.java) hält den Wizardzustand, `TaskEditorStateReducer` ändert den Entwurf. `SaveTaskConfiguration` speichert Aufgabe und Schrittvorlagen. | `./gradlew :app:testInstrumentationUnitTest --tests '*TaskEditorFeatureRobolectricTest.templateUpdateKeepsIdentityAndDoesNotMutateOpenSnapshot*'` |
 | Ablauf bearbeiten oder wiederherstellen | `FlowSetupActivity` öffnet den Kacheleditor. [FlowEditorViewModel](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorViewModel.kt) und [FlowEditorSessionStore](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorSessionStore.kt) erhalten Formular und Undo. `SaveFlowGraph` speichert den Graphen samt Quittung für denselben Auftragsschlüssel. | `./gradlew :app:testInstrumentationUnitTest --tests '*FlowEditorHostRestorationTest' --tests '*FlowGraphEditorPersistenceTest'` |
 | Aktion in Heute | [TodayViewModel](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayViewModel.java) leitet die `TodayAction` an den Use Case. `TodayCoordinator` und `TodayReducer` besitzen Auswahl und laufende Umsortierung. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayActionIntegrationRobolectricTest'` |
@@ -108,8 +107,7 @@ Umstellungen und ihre Prüfungen.
 
 - Die aktuelle Schemaversion steht in
   [DatabaseContract](../../app/src/main/java/de/thonktank/autosecretary/DatabaseContract.java).
-  [DatabaseMigrations](../../app/src/main/java/de/thonktank/autosecretary/data/local/DatabaseMigrations.java)
-  registriert die Migrationsschritte.
+  Die persönliche Upgradebasis steht in den [Produktzielen](../produktziele.md#bestehende-installation).
 - [AppDatabase](../../app/src/main/java/de/thonktank/autosecretary/AppDatabase.java) deklariert
   Entities und DAOs. Die [Ports der Domain](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/repository)
   und [ApplicationUseCaseComposition](../../app/src/main/java/de/thonktank/autosecretary/ApplicationUseCaseComposition.java)
@@ -117,17 +115,7 @@ Umstellungen und ihre Prüfungen.
 - Die [Transaktionsgrenze](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/transaction/TransactionRunner.java)
   ist ein eigener Port. Mehrere zusammengehörige Schreibschritte teilen sich diese Grenze.
   Schritt-Reorder ändert beispielsweise nur die betroffenen Positionen innerhalb einer Transaktion.
-- [ADR-035](adr-035-physische-migrationshistorie-und-upgrade-fixtures.md) dokumentiert reale
-  Datenhistorien und Fixtures. [ADR-037](adr-037-risikobasierte-verifikation-und-aktuelles-upgrade.md)
-  regelt die Prüfauswahl und signierte Upgrades.
 
 ## Prüfungen und Nachweise
 
-Die [Teststrategie](phase-7-teststrategie.md) beschreibt Architektur-, Golden-,
-Accessibility- und Migrationstests. Die [risikobasierte Prüfauswahl](adr-037-risikobasierte-verifikation-und-aktuelles-upgrade.md)
-bestimmt den Nachweis je Änderung. Produktreleases benötigen einen aktuellen signierten
-In-place-Smoke. Im vollständigen Profil kommen die historischen Upgrades mit demselben
-Kandidaten hinzu. Die [Release-Anleitung](../releasing.md) beschreibt die Durchführung.
-
-Messwerte, freigegebene visuelle Referenzen und phasenweise Abnahmen stehen im
-[Architekturindex](README.md#referenzen-und-abgeschlossene-nachweise).
+Die [Teststrategie](teststrategie.md) beschreibt Fach-, Room-, Golden- und Gerätetests. Die [Release-Anleitung](../releasing.md) führt durch den signierten Update-Nachweis und die Veröffentlichung.

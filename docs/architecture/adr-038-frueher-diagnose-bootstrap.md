@@ -2,7 +2,7 @@
 
 - Status: angenommen mit P3 der Recovery-Remediation-Roadmap; Freigabenachweise im Ausführungsprotokoll
 - Datum: 2026-09-12
-- Bezug: [Roadmap P3](recovery-remediation-roadmap.md), [Ausführung](recovery-remediation-execution.md)
+- Bezug: [Roadmap P3](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/recovery-remediation-roadmap.md), [Ausführung](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/recovery-remediation-execution.md)
 
 ## Entscheidung
 
