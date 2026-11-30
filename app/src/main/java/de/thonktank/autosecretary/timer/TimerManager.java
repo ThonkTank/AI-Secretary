@@ -170,8 +170,17 @@ public final class TimerManager {
 
     private void clearPlatformState(TimerSession session) {
         sessions.remove(session.id);
-        scheduler.cancel(session);
-        notifications.cancel(session);
+        // Deletion has committed. A late alarm will see a missing session.
+        try {
+            scheduler.cancel(session);
+        } catch (RuntimeException error) {
+            logger.error(TAG, "Could not cancel the removed timer alarm", error);
+        }
+        try {
+            notifications.cancel(session);
+        } catch (RuntimeException error) {
+            logger.error(TAG, "Could not dismiss the removed timer notification", error);
+        }
     }
 
     public void resetForStep(String stepId) {

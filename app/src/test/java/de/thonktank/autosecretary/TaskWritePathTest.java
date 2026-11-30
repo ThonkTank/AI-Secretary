@@ -28,6 +28,7 @@ public final class TaskWritePathTest {
     private RoomRepositoryFixture repository;
     private ApplicationUseCaseComposition app;
     private int sequence;
+    private boolean rejectAlarmCancellation;
     private long millis = 100_000;
     private final List<String> cancelled = new ArrayList<>();
 
@@ -95,6 +96,20 @@ public final class TaskWritePathTest {
         assertTrue(cancelled.isEmpty());
     }
 
+    @Test public void failedPlatformCancellationKeepsCommittedToggleSuccessful() {
+        String stepId = openStep();
+        TimerManager timers = timers();
+        timers.start(stepId, "Schritt", TimerSession.Kind.DURATION, 10);
+        TimerSession obsolete = timers.snapshot().forStep(stepId);
+        rejectAlarmCancellation = true;
+        assertFalse(new StepToggleCommand(app.today.toggleStep, timers).execute(stepId, null).bookings.isEmpty());
+        assertTrue(repository.steps.findOccurrenceStep(stepId).done);
+        assertTrue(database.timers().forStep(stepId).isEmpty());
+        millis += 10_000;
+        timers.finishIfDue(obsolete.id, obsolete.targetEpochMillis, null);
+        assertNull(timers.snapshot().forStep(stepId));
+    }
+
     @Test public void failedTimerDeleteRollsBackStepAndRewardAndRetainsAlarm() {
         String stepId = openStep();
         TimerManager timers = timers();
@@ -153,7 +168,10 @@ public final class TaskWritePathTest {
     private TimerManager timers() {
         TimerScheduler scheduler = new TimerScheduler() {
             public boolean schedule(TimerSession session) { return true; }
-            public void cancel(TimerSession session) { cancelled.add(session.id); }
+            public void cancel(TimerSession session) {
+                if (rejectAlarmCancellation) throw new SecurityException("injected alarm failure");
+                cancelled.add(session.id);
+            }
             public boolean exactAlarmsAvailable() { return true; }
         };
         TimerClock clock = new TimerClock() {
