@@ -100,11 +100,15 @@ public final class TodayViewModel extends ViewModel {
     private LocalDate loadedDate;
     private TodayUiModel overview = TodayUiModel.empty();
     private boolean allTasksVisible;
+    private boolean listScopeKnown;
+    private boolean overviewLoaded;
+    private boolean restoringSelection;
     public void showAllExecutions(boolean all) {
         synchronized (actionLock) {
-            if (all == allTasksVisible) return;
+            if (listScopeKnown && all == allTasksVisible) return;
+            listScopeKnown = true;
             allTasksVisible = all;
-            selectTodayItem(selectedItemKey);
+            if (overviewLoaded) selectTodayItem(selectedItemKey);
         }
     }
     private String selectedItemKey;
@@ -166,6 +170,7 @@ public final class TodayViewModel extends ViewModel {
         this.navigator = navigator;
         this.savedState = savedState;
         selectedItemKey = savedState.get("today_selected_item");
+        restoringSelection = selectedItemKey != null;
         this.worker = worker;
         this.timers = timers;
         DisplayPreferences display = preferences.displayPreferences();
@@ -309,6 +314,7 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private void selectTodayItem(@Nullable String key) {
+        restoringSelection = false;
         TodayUiModel selected = overview.select(key, allTasksVisible);
         selectedItemKey = selected.focus == null ? null : key;
         savedState.set("today_selected_item", selectedItemKey);
@@ -671,7 +677,11 @@ public final class TodayViewModel extends ViewModel {
         if (flowDeadlines != null) flowDeadlines.update(composed.flowRuns);
         synchronized (actionLock) {
             overview = composed;
-            selectTodayItem(selectedItemKey);
+            overviewLoaded = true;
+            if (restoringSelection && !listScopeKnown)
+                todayCoordinator.rebind(overview);
+            else
+                selectTodayItem(selectedItemKey);
         }
     }
 
