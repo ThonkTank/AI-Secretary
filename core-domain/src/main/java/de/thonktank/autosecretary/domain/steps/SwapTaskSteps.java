@@ -83,11 +83,9 @@ public final class SwapTaskSteps {
             OccurrenceStep secondSnapshot = StepTransferSupport.snapshot(steps,
                     secondOccurrence.id, second.id);
             if (firstSnapshot == null || secondSnapshot == null) continue;
-            steps.updateOccurrenceStep(firstSnapshot.relocate(secondOccurrence.id,
-                    firstSnapshot.position));
+            steps.relocateOccurrenceStep(firstSnapshot.id, secondOccurrence.id, firstSnapshot.position);
             today.assignRewardBookings(firstSnapshot.id, secondOccurrence.id);
-            steps.updateOccurrenceStep(secondSnapshot.relocate(firstOccurrence.id,
-                    secondSnapshot.position));
+            steps.relocateOccurrenceStep(secondSnapshot.id, firstOccurrence.id, secondSnapshot.position);
             today.assignRewardBookings(secondSnapshot.id, firstOccurrence.id);
         }
         StepTransferSupport.resequenceOpen(steps, today, firstTask.id);

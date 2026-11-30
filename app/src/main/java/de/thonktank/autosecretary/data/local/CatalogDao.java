@@ -14,7 +14,7 @@ public interface CatalogDao {
     String createdTaskIds(String scope, String requestId);
     @Insert void insertReceipt(TaskWriteReceiptEntity receipt);
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE) void insertTask(TaskEntity task);
+    @Insert void insertTask(TaskEntity task);
     @Update void updateTask(TaskEntity task);
     @Query("SELECT * FROM tasks WHERE archived = 0 AND conditionDone = 0")
     List<TaskEntity> activeTasks();

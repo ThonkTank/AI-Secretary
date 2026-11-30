@@ -8,12 +8,15 @@ import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
+import de.thonktank.autosecretary.domain.steps.StepMoveRequest;
+import de.thonktank.autosecretary.domain.steps.StepTransferResult;
 import de.thonktank.autosecretary.infrastructure.AndroidAppLogger;
 import de.thonktank.autosecretary.timer.*;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -61,6 +64,46 @@ public final class TaskWritePathTest {
         assertEquals("Agent", stored.title);
         app.today.closeOngoing.execute(id);
         assertTrue(repository.catalog.findTask(id).conditionDone);
+    }
+
+    @Test public void opaqueRepetitionArchiveSurvivesStepEditTransferAndToggle() {
+        String stepId = openStep();
+        String archive = " 07,?;älter ";
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE occurrence_steps SET actualRepetitions=? WHERE id=?", new Object[]{archive, stepId});
+        var original = app.today.editStep.load(stepId).definition();
+        var edited = new TaskStepDefinition(original.id, original.position, "Neu", original.weekdayMask,
+                original.intervalDays, original.prescription, "Notiz", original.activationKind);
+        app.today.editStep.save(stepId, original, edited);
+        assertEquals("Neu", database.steps().occurrenceStep(stepId).text);
+        TaskId target = app.catalog.create.execute(definition("Ziel"));
+        app.today.materializeDue.execute();
+        assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, app.catalog.moveTaskStep.execute(
+                new StepMoveRequest(TaskStepId.of(original.id), target, Optional.empty())));
+        assertEquals(repository.today.openOccurrence(target).id, database.steps().occurrenceStep(stepId).occurrenceId);
+        new StepToggleCommand(app.today.toggleStep, timers()).execute(stepId, null);
+        assertTrue(database.steps().occurrenceStep(stepId).done);
+        assertEquals(archive, database.steps().occurrenceStep(stepId).legacyActualRepetitions);
+        assertTrue(database.steps().repetitionResults(stepId).isEmpty());
+    }
+
+    @Test public void duplicateStepOrTaskInsertionPreservesArchivedPayloadAndStructuredResults() {
+        String stepId = openStep();
+        var original = app.today.editStep.load(stepId).definition();
+        app.today.editStep.save(stepId, original, new TaskStepDefinition(original.id, original.position,
+                original.text, original.weekdayMask, original.intervalDays,
+                StepPrescription.forAmount(StepAmount.setsReps(2, 8)), original.note, original.activationKind));
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE occurrence_steps SET actualRepetitions=? WHERE id=?", new Object[]{"original", stepId});
+        app.today.recordSetResult.execute(stepId, new SetResult(6));
+        assertEquals("original", database.steps().occurrenceStep(stepId).legacyActualRepetitions);
+        var existing = repository.steps.findOccurrenceStep(stepId);
+        assertThrows(android.database.sqlite.SQLiteConstraintException.class,
+                () -> repository.steps.insertOccurrenceSteps(List.of(existing)));
+        Task parent = repository.catalog.findTask(repository.today.findOccurrence(existing.occurrenceId).taskId);
+        assertThrows(android.database.sqlite.SQLiteConstraintException.class, () -> repository.catalog.insertTask(parent));
+        assertEquals("original", database.steps().occurrenceStep(stepId).legacyActualRepetitions);
+        assertEquals(List.of(6), repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
     }
 
     @Test public void coldWidgetToggleClearsBothStoredTimersAndCancelsTheirAlarms() {

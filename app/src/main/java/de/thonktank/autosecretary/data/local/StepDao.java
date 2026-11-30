@@ -37,7 +37,7 @@ public interface StepDao {
     List<TaskStepEntity> allTemplates();
     @Query("SELECT * FROM task_steps WHERE taskId IN (:taskIds) ORDER BY taskId, position")
     List<TaskStepEntity> templatesFor(List<String> taskIds);
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert
     void insertOccurrenceSteps(List<OccurrenceStepEntity> steps);
     @Query("SELECT * FROM occurrence_steps WHERE occurrenceId = :occurrenceId ORDER BY position")
     List<OccurrenceStepEntity> occurrenceSteps(String occurrenceId);
@@ -46,7 +46,10 @@ public interface StepDao {
     List<OccurrenceStepEntity> occurrenceStepsFor(List<String> occurrenceIds);
     @Query("SELECT * FROM occurrence_steps WHERE id = :id LIMIT 1")
     OccurrenceStepEntity occurrenceStep(String id);
-    @Update void updateOccurrenceStep(OccurrenceStepEntity step);
+    @Query("UPDATE occurrence_steps SET done=:done WHERE id=:stepId")
+    void updateExecutionProgress(String stepId, boolean done);
+    @Query("UPDATE occurrence_steps SET occurrenceId=:occurrenceId, position=:position WHERE id=:stepId")
+    void relocateOccurrenceStep(String stepId, String occurrenceId, int position);
     @Query("DELETE FROM occurrence_steps WHERE id = :id") void deleteOccurrenceStep(String id);
     @Query("UPDATE occurrence_steps SET position = :position WHERE id = :stepId")
     int updateOccurrenceStepPosition(String stepId, int position);

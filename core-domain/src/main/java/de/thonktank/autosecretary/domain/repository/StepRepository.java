@@ -24,7 +24,8 @@ public interface StepRepository {
     OccurrenceStep findOccurrenceStep(String id);
     List<OccurrenceStep> occurrenceSteps(String occurrenceId);
     List<OccurrenceStep> occurrenceStepsFor(List<String> occurrenceIds);
-    void updateOccurrenceStep(OccurrenceStep step);
+    void updateExecutionProgress(OccurrenceStep step);
+    void relocateOccurrenceStep(String stepId, String occurrenceId, int position);
     void deleteOccurrenceStep(String id);
     void updateOccurrenceStepPositions(List<TodayStepPositionUpdate> updates);
 }

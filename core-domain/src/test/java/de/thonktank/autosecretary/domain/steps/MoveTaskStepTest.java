@@ -109,8 +109,8 @@ public final class MoveTaskStepTest {
                 if (value.occurrenceId.equals(occurrenceId)) result.add(value);
             return result;
         }
-        public void updateOccurrenceStep(OccurrenceStep step) {
-            snapshots.put(step.id, step);
+        public void relocateOccurrenceStep(String stepId, String occurrenceId, int position) {
+            snapshots.computeIfPresent(stepId, (id, step) -> step.relocate(occurrenceId, position));
         }
         public void assignRewardBookings(String stepId, String occurrenceId) { }
         public ComboProgress combo(String ownerId) { return combos.get(ownerId); }
