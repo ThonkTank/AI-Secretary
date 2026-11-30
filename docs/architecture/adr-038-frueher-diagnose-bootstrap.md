@@ -76,7 +76,7 @@ Vorwärtsupdates über die vorhandene Installation.
 
 `run-diagnostic-lifecycle.py` prüft vor Rootzugriff, Installation oder Fixture-Schreiben das
 isolierte Emulatorziel. Die Java-Fixtures prüfen zusätzlich Testpaket und Emulatorhardware.
-Schema 24 belegt fehlende Migration; Schema 27 enthält auch Archiv und explizite Today-Platzierung.
+Der Treiber legt das aktuelle Produktschema an. Die [Testdaten](../../app/src/androidTest/assets/diagnostic-business.json) enthalten unter anderem einen Archiveintrag, eine explizite Today-Platzierung und eine Timersitzung.
 Vollständige typisierte Daten- und Schemasnapshots werden vor und nach den Ereignissen noch
 innerhalb des ursprünglichen Diagnoseprozesses verglichen. Im ausdrücklich auf das isolierte
 Emulator-Testpaket begrenzten lesenden Prüfmodus bindet ein zufälliger Token das Bereitschaftssignal
