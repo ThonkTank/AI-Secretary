@@ -58,15 +58,15 @@ public final class TaskListControls extends LinearLayout {
     public void bind(boolean all, boolean priority, AllTasksUiState state, DayPalette palette,
                      Consumer<Boolean> selectScope, Runnable openManagement) {
         setGravity(Gravity.BOTTOM);
-        filter.setBackground(new android.graphics.drawable.InsetDrawable(style.pill(palette.leaf2, 12), 0, style.dp(5), 0, style.dp(5)));
+        filter.setBackground(new android.graphics.drawable.InsetDrawable(style.pill(getContext().getColor(R.color.journal_canopy_surface), 12), 0, style.dp(5), 0, style.dp(5)));
         for (TextView tab : new TextView[]{today, allTasks}) {
             boolean targetAll = tab == allTasks;
             boolean active = all == targetAll;
             tab.setSelected(active);
             tab.setTypeface(active ? android.graphics.Typeface.DEFAULT_BOLD : android.graphics.Typeface.DEFAULT);
-            tab.setTextColor(active ? palette.accentText : palette.ink);
+            tab.setTextColor(active ? palette.ink : getContext().getColor(R.color.journal_canopy_ink));
             tab.setBackground(active ? new android.graphics.drawable.InsetDrawable(new de.thonktank.autosecretary.ui.leaf.LeafShape(8, 8, 0, 0)
-                    .drawable(getContext(), palette.accent, palette.accent, 0), 0, style.dp(9), 0, 0) : null);
+                    .drawable(getContext(), palette.leaf1, palette.leaf1Edge, 0), 0, style.dp(9), 0, 0) : null);
             tab.setPadding(style.dp(12), style.dp(9), style.dp(12), 0);
             tab.setOnClickListener(v -> {
                 if (!targetAll && state.status != AllTasksUiState.Status.ACTIVE)
@@ -75,8 +75,8 @@ public final class TaskListControls extends LinearLayout {
             });
         }
         filter.setPadding(style.dp(12), 0, style.dp(12), 0);
-        filter.setTextColor(palette.ink);
-        filter.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(palette.ink));
+        filter.setTextColor(getContext().getColor(R.color.journal_canopy_ink));
+        filter.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(getContext().getColor(R.color.journal_canopy_ink)));
         boolean filtered = !state.query.trim().isEmpty() || state.status != AllTasksUiState.Status.ACTIVE
                 || !state.slots.isEmpty() || !state.recurrences.isEmpty() || state.weekday != 0 || priority != all;
         filter.setText(filtered ? R.string.journal_filter_active : R.string.task_list_filter);
