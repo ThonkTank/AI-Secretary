@@ -14,7 +14,7 @@ import java.util.Set;
  * Tile order is only a stable layout tie-breaker, never an execution cursor.
  */
 public final class FlowTileGraph {
-    public enum Placement { BEFORE, AFTER, LEFT, RIGHT, BESIDE }
+    public enum Placement { BEFORE, AFTER, LEFT, RIGHT }
     public final List<String> stepIds;
     public final List<Link> links;
     private final Map<String, List<String>> incoming = new LinkedHashMap<>();
@@ -193,8 +193,7 @@ public final class FlowTileGraph {
 
     /**
      * Pure drop proposal. The caller commits this value only on release; cancel discards it.
-     * Lateral placement shares the target's prerequisites and continuation. BESIDE is the
-     * compatibility spelling of RIGHT. Alternative roots remain alternative run starts.
+     * Lateral placement shares the target's prerequisites and continuation. Alternative roots remain alternative run starts.
      */
     public FlowTileGraph place(String source, String target, Placement placement, boolean branch) {
         requireStep(source);

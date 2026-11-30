@@ -12,7 +12,7 @@ import androidx.test.core.app.ApplicationProvider;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
-import de.thonktank.autosecretary.domain.model.StepAmount;
+import de.thonktank.autosecretary.data.local.StepDetailsUpdate;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
@@ -57,12 +57,12 @@ public final class TodayStepOrderRoomTest {
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         java.util.List<OccurrenceStep> steps = repository.steps.occurrenceSteps(occurrence.id);
-        repository.steps.updateOccurrenceStep(withDone(steps.get(1), true));
-        repository.steps.updateOccurrenceStep(withDone(steps.get(3), true));
-        repository.steps.updateOccurrenceStep(de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(steps.get(0).id, occurrence.id, 0,
-                steps.get(0).text, false, StepAmount.setsReps(2, 12), "",
-                Collections.singletonList(9), steps.get(0).sourceTemplateId,
-                steps.get(0).comboOwnerId));
+        repository.steps.updateExecutionProgress(steps.get(1).complete());
+        repository.steps.updateExecutionProgress(steps.get(3).complete());
+        OccurrenceStep first = steps.get(0);
+        database.steps().updateOccurrenceDetails(new StepDetailsUpdate(first.id, first.text, first.note,
+                "SETS_REPS", 2, 12, null, "INHERIT", null));
+        repository.steps.updateExecutionProgress(repository.steps.findOccurrenceStep(first.id).recordRepetitionResult(9));
 
         SupportSQLiteDatabase sql = database.getOpenHelper().getWritableDatabase();
         installAudit(sql);
@@ -82,12 +82,6 @@ public final class TodayStepOrderRoomTest {
                 steps.get(4).id, steps.get(0).id);
         assertEquals(TodayStepMoveResult.Status.NO_CHANGE, noChange.status);
         assertEquals(3, auditCount(sql, "occurrence_steps"));
-    }
-
-    private static OccurrenceStep withDone(OccurrenceStep step, boolean done) {
-        return de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(step.id, step.occurrenceId, step.position, step.text, done,
-                step.prescription, step.note, Collections.emptyList(), step.sourceTemplateId,
-                step.comboOwnerId);
     }
 
     private static void installAudit(SupportSQLiteDatabase sql) {

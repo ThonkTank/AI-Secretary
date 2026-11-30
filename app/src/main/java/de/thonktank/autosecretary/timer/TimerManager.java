@@ -8,7 +8,10 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -117,23 +120,23 @@ public final class TimerManager {
     public void start(String stepId, String title, TimerSession.Kind kind, int seconds) {
         if (seconds < 1) throw new IllegalArgumentException("Timer must be positive");
         serial.execute(() -> {
-            String id = id(kind, stepId);
             synchronized (sessions) {
-                TimerSession existing = sessions.get(id);
-                if (existing != null && (existing.state == TimerSession.State.RUNNING
-                        || existing.state == TimerSession.State.PAUSED)) return;
-                if (existing != null) {
-                    scheduler.cancel(existing);
-                    notifications.cancel(existing);
+                if (!store.canStartForStep(stepId)) return;
+                for (TimerSession existing : store.forStep(stepId)) {
+                    if (existing.kind != kind) continue;
+                    if (existing.state != TimerSession.State.FINISHED) return;
+                    remove(existing);
                 }
+                // A delivered alarm may outlive cancel/reset. Each start owns a new identity.
+                String id = UUID.randomUUID().toString();
                 long elapsed = clock.elapsedRealtime();
                 long epoch = clock.epochMillis();
                 long duration = seconds * 1000L;
                 TimerSession created = new TimerSession(id, stepId, title, kind,
                         TimerSession.State.RUNNING, seconds, duration, elapsed + duration,
                         epoch + duration, notificationId(id), false);
-                sessions.put(id, created);
                 store.put(created);
+                sessions.put(id, created);
                 scheduler.schedule(created);
             }
             publish();
@@ -151,40 +154,59 @@ public final class TimerManager {
 
     public void reset(String id) {
         serial.execute(() -> {
-            TimerSession removed;
             synchronized (sessions) {
-                removed = sessions.remove(id);
-                if (removed == null) return;
-                scheduler.cancel(removed);
-                notifications.cancel(removed);
-                store.delete(id);
+                TimerSession existing = store.find(id);
+                if (existing == null) return;
+                remove(existing);
             }
             publish();
         });
     }
 
+    private void remove(TimerSession session) {
+        store.delete(session.id);
+        clearPlatformState(session);
+    }
+
+    private void clearPlatformState(TimerSession session) {
+        sessions.remove(session.id);
+        // Deletion has committed. A late alarm will see a missing session.
+        try {
+            scheduler.cancel(session);
+        } catch (RuntimeException error) {
+            logger.error(TAG, "Could not cancel the removed timer alarm", error);
+        }
+        try {
+            notifications.cancel(session);
+        } catch (RuntimeException error) {
+            logger.error(TAG, "Could not dismiss the removed timer notification", error);
+        }
+    }
+
     public void resetForStep(String stepId) {
-        serial.execute(() -> {
-            List<TimerSession> removed = new ArrayList<>();
-            synchronized (sessions) {
-                for (TimerSession session : new ArrayList<>(sessions.values())) {
-                    if (!session.stepId.equals(stepId)) continue;
-                    sessions.remove(session.id);
-                    scheduler.cancel(session);
-                    notifications.cancel(session);
-                    store.delete(session.id);
-                    removed.add(session);
-                }
-            }
+        serial.execute(() -> stopForStep(stepId, () -> null, unused -> true));
+    }
+
+    /** The step change and removal of persisted timers commit together, also on a cold widget launch. */
+    public <T> T stopForStep(String stepId, Supplier<T> stepChange, Predicate<T> changedStep) {
+        synchronized (sessions) {
+            Map<String, TimerSession> removed = new LinkedHashMap<>();
+            T result = store.inTransaction(() -> {
+                T changed = stepChange.get();
+                if (!changedStep.test(changed)) return changed;
+                for (TimerSession session : sessions.values())
+                    if (session.stepId.equals(stepId)) removed.put(session.id, session);
+                for (TimerSession session : store.forStep(stepId)) removed.put(session.id, session);
+                for (TimerSession session : removed.values()) store.delete(session.id);
+                return changed;
+            });
+            for (TimerSession session : removed.values()) clearPlatformState(session);
             if (!removed.isEmpty()) publish();
-        });
+            return result;
+        }
     }
 
-    public void finish(String id) {
-        finish(id, null);
-    }
-
-    public void finish(String id, Runnable completion) {
+    public void finishIfDue(String id, Long expectedTargetEpochMillis, Runnable completion) {
         serial.execute(() -> {
             try {
                 TimerSession finished;
@@ -200,13 +222,15 @@ public final class TimerManager {
                         return;
                     }
                     current = persisted;
-                    if (current.state == TimerSession.State.FINISHED) return;
+                    if (current.state != TimerSession.State.RUNNING
+                            || (expectedTargetEpochMillis != null && current.targetEpochMillis != expectedTargetEpochMillis)
+                            || current.remainingAt(clock.elapsedRealtime()) > 0) return;
                     finished = current.finished();
-                    sessions.put(id, finished);
                     store.put(finished);
+                    sessions.put(id, finished);
                     scheduler.cancel(finished);
+                    notifications.publish(finished);
                 }
-                notifications.publish(finished);
                 publish();
             } finally {
                 if (completion != null) completion.run();
@@ -283,17 +307,14 @@ public final class TimerManager {
             for (TimerSession session : snapshot.sessions) {
                 if (session.state != TimerSession.State.RUNNING) continue;
                 running = true;
-                if (session.remainingAt(snapshot.elapsedRealtime) == 0) finish(session.id);
+                if (session.remainingAt(snapshot.elapsedRealtime) == 0)
+                    finishIfDue(session.id, session.targetEpochMillis, null);
             }
             for (Listener listener : listeners) listener.onTimersChanged(snapshot);
             if (running) main.postDelayed(this, 1_000L);
             else ticking = false;
         }
     };
-
-    private static String id(TimerSession.Kind kind, String stepId) {
-        return kind.name().toLowerCase(java.util.Locale.ROOT) + ":" + stepId;
-    }
 
     private static int notificationId(String id) {
         return 10_000 + (id.hashCode() & 0x3fffffff);

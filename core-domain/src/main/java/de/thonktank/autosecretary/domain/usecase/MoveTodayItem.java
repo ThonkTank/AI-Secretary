@@ -66,6 +66,8 @@ public final class MoveTodayItem {
                 boolean atEnd = entries.indexOf(moving) == last;
                 entries.remove(moving);
                 if (atEnd && slot == TaskSlot.LATER) {
+                    if (kind == TodayPlacement.Kind.OCCURRENCE)
+                        repository.putResumption(TaskResumption.deferUntil(kind, id, null, date.plusDays(1)), date);
                     repository.putTodayPlacement(new TodayPlacement(kind, id, date.plusDays(1),
                             moving.originalSlot, Integer.MAX_VALUE));
                 } else {

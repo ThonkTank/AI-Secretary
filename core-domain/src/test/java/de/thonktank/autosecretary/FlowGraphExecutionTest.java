@@ -10,6 +10,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.Test;
 
 public final class FlowGraphExecutionTest {
+    @Test public void rememberLastDelayProposesTheLastChosenValue() {
+        FlowDelayPolicy policy = FlowDelayPolicy.rememberLast(60_000L).remember(90_000L);
+
+        assertEquals(90_000L, policy.proposedDelayMillis());
+        assertEquals(120_000L, policy.choose(120_000L));
+    }
+
     private final AtomicInteger ids = new AtomicInteger();
     private final FlowGraphExecution engine = new FlowGraphExecution(() -> "id:" + ids.incrementAndGet());
     private static final Capacity FREE = new Capacity(Collections.emptyMap(), Collections.emptyMap());

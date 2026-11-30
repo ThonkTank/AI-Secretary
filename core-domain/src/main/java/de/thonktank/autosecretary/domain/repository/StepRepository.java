@@ -14,6 +14,7 @@ public interface StepRepository {
     /** Caller owns the transaction; changes only the chosen execution and source note. */
     boolean updateNote(String stepId, String note);
     void insertTemplates(List<TaskStepTemplate> steps);
+    void upsertTemplates(List<TaskStepTemplate> steps);
     void updateTemplate(TaskStepTemplate template);
     void deleteTemplates(TaskId taskId);
     void deleteTemplate(String id);
@@ -26,7 +27,8 @@ public interface StepRepository {
     OccurrenceStep findOccurrenceStep(String id);
     List<OccurrenceStep> occurrenceSteps(String occurrenceId);
     List<OccurrenceStep> occurrenceStepsFor(List<String> occurrenceIds);
-    void updateOccurrenceStep(OccurrenceStep step);
+    void updateExecutionProgress(OccurrenceStep step);
+    void relocateOccurrenceStep(String stepId, String occurrenceId, int position);
     void deleteOccurrenceStep(String id);
     void updateOccurrenceStepPositions(List<TodayStepPositionUpdate> updates);
 }

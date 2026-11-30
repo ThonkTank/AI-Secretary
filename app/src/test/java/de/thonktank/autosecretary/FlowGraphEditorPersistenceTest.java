@@ -206,7 +206,7 @@ public final class FlowGraphEditorPersistenceTest {
         FlowEditorDraft editing = FlowEditorDraft.from(load.execute(id));
         TaskStepTemplate old = repository.steps.templates(id).get(0);
         StepPrescription changed = new StepPrescription(StepAmount.setsReps(3, 8), RestTimerPolicy.inherit());
-        repository.steps.insertTemplates(Collections.singletonList(new TaskStepTemplate(old.id, id, old.position,
+        repository.steps.upsertTemplates(Collections.singletonList(new TaskStepTemplate(old.id, id, old.position,
                 old.text, old.weekdayMask, old.intervalDays, changed, "Neue Notiz", old.activationKind)));
         String resourceId = editing.capacities.resources.get(0).persistedId;
         repository.flows.putCapacityResource(new CapacityResource(resourceId, "Live-Name", 2));

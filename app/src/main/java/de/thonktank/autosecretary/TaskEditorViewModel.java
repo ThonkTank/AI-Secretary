@@ -21,10 +21,8 @@ import de.thonktank.autosecretary.presentation.UiTextProvider;
 
 import java.time.LocalTime;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -95,10 +93,6 @@ public final class TaskEditorViewModel extends ViewModel {
             requestSequence = Math.max(requestSequence, sequenceOf(request.id));
         current = new TaskEditorScreenState(editor, requests);
         state = StateFlowKt.MutableStateFlow(current);
-        if (EditorUiState.discardsLegacyFlow(savedEditor)) {
-            enqueueLocked(TaskEditorRequest.notice(nextRequestIdLocked(),
-                    texts.text(R.string.editor_legacy_flow_removed_message)));
-        }
         if (creationRequest != null && editor.open && editor.taskId == null) {
             EditorUiState restored = editor;
             String request = creationRequest;
@@ -267,12 +261,6 @@ public final class TaskEditorViewModel extends ViewModel {
         });
     }
 
-
-
-
-
-
-
     private boolean begin(UiCommand key) {
         synchronized (lock) { return running.add(key); }
     }
@@ -290,8 +278,6 @@ public final class TaskEditorViewModel extends ViewModel {
             enqueueLocked(new TaskEditorRequest(nextRequestIdLocked(), message));
         }
     }
-
-
 
     private void publishIfCurrent(long generation, EditorUiState value) {
         synchronized (lock) {

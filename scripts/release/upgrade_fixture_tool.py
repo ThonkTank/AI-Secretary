@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate and select the signed production upgrade fixture corpus."""
+"""Validate the signed production upgrade fixtures and source identity."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ import re
 import sys
 
 
-FIXTURE_ID = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 DATABASE_CONTRACT = "app/src/main/java/de/thonktank/autosecretary/DatabaseContract.java"
@@ -20,7 +19,6 @@ SOURCE_FIELDS = {
     "tag", "versionName", "versionCode", "databaseVersion", "commitSha", "packageName",
     "apkAsset", "metadataAsset", "apkSha256", "metadataSha256", "signerSha256",
 }
-LANE_FIELDS = {"apiLevel", "target", "arch", "channel", "risk"}
 METADATA_FIELDS = {
     "schemaVersion", "versionCode", "versionName", "packageName", "apkAsset",
     "apkSizeBytes", "sha256", "signerSha256", "commitSha",
@@ -62,48 +60,25 @@ def _positive_integer(value, field: str) -> int:
     return value
 
 
-def validate_fixture(fixture: dict, expected_id: str | None = None) -> dict:
-    return _validate_fixture(fixture, expected_id, current_smoke=False, prepared=True)
-
-
 def validate_current_smoke(fixture: dict) -> dict:
-    return _validate_fixture(fixture, "current-production", current_smoke=True, prepared=True)
-
-
-def _validate_fixture(fixture: dict, expected_id: str | None, *,
-                      current_smoke: bool, prepared: bool) -> dict:
-    required = {
-        "contractVersion", "id", "risk", "source", "apiLanes", "seed", "expectedTarget",
-    }
-    if prepared:
-        required.add("targetDatabaseVersion")
-    if current_smoke:
-        required.add("kind")
+    required = {"contractVersion", "kind", "id", "source", "seed",
+                "expectedTarget", "targetDatabaseVersion"}
     if not isinstance(fixture, dict) or set(fixture) != required:
         raise UpgradeFixtureError("Unexpected fields in upgrade fixture")
-    version = 2 if current_smoke else 1
-    if fixture.get("contractVersion") != version:
-        raise UpgradeFixtureError(f"Fixture contractVersion must be {version}")
-    if current_smoke and fixture.get("kind") != "current-smoke":
-        raise UpgradeFixtureError("Current fixture requires explicit current-smoke kind")
-    fixture_id = fixture.get("id")
-    if not isinstance(fixture_id, str) or not FIXTURE_ID.fullmatch(fixture_id):
-        raise UpgradeFixtureError("Fixture id is invalid")
-    if expected_id is not None and fixture_id != expected_id:
-        raise UpgradeFixtureError(f"Fixture id {fixture_id} does not match {expected_id}")
-    if not isinstance(fixture.get("risk"), str) or not fixture["risk"].strip():
-        raise UpgradeFixtureError(f"Fixture {fixture_id} has no risk description")
-
+    if fixture["contractVersion"] != 2 or fixture["kind"] != "current-smoke":
+        raise UpgradeFixtureError("Invalid signed upgrade fixture contract")
+    fixture_id = fixture["id"]
+    if fixture_id not in {"baseline-production", "current-production"}:
+        raise UpgradeFixtureError("Invalid signed upgrade source id")
     source = fixture.get("source")
     if not isinstance(source, dict) or set(source) != SOURCE_FIELDS:
         raise UpgradeFixtureError(f"Fixture {fixture_id} source fields are incomplete")
     version_code = _positive_integer(source["versionCode"], "source.versionCode")
     source_version = _positive_integer(source["databaseVersion"], "source.databaseVersion")
-    if prepared:
-        target_version = _positive_integer(fixture["targetDatabaseVersion"], "targetDatabaseVersion")
-        if target_version < source_version or (not current_smoke and target_version == source_version):
-            raise UpgradeFixtureError(f"Fixture {fixture_id} target schema is not newer")
-    if source["tag"] not in {f"forest-android-{version_code}", f"forest-offline-{version_code}"}:
+    target_version = _positive_integer(fixture["targetDatabaseVersion"], "targetDatabaseVersion")
+    if target_version < source_version:
+        raise UpgradeFixtureError("Source schema is newer than the candidate")
+    if source["tag"] != f"forest-offline-{version_code}":
         raise UpgradeFixtureError(f"Fixture {fixture_id} tag and versionCode differ")
     if not isinstance(source["versionName"], str) or not source["versionName"]:
         raise UpgradeFixtureError(f"Fixture {fixture_id} source versionName is missing")
@@ -116,22 +91,6 @@ def _validate_fixture(fixture: dict, expected_id: str | None, *,
     for field in ("apkSha256", "metadataSha256", "signerSha256"):
         if not SHA256.fullmatch(source[field]):
             raise UpgradeFixtureError(f"Fixture {fixture_id} source {field} is invalid")
-
-    lanes = fixture.get("apiLanes")
-    if not isinstance(lanes, list) or not lanes:
-        raise UpgradeFixtureError(f"Fixture {fixture_id} has no API lanes")
-    lane_keys: set[tuple[str, str, str, str]] = set()
-    for lane in lanes:
-        if not isinstance(lane, dict) or set(lane) != LANE_FIELDS:
-            raise UpgradeFixtureError(f"Fixture {fixture_id} has an invalid API lane")
-        api_level = str(lane["apiLevel"])
-        key = (api_level, lane["target"], lane["arch"], lane["channel"])
-        if key in lane_keys:
-            raise UpgradeFixtureError(f"Fixture {fixture_id} has a duplicate API lane {key}")
-        lane_keys.add(key)
-        if not all(isinstance(lane[field], str) and lane[field].strip()
-                   for field in ("target", "arch", "channel", "risk")):
-            raise UpgradeFixtureError(f"Fixture {fixture_id} API lane fields are empty")
 
     seed = fixture.get("seed")
     if not isinstance(seed, list) or not seed:
@@ -174,66 +133,9 @@ def _validate_fixture(fixture: dict, expected_id: str | None, *,
     return fixture
 
 
-def load_corpus(root: Path) -> dict[str, dict]:
-    manifest_path = root / "corpus.json"
-    manifest = read_json(manifest_path)
-    if (not isinstance(manifest, dict) or set(manifest) != {"contractVersion", "fixtures"}
-            or manifest.get("contractVersion") != 1
-            or not isinstance(manifest.get("fixtures"), list) or not manifest["fixtures"]):
-        raise UpgradeFixtureError("Upgrade fixture manifest is invalid")
-    fixtures: dict[str, dict] = {}
-    listed_files: set[str] = set()
-    for entry in manifest["fixtures"]:
-        if not isinstance(entry, dict) or set(entry) != {"id", "file"}:
-            raise UpgradeFixtureError("Upgrade fixture manifest entry is invalid")
-        fixture_id = entry["id"]
-        file_name = _plain_asset(entry["file"], "fixture file")
-        if fixture_id in fixtures:
-            raise UpgradeFixtureError(f"Duplicate fixture id {fixture_id}")
-        if file_name in listed_files or file_name == manifest_path.name:
-            raise UpgradeFixtureError(f"Duplicate fixture file {file_name}")
-        listed_files.add(file_name)
-        fixtures[fixture_id] = _validate_fixture(
-            read_json(root / file_name), fixture_id, current_smoke=False, prepared=False
-        )
-    actual_files = {path.name for path in root.glob("*.json") if path.name != manifest_path.name}
-    if actual_files != listed_files:
-        raise UpgradeFixtureError(
-            f"Fixture files differ from manifest; missing={sorted(listed_files - actual_files)}, "
-            f"unknown={sorted(actual_files - listed_files)}"
-        )
-    return fixtures
-
-
-def prepare(root: Path, target_contract: Path, output: Path) -> None:
-    target_version = database_version(target_contract.read_text(encoding="utf-8"))
-    fixtures = [
-        validate_fixture({**fixture, "targetDatabaseVersion": target_version}, fixture_id)
-        for fixture_id, fixture in load_corpus(root).items()
-    ]
-    output.mkdir(parents=True, exist_ok=False)
-    for fixture in fixtures:
-        write_json(output / f'{fixture["id"]}.json', fixture)
-
-
-def matrix(root: Path) -> dict:
-    include = []
-    for fixture in load_corpus(root).values():
-        for lane in fixture["apiLanes"]:
-            include.append({
-                "fixture_id": fixture["id"],
-                "source_tag": fixture["source"]["tag"],
-                "api-level": lane["apiLevel"],
-                "target": lane["target"],
-                "arch": lane["arch"],
-                "channel": lane["channel"],
-            })
-    return {"include": include}
-
-
 def verify_source(fixture: dict, release: dict, tag_ref: dict,
-                  metadata_path: Path, apk_path: Path, *, current_smoke: bool = False) -> None:
-    fixture = validate_current_smoke(fixture) if current_smoke else validate_fixture(fixture)
+                  metadata_path: Path, apk_path: Path) -> None:
+    validate_current_smoke(fixture)
     source = fixture["source"]
     if (release.get("tag_name") != source["tag"] or release.get("draft") is not False
             or release.get("prerelease") is not False
@@ -267,39 +169,17 @@ def verify_source(fixture: dict, release: dict, tag_ref: dict,
         raise UpgradeFixtureError("Source APK bytes differ from fixture")
 
 
-def parser() -> argparse.ArgumentParser:
-    root = argparse.ArgumentParser()
-    commands = root.add_subparsers(dest="command", required=True)
-
-    matrix_command = commands.add_parser("matrix")
-    matrix_command.add_argument("--fixtures", type=Path, required=True)
-
-    prepare_command = commands.add_parser("prepare")
-    prepare_command.add_argument("--fixtures", type=Path, required=True)
-    prepare_command.add_argument("--target-contract", type=Path, default=Path(DATABASE_CONTRACT))
-    prepare_command.add_argument("--output-dir", type=Path, required=True)
-
-    for command in ("verify-source", "verify-current-source"):
-        verify = commands.add_parser(command)
-        verify.add_argument("--fixture", type=Path, required=True)
-        verify.add_argument("--release-json", type=Path, required=True)
-        verify.add_argument("--tag-ref-json", type=Path, required=True)
-        verify.add_argument("--metadata", type=Path, required=True)
-        verify.add_argument("--apk", type=Path, required=True)
-    return root
-
-
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Verify the pinned source of a signed upgrade")
+    parser.add_argument("--fixture", type=Path, required=True)
+    parser.add_argument("--release-json", type=Path, required=True)
+    parser.add_argument("--tag-ref-json", type=Path, required=True)
+    parser.add_argument("--metadata", type=Path, required=True)
+    parser.add_argument("--apk", type=Path, required=True)
+    args = parser.parse_args()
     try:
-        arguments = parser().parse_args()
-        if arguments.command == "matrix":
-            print(json.dumps(matrix(arguments.fixtures), separators=(",", ":")))
-        elif arguments.command == "prepare":
-            prepare(arguments.fixtures, arguments.target_contract, arguments.output_dir)
-        else:
-            verify_source(read_json(arguments.fixture), read_json(arguments.release_json),
-                          read_json(arguments.tag_ref_json), arguments.metadata, arguments.apk,
-                          current_smoke=arguments.command == "verify-current-source")
+        verify_source(read_json(args.fixture), read_json(args.release_json),
+                      read_json(args.tag_ref_json), args.metadata, args.apk)
         return 0
     except (OSError, KeyError, TypeError, json.JSONDecodeError, UpgradeFixtureError) as error:
         print(f"upgrade_fixture_tool: {error}", file=sys.stderr)

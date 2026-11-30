@@ -11,7 +11,7 @@ RUNNER = ROOT / "scripts" / "ci" / "run-upgrade-test.sh"
 
 
 class UpgradeRunnerTest(unittest.TestCase):
-    def run_runner(self, package_present=False, probe_crash=False, diagnostics=None):
+    def run_runner(self, package_present=False, probe_crash=False, diagnostics=(0, 0)):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = pathlib.Path(temporary.name)
@@ -68,7 +68,7 @@ class UpgradeRunnerTest(unittest.TestCase):
                 'echo "diagnostic candidate" >> "$ADB_LOG"\n'
                 'exit "$DIAGNOSTIC_CANDIDATE_STATUS"\n')
             python.chmod(0o755)
-            environment.update({"UPGRADE_DIAGNOSTIC_CONTRACT": "true",
+            environment.update({
                 "DIAGNOSTIC_SOURCE_DONE": str(root / "source-done"),
                 "DIAGNOSTIC_SOURCE_STATUS": str(diagnostics[0]),
                 "DIAGNOSTIC_CANDIDATE_STATUS": str(diagnostics[1])})
@@ -80,7 +80,7 @@ class UpgradeRunnerTest(unittest.TestCase):
                 str(root / "test.apk"),
                 "de.example.autosecretary",
                 "123",
-                "schema-8-floor",
+                "current-production",
             ],
             cwd=ROOT,
             env=environment,
@@ -117,7 +117,7 @@ class UpgradeRunnerTest(unittest.TestCase):
         ))
         self.assertTrue(all(" -e class " not in call for call in probe_calls))
         self.assertTrue(all(
-            "-e upgradeFixture schema-8-floor" in call for call in probe_calls
+            "-e upgradeFixture current-production" in call for call in probe_calls
         ))
         self.assertEqual(
             2,
@@ -131,8 +131,8 @@ class UpgradeRunnerTest(unittest.TestCase):
             ),
         )
 
-    def test_old_unsupported_source_is_explicit_but_candidate_must_support_diagnosis(self):
-        root, result, calls = self.run_runner(diagnostics=(4, 0))
+    def test_supported_diagnosis_runs_before_and_after_update(self):
+        root, result, calls = self.run_runner(diagnostics=(0, 0))
         self.assertEqual(0, result.returncode, result.stderr)
         upgrade = calls.index(f"install -r {root / 'candidate.apk'}")
         self.assertLess(calls.index("diagnostic source"), upgrade)
@@ -141,12 +141,12 @@ class UpgradeRunnerTest(unittest.TestCase):
         self.assertLess(calls.index("diagnostic candidate"), verify)
 
     def test_unexplained_source_crash_and_unsupported_candidate_block_upgrade_gate(self):
-        for statuses in [(1, 0), (4, 4), (0, 1)]:
+        for statuses in [(1, 0), (4, 0), (0, 4), (0, 1)]:
             with self.subTest(statuses=statuses):
                 root, result, calls = self.run_runner(diagnostics=statuses)
                 self.assertNotEqual(0, result.returncode)
                 self.assertFalse(any("-e upgradePhase verify" in call for call in calls))
-                if statuses[0] == 1:
+                if statuses[0] != 0:
                     self.assertNotIn(f"install -r {root / 'candidate.apk'}", calls)
 
     def test_existing_package_fails_before_candidate_install(self):

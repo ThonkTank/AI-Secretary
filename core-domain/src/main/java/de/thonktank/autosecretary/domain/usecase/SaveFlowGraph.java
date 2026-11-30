@@ -84,7 +84,7 @@ public final class SaveFlowGraph {
                         definition.weekdayMask, definition.intervalDays, definition.prescription,
                         definition.note, definition.activationKind));
             }
-            steps.insertTemplates(templates);
+            steps.upsertTemplates(templates);
         }
         Set<String> usedResources = new HashSet<>();
         for (FlowGraphEdit.Binding binding : edit.bindings) usedResources.add(binding.lease.resourceKey);
