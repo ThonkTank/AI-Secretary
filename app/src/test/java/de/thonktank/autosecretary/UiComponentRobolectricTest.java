@@ -7,6 +7,7 @@ import de.thonktank.autosecretary.presentation.alltasks.AllTasksAction;
 import de.thonktank.autosecretary.presentation.alltasks.AllTasksUiState;
 import de.thonktank.autosecretary.presentation.alltasks.AllTasksViewModel;
 import de.thonktank.autosecretary.presentation.editor.TaskEditorComposeHostView;
+import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
@@ -31,6 +32,8 @@ import android.content.Intent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.MotionEvent;
+import android.view.ViewConfiguration;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -45,6 +48,7 @@ import de.thonktank.autosecretary.data.preferences.FocusStepLimit;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.ui.leaf.LeafShape;
 import de.thonktank.autosecretary.ui.leaf.LeafSurface;
@@ -66,6 +70,9 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Collections;
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 @RunWith(RobolectricTestRunner.class)
@@ -438,6 +445,38 @@ public final class UiComponentRobolectricTest {
             dewCount++;
         }
         assertEquals(2, dewCount);
+    }
+
+    @Test @Config(sdk = {26, 35})
+    public void paletteRebindPreservesEndDayLongPressOnAnIncompleteTask() {
+        try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+            var actions = new ArrayList<TodayAction>();
+            var overview = new TodayOverviewView(host.get(), actions::add, new RewardAnchorRegistry());
+            host.get().setContentView(overview);
+            var task = DashboardFixtures.taskWithSteps();
+            var entry = TimelineItemUiModel.task(FocusTaskFixtures.timeline(task, "", 1));
+            var today = new TodayUiModel(new XpProgress(0), null, List.of(entry), List.of());
+            overview.bind(today, DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO));
+            ShadowLooper.idleMainLooper();
+            View vessel = descendants(overview).stream().filter(XpVesselView.class::isInstance)
+                    .findFirst().orElseThrow();
+            long start = SystemClock.uptimeMillis();
+            MotionEvent down = MotionEvent.obtain(start, start, MotionEvent.ACTION_DOWN, 4, 4, 0);
+            try {
+                assertTrue(vessel.dispatchTouchEvent(down));
+                overview.bind(today, DayPalette.at(LocalTime.NOON.plusMinutes(1), DayPalette.Mode.AUTO));
+                ShadowLooper.idleMainLooper(ViewConfiguration.getLongPressTimeout() + 1L, TimeUnit.MILLISECONDS);
+            } finally {
+                down.recycle();
+                MotionEvent up = MotionEvent.obtain(start, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, 4, 4, 0);
+                vessel.dispatchTouchEvent(up);
+                up.recycle();
+            }
+            ShadowLooper.idleMainLooper();
+            assertEquals(1, actions.size());
+            assertEquals(TodayAction.Kind.REQUEST_END_DAY, actions.get(0).kind);
+            assertEquals(task.itemId(), actions.get(0).target.item.id);
+        }
     }
 
     @Test public void vesselRendersMultipliedResultAndLocalizedBreakdownForAllRanges() {
