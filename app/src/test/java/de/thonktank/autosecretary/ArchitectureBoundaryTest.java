@@ -9,8 +9,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /** Executable package rules for the management and execution slices. */
@@ -291,8 +289,6 @@ public final class ArchitectureBoundaryTest {
         assertFalse(progress.contains("actual" + "Repetitions"));
         assertFalse(progress.contains("public static RepetitionProgress restore("));
     }
-
-
 
     @Test public void stepSnapshotsHaveOneFactoryAndNamedRehydrationBoundaries()
             throws Exception {

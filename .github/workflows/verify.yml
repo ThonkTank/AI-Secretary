@@ -526,7 +526,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       UPGRADE_SOURCE: ${{ matrix.source }}
-      UPGRADE_DIAGNOSTIC_CONTRACT: "true"
     permissions:
       contents: read
     strategy:

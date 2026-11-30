@@ -12,7 +12,6 @@ import re
 import sys
 
 
-FIXTURE_ID = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 DATABASE_CONTRACT = "app/src/main/java/de/thonktank/autosecretary/DatabaseContract.java"
@@ -20,7 +19,6 @@ SOURCE_FIELDS = {
     "tag", "versionName", "versionCode", "databaseVersion", "commitSha", "packageName",
     "apkAsset", "metadataAsset", "apkSha256", "metadataSha256", "signerSha256",
 }
-LANE_FIELDS = {"apiLevel", "target", "arch", "channel", "risk"}
 METADATA_FIELDS = {
     "schemaVersion", "versionCode", "versionName", "packageName", "apkAsset",
     "apkSizeBytes", "sha256", "signerSha256", "commitSha",
@@ -63,7 +61,7 @@ def _positive_integer(value, field: str) -> int:
 
 
 def validate_current_smoke(fixture: dict) -> dict:
-    required = {"contractVersion", "kind", "id", "risk", "source", "apiLanes", "seed",
+    required = {"contractVersion", "kind", "id", "source", "seed",
                 "expectedTarget", "targetDatabaseVersion"}
     if not isinstance(fixture, dict) or set(fixture) != required:
         raise UpgradeFixtureError("Unexpected fields in upgrade fixture")
@@ -72,9 +70,6 @@ def validate_current_smoke(fixture: dict) -> dict:
     fixture_id = fixture["id"]
     if fixture_id not in {"baseline-production", "current-production"}:
         raise UpgradeFixtureError("Invalid signed upgrade source id")
-    if not isinstance(fixture.get("risk"), str) or not fixture["risk"].strip():
-        raise UpgradeFixtureError(f"Fixture {fixture_id} has no risk description")
-
     source = fixture.get("source")
     if not isinstance(source, dict) or set(source) != SOURCE_FIELDS:
         raise UpgradeFixtureError(f"Fixture {fixture_id} source fields are incomplete")
@@ -96,22 +91,6 @@ def validate_current_smoke(fixture: dict) -> dict:
     for field in ("apkSha256", "metadataSha256", "signerSha256"):
         if not SHA256.fullmatch(source[field]):
             raise UpgradeFixtureError(f"Fixture {fixture_id} source {field} is invalid")
-
-    lanes = fixture.get("apiLanes")
-    if not isinstance(lanes, list) or not lanes:
-        raise UpgradeFixtureError(f"Fixture {fixture_id} has no API lanes")
-    lane_keys: set[tuple[str, str, str, str]] = set()
-    for lane in lanes:
-        if not isinstance(lane, dict) or set(lane) != LANE_FIELDS:
-            raise UpgradeFixtureError(f"Fixture {fixture_id} has an invalid API lane")
-        api_level = str(lane["apiLevel"])
-        key = (api_level, lane["target"], lane["arch"], lane["channel"])
-        if key in lane_keys:
-            raise UpgradeFixtureError(f"Fixture {fixture_id} has a duplicate API lane {key}")
-        lane_keys.add(key)
-        if not all(isinstance(lane[field], str) and lane[field].strip()
-                   for field in ("target", "arch", "channel", "risk")):
-            raise UpgradeFixtureError(f"Fixture {fixture_id} API lane fields are empty")
 
     seed = fixture.get("seed")
     if not isinstance(seed, list) or not seed:

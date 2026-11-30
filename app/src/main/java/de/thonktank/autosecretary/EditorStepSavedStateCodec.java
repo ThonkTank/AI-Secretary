@@ -2,8 +2,6 @@ package de.thonktank.autosecretary;
 
 import android.os.Bundle;
 
-import java.util.EnumSet;
-import java.util.Set;
 
 import de.thonktank.autosecretary.domain.model.RestTimerPolicy;
 import de.thonktank.autosecretary.domain.model.StepActivationKind;
@@ -59,8 +57,6 @@ final class EditorStepSavedStateCodec {
         try { return StepAmountKind.valueOf(value); }
         catch (RuntimeException error) { return StepAmountKind.NONE; }
     }
-
-
 
     private static int positive(int value, int fallback) { return value > 0 ? value : fallback; }
     private static void putInteger(Bundle bundle, String key, Integer value) {

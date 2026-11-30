@@ -194,7 +194,7 @@
           "sourceTable": "flow_run_steps",
           "sourceId": "diagnostic-archived-step",
           "reason": "synthetic missing parent",
-          "payload": "{\"id\":{\"type\":\"text\",\"value\":\"diagnostic-archived-step\"},\"runId\":{\"type\":\"text\",\"value\":\"synthetic-missing-run\"},\"note\":{\"type\":\"text\",\"value\":\"Preserve original diagnostic fixture payload\"}}"
+          "payload": "{\"formatVersion\":1,\"columns\":[[\"id\",3,\"diagnostic-archived-step\"],[\"runId\",3,\"synthetic-missing-run\"],[\"note\",3,\"Unveränderter Originalwert\"]]}"
         }
       ]
     },
@@ -539,7 +539,7 @@
         "sourceTable": "flow_run_steps",
         "sourceId": "diagnostic-archived-step",
         "reason": "synthetic missing parent",
-        "payload": "{\"id\":{\"type\":\"text\",\"value\":\"diagnostic-archived-step\"},\"runId\":{\"type\":\"text\",\"value\":\"synthetic-missing-run\"},\"note\":{\"type\":\"text\",\"value\":\"Preserve original diagnostic fixture payload\"}}"
+        "payload": "{\"formatVersion\":1,\"columns\":[[\"id\",3,\"diagnostic-archived-step\"],[\"runId\",3,\"synthetic-missing-run\"],[\"note\",3,\"Unveränderter Originalwert\"]]}"
       }
     },
     {

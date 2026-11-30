@@ -1,14 +1,11 @@
 package de.thonktank.autosecretary.update.infrastructure;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertFalse;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 
 import androidx.test.core.app.ApplicationProvider;
-
-import de.thonktank.autosecretary.infrastructure.AppLogger;
 
 import org.junit.After;
 import org.junit.Before;

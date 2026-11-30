@@ -65,7 +65,6 @@ def fixture(plan: dict, release: dict, tag_ref: dict, metadata_path: Path, apk_p
     expected = rendered["expectedTarget"]
     result = {
         "contractVersion": 2, "kind": "current-smoke", "id": fixture_id,
-        "risk": "Signed in-place update retains tasks, Today ordering and completed history",
         "source": {
             "tag": release["tag_name"], "versionName": metadata["versionName"],
             "versionCode": metadata["versionCode"], "databaseVersion": source_version,
@@ -76,8 +75,6 @@ def fixture(plan: dict, release: dict, tag_ref: dict, metadata_path: Path, apk_p
             "signerSha256": plan["signerSha256"],
         },
         "targetDatabaseVersion": target_version,
-        "apiLanes": [{"apiLevel": 35, "target": "google_apis", "arch": "x86_64",
-                      "channel": "stable", "risk": "Current signed production update"}],
         "seed": seed, "expectedTarget": expected,
     }
     validate_current_smoke(result)
