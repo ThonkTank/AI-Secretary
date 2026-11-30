@@ -16,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
+import de.thonktank.autosecretary.R
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.contentDescription
@@ -84,7 +86,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
             Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.text.BasicText("Assistent", Modifier.weight(1f),
-                    style = TextStyle(color = Color(palette.ink), fontSize = 34.sp,
+                    style = TextStyle(color = colorResource(R.color.journal_canopy_ink), fontSize = 34.sp,
                         fontFamily = FontFamily.Serif))
             }
             Column(Modifier.fillMaxSize().background(surface, paper).border(1.dp, edge, paper).padding(14.dp)) {

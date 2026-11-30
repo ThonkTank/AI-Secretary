@@ -124,7 +124,12 @@ public final class HomescreenGoldenRobolectricTest {
             if (emulateSystemInsets) {
                 LinearLayout screen = activity.findViewById(R.id.dashboard_screen);
                 float density = activity.getResources().getDisplayMetrics().density;
-                screen.setPadding(0, Math.round(28 * density), 0, 0);
+                var insets = new androidx.core.view.WindowInsetsCompat.Builder()
+                        .setInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars(),
+                                androidx.core.graphics.Insets.of(0, Math.round(28 * density),
+                                        0, Math.round(24 * density)))
+                        .build();
+                androidx.core.view.ViewCompat.dispatchApplyWindowInsets((View) screen.getParent(), insets);
             }
             content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));

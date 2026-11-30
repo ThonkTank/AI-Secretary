@@ -11,9 +11,18 @@ final class ForestBackdropView extends View {
     private DayPalette palette;
     private ValueAnimator breathing;
 
+    static ForestBackdropView forJournal(Context context) {
+        return new ForestBackdropView(context, android.graphics.BitmapFactory.decodeResource(
+                context.getResources(), R.drawable.journal_woodland));
+    }
+
     ForestBackdropView(Context context) {
+        this(context, null);
+    }
+
+    private ForestBackdropView(Context context, android.graphics.Bitmap silhouettes) {
         super(context);
-        artwork = new ForestArtworkRenderer();
+        artwork = new ForestArtworkRenderer(silhouettes);
         setWillNotDraw(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }

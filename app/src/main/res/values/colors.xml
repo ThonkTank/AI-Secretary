@@ -1,3 +1,8 @@
 <resources>
     <color name="moss">#2E6B44</color>
+    <!-- Ink used on the forest above the paper leaves. -->
+    <color name="journal_canopy_ink">#F8F2DF</color>
+    <color name="journal_canopy_secondary">#D3DEC9</color>
+    <color name="journal_canopy_surface">#E5223E35</color>
+    <color name="journal_canopy_edge">#8BA08A</color>
 </resources>

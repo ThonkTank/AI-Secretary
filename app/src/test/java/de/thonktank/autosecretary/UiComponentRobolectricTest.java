@@ -302,6 +302,63 @@ public final class UiComponentRobolectricTest {
         }
     }
 
+    @Test public void systemNavigationInsetExtendsPaperBelowAllThreeTargets() {
+        Context context = ApplicationProvider.getApplicationContext();
+        UiStyle style = new UiStyle(context);
+        FooterNavigationView footer = new FooterNavigationView(context, ignored -> {});
+        int baseHeight = 0;
+        for (int dp : new int[]{0, 24, 48, 0}) {
+            int inset = style.dp(dp);
+            footer.setBottomInset(inset);
+            footer.measure(View.MeasureSpec.makeMeasureSpec(style.dp(320), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.UNSPECIFIED);
+            footer.layout(0, 0, footer.getMeasuredWidth(), footer.getMeasuredHeight());
+            if (baseHeight == 0) baseHeight = footer.getHeight();
+            assertTrue(baseHeight >= style.dp(54));
+            assertEquals(baseHeight + inset, footer.getHeight());
+            for (int i = 0; i < footer.getChildCount(); i++) {
+                View tab = footer.getChildAt(i);
+                assertTrue(tab.getHeight() >= style.dp(48));
+                assertTrue(tab.getBottom() <= footer.getHeight() - inset);
+            }
+        }
+    }
+
+    @Test public void highLevelAndXpFitTheOverviewBadgeAtNarrowWidth() {
+        Context context = ApplicationProvider.getApplicationContext();
+        android.content.res.Configuration config =
+                new android.content.res.Configuration(context.getResources().getConfiguration());
+        config.screenWidthDp = 320;
+        config.fontScale = 1.3f;
+        context = context.createConfigurationContext(config);
+        UiStyle style = new UiStyle(context);
+        HeaderView header = new HeaderView(context, () -> {});
+        header.bindOverview(LocalDate.of(2026, 11, 30), DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO),
+                new de.thonktank.autosecretary.domain.model.XpProgress(242948));
+        header.measure(View.MeasureSpec.makeMeasureSpec(style.dp(320), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(style.dp(96), View.MeasureSpec.EXACTLY));
+        header.layout(0, 0, header.getMeasuredWidth(), header.getMeasuredHeight());
+        ViewGroup badge = (ViewGroup) header.rewardAnchor();
+        TextView date = descendants(header).stream()
+                .filter(v -> v instanceof TextView t && t.getText().toString().contains("Nov"))
+                .map(v -> (TextView) v).findFirst().orElseThrow();
+        assertTrue(date.getWidth() >= style.dp(48));
+        assertTrue(badge.getRight() <= ((View) badge.getParent()).getWidth());
+        int labels = 0;
+        for (View view : descendants(badge)) {
+            if (!(view instanceof TextView text) || text.getText().length() == 0) continue;
+            assertEquals(1, text.getLineCount());
+            assertTrue(text.getLayout().getLineWidth(0) <= text.getWidth() + 1);
+            android.graphics.Rect bounds = new android.graphics.Rect();
+            text.getDrawingRect(bounds);
+            badge.offsetDescendantRectToMyCoords(text, bounds);
+            assertTrue(bounds.left >= 0 && bounds.right <= badge.getWidth());
+            assertTrue(bounds.top >= 0 && bounds.bottom <= badge.getHeight());
+            labels++;
+        }
+        assertEquals(2, labels);
+    }
+
     @Test public void journalFiltersOnlyApplyWhenConfirmedAndArchiveOpensAllTasks() {
         try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
             var activity = controller.get();

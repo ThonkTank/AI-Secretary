@@ -26,7 +26,7 @@
     <string name="widget_name">Auto Secretary – Aufgaben</string>
     <string name="nav_today">heute</string>
     <string name="nav_all">alles ansehen</string>
-    <string name="nav_options">optionen</string>
+    <string name="nav_options">Optionen</string>
     <string name="action_add_task">Aufgabe anlegen</string>
     <string name="widget_empty_title">Gerade ist nichts offen.</string>
     <string name="widget_open_dashboard">Dashboard öffnen</string>
@@ -168,7 +168,7 @@
     <string name="a11y_schedule_next_slot">In die nächste Tageszeit verschieben</string>
     <string name="all_placeholder_title">Alles ansehen kommt später.</string>
     <string name="all_placeholder_subtitle">Heute bleibt vorerst dein ruhiger Arbeitsbereich.</string>
-    <string name="options_title">optionen</string>
+    <string name="options_title">Optionen</string>
     <string name="options_appearance">Darstellung</string>
     <string name="options_appearance_description">Farben folgen der Uhr. Der Sonnenstand bleibt immer in Bewegung.</string>
     <string name="options_focus_steps">Folgeschritte im Fokusblatt</string>

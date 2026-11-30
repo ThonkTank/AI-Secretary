@@ -52,7 +52,6 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.lifecycle.ViewModelProvider;
 
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -255,7 +254,7 @@ public class MainActivity extends ComponentActivity {
     private void buildShell() {
         UiStyle style = new UiStyle(this);
         root = new FrameLayout(this);
-        forest = new ForestBackdropView(this);
+        forest = ForestBackdropView.forJournal(this);
         root.addView(forest, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout screen = new LinearLayout(this);
         dashboardScreen = screen;
@@ -285,13 +284,13 @@ public class MainActivity extends ComponentActivity {
                 shellViewModel.dispatch(AppShellAction.destinationSelected(destination == NavigationDestination.TODAY
                         ? shellViewModel.taskListDestination() : destination));
         });
-        screen.addView(footer, new LinearLayout.LayoutParams(-1,
-                getResources().getDimensionPixelSize(R.dimen.footer_height)));
+        screen.addView(footer, new LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT));
         rewardAnimator = new RewardAnimator(root, header, rewardAnchors);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             androidx.core.graphics.Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             systemTopInset = bars.top;
-            screen.setPadding(0, bars.top, 0, bars.bottom);
+            screen.setPadding(bars.left, bars.top, bars.right, 0);
+            footer.setBottomInset(bars.bottom);
             if (editorCoordinator != null) editorCoordinator.setInsets(bars.top, bars.bottom);
             return insets;
         });
@@ -343,11 +342,7 @@ public class MainActivity extends ComponentActivity {
             }
             bindChat();
         }
-        boolean light = luminance(shellState.palette.background) > .55;
-        WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(getWindow(),
-                getWindow().getDecorView());
-        controller.setAppearanceLightStatusBars(light);
-        controller.setAppearanceLightNavigationBars(light);
+        FooterNavigationView.styleSystemBars(getWindow(), shellState.palette);
         editorCoordinator.render(editorState, shellState.palette,
                 container.clock.today());
     }
@@ -743,8 +738,4 @@ public class MainActivity extends ComponentActivity {
                 getString(R.string.slot_evening), getString(R.string.slot_later)};
     }
 
-    private static double luminance(int color) {
-        return (.2126 * ((color >> 16) & 255) + .7152 * ((color >> 8) & 255)
-                + .0722 * (color & 255)) / 255d;
-    }
 }
