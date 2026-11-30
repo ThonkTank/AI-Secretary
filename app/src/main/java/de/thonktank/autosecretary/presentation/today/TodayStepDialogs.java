@@ -27,8 +27,6 @@ final class TodayStepDialogs {
     enum Kind { NOTE, STEP }
 
     private static final String SAVED = "today.stepDialog";
-    private static final String LEGACY_STEP = "today.stepEdit";
-    private static final String LEGACY_NOTE = "today.stepNote";
 
     private final TodayUseCases today;
     private final SavedStateHandle saved;
@@ -59,14 +57,7 @@ final class TodayStepDialogs {
         if (value != null) {
             draft = StepEditDraft.restore(value.getBundle("step"));
             if (draft == null) draft = StepNoteDraft.restore(value.getBundle("note"));
-        } else if (saved.contains(LEGACY_STEP) || saved.contains(LEGACY_NOTE)) {
-            // Before the shared slot, a full edit took precedence over a pending note.
-            draft = StepEditDraft.restore(saved.get(LEGACY_STEP));
-            if (draft == null) draft = StepNoteDraft.restore(saved.get(LEGACY_NOTE));
-            persist();
         }
-        saved.remove(LEGACY_STEP);
-        saved.remove(LEGACY_NOTE);
     }
 
     @Nullable StepDialogDraft draft() { return draft; }

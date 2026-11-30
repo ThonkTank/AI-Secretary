@@ -89,20 +89,14 @@ public final class AllTasksViewModel extends ViewModel {
         this.worker = worker;
         AllTasksPresentationState presentation = savedStateAdapter.decode(
                 savedState.get(SAVED_PRESENTATION));
-        AllTasksRequestSavedStateAdapter.Restored restoredRequests = requestStateAdapter.decode(
+        List<AllTasksRequest> requests = requestStateAdapter.decode(
                 savedState.get(SAVED_REQUESTS));
-        List<AllTasksRequest> requests = restoredRequests.requests;
         Long restoredSequence = savedState.get(SAVED_REQUEST_SEQUENCE);
         requestSequence = restoredSequence == null ? 0L : restoredSequence;
         for (AllTasksRequest request : requests)
             requestSequence = Math.max(requestSequence, sequenceOf(request.id));
         current = new AllTasksScreenState(AllTasksUiState.from(null, presentation), requests);
         state = StateFlowKt.MutableStateFlow(current);
-        if (!restoredRequests.legacyDestinations.isEmpty()) {
-            persistRequests();
-            for (AppDestination destination : restoredRequests.legacyDestinations)
-                navigator.navigate(destination);
-        }
         if (collectionExecutor == null)
             reads = LatestReadPipeline.reading(invalidations.getCatalogChanges(), worker,
                     ignored -> catalog.execute(), this::publishCatalog,
