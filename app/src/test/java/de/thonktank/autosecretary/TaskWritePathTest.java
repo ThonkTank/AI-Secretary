@@ -54,7 +54,7 @@ public final class TaskWritePathTest {
         repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry("morning", id, TaskSlot.MORNING, 1024)));
         app.catalog.saveTaskConfiguration.execute(id, definition("Editor"));
         assertEquals("Abnahme erfolgt", app.catalog.loadTaskDetails.execute(id).condition);
-        var snapshot = app.catalog.loadAgentTaskCatalog.execute().get(0);
+        var snapshot = app.catalog.loadAgentTaskCatalog.execute(List.of(id)).get(0);
         var proposal = new AgentTaskChangeSet("proposal", "Umbenennen", List.of(
                 AgentTaskOperation.update(id, snapshot.fingerprint, definition("Agent"))));
         assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
@@ -68,7 +68,7 @@ public final class TaskWritePathTest {
 
     @Test public void agentCreateCannotTakeAnExistingStepTemplate() {
         TaskId source = app.catalog.create.execute(definition("Quelle"));
-        var existing = app.catalog.loadAgentTaskCatalog.execute().get(0);
+        var existing = app.catalog.loadAgentTaskCatalog.execute(List.of(source)).get(0);
         var proposal = new AgentTaskChangeSet("copy", "Kopie", List.of(AgentTaskOperation.create(existing.definition)));
         assertEquals(AgentTaskChangeResult.Status.REJECTED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
         assertEquals(1, repository.catalog.allTasks().size());
