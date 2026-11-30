@@ -173,6 +173,19 @@ public final class RoomTodayRepository implements TodayRepository {
                 value.target.name(), value.xpDelta, value.comboPointDelta,
                 value.bookedOn.toString(), value.reversesBookingId, value.plannedXp));
     }
+    @Override public long vesselXpForFlowStep(String runId, String ownerId) {
+        return dao.vesselXpForFlowStep(runId, ownerId);
+    }
+
+    @Override public RewardBooking findRewardBooking(String id) {
+        RewardBookingEntity value = dao.ledgerRewardBooking(id);
+        return value == null ? null : booking(value);
+    }
+
+    @Override public boolean pruneTodayPlacements() {
+        return dao.pruneTodayPlacements() > 0;
+    }
+
     @Override public List<RewardBooking> rewardBookings(String occurrenceId) {
         return mapBookings(dao.rewardBookings(occurrenceId));
     }
@@ -242,13 +255,16 @@ public final class RoomTodayRepository implements TodayRepository {
     }
     private static List<RewardBooking> mapBookings(List<RewardBookingEntity> values) {
         List<RewardBooking> result = new ArrayList<>();
-        for (RewardBookingEntity value : values)
-            result.add(new RewardBooking(value.id, value.transactionId, value.occurrenceId,
+        for (RewardBookingEntity value : values) result.add(booking(value));
+        return result;
+    }
+
+    private static RewardBooking booking(RewardBookingEntity value) {
+        return new RewardBooking(value.id, value.transactionId, value.occurrenceId,
                     value.occurrenceStepId, value.ownerId, RewardBooking.Kind.valueOf(value.kind),
                     RewardBooking.Target.valueOf(value.target), value.xpDelta,
                     value.comboPointDelta, LocalDate.parse(value.bookedOn),
-                    value.reversesBookingId, value.plannedXp));
-        return result;
+                    value.reversesBookingId, value.plannedXp);
     }
     private static ComboObligationEntity obligation(ComboObligation value) {
         return new ComboObligationEntity(value.id, value.ownerId, value.taskId.value,

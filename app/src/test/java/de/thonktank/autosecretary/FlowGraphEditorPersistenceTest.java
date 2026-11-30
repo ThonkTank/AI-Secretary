@@ -129,6 +129,9 @@ public final class FlowGraphEditorPersistenceTest {
         FlowGraphDefinitionRepository failing = new FlowGraphDefinitionRepository() {
             @Override public boolean isFlowTask(TaskId taskId) { return graphs.isFlowTask(taskId); }
             @Override public FlowGraphDefinition find(TaskId taskId) { return graphs.find(taskId); }
+            @Override public void rememberDelay(TaskId taskId, String stepId, long expected, Long chosen) {
+                graphs.rememberDelay(taskId, stepId, expected, chosen);
+            }
             @Override public void replace(FlowGraphDefinition definition) { graphs.replace(definition); throw new IllegalStateException("Save failed"); }
             @Override public TaskId findSaveResult(String key) { return graphs.findSaveResult(key); }
             @Override public void recordSaveResult(String key, TaskId taskId) { graphs.recordSaveResult(key, taskId); }

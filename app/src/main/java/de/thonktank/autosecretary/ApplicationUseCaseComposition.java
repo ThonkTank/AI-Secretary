@@ -95,7 +95,7 @@ final class ApplicationUseCaseComposition {
         catalog = new CatalogUseCases(create, update,
                 new MoveTaskPlacement(catalogRepository, todayRepository, transactions),
                 new DeleteTask(catalogRepository, transactions),
-                new LoadTaskDetails(catalogRepository, stepRepository),
+                new LoadTaskDetails(catalogRepository, stepRepository, transactions),
                 loadTaskCatalog,
                 new MoveScheduleEntry(catalogRepository, todayRepository, transactions),
                 new MoveTaskStep(catalogRepository, stepRepository, todayRepository, transactions),

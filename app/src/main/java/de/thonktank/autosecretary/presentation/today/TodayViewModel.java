@@ -198,14 +198,14 @@ public final class TodayViewModel extends ViewModel {
                 invalidations, this::loadedDashboardDate);
         if (collectionExecutor == null) {
             contentReads = LatestReadPipeline.prepared(routing.getContentChanges(), worker,
-                    ignored -> prepareContent(), this::loadContent, this::publishContent,
+                    this::prepareContent, this::loadContent, this::publishContent,
                     this::contentReadFailed);
             appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
                     this::loadAppearance, this::publishAppearance,
                     this::appearanceReadFailed);
         } else {
             contentReads = LatestReadPipeline.prepared(routing.getContentChanges(), worker,
-                    collectionExecutor, ignored -> prepareContent(), this::loadContent,
+                    collectionExecutor, this::prepareContent, this::loadContent,
                     this::publishContent, this::contentReadFailed);
             appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
                     collectionExecutor, this::loadAppearance, this::publishAppearance,
@@ -638,8 +638,10 @@ public final class TodayViewModel extends ViewModel {
         return new Content(dashboard.loadOverview(today), dashboardOnly ? null : calendar.loadToday(), today);
     }
 
-    private void prepareContent() {
-        dashboard.prepare();
+    private void prepareContent(PresentationInvalidation invalidation) {
+        if (invalidation.getCause() != PresentationInvalidationCause.CALENDAR
+                && invalidation.getCause() != PresentationInvalidationCause.CALENDAR_POLICY)
+            dashboard.prepare();
     }
 
     private FocusStepLimit loadAppearance(PresentationInvalidation invalidation) {

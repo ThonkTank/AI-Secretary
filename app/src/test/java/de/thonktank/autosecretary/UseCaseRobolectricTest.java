@@ -72,6 +72,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public final class UseCaseRobolectricTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 15);
 
+    private volatile Runnable beforeTemplatesRead;
     private final List<String> queries = new CopyOnWriteArrayList<>();
     private AppDatabase database;
     private RoomRepositoryFixture repository;
@@ -84,6 +85,11 @@ public final class UseCaseRobolectricTest {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, arguments) -> {
+                    if (beforeTemplatesRead != null && sql.startsWith("SELECT * FROM task_steps WHERE taskId =")) {
+                        Runnable checkpoint = beforeTemplatesRead;
+                        beforeTemplatesRead = null;
+                        checkpoint.run();
+                    }
                     if ((sql.trim().toUpperCase(java.util.Locale.ROOT).startsWith("SELECT")
                             || sql.startsWith("WITH "))
                             && !sql.contains("room_table_modification_log"))
@@ -123,6 +129,50 @@ public final class UseCaseRobolectricTest {
         assertEquals(1_024L, dashboard.tasks.get(0).task.catalogOrder);
     }
 
+    @Test public void editorReadsOneRevisionWhileAnotherThreadSaves() throws Exception {
+        TaskId id = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids).execute(TaskDefinition.basic("Alt", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Schritt A")));
+        var reader = new LoadTaskDetails(repository.catalog, repository.steps, repository.transactions);
+        var reading = new java.util.concurrent.CountDownLatch(1);
+        var writerStarted = new java.util.concurrent.CountDownLatch(1);
+        var workers = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            beforeTemplatesRead = () -> {
+                assertTrue(database.inTransaction());
+                reading.countDown();
+                try {
+                    assertTrue(writerStarted.await(5, java.util.concurrent.TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    throw new AssertionError(interrupted);
+                }
+            };
+            var snapshot = workers.submit(() -> reader.execute(id));
+            assertTrue(reading.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            var edit = workers.submit(() -> {
+                writerStarted.countDown();
+                database.runInTransaction(() -> {
+                    var sql = database.getOpenHelper().getWritableDatabase();
+                    sql.execSQL("UPDATE tasks SET title='Neu' WHERE id=?", new Object[]{id.value});
+                    sql.execSQL("UPDATE task_steps SET text='Schritt B' WHERE taskId=?", new Object[]{id.value});
+                    sql.execSQL("UPDATE task_schedule_entries SET slot='EVENING' WHERE taskId=?", new Object[]{id.value});
+                });
+            });
+            var old = snapshot.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals("Alt", old.title);
+            assertEquals(List.of("Schritt A"), old.steps);
+            assertEquals(TaskSlot.MORNING, old.slot);
+            edit.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            var fresh = reader.execute(id);
+            assertEquals("Neu", fresh.title);
+            assertEquals(List.of("Schritt B"), fresh.steps);
+            assertEquals(TaskSlot.EVENING, fresh.slot);
+        } finally {
+            writerStarted.countDown();
+            workers.shutdownNow();
+        }
+    }
+
     @Test public void editorCatalogAndTodayReadTheSameCanonicalSchedule() {
         TaskDefinition definition = new TaskDefinition("Mehrfach", 20, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0,
@@ -135,7 +185,7 @@ public final class UseCaseRobolectricTest {
                 new TaskSchedule(repository.catalog.scheduleEntries(task.id)).slots(task.id).stream()
                         .collect(java.util.stream.Collectors.toList()));
         assertEquals(TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
-                new LoadTaskDetails(repository.catalog, repository.steps).execute(task.id).timeOfDayMask);
+                new LoadTaskDetails(repository.catalog, repository.steps, repository.transactions).execute(task.id).timeOfDayMask);
         TaskCatalog.Item catalog = new LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions).execute().items.get(0);
         assertEquals(Arrays.asList(TaskSlot.MORNING, TaskSlot.EVENING), catalog.schedule.stream()
                 .map(value -> value.slot).collect(java.util.stream.Collectors.toList()));

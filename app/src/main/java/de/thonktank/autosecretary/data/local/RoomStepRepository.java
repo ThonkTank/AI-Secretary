@@ -125,6 +125,15 @@ public final class RoomStepRepository implements StepRepository {
         return mapOccurrenceSteps(idQueries.byId(occurrenceIds, dao::occurrenceStepsFor));
     }
 
+    @Override public Map<String, OccurrenceStep> openFlowOffers(List<String> runtimeStepIds) {
+        Map<String, OccurrenceStep> offers = new LinkedHashMap<>();
+        for (OccurrenceStep step : mapOccurrenceSteps(idQueries.byId(runtimeStepIds, dao::openFlowOffers))) {
+            if (offers.put(step.flowRunStepId, step) != null)
+                throw new IllegalStateException("Runtime step has duplicate open execution offers");
+        }
+        return offers;
+    }
+
     @Override public OccurrenceStep findOccurrenceStep(String id) {
         OccurrenceStepEntity entity = dao.occurrenceStep(id);
         return entity == null ? null : mapper.toDomain(entity, results(id));

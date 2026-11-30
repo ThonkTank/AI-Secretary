@@ -46,6 +46,9 @@ public interface TodayRepository {
     ComboProgress combo(String ownerId);
     void putCombo(ComboProgress combo);
     List<ComboProgress> combos();
+    long vesselXpForFlowStep(String runId, String ownerId);
+    RewardBooking findRewardBooking(String id);
+    boolean pruneTodayPlacements();
     void insertRewardBooking(RewardBooking booking);
     List<RewardBooking> rewardBookings(String occurrenceId);
     List<RewardBooking> rewardBookings(List<String> occurrenceIds);

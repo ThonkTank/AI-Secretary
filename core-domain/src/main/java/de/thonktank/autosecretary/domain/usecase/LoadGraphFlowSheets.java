@@ -48,22 +48,10 @@ public final class LoadGraphFlowSheets {
         for (FlowTaskSheetPlacement placement : flows.flowTaskSheetPlacements())
             placements.put(key(placement.taskId, placement.slot), placement);
         List<FlowGraphRunRecord> active = runs.active();
-        Map<String, FlowGraphRunRecord> activeById = new HashMap<>();
-        for (FlowGraphRunRecord record : active) activeById.put(record.run.id, record);
-        Map<String, OccurrenceStep> offers = new HashMap<>();
-        List<String> occurrenceIds = new ArrayList<>();
-        Map<String, String> occurrenceRuns = new HashMap<>();
-        for (Occurrence occurrence : active.isEmpty() ? Collections.<Occurrence>emptyList() : today.openOccurrences())
-            if (occurrence.kind == OccurrenceKind.FLOW_STEP && activeById.containsKey(occurrence.flowRunId)) {
-                occurrenceIds.add(occurrence.id); occurrenceRuns.put(occurrence.id, occurrence.flowRunId);
-            }
-        for (OccurrenceStep step : steps.occurrenceStepsFor(occurrenceIds)) {
-            if (step.done || step.flowRunStepId == null) continue;
-            FlowGraphRunRecord record = activeById.get(occurrenceRuns.get(step.occurrenceId));
-            if (record == null || !record.run.steps.containsKey(step.flowRunStepId)) continue;
-            if (offers.put(step.flowRunStepId, step) != null)
-                throw new IllegalStateException("Runtime step has duplicate open execution offers");
-        }
+        List<String> availableIds = new ArrayList<>();
+        for (FlowGraphRunRecord record : active)
+            for (FlowGraphRun.Step step : record.run.availableSteps()) availableIds.add(step.id);
+        Map<String, OccurrenceStep> offers = steps.openFlowOffers(availableIds);
         Map<String, Builder> sheets = new LinkedHashMap<>();
         List<FlowRunSummary> summaries = new ArrayList<>();
         for (FlowGraphRunRecord record : active) {
