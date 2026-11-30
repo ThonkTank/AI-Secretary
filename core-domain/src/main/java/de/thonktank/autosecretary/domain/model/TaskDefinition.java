@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Objects;
 
 public final class TaskDefinition {
@@ -72,8 +74,11 @@ public final class TaskDefinition {
             count = remainingCount;
         }
         List<TaskStepDefinition> copied = new ArrayList<>();
+        Set<String> identities = new HashSet<>();
         for (int i = 0; i < steps.size(); i++) {
             TaskStepDefinition step = Objects.requireNonNull(steps.get(i), "step");
+            if (step.id != null && !identities.add(step.id))
+                throw new IllegalArgumentException("Schritt-ID ist mehrfach vorhanden: " + step.id);
             if (step.position != i) throw new IllegalArgumentException("Step positions must be contiguous");
             copied.add(recurrence == Recurrence.ONCE
                     && (step.weekdayMask != 0 || step.intervalDays != 0)

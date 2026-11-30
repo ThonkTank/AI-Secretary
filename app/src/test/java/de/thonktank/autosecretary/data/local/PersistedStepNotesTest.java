@@ -69,15 +69,6 @@ public final class PersistedStepNotesTest {
         assertEquals(0, scalarInt("SELECT COUNT(*) FROM task_steps WHERE id='missing-template'"));
     }
 
-    @Test public void noteConversionHandlesEveryModeWithoutRoundingOrRepeatedLines() {
-        assertEquals("Gewicht: Körpergewicht", LegacyTrainingNote.append("", "BODYWEIGHT", "NONE", null));
-        assertEquals("Text", LegacyTrainingNote.append("Text", "UNSPECIFIED", "NONE", null));
-        assertEquals("Text", LegacyTrainingNote.append("Text", "EXTERNAL", "KG", null));
-        assertEquals("Gewicht: 0 kg", LegacyTrainingNote.append("", "EXTERNAL", "KG", 0L));
-        assertEquals("Text\nGewicht: 2,5 lb", LegacyTrainingNote.append("Text\n", "EXTERNAL", "LB", 2500L));
-        assertEquals("Gewicht: 40 kg", LegacyTrainingNote.append("Gewicht: 40 kg", "EXTERNAL", "KG", 40000L));
-    }
-
     private EditStepNote editor() {
         RoomTransactionRunner transactions = new RoomTransactionRunner(room);
         return new EditStepNote(new RoomStepRepository(room, transactions), transactions);

@@ -34,10 +34,18 @@ public final class GraphPersistenceContractTest {
             step.intervalDays = i == 0 ? 5 : 0;
             room.steps().insertTemplates(List.of(step));
         }
-        room.flows().putStepTransitions(List.of(new StepTransitionEntity("template0", "template1", "REMEMBER_LAST", 25, 50L),
-                new StepTransitionEntity("template1", "template2", "FIXED", 0, null)));
         room.flows().insertCapacityResource(new CapacityResourceEntity("rack", "Wäscheständer", "wäscheständer", 3));
-        room.flows().putStepResourceLeases(List.of(new StepResourceLeaseEntity("definition-lease", "task", "template0", "template2", "rack", 1)));
+        room.runInTransaction(() -> {
+            TaskId taskId = TaskId.of("task");
+            var templates = new RoomStepRepository(room, new RoomTransactionRunner(room));
+            var nodes = templates.templates(taskId).stream().map(step -> new FlowGraphDefinition.Node(
+                    step.id, step.text, step.prescription, step.note, step.position == 0
+                            ? FlowDelayPolicy.rememberLast(25).remember(50) : FlowDelayPolicy.fixed(0))).toList();
+            var graph = new FlowTileGraph(nodes.stream().map(node -> node.id).toList(), List.of(
+                    new FlowTileGraph.Link("template0", "template1"), new FlowTileGraph.Link("template1", "template2")));
+            new SqlFlowGraphDefinitionRepository(() -> db, templates).replace(new FlowGraphDefinition(taskId, graph,
+                    nodes, List.of(new FlowGraphDefinition.Lease("definition-lease", "rack", "template0", "template2", 1, false))));
+        });
         room.flows().insertFlowCandidate(new FlowCandidateEntity("candidate", "task", "template0", "not-started", DATE.toString(), "MORNING", 456, 123));
         room.flows().putFlowTaskSheetPlacement(new FlowTaskSheetPlacementEntity("placement", "task", "MORNING", DATE.plusDays(1).toString(), 987));
     }

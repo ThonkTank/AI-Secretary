@@ -274,7 +274,7 @@ public final class ArchitectureBoundaryTest {
         String template = read(main("domain/model/TaskStepTemplate.java"));
         String definition = read(main("domain/model/TaskStepDefinition.java"));
         String occurrence = read(main("domain/model/OccurrenceStep.java"));
-        String flow = read(main("domain/model/FlowRunStepSnapshot.java"));
+        String flow = read(main("domain/model/FlowGraphDefinition.java"));
         for (String source : new String[]{template, definition, occurrence, flow}) {
             assertTrue(source.contains("public final StepPrescription prescription"));
             assertFalse(source.contains("public final StepAmount amount"));
@@ -299,37 +299,20 @@ public final class ArchitectureBoundaryTest {
         assertTrue(factorySource.contains("fromTemplate("));
         assertTrue(factorySource.contains("carryForward("));
         assertTrue(factorySource.contains("fromFlow("));
-        assertTrue(factorySource.contains("flowRun("));
 
         forEachProductionSource(domain, source -> {
             String name = source.getFileName().toString();
             String value = read(source);
             if (!name.equals("OccurrenceStep.java"))
-                assertFalse(source + " creates OccurrenceStep directly",
-                        value.contains("new OccurrenceStep("));
-            if (!name.equals("FlowRunStepSnapshot.java"))
-                assertFalse(source + " creates FlowRunStepSnapshot directly",
-                        value.contains("new FlowRunStepSnapshot("));
-            if (!name.equals("StepSnapshotFactory.java")) {
-                assertFalse(source + " crosses occurrence rehydration boundary",
-                        value.contains("OccurrenceStep.rehydrate("));
-                assertFalse(source + " crosses flow rehydration boundary",
-                        value.contains("FlowRunStepSnapshot.rehydrate("));
-            }
+                assertFalse(source + " creates OccurrenceStep directly", value.contains("new OccurrenceStep("));
+            if (!name.equals("StepSnapshotFactory.java"))
+                assertFalse(source + " crosses occurrence rehydration boundary", value.contains("OccurrenceStep.rehydrate("));
         });
         forEachProductionSource(Path.of("src/main/java"), source -> {
             String value = read(source);
-            boolean mapper = source.endsWith(Path.of("TaskEntityMapper.java"))
-                    || source.endsWith(Path.of("StepFlowEntityMapper.java"));
-            assertFalse(source + " creates a snapshot directly",
-                    value.contains("new OccurrenceStep(")
-                            || value.contains("new FlowRunStepSnapshot("));
-            if (!mapper) {
-                assertFalse(source + " crosses occurrence rehydration boundary",
-                        value.contains("OccurrenceStep.rehydrate("));
-                assertFalse(source + " crosses flow rehydration boundary",
-                        value.contains("FlowRunStepSnapshot.rehydrate("));
-            }
+            assertFalse(source + " creates an occurrence step directly", value.contains("new OccurrenceStep("));
+            if (!source.endsWith(Path.of("TaskEntityMapper.java")))
+                assertFalse(source + " crosses occurrence rehydration boundary", value.contains("OccurrenceStep.rehydrate("));
         });
     }
 

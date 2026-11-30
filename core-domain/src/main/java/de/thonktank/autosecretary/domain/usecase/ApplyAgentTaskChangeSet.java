@@ -76,7 +76,7 @@ public final class ApplyAgentTaskChangeSet {
             if (operation.kind == AgentTaskOperation.Kind.CREATE)
                 created.add(create.executeInsideTransaction(operation.definition));
             else if (operation.kind == AgentTaskOperation.Kind.UPDATE)
-                update.executeInsideTransaction(operation.taskId, operation.definition, true);
+                update.executeInsideTransaction(operation.taskId, operation.definition);
             else catalog.deleteTask(operation.taskId);
         }
         receipts.record(TaskWriteReceipts.Scope.AGENT_PROPOSAL, changeSet.id, created);

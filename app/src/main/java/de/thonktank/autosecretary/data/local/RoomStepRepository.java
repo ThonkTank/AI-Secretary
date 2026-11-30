@@ -59,9 +59,17 @@ public final class RoomStepRepository implements StepRepository {
     }
 
     @Override public void insertTemplates(List<TaskStepTemplate> steps) {
-        List<TaskStepEntity> entities = new ArrayList<>();
+        if (!steps.isEmpty()) dao.insertTemplates(templateEntities(steps));
+    }
+
+    @Override public void upsertTemplates(List<TaskStepTemplate> steps) {
+        if (!steps.isEmpty()) dao.upsertTemplates(templateEntities(steps));
+    }
+
+    private List<TaskStepEntity> templateEntities(List<TaskStepTemplate> steps) {
+        List<TaskStepEntity> entities = new ArrayList<>(steps.size());
         for (TaskStepTemplate step : steps) entities.add(mapper.toEntity(step));
-        if (!entities.isEmpty()) dao.insertTemplates(entities);
+        return entities;
     }
 
     @Override public void updateTemplate(TaskStepTemplate template) {
@@ -101,7 +109,7 @@ public final class RoomStepRepository implements StepRepository {
     @Override public void insertOccurrenceSteps(List<OccurrenceStep> steps) {
         transactions.inTransaction(() -> {
             List<OccurrenceStepEntity> entities = new ArrayList<>();
-            for (OccurrenceStep step : steps) entities.add(mapper.toEntity(step));
+            for (OccurrenceStep step : steps) entities.add(mapper.newOccurrenceStep(step));
             if (!entities.isEmpty()) dao.insertOccurrenceSteps(entities);
             List<RepetitionResultEntity> results = new ArrayList<>();
             for (OccurrenceStep step : steps) {
@@ -130,12 +138,16 @@ public final class RoomStepRepository implements StepRepository {
         return entity == null ? null : mapper.toDomain(entity, results(id));
     }
 
-    @Override public void updateOccurrenceStep(OccurrenceStep step) {
+    @Override public void updateExecutionProgress(OccurrenceStep step) {
         transactions.inTransaction(() -> {
-            dao.updateOccurrenceStep(mapper.toEntity(step));
+            dao.updateExecutionProgress(step.id, step.done);
             syncResults(step);
             return null;
         });
+    }
+
+    @Override public void relocateOccurrenceStep(String stepId, String occurrenceId, int position) {
+        dao.relocateOccurrenceStep(stepId, occurrenceId, position);
     }
 
     @Override public void deleteOccurrenceStep(String id) { dao.deleteOccurrenceStep(id); }

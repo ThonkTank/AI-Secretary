@@ -9,12 +9,9 @@ import android.content.Context;
 import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
 
-import de.thonktank.autosecretary.domain.model.FlowDelayPolicy;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.StepActivationKind;
 import de.thonktank.autosecretary.domain.model.StepAmount;
-import de.thonktank.autosecretary.domain.model.StepResourceLease;
-import de.thonktank.autosecretary.domain.model.StepTransition;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
@@ -24,8 +21,6 @@ import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
-import de.thonktank.autosecretary.domain.usecase.SaveCapacityResource;
-import de.thonktank.autosecretary.domain.usecase.SaveStepFlowDefinition;
 
 import org.junit.After;
 import org.junit.Before;
@@ -37,7 +32,6 @@ import org.robolectric.annotation.Config;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
@@ -67,12 +61,9 @@ public final class StepFlowMaterializationRobolectricTest {
     @Test public void fourDueSeedsBecomeIdempotentCandidatesWithoutRuntimeSnapshots() {
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(laundryTask());
         Task task = repository.catalog.allTasks().get(0);
-        SaveCapacityResource resources = new SaveCapacityResource(repository.flows, repository.transactions, ids);
-        resources.execute("washer", "Waschmaschine", 1);
-        resources.execute("dry", "Trockenplatz", 2);
-        new SaveStepFlowDefinition(repository.catalog, repository.steps, repository.flows, repository.transactions).execute(task.id,
-                transitions(), leases(task));
-        repository.graphFromLinear(task.id);
+        var app = new ApplicationUseCaseComposition(database, clock, ids,
+                de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());
+        app.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 2));
         MaterializeDueOccurrences materialize = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock,
                 () -> 1_777_000L, ids, repository.graphDefinitions, repository.graphRuns);
 
@@ -96,12 +87,9 @@ public final class StepFlowMaterializationRobolectricTest {
         };
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, startedEarlier, ids).execute(laundryTask());
         Task task = repository.catalog.allTasks().get(0);
-        SaveCapacityResource resources = new SaveCapacityResource(repository.flows, repository.transactions, ids);
-        resources.execute("washer", "Waschmaschine", 1);
-        resources.execute("dry", "Trockenplatz", 2);
-        new SaveStepFlowDefinition(repository.catalog, repository.steps, repository.flows, repository.transactions).execute(task.id,
-                transitions(), leases(task));
-        repository.graphFromLinear(task.id);
+        var app = new ApplicationUseCaseComposition(database, clock, ids,
+                de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());
+        app.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 2));
 
         MaterializeDueOccurrences materialize = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock,
                 () -> 1_777_000L, ids, repository.graphDefinitions, repository.graphRuns);
@@ -130,28 +118,6 @@ public final class StepFlowMaterializationRobolectricTest {
     private static TaskStepDefinition step(String id, String text, StepActivationKind kind,
                                            int position) {
         return de.thonktank.autosecretary.testing.StepTestFixtures.definition(id, position, text, 0, 0, StepAmount.none(), "", kind);
-    }
-
-    private static List<StepTransition> transitions() {
-        List<StepTransition> result = new ArrayList<>();
-        for (String seed : Arrays.asList("colors", "whites", "sheets", "towels"))
-            result.add(new StepTransition(seed, "hang",
-                    FlowDelayPolicy.rememberLast(2 * 60 * 60 * 1_000L)));
-        result.add(new StepTransition("hang", "take-down",
-                FlowDelayPolicy.rememberLast(24 * 60 * 60 * 1_000L)));
-        result.add(new StepTransition("take-down", "put-away", FlowDelayPolicy.fixed(0L)));
-        return result;
-    }
-
-    private static List<StepResourceLease> leases(Task task) {
-        List<StepResourceLease> result = new ArrayList<>();
-        for (String seed : Arrays.asList("colors", "whites", "sheets", "towels")) {
-            result.add(new StepResourceLease("washer-" + seed, task.id, seed, "hang",
-                    "washer", 1));
-            result.add(new StepResourceLease("dry-" + seed, task.id, seed, "take-down",
-                    "dry", 1));
-        }
-        return result;
     }
 
     private static final class SequenceIds implements IdGenerator {

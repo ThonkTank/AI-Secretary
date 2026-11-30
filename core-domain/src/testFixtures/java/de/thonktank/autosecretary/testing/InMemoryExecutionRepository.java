@@ -104,7 +104,10 @@ public final class InMemoryExecutionRepository {
         }
     }
 
-    public synchronized void insertTask(Task task) { tasks.put(task.id, task); }
+    public synchronized void insertTask(Task task) {
+        if (tasks.putIfAbsent(task.id, task) != null)
+            throw new IllegalStateException("Duplicate task ID: " + task.id.value);
+    }
     public synchronized void updateTask(Task task) { tasks.put(task.id, task); }
     public synchronized Task findTask(TaskId id) { return tasks.get(id); }
     public synchronized List<Task> activeTasks() {
@@ -135,6 +138,14 @@ public final class InMemoryExecutionRepository {
     }
 
     public synchronized void insertTemplates(List<TaskStepTemplate> values) {
+        Set<String> ids = new HashSet<>();
+        for (TaskStepTemplate value : values) {
+            if (templates.containsKey(value.id) || !ids.add(value.id))
+                throw new IllegalStateException("Duplicate step template ID: " + value.id);
+        }
+        upsertTemplates(values);
+    }
+    public synchronized void upsertTemplates(List<TaskStepTemplate> values) {
         for (TaskStepTemplate value : values) templates.put(value.id, value);
     }
     public synchronized void deleteTemplates(TaskId taskId) {
@@ -303,6 +314,11 @@ public final class InMemoryExecutionRepository {
         return result;
     }
     public synchronized void insertOccurrenceSteps(List<OccurrenceStep> values) {
+        Set<String> ids = new HashSet<>();
+        for (OccurrenceStep value : values) {
+            if (occurrenceSteps.containsKey(value.id) || !ids.add(value.id))
+                throw new IllegalStateException("Duplicate occurrence step ID: " + value.id);
+        }
         for (OccurrenceStep value : values) occurrenceSteps.put(value.id, value);
     }
     public synchronized List<OccurrenceStep> occurrenceSteps(String occurrenceId) {
@@ -325,8 +341,12 @@ public final class InMemoryExecutionRepository {
     public synchronized OccurrenceStep findOccurrenceStep(String id) {
         return occurrenceSteps.get(id);
     }
-    public synchronized void updateOccurrenceStep(OccurrenceStep step) {
+    public synchronized void updateExecutionProgress(OccurrenceStep step) {
         occurrenceSteps.put(step.id, step);
+    }
+    public synchronized void relocateOccurrenceStep(String stepId, String occurrenceId, int position) {
+        OccurrenceStep step = occurrenceSteps.get(stepId);
+        if (step != null) occurrenceSteps.put(stepId, step.relocate(occurrenceId, position));
     }
     public synchronized void deleteOccurrenceStep(String id) { occurrenceSteps.remove(id); }
     public synchronized void updateOccurrenceStepPositions(

@@ -93,7 +93,7 @@ final class StepTransferSupport {
             for (int index = 0; index < steps.size(); index++) {
                 OccurrenceStep step = steps.get(index);
                 if (step.position == index) continue;
-                repository.updateOccurrenceStep(step.relocate(occurrence.id, index));
+                repository.relocateOccurrenceStep(step.id, occurrence.id, index);
                 changed = true;
             }
         }
