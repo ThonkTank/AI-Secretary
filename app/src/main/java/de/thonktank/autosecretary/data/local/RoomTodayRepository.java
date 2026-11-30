@@ -182,8 +182,8 @@ public final class RoomTodayRepository implements TodayRepository {
         return value == null ? null : booking(value);
     }
 
-    @Override public boolean pruneTodayPlacements() {
-        return dao.pruneTodayPlacements() > 0;
+    @Override public void pruneTodayPlacements() {
+        dao.pruneTodayPlacements();
     }
 
     @Override public List<RewardBooking> rewardBookings(String occurrenceId) {

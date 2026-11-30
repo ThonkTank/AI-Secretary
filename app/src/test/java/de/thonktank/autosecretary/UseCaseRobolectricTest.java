@@ -293,9 +293,11 @@ public final class UseCaseRobolectricTest {
             }
             queries.clear();
             Dashboard dashboard = app.today.loadDashboard.execute(TODAY);
-            long snapshots = queries.stream().filter(sql -> sql.contains("step_flow_runs")
-                    || sql.contains("flow_run_steps") || sql.contains("flow_run_edges")
-                    || sql.contains("flow_run_resources")).count();
+            long snapshots = queries.stream().filter(sql -> sql.contains(" FROM step_flow_runs")
+                    || sql.startsWith("SELECT * FROM flow_run_steps")
+                    || sql.contains(" FROM flow_run_edges") || sql.contains(" FROM flow_run_resources")).count();
+            assertEquals(count == 0 ? 0 : 1,
+                    queries.stream().filter(sql -> sql.startsWith("SELECT s.* FROM occurrence_steps s")).count());
             assertEquals(runIds, dashboard.flowRuns.stream().map(run -> run.id).toList());
             assertEquals(count == 0 ? 0 : 1, dashboard.flowTaskSheets.size());
             if (count > 0) {

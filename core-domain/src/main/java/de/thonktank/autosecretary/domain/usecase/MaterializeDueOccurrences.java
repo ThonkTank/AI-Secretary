@@ -129,7 +129,8 @@ public final class MaterializeDueOccurrences {
                         carries.getOrDefault(task.id, Collections.emptyList()),
                         templates.getOrDefault(task.id, Collections.emptyList()),
                         globalNextOrders, stepsByOccurrence, schedule, scheduleRanks, resumableOccurrences);
-            return today.pruneTodayPlacements() || changed;
+            today.pruneTodayPlacements();
+            return changed;
         });
     }
 

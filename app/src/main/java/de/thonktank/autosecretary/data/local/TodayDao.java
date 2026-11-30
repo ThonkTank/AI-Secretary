@@ -34,9 +34,15 @@ public interface TodayDao {
             + "WHERE c.taskId=p.taskId AND c.slot=p.slot) OR EXISTS (SELECT 1 FROM step_flow_runs r "
             + "WHERE r.taskId=p.taskId AND r.slot=p.slot AND r.collected=0 AND r.cancelled=0))))";
     @Query("DELETE FROM today_placements WHERE " + STALE_PLACEMENT)
-    int pruneTodayPlacements();
+    void pruneTodayPlacements();
     @Query("SELECT * FROM today_placements WHERE NOT (" + STALE_PLACEMENT + ")")
-    List<TodayPlacementEntity> activeTodayPlacements();
+    List<TodayPlacementEntity> matchingTodayPlacements();
+    @Query("SELECT EXISTS(SELECT 1 FROM today_placements)")
+    boolean hasTodayPlacements();
+    @androidx.room.Transaction
+    default List<TodayPlacementEntity> activeTodayPlacements() {
+        return hasTodayPlacements() ? matchingTodayPlacements() : java.util.Collections.emptyList();
+    }
     @Query("SELECT kind || ':' || id FROM today_hidden_items WHERE hiddenOn = :date")
     List<String> hiddenToday(String date);
 

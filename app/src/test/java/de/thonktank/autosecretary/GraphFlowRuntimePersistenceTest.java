@@ -30,6 +30,7 @@ public final class GraphFlowRuntimePersistenceTest {
     private SaveFlowGraph save;
     private long now = 1_000;
     private int nextId;
+    private Thread measuredThread;
     private List<androidx.sqlite.db.SimpleSQLiteQuery> measuredReads;
     private final IdGenerator ids = () -> "graph-runtime-" + ++nextId;
     private static final LocalDate DATE = LocalDate.of(2026, 9, 11);
@@ -37,7 +38,9 @@ public final class GraphFlowRuntimePersistenceTest {
     @Before public void setup() {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
                 .allowMainThreadQueries().setQueryCallback((sql, args) -> {
-                    if (measuredReads != null && (sql.startsWith("SELECT") || sql.startsWith("WITH")))
+                    if (Thread.currentThread() == measuredThread && measuredReads != null
+                            && !sql.contains("room_table_modification_log")
+                            && (sql.startsWith("SELECT") || sql.startsWith("WITH")))
                         measuredReads.add(new androidx.sqlite.db.SimpleSQLiteQuery(sql, args.toArray()));
                 }, Runnable::run).build();
         SupportSQLiteDatabase sql = database.getOpenHelper().getWritableDatabase();
@@ -82,6 +85,7 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     private int[] readBudget(String runId, String offeredStep, String rewardOwner) {
+        measuredThread = Thread.currentThread();
         measuredReads = new ArrayList<>();
         assertFalse(runtime.activateReady());
         assertTrue(projection().sheets.stream().flatMap(sheet -> sheet.entries.stream())
@@ -210,6 +214,30 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(FlowGraphCommands.Status.NOT_FOUND, runtime.start(candidate, null).status);
         assertEquals(FlowGraphCommands.Status.UNCHANGED, runtime.collect(first.runId).status);
         assertEquals(paid, repository.today.xp());
+    }
+
+    @Test public void rememberingDurationUpdatesOnlyTheStillMatchingTemplateWait() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Wartezeit")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Warten", FlowDelayPolicy.rememberLast(100)).edit());
+        String first = runtime.start(candidate(task, "Start"), null).runId;
+        String next = runtime.start(candidate(task, "Start"), null).runId;
+        var wait = step(first, "Warten");
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER keep_waits BEFORE DELETE ON flow_step_waits "
+                + "BEGIN SELECT RAISE(ABORT,'remembering a wait replaced a graph'); END");
+        sql.execSQL("CREATE TRIGGER keep_other_waits BEFORE UPDATE ON flow_step_waits "
+                + "WHEN OLD.mode='FIXED' BEGIN SELECT RAISE(ABORT,'unrelated wait changed'); END");
+        runtime.complete(wait.id, 200L);
+        assertEquals(Long.valueOf(200), repository.transactions.inTransaction(() -> definitions.find(task))
+                .nodes.get(wait.source.id).waitAfter.lastUsedDelayMillis);
+        sql.execSQL("UPDATE flow_step_waits SET defaultDelayMillis=300,lastUsedDelayMillis=350 WHERE stepId=?",
+                new Object[]{wait.source.id});
+        runtime.complete(step(next, "Warten").id, 250L);
+        var retained = repository.transactions.inTransaction(() -> definitions.find(task))
+                .nodes.get(wait.source.id).waitAfter;
+        assertEquals(300L, retained.defaultDelayMillis);
+        assertEquals(Long.valueOf(350), retained.lastUsedDelayMillis);
     }
 
     @Test public void cancelledDurationQuestionCreatesNoRunOccurrenceClaimOrReward() {
