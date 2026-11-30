@@ -95,13 +95,13 @@ belegt den frühen Modus nach AndroidX Startup, bindet über Android den tatsäc
 SystemJobService und lässt WorkManager einen echten FlowWakeWorker ausführen. Die Servicebindung
 beweist dessen Erzeugung; sie wird nicht als ausgelöster JobScheduler-Job ausgegeben.
 
-Reguläres Ende und absichtlicher Prozessabbruch werden für beide Schemata getrennt geprüft.
+Reguläres Ende und absichtlicher Prozessabbruch werden mit dem aktuellen Produktschema getrennt geprüft.
 Der folgende normale Prozess muss Timerabgleich und Worker-Erfolg sowie erhaltene Fachdatensätze
 belegen. Eine vorherige normale Kontrollausführung prüft die Erwartungen der synthetischen Daten.
 Die normalen vollständigen CI-Lanes führen diese Folge auf API 26/35/37 aus; die Animations-Lanes
 behalten ihren Bedienkorpus. Im aktuellen signierten Upgrade-Lane wird der vorherige Stand klar
 als unterstützt/nicht unterstützt eingeordnet; der neue Kandidat muss den Diagnosevertrag erfüllen.
-Historische Seed-/Verify-Lanes bleiben unverändert erforderlich.
+Die verbindlichen signierten Quellen stehen im [Releasevertrag](../releasing.md).
 
 Ein generischer Prozessabsturz gilt niemals als erlaubte Kompatibilitätsablehnung. Identitätsprüfungen
 kontrollieren jedes deklarierte Runner-/Zielpaar: vier Komponenten beim isolierten Helper, zwei

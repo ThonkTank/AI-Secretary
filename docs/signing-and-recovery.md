@@ -315,7 +315,8 @@ die tatsächlich vorhandenen Tags in diesen Familien.
 | `v0.0.22` bis `v0.3.50`, außerdem `v1.0` bis `v3.1` | `com.secretary.helloworld` | andere Android-App |
 | `v0.3.51` bis `v0.3.78` | `com.secretary` | andere Android-App |
 | `build-2` bis `build-4`, `preview-*`, `test-31388890228-1`, `android-2000061` bis `android-2001201`, `archive-v2-final-2026-08-15` | `com.autosecretary` | andere Android-App |
-| `forest-android-*` | `de.thonktank.autosecretary` | einziger aktueller Updatekanal |
+| `forest-android-*` | `de.thonktank.autosecretary` | früherer Kanal vor der Offline-APK |
+| `forest-offline-*` | `de.thonktank.autosecretary` | aktueller Produktkanal |
 
 Eine identische Produktbezeichnung oder höhere sichtbare Versionsnummer macht diese Pakete nicht
 upgrade-kompatibel. Alte Tags werden weder vom Updater ausgewählt noch automatisch gelöscht.
