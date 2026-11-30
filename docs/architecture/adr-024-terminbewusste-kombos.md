@@ -78,6 +78,6 @@ Anpassung sind ein eigener Folgeschnitt und nicht Teil dieser Entscheidung.
 
 - Fachmodell: `core-domain/src/main/java/de/thonktank/autosecretary/domain/model/ComboPolicy.java`
 - Terminbewertung: `core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/ApplyComboDecay.java`
-- Persistenzmigration: `app/src/main/java/de/thonktank/autosecretary/data/local/DatabaseMigrations.java`
+- Persistenzmigration: [damalige Migration](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/app/src/main/java/de/thonktank/autosecretary/data/local/DatabaseMigrations.java)
 - Akzeptanzfälle: `app/src/test/java/de/thonktank/autosecretary/ScheduleAwareComboDecayTest.java`
 - Benutzerrichtlinie: `app/src/main/java/de/thonktank/autosecretary/data/preferences/UiPreferences.java`

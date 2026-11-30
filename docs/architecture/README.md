@@ -1,8 +1,7 @@
 # Architekturentscheidungen
 
 Die [Architekturkarte](architecture-map.md) führt zu Modulgrenzen, Zustandsbesitzern und
-Persistenz im Code. Änderungen an einer ADR-Entscheidung brauchen eine neue ADR und je
-nach Auswirkung passende Migrationen und Tests.
+Persistenz im Code. Die Karte und die verlinkten Einstiegstests beschreiben den heutigen Stand. Die datierten Entscheidungen erklären seine Entstehung. Für Daten- und Releasegrenzen gilt der [aktuelle Vertrag](../releasing.md).
 
 - [Schrittregeln für Mengen, XP und Tageswechsel](adr-025-mengenbasierte-schritt-rewards.md)
 - [Dialogzustand in Heute](architecture-map.md#dialogzustand-in-heute)
@@ -27,7 +26,6 @@ nach Auswirkung passende Migrationen und Tests.
 - [ADR-015: Virtuelle Accessibility-Knoten für Satzkorrekturen](adr-015-virtuelle-satzaktionen.md)
 - [ADR-016: Normalisierte Persistenz von Wiederholungsergebnissen](adr-016-normalisierte-wiederholungsergebnisse.md)
 - [ADR-017: Aufgabenverwaltung, Zeitplatzierungen und Schritttransfers](adr-017-aufgabenverwaltung.md)
-- [ADR-019: Dauer-Schritte und Satzpausen](adr-019-schritt-timer-und-satzpausen.md)
 - [ADR-018: Gemeinsame Blattoberfläche und lokale Grain-Geometrie](adr-018-leaf-surface-und-grain-geometrie.md)
 - [ADR-019: Eindeutige Today-Projektion, Rewards und Interaktionszustände](adr-019-today-zustand-rewards-und-aktionen.md)
 - [ADR-020: Compilergrenzen für Domain und Today-Kern](adr-020-compilergrenzen.md)
@@ -41,38 +39,19 @@ nach Auswirkung passende Migrationen und Tests.
 - [ADR-032: Satzpunkte und Editorverlauf](adr-032-satzpunkte-und-editorverlauf.md), Trainingsanteile durch ADR-039 ersetzt
 - [ADR-033: Ablaufkandidaten und gemeinsame Today-Blätter](adr-033-ablaufkandidaten-und-gemeinsame-today-blaetter.md)
 - [ADR-034: Mobile Aufgabenverwaltung und kompakter Ablaufmonitor](adr-034-mobile-aufgabenverwaltung-und-ablaufmonitor.md)
-- [ADR-035: Physische Migrationshistorie und signierte Upgrade-Fixtures](adr-035-physische-migrationshistorie-und-upgrade-fixtures.md)
+- [ADR-035: Physische Migrationshistorie und frühere Upgrade-Fixtures](adr-035-physische-migrationshistorie-und-upgrade-fixtures.md)
 - [ADR-036: Kachel-Editor und parallele Abläufe](adr-036-kachel-editor-und-parallele-ablaeufe.md)
 - [ADR-037: Risikobasierte Verifikation und aktuelles signiertes Upgrade](adr-037-risikobasierte-verifikation-und-aktuelles-upgrade.md)
 - [ADR-038: Früher Diagnosezugang und geschützte Android-Einstiege](adr-038-frueher-diagnose-bootstrap.md)
 - [ADR-039: Schrittnotizen ohne Trainingsassistent](adr-039-schrittnotizen-ohne-trainingsassistent.md)
 - [ADR-040: Schritte direkt in Heute bearbeiten](adr-040-schritte-direkt-bearbeiten.md)
+- [ADR-041: Dauer-Schritte und Satzpausen](adr-041-schritt-timer-und-satzpausen.md)
 
-## Referenzen und abgeschlossene Nachweise
+## Einstieg nach Leseanlass
 
-Freigegebene [Homescreen-Referenzen](../reference/homescreen/README.md) und die
-[Charakterisierung des Alles-Tabs](all-tasks-characterization.md) dokumentieren visuelle
-Ausgangszustände und den Baseline-Prozess. Die [Teststrategie](phase-7-teststrategie.md)
-beschreibt die Testschichtung und die Verträge für Migrationen, Goldens und Accessibility.
+- Eine Funktion ändern oder einen Defekt untersuchen: [Architekturkarte und Einstiegstests](architecture-map.md#featurepfade).
+- Verhalten, Darstellung oder Bedienung prüfen: [Teststrategie](teststrategie.md), [Homescreen](../reference/homescreen/README.md), [Aufgabeneditor](../reference/task-editor/README.md) und [Ablaufeditor](../reference/flow-editor/README.md).
+- Eine APK veröffentlichen oder die Installation wiederherstellen: [Release-Anleitung](../releasing.md) und [Signatur und Recovery](../signing-and-recovery.md).
+- Die noch ausstehenden Compose-Umbauten einordnen: [Frontend-Roadmap](frontend-modernization-roadmap.md) und [zuletzt dokumentierter Stand](frontend-modernization-progress.md).
 
-### Umsetzung und Ausführungsprotokolle
-
-| Bereich | Plan und Nachweis |
-| --- | --- |
-| Kachel-Abläufe | [Roadmap](flow-tiles-roadmap.md), [Ausführungsprotokoll](flow-tiles-execution.md) |
-| Today-/Fokus-Bereinigung | [Bereinigungsbaseline](today-focus-cleanup-baseline.md), [Fortschrittsprotokoll](today-focus-cleanup-progress.md), [Abschlussaudit](roadmap-audit.md) |
-| Frontend-Modernisierung | [Roadmap](frontend-modernization-roadmap.md), [Fortschrittsprotokoll](frontend-modernization-progress.md) |
-| Today-Aufgabenblätter | [Roadmap](today-focus-clean-roadmap.md), [Ausführungsprotokoll](today-focus-clean-execution.md) |
-| Ablaufkandidaten und gemeinsame Today-Blätter | [Roadmap](flow-task-sheet-roadmap.md), [Ausführungsprotokoll](flow-task-sheet-execution.md) |
-| Mobile Aufgabenverwaltung und Ablaufübersicht | [Roadmap](all-tasks-mobile-roadmap.md), [Ausführungsprotokoll](all-tasks-mobile-execution.md) |
-| Darstellungs- und Verifikationshärtung | [Roadmap](../mobile-ui/delivery/all-tasks-flow-runs-hardening-roadmap.md), [Ausführungsprotokoll](../mobile-ui/delivery/all-tasks-flow-runs-hardening-execution.md) |
-| Datenbankmigrationen und Upgradehistorien | [Roadmap](database-migration-safety-roadmap.md), [Ausführungsprotokoll](database-migration-safety-execution.md) |
-| Trainingsassistent vor seiner Entfernung | [ADR-030](adr-030-minimale-trainingsarchitektur-und-automatisierter-abschluss.md), [Roadmap](training-assistant-minimal-roadmap.md), [Ausführungsprotokoll](training-assistant-minimal-execution.md), [Entfernung und Nachweise](adr-039-schrittnotizen-ohne-trainingsassistent.md) |
-
-### Frühere Architekturstände und Bewertungen
-
-- [Today-/Fokus-Architektur des Refactors](today-focus-architecture.md), [Ausgangsbaseline](today-focus-baseline.md)
-  und [fachliche Einführung des Wiederholungsfortschritts](today-focus-domain.md)
-- [Architekturkritik zu Release und Updates](architecture-critique.md),
-  [zu XP, Gefäß und Today](xp-kombo-homescreen-critique.md) und
-  [zum Today-/Fokus-Refactor](today-focus-architecture-critique.md)
+Frühere Phasenprotokolle, Geräteabnahmen und Messungen sind beim zugehörigen Quellstand lesbar. [Archivstand vor der Bereinigung](https://github.com/ThonkTank/AI-Secretary/tree/7a677c7ee729de8b889d517699f1681bafc06604/docs)

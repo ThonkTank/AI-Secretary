@@ -70,7 +70,7 @@ Eine Phase ist **implementiert**, wenn ihr Pull Request grün geprüft, per Squa
 übernommen und der anwendbare Main-Workflow für den exakten Squash-Stand grün wurde.
 Produktwirksame Phasen sind **veröffentlicht**, wenn derselbe Stand zusätzlich
 Produktionsupgrade, Packaging und Publish vollständig bestanden hat. Der Abschluss folgt
-[ADR-030](adr-030-minimale-trainingsarchitektur-und-automatisierter-abschluss.md); ein
+[ADR-030](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/adr-030-minimale-trainingsarchitektur-und-automatisierter-abschluss.md); ein
 nachgelagerter offener Acceptance-Zustand wird nicht geführt.
 
 ## Zielarchitektur und Schnittstellen

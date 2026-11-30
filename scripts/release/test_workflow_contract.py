@@ -9,48 +9,17 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/ci"))
 from change_scope import ChangeScope
 
-ROOT_BUILD = (ROOT / "build.gradle.kts").read_text(encoding="utf-8")
-SETTINGS_BUILD = (ROOT / "settings.gradle.kts").read_text(encoding="utf-8")
 APP_BUILD = (ROOT / "app" / "build.gradle.kts").read_text(encoding="utf-8")
 JAVA_VERSION = (ROOT / ".java-version").read_text(encoding="utf-8").strip()
 DAEMON_JVM = (ROOT / "gradle" / "gradle-daemon-jvm.properties").read_text(
     encoding="utf-8"
 )
-GRADLE_PROPERTIES = (ROOT / "gradle.properties").read_text(encoding="utf-8")
-GRADLE_WRAPPER = (
-    ROOT / "gradle" / "wrapper" / "gradle-wrapper.properties"
-).read_text(encoding="utf-8")
 GRADLE_WRAPPER_JAR = ROOT / "gradle" / "wrapper" / "gradle-wrapper.jar"
 GRADLE_UNIX_LAUNCHER = (ROOT / "gradlew").read_text(encoding="utf-8")
 GRADLE_WINDOWS_LAUNCHER = (ROOT / "gradlew.bat").read_text(encoding="utf-8")
-BUILT_IN_KOTLIN_SMOKE = (
-    ROOT
-    / "app"
-    / "src"
-    / "test"
-    / "kotlin"
-    / "de"
-    / "thonktank"
-    / "autosecretary"
-    / "BuiltInKotlinSmokeTest.kt"
-).read_text(encoding="utf-8")
-DEBUG_MANIFEST = (ROOT / "app" / "src" / "debug" / "AndroidManifest.xml").read_text(
-    encoding="utf-8"
-)
 MAIN_MANIFEST = (ROOT / "app" / "src" / "main" / "AndroidManifest.xml").read_text(
     encoding="utf-8"
 )
-COMPOSE_SMOKE_HOST = (
-    ROOT
-    / "app"
-    / "src"
-    / "debug"
-    / "kotlin"
-    / "de"
-    / "thonktank"
-    / "autosecretary"
-    / "ComposeSmokeActivity.kt"
-).read_text(encoding="utf-8")
 DEBUG_PROGUARD = (ROOT / "app" / "proguard-debug.pro").read_text(encoding="utf-8")
 RELEASE_PROGUARD = (ROOT / "app" / "proguard-release.pro").read_text(encoding="utf-8")
 WORKFLOW = (ROOT / ".github" / "workflows" / "verify.yml").read_text(encoding="utf-8")
@@ -184,12 +153,7 @@ class WorkflowContractTest(unittest.TestCase):
             activities,
         )
 
-    def test_phase_2a_build_foundation_is_exact_and_uses_built_in_kotlin(self):
-        self.assertIn(
-            'id("com.android.application") version "9.2.0" apply false',
-            ROOT_BUILD,
-        )
-        self.assertIn("gradle-9.4.1-bin.zip", GRADLE_WRAPPER)
+    def test_wrapper_integrity_and_portable_daemon_toolchain(self):
         self.assertEqual(
             "55243ef57851f12b070ad14f7f5bb8302daceeebc5bce5ece5fa6edb23e1145c",
             hashlib.sha256(GRADLE_WRAPPER_JAR.read_bytes()).hexdigest(),
@@ -199,34 +163,9 @@ class WorkflowContractTest(unittest.TestCase):
             '-jar "%APP_HOME%\\gradle\\wrapper\\gradle-wrapper.jar"',
             GRADLE_WINDOWS_LAUNCHER,
         )
-        self.assertIn("compileSdk = 37", APP_BUILD)
-        self.assertIn("minSdk = 26", APP_BUILD)
-        self.assertIn("targetSdk = 35", APP_BUILD)
-        self.assertIn("sourceCompatibility = JavaVersion.VERSION_17", APP_BUILD)
-        self.assertIn("targetCompatibility = JavaVersion.VERSION_17", APP_BUILD)
-        self.assertEqual("21", JAVA_VERSION)
-        self.assertIn("toolchainVersion=21", DAEMON_JVM)
+        self.assertIn(f"toolchainVersion={JAVA_VERSION}", DAEMON_JVM)
         self.assertNotIn("/tmp/", DAEMON_JVM)
         self.assertNotIn("/home/", DAEMON_JVM)
-        self.assertIn(
-            'id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"',
-            SETTINGS_BUILD,
-        )
-        self.assertIn('tasks.named<UpdateDaemonJvm>("updateDaemonJvm")', ROOT_BUILD)
-        self.assertNotIn("org.jetbrains.kotlin.android", ROOT_BUILD + APP_BUILD)
-        self.assertNotIn("android.builtInKotlin=false", GRADLE_PROPERTIES)
-        self.assertIn("kotlinSourcesCompileThroughAgp", BUILT_IN_KOTLIN_SMOKE)
-
-    def test_phase_2b_compose_smoke_host_is_exact_invisible_and_debug_only(self):
-        # Compiling the actual app and exercising the smoke host covers Compose wiring.
-        self.assertNotIn("androidx.compose.material", APP_BUILD + COMPOSE_SMOKE_HOST)
-        self.assertIn('android:name=".ComposeSmokeActivity"', DEBUG_MANIFEST)
-        self.assertIn('android:exported="false"', DEBUG_MANIFEST)
-        self.assertNotIn("ComposeSmokeActivity", MAIN_MANIFEST)
-        self.assertIn(
-            'python3 scripts/ci/check-assistant-apk.py app/build/outputs/apk/debug/app-debug.apk 10',
-            WORKFLOW,
-        )
 
     def test_phase_5b_product_compose_keeps_both_apk_budgets_without_test_leakage(self):
         self.assertIn("isMinifyEnabled = true", APP_BUILD)

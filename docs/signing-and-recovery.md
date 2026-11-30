@@ -1,7 +1,5 @@
 # Produktionssignatur, Recovery und Repositorybetrieb
 
-Stand: 2026-09-08
-
 Dieses Runbook gilt für die außerhalb eines App-Stores verteilte App
 `de.thonktank.autosecretary`. Die Produktionssignatur ist eine dauerhafte
 Kompatibilitätsgrenze: Ohne passenden Schlüssel akzeptiert Android kein In-place-Update. Der
@@ -28,12 +26,8 @@ Secrets oder Repositoryregeln werden nicht aus dem Repository heraus verändert.
 
 ## Normalen Release nachvollziehen
 
-1. Vor dem Pull Request müssen lokales Quality-Gate, sauberer Arbeitsbaum und der beabsichtigte
-   Commit feststehen. Nach grünen Pflichtchecks wird der Themenbranch gemäß `AGENTS.md` per
-   Squash-Merge nach `main` übernommen; dieser `main`-Commit ist der Release-Trigger.
-2. `Verify and publish Android app` muss Quality, normale und animationsaktive Instrumentierung
-   auf API 26/35/37, Packaging, alle fünf signierten Upgrade-Lanes und Publish vollständig
-   bestehen.
+1. Für jede Phase gilt der Themenbranch- und PR-Prozess aus [AGENTS.md](../AGENTS.md). Der Squash-Merge auf `main` stößt den Releaseworkflow an.
+2. Das Änderungsprofil bestimmt die Qualitäts- und Androidprüfungen. Vor der Veröffentlichung prüft der Workflow den signierten Kandidaten mit der festgeschriebenen Mindestversion und dem zuletzt veröffentlichten Stand. Stimmen die Quellen überein, genügt ein Upgrade. Die [Release-Anleitung](releasing.md) beschreibt die Prüfungen im Einzelnen.
 3. Der veröffentlichte Tag muss auf denselben vollständigen Commit zeigen. Das Release muss
    stabil, `Latest` und frei von zusätzlichen Assets sein.
 4. Internes Workflow-Artefakt und öffentliches `AutoSecretary.apk` werden mit `cmp` und
@@ -158,6 +152,8 @@ gespeichert. Scheitert eine technische oder sichtbare Prüfung, bleiben App und 
 Es wird kein Rollback, keine Deinstallation und kein Speicherlöschen versucht; die Diagnose wird
 gesichert und ausschließlich mit einer höher versionierten, regulär geprüften Reparatur
 fortgesetzt.
+
+Die [Beschreibung des Recovery-Archivs](implementation/orphan-flow-recovery.md) erklärt, wie frühere Datenbankreparaturen im heutigen Bestand erkennbar bleiben.
 
 ## Backup anlegen und regelmäßig prüfen
 
@@ -315,31 +311,12 @@ die tatsächlich vorhandenen Tags in diesen Familien.
 | `v0.0.22` bis `v0.3.50`, außerdem `v1.0` bis `v3.1` | `com.secretary.helloworld` | andere Android-App |
 | `v0.3.51` bis `v0.3.78` | `com.secretary` | andere Android-App |
 | `build-2` bis `build-4`, `preview-*`, `test-31388890228-1`, `android-2000061` bis `android-2001201`, `archive-v2-final-2026-08-15` | `com.autosecretary` | andere Android-App |
-| `forest-android-*` | `de.thonktank.autosecretary` | einziger aktueller Updatekanal |
+| `forest-android-*` | `de.thonktank.autosecretary` | früherer Kanal vor der Offline-APK |
+| `forest-offline-*` | `de.thonktank.autosecretary` | aktueller Produktkanal |
 
 Eine identische Produktbezeichnung oder höhere sichtbare Versionsnummer macht diese Pakete nicht
 upgrade-kompatibel. Alte Tags werden weder vom Updater ausgewählt noch automatisch gelöscht.
 
-## Empfohlene Branch Protection
+## Regeln für main
 
-Die Empfehlung wird nicht automatisch angewendet, weil die aktuelle `AGENTS.md` direkte Pushes
-fertiger Implementierungen auf `main` verlangt. Vor Aktivierung muss diese Governance-Regel
-bewusst auf einen Pull-Request-Workflow geändert werden.
-
-Danach sollte ein Ruleset für `main` mindestens Folgendes erzwingen:
-
-- Änderungen nur über Pull Requests, mindestens eine unabhängige Freigabe;
-- veraltete Freigaben nach neuen Commits verwerfen und den letzten reviewbaren Push freigeben
-  lassen;
-- alle Review-Konversationen auflösen;
-- den stabilen Check `pull-request-gate` aus GitHub Actions verpflichtend machen und den Branch
-  vor Merge aktuell halten;
-- Force-Pushes und Branch-Löschung verbieten, Regeln auch für Administratoren anwenden;
-- einen benannten Code Owner für `.github/workflows/**`, `scripts/release/**`,
-  `release/**` und diese Signing-Dokumentation verlangen;
-- Release-Secrets nur für die `main`-Jobs verfügbar halten; Fork-PRs erhalten sie nicht.
-
-`pull-request-gate` fasst die Quality-Prüfung und beide Instrumentierungs-Matrixjobs zusammen.
-Packaging, signierte Upgrades und Veröffentlichung laufen bewusst erst nach dem Merge/Push auf
-`main` und sind daher keine PR-Pflichtchecks. GitHub beschreibt die verfügbaren Regeln in
-[About protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches).
+Jede Implementierungsphase hat einen eigenen Themenbranch und einen Pull Request gegen `main`. GitHub verlangt einen aktuellen Branch und den grünen Pflichtcheck `pull-request-gate` und erlaubt den Squash-Merge. Das Gate umfasst die für das Änderungsprofil vorgesehenen Qualitäts- und Instrumentierungsprüfungen. Packaging, signierte Upgrades und Veröffentlichung laufen auf dem gemergten Stand. Die verbindliche Projektregel einschließlich ihres Notfallverfahrens steht in [AGENTS.md](../AGENTS.md).

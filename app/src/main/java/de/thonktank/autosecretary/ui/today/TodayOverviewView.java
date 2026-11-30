@@ -503,7 +503,7 @@ public final class TodayOverviewView extends LinearLayout {
 
             boolean hasSteps = !item.steps.isEmpty();
             boolean ready = hasSteps && item.steps.stream().allMatch(step -> step.done);
-            vessel.bind(detail == null
+            vessel.bindAppearance(detail == null
                     ? de.thonktank.autosecretary.presentation.today.XpVesselUiModel.of(
                     item.reward, 0, item.steps.size(), false,
                     new de.thonktank.autosecretary.presentation.today.RewardTextFormatter(java.util.Locale.GERMANY))

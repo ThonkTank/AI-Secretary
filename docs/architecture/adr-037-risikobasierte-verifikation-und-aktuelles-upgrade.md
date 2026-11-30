@@ -1,6 +1,6 @@
 # ADR-037: Risikobasierte Verifikation und aktuelles signiertes Upgrade
 
-- Status: angenommen mit der Recovery-Remediation-Roadmap; wirksam nach geprüftem P2-Merge
+- Status: angenommen. Die unterstützte Datenbasis ist in den [Produktzielen](../produktziele.md#bestehende-installation) festgelegt.
 - Datum: 2026-09-12
 - Ergänzt: ADR-005 und ADR-035 bezüglich Prüfauswahl und Wiederverwendung
 
@@ -37,53 +37,4 @@ releasewirksame Änderung und darf sich nicht durch die eingeführte Regel herun
 
 ## Wiederverwendung und Veröffentlichung
 
-Der stabile `pull-request-gate` und seine Aggregate prüfen die tatsächlich ausgewählten Jobs mit
-`verification_gate.py`. Erfolgreich, übersprungen und fehlend sind verschiedene Zustände.
-Ein Jobname `verification-policy (VERSION, PROFIL)` belegt die Auswahl zusätzlich in der Jobs-API.
-Main darf PR-Nachweise nur übernehmen, wenn genau ein passender gemergter PR, identischer
-Git-Baum von PR-Head und Main, aktuelle Policy, identisches Profil und sämtliche ausgewählten erfolgreichen Einzeljobs
-vorliegen. Fehlende, doppelte, fremde, rote oder unvollständige Nachweise verhindern die Übernahme.
-Zusätzlich muss der eindeutige erfolgreiche Job `verification-content (TREE_SHA)` den wirklich
-ausgecheckten und getesteten PR-Merge-Baum mit demselben Main-Baum belegen. Der PR-Head allein
-beweist diesen Inhalt bei zwischenzeitlich veränderter Basis nicht.
-Ein neuerer gescheiterter Lauf wird nicht durch einen älteren grünen ersetzt. Die Prüfung gilt
-auch für reine Teständerungen. Ohne Übernahme führt Main sein ausgewähltes Profil selbst aus.
-
-`docs` und `host` veröffentlichen keine App. Gewöhnliche Android-Test-/Debug-Harness-Änderungen
-benötigen volle Verifikation, aber keinen Produktrelease. Produktcode, Upgrade-Probe, Build,
-Signierung und Freigabelogik sind releasewirksam; unbekannte Eingaben bleiben konservativ.
-
-Für jeden Produktrelease wird genau ein Kandidat gebaut und regulär signiert:
-
-- Ein aktueller signierter In-place-Smoke auf API 35 ist immer erforderlich.
-- Bei `full` kommen die in ADR-035 festgelegten historischen Lanes (aktuell sechs) hinzu.
-- Quelle und Kandidat benötigen gleichen Paketnamen und Produktionssignatur; der Kandidat hat
-  einen höheren App-Versionscode. Alle anwendbaren Upgrades und Publish verwenden dieselben Bytes.
-- Publish verlangt den erfolgreichen aktuellen Smoke und bei `full` erfolgreiche historische
-  Upgrades. Bei `today` muss der historische Job tatsächlich übersprungen sein.
-
-Die aktuelle Quelle wird bei Releaseplanung einmalig aus dem höchsten veröffentlichten passenden
-Kanal-Tag gewählt. Tag, unveränderlicher Commit, App-Version, Paketname, Signatur, Metadaten- und
-APK-Hash werden geprüft und mit Quelle und Kandidat archiviert. Das Datenbankschema wird aus
-`DatabaseContract.java` am Quellcommit gelesen; `schemaVersion` in Release-Metadaten bezeichnet
-nur deren Format. Eine fehlende/inkompatible Quelle oder fehlendes Schemafixture blockiert Release;
-kein stiller Rückgriff auf einen älteren Stand und keine spätere Auflösung von `Latest`.
-
-Der explizite Current-Smoke-Vertrag hat `contractVersion: 2`, `kind: current-smoke` und
-`id: current-production`. Er erlaubt gleiche Datenbankschemata bei höherer App-Version und sät
-Aufgabe, offene Today-Platzierung und abgeschlossenen Verlauf ausschließlich im isolierten
-Emulator. Historische Fixtures behalten Vertrag 1 mit strikt höherem Zielschema. Generierte
-Current-Smoke-Assets liegen separat vom vollständig manifestierten historischen Korpus. Seine
-ausführbaren Assets erhalten das Kandidatenschema beim Test-APK-Build gemäß ADR-035.
-
-## Einführung und Nachweise
-
-Die bisherigen Regeln gelten bis zum geprüften P2-Merge. Die Einführung benötigt vollständige
-lokale und PR-Verifikation sowie aktuellen und historischen signierten Upgrade-Gate auf Main.
-Unverändert bleiben unterstützte Android-Versionen, Datenhistorien, Signatur, Paketidentität,
-PR-/Squash-Pflicht und bytegeprüfte Veröffentlichung. Ein grüner automatischer Gate belegt keine
-sichtbare Abnahme des produktiven Pixels. Dort bleiben Neuinstallation, Downgrade und Löschen
-der App-Daten für die Recovery ausdrücklich ausgeschlossen.
-
-Zeitgewinn wird anhand ausgewählter Tests, Job-/Gesamtdauer und abgedecktem Risiko beurteilt.
-Parallele Jobzeiten werden nicht addiert; keine pauschalen Wiederholungsläufe für Durchschnittswerte.
+Main darf Prüfungen eines gemergten PR übernehmen, wenn Git-Baum, Prüfrichtlinie und Profil übereinstimmen und alle zugehörigen Jobs erfolgreich waren. Die [Release-Anleitung](../releasing.md) beschreibt die Prüfung der signierten Quelle und des bytegleich veröffentlichten Kandidaten. Der Upgradevertrag bezieht sich auf die persönliche Installation ab 0.2.226.

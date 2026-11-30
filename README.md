@@ -40,7 +40,7 @@ Belege die jeweils betroffene Zusage am tatsächlichen Einstieg.
   für Produktreleases und [Release-Anleitung](docs/releasing.md).
 - [Produktziele](docs/produktziele.md) und [Architekturindex](docs/architecture/README.md).
 
-Die [gezielten Testbefehle für Mengenfortschritt und Schrittbearbeitung](docs/architecture/phase-7-teststrategie.md#schrittregeln-prüfen)
+Die [gezielten Testbefehle für Mengenfortschritt und Schrittbearbeitung](docs/architecture/teststrategie.md#schrittregeln-prüfen)
 prüfen XP-Korrekturen und schützen bereits erfasste Ausführungen.
 
 Belege bei Änderungen an persistenten Daten das Verhalten mit vorhandenen Nutzerbeständen.
@@ -91,8 +91,7 @@ Produktions-ID.
 Deterministische Zustände für Layout Inspector und Preview-Werkzeuge liegen im Debug-Build
 unter `DebugPreviewFixtures`. Für den normalen Aufgabeneditor prüft Robolectric zehn Wizard-
 und fünf Nacht- oder Kompaktansichten. Für den Today-Screen decken Phone-Goldens unter anderem leere,
-teilgefüllte, erntereife und abgeschlossene Gefäße sowie Tag, Abend und Nacht ab. Im vollständigen Profil führt CI die
-Room-Migrationstests auf API 26, API 35 und API 37 aus.
+teilgefüllte, erntereife und abgeschlossene Gefäße sowie Tag, Abend und Nacht ab. Die regulären und animationsaktiven Gerätetests laufen im vollständigen Profil auf API 26, 35 und 37.
 
 Releasewirksame Änderungen werden nach ihrem grünen Main- und signierten Upgrade-Gate
 automatisch als installierbarer Build veröffentlicht. Beim

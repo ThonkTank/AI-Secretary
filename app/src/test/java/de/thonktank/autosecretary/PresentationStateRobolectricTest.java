@@ -212,7 +212,7 @@ public final class PresentationStateRobolectricTest {
         android.os.Bundle saved = failed.saved();
         saved.putBoolean("saving", true);
         viewModel.onCleared();
-        viewModel = newViewModel(new SavedStateHandle(Collections.singletonMap("today.stepNote", saved)),
+        viewModel = newViewModel(restoredDialog("note", saved),
                 new DirectExecutor());
         assertEquals("42 kg", viewModel.state().getValue().stepNoteDraft().text);
         assertFalse(viewModel.state().getValue().stepNoteDraft().saving);
@@ -316,12 +316,17 @@ public final class PresentationStateRobolectricTest {
         assertNull(value().firstRequest());
     }
 
-    @Test public void bothLegacyDraftsRestoreToOneFullEditorAndCannotReappearAfterCancel() {
+    private static SavedStateHandle restoredDialog(String kind, android.os.Bundle draft) {
+        android.os.Bundle slot = new android.os.Bundle();
+        slot.putBundle(kind, draft);
+        return new SavedStateHandle(Collections.singletonMap("today.stepDialog", slot));
+    }
+
+    @Test public void fullEditorRestoresItsErrorAndStaysClosedAfterCancel() {
         String id = noteStep();
         StepEditDraft full = StepEditDraft.from(tasks.today.editStep.load(id));
-        SavedStateHandle handle = new SavedStateHandle();
-        handle.set("today.stepEdit", full.change(full.step.withText("")).status("Fehler", true).saved());
-        handle.set("today.stepNote", new StepNoteDraft(id, "Notiz", "", false).saved());
+        SavedStateHandle handle = restoredDialog("step",
+                full.change(full.step.withText("")).status("Fehler", true).saved());
         viewModel = newViewModel(handle, new DirectExecutor());
         StepEditDraft restored = value().stepEditDraft();
         assertEquals(full.original, restored.original);
@@ -330,8 +335,6 @@ public final class PresentationStateRobolectricTest {
         assertEquals("Fehler", restored.error);
         assertFalse(restored.saving);
         assertNull(value().stepNoteDraft());
-        assertFalse(handle.contains("today.stepEdit"));
-        assertFalse(handle.contains("today.stepNote"));
         viewModel.cancelStepEdit();
         viewModel.onCleared();
         invalidationSource.close();
@@ -340,8 +343,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void hostRetainsNoteAcrossNavigationAndPresentsQueuedRequestAfterDismissal() {
-        SavedStateHandle saved = new SavedStateHandle();
-        saved.set("today.stepNote", new StepNoteDraft("step", "Entwurf", "", false).saved());
+        SavedStateHandle saved = restoredDialog("note", new StepNoteDraft("step", "Entwurf", "", false).saved());
         viewModel = newViewModel(saved, new DirectExecutor());
         try (ActivityController<MainActivity> host = Robolectric.buildActivity(MainActivity.class)) {
             MainActivity activity = host.get();
@@ -1102,32 +1104,6 @@ public final class PresentationStateRobolectricTest {
     }
 
     @SuppressWarnings("deprecation")
-    @Test public void legacyPendingEditorRouteMigratesOnceOutOfManagementSavedState() {
-        android.os.Bundle item = new android.os.Bundle();
-        item.putString("id", "all-tasks:7");
-        item.putString("kind", "OPEN_EDITOR");
-        item.putString("task_id", "legacy-task");
-        item.putString("step_id", "legacy-step");
-        android.os.Bundle stored = new android.os.Bundle();
-        stored.putParcelableArrayList("items", new java.util.ArrayList<>(
-                java.util.Collections.singletonList(item)));
-        SavedStateHandle handle = new SavedStateHandle();
-        handle.set("all_tasks_requests", stored);
-        java.util.List<AppDestination> destinations = new java.util.ArrayList<>();
-
-        AllTasksViewModel management = newAllTasksViewModel(handle, destinations::add);
-
-        assertEquals(1, destinations.size());
-        AppDestination.TaskEditor target = (AppDestination.TaskEditor) destinations.get(0);
-        assertEquals(TaskId.of("legacy-task"), target.taskId);
-        assertEquals("legacy-step", target.stepId.value);
-        assertFalse(target.addStep);
-        assertNull(management.state().getValue().firstRequest());
-        android.os.Bundle rewritten = handle.get("all_tasks_requests");
-        assertTrue(rewritten.getParcelableArrayList("items").isEmpty());
-        management.onCleared();
-    }
-
     @Test public void oneRoomWriteReprojectsDashboardAndCatalogWithoutCrossSignals() {
         viewModel = newViewModel(new SavedStateHandle());
         AllTasksViewModel management = newAllTasksViewModel(new SavedStateHandle());

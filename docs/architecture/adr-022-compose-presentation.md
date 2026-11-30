@@ -36,7 +36,7 @@ Neugestaltung bleiben während der Migration eingefroren.
 - Die APK darf innerhalb dokumentierter Budgets wachsen. Ein Technikwechsel ohne Größenprüfung
   ist nicht zulässig.
 - Bestehende Goldens und die automatisierte Matrix aus
-  [ADR-030](adr-030-minimale-trainingsarchitektur-und-automatisierter-abschluss.md) bleiben der
+  [ADR-030](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/adr-030-minimale-trainingsarchitektur-und-automatisierter-abschluss.md) bleiben der
   visuelle Vertrag.
 - StateFlow ersetzt LiveData nicht mechanisch: zuerst werden Zustandsbesitz und Ereignissemantik
   bereinigt, dann wird der Screen migriert.

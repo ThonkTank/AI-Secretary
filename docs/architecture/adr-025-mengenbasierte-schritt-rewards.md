@@ -55,5 +55,5 @@ es ändert weder Planung noch Ziele ohne eine eigene Entscheidung.
 
 - Fachlogik: `core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java`
 - Tageswechsel: `core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/SettlePreviousPartialOccurrences.java`
-- Persistenz: `app/src/main/java/de/thonktank/autosecretary/data/local/DatabaseMigrations.java`
+- Persistenz: [damalige Migration](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/app/src/main/java/de/thonktank/autosecretary/data/local/DatabaseMigrations.java)
 - Akzeptanzfälle: `app/src/test/java/de/thonktank/autosecretary/XpComboRobolectricTest.java`

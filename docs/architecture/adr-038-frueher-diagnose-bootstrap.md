@@ -2,7 +2,7 @@
 
 - Status: angenommen mit P3 der Recovery-Remediation-Roadmap; Freigabenachweise im Ausführungsprotokoll
 - Datum: 2026-09-12
-- Bezug: [Roadmap P3](recovery-remediation-roadmap.md), [Ausführung](recovery-remediation-execution.md)
+- Bezug: [Roadmap P3](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/recovery-remediation-roadmap.md), [Ausführung](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/recovery-remediation-execution.md)
 
 ## Entscheidung
 
@@ -76,7 +76,7 @@ Vorwärtsupdates über die vorhandene Installation.
 
 `run-diagnostic-lifecycle.py` prüft vor Rootzugriff, Installation oder Fixture-Schreiben das
 isolierte Emulatorziel. Die Java-Fixtures prüfen zusätzlich Testpaket und Emulatorhardware.
-Schema 24 belegt fehlende Migration; Schema 27 enthält auch Archiv und explizite Today-Platzierung.
+Der Treiber legt das aktuelle Produktschema an. Die [Testdaten](../../app/src/androidTest/assets/diagnostic-business.json) enthalten unter anderem einen Archiveintrag, eine explizite Today-Platzierung und eine Timersitzung.
 Vollständige typisierte Daten- und Schemasnapshots werden vor und nach den Ereignissen noch
 innerhalb des ursprünglichen Diagnoseprozesses verglichen. Im ausdrücklich auf das isolierte
 Emulator-Testpaket begrenzten lesenden Prüfmodus bindet ein zufälliger Token das Bereitschaftssignal
@@ -95,13 +95,13 @@ belegt den frühen Modus nach AndroidX Startup, bindet über Android den tatsäc
 SystemJobService und lässt WorkManager einen echten FlowWakeWorker ausführen. Die Servicebindung
 beweist dessen Erzeugung; sie wird nicht als ausgelöster JobScheduler-Job ausgegeben.
 
-Reguläres Ende und absichtlicher Prozessabbruch werden für beide Schemata getrennt geprüft.
+Reguläres Ende und absichtlicher Prozessabbruch werden mit dem aktuellen Produktschema getrennt geprüft.
 Der folgende normale Prozess muss Timerabgleich und Worker-Erfolg sowie erhaltene Fachdatensätze
 belegen. Eine vorherige normale Kontrollausführung prüft die Erwartungen der synthetischen Daten.
 Die normalen vollständigen CI-Lanes führen diese Folge auf API 26/35/37 aus; die Animations-Lanes
 behalten ihren Bedienkorpus. Im aktuellen signierten Upgrade-Lane wird der vorherige Stand klar
 als unterstützt/nicht unterstützt eingeordnet; der neue Kandidat muss den Diagnosevertrag erfüllen.
-Historische Seed-/Verify-Lanes bleiben unverändert erforderlich.
+Die verbindlichen signierten Quellen stehen im [Releasevertrag](../releasing.md).
 
 Ein generischer Prozessabsturz gilt niemals als erlaubte Kompatibilitätsablehnung. Identitätsprüfungen
 kontrollieren jedes deklarierte Runner-/Zielpaar: vier Komponenten beim isolierten Helper, zwei

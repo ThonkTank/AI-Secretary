@@ -36,6 +36,6 @@ verändert weder Domainzustand noch gespeicherte Reihenfolge. Offene Snapshots w
 von Titel oder Position korrigiert noch aus später geänderten Vorlagen neu aufgebaut.
 
 Die vollständige Umsetzung und die phasenweisen Gates stehen in der
-[verbindlichen Roadmap](today-focus-clean-roadmap.md). Bis alle Produktphasen gemergt sind,
+[verbindlichen Roadmap](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/today-focus-clean-roadmap.md). Bis alle Produktphasen gemergt sind,
 beschreibt diese ADR den Zielvertrag, nicht den bereits vollständig erreichten Istzustand.
 

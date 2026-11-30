@@ -65,7 +65,7 @@ public final class XpVesselView extends View {
 
     public void bindChain(de.thonktank.autosecretary.presentation.today.FlowChainUiModel value) {
         chain = value;
-        bind(value.vessel);
+        bindAppearance(value.vessel);
         // The parent group owns the full-size touch and accessibility target.
         setEnabled(true); setClickable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -128,6 +128,12 @@ public final class XpVesselView extends View {
     }
 
     public void bind(XpVesselUiModel model) {
+        bindAppearance(model);
+        setEnabled(model.ready);
+    }
+
+    /** Updates the reward display while preserving the input state chosen by its owner. */
+    void bindAppearance(XpVesselUiModel model) {
         if (model == null || palette == null)
             throw new IllegalStateException("Vessel model and palette are required");
         this.result = model.reward.resultXp;
@@ -140,7 +146,6 @@ public final class XpVesselView extends View {
         this.ready = model.ready;
         setActivated(model.ready);
         animateFill(nextFill);
-        setEnabled(model.ready);
         refreshAnimationVisibility();
         setContentDescription(model.ready
                 ? getContext().getString(R.string.vessel_ready_breakdown,
