@@ -20,6 +20,21 @@ public interface CatalogDao {
     List<TaskEntity> activeTasks();
     @Query("SELECT COALESCE(MAX(catalogOrder), 0) FROM tasks") long maxCatalogOrder();
     @Query("SELECT * FROM tasks") List<TaskEntity> allTasks();
+    String ASSISTANT_NAMES = "SELECT id, title, (SELECT slot FROM task_schedule_entries "
+            + "WHERE taskId=tasks.id ORDER BY CASE slot WHEN 'MORNING' THEN 0 WHEN 'MIDDAY' THEN 1 "
+            + "WHEN 'EVENING' THEN 2 ELSE 3 END, displayOrder, id LIMIT 1) FROM tasks "
+            + "WHERE taskKind='TASK' AND archived=0 AND conditionDone=0 ";
+    @Query(ASSISTANT_NAMES
+            + "AND (instr(:search, lower(title))>0 OR instr(:search, '#' || lower(id))>0 OR title GLOB '*[^ -~]*') "
+            + "ORDER BY (instr(:search, '#' || lower(id))>0) DESC, length(title) DESC, catalogOrder, id")
+    android.database.Cursor namedAssistantTasks(String search);
+
+    @Query(ASSISTANT_NAMES
+            + "ORDER BY catalogOrder, id LIMIT :limit")
+    android.database.Cursor assistantTaskExcerpt(int limit);
+
+    @Query("SELECT * FROM tasks WHERE id IN (:ids) ORDER BY id")
+    List<TaskEntity> tasksFor(List<String> ids);
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1") TaskEntity task(String id);
     @Query("DELETE FROM tasks WHERE id = :id") void deleteTask(String id);
     @Insert(onConflict = OnConflictStrategy.REPLACE)

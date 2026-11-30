@@ -14,7 +14,8 @@ import de.thonktank.autosecretary.domain.model.AgentTaskChangeSet;
 import de.thonktank.autosecretary.domain.usecase.CatalogUseCases;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
-import de.thonktank.autosecretary.presentation.today.TodayUiModel;
+import de.thonktank.autosecretary.agent.AssistantDay;
+import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,10 +27,12 @@ import kotlinx.coroutines.flow.StateFlowKt;
 
 /** Owns the local conversation and is the only path from a confirmed proposal to task writes. */
 public final class SecretaryViewModel extends ViewModel {
+    private static final int MODEL_HISTORY_SIZE = 20;
     private static final int PAGE_SIZE = 40;
     private static final String ACTION_FAILED = "Der lokale Assistent konnte die Anfrage nicht abschließen.";
     private final AgentConversationStore conversation;
     private final CatalogUseCases catalog;
+    private final LoadDashboard dashboard;
     private final AgentInference inference;
     private final AgentJsonCodec codec;
     private final IdGenerator ids;
@@ -38,12 +41,13 @@ public final class SecretaryViewModel extends ViewModel {
     private final MutableStateFlow<SecretaryScreenState> state;
     private final Object lock = new Object();
 
-    public SecretaryViewModel(AgentConversationStore conversation, CatalogUseCases catalog,
+    public SecretaryViewModel(AgentConversationStore conversation, CatalogUseCases catalog, LoadDashboard dashboard,
                        AgentInference inference,
                        AgentJsonCodec codec, IdGenerator ids, AppLogger logger,
                        ExecutorService worker) {
         this.conversation = conversation;
         this.catalog = catalog;
+        this.dashboard = dashboard;
         this.inference = inference;
         this.codec = codec;
         this.ids = ids;
@@ -78,7 +82,7 @@ public final class SecretaryViewModel extends ViewModel {
         }
     }
 
-    public void send(String text, LocalDate date, TodayUiModel today) {
+    public void send(String text, LocalDate date, String selectedKey) {
         String message = text == null ? "" : text.trim();
         if (message.isEmpty()) { publishError("Bitte zuerst eine Nachricht eingeben."); return; }
         if (message.length() > 4000) { publishError("Die Nachricht ist zu lang."); return; }
@@ -86,27 +90,26 @@ public final class SecretaryViewModel extends ViewModel {
             Message question = conversation.appendMessage(ids.nextId(), "user", message,
                     System.currentTimeMillis());
             publishMessage(question);
-            requestReply(question.id, date, today);
+            requestReply(question.id, date, selectedKey);
             return "";
         });
     }
 
-    public void retry(String messageId, LocalDate date, TodayUiModel today) {
+    public void retry(String messageId, LocalDate date, String selectedKey) {
         runExclusive(() -> {
-            requestReply(messageId, date, today);
+            requestReply(messageId, date, selectedKey);
             return "";
         });
     }
 
-    private void requestReply(String questionId, LocalDate date, TodayUiModel today) throws Exception {
-        List<Message> history = conversation.latestMessages(AgentJsonCodec.MAX_HISTORY);
+    private void requestReply(String questionId, LocalDate date, String selectedKey) throws Exception {
+        List<Message> history = conversation.latestMessages(MODEL_HISTORY_SIZE);
         if (history.isEmpty()) return;
         Message newest = history.get(history.size() - 1);
         if (!"user".equals(newest.role) || !newest.id.equals(questionId)) return;
 
-        String request = codec.request(history, catalog.loadAgentTaskCatalog.execute(), date, today);
-        AgentJsonCodec.Turn turn = codec.response(
-                inference.turn(request));
+        AssistantDay day = AssistantDay.from(dashboard.execute(date), date, selectedKey);
+        AgentJsonCodec.Turn turn = codec.response(inference.turn(history, day));
         Message reply = conversation.appendReply(questionId, ids.nextId(), turn.message,
                 turn.proposal == null ? null : turn.proposal.id,
                 turn.proposal == null ? null : codec.proposal(turn.proposal), System.currentTimeMillis());
@@ -244,7 +247,7 @@ public final class SecretaryViewModel extends ViewModel {
             if (!modelClass.isAssignableFrom(SecretaryViewModel.class))
                 throw new IllegalArgumentException("Unsupported ViewModel " + modelClass);
             return (T) new SecretaryViewModel(container.agentConversation, container.catalog,
-                    container.agentInference, container.agentJson,
+                    container.today.loadDashboard, container.agentInference, container.agentJson,
                     container.ids, container.logger, Executors.newSingleThreadExecutor());
         }
     }

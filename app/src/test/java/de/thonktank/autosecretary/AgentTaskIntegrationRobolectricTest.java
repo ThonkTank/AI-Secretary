@@ -71,7 +71,7 @@ public final class AgentTaskIntegrationRobolectricTest {
     @Test public void confirmedChangeSetAppliesCreateUpdateAndDeleteAtomically() {
         TaskId changed = app.catalog.create.execute(task("Ändern"));
         TaskId deleted = app.catalog.create.execute(task("Löschen"));
-        List<AgentTaskSnapshot> snapshots = app.catalog.loadAgentTaskCatalog.execute();
+        List<AgentTaskSnapshot> snapshots = inventory();
         AgentTaskSnapshot changedSnapshot = find(snapshots, changed);
         AgentTaskSnapshot deletedSnapshot = find(snapshots, deleted);
 
@@ -84,7 +84,7 @@ public final class AgentTaskIntegrationRobolectricTest {
 
         assertEquals(AgentTaskChangeResult.Status.APPLIED, result.status);
         assertEquals(1, result.createdTaskIds.size());
-        List<AgentTaskSnapshot> current = app.catalog.loadAgentTaskCatalog.execute();
+        List<AgentTaskSnapshot> current = inventory();
         assertEquals(2, current.size());
         assertTrue(current.stream().anyMatch(value -> value.definition.title.equals("Geändert")));
         assertTrue(current.stream().anyMatch(value -> value.definition.title.equals("Erstellt")));
@@ -93,18 +93,18 @@ public final class AgentTaskIntegrationRobolectricTest {
     @Test public void staleOperationRollsBackEveryOperation() {
         TaskId first = app.catalog.create.execute(task("Erste"));
         TaskId second = app.catalog.create.execute(task("Zweite"));
-        AgentTaskSnapshot stale = find(app.catalog.loadAgentTaskCatalog.execute(), second);
+        AgentTaskSnapshot stale = find(inventory(), second);
         app.catalog.update.execute(second, task("Extern geändert"));
 
         AgentTaskChangeSet proposal = new AgentTaskChangeSet("stale", "Nicht anwenden",
                 List.of(AgentTaskOperation.update(first,
-                                find(app.catalog.loadAgentTaskCatalog.execute(), first).fingerprint,
+                                find(inventory(), first).fingerprint,
                                 task("Darf nicht bleiben")),
                         AgentTaskOperation.delete(second, stale.fingerprint)));
         AgentTaskChangeResult result = app.catalog.applyAgentTaskChangeSet.execute(proposal);
 
         assertEquals(AgentTaskChangeResult.Status.STALE, result.status);
-        assertTrue(app.catalog.loadAgentTaskCatalog.execute().stream()
+        assertTrue(inventory().stream()
                 .anyMatch(value -> value.definition.title.equals("Erste")));
     }
 
@@ -127,10 +127,10 @@ public final class AgentTaskIntegrationRobolectricTest {
     @Test public void readsTheCatalogOnceForTwentyTargetsAndSkipsItForCreates() {
         RoomRepositoryFixture repository = new RoomRepositoryFixture(database);
         AtomicInteger reads = new AtomicInteger();
-        LoadAgentTaskCatalog countedCatalog = new LoadAgentTaskCatalog(() -> {
+        LoadAgentTaskCatalog countedCatalog = new LoadAgentTaskCatalog(ids -> {
             assertTrue(database.inTransaction());
             reads.incrementAndGet();
-            return app.catalog.loadTaskCatalog.execute();
+            return new de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions).forIds(ids);
         });
         ApplyAgentTaskChangeSet apply = new ApplyAgentTaskChangeSet(repository.catalog,
                 repository.transactions, app.catalog.create, app.catalog.update, countedCatalog,
@@ -151,7 +151,7 @@ public final class AgentTaskIntegrationRobolectricTest {
         assertEquals(0, reads.get());
 
         operations.clear();
-        for (AgentTaskSnapshot snapshot : app.catalog.loadAgentTaskCatalog.execute())
+        for (AgentTaskSnapshot snapshot : inventory())
             operations.add(AgentTaskOperation.delete(snapshot.id, snapshot.fingerprint));
         assertEquals(AgentTaskChangeSet.MAX_OPERATIONS, operations.size());
         AgentTaskChangeSet delete = new AgentTaskChangeSet("delete", "Löschen", operations);
@@ -159,11 +159,15 @@ public final class AgentTaskIntegrationRobolectricTest {
         assertEquals(AgentTaskChangeResult.Status.APPLIED, apply.execute(delete).status);
         assertEquals(created.createdTaskIds, apply.execute(proposal).createdTaskIds);
         assertEquals(1, reads.get());
-        assertTrue(app.catalog.loadAgentTaskCatalog.execute().isEmpty());
+        assertTrue(inventory().isEmpty());
+    }
+
+    private List<AgentTaskSnapshot> inventory() {
+        return AgentTaskSnapshot.from(app.catalog.loadTaskCatalog.execute());
     }
 
     private AgentTaskSnapshot onlySnapshot() {
-        List<AgentTaskSnapshot> values = app.catalog.loadAgentTaskCatalog.execute();
+        List<AgentTaskSnapshot> values = inventory();
         assertEquals(1, values.size());
         return values.get(0);
     }

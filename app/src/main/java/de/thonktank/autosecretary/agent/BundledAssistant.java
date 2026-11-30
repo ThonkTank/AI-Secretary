@@ -17,8 +17,11 @@ public final class BundledAssistant implements AgentInference {
     private static final long MODEL_BYTES = 639446688L;
     private final Context app;
 
-    public BundledAssistant(Context app) {
+    private final AssistantTaskLookup tasks;
+
+    public BundledAssistant(Context app, AssistantTaskLookup tasks) {
         this.app = app.getApplicationContext();
+        this.tasks = tasks;
     }
 
     public static void removeGatewayCredentials(Context context) {
@@ -35,9 +38,9 @@ public final class BundledAssistant implements AgentInference {
         legacy.delete();
     }
 
-    @Override public synchronized String turn(String requestJson) throws IOException {
+    @Override public synchronized String turn(java.util.List<AgentConversationStore.Message> history, AssistantDay day) throws IOException {
         try {
-            AssistantPrompt prompt = new AssistantPrompt(new JSONObject(requestJson));
+            AssistantPrompt prompt = new AssistantPrompt(history, day, tasks);
             JSONObject today = prompt.todayOverviewIfRequested();
             if (today != null) return today.toString();
             String output = NativeInference.reply(modelFile().getPath(), prompt.text(), prompt.grammar());

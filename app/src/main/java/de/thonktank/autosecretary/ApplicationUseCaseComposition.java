@@ -90,7 +90,7 @@ final class ApplicationUseCaseComposition {
                 flowRepository,
                 transactions, ids, clock);
         LoadTaskCatalog loadTaskCatalog = new LoadTaskCatalog(catalogRepository, stepRepository, transactions);
-        LoadAgentTaskCatalog loadAgentTaskCatalog = new LoadAgentTaskCatalog(loadTaskCatalog);
+        LoadAgentTaskCatalog loadAgentTaskCatalog = new LoadAgentTaskCatalog(loadTaskCatalog::forIds);
         var receipts = new de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts(database.catalog());
         catalog = new CatalogUseCases(create, update,
                 new MoveTaskPlacement(catalogRepository, todayRepository, transactions),
