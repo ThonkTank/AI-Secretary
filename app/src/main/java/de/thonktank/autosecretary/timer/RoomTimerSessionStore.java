@@ -2,6 +2,10 @@ package de.thonktank.autosecretary.timer;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.function.Supplier;
+
+import de.thonktank.autosecretary.AppDatabase;
 
 import de.thonktank.autosecretary.data.local.TimerSessionDao;
 import de.thonktank.autosecretary.data.local.TimerSessionEntity;
@@ -9,8 +13,23 @@ import de.thonktank.autosecretary.data.local.TimerSessionEntity;
 public final class RoomTimerSessionStore implements TimerSessionStore {
     private final TimerSessionDao dao;
 
-    public RoomTimerSessionStore(TimerSessionDao dao) {
-        this.dao = dao;
+    private final AppDatabase database;
+
+    public RoomTimerSessionStore(AppDatabase database) {
+        this.database = database;
+        this.dao = database.timers();
+    }
+
+    @Override public <T> T inTransaction(Supplier<T> action) {
+        return database.runInTransaction((Callable<T>) action::get);
+    }
+
+    @Override public boolean canStartForStep(String stepId) { return dao.canStartForStep(stepId); }
+
+    @Override public List<TimerSession> forStep(String stepId) {
+        List<TimerSession> result = new ArrayList<>();
+        for (TimerSessionEntity entity : dao.forStep(stepId)) result.add(map(entity));
+        return result;
     }
 
     @Override public void put(TimerSession session) {

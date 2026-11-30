@@ -54,19 +54,7 @@ public final class StepFlowRuntimeRobolectricTest {
                 de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());
         useCases.catalog.create.execute(laundryTask());
         task = repository.catalog.allTasks().get(0);
-        List<String> keys = laundryTask().steps.stream().map(step -> step.id).toList();
-        List<FlowTileGraph.Link> links = transitions().stream()
-                .map(link -> new FlowTileGraph.Link(link.sourceStepId, link.targetStepId)).toList();
-        Map<String, FlowDelayPolicy> waits = new LinkedHashMap<>();
-        for (String key : keys) waits.put(key, FlowDelayPolicy.fixed(0));
-        for (StepTransition transition : transitions()) waits.put(transition.sourceStepId, transition.delay);
-        List<FlowGraphEdit.Binding> bindings = leases(task).stream().map(lease ->
-                new FlowGraphEdit.Binding(new FlowGraphEdit.Lease(lease.id, null,
-                        lease.resourceId, lease.acquireStepId, lease.releaseStepId, lease.units), false)).toList();
-        useCases.flows.saveGraph.execute(new FlowGraphEdit(task.id, task.title, new FlowTileGraph(keys, links),
-                laundryTask().steps, waits, List.of(
-                new FlowGraphEdit.Resource("washer", null, "Waschmaschine", 1, true),
-                new FlowGraphEdit.Resource("dry", null, "Trockenplatz", 3, true)), bindings));
+        useCases.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 3));
         assertTrue(useCases.today.materializeDue.execute());
     }
 
@@ -337,26 +325,6 @@ public final class StepFlowRuntimeRobolectricTest {
                 ? StepAmount.duration(2 * 60 * 60) : StepAmount.none();
         return de.thonktank.autosecretary.testing.StepTestFixtures.definition(id, position, text,
                 0, 0, amount, "Notiz:" + id, kind);
-    }
-
-    private static List<StepTransition> transitions() {
-        List<StepTransition> result = new ArrayList<>();
-        for (String seed : Arrays.asList("colors", "whites", "sheets", "towels"))
-            result.add(new StepTransition(seed, "hang", FlowDelayPolicy.rememberLast(TWO_HOURS)));
-        result.add(new StepTransition("hang", "take-down", FlowDelayPolicy.rememberLast(ONE_DAY)));
-        result.add(new StepTransition("take-down", "put-away", FlowDelayPolicy.fixed(0L)));
-        return result;
-    }
-
-    private static List<StepResourceLease> leases(Task task) {
-        List<StepResourceLease> result = new ArrayList<>();
-        for (String seed : Arrays.asList("colors", "whites", "sheets", "towels")) {
-            result.add(new StepResourceLease("washer-" + seed, task.id, seed, "hang",
-                    "washer", 1));
-            result.add(new StepResourceLease("dry-" + seed, task.id, seed, "take-down",
-                    "dry", 1));
-        }
-        return result;
     }
 
     private static final class SequenceIds implements IdGenerator {

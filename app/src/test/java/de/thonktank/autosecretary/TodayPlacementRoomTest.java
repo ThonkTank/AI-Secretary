@@ -112,14 +112,18 @@ public final class TodayPlacementRoomTest {
         assertTrue(repository.today.todayPlacements().isEmpty()); assertOrder(a, b);
     }
     @Test public void deferredSetResumesWithSameIdentityAfterPartialHarvestAndReopen() {
-        for (MissedOccurrenceMode mode : MissedOccurrenceMode.values()) verifyResumption(mode, false);
+        for (MissedOccurrenceMode mode : MissedOccurrenceMode.values()) verifyResumption(mode, false, false);
     }
 
     @Test public void deferredWholeRoutineRetainsItsRecordedSetAfterReopening() {
-        for (MissedOccurrenceMode mode : MissedOccurrenceMode.values()) verifyResumption(mode, true);
+        for (MissedOccurrenceMode mode : MissedOccurrenceMode.values()) verifyResumption(mode, true, false);
     }
 
-    private void verifyResumption(MissedOccurrenceMode mode, boolean whole) {
+    @Test public void laterReturnsTheSamePartialExecutionAfterReopenAndDayPlanning() {
+        for (MissedOccurrenceMode mode : MissedOccurrenceMode.values()) verifyResumption(mode, true, true);
+    }
+
+    private void verifyResumption(MissedOccurrenceMode mode, boolean whole, boolean later) {
         var context = ApplicationProvider.<android.content.Context>getApplicationContext();
         String name = "step-resume-" + mode.name() + whole;
         database.close();
@@ -139,7 +143,11 @@ public final class TodayPlacementRoomTest {
         var steps = repository.steps.occurrenceSteps(occurrence.id);
         String first = steps.get(0).id, second = steps.get(1).id;
         app.today.recordRepetitionResult.execute(second, 5);
-        assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, whole ? "" : second));
+        if (later) {
+            for (int section = 0; section < TaskSlot.values().length; section++) later(occurrence);
+        } else {
+            assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, whole ? "" : second));
+        }
         if (!whole) {
             assertEquals(first, queue().get(0).task.steps.get(0).id);
             app.today.toggleStep.execute(first);

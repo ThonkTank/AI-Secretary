@@ -1,0 +1,151 @@
+package de.thonktank.autosecretary;
+
+import static org.junit.Assert.*;
+
+import android.content.Context;
+import android.content.Intent;
+import androidx.room.Room;
+import androidx.test.core.app.ApplicationProvider;
+import de.thonktank.autosecretary.domain.model.*;
+import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
+import de.thonktank.autosecretary.infrastructure.AndroidAppLogger;
+import de.thonktank.autosecretary.timer.*;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = {26, 35})
+public final class TaskWritePathTest {
+    private final LocalDate day = LocalDate.of(2026, 11, 30);
+    private final Context context = ApplicationProvider.getApplicationContext();
+    private AppDatabase database;
+    private RoomRepositoryFixture repository;
+    private ApplicationUseCaseComposition app;
+    private int sequence;
+    private long millis = 100_000;
+    private final List<String> cancelled = new ArrayList<>();
+
+    @Before public void setup() {
+        database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries().build();
+        repository = new RoomRepositoryFixture(database);
+        app = new ApplicationUseCaseComposition(database, new Clock() {
+            public LocalDate today() { return day; }
+            public LocalTime time() { return LocalTime.NOON; }
+        }, () -> "write-" + ++sequence, ComboPolicySource.defaults());
+    }
+
+    @After public void close() { database.close(); }
+
+    @Test public void renameThroughEditorAndAgentPreservesOngoingCondition() {
+        TaskId id = TaskId.of("condition");
+        repository.catalog.insertTask(Task.restore(id, "Alt", Recurrence.DAILY, 1, 0,
+                true, "Abnahme erfolgt", false, false, day, null, null, day, 1024L,
+                false, null, TaskBoundKind.FOREVER, null, null, null, null, ""));
+        repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry("morning", id, TaskSlot.MORNING, 1024)));
+        app.catalog.saveTaskConfiguration.execute(id, definition("Editor"));
+        assertEquals("Abnahme erfolgt", app.catalog.loadTaskDetails.execute(id).condition);
+        var snapshot = app.catalog.loadAgentTaskCatalog.execute().get(0);
+        var proposal = new AgentTaskChangeSet("proposal", "Umbenennen", List.of(
+                AgentTaskOperation.update(id, snapshot.fingerprint, definition("Agent"))));
+        assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
+        Task stored = repository.catalog.findTask(id);
+        assertTrue(stored.ongoing);
+        assertEquals("Abnahme erfolgt", stored.conditionText);
+        assertEquals("Agent", stored.title);
+        app.today.closeOngoing.execute(id);
+        assertTrue(repository.catalog.findTask(id).conditionDone);
+    }
+
+    @Test public void coldWidgetToggleClearsBothStoredTimersAndCancelsTheirAlarms() {
+        String stepId = openStep();
+        TimerManager first = timers();
+        first.start(stepId, "Schritt", TimerSession.Kind.REST, 20);
+        first.start(stepId, "Schritt", TimerSession.Kind.DURATION, 30);
+        List<String> scheduled = database.timers().forStep(stepId).stream().map(row -> row.id).toList();
+        assertEquals(2, scheduled.size());
+        TimerManager cold = timers();
+        assertTrue(cold.snapshot().sessions.isEmpty());
+        new TaskActionHandler(app.today, cold).handle(new Intent(TaskActionReceiver.TOGGLE_STEP)
+                .putExtra(TaskActionReceiver.EXTRA_STEP_ID, stepId));
+        assertTrue(repository.steps.findOccurrenceStep(stepId).done);
+        assertTrue(database.timers().forStep(stepId).isEmpty());
+        assertTrue(cancelled.containsAll(scheduled));
+        cold.start(stepId, "Veralteter Auftrag", TimerSession.Kind.DURATION, 10);
+        assertTrue(database.timers().forStep(stepId).isEmpty());
+    }
+
+    @Test public void failedTimerDeleteRollsBackStepAndRewardAndRetainsAlarm() {
+        String stepId = openStep();
+        TimerManager timers = timers();
+        timers.start(stepId, "Schritt", TimerSession.Kind.DURATION, 10);
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "CREATE TRIGGER reject_timer_delete BEFORE DELETE ON timer_sessions "
+                        + "BEGIN SELECT RAISE(ABORT,'test failure'); END");
+        assertThrows(RuntimeException.class, () -> new StepToggleCommand(app.today.toggleStep, timers).execute(stepId, null));
+        var stored = repository.steps.findOccurrenceStep(stepId);
+        assertFalse(stored.done);
+        assertTrue(repository.today.rewardBookings(stored.occurrenceId).isEmpty());
+        assertEquals(1, database.timers().forStep(stepId).size());
+        assertTrue(cancelled.isEmpty());
+    }
+
+    @Test public void lateAlarmCannotFinishPausedResumedOrReplacementSessions() {
+        String stepId = openStep();
+        TimerManager timers = timers();
+        timers.start(stepId, "Schritt", TimerSession.Kind.DURATION, 10);
+        TimerSession first = timers.snapshot().forStep(stepId);
+        timers.pause(first.id);
+        millis += 10_000;
+        timers.finishIfDue(first.id, first.targetEpochMillis, null);
+        assertEquals("PAUSED", database.timers().find(first.id).state);
+        timers.resume(first.id);
+        TimerSession resumed = timers.snapshot().forStep(stepId);
+        timers.finishIfDue(resumed.id, resumed.targetEpochMillis, null);
+        assertEquals("RUNNING", database.timers().find(resumed.id).state);
+        millis += 10_000;
+        timers.finishIfDue(first.id, first.targetEpochMillis, null);
+        assertEquals("RUNNING", database.timers().find(resumed.id).state);
+        timers.reset(first.id);
+        timers.start(stepId, "Schritt", TimerSession.Kind.DURATION, 1);
+        TimerSession replacement = timers.snapshot().forStep(stepId);
+        assertNotEquals(first.id, replacement.id);
+        millis += 1_000;
+        timers.finishIfDue(first.id, first.targetEpochMillis, null);
+        assertEquals("RUNNING", database.timers().find(replacement.id).state);
+        timers.finishIfDue(replacement.id, replacement.targetEpochMillis, null);
+        timers.observeCompletion(replacement.id);
+        timers.finishIfDue(replacement.id, replacement.targetEpochMillis, null);
+        assertEquals("FINISHED", database.timers().find(replacement.id).state);
+        assertTrue(database.timers().find(replacement.id).completionObserved);
+    }
+
+    private String openStep() {
+        TaskId id = app.catalog.create.execute(definition("Test"));
+        app.today.materializeDue.execute();
+        return repository.steps.occurrenceSteps(repository.today.openOccurrence(id).id).get(0).id;
+    }
+
+    private static TaskDefinition definition(String title) {
+        return TaskDefinition.basic(title, TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Schritt"));
+    }
+
+    private TimerManager timers() {
+        TimerScheduler scheduler = new TimerScheduler() {
+            public boolean schedule(TimerSession session) { return true; }
+            public void cancel(TimerSession session) { cancelled.add(session.id); }
+            public boolean exactAlarmsAvailable() { return true; }
+        };
+        TimerClock clock = new TimerClock() {
+            public long elapsedRealtime() { return millis; }
+            public long epochMillis() { return millis + 5_000; }
+        };
+        return new TimerManager(new RoomTimerSessionStore(database), scheduler,
+                new TimerNotificationPublisher(context), clock, Runnable::run, new AndroidAppLogger());
+    }
+}

@@ -18,39 +18,6 @@ public interface FlowDao {
     @Query("SELECT * FROM capacity_resources WHERE id = :id LIMIT 1")
     CapacityResourceEntity capacityResource(String id);
     @Query("DELETE FROM capacity_resources WHERE id = :id") void deleteCapacityResource(String id);
-    @Insert(onConflict = OnConflictStrategy.REPLACE) void putDefinitionEdge(FlowDefinitionEdgeEntity edge);
-    @Insert(onConflict = OnConflictStrategy.REPLACE) void putStepWait(FlowStepWaitEntity wait);
-    default void putStepTransitions(List<StepTransitionEntity> transitions) {
-        for (StepTransitionEntity transition : transitions) putStepTransition(transition);
-    }
-    default void putStepTransition(StepTransitionEntity transition) {
-        FlowDefinitionEdgeEntity edge = new FlowDefinitionEdgeEntity();
-        edge.sourceStepId = transition.sourceStepId; edge.targetStepId = transition.targetStepId;
-        FlowStepWaitEntity wait = new FlowStepWaitEntity();
-        wait.stepId = transition.sourceStepId; wait.mode = transition.delayMode;
-        wait.defaultDelayMillis = transition.defaultDelayMillis; wait.lastUsedDelayMillis = transition.lastUsedDelayMillis;
-        putDefinitionEdge(edge); putStepWait(wait);
-    }
-    @Query("SELECT step_transitions.*, w.mode AS delayMode, w.defaultDelayMillis, w.lastUsedDelayMillis FROM step_transitions JOIN flow_step_waits w ON w.stepId=step_transitions.sourceStepId JOIN task_steps "
-            + "ON task_steps.id = step_transitions.sourceStepId "
-            + "WHERE task_steps.taskId = :taskId ORDER BY task_steps.position")
-    List<StepTransitionEntity> stepTransitions(String taskId);
-    @Query("SELECT step_transitions.*, w.mode AS delayMode, w.defaultDelayMillis, w.lastUsedDelayMillis FROM step_transitions JOIN flow_step_waits w ON w.stepId=step_transitions.sourceStepId JOIN task_steps "
-            + "ON task_steps.id = step_transitions.sourceStepId "
-            + "WHERE task_steps.taskId IN (:taskIds) ORDER BY task_steps.taskId, task_steps.position")
-    List<StepTransitionEntity> stepTransitionsFor(List<String> taskIds);
-    @Query("DELETE FROM step_transitions WHERE sourceStepId IN "
-            + "(SELECT id FROM task_steps WHERE taskId = :taskId)")
-    void deleteStepTransitions(String taskId);
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    void putStepResourceLeases(List<StepResourceLeaseEntity> leases);
-    @Query("SELECT * FROM step_resource_leases WHERE taskId = :taskId ORDER BY id")
-    List<StepResourceLeaseEntity> stepResourceLeases(String taskId);
-    @Query("SELECT * FROM step_resource_leases WHERE taskId IN (:taskIds) "
-            + "ORDER BY taskId, id")
-    List<StepResourceLeaseEntity> stepResourceLeasesFor(List<String> taskIds);
-    @Query("DELETE FROM step_resource_leases WHERE taskId = :taskId")
-    void deleteStepResourceLeases(String taskId);
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     long insertFlowCandidate(FlowCandidateEntity candidate);
     @Query("SELECT * FROM flow_candidates WHERE id = :id LIMIT 1")

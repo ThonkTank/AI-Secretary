@@ -14,6 +14,9 @@ public interface TimerSessionDao {
     List<TimerSessionEntity> all();
     @Query("SELECT * FROM timer_sessions WHERE id = :id LIMIT 1")
     TimerSessionEntity find(String id);
+    @Query("SELECT EXISTS(SELECT 1 FROM occurrence_steps s JOIN occurrences o ON s.occurrenceId=o.id "
+            + "WHERE s.id=:stepId AND s.done=0 AND o.state='OPEN')")
+    boolean canStartForStep(String stepId);
     @Query("SELECT * FROM timer_sessions WHERE stepId = :stepId ORDER BY notificationId")
     List<TimerSessionEntity> forStep(String stepId);
     @Query("DELETE FROM timer_sessions WHERE id = :id") void delete(String id);

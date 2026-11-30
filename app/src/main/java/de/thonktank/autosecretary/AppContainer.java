@@ -107,7 +107,7 @@ public final class AppContainer {
                 today.settlePreviousPartialOccurrences, flows.activateReadyFlows,
                 flowWakeScheduler::reschedule);
         this.executors = new AppExecutors();
-        this.timers = new TimerManager(new RoomTimerSessionStore(database.timers()),
+        this.timers = new TimerManager(new RoomTimerSessionStore(database),
                 new AndroidTimerScheduler(app), new TimerNotificationPublisher(app),
                 new AndroidTimerClock(), executors.timerSerial, logger);
         this.widgetUpdates = WidgetUpdateCoordinator.create(app, this, executors.widgetSerial);

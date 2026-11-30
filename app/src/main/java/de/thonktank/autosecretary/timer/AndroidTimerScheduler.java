@@ -44,7 +44,8 @@ public final class AndroidTimerScheduler implements TimerScheduler {
         Intent intent = new Intent(context, TimerAlarmReceiver.class)
                 .setAction(TimerAlarmReceiver.ACTION_FINISH)
                 .setData(Uri.parse("autosecretary://timer/" + Uri.encode(session.id)))
-                .putExtra(TimerAlarmReceiver.EXTRA_TIMER_ID, session.id);
+                .putExtra(TimerAlarmReceiver.EXTRA_TIMER_ID, session.id)
+                .putExtra(TimerAlarmReceiver.EXTRA_TARGET_EPOCH, session.targetEpochMillis);
         return PendingIntent.getBroadcast(context, session.notificationId, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }

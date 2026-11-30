@@ -13,8 +13,6 @@ import de.thonktank.autosecretary.domain.model.StepAmountKind;
 import de.thonktank.autosecretary.domain.model.StepPrescription;
 import de.thonktank.autosecretary.domain.model.StepFlowRun;
 import de.thonktank.autosecretary.domain.model.StepFlowRunState;
-import de.thonktank.autosecretary.domain.model.StepResourceLease;
-import de.thonktank.autosecretary.domain.model.StepTransition;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 
@@ -51,28 +49,6 @@ final class StepFlowEntityMapper {
     CapacityResourceEntity toEntity(CapacityResource value) {
         return new CapacityResourceEntity(value.id, value.name, value.normalizedName,
                 value.capacity);
-    }
-
-    StepTransition toDomain(StepTransitionEntity value) {
-        return new StepTransition(value.sourceStepId, value.targetStepId,
-                new FlowDelayPolicy(FlowDelayPolicy.Mode.valueOf(value.delayMode),
-                        value.defaultDelayMillis, value.lastUsedDelayMillis));
-    }
-
-    StepTransitionEntity toEntity(StepTransition value) {
-        return new StepTransitionEntity(value.sourceStepId, value.targetStepId,
-                value.delay.mode.name(), value.delay.defaultDelayMillis,
-                value.delay.lastUsedDelayMillis);
-    }
-
-    StepResourceLease toDomain(StepResourceLeaseEntity value) {
-        return new StepResourceLease(value.id, TaskId.of(value.taskId), value.acquireStepId,
-                value.releaseStepId, value.resourceId, value.units);
-    }
-
-    StepResourceLeaseEntity toEntity(StepResourceLease value) {
-        return new StepResourceLeaseEntity(value.id, value.taskId.value, value.acquireStepId,
-                value.releaseStepId, value.resourceId, value.units);
     }
 
     StepFlowRun toDomain(StepFlowRunEntity value) {
