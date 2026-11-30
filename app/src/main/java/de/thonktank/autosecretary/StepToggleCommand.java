@@ -17,6 +17,7 @@ public final class StepToggleCommand {
 
     public RewardReceipt execute(String stepId, Long chosenDelayMillis) {
         if (timers == null) return toggle.execute(stepId, chosenDelayMillis);
-        return timers.stopForStep(stepId, () -> toggle.execute(stepId, chosenDelayMillis));
+        return timers.stopForStep(stepId, () -> toggle.execute(stepId, chosenDelayMillis),
+                receipt -> !receipt.bookings.isEmpty());
     }
 }

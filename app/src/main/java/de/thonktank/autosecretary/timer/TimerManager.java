@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.Map;
 import java.util.UUID;
@@ -174,18 +175,19 @@ public final class TimerManager {
     }
 
     public void resetForStep(String stepId) {
-        serial.execute(() -> stopForStep(stepId, () -> null));
+        serial.execute(() -> stopForStep(stepId, () -> null, unused -> true));
     }
 
     /** The step change and removal of persisted timers commit together, also on a cold widget launch. */
-    public <T> T stopForStep(String stepId, Supplier<T> stepChange) {
+    public <T> T stopForStep(String stepId, Supplier<T> stepChange, Predicate<T> changedStep) {
         synchronized (sessions) {
             Map<String, TimerSession> removed = new LinkedHashMap<>();
-            for (TimerSession session : sessions.values())
-                if (session.stepId.equals(stepId)) removed.put(session.id, session);
             T result = store.inTransaction(() -> {
-                for (TimerSession session : store.forStep(stepId)) removed.put(session.id, session);
                 T changed = stepChange.get();
+                if (!changedStep.test(changed)) return changed;
+                for (TimerSession session : sessions.values())
+                    if (session.stepId.equals(stepId)) removed.put(session.id, session);
+                for (TimerSession session : store.forStep(stepId)) removed.put(session.id, session);
                 for (TimerSession session : removed.values()) store.delete(session.id);
                 return changed;
             });

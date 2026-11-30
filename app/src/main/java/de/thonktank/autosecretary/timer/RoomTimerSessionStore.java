@@ -6,13 +6,11 @@ import java.util.concurrent.Callable;
 import java.util.function.Supplier;
 
 import de.thonktank.autosecretary.AppDatabase;
-
 import de.thonktank.autosecretary.data.local.TimerSessionDao;
 import de.thonktank.autosecretary.data.local.TimerSessionEntity;
 
 public final class RoomTimerSessionStore implements TimerSessionStore {
     private final TimerSessionDao dao;
-
     private final AppDatabase database;
 
     public RoomTimerSessionStore(AppDatabase database) {

@@ -80,6 +80,21 @@ public final class TaskWritePathTest {
         assertTrue(database.timers().forStep(stepId).isEmpty());
     }
 
+    @Test public void unsupportedTogglePreservesTimerOfAQuantitativeStep() {
+        var step = new TaskStepDefinition(null, 0, "Sätze", 0, 0,
+                StepPrescription.forAmount(StepAmount.setsReps(2, 8)), "", StepActivationKind.SCHEDULED);
+        var task = new TaskDefinition("Training", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0, 1,
+                TaskBoundKind.FOREVER, null, null, null, null, "", List.of(step));
+        var id = app.catalog.create.execute(task);
+        app.today.materializeDue.execute();
+        String stepId = repository.steps.occurrenceSteps(repository.today.openOccurrence(id).id).get(0).id;
+        TimerManager timers = timers();
+        timers.start(stepId, "Satzpause", TimerSession.Kind.REST, 20);
+        assertTrue(new StepToggleCommand(app.today.toggleStep, timers).execute(stepId, null).bookings.isEmpty());
+        assertEquals(1, database.timers().forStep(stepId).size());
+        assertTrue(cancelled.isEmpty());
+    }
+
     @Test public void failedTimerDeleteRollsBackStepAndRewardAndRetainsAlarm() {
         String stepId = openStep();
         TimerManager timers = timers();
