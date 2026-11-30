@@ -59,17 +59,44 @@ class FlowEditorViewModelTest {
         assertEquals(wide.links, vm.state.value.draft.graph.links)
         assertEquals(initial.waits, vm.state.value.draft.waits.filterKeys { it != c })
     }
-    @Test fun stepFormContainsOnlyNameDurationUnitAndQuestion() {
+    @Test fun firstStepFormSavesCadenceAndWaitTogether() {
         val vm = FlowEditorViewModel(ApplicationProvider.getApplicationContext(), FlowEditorDraft.empty(), SavedStateHandle())
         vm.openStep(null)
-        assertEquals(setOf("name", "duration", "unit", "ask"), vm.state.value.form!!.fields.keys)
+        assertEquals(setOf("name", "duration", "unit", "ask", "days"), vm.state.value.form!!.fields.keys)
         vm.field("name", "Waschen"); vm.field("duration", "2"); vm.field("unit", "3600000")
-        vm.field("ask", "true"); vm.submitForm()
+        vm.field("ask", "true"); vm.field("days", "5"); vm.submitForm()
         val draft = vm.state.value.draft
         assertNull(vm.state.value.form)
+        assertEquals(5, draft.steps.single().intervalDays)
         assertEquals(7_200_000, draft.waits.getValue(draft.steps.single().id).defaultDelayMillis)
         assertEquals(FlowDelayPolicy.Mode.REMEMBER_LAST, draft.waits.getValue(draft.steps.single().id).mode)
         vm.undo(); assertTrue(vm.state.value.draft.steps.isEmpty())
+    }
+
+    @Test fun invalidCadenceAndCancelledJoinKeepTheWholeDraftUntilSaved() {
+        val draft = FlowEditorDraft.empty().addStep("A", FlowDelayPolicy.fixed(0))
+            .addStep("B", FlowDelayPolicy.fixed(0))
+        val vm = FlowEditorViewModel(ApplicationProvider.getApplicationContext(), draft, SavedStateHandle())
+        val (source, target) = draft.graph.stepIds
+        vm.openStep(source)
+        vm.field("name", "Start")
+        vm.field("days", "0")
+        vm.stageStepPosition("JOIN", "B als gemeinsamen Folgeschritt", target)
+        vm.submitForm()
+        assertNotNull(vm.state.value.error)
+        assertSame(draft, vm.state.value.draft)
+        vm.closeForm()
+        assertFalse(vm.state.value.canUndo)
+        vm.openStep(source)
+        vm.field("days", "5")
+        vm.stageStepPosition("JOIN", "B als gemeinsamen Folgeschritt", target)
+        vm.submitForm()
+        assertEquals(listOf(source), vm.state.value.draft.graph.predecessors(target))
+        assertEquals(5, vm.state.value.draft.step(source).intervalDays)
+        vm.openStep(target)
+        assertFalse("days" in vm.state.value.form!!.fields)
+        vm.undo()
+        assertSame(draft, vm.state.value.draft)
     }
 
     @Test fun formHistoryAndCapacityDraftSurviveActualParcelRoundTrip() {

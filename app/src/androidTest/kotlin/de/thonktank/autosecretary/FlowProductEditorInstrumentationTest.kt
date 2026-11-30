@@ -91,7 +91,12 @@ class FlowProductEditorInstrumentationTest {
                 button("+ Schritt").click()
                 input("name").text = "Vorbereiten"
                 input("duration").text = "2"
-                button("Beim Start nachfragen").click()
+                // At 320 dp the keyboard leaves only part of the form visible above its fixed actions.
+                val question = "Beim Start nachfragen"
+                if (!device.hasObject(By.text(question))) {
+                    UiScrollable(UiSelector().resourceId("flow-editor:fields")).scrollTextIntoView(question)
+                }
+                button(question).click()
                 button("Speichern").click()
                 finishFlow()
                 val created = catalogTask(title)

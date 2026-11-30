@@ -9,8 +9,6 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,21 +54,19 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
     val restingSpans = remember(graph) { tileSpans(graph) }
     val frontiers = remember(graph) { graph.stepIds.associateWith { tileFrontier(graph, it, restingSpans) } }
     val boxes = remember(graph) { mutableMapOf<String, Rect>() }
-    val landingBoxes = remember(graph) { mutableMapOf<String, Rect>() }
+    val landingBoxes = remember(graph) { mutableStateMapOf<String, Rect>() }
     var boardOrigin by remember { mutableStateOf(Offset.Zero) }
     var drag by remember(graph) { mutableStateOf<TileDrag?>(null) }
     var proposal by remember(graph) { mutableStateOf<FlowTileProposal?>(null) }
     var selected by remember(graph) { mutableStateOf<String?>(null) }
-    var mode by remember(graph) { mutableStateOf<FlowTileMove?>(null) }
-    var target by remember(graph) { mutableStateOf<String?>(null) }
-    val toolsIntoView = remember { BringIntoViewRequester() }
     val currentViewport by rememberUpdatedState(viewport)
     val density = LocalDensity.current
+    val compactViewport = viewport.height > 0 && viewport.height < with(density) { 400.dp.toPx() }
     val margin = with(density) { 24.dp.toPx() }
     val edge = with(density) { 56.dp.toPx() }
     val speed = with(density) { 420.dp.toPx() }
     fun cancel() { drag = null; proposal = null }
-    fun closeTools() { cancel(); selected = null; mode = null; target = null }
+    fun closeTools() { cancel(); selected = null }
     fun apply() {
         val value = proposal
         closeTools()
@@ -83,17 +79,16 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
             if (value.mode in listOf(FlowTileMove.JOIN, FlowTileMove.RESIZE_LEFT, FlowTileMove.RESIZE_RIGHT))
                 point else movingCenter, value.boxes, margin)
     }
-    fun begin(id: String, kind: FlowTileMove, pointer: Offset, keyboard: Boolean = false, fromHandle: Boolean = false) {
+    fun begin(id: String, kind: FlowTileMove, pointer: Offset, keyboard: Boolean = false) {
         if (!boxes.containsKey(id)) return
         // Keep IME/window geometry fixed during pointer capture: hiding it here
         // can cancel the gesture or move the already measured drop destination.
-        selected = id
         proposal = null
-        drag = TileDrag(id, kind, if (fromHandle) boxes.getValue(id).center else pointer - boardOrigin,
+        drag = TileDrag(id, kind, pointer - boardOrigin,
             pointer, boxes.toMap(), keyboard)
     }
     fun move(pointer: Offset) { drag?.let { drag = it.copy(pointer = pointer); preview(requireNotNull(drag)) } }
-    fun openTools(id: String) { cancel(); selected = id; mode = null; target = null }
+    fun select(id: String) { cancel(); selected = id }
 
     BackHandler(drag != null || selected != null) { closeTools() }
     // One frame loop per gesture, not one coroutine per pointer event. Scrolling never changes
@@ -108,7 +103,7 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
             previous = now
             drag?.let { value ->
                 val velocity = flowEdgeVelocity(value.pointer.y, currentViewport, edge, speed)
-                // Reveal tiles, not the arrangement buttons beneath them. With an
+                // Only scroll while more tiles can be revealed. With an
                 // open IME a fully visible small board is close to the viewport edge;
                 // scrolling it anyway moves a shared landing out from under the finger.
                 val contentTop = boardOrigin.y + value.boxes.values.minOf { it.top }
@@ -127,10 +122,10 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
     }
     val currentDrag = drag
     val shown = proposal?.graph ?: graph
-    val spans = tileSpans(shown)
+    val spans = if (shown === graph) restingSpans else remember(shown) { tileSpans(shown) }
     val resizing = currentDrag?.mode in listOf(FlowTileMove.RESIZE_LEFT, FlowTileMove.RESIZE_RIGHT)
     val movingIds = currentDrag?.takeUnless { resizing }?.let {
-        if (it.mode == FlowTileMove.BRANCH) graph.branchFrom(it.source) else setOf(it.source)
+        if (it.mode == FlowTileMove.BRANCH && proposal?.mode != FlowTileMove.JOIN) graph.branchFrom(it.source) else setOf(it.source)
     }.orEmpty()
     Column(Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
         if (event.type != KeyEventType.KeyDown) false
@@ -146,20 +141,25 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
             }
         } ?: false
     }) {
-        if (graph.roots().size > 1)
-            EditorText("Start auswählen · darunter laufen Zweige parallel", Color.argb(palette.ink2), 14,
-                serif = false, modifier = Modifier.padding(bottom = 8.dp))
+        if (graph.stepIds.isNotEmpty() && !compactViewport) {
+            val hint = when {
+                selected != null -> "Zweig an den Rand ziehen · zum Verbinden in die Mitte ziehen"
+                else -> "Tippen zum Bearbeiten · ziehen zum Verschieben · halten für weitere Gesten"
+            }
+            EditorText(hint, Color.argb(palette.ink2), 14, serif = false,
+                modifier = Modifier.padding(bottom = 8.dp))
+        }
         Layout(content = {
             state.draft.steps.forEach { step -> key(step.id) {
-                val isRoot = graph.roots().contains(step.id)
+                val isRoot = shown.roots().contains(step.id)
                 val cadence = "Start · alle ${step.intervalDays ?: 1} Tage"
-                val highlighted = step.id == selected || step.id == proposal?.target
+                val highlighted = step.id == selected || step.id == currentDrag?.source || step.id == proposal?.target
                 Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .flowTileGrip(graph, { begin(step.id, FlowTileMove.STEP, it) }, ::move, ::apply, ::cancel)
+                    .flowTileGrip(graph, { begin(step.id, if (selected == step.id) FlowTileMove.BRANCH else FlowTileMove.STEP, it) }, ::move, ::apply, ::cancel)
                     .onPreviewKeyEvent { event ->
                         if (event.type != KeyEventType.KeyDown) false
                         else when {
-                            event.key == Key.Menu || event.key == Key.F10 && event.isShiftPressed -> { openTools(step.id); true }
+                            event.key == Key.Menu || event.key == Key.F10 && event.isShiftPressed -> { editor.openStep(step.id); true }
                             event.key == Key.Spacebar && drag == null -> {
                                 boxes[step.id]?.let { begin(step.id, FlowTileMove.STEP, it.center + boardOrigin, true) }; true
                             }
@@ -169,17 +169,12 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
                     .background(Color.argb(palette.leaf1), RoundedCornerShape(8.dp))
                     .border(if (highlighted) 2.dp else 1.dp,
                         Color.argb(if (highlighted) palette.accent else palette.leaf1Edge), RoundedCornerShape(8.dp))
-                    .combinedClickable(role = Role.Button, onLongClickLabel = "Anordnung und Startrhythmus",
-                        onLongClick = { openTools(step.id) }, onClick = {
-                            if (mode != null && selected != step.id) { target = step.id; proposal = null }
-                            else if (mode == null) { selected = step.id; editor.openStep(step.id) }
-                        })
+                    .combinedClickable(role = Role.Button, onLongClickLabel = "Zweig, Verbindung oder Breite ändern",
+                        onLongClick = { select(step.id) }, onClick = { closeTools(); editor.openStep(step.id) })
                     .semantics {
                         contentDescription = step.text
                         stateDescription = if (isRoot) cadence else
                             "Nach " + shown.predecessors(step.id).joinToString(" und ") { state.draft.step(it).text }
-                        customActions = listOf(CustomAccessibilityAction("Anordnen") { openTools(step.id); true }) +
-                            if (isRoot) listOf(CustomAccessibilityAction("Startrhythmus bearbeiten") { editor.openCadence(step.id); true }) else emptyList()
                     }.testTag("flow-editor:tile:${step.id}"),
                     contentAlignment = Alignment.Center) {
                     Column(Modifier.padding(horizontal =
@@ -193,7 +188,7 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
                         localeList = LocaleList(Locale("de-DE")),
                         hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph))
                       if (spans.getValue(step.id).explicitParents && !isRoot)
-                          BasicText("Nach " + graph.predecessors(step.id).joinToString(" und ") { state.draft.step(it).text },
+                          BasicText("Nach " + shown.predecessors(step.id).joinToString(" und ") { state.draft.step(it).text },
                               style = TextStyle(color = Color.argb(palette.ink2), fontSize = 12.sp, textAlign = TextAlign.Center))
                     }
                     if (selected == step.id && frontiers.getValue(step.id).size > 1) {
@@ -214,6 +209,7 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
             } }
         }, modifier = Modifier.fillMaxWidth().testTag("flow-editor:board")
             .drawBehind {
+                drawFlowArrows(shown, spans, landingBoxes, Color.argb(palette.accent))
                 if (currentDrag?.mode == FlowTileMove.STEP && proposal == null)
                     tileJoinLandings(graph, currentDrag.source, currentDrag.boxes, margin).forEach { landing ->
                         drawLine(Color.argb(palette.accent).copy(alpha = .6f),
@@ -221,7 +217,6 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
                             Offset(landing.box.right, landing.box.center.y), 3.dp.toPx())
                     }
                 // The prospective landing tiles remain visible underneath the lifted tiles.
-                // No lines or ports are needed to preview the new widths and prerequisites.
                 if (currentDrag != null && proposal != null) movingIds.forEach { id ->
                     landingBoxes[id]?.let { box ->
                         drawRoundRect(Color.argb(palette.accent).copy(alpha = .1f), box.topLeft,
@@ -233,7 +228,9 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
             }
             .onGloballyPositioned { boardOrigin = it.localToRoot(Offset.Zero) }) { measurables, constraints ->
             val gap = 6.dp.roundToPx()
-            val width = constraints.maxWidth
+            val rowGap = (if (compactViewport) 14.dp else 22.dp).roundToPx()
+            val gutter = if (spans.values.any { it.explicitParents }) 8.dp.roundToPx() else 0
+            val width = (constraints.maxWidth - 2 * gutter).coerceAtLeast(1)
             val landingWidths = measurables.indices.map { index ->
                 val id = state.draft.steps[index].id
                 val span = spans.getValue(id)
@@ -252,29 +249,28 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
                 // width so wrapped labels do not change the rows again on release.
                 val needed = measurable.minIntrinsicHeight(landingWidths[i].coerceAtLeast(1))
                 val available = (span.row until span.endRow).sumOf { heights.getValue(it) } +
-                    (span.endRow - span.row - 1) * gap
+                    (span.endRow - span.row - 1) * rowGap
                 if (needed > available) heights[span.endRow - 1] = heights.getValue(span.endRow - 1) + needed - available
             }
             val rowY = mutableMapOf<Int, Int>(); var total = 0
-            heights.keys.sorted().forEach { row -> rowY[row] = total; total += heights.getValue(row) + gap }
+            heights.keys.sorted().forEach { row -> rowY[row] = total; total += heights.getValue(row) + rowGap }
             rowY[rowCount] = total
             val places = measurables.mapIndexed { i, measurable ->
                 val id = state.draft.steps[i].id
                 val span = spans.getValue(id)
                 val height = if (id in movingIds) currentDrag!!.boxes.getValue(id).height.roundToInt()
-                    else rowY.getValue(span.endRow) - rowY.getValue(span.row) - gap
+                    else rowY.getValue(span.endRow) - rowY.getValue(span.row) - rowGap
                 measurable.measure(Constraints.fixed(widths[i].coerceAtLeast(1), height.coerceAtLeast(1)))
             }
             val delta = currentDrag?.let { it.pointer - boardOrigin - it.origin } ?: Offset.Zero
-            layout(width, (total - gap).coerceAtLeast(0)) {
+            layout(constraints.maxWidth, (total - rowGap).coerceAtLeast(0)) {
                 places.forEachIndexed { i, p ->
                     val id = state.draft.steps[i].id; val span = spans.getValue(id)
-                    val left = (span.left * width).roundToInt() + if (span.left > 0f) gap / 2 else 0
+                    val left = gutter + (span.left * width).roundToInt() + if (span.left > 0f) gap / 2 else 0
                     val top = rowY.getValue(span.row)
-                    val landingWidth = ((span.right - span.left) * width).roundToInt() -
-                        (if (span.left > 0f) gap / 2 else 0) - (if (span.right < 1f) gap / 2 else 0)
+                    val landingWidth = landingWidths[i].coerceAtLeast(1)
                     landingBoxes[id] = Rect(left.toFloat(), top.toFloat(), left + landingWidth.toFloat(),
-                        (rowY.getValue(span.endRow) - gap).toFloat())
+                        (rowY.getValue(span.endRow) - rowGap).toFloat())
                     if (currentDrag == null) boxes[id] = Rect(left.toFloat(), top.toFloat(), left + p.width.toFloat(), top + p.height.toFloat())
                     if (id in movingIds) {
                         val origin = currentDrag!!.boxes.getValue(id)
@@ -301,63 +297,8 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
             EditorText(hint, Color.argb(palette.accent), 16, serif = false,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(top = 8.dp))
         }
-        if (drag == null && selected == null && frontiers.values.any { it.size > 1 })
-            EditorText("Breite ändern: Kachel gedrückt halten, dann Kante ziehen.",
-                Color.argb(palette.ink2), 14, serif = false, modifier = Modifier.padding(top = 8.dp))
-        selected?.takeIf { drag == null && state.form == null }?.let { source ->
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp).bringIntoViewRequester(toolsIntoView)
-                .testTag("flow-editor:arrange")) {
-                EditorText(state.draft.step(source).text, Color.argb(palette.ink), 22)
-                val handles = listOf(FlowTileMove.STEP to "Schritt verschieben") +
-                    (if (graph.branchFrom(source).size > 1) listOf(FlowTileMove.BRANCH to "Zweig verschieben") else emptyList()) +
-                    listOf(FlowTileMove.JOIN to "Zusammenführen")
-                handles.forEach { (kind, title) ->
-                    EditorButton(title, palette, { mode = kind; target = null; proposal = null },
-                        modifier = Modifier.fillMaxWidth().testTag("flow-editor:handle:${kind.name}")
-                            .flowTileGrip(graph, { begin(source, kind, it, fromHandle = true) }, ::move, ::apply, ::cancel))
-                }
-                if (graph.roots().contains(source) && mode == null)
-                    EditorButton("Start · alle ${state.draft.step(source).intervalDays ?: 1} Tage", palette, { editor.openCadence(source) })
-                if (mode == null) {
-                    val frontier = frontiers.getValue(source)
-                    if (frontier.size > 1) {
-                        EditorText("Breite · auf diese Schritte warten", Color.argb(palette.ink2), 16, serif = false)
-                        for (first in frontier.indices) for (last in first..frontier.lastIndex) {
-                            val parents = frontier.subList(first, last + 1)
-                            val option = tileWidthProposal(graph, source, parents) ?: continue
-                            EditorButton("Nach " + parents.joinToString(" und ") { state.draft.step(it).text },
-                                palette, { editor.arrange(option.graph); closeTools() },
-                                modifier = Modifier.fillMaxWidth().testTag("flow-editor:width:${parents.joinToString(",")}"))
-                        }
-                    }
-                }
-                mode?.let { kind ->
-                    // The same proposals support a complete non-drag path, including switch access.
-                    graph.stepIds.filter { it != source }.forEach { id ->
-                        val choices = if (kind == FlowTileMove.JOIN) listOfNotNull(tileProposal(graph, source, id, kind))
-                            else FlowTileGraph.Placement.values().filter { it != FlowTileGraph.Placement.BESIDE }
-                                .mapNotNull { tileProposal(graph, source, id, kind, it) }
-                        if (choices.isNotEmpty()) {
-                            EditorButton(state.draft.step(id).text, palette, { target = id; proposal = null },
-                                modifier = Modifier.fillMaxWidth().testTag("flow-editor:target:$id"))
-                            if (target == id) choices.forEach { option ->
-                                val label = if (kind == FlowTileMove.JOIN) "Gemeinsamer Folgeschritt"
-                                    else when (option.placement) {
-                                        FlowTileGraph.Placement.BEFORE -> "Davor"
-                                        FlowTileGraph.Placement.AFTER -> "Dahinter"
-                                        FlowTileGraph.Placement.LEFT -> "Links daneben"
-                                        else -> "Rechts daneben"
-                                    }
-                                EditorButton(label, palette, { proposal = option }, modifier = Modifier.fillMaxWidth()
-                                    .testTag("flow-editor:placement:$id:${option.placement?.name ?: "JOIN"}"))
-                            }
-                        }
-                    }
-                    if (proposal != null && drag == null) EditorButton("Übernehmen", palette, ::apply, primary = true,
-                        modifier = Modifier.testTag("flow-editor:apply-move"))
-                }
-                EditorButton("Abbrechen", palette, ::closeTools, modifier = Modifier.testTag("flow-editor:cancel-move"))
-            }
-        }
+        if (drag == null && selected?.let { frontiers[it].orEmpty().size > 1 } == true)
+            EditorText("Kante ziehen, um die Vorgänger zu ändern.", Color.argb(palette.ink2), 14,
+                serif = false, modifier = Modifier.padding(top = 8.dp))
     }
 }

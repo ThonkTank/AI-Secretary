@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.presentation.editor
 
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -12,6 +13,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
@@ -101,10 +105,15 @@ private fun FlowTileEditorContent(state: FlowEditorState, palette: DayPalette,
       }
       state.form?.takeIf { it.kind == "step" }?.let { form ->
           Dialog(onDismissRequest = editor::closeForm,
-              properties = DialogProperties(usePlatformDefaultWidth = false)) {
-              Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().imePadding()
+              properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+              val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+              DisposableEffect(window) {
+                  window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                  onDispose { }
+              }
+              Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().systemBarsPadding().imePadding()
                   .padding(horizontal = 16.dp, vertical = 12.dp)
-                  .verticalScroll(rememberScrollState()).semantics { testTagsAsResourceId = true }) {
+                  .semantics { testTagsAsResourceId = true }) {
                   FlowEditorFormSurface(form, state, palette, editor)
               }
           }
@@ -115,54 +124,81 @@ private fun FlowTileEditorContent(state: FlowEditorState, palette: DayPalette,
 @Composable
 private fun FlowEditorFormSurface(form: FlowEditorForm, state: FlowEditorState, palette: DayPalette,
                                   editor: FlowEditorViewModel) {
-    val title = when (form.kind) { "step" -> if (form.id == null) "Neuer Schritt" else "Schritt bearbeiten"
+    var arranging by rememberSaveable(form.kind, form.id) { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val title = if (arranging) "Anordnung" else when (form.kind) { "step" -> if (form.id == null) "Neuer Schritt" else "Schritt bearbeiten"
         "resource" -> "Kapazität"; "lease" -> "Zuordnung"; else -> "Startrhythmus" }
     LeafSurface(palette, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("flow-editor:form")) {
         Column(Modifier.fillMaxWidth()) {
             EditorText(title, Color.argb(palette.ink), 28)
-            if (form.kind == "step") state.error?.let {
-                EditorText(it, Color.argb(palette.bad), 16, serif = false,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            }
-            when (form.kind) {
-                "step" -> {
-                    FlowField("Name", "name", form, palette, editor)
-                    EditorText("Wartezeit danach", Color.argb(palette.ink2), 17,
-                        modifier = Modifier.padding(top = 14.dp), serif = false)
-                    val large = LocalDensity.current.fontScale >= 1.3f
-                    if (large) {
-                        FlowWaitAmount(form, palette, editor, Modifier.fillMaxWidth())
-                        FlowWaitUnit(form, palette, editor, Modifier.fillMaxWidth())
-                    } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FlowWaitAmount(form, palette, editor, Modifier.weight(1f))
-                        FlowWaitUnit(form, palette, editor, Modifier.weight(1f))
+            val fieldArea = if (form.kind == "step") Modifier.weight(1f, fill = false)
+                .verticalScroll(key(arranging) { rememberScrollState() }).testTag("flow-editor:fields") else Modifier
+            Column(fieldArea) {
+                if (arranging) {
+                    FlowStepArrangement(form, state.draft, palette, editor) { arranging = false }
+                } else {
+                    FlowFormFields(form, state, palette, editor) {
+                        focus.clearFocus()
+                        arranging = true
                     }
-                    FlowCheck("Beim Start nachfragen", "ask", form, palette, editor)
                 }
-                "resource" -> {
-                    FlowField("Name", "name", form, palette, editor)
-                    FlowField("Gesamtmenge", "total", form, palette, editor, true)
-                }
-                "lease" -> {
-                    FlowChoice("Kapazität", "resource", state.draft.capacities.resources.map { it.key to it.name }, form, palette, editor)
-                    FlowField("Benötigte Menge", "quantity", form, palette, editor, true)
-                    val steps = state.draft.steps.map { it.id to it.text }
-                    FlowChoice("Reservieren bei", "from", steps, form, palette, editor)
-                    FlowChoice("Freigeben nach", "to", steps, form, palette, editor)
-                    FlowCheck("Nach der Wartezeit freigeben", "afterWait", form, palette, editor)
-                }
-                "cadence" -> FlowField("Alle … Tage", "days", form, palette, editor, true)
             }
-            Spacer(Modifier.height(12.dp))
-            if (LocalDensity.current.fontScale >= 1.3f) {
-                EditorButton("Abbrechen", palette, editor::closeForm,
-                    modifier = Modifier.fillMaxWidth().testTag("flow-editor:cancel-form"))
-                EditorButton("Speichern", palette, editor::submitForm, primary = true, modifier = Modifier.fillMaxWidth())
-            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                EditorButton("Abbrechen", palette, editor::closeForm,
-                    modifier = Modifier.testTag("flow-editor:cancel-form"))
-                EditorButton("Speichern", palette, editor::submitForm, primary = true)
+            if (!arranging) {
+                Spacer(Modifier.height(12.dp))
+                if (LocalDensity.current.fontScale >= 1.3f) {
+                    EditorButton("Abbrechen", palette, editor::closeForm,
+                        modifier = Modifier.fillMaxWidth().testTag("flow-editor:cancel-form"))
+                    EditorButton("Speichern", palette, editor::submitForm, primary = true, modifier = Modifier.fillMaxWidth())
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    EditorButton("Abbrechen", palette, editor::closeForm,
+                        modifier = Modifier.testTag("flow-editor:cancel-form"))
+                    EditorButton("Speichern", palette, editor::submitForm, primary = true)
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun FlowFormFields(form: FlowEditorForm, state: FlowEditorState, palette: DayPalette,
+                           editor: FlowEditorViewModel, openArrangement: () -> Unit) {
+    if (form.kind == "step") state.error?.let {
+        EditorText(it, Color.argb(palette.bad), 16, serif = false,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+    when (form.kind) {
+        "step" -> {
+            FlowField("Name", "name", form, palette, editor)
+            EditorText("Wartezeit danach", Color.argb(palette.ink2), 17,
+                modifier = Modifier.padding(top = 14.dp), serif = false)
+            val large = LocalDensity.current.fontScale >= 1.3f
+            if (large) {
+                FlowWaitAmount(form, palette, editor, Modifier.fillMaxWidth())
+                FlowWaitUnit(form, palette, editor, Modifier.fillMaxWidth())
+            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowWaitAmount(form, palette, editor, Modifier.weight(1f))
+                FlowWaitUnit(form, palette, editor, Modifier.weight(1f))
+            }
+            FlowCheck("Beim Start nachfragen", "ask", form, palette, editor)
+            if ("days" in form.fields)
+                FlowField("Start alle … Tage", "days", form, palette, editor, true)
+            if (form.id != null && state.draft.steps.size > 1) {
+                EditorButton("Anordnung", palette, openArrangement,
+                    modifier = Modifier.fillMaxWidth().testTag("flow-editor:arrange"))
+                form.fields["position.label"]?.let { EditorText(it, Color.argb(palette.accent), 16, serif = false) }
+            }
+        }
+        "resource" -> {
+            FlowField("Name", "name", form, palette, editor)
+            FlowField("Gesamtmenge", "total", form, palette, editor, true)
+        }
+        "lease" -> {
+            FlowChoice("Kapazität", "resource", state.draft.capacities.resources.map { it.key to it.name }, form, palette, editor)
+            FlowField("Benötigte Menge", "quantity", form, palette, editor, true)
+            val steps = state.draft.steps.map { it.id to it.text }
+            FlowChoice("Reservieren bei", "from", steps, form, palette, editor)
+            FlowChoice("Freigeben nach", "to", steps, form, palette, editor)
+            FlowCheck("Nach der Wartezeit freigeben", "afterWait", form, palette, editor)
         }
     }
 }

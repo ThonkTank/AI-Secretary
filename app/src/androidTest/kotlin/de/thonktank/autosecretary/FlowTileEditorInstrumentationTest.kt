@@ -118,11 +118,18 @@ class FlowTileEditorInstrumentationTest {
         pointer(grip.centerX().toFloat(), grip.centerY().toFloat(),
             rightLane.left.toFloat(), grip.centerY().toFloat(), true, false)
         assertGraph { it.predecessors(ids[2]).toSet() == setOf(ids[1], ids[3]) }
+        tapButton("D")
+        clickAccessibleTag("flow-editor:arrange")
+        clickAccessibleTag("flow-editor:handle:RESIZE_RIGHT")
         clickAccessibleTag("flow-editor:width:${ids[3]}")
+        clickAccessibleLabel("Speichern")
         awaitGraph { it.predecessors(ids[2]) == listOf(ids[3]) }
         repeat(5) { scrollAccessible(false) }
-        button("D").longClick()
+        tapButton("D")
+        clickAccessibleTag("flow-editor:arrange")
+        clickAccessibleTag("flow-editor:handle:RESIZE_RIGHT")
         clickAccessibleTag("flow-editor:width:${ids[1]},${ids[3]}")
+        clickAccessibleLabel("Speichern")
         awaitGraph { it.predecessors(ids[2]).toSet() == setOf(ids[1], ids[3]) }
     }
 
@@ -137,7 +144,7 @@ class FlowTileEditorInstrumentationTest {
         } finally { bitmap.recycle() }
     }
 
-    @Test fun stepDialogHasOnlyNameWaitAndTheDirectCheckboxAtLargeFont() {
+    @Test fun stepDialogIncludesStartCadenceAtLargeFont() {
         activityRule.scenario.onActivity { it.fontScale = 1.6f }
         // Changing density posts a Compose frame after Android's main queue can
         // already be idle. Do not resolve click coordinates from the old layout.
@@ -159,7 +166,7 @@ class FlowTileEditorInstrumentationTest {
         assertNotNull(button("Wartezeit danach"))
         assertNotNull(button("Beim Start nachfragen"))
         activityRule.scenario.onActivity {
-            assertEquals(setOf("name", "duration", "unit", "ask"), it.editor.state.value.form!!.fields.keys)
+            assertEquals(setOf("name", "duration", "unit", "ask", "days"), it.editor.state.value.form!!.fields.keys)
         }
         assertFalse(device.hasObject(By.textContains("Zeitoptionen")))
         assertFalse(device.hasObject(By.textContains("Nach Ablauf bestätigen")))
@@ -206,13 +213,13 @@ class FlowTileEditorInstrumentationTest {
 
     @Test fun nativeAccessibilityCanJoinAndUndoWithoutDraggingATile() {
         stage = "native join preview"
-        button("Trockner").longClick()
+        tapButton("Trockner")
+        clickAccessibleTag("flow-editor:arrange")
         clickAccessibleTag("flow-editor:handle:JOIN")
         clickAccessibleTag("flow-editor:target:${ids[1]}")
         clickAccessibleTag("flow-editor:placement:${ids[1]}:JOIN")
-        awaitAccessibleTag("flow-editor:apply-move")
         assertGraph { it.predecessors(ids[1]) == listOf(ids[0]) }
-        clickAccessibleTag("flow-editor:apply-move")
+        clickAccessibleLabel("Speichern")
         stage = "native join applied"
         awaitGraph { it.predecessors(ids[1]).toSet() == setOf(ids[0], ids[2]) }
         // Scroll through the accessibility action: a generic swipe can grab a tile.
@@ -220,6 +227,14 @@ class FlowTileEditorInstrumentationTest {
         stage = "native undo after join"
         clickAccessibleLabel("Rückgängig")
         awaitGraph { it.links == listOf(FlowTileGraph.Link(ids[0], ids[1])) && it.stepIds == ids }
+
+        stage = "connect with a held tile"
+        button("Trockner").longClick()
+        val source = button("Trockner").visibleBounds
+        val target = button("Aufhängen").visibleBounds
+        pointer(source.centerX().toFloat(), source.centerY().toFloat(),
+            target.centerX().toFloat(), target.centerY().toFloat(), cancel = false, mouse = false)
+        awaitGraph { it.predecessors(ids[1]).toSet() == setOf(ids[0], ids[2]) }
     }
 
     @Test fun holdingATileAtTheViewportEdgeScrollsAndCancelKeepsTheGraph() {
