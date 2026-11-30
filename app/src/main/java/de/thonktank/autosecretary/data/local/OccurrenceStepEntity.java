@@ -26,7 +26,7 @@ public class OccurrenceStepEntity {
     @NonNull public String restTimerMode;
     public Integer restTimerSeconds;
     @NonNull public String note;
-    /** Transitional v4-v7 payload; v8 writes an empty value and reads structured rows only. */
+    /** Opaque archived payload. New steps start empty and execution commands leave it intact. */
     @ColumnInfo(name = "actualRepetitions") @NonNull
     public String legacyActualRepetitions;
     @Nullable public String sourceTemplateId;

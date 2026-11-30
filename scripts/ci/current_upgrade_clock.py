@@ -14,7 +14,7 @@ from time import monotonic
 
 def fixture_day(path: Path) -> date:
     fixture = json.loads(path.read_text(encoding="utf-8"))
-    if fixture["id"] != "current-production" or fixture["kind"] != "current-smoke":
+    if fixture["id"] not in {"current-production", "baseline-production"} or fixture["kind"] != "current-smoke":
         raise ValueError("The current upgrade requires its pinned production fixture")
     days = {row["displayOn"] for entry in fixture["seed"]
             if entry["table"] == "today_placements" for row in entry["rows"]}
@@ -29,7 +29,7 @@ def adb_command(serial: str, *arguments: str, read: bool = False) -> str:
     return result.stdout.strip() if read else ""
 
 
-def run_current_upgrade(day: date, upgrade_arguments: list[str]) -> None:
+def run_current_upgrade(day: date, upgrade_arguments: list[str], fixture_id: str = "current-production") -> None:
     serial = subprocess.check_output(["adb", "get-serialno"], text=True, timeout=30).strip()
     if not re.fullmatch(r"emulator-\d+", serial):
         raise ValueError("The current upgrade clock requires an isolated emulator")
@@ -76,7 +76,7 @@ def run_current_upgrade(day: date, upgrade_arguments: list[str]) -> None:
         verify_day()
         print(f"Current signed upgrade starts on fixture day {day} (UTC)", flush=True)
         runner = Path(__file__).with_name("run-upgrade-test.sh")
-        subprocess.run([str(runner), *upgrade_arguments, "current-production"], check=True,
+        subprocess.run([str(runner), *upgrade_arguments, fixture_id], check=True,
                        env={**os.environ, "ANDROID_SERIAL": serial})
         verify_day()
 
@@ -86,7 +86,8 @@ if __name__ == "__main__":
         if len(sys.argv) != 7:
             raise ValueError("Usage: current_upgrade_clock.py FIXTURE SOURCE_APK "
                              "CANDIDATE_APK TEST_APK PACKAGE CANDIDATE_VERSION")
-        run_current_upgrade(fixture_day(Path(sys.argv[1])), sys.argv[2:])
+        path = Path(sys.argv[1])
+        run_current_upgrade(fixture_day(path), sys.argv[2:], path.stem)
     except (OSError, KeyError, TypeError, ValueError, subprocess.SubprocessError) as error:
         print(f"Current signed upgrade: {error}", file=sys.stderr)
         sys.exit(1)

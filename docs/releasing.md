@@ -6,8 +6,8 @@ Dokumentation und Hosttests erzeugen keinen Release. Das enge Today-Profil benö
 Build/Lint/Identität/Größe und einen nativen API-35-Animationslauf. Vollständige Änderungen behalten
 alle sechs Android-Lanes. CI-/Freigabeänderungen sind selbst vollständig und releasewirksam.
 Main kann ausschließlich identische, profil-/policygleiche und vollständig grüne PR-Nachweise
-übernehmen. Jeder Produktrelease benötigt den signierten aktuellen Update-Smoke, vollständige
-Änderungen zusätzlich die sechs historischen Upgrades auf demselben Kandidaten.
+übernehmen. Jeder Produktrelease prüft das signierte In-place-Upgrade von 0.2.226 und vom letzten
+veröffentlichten Offline-Release. Sind beide Quellen identisch, genügt ein Lauf.
 
 ## Dauerhafter Signaturschlüssel
 
@@ -60,35 +60,19 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
 4. `scripts/release/release_tool.py` schreibt die letzte veröffentlichte Produktversion um genau
    eins fort. Workflownummern beeinflussen die sichtbare Version nicht; ein fehlgeschlagener Lauf
    kann deshalb keine Versionsnummer überspringen.
-5. Die aktuelle veröffentlichte Quelle wird einmalig mit Commit, Tag, Schema, Metadaten-/APK-Hash
-   und Produktionsidentität gebunden. Sie wird mit dem Kandidaten archiviert.
-   Die Produktions-APK wird einmal signiert und auf Paketname, Version, Größe, Hash und
-   Zertifikat geprüft. APK, Metadaten, Releaseplan und signiertes Test-APK werden als kurzlebiges
-   internes Workflow-Artefakt weitergereicht. Gradle liest das Zielschema einmal aus
-   `DatabaseContract.java` desselben Kandidaten und bindet es beim Erzeugen der historischen
-   Test-APK-Assets. Jede historische Lane liest ihre Fixture aus dem signierten Test-APK.
-6. Der aktuelle In-place-Smoke auf API 35 erhält Aufgaben, Today-Platzierung und Verlauf auch bei
-   unverändertem Schema. Im aktuellen Template bindet `${TODAY}` die offene Fälligkeit und
-   ihre Platzierung gemeinsam an den UTC-Planungstag; historische Datumswerte bleiben erhalten.
-   `scripts/ci/current_upgrade_clock.py` setzt den isolierten API-35-Emulator für diesen Smoke
-   auf UTC-Mittag des gebundenen Fixture-Tags. Das Skript prüft den Tag vor und nach dem Upgrade
-   und stellt die Uhr und ihre Automatik anschließend wieder her. Eine abweichende Uhr blockiert
-   den Lauf. So bleibt die offene Today-Platzierung auch bei einem UTC-Tageswechsel zwischen
-   Planung und Test aktiv.
-   Im selben aktuellen Lane wird der frühe Diagnosezugang mit dem regulär signierten Helper
-   geprüft: Die vorherige APK muss einen Bericht oder eine ausdrückliche Nichtunterstützung
-   liefern, der neue Kandidat zwingend einen erfolgreichen Bericht. Ein generischer Absturz
-   blockiert den Gate. Der Produktionshelper deklariert ausschließlich Upgrade- und Diagnose-
-   Runner; die isolierten Fixture-/Normal-Kontrollen sind dort nicht zugänglich. Details:
-   [ADR-038](architecture/adr-038-frueher-diagnose-bootstrap.md).
-   Fehlende Quelle blockiert Publish. Im vollständigen Profil ergänzt der
-   Korpus unter `release/upgrade-fixtures/corpus.json` sechs verpflichtende Lanes:
-   Schema 8 aus 0.2.80 auf API 26/35/37 sowie Schema 20 aus 0.2.137, Schema 22 aus 0.2.157 und Schema 23 aus 0.2.158
-   jeweils auf API 26. Jede exakt festgelegte Produktions-APK wird installiert und mit ihrer
-   Fixture befüllt. `adb install -r` aktualisiert sie auf den Kandidaten; anschließend müssen
-   App-Start, höherer Versionscode, Room-Schema und sämtliche erwarteten Testdaten erhalten sein.
-   Das Schema-22-Fixture prüft außerdem, dass unbenutzte Angebote vollständig entfernt werden
-   und dabei keine Recovery-Zeilen entstehen; eine spätere Archivierung darf den Erzeuger nicht verdecken.
+5. Der Paketjob bindet die unterstützte Mindestversion aus `release/upgrade-baseline.json`
+   und den jüngsten stabilen Offline-Release. Die Mindestversion ist 0.2.226, Schema 36.
+   Tag, Commit, Metadaten-/APK-Hash und Produktionsidentität werden vor dem Build geprüft.
+   Bei zwei unterschiedlichen Versionen bekommt jede Quelle eine eigene Fixture. Die Pipeline
+   signiert die Kandidaten-APK einmal und archiviert sie mit Test-APK, Quellen und Releaseplan.
+6. Ein isolierter API-35-Emulator führt je Quelle ein signiertes In-place-Upgrade durch.
+   Der Test prüft Aufgaben, Today-Platzierung, Ablaufhistorie, Schritt- und Wiederholungswerte,
+   Timer, Buchungen, Assistentenverlauf samt offenem Vorschlag, Schreibbelege, Einstellungen
+   und bestehende Recovery-Einträge. `current_upgrade_clock.py` bindet die Uhr an den
+   Planungstag der Fixture und stellt sie anschließend wieder her. Der Diagnosezugang wird
+   mit dem produktionssignierten Helper vor und nach dem Upgrade geprüft. Jede ausgewählte
+   Quelle muss erfolgreich sein, bevor Publish laufen kann. Die Quell- und Ziel-APK besitzen
+   denselben Paketnamen und Signaturschlüssel, der Versionscode steigt zwingend.
 7. Ein neuer oder nach einem Fehler wiederaufgenommener Draft erhält genau
    `AutoSecretary.apk` und `release-metadata.json`; vorhandene Assets werden kontrolliert ersetzt.
 8. GitHub lädt beide Dateien zur Gegenprüfung erneut herunter, vergleicht die APK byteweise mit
@@ -109,16 +93,11 @@ Bricht die Emulator-Einrichtung vor dem Upgrade ab, starte den Wiederanlauf beim
 Upgradeprüfungen erneut an. Ein einzeln wiederholter Upgradejob findet unter der neuen
 Versuchsnummer kein Paket.
 
-Der Upgrade-Test lädt ausschließlich die vier im Korpus festgeschriebenen Tags. Historische
-Schemaexporte und ihre Migrationen bleiben zusätzlich durch schnelle Robolectric- und
-Lineage-Tests abgedeckt; der signierte Korpus verspricht gezielt die vier dokumentierten
-Produktionsquellen und keinen beliebigen Rolling-Installationspfad. Der normale Unit-Test prüft
-alle Fixture-Spalten gegen das exportierte Ausgangsschema und das von
-`DatabaseContract.VERSION` bezeichnete Zielschema. Der Korpus hält die Quellidentitäten, Seed-Zeilen
-und erwarteten Zielwerte fest. Das Test-APK wird mit demselben Produktionsschlüssel signiert, damit
-es den nicht-debugbaren Releaseprozess vor und nach dem Android-Upgrade prüfen kann. Alle sechs historischen
-Upgrade-Lanes und der Veröffentlichungsschritt laden dasselbe interne Produktionsartefakt
-herunter; der Veröffentlichungsschritt beweist die Bytegleichheit zusätzlich mit `cmp`.
+Das Schemaexport-Verzeichnis beginnt bei Schema 36. Eine neue Schemaänderung benötigt einen
+expliziten, datenerhaltenden Room-Migrationspfad ab dieser Basis. Die Release-Basis bleibt
+unabhängig vom jüngsten Release festgebunden. Eine Anhebung erfordert eine bewusste Änderung
+an `release/release.properties` und `release/upgrade-baseline.json` mit den nachgeprüften
+Identitäten. Die fachlichen Quell-Fixtures liegen unter `release/current-smoke`.
 
 ## Releasewerkzeug lokal prüfen
 
@@ -178,12 +157,6 @@ vier Android-ABIs. Das Gesamtlimit beträgt 768 MiB. Der Build prüft Modell, na
 Bibliotheken und verbleibenden App-Anteil separat. Beim ersten Senden braucht Android
 zusätzlich rund 639 MB privaten Speicher für die per mmap geladene Modelldatei.
 
-Alte Clients lesen 30 Releases und akzeptieren höchstens 10 MiB. Die signierte
-Zwischenversion im Kanal `forest-android-` versteht beide Kanäle. Vor jeder Veröffentlichung
-prüft die Pipeline die ersten 27 Einträge desselben Feeds. Bei Bedarf baut sie den
-festgelegten Quellstand der Zwischenversion erneut, prüft Signatur, Paket, Größe und
-Versionscode und veröffentlicht die kleine APK vor dem neuen Offline-Release. Der Tag
-verweist auf den aktuellen Commit der Buildanleitung mit dem festgeschriebenen Quellstand.
-Die Pipeline liest danach denselben 30-Einträge-Feed wie der alte Updater. Die
-Versionscodes steigen über beide Kanäle. Das neueste Offline-Paket bleibt der Einstieg
-für Neuinstallationen.
+Die unterstützte Ausgangsversion 0.2.226 enthält den Offline-Updater. Er folgt dem Kanal
+`forest-offline-`. Der Paketjob prüft den zuletzt veröffentlichten Stand zusätzlich zur
+festgelegten Mindestversion.

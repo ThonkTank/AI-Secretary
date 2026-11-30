@@ -2,12 +2,10 @@ package de.thonktank.autosecretary;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
-import android.os.Bundle;
 
 import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
@@ -30,14 +28,12 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.SetResult;
 import de.thonktank.autosecretary.domain.model.StepAmount;
-import de.thonktank.autosecretary.domain.model.StepAmountKind;
 import de.thonktank.autosecretary.domain.model.StepActivationKind;
 import de.thonktank.autosecretary.domain.model.StepPrescription;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskOrdering;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
@@ -50,7 +46,6 @@ import de.thonktank.autosecretary.domain.usecase.CompleteRemainingSteps;
 import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.CorrectRepetitionResult;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
-import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.usecase.ToggleStep;
 import de.thonktank.autosecretary.domain.usecase.UpdateTask;
@@ -138,7 +133,7 @@ public final class TaskEditorFeatureRobolectricTest {
 
         TaskStepDefinition edited = de.thonktank.autosecretary.testing.StepTestFixtures.definition(stableId, 0, "Neu", 0,
                 StepAmount.setsReps(4, 10), "25 kg");
-        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, ids, clock).execute(task.id,
+        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.transactions, ids, clock).execute(task.id,
                 definition("Training neu", Recurrence.DAILY, 0, TaskBoundKind.FOREVER,
                         null, Collections.singletonList(edited)));
 
@@ -201,7 +196,7 @@ public final class TaskEditorFeatureRobolectricTest {
                         StepAmount.none(), ""),
                 de.thonktank.autosecretary.testing.StepTestFixtures.definition(templates.get(1).id, 1, "Intervall", 0, 2,
                         StepAmount.none(), "")));
-        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, ids, clock).execute(task.id, edited);
+        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.transactions, ids, clock).execute(task.id, edited);
         repository = new RoomRepositoryFixture(database);
         assertEquals(TODAY, repository.catalog.findTask(task.id).cadenceAnchorOn);
 
@@ -242,7 +237,7 @@ public final class TaskEditorFeatureRobolectricTest {
         TaskDefinition everyFiveDays = new TaskDefinition("Intervall", null, TaskSlot.MORNING,
                 Recurrence.INTERVAL, 5, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", Collections.emptyList());
-        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, ids, clock).execute(task.id, everyFiveDays);
+        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.transactions, ids, clock).execute(task.id, everyFiveDays);
 
         Task updated = repository.catalog.findTask(task.id);
         assertEquals(TODAY.plusDays(1), updated.nextDueOn);
@@ -401,7 +396,7 @@ public final class TaskEditorFeatureRobolectricTest {
         assertTrue(restored.returnToSummary);
     }
 
-    @Test public void stepCadenceBundleKeepsSelectedEmptyIntervalAndReadsLegacyValues() {
+    @Test public void stepCadenceBundleKeepsSelectedEmptyInterval() {
         EditorStepState interval = new EditorStepState("step", "Gießen",
                 StepCadenceMode.INTERVAL, 0, null,
                 StepPrescription.forAmount(StepAmount.none()), "",
@@ -410,13 +405,6 @@ public final class TaskEditorFeatureRobolectricTest {
         assertEquals(StepCadenceMode.INTERVAL, restored.cadenceMode);
         assertEquals(null, restored.intervalDays);
 
-        Bundle legacy = new Bundle();
-        legacy.putString("id", "legacy"); legacy.putString("text", "Alt");
-        legacy.putInt("weekdays", 0); legacy.putInt("interval", 4);
-        legacy.putString("amount", StepAmountKind.NONE.name());
-        EditorStepState migrated = EditorStepState.fromBundle(legacy);
-        assertEquals(StepCadenceMode.INTERVAL, migrated.cadenceMode);
-        assertEquals(Integer.valueOf(4), migrated.intervalDays);
     }
 
     private static TaskDefinition definition(String title, Recurrence recurrence, int weekdays,

@@ -82,7 +82,7 @@ public final class GraphFlowRuntime implements FlowProgression {
             return new Result(FlowGraphCommands.Status.DURATION_REQUIRED, record.run.id, RewardReceipt.none());
         runtimeStep.source.waitAfter.choose(chosenDelayMillis);
         ensureOffers(record, moments.nowEpochMillis());
-        OccurrenceStep action = availableOccurrenceStep(record.run, runtimeStep);
+        OccurrenceStep action = steps.openFlowOffers(Collections.singletonList(runtimeStep.id)).get(runtimeStep.id);
         if (action == null) throw new IllegalStateException("Available flow action has no occurrence");
         actions.completeStep(today.findOccurrence(action.occurrenceId), action, ids.nextId(), chosenDelayMillis);
         FlowGraphRun after = runs.find(record.run.id).run;
@@ -171,8 +171,12 @@ public final class GraphFlowRuntime implements FlowProgression {
 
     private boolean ensureOffers(FlowGraphRunRecord record, long now) {
         boolean created = false;
-        for (FlowGraphRun.Step action : record.run.availableSteps()) {
-            if (availableOccurrenceStep(record.run, action) != null) continue;
+        List<FlowGraphRun.Step> available = record.run.availableSteps();
+        List<String> runtimeIds = new ArrayList<>(available.size());
+        for (FlowGraphRun.Step action : available) runtimeIds.add(action.id);
+        Map<String, OccurrenceStep> offers = steps.openFlowOffers(runtimeIds);
+        for (FlowGraphRun.Step action : available) {
+            if (offers.containsKey(action.id)) continue;
             int sequence = runs.allocateExecutionSequence(record.run.id, now);
             Occurrence occurrence = Occurrence.flowStep(ids.nextId(), record.run.taskId, clock.today(), record.slot,
                     sortOrder(record), record.run.id, sequence);
@@ -183,51 +187,26 @@ public final class GraphFlowRuntime implements FlowProgression {
         return created;
     }
 
-    public OccurrenceStep availableOccurrenceStep(FlowGraphRun run, FlowGraphRun.Step action) {
-        OccurrenceStep result = null;
-        for (Occurrence occurrence : today.occurrences(run.taskId)) {
-            if (occurrence.state != OccurrenceState.OPEN || !run.id.equals(occurrence.flowRunId)) continue;
-            for (OccurrenceStep step : steps.occurrenceSteps(occurrence.id)) if (!step.done && resolve(run, step) == action) {
-                if (result != null) throw new IllegalStateException("Duplicate available execution step");
-                result = step;
-            }
-        }
-        return result;
-    }
-
     private static FlowGraphRun.Step resolve(FlowGraphRun run, OccurrenceStep step) {
         return step.flowRunStepId == null ? null : run.steps.get(step.flowRunStepId);
     }
 
     private long earnedTau(FlowGraphRun run, String sourceId) {
-        long total = 0L;
-        String owner = ComboProgress.stepOwner(sourceId);
-        for (RewardBooking booking : bookings(run))
-            if (booking.target == RewardBooking.Target.VESSEL && owner.equals(booking.ownerId))
-                total = Math.addExact(total, booking.xpDelta);
+        long total = today.vesselXpForFlowStep(run.id, ComboProgress.stepOwner(sourceId));
         if (total < 0L) throw new IllegalStateException("Flow step reward ledger is negative");
         return total;
     }
 
-    private List<RewardBooking> bookings(FlowGraphRun run) {
-        List<String> occurrenceIds = new ArrayList<>();
-        for (Occurrence occurrence : today.occurrences(run.taskId))
-            if (run.id.equals(occurrence.flowRunId)) occurrenceIds.add(occurrence.id);
-        Map<String, RewardBooking> unique = new LinkedHashMap<>();
-        for (RewardBooking booking : today.rewardBookings(occurrenceIds)) unique.put(booking.id, booking);
-        return new ArrayList<>(unique.values());
-    }
-
     private RewardReceipt collectionReceipt(FlowGraphRun run) {
         if (!run.collected) return RewardReceipt.none();
-        for (RewardBooking booking : bookings(run)) if (booking.id.equals(run.collectionKey()))
-            return RewardReceipt.of(booking.transactionId, Collections.singletonList(booking), RewardReceipt.Target.HEAD);
-        return RewardReceipt.none();
+        RewardBooking booking = today.findRewardBooking(run.collectionKey());
+        return booking == null ? RewardReceipt.none()
+                : RewardReceipt.of(booking.transactionId, Collections.singletonList(booking), RewardReceipt.Target.HEAD);
     }
 
     private void credit(FlowGraphExecution.Change change, Occurrence occurrence) {
         if (change.paymentKey == null || change.paymentTau == 0L) return;
-        for (RewardBooking booking : bookings(change.run)) if (booking.id.equals(change.paymentKey)) return;
+        if (today.findRewardBooking(change.paymentKey) != null) return;
         Task task = Objects.requireNonNull(catalog.findTask(change.run.taskId));
         String owner = ComboProgress.taskOwner(task.id);
         ComboProgress combo = today.combo(owner);
@@ -245,17 +224,7 @@ public final class GraphFlowRuntime implements FlowProgression {
 
     private void rememberDelay(FlowGraphRun.Step step, Long chosen, TaskId taskId) {
         if (step.source.waitAfter.mode != FlowDelayPolicy.Mode.REMEMBER_LAST) return;
-        FlowGraphDefinition current = definitions.find(taskId);
-        if (current == null || !current.nodes.containsKey(step.source.id)) return;
-        FlowGraphDefinition.Node node = current.nodes.get(step.source.id);
-        if (node.waitAfter.mode != step.source.waitAfter.mode
-                || node.waitAfter.defaultDelayMillis != step.source.waitAfter.defaultDelayMillis
-                || Objects.equals(node.waitAfter.lastUsedDelayMillis, chosen)) return;
-        List<FlowGraphDefinition.Node> nodes = new ArrayList<>();
-        for (FlowGraphDefinition.Node value : current.nodes.values()) nodes.add(value.id.equals(node.id)
-                ? new FlowGraphDefinition.Node(value.id, value.title, value.prescription, value.note,
-                    new FlowDelayPolicy(value.waitAfter.mode, value.waitAfter.defaultDelayMillis, chosen)) : value);
-        definitions.replace(new FlowGraphDefinition(taskId, current.graph, nodes, current.leases));
+        definitions.rememberDelay(taskId, step.source.id, step.source.waitAfter.defaultDelayMillis, chosen);
     }
 
     private int sortOrder(FlowGraphRunRecord record) {

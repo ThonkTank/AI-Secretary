@@ -50,7 +50,7 @@ public final class SaveTaskConfiguration {
                 return created;
             }
             if (taskId == null) return create.executeInsideTransaction(definition);
-            update.executeInsideTransaction(taskId, definition, true);
+            update.executeInsideTransaction(taskId, definition);
             return taskId;
         });
     }

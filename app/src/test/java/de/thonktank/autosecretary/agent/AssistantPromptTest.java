@@ -1,71 +1,105 @@
 package de.thonktank.autosecretary.agent;
 
 import static org.junit.Assert.*;
-import org.json.JSONArray;
+import android.content.Context;
+import androidx.room.Room;
+import androidx.test.core.app.ApplicationProvider;
+import de.thonktank.autosecretary.AppDatabase;
+import de.thonktank.autosecretary.data.local.*;
+import de.thonktank.autosecretary.domain.model.*;
+import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
+import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import org.json.JSONObject;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 
 @RunWith(RobolectricTestRunner.class)
 public class AssistantPromptTest {
-    private static JSONObject task(String id, String name) throws Exception {
-        return new JSONObject().put("archived", false).put("id", id).put("fingerprint", "c".repeat(64))
-                .put("definition", new JSONObject().put("title", name).put("fallbackSlot", "MORNING")
-                        .put("note", "bestehende Notiz"));
+    private static final LocalDate DATE = LocalDate.of(2026, 11, 29);
+    private final AssistantDay day = new AssistantDay(DATE, List.of(
+            new AssistantDay.Item("OCCURRENCE:1", "Bewegen", List.of("Anziehen"))), null);
+    private final List<TaskId> loaded = new ArrayList<>();
+    private AppDatabase database;
+    private RoomCatalogRepository tasks;
+    private AssistantTaskLookup lookup;
+
+    @Before public void open() {
+        Context context = ApplicationProvider.getApplicationContext();
+        database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries().build();
+        tasks = new RoomCatalogRepository(database);
+        var transactions = new RoomTransactionRunner(database);
+        var catalog = new LoadTaskCatalog(tasks, new RoomStepRepository(database, transactions), transactions);
+        lookup = new RoomAssistantTaskLookup(database.catalog(), new LoadAgentTaskCatalog(ids -> {
+            loaded.addAll(ids);
+            return catalog.forIds(ids);
+        }));
     }
 
-    private static AssistantPrompt prompt(String question, JSONArray tasks) throws Exception {
-        JSONObject day = new JSONObject().put("date", "2026-11-29").put("today", new JSONArray());
-        JSONObject message = new JSONObject().put("role", "user")
-                .put("content", question + "\n\nTagesstand der App (Lesekontext):\n" + day);
-        return new AssistantPrompt(new JSONObject().put("tasks", tasks)
-                .put("messages", new JSONArray().put(message)));
+    @After public void close() { database.close(); }
+
+    private void task(String id, String title, int order) {
+        TaskId key = TaskId.of(id);
+        var def = TaskDefinition.basic(title, TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of());
+        tasks.insertTask(Task.create(key, def, DATE, order));
+        tasks.putScheduleEntries(List.of(new TaskScheduleEntry("s-" + id, key, TaskSlot.MORNING, order)));
     }
 
-    @Test public void duplicateNameAsksForIdentityBeforeProducingAnOperation() throws Exception {
-        JSONArray tasks = new JSONArray().put(task("a", "Einkauf")).put(task("b", "Einkauf"));
-        JSONObject rename = new JSONObject().put("umbenennen", "Einkauf").put("neuerTitel", "Markt");
-        JSONObject reply = prompt("Benenne Einkauf in Markt um", tasks).response(rename, "proposal");
-        assertFalse(reply.has("proposal"));
-        assertTrue(reply.getString("message").contains("#b"));
-        JSONObject confirmedTarget = prompt("Die Aufgabe #b", tasks).response(rename, "proposal")
-                .getJSONObject("proposal").getJSONArray("operations").getJSONObject(0);
-        assertEquals("b", confirmedTarget.getString("taskId"));
-        assertEquals("c".repeat(64), confirmedTarget.getString("expectedFingerprint"));
-        assertEquals("bestehende Notiz", confirmedTarget.getJSONObject("definition").getString("note"));
+    private static AgentConversationStore.Message msg(String role, String text) {
+        return new AgentConversationStore.Message("m", 1, role, text, 0);
     }
 
-    @Test public void clarificationRestoresRequestedActionAndExactGermanTitle() throws Exception {
-        JSONArray tasks = new JSONArray().put(task("a", "Einkauf")).put(task("b", "Einkauf"));
+    private AssistantPrompt prompt(String question) throws Exception {
+        return new AssistantPrompt(List.of(msg("user", question)), day, lookup);
+    }
+
+    @Test public void dayAndCreateSkipAllCatalogQueries() throws Exception {
+        lookup = new AssistantTaskLookup() {
+            @Override public List<Name> candidates(String question, String latest) {
+                throw new AssertionError("Unexpected catalog search");
+            }
+            @Override public List<Name> matches(String target, String latest) {
+                throw new AssertionError("Unexpected target search");
+            }
+            @Override public AgentTaskSnapshot definition(String id) {
+                throw new AssertionError("Unexpected definition read");
+            }
+        };
+        assertTrue(prompt("Was steht heute noch an?").todayOverviewIfRequested().getString("message").contains("Anziehen"));
+        assertTrue(prompt("Erstelle eine Aufgabe Blumen gießen").grammar().contains("root ::= \"{\" create"));
+    }
+
+    @Test public void clarificationLoadsOnlyChosenDuplicateAndKeepsOriginalCommand() throws Exception {
+        task("a", "Einkauf", 1);
+        task("b", "Einkauf", 2);
         String question = "Benenne Einkauf in Wochenendeinkauf um.";
         JSONObject rename = new JSONObject().put("umbenennen", "Einkauf").put("neuerTitel", "Wochenende");
-        String choices = prompt(question, tasks).response(rename, "p").getString("message");
-        JSONArray messages = new JSONArray().put(new JSONObject().put("role", "user").put("content", question))
-                .put(new JSONObject().put("role", "assistant").put("content", choices))
-                .put(new JSONObject().put("role", "user").put("content",
-                        "#b\n\nTagesstand der App (Lesekontext):\n{\"date\":\"2026-11-29\",\"today\":[]}"));
-        AssistantPrompt clarified = new AssistantPrompt(new JSONObject().put("tasks", tasks).put("messages", messages));
+        String choices = prompt(question).response(rename, "p").getString("message");
+        assertTrue(choices.contains("#a") && choices.contains("#b"));
+        assertTrue(loaded.isEmpty());
+        var clarified = new AssistantPrompt(List.of(msg("user", question), msg("assistant", choices),
+                msg("user", "#b")), day, lookup);
         assertTrue(clarified.text().contains(question));
-        JSONObject op = clarified.response(rename, "p").getJSONObject("proposal")
-                .getJSONArray("operations").getJSONObject(0);
+        var op = clarified.response(rename, "p").getJSONObject("proposal").getJSONArray("operations").getJSONObject(0);
         assertEquals("b", op.getString("taskId"));
         assertEquals("Wochenendeinkauf", op.getJSONObject("definition").getString("title"));
+        assertEquals(64, op.getString("expectedFingerprint").length());
+        assertEquals(List.of(TaskId.of("b")), loaded);
     }
 
-    @Test public void overviewUsesCurrentDataAndLeavesSpecificQuestionsToTheModel() throws Exception {
-        JSONArray tasks = new JSONArray();
-        assertEquals("Für heute sind keine offenen Aufgaben eingetragen.",
-                prompt("Was steht heute noch an?", tasks).todayOverviewIfRequested().getString("message"));
-        assertNull(prompt("Was steht heute bei Einkauf an?", tasks).todayOverviewIfRequested());
-    }
-
-    @Test public void largeCatalogKeepsNamedTaskWithinPromptBudget() throws Exception {
-        JSONArray tasks = new JSONArray();
-        for (int i = 0; i < 500; i++) tasks.put(task("id" + i, "Aufgabe Nummer " + i));
-        tasks.put(task("ziel", "Gartentor reparieren"));
-        AssistantPrompt prompt = prompt("Was weißt du über Gartentor reparieren?", tasks);
-        assertTrue(prompt.text().contains("Gartentor reparieren · note=bestehende Notiz"));
-        assertTrue(prompt.text().length() < 4000);
+    @Test public void lateUnicodeTitleGetsDetailsWithoutLoadingOtherDefinitions() throws Exception {
+        database.runInTransaction(() -> {
+            for (int i = 0; i < 1200; i++) task("id" + i, "Termin Nummer " + i, i);
+            task("ziel", "Öl für die Tür", 1200);
+        });
+        String text = prompt("Was weißt du über ÖL FÜR DIE TÜR?").text();
+        assertTrue(text.contains("Öl für die Tür"));
+        assertTrue(text.length() < 4000);
+        assertEquals(List.of(TaskId.of("ziel")), loaded);
     }
 }

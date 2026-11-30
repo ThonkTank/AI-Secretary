@@ -5,10 +5,6 @@ import de.thonktank.autosecretary.MomentSource;
 import de.thonktank.autosecretary.SystemMomentSource;
 import de.thonktank.autosecretary.domain.model.FlowCandidate;
 import de.thonktank.autosecretary.domain.model.FlowTaskSheetPlacement;
-import de.thonktank.autosecretary.domain.model.StepActivationKind;
-import de.thonktank.autosecretary.domain.model.StepFlowDefinition;
-import de.thonktank.autosecretary.domain.model.StepResourceLease;
-import de.thonktank.autosecretary.domain.model.StepTransition;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
@@ -33,7 +29,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -129,6 +124,7 @@ public final class MaterializeDueOccurrences {
                         carries.getOrDefault(task.id, Collections.emptyList()),
                         templates.getOrDefault(task.id, Collections.emptyList()),
                         globalNextOrders, stepsByOccurrence, schedule, scheduleRanks, resumableOccurrences);
+            today.pruneTodayPlacements();
             return changed;
         });
     }

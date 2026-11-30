@@ -229,23 +229,25 @@ def run(serial: str, reports: Path) -> None:
             raise AssertionError("Isolated test APK installation failed")
     reports.mkdir(parents=True, exist_ok=True)
     try:
+        # The isolated diagnostic target was built from this checkout.
+        database_contract = ROOT / "app/src/main/java/de/thonktank/autosecretary/DatabaseContract.java"
+        version = int(re.search(r"\bint VERSION = (\d+);", database_contract.read_text()).group(1))
         control = reports / "normal-control"
         control.mkdir()
         device.probe(control, "seed", "DiagnosticFixtureInstrumentation", "OK (1 diagnostic fixture)",
-                     fixturePhase="seed", fixtureSchema="27")
+                     fixturePhase="seed", fixtureSchema=str(version))
         device.probe(control, "normal", "NormalDiagnosticRecoveryInstrumentation", "OK (1 normal diagnostic recovery)")
-        for version in (24, 27):
-            for abort in (False, True):
-                case = reports / f"schema-{version}-{'abort' if abort else 'finish'}"
-                case.mkdir()
-                device.probe(case, "seed", "DiagnosticFixtureInstrumentation", "OK (1 diagnostic fixture)",
-                             fixturePhase="seed", fixtureSchema=str(version))
-                held_diagnosis(device, case, abort)
-                device.probe(case, "normal", "NormalDiagnosticRecoveryInstrumentation", "OK (1 normal diagnostic recovery)")
-                print(f"PASS {case.name}: native events, unchanged schema/data, normal timer/worker recovery", flush=True)
+        for abort in (False, True):
+            case = reports / f"schema-{version}-{'abort' if abort else 'finish'}"
+            case.mkdir()
+            device.probe(case, "seed", "DiagnosticFixtureInstrumentation", "OK (1 diagnostic fixture)",
+                         fixturePhase="seed", fixtureSchema=str(version))
+            held_diagnosis(device, case, abort)
+            device.probe(case, "normal", "NormalDiagnosticRecoveryInstrumentation", "OK (1 normal diagnostic recovery)")
+            print(f"PASS {case.name}: native events, unchanged schema/data, normal timer/worker recovery", flush=True)
         result = {"status": "passed", "serial": serial,
             "apiLevel": device.shell("getprop", "ro.build.version.sdk").strip(),
-            "schemas": [24, 27], "endings": ["finish", "abort"], "normalControl": True,
+            "schemas": [version], "endings": ["finish", "abort"], "normalControl": True,
             "elapsedSeconds": round(time.monotonic() - started, 2)}
         (reports / "result.json").write_text(json.dumps(result, indent=2))
         print(json.dumps(result), flush=True)

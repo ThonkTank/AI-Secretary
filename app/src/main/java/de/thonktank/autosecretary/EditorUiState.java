@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
@@ -209,131 +208,14 @@ public final class EditorUiState {
 
     public static EditorUiState fromBundle(Bundle bundle) {
         if (bundle == null || !bundle.getBoolean("open", false)) return closed();
-        if (bundle.getInt("format_version") >= 2 && bundle.getBundle("draft") != null) {
-            TaskEditorDraft draft = TaskEditorDraft.fromBundle(bundle.getBundle("draft"));
-            Page fallback = bundle.getString("task_id") == null ? Page.TITLE : Page.SUMMARY;
-            return new EditorUiState(true, bundle.getBoolean("loading"),
-                    bundle.getBoolean("saving"), bundle.getString("task_id"), draft,
-                    TaskEditorNavigation.fromBundle(bundle.getBundle("navigation"), fallback),
-                    TaskEditorFeedback.fromBundle(bundle.getBundle("feedback")),
-                    TaskDraftSnapshot.fromBundle(bundle.getBundle("baseline"), draft));
-        }
-        return fromLegacyBundle(bundle);
-    }
-
-    static boolean discardsLegacyFlow(Bundle bundle) {
-        if (bundle == null || !bundle.getBoolean("open") || bundle.getInt("format_version") >= BUNDLE_VERSION)
-            return false;
-        Bundle draft = bundle.getBundle("draft");
-        Bundle baseline = bundle.getBundle("baseline");
-        return hasLegacyFlow(draft, "steps")
-                || (baseline != null && hasLegacyFlow(baseline.getBundle("draft"), "steps"))
-                || (draft == null && hasLegacyFlow(bundle, "step_states"));
-    }
-
-    @SuppressWarnings("deprecation")
-    private static boolean hasLegacyFlow(Bundle draft, String stepsKey) {
-        if (draft == null) return false;
-        ArrayList<Bundle> steps = draft.getParcelableArrayList(stepsKey);
-        if (steps != null && steps.stream().anyMatch(step ->
-                step != null && "FOLLOW_UP".equals(step.getString("activation")))) return true;
-        Bundle flow = draft.getBundle("flow");
-        if (flow == null) return false;
-        ArrayList<Bundle> transitions = flow.getParcelableArrayList("transitions");
-        ArrayList<Bundle> leases = flow.getParcelableArrayList("leases");
-        List<?> resources = flow.getParcelableArrayList("resources");
-        return (transitions != null && !transitions.isEmpty())
-                || (leases != null && !leases.isEmpty())
-                || (resources != null && resources.stream().anyMatch(item ->
-                        item instanceof Bundle resource && (resource.getString("persisted") == null
-                                || resource.getBoolean("changed"))));
-    }
-
-    private static EditorUiState fromLegacyBundle(Bundle bundle) {
-        List<EditorStepState> steps = new ArrayList<>();
-        ArrayList<Bundle> values = bundle.getParcelableArrayList("step_states");
-        if (values != null) for (Bundle value : values) steps.add(EditorStepState.fromBundle(value).asScheduled());
-        TaskEditorDraft draft = new TaskEditorDraft(bundle.getString("title", ""),
-                BundleValues.enumValue(TaskSlot.class, bundle.getString("slot"), TaskSlot.MORNING),
-                BundleValues.integer(bundle, "estimated"), BundleValues.enumValue(Recurrence.class,
-                bundle.getString("recurrence"), Recurrence.ONCE), bundle.getInt("interval", 2),
-                bundle.getInt("weekdays"), bundle.getInt("times"),
-                BundleValues.enumValue(TaskBoundKind.class, bundle.getString("bound"),
-                        TaskBoundKind.FOREVER), BundleValues.date(bundle, "until"),
-                BundleValues.integer(bundle, "weeks"), BundleValues.integer(bundle, "count"),
-                BundleValues.date(bundle, "deadline"), bundle.getString("note", ""), steps,
-                bundle.getInt("next_id", 1));
-        String legacyBaseline = bundle.getString("baseline");
-        TaskDraftSnapshot baseline = legacyBaseline == null
-                || legacyBaseline.equals(legacySignature(draft)) ? draft.snapshot()
-                : TaskDraftSnapshot.legacyDifferent(draft);
-        return new EditorUiState(true, bundle.getBoolean("loading"), bundle.getBoolean("saving"),
-                bundle.getString("task_id"), draft,
-                new TaskEditorNavigation(TaskEditorNavigation.restorePage(
-                        bundle.getString("page"), bundle.getString("task_id") == null
-                                ? Page.TITLE : Page.SUMMARY),
-                        bundle.getBoolean("return_summary"), bundle.getString("expanded")),
-                legacyFeedback(bundle), baseline);
-    }
-
-    private static TaskEditorFeedback legacyFeedback(Bundle bundle) {
-        Set<ValidationIssue> issues = new LinkedHashSet<>();
-        ArrayList<Bundle> issueValues = bundle.getParcelableArrayList("validation_issues");
-        if (issueValues != null) for (Bundle value : issueValues) {
-            ValidationIssue issue = ValidationIssue.fromBundle(value);
-            if (issue != null) issues.add(issue);
-        }
-        if (issueValues == null) {
-            ArrayList<String> legacy = bundle.getStringArrayList("errors");
-            if (legacy != null) for (String value : legacy) {
-                ValidationIssue issue = legacyIssue(value);
-                if (issue != null) issues.add(issue);
-            }
-        }
-        Set<Page> pages = new LinkedHashSet<>();
-        ArrayList<String> pageValues = bundle.getStringArrayList("attempted_pages");
-        if (pageValues != null) for (String value : pageValues)
-            pages.add(TaskEditorNavigation.restorePage(value, Page.TITLE));
-        ArrayList<String> stepValues = bundle.getStringArrayList("attempted_steps");
-        return new TaskEditorFeedback(issues, pages,
-                stepValues == null ? Collections.emptySet() : new LinkedHashSet<>(stepValues),
-                BundleValues.enumValue(Prompt.class, bundle.getString("prompt"), Prompt.NONE),
-                bundle.getString("storage_error", ""));
-    }
-
-    private static ValidationIssue legacyIssue(String value) {
-        if ("title".equals(value)) return ValidationIssue.task(ValidationIssue.Field.TITLE);
-        if ("duration".equals(value)) return ValidationIssue.task(ValidationIssue.Field.DURATION);
-        if ("weekdays".equals(value)) return ValidationIssue.task(ValidationIssue.Field.WEEKDAYS);
-        if ("interval".equals(value)) return ValidationIssue.task(ValidationIssue.Field.INTERVAL);
-        if ("times".equals(value)) return ValidationIssue.task(ValidationIssue.Field.TIMES);
-        if ("bound".equals(value)) return ValidationIssue.task(ValidationIssue.Field.BOUND);
-        if (value != null && value.startsWith("step-interval:"))
-            return ValidationIssue.step(ValidationIssue.Field.STEP_INTERVAL,
-                    value.substring("step-interval:".length()));
-        if (value != null && value.startsWith("amount:"))
-            return ValidationIssue.step(ValidationIssue.Field.STEP_AMOUNT,
-                    value.substring("amount:".length()));
-        if (value != null && value.startsWith("step:"))
-            return ValidationIssue.step(ValidationIssue.Field.STEP_TITLE,
-                    value.substring("step:".length()));
-        return null;
-    }
-
-    private static String legacySignature(TaskEditorDraft draft) {
-        StringBuilder result = new StringBuilder(Objects.toString(draft.title, "").trim()
-                + '|' + draft.slot + '|' + draft.estimatedMinutes + '|' + draft.recurrence
-                + '|' + draft.intervalDays + '|' + draft.weekdayMask + '|'
-                + draft.timeOfDayMask + '|' + draft.boundKind + '|' + draft.boundUntilOn
-                + '|' + draft.boundWeeks + '|' + draft.remainingCount + '|'
-                + draft.deadlineOn + '|' + draft.note);
-        result.append('|').append(draft.missedOccurrenceMode);
-        for (EditorStepState step : draft.steps)
-            result.append('|').append(step.id).append(':').append(step.text).append(':')
-                    .append(step.cadenceMode).append(':').append(step.weekdayMask).append(':')
-                    .append(step.intervalDays).append(':')
-                    .append(step.prescription.amount).append(':')
-                    .append(step.note);
-        return result.toString();
+        if (bundle.getInt("format_version") != BUNDLE_VERSION || bundle.getBundle("draft") == null)
+            return closed();
+        TaskEditorDraft draft = TaskEditorDraft.fromBundle(bundle.getBundle("draft"));
+        Page fallback = bundle.getString("task_id") == null ? Page.TITLE : Page.SUMMARY;
+        return new EditorUiState(true, bundle.getBoolean("loading"),
+                bundle.getBoolean("saving"), bundle.getString("task_id"), draft,
+                TaskEditorNavigation.fromBundle(bundle.getBundle("navigation"), fallback),
+                TaskEditorFeedback.fromBundle(bundle.getBundle("feedback")),
+                TaskDraftSnapshot.fromBundle(bundle.getBundle("baseline"), draft));
     }
 }

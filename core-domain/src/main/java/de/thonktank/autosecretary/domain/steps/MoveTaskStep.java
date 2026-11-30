@@ -76,7 +76,7 @@ public final class MoveTaskStep {
         List<TaskStepTemplate> writes = new ArrayList<>();
         writes.addAll(StepTransferSupport.resequence(source, sourceTask));
         if (target != source) writes.addAll(StepTransferSupport.resequence(target, targetTask));
-        steps.insertTemplates(writes);
+        steps.upsertTemplates(writes);
         StepTransferSupport.reparentCombo(today, moving.id, targetTask.id);
 
         boolean todayMoved = false;
@@ -90,8 +90,7 @@ public final class MoveTaskStep {
                 OccurrenceStep sourceStep = StepTransferSupport.snapshot(steps,
                         sourceOccurrence.id, moving.id);
                 if (sourceStep == null) continue;
-                steps.updateOccurrenceStep(sourceStep.relocate(targetOccurrence.id,
-                        sourceStep.position));
+                steps.relocateOccurrenceStep(sourceStep.id, targetOccurrence.id, sourceStep.position);
                 today.assignRewardBookings(sourceStep.id, targetOccurrence.id);
                 todayMoved = true;
             }

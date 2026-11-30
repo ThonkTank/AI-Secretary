@@ -1,7 +1,6 @@
 package de.thonktank.autosecretary.agent;
 
 import de.thonktank.autosecretary.domain.model.*;
-import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -10,10 +9,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Conversation snapshot and persistent proposal format. */
+/** Local model reply and persistent proposal format. */
 public final class AgentJsonCodec {
-    public static final int MAX_HISTORY = 20;
-
     public static final class Turn {
         public final String message;
         public final AgentTaskChangeSet proposal;
@@ -22,43 +19,6 @@ public final class AgentJsonCodec {
             this.message = message;
             this.proposal = proposal;
         }
-    }
-
-    public String request(List<AgentConversationStore.Message> messages,
-                          List<AgentTaskSnapshot> tasks, LocalDate date, TodayUiModel today) {
-        try {
-            JSONObject root = new JSONObject().put("contractVersion", 1)
-                    .put("conversationId", "local");
-            JSONArray history = new JSONArray();
-            int first = Math.max(0, messages.size() - MAX_HISTORY);
-            for (int i = first; i < messages.size(); i++) {
-                AgentConversationStore.Message message = messages.get(i);
-                String content = message.body;
-                if (i == messages.size() - 1 && "user".equals(message.role))
-                    content += "\n\nTagesstand der App (Lesekontext):\n" + dayContext(date, today);
-                history.put(new JSONObject().put("role", message.role).put("content", content));
-            }
-            JSONArray catalog = new JSONArray();
-            for (AgentTaskSnapshot task : tasks) catalog.put(snapshot(task));
-            return root.put("messages", history).put("tasks", catalog).toString();
-        } catch (JSONException impossible) {
-            throw new IllegalStateException("Agent request could not be serialized", impossible);
-        }
-    }
-
-    private JSONObject dayContext(LocalDate date, TodayUiModel today) throws JSONException {
-        JSONArray tasks = new JSONArray();
-        for (TodayUiModel.OpenTask task : today.openTasks) {
-            JSONArray steps = new JSONArray();
-            for (var step : task.detail.steps) if (!step.isDone()) steps.put(step.title);
-            tasks.put(new JSONObject().put("execution", task.row.actionTarget.item.key())
-                    .put("title", task.row.title).put("openSteps", steps));
-        }
-        JSONObject context = new JSONObject().put("date", date.toString()).put("today", tasks);
-        if (today.focus != null)
-            context.put("selectedExecution", today.focus.actionTarget.item.key())
-                    .put("selectedTitle", today.focus.title());
-        return context;
     }
 
     public Turn response(String json) {
@@ -87,12 +47,6 @@ public final class AgentJsonCodec {
         catch (JSONException invalid) {
             throw new IllegalArgumentException("Gespeicherter Vorschlag ist beschädigt.", invalid);
         }
-    }
-
-    private static JSONObject snapshot(AgentTaskSnapshot task) throws JSONException {
-        return new JSONObject().put("id", task.id.value).put("archived", task.archived)
-                .put("fingerprint", task.fingerprint)
-                .put("definition", definition(task.definition));
     }
 
     private static JSONObject changeSet(AgentTaskChangeSet value) throws JSONException {

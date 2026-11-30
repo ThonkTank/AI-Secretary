@@ -11,6 +11,11 @@ import java.util.List;
 
 @Dao
 public interface StepDao {
+    @Query("SELECT s.* FROM occurrence_steps s JOIN occurrences o ON o.id=s.occurrenceId "
+            + "JOIN flow_run_steps r ON r.id=s.flowRunStepId AND r.runId=o.flowRunId "
+            + "WHERE s.flowRunStepId IN (:ids) AND s.done=0 AND o.state='OPEN' AND o.kind='FLOW_STEP'")
+    List<OccurrenceStepEntity> openFlowOffers(List<String> ids);
+
     @Query("SELECT * FROM occurrence_steps WHERE flowRunStepId=:id")
     List<OccurrenceStepEntity> runtimeOccurrences(String id);
     @Update(entity = OccurrenceStepEntity.class) void updateOccurrenceDetails(StepDetailsUpdate details);
@@ -26,7 +31,8 @@ public interface StepDao {
     @Query("UPDATE flow_run_steps SET note=:note WHERE id=:id")
     int updateGraphStepNote(String id, String note);
 
-    @Upsert void insertTemplates(List<TaskStepEntity> steps);
+    @Insert void insertTemplates(List<TaskStepEntity> steps);
+    @Upsert void upsertTemplates(List<TaskStepEntity> steps);
     @Update void updateTemplate(TaskStepEntity step);
     @Query("DELETE FROM task_steps WHERE id = :id") void deleteTemplate(String id);
     @Query("DELETE FROM task_steps WHERE taskId = :taskId") void deleteTemplates(String taskId);
@@ -37,7 +43,7 @@ public interface StepDao {
     List<TaskStepEntity> allTemplates();
     @Query("SELECT * FROM task_steps WHERE taskId IN (:taskIds) ORDER BY taskId, position")
     List<TaskStepEntity> templatesFor(List<String> taskIds);
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert
     void insertOccurrenceSteps(List<OccurrenceStepEntity> steps);
     @Query("SELECT * FROM occurrence_steps WHERE occurrenceId = :occurrenceId ORDER BY position")
     List<OccurrenceStepEntity> occurrenceSteps(String occurrenceId);
@@ -46,7 +52,10 @@ public interface StepDao {
     List<OccurrenceStepEntity> occurrenceStepsFor(List<String> occurrenceIds);
     @Query("SELECT * FROM occurrence_steps WHERE id = :id LIMIT 1")
     OccurrenceStepEntity occurrenceStep(String id);
-    @Update void updateOccurrenceStep(OccurrenceStepEntity step);
+    @Query("UPDATE occurrence_steps SET done=:done WHERE id=:stepId")
+    void updateExecutionProgress(String stepId, boolean done);
+    @Query("UPDATE occurrence_steps SET occurrenceId=:occurrenceId, position=:position WHERE id=:stepId")
+    void relocateOccurrenceStep(String stepId, String occurrenceId, int position);
     @Query("DELETE FROM occurrence_steps WHERE id = :id") void deleteOccurrenceStep(String id);
     @Query("UPDATE occurrence_steps SET position = :position WHERE id = :stepId")
     int updateOccurrenceStepPosition(String stepId, int position);

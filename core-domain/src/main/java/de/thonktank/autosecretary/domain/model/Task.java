@@ -160,7 +160,7 @@ public final class Task {
     public Task editDefinition(TaskDefinition definition, long newCatalogOrder,
                                LocalDate newNextDueOn) {
         return copy(definition.title, definition.recurrence, definition.intervalDays,
-                definition.weekdayMask, false, "", conditionDone, archived, newNextDueOn,
+                definition.weekdayMask, ongoing, conditionText, conditionDone, archived, newNextDueOn,
                 lastScheduledOn, lastCompletedOn, newCatalogOrder, hasCompletedOccurrence,
                 definition.estimatedMinutes, definition.boundKind, definition.boundUntilOn,
                 definition.boundWeeks, definition.remainingCount, definition.deadlineOn,

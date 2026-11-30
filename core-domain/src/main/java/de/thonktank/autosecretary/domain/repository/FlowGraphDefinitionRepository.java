@@ -7,6 +7,7 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 public interface FlowGraphDefinitionRepository {
     boolean isFlowTask(TaskId taskId);
     FlowGraphDefinition find(TaskId taskId);
+    void rememberDelay(TaskId taskId, String stepId, long expectedDefault, Long chosen);
     /** Marks even a one-node definition as FLOW; caller includes task/steps/resources in its transaction. */
     void replace(FlowGraphDefinition definition);
     /** Durable result for one editor save attempt, including process death after commit. */

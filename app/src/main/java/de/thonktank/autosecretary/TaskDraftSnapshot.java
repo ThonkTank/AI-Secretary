@@ -48,10 +48,6 @@ public final class TaskDraftSnapshot {
         return new TaskDraftSnapshot(draft, false);
     }
 
-    static TaskDraftSnapshot legacyDifferent(TaskEditorDraft draft) {
-        return new TaskDraftSnapshot(draft, true);
-    }
-
     Bundle toBundle() {
         Bundle bundle = new Bundle();
         bundle.putBundle("draft", new TaskEditorDraft(title, slot, estimatedMinutes, recurrence,

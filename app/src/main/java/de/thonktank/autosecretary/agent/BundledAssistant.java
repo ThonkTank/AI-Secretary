@@ -6,7 +6,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.security.KeyStore;
 import java.util.UUID;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -17,27 +16,16 @@ public final class BundledAssistant implements AgentInference {
     private static final long MODEL_BYTES = 639446688L;
     private final Context app;
 
-    public BundledAssistant(Context app) {
+    private final AssistantTaskLookup tasks;
+
+    public BundledAssistant(Context app, AssistantTaskLookup tasks) {
         this.app = app.getApplicationContext();
+        this.tasks = tasks;
     }
 
-    public static void removeGatewayCredentials(Context context) {
-        File file = new File(context.getNoBackupFilesDir(), "agent-gateway-connection");
-        AtomicFile legacy = new AtomicFile(file);
-        if (!file.exists() && !new File(file + ".bak").exists() && !new File(file + ".new").exists()) return;
+    @Override public synchronized String turn(java.util.List<AgentConversationStore.Message> history, AssistantDay day) throws IOException {
         try {
-            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-            store.load(null);
-            store.deleteEntry("autosecretary-agent-gateway");
-        } catch (Exception unavailable) {
-            android.util.Log.w("BundledAssistant", "Could not remove obsolete keystore alias", unavailable);
-        }
-        legacy.delete();
-    }
-
-    @Override public synchronized String turn(String requestJson) throws IOException {
-        try {
-            AssistantPrompt prompt = new AssistantPrompt(new JSONObject(requestJson));
+            AssistantPrompt prompt = new AssistantPrompt(history, day, tasks);
             JSONObject today = prompt.todayOverviewIfRequested();
             if (today != null) return today.toString();
             String output = NativeInference.reply(modelFile().getPath(), prompt.text(), prompt.grammar());

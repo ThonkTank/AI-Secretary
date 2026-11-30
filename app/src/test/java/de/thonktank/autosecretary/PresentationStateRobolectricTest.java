@@ -660,9 +660,8 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void newTaskEditorOpensWithoutLoadingTheFlowCapacityCatalog() {
-        new de.thonktank.autosecretary.domain.usecase.SaveCapacityResource(
-                repository.flows, repository.transactions, () -> "shared-rack")
-                .execute("shared-rack", "Wäscheständer", 2);
+        repository.flows.putCapacityResource(new de.thonktank.autosecretary.domain.model.CapacityResource(
+                "shared-rack", "Wäscheständer", 2));
         ManualExecutor worker = new ManualExecutor();
         editorViewModel = newEditorViewModel(new SavedStateHandle(), worker);
 
@@ -690,6 +689,25 @@ public final class PresentationStateRobolectricTest {
         worker.runAll();
 
         assertFalse(editorValue().open);
+    }
+
+    @Test public void savingDeletedTaskKeepsDraftAndExplainsTheMissingTask() {
+        var definition = TaskDefinition.basic("Alt", TaskSlot.MORNING, Recurrence.ONCE, 1, 0,
+                Collections.emptyList());
+        TaskId id = new de.thonktank.autosecretary.domain.usecase.CreateTask(repository.catalog,
+                repository.steps, repository.today, repository.transactions, clock, () -> "stale-task")
+                .execute(definition);
+        editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
+        editorViewModel.dispatch(TaskEditorAction.open(id.value));
+        var draft = editorValue().withDraft("Neuer Titel", TaskSlot.MORNING, Recurrence.ONCE,
+                1, 0, Collections.emptyList());
+        repository.catalog.deleteTask(id);
+        editorViewModel.dispatch(TaskEditorAction.save(draft));
+        assertTrue(editorValue().open);
+        assertFalse(editorValue().saving);
+        assertEquals("Neuer Titel", editorValue().title);
+        assertTrue(editorValue().storageError.contains("existiert nicht mehr"));
+        assertTrue(repository.catalog.allTasks().isEmpty());
     }
 
     @Test public void completedSaveCannotCloseANewerEditorGeneration() {
@@ -973,6 +991,35 @@ public final class PresentationStateRobolectricTest {
         assertEquals(TaskSlot.EVENING,
                 management.state().getValue().content.schedule.get(0).slot);
         management.onCleared();
+    }
+
+    @Test public void restoredAllSelectionWaitsForScopeAndLoadedExecutionsInEitherOrder() {
+        var task = tasks.catalog.create.execute(TaskDefinition.basic("Später", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, Collections.emptyList()));
+        tasks.today.materializeDue.execute();
+        String id = repository.today.openOccurrence(task).id;
+        repository.today.setTodayHidden(de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE,
+                id, TODAY, true);
+        String key = "OCCURRENCE:" + id;
+        for (boolean scopeFirst : List.of(true, false)) {
+            SavedStateHandle handle = new SavedStateHandle();
+            handle.set("today_selected_item", key);
+            ManualExecutor worker = new ManualExecutor();
+            viewModel = newViewModel(handle, worker);
+            if (scopeFirst) viewModel.showAllExecutions(true);
+            worker.runAll();
+            if (!scopeFirst) viewModel.showAllExecutions(true);
+            assertEquals(key, handle.get("today_selected_item"));
+            assertTrue(value().today().openTasks.isEmpty());
+            assertEquals(key, value().today().focus.actionTarget.item.key());
+            viewModel.onCleared();
+            viewModel = null;
+        }
+        SavedStateHandle missing = new SavedStateHandle();
+        missing.set("today_selected_item", "OCCURRENCE:removed");
+        viewModel = newViewModel(missing);
+        viewModel.showAllExecutions(true);
+        assertNull(missing.get("today_selected_item"));
     }
 
     @Test public void managementRequestSurvivesRecreationUntilExplicitConfirmation() {

@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
 import java.util.List;
+import java.util.Map;
 
 /** Reusable templates, materialized steps, ordering and their atomic set results. */
 public interface StepRepository {
@@ -13,6 +14,7 @@ public interface StepRepository {
     /** Caller owns the transaction; changes only the chosen execution and source note. */
     boolean updateNote(String stepId, String note);
     void insertTemplates(List<TaskStepTemplate> steps);
+    void upsertTemplates(List<TaskStepTemplate> steps);
     void updateTemplate(TaskStepTemplate template);
     void deleteTemplates(TaskId taskId);
     void deleteTemplate(String id);
@@ -20,11 +22,13 @@ public interface StepRepository {
     TaskStepTemplate findTemplate(String id);
     List<TaskStepTemplate> allTemplates();
     List<TaskStepTemplate> templatesFor(List<TaskId> taskIds);
+    Map<String, OccurrenceStep> openFlowOffers(List<String> runtimeStepIds);
     void insertOccurrenceSteps(List<OccurrenceStep> steps);
     OccurrenceStep findOccurrenceStep(String id);
     List<OccurrenceStep> occurrenceSteps(String occurrenceId);
     List<OccurrenceStep> occurrenceStepsFor(List<String> occurrenceIds);
-    void updateOccurrenceStep(OccurrenceStep step);
+    void updateExecutionProgress(OccurrenceStep step);
+    void relocateOccurrenceStep(String stepId, String occurrenceId, int position);
     void deleteOccurrenceStep(String id);
     void updateOccurrenceStepPositions(List<TodayStepPositionUpdate> updates);
 }

@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary.presentation.today;
 
 import de.thonktank.autosecretary.AppContainer;
+import de.thonktank.autosecretary.StepToggleCommand;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.EditorStepState;
 import de.thonktank.autosecretary.R;
@@ -94,17 +95,22 @@ public final class TodayViewModel extends ViewModel {
     private final TodayCoordinator todayCoordinator;
     private final TodayStepDialogs stepDialogs;
     @Nullable private final TimerManager timers;
+    private final StepToggleCommand stepToggle;
     private final TimerManager.Listener timerListener = this::publishTimers;
     private boolean timerPermissionWarningShown;
     private TodayScreenState current;
     private LocalDate loadedDate;
     private TodayUiModel overview = TodayUiModel.empty();
     private boolean allTasksVisible;
+    private boolean listScopeKnown;
+    private boolean overviewLoaded;
+    private boolean restoringSelection;
     public void showAllExecutions(boolean all) {
         synchronized (actionLock) {
-            if (all == allTasksVisible) return;
+            if (listScopeKnown && all == allTasksVisible) return;
+            listScopeKnown = true;
             allTasksVisible = all;
-            selectTodayItem(selectedItemKey);
+            if (overviewLoaded) selectTodayItem(selectedItemKey);
         }
     }
     private String selectedItemKey;
@@ -166,8 +172,10 @@ public final class TodayViewModel extends ViewModel {
         this.navigator = navigator;
         this.savedState = savedState;
         selectedItemKey = savedState.get("today_selected_item");
+        restoringSelection = selectedItemKey != null;
         this.worker = worker;
         this.timers = timers;
+        this.stepToggle = new StepToggleCommand(today.toggleStep, timers);
         DisplayPreferences display = preferences.displayPreferences();
         List<TodayRequest> restored = requestState.decode(savedState.get(SAVED_REQUESTS));
         Long sequence = savedState.get(SAVED_REQUEST_SEQUENCE);
@@ -193,14 +201,14 @@ public final class TodayViewModel extends ViewModel {
                 invalidations, this::loadedDashboardDate);
         if (collectionExecutor == null) {
             contentReads = LatestReadPipeline.prepared(routing.getContentChanges(), worker,
-                    ignored -> prepareContent(), this::loadContent, this::publishContent,
+                    this::prepareContent, this::loadContent, this::publishContent,
                     this::contentReadFailed);
             appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
                     this::loadAppearance, this::publishAppearance,
                     this::appearanceReadFailed);
         } else {
             contentReads = LatestReadPipeline.prepared(routing.getContentChanges(), worker,
-                    collectionExecutor, ignored -> prepareContent(), this::loadContent,
+                    collectionExecutor, this::prepareContent, this::loadContent,
                     this::publishContent, this::contentReadFailed);
             appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
                     collectionExecutor, this::loadAppearance, this::publishAppearance,
@@ -309,6 +317,7 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private void selectTodayItem(@Nullable String key) {
+        restoringSelection = false;
         TodayUiModel selected = overview.select(key, allTasksVisible);
         selectedItemKey = selected.focus == null ? null : key;
         savedState.set("today_selected_item", selectedItemKey);
@@ -486,11 +495,7 @@ public final class TodayViewModel extends ViewModel {
 
     private void toggleStep(String stepId, Long chosenDelayMillis) {
         runTodayReward(command(UiCommand.Kind.TOGGLE_STEP, stepId),
-                () -> {
-                    RewardReceipt receipt = today.toggleStep.execute(stepId, chosenDelayMillis);
-                    if (timers != null) timers.resetForStep(stepId);
-                    return receipt;
-                });
+                () -> stepToggle.execute(stepId, chosenDelayMillis));
     }
 
     private void finishStep(String stepId) {
@@ -632,8 +637,10 @@ public final class TodayViewModel extends ViewModel {
         return new Content(dashboard.loadOverview(today), dashboardOnly ? null : calendar.loadToday(), today);
     }
 
-    private void prepareContent() {
-        dashboard.prepare();
+    private void prepareContent(PresentationInvalidation invalidation) {
+        if (invalidation.getCause() != PresentationInvalidationCause.CALENDAR
+                && invalidation.getCause() != PresentationInvalidationCause.CALENDAR_POLICY)
+            dashboard.prepare();
     }
 
     private FocusStepLimit loadAppearance(PresentationInvalidation invalidation) {
@@ -671,7 +678,11 @@ public final class TodayViewModel extends ViewModel {
         if (flowDeadlines != null) flowDeadlines.update(composed.flowRuns);
         synchronized (actionLock) {
             overview = composed;
-            selectTodayItem(selectedItemKey);
+            overviewLoaded = true;
+            if (restoringSelection && !listScopeKnown)
+                todayCoordinator.rebind(overview);
+            else
+                selectTodayItem(selectedItemKey);
         }
     }
 

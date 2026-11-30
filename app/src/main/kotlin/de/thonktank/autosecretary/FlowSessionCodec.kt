@@ -9,7 +9,7 @@ import java.io.File
 import java.io.IOException
 import java.util.zip.CRC32
 
-/** Versioned files containing explicit primitives. Draft field keys are shared with the legacy Bundle reader. */
+/** Versioned files containing explicit primitives. */
 internal object FlowSessionCodec {
     private const val HEAD = 0x464c5348
     private const val DRAFT = 0x464c4452

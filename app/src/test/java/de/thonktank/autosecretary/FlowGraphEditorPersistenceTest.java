@@ -129,6 +129,9 @@ public final class FlowGraphEditorPersistenceTest {
         FlowGraphDefinitionRepository failing = new FlowGraphDefinitionRepository() {
             @Override public boolean isFlowTask(TaskId taskId) { return graphs.isFlowTask(taskId); }
             @Override public FlowGraphDefinition find(TaskId taskId) { return graphs.find(taskId); }
+            @Override public void rememberDelay(TaskId taskId, String stepId, long expected, Long chosen) {
+                graphs.rememberDelay(taskId, stepId, expected, chosen);
+            }
             @Override public void replace(FlowGraphDefinition definition) { graphs.replace(definition); throw new IllegalStateException("Save failed"); }
             @Override public TaskId findSaveResult(String key) { return graphs.findSaveResult(key); }
             @Override public void recordSaveResult(String key, TaskId taskId) { graphs.recordSaveResult(key, taskId); }
@@ -203,7 +206,7 @@ public final class FlowGraphEditorPersistenceTest {
         FlowEditorDraft editing = FlowEditorDraft.from(load.execute(id));
         TaskStepTemplate old = repository.steps.templates(id).get(0);
         StepPrescription changed = new StepPrescription(StepAmount.setsReps(3, 8), RestTimerPolicy.inherit());
-        repository.steps.insertTemplates(Collections.singletonList(new TaskStepTemplate(old.id, id, old.position,
+        repository.steps.upsertTemplates(Collections.singletonList(new TaskStepTemplate(old.id, id, old.position,
                 old.text, old.weekdayMask, old.intervalDays, changed, "Neue Notiz", old.activationKind)));
         String resourceId = editing.capacities.resources.get(0).persistedId;
         repository.flows.putCapacityResource(new CapacityResource(resourceId, "Live-Name", 2));

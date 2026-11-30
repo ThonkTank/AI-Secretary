@@ -55,6 +55,14 @@ public final class SqlFlowGraphDefinitionRepository implements FlowGraphDefiniti
         return new FlowGraphDefinition(taskId, new FlowTileGraph(ids, links), nodes, leases);
     }
 
+    @Override public void rememberDelay(TaskId taskId, String stepId, long expectedDefault, Long chosen) {
+        database().execSQL("UPDATE flow_step_waits SET lastUsedDelayMillis=? WHERE stepId=? "
+                + "AND mode='REMEMBER_LAST' AND defaultDelayMillis=? AND lastUsedDelayMillis IS NOT ? "
+                + "AND EXISTS (SELECT 1 FROM task_steps s JOIN tasks t ON t.id=s.taskId "
+                + "WHERE s.id=flow_step_waits.stepId AND t.id=? AND t.taskKind='FLOW')",
+                new Object[]{chosen, stepId, expectedDefault, chosen, taskId.value});
+    }
+
     @Override public void replace(FlowGraphDefinition definition) {
         SupportSQLiteDatabase db = database();
         Set<String> templateIds = new HashSet<>();

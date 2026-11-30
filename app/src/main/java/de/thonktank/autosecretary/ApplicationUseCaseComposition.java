@@ -15,7 +15,6 @@ import de.thonktank.autosecretary.domain.schedule.MoveTaskPlacement;
 import de.thonktank.autosecretary.domain.steps.MoveTaskStep;
 import de.thonktank.autosecretary.domain.steps.SwapTaskSteps;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
-import de.thonktank.autosecretary.domain.usecase.ActivateReadyFlows;
 import de.thonktank.autosecretary.domain.usecase.AdvanceTodayStep;
 import de.thonktank.autosecretary.domain.usecase.ApplyComboDecay;
 import de.thonktank.autosecretary.domain.usecase.CatalogUseCases;
@@ -32,7 +31,6 @@ import de.thonktank.autosecretary.domain.usecase.HarvestOccurrence;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
-import de.thonktank.autosecretary.domain.usecase.LoadFlowRuns;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskDetails;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
@@ -40,10 +38,8 @@ import de.thonktank.autosecretary.domain.usecase.MoveTodayStep;
 import de.thonktank.autosecretary.domain.usecase.RecordRepetitionResult;
 import de.thonktank.autosecretary.domain.usecase.RecordSetResult;
 import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
-import de.thonktank.autosecretary.domain.usecase.SaveCapacityResource;
 import de.thonktank.autosecretary.domain.usecase.SaveTaskConfiguration;
 import de.thonktank.autosecretary.domain.usecase.SettlePreviousPartialOccurrences;
-import de.thonktank.autosecretary.domain.usecase.StartFlowCandidate;
 import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
 import de.thonktank.autosecretary.domain.usecase.ToggleStep;
 import de.thonktank.autosecretary.domain.usecase.UndoOccurrence;
@@ -87,15 +83,14 @@ final class ApplicationUseCaseComposition {
         CreateTask create = new CreateTask(catalogRepository, stepRepository, todayRepository,
                 transactions, clock, ids);
         UpdateTask update = new UpdateTask(catalogRepository, stepRepository, todayRepository,
-                flowRepository,
                 transactions, ids, clock);
         LoadTaskCatalog loadTaskCatalog = new LoadTaskCatalog(catalogRepository, stepRepository, transactions);
-        LoadAgentTaskCatalog loadAgentTaskCatalog = new LoadAgentTaskCatalog(loadTaskCatalog);
+        LoadAgentTaskCatalog loadAgentTaskCatalog = new LoadAgentTaskCatalog(loadTaskCatalog::forIds);
         var receipts = new de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts(database.catalog());
         catalog = new CatalogUseCases(create, update,
                 new MoveTaskPlacement(catalogRepository, todayRepository, transactions),
                 new DeleteTask(catalogRepository, transactions),
-                new LoadTaskDetails(catalogRepository, stepRepository),
+                new LoadTaskDetails(catalogRepository, stepRepository, transactions),
                 loadTaskCatalog,
                 new MoveScheduleEntry(catalogRepository, todayRepository, transactions),
                 new MoveTaskStep(catalogRepository, stepRepository, todayRepository, transactions),

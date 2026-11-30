@@ -8,7 +8,10 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
-import java.util.Comparator;
+import de.thonktank.autosecretary.domain.model.AgentTaskSnapshot;
+import de.thonktank.autosecretary.agent.AssistantTaskLookup.Name;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -42,65 +45,67 @@ final class AssistantPrompt {
             "^(?:bitte\\s+)?benenn(?:e)?\\s+(?:die Aufgabe\\s+)?(.+?)\\s+in\\s+(.+?)\\s+um[.!]?\\s*$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final String CHOOSE = "Welche Aufgabe meinst du? Nenne bitte die Kennung:";
-    private static final String DAY_MARKER = "\n\nTagesstand der App (Lesekontext):\n";
-    private final JSONArray history;
-    private final List<JSONObject> catalog = new ArrayList<>();
-    private final List<JSONObject> visible = new ArrayList<>();
+    private final List<AgentConversationStore.Message> history;
+    private final AssistantTaskLookup tasks;
+    private final List<Name> visible = new ArrayList<>();
+    private final Map<String, AgentTaskSnapshot> definitions = new HashMap<>();
     private final StringBuilder catalogContext = new StringBuilder();
     private final String question;
     private final String userInput;
-    private final JSONObject day;
+    private final AssistantDay day;
 
-    AssistantPrompt(JSONObject request) throws JSONException {
-        history = request.getJSONArray("messages");
-        String content = history.getJSONObject(history.length() - 1).getString("content");
-        int marker = content.lastIndexOf(DAY_MARKER);
-        userInput = content.substring(0, marker);
+    AssistantPrompt(List<AgentConversationStore.Message> history, AssistantDay day,
+                    AssistantTaskLookup tasks) throws JSONException {
+        this.history = history;
+        this.day = day;
+        this.tasks = tasks;
+        userInput = history.get(history.size() - 1).body;
         question = resolvedQuestion(userInput);
-        day = new JSONObject(content.substring(marker + DAY_MARKER.length()));
-        JSONArray tasks = request.getJSONArray("tasks");
-        for (int i = 0; i < tasks.length(); i++) {
-            JSONObject task = tasks.getJSONObject(i);
-            if (!task.getBoolean("archived")) catalog.add(task);
+        String action = directAction();
+        if (isDayQuestion() || "create".equals(action)) {
+            return;
         }
-        // Put named candidates first, including when they occur late in a large catalog.
+        List<Name> catalog = tasks.candidates(question, userInput);
         String search = (question + " " + userInput).toLowerCase(Locale.ROOT);
-        catalog.sort(Comparator.comparingInt(task -> search.contains(title(task).toLowerCase(Locale.ROOT))
-                || search.contains("#" + task.optString("id").toLowerCase(Locale.ROOT)) ? 0 : 1));
-        for (JSONObject task : catalog) {
-            if (catalogContext.length() >= 1100) break;
-            String name = title(task);
-            String line = name;
-            if (search.contains(name.toLowerCase(Locale.ROOT))) {
-                JSONObject definition = task.getJSONObject("definition");
-                List<String> details = new ArrayList<>();
-                for (String field : List.of("note", "recurrence", "deadlineOn", "estimatedMinutes", "fallbackSlot"))
-                    if (!definition.isNull(field) && !definition.optString(field).isEmpty())
-                        details.add(field + "=" + definition.optString(field));
-                JSONArray steps = definition.optJSONArray("steps");
-                if (steps != null) {
-                    for (int i = 0; i < steps.length() && i < 12; i++)
-                        details.add(steps.getJSONObject(i).getString("text"));
-                }
-                if (!details.isEmpty()) line += " · " + String.join(" · ", details);
-            }
+        for (Name candidate : catalog) {
+            String name = candidate.title;
             int room = 1100 - catalogContext.length() - 1;
             if (room < name.length()) continue;
-            visible.add(task);
+            String line = name;
+            if (action.isEmpty() && search.contains(name.toLowerCase(Locale.ROOT))) {
+                AgentTaskSnapshot snapshot = definition(candidate);
+                if (snapshot != null) {
+                    TaskDefinition detail = snapshot.definition;
+                    List<String> fields = new ArrayList<>();
+                    if (!detail.note.isEmpty()) fields.add("note=" + detail.note);
+                    fields.add("recurrence=" + detail.recurrence);
+                    if (detail.deadlineOn != null) fields.add("deadlineOn=" + detail.deadlineOn);
+                    if (detail.estimatedMinutes != null) fields.add("estimatedMinutes=" + detail.estimatedMinutes);
+                    fields.add("fallbackSlot=" + detail.fallbackSlot);
+                    for (int i = 0; i < detail.steps.size() && i < 12; i++)
+                        fields.add(detail.steps.get(i).text);
+                    line += " · " + String.join(" · ", fields);
+                }
+            }
+            visible.add(candidate);
             catalogContext.append('\n').append(line, 0, Math.min(line.length(), room));
         }
     }
 
-    private String resolvedQuestion(String latest) throws JSONException {
-        if (history.length() < 3) return latest;
-        JSONObject prior = history.getJSONObject(history.length() - 2);
-        JSONObject original = history.getJSONObject(history.length() - 3);
-        if (!"assistant".equals(prior.optString("role")) || !"user".equals(original.optString("role"))
-                || !prior.optString("content").startsWith(CHOOSE)) return latest;
-        for (String line : prior.getString("content").split("\n")) {
+    private AgentTaskSnapshot definition(Name candidate) {
+        AgentTaskSnapshot value = definitions.computeIfAbsent(candidate.id, tasks::definition);
+        return value != null && value.definition.title.equals(candidate.title) ? value : null;
+    }
+
+    private String resolvedQuestion(String latest) {
+        if (history.size() < 3) return latest;
+        var prior = history.get(history.size() - 2);
+        var original = history.get(history.size() - 3);
+        if (!"assistant".equals(prior.role) || !"user".equals(original.role) || !prior.body.startsWith(CHOOSE))
+            return latest;
+        for (String line : prior.body.split("\n")) {
             int marker = line.lastIndexOf(" · #");
-            if (marker >= 0 && mentionsRef(latest, line.substring(marker + 3)))
-                return original.getString("content");
+            if (marker >= 0 && mentionsRef(latest, line.substring(marker + 3))) return original.body;
         }
         return latest;
     }
@@ -124,11 +129,15 @@ final class AssistantPrompt {
 
     // A direct request for the Today list has an exact answer in the local snapshot.
     JSONObject todayOverviewIfRequested() throws JSONException {
+        return isDayQuestion() ? reply(openToday()) : null;
+    }
+
+    private boolean isDayQuestion() {
         String normalized = userInput.trim().toLowerCase(Locale.GERMAN).replaceFirst("[?!.]+$", "").trim();
         return switch (normalized) {
             case "was steht heute noch an", "was steht heute an", "was steht noch an",
-                 "was ist heute noch offen", "was ist heute offen", "was ist heute noch zu tun" -> reply(openToday());
-            default -> null;
+                 "was ist heute noch offen", "was ist heute offen", "was ist heute noch zu tun" -> true;
+            default -> false;
         };
     }
 
@@ -141,25 +150,24 @@ final class AssistantPrompt {
     String text() throws JSONException {
         String action = directAction();
         if (!action.isEmpty()) return commandPrompt(action);
-        StringBuilder context = new StringBuilder("Datum: ").append(day.getString("date"));
-        JSONArray today = day.getJSONArray("today");
-        context.append("\nHeute offen (").append(today.length()).append(" Aufgaben):");
-        for (int i = 0; i < today.length(); i++) {
-            JSONObject task = today.getJSONObject(i);
-            String line = "\n" + task.getString("title") + ": " + task.getJSONArray("openSteps");
+        StringBuilder context = new StringBuilder("Datum: ").append(day.date);
+        context.append("\nHeute offen (").append(day.items.size()).append(" Aufgaben):");
+        for (var item : day.items) {
+            String line = "\n" + item.title + ": " + String.join(", ", item.openSteps);
             if (context.length() + line.length() > 2300) {
                 context.append("\nWeitere offene Schritte passen nicht in diesen Auszug.");
                 break;
             }
             context.append(line);
         }
-        if (day.has("selectedTitle")) context.append("\nIm Fokus: ").append(day.getString("selectedTitle"));
+        for (var item : day.items)
+            if (item.key.equals(day.selectedKey)) context.append("\nIm Fokus: ").append(item.title);
         context.append("\nAufgabenkatalog (Auszug):");
         context.append(catalogContext);
         StringBuilder previous = new StringBuilder();
-        for (int i = history.length() - 2; i >= 0; i--) {
-            JSONObject message = history.getJSONObject(i);
-            String line = message.getString("role") + ": " + message.getString("content") + "\n";
+        for (int i = history.size() - 2; i >= 0; i--) {
+            var message = history.get(i);
+            String line = message.role + ": " + message.body + "\n";
             if (previous.length() + line.length() > 1300) break;
             previous.insert(0, line);
         }
@@ -219,33 +227,31 @@ final class AssistantPrompt {
                 target = unquote(explicit.group(1));
                 result.put("neuerTitel", unquote(explicit.group(2)));
             }
-            List<JSONObject> matches = new ArrayList<>();
-            for (JSONObject task : catalog)
-                if (title(task).equalsIgnoreCase(target) || ("#" + task.getString("id")).equals(target))
-                    matches.add(task);
+            List<Name> matches = tasks.matches(target, userInput);
             if (matches.isEmpty()) return reply("Welche vorhandene Aufgabe meinst du mit „" + target + "“?");
-            JSONObject selected = null;
+            Name selected = null;
             if (matches.size() == 1) selected = matches.get(0);
             else {
                 StringBuilder choices = new StringBuilder(CHOOSE);
-                for (JSONObject task : matches) {
-                    String ref = "#" + task.getString("id");
+                for (Name task : matches) {
+                    String ref = "#" + task.id;
                     if (mentionsRef(userInput, ref)) {
                         if (selected != null) return reply("Bitte wähle für diese Änderung genau eine Kennung.");
                         selected = task;
                     }
-                    choices.append("\n").append(title(task)).append(" · ")
-                            .append(task.getJSONObject("definition").optString("fallbackSlot")).append(" · ").append(ref);
+                    choices.append("\n").append(task.title).append(" · ").append(task.slot).append(" · ").append(ref);
                 }
                 if (selected == null) return reply(choices.substring(0, Math.min(choices.length(), 7900)));
             }
-            if (!userInput.equals(question) && !mentionsRef(userInput, "#" + selected.getString("id")))
+            if (!userInput.equals(question) && !mentionsRef(userInput, "#" + selected.id))
                 return reply("Die ausgewählte Aufgabe hat sich geändert. Welche Aufgabe meinst du jetzt?");
             if (!visible.contains(selected) || (target.startsWith("#") && !mentionsRef(userInput, target)))
                 return reply("Bitte nenne die Aufgabe in deiner Nachricht.");
-            op.put("taskId", selected.getString("id")).put("expectedFingerprint", selected.getString("fingerprint"));
-            JSONObject definition = new JSONObject(selected.getJSONObject("definition").toString());
-            summary = "Aufgabe „" + title(selected) + "“ ";
+            AgentTaskSnapshot snapshot = definition(selected);
+            if (snapshot == null) return reply("Die Aufgabe hat sich geändert. Bitte versuche es erneut.");
+            op.put("taskId", selected.id).put("expectedFingerprint", snapshot.fingerprint);
+            JSONObject definition = AgentJsonCodec.definition(snapshot.definition);
+            summary = "Aufgabe „" + selected.title + "“ ";
             if (action.equals("löschen")) {
                 op.put("kind", "DELETE");
                 summary += "löschen";
@@ -268,16 +274,11 @@ final class AssistantPrompt {
     }
 
     private String openToday() throws JSONException {
-        JSONArray tasks = day.getJSONArray("today");
-        if (tasks.length() == 0) return "Für heute sind keine offenen Aufgaben eingetragen.";
+        if (day.items.isEmpty()) return "Für heute sind keine offenen Aufgaben eingetragen.";
         StringBuilder answer = new StringBuilder("Heute ist noch offen:");
-        for (int i = 0; i < tasks.length(); i++) {
-            JSONObject task = tasks.getJSONObject(i);
-            JSONArray steps = task.getJSONArray("openSteps");
-            List<String> names = new ArrayList<>();
-            for (int n = 0; n < steps.length(); n++) names.add(steps.getString(n));
-            String line = "\n• " + task.getString("title");
-            if (!names.isEmpty()) line += " · " + String.join(", ", names);
+        for (var item : day.items) {
+            String line = "\n• " + item.title;
+            if (!item.openSteps.isEmpty()) line += " · " + String.join(", ", item.openSteps);
             if (answer.length() + line.length() > 7800) {
                 answer.append("\nWeitere offene Schritte findest du unter „Heute“.");
                 break;
@@ -291,7 +292,6 @@ final class AssistantPrompt {
         return value.replaceFirst("^[„‚«\"]", "").replaceFirst("[“‘»\"]$", "").trim();
     }
 
-    private static String title(JSONObject task) { return task.optJSONObject("definition").optString("title"); }
     private static JSONObject reply(String message) throws JSONException {
         return new JSONObject().put("contractVersion", 1).put("message", message);
     }

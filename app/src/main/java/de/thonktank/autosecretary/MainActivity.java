@@ -75,16 +75,21 @@ public class MainActivity extends ComponentActivity {
     private SecretaryViewModel secretary;
     private final SecretaryComposeHostView.Listener chatActions = new SecretaryComposeHostView.Listener() {
         @Override public void onSend(String message) {
-            secretary.send(message, container.clock.today(), todayViewModel.state().getValue().today());
+            secretary.send(message, container.clock.today(), selectedChatExecution());
         }
         @Override public void onRetry(String id) {
-            secretary.retry(id, container.clock.today(), todayViewModel.state().getValue().today());
+            secretary.retry(id, container.clock.today(), selectedChatExecution());
         }
         @Override public void onLoadOlderMessages() { secretary.loadOlderMessages(); }
         @Override public void onConfirm(String id) { secretary.confirm(id); }
         @Override public void onReject(String id) { secretary.reject(id); }
         @Override public void onOpenTask(String key) { openChatTask(key); }
     };
+    private String selectedChatExecution() {
+        var focus = todayViewModel.state().getValue().today().focus;
+        return focus == null ? null : focus.actionTarget.item.key();
+    }
+
     private TaskEditorNavigator editorNavigator;
     private AlertDialog creationDialog;
     private UpdateDialogs updateDialogs;

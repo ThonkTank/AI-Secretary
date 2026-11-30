@@ -116,7 +116,7 @@ public final class TaskEntityMapper {
                 CarryForwardReason.fromStorage(entity.carryForwardReason), entity.flowRunStepId);
     }
 
-    public OccurrenceStepEntity toEntity(OccurrenceStep step) {
+    public OccurrenceStepEntity newOccurrenceStep(OccurrenceStep step) {
         StoredAmount amount = stored(step.prescription.amount);
         OccurrenceStepEntity entity = new OccurrenceStepEntity(step.id, step.occurrenceId, step.position, step.text,
                 step.done, amount.kind.storageCode(), amount.sets, amount.repetitions,

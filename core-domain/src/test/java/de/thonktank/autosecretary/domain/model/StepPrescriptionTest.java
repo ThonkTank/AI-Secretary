@@ -25,8 +25,10 @@ public final class StepPrescriptionTest {
         OccurrenceStep occurrence = OccurrenceStep.rehydrate("occ-step", "occ", 0, "Rudern", false,
                 template.prescription, "", Collections.emptyList(), template.id,
                 "step:" + template.id, null, CarryForwardReason.NONE);
-        FlowRunStepSnapshot snapshot = FlowRunStepSnapshot.rehydrate("flow-step", "run", 0,
-                template.id, template.text, template.prescription, "", null, null);
+        var node = new FlowGraphDefinition.Node(template.id, template.text, template.prescription,
+                template.note, FlowDelayPolicy.fixed(0));
+        var snapshot = new FlowGraphRun.Step("flow-step", node, FlowGraphRun.State.AVAILABLE,
+                null, null, null, 0);
 
         StepPrescription changed = new StepPrescription(StepAmount.setsReps(4, 8),
                 RestTimerPolicy.custom(90));
@@ -35,6 +37,6 @@ public final class StepPrescriptionTest {
 
         assertNotEquals(template.prescription, occurrence.prescription);
         assertEquals(original, occurrence.prescription);
-        assertEquals(original, snapshot.prescription);
+        assertEquals(original, snapshot.source.prescription);
     }
 }

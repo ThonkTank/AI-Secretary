@@ -52,10 +52,12 @@ public final class ApplyAgentTaskChangeSet {
     private AgentTaskChangeResult applyInsideTransaction(AgentTaskChangeSet changeSet) {
         List<TaskId> prior = receipts.find(TaskWriteReceipts.Scope.AGENT_PROPOSAL, changeSet.id);
         if (prior != null) return AgentTaskChangeResult.applied(prior);
-        Map<TaskId, AgentTaskSnapshot> snapshots = null;
+        List<TaskId> targets = new ArrayList<>();
+        for (AgentTaskOperation operation : changeSet.operations)
+            if (operation.taskId != null) targets.add(operation.taskId);
+        Map<TaskId, AgentTaskSnapshot> snapshots = agentCatalog.snapshotsById(targets);
         for (AgentTaskOperation operation : changeSet.operations) {
             if (operation.kind == AgentTaskOperation.Kind.CREATE) continue;
-            if (snapshots == null) snapshots = agentCatalog.snapshotsById();
             AgentTaskSnapshot snapshot = snapshots.get(operation.taskId);
             if (snapshot == null) {
                 Task current = catalog.findTask(operation.taskId);
@@ -76,7 +78,7 @@ public final class ApplyAgentTaskChangeSet {
             if (operation.kind == AgentTaskOperation.Kind.CREATE)
                 created.add(create.executeInsideTransaction(operation.definition));
             else if (operation.kind == AgentTaskOperation.Kind.UPDATE)
-                update.executeInsideTransaction(operation.taskId, operation.definition, true);
+                update.executeInsideTransaction(operation.taskId, operation.definition);
             else catalog.deleteTask(operation.taskId);
         }
         receipts.record(TaskWriteReceipts.Scope.AGENT_PROPOSAL, changeSet.id, created);

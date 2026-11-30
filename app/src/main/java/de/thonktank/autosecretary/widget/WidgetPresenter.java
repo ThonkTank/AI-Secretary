@@ -33,20 +33,27 @@ public final class WidgetPresenter {
 
     private final Context context;
     private final AppContainer container;
-    private final WidgetDashboardMapper dashboardMapper;
+    private final WidgetContentReader contents;
 
     public WidgetPresenter(Context context, AppContainer container) {
         this.context = context.getApplicationContext();
         this.container = container;
-        this.dashboardMapper = container == null ? null : new WidgetDashboardMapper(container.texts);
+        contents = container == null ? null : new WidgetContentReader(container.dashboardPresenter::prepare,
+                container.dashboardPresenter::loadDomain, container.calendar::loadToday,
+                new WidgetDashboardMapper(container.texts));
     }
 
     public WidgetPresenter(Context context) {
         this(context, null);
     }
 
-    public void prepare() {
-        container.dashboardPresenter.prepare();
+    public void prepare(PresentationInvalidation invalidation) {
+        ClockSnapshot snapshot = invalidation.getClock();
+        LocalDateTime now = snapshot == null ? container.clock.now() : null;
+        contents.prepare(invalidation.getCause(),
+                snapshot == null ? now.toLocalDate() : snapshot.getDate(),
+                snapshot == null ? now.atZone(container.zones.zoneId()).toInstant().toEpochMilli()
+                        : snapshot.getEpochMillis());
     }
 
     public CycleData load() {
@@ -60,10 +67,7 @@ public final class WidgetPresenter {
         LocalDate today = clockSnapshot == null ? now.toLocalDate() : clockSnapshot.getDate();
         java.time.LocalTime time = clockSnapshot == null
                 ? now.toLocalTime() : clockSnapshot.getTime();
-        WidgetDashboardUiModel dashboard = dashboardMapper.map(
-                container.dashboardPresenter.loadDomain(today), today);
-        return new CycleData(dashboard, container.calendar.loadToday(),
-                DayPalette.at(time, mode));
+        return contents.load(today, DayPalette.at(time, mode));
     }
 
     public WidgetUiModel present(CycleData data, WidgetSizeClassifier.Size size) {

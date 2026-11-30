@@ -15,29 +15,6 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class FlowEditorViewModelTest {
-    @Test fun oldEditorBundleImportsOnlyOnceAndKeepsUnsavedFormAndUndo() {
-        val before = FlowEditorDraft.empty().rename("Alt")
-        val current = before.addStep("Schritt", FlowDelayPolicy.fixed(4000))
-        val legacy = Bundle().apply {
-            putBundle("draft", current.toBundle())
-            putParcelableArrayList("history", arrayListOf(before.toBundle()))
-            putInt("page", 2)
-            putBundle("form", Bundle().apply {
-                putString("kind", "step")
-                putString("id", current.steps.first().id)
-                putBundle("fields", Bundle().apply { putString("duration", "0,") })
-            })
-        }
-        val handle = SavedStateHandle(mapOf("flow_tile_editor" to legacy))
-        val editor = FlowEditorViewModel(ApplicationProvider.getApplicationContext(), before, handle)
-        assertNotNull(handle.get<Bundle>("flow_tile_editor")?.getString("sessionId"))
-        assertEquals("0,", editor.state.value.form!!.fields["duration"])
-        assertEquals(2, editor.state.value.page)
-        editor.closeForm()
-        editor.undo()
-        assertTrue(editor.state.value.draft.steps.isEmpty())
-        editor.discardSession()
-    }
 
     @Test fun dialogAppendsStepsAndUndoRestoresThePreviousWholeDraft() {
         val vm = FlowEditorViewModel(ApplicationProvider.getApplicationContext(), FlowEditorDraft.empty().rename("Stapel"), SavedStateHandle())
@@ -172,7 +149,7 @@ class FlowEditorViewModelTest {
         vm.openLease(); vm.submitForm()
         val leaseId = vm.state.value.draft.capacities.leases.single().key
         assertTrue(vm.prepareSave())
-        vm.back(); vm.place(unhang, wash, FlowTileGraph.Placement.BESIDE)
+        vm.back(); vm.place(unhang, wash, FlowTileGraph.Placement.RIGHT)
         vm.next()
         assertFalse(vm.prepareSave())
         assertEquals("lease", vm.state.value.form!!.kind)

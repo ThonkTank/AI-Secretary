@@ -30,12 +30,19 @@ public final class GraphFlowRuntimePersistenceTest {
     private SaveFlowGraph save;
     private long now = 1_000;
     private int nextId;
+    private Thread measuredThread;
+    private List<androidx.sqlite.db.SimpleSQLiteQuery> measuredReads;
     private final IdGenerator ids = () -> "graph-runtime-" + ++nextId;
     private static final LocalDate DATE = LocalDate.of(2026, 9, 11);
 
     @Before public void setup() {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
-                .allowMainThreadQueries().build();
+                .allowMainThreadQueries().setQueryCallback((sql, args) -> {
+                    if (Thread.currentThread() == measuredThread && measuredReads != null
+                            && !sql.contains("room_table_modification_log")
+                            && (sql.startsWith("SELECT") || sql.startsWith("WITH")))
+                        measuredReads.add(new androidx.sqlite.db.SimpleSQLiteQuery(sql, args.toArray()));
+                }, Runnable::run).build();
         SupportSQLiteDatabase sql = database.getOpenHelper().getWritableDatabase();
         repository = new RoomRepositoryFixture(database);
         definitions = new SqlFlowGraphDefinitionRepository(() -> sql, repository.steps);
@@ -53,6 +60,59 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @After public void close() { database.close(); }
+
+    @Test public void openOffersAndRunRewardsReturnSameQueryAndRowCountsWithArchivedHistory() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Zwei Schritte")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        String archived = runtime.start(candidate(task, "Start"), null).runId;
+        runtime.complete(step(archived, "Ende").id, null);
+        String active = runtime.start(candidate(task, "Start"), null).runId;
+        var available = step(active, "Ende");
+        String owner = ComboProgress.stepOwner(step(active, "Start").source.id);
+        int[] baseline = readBudget(active, available.id, owner);
+
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<1000) "
+                + "INSERT INTO occurrences(id,taskId,scheduledOn,state,sortOrder,completedOn,slot,kind,sourceKey,flowRunId,flowExecutionSequence) "
+                + "SELECT 'old-o-'||i,?,'2020-01-01','COMPLETED',0,'2020-01-01','MORNING','FLOW_STEP','fixture-'||i,?,i+100 FROM n",
+                new Object[]{task.value, archived});
+        sql.execSQL("INSERT INTO reward_bookings(id,transactionId,occurrenceId,ownerId,kind,target,xpDelta,comboPointDelta,bookedOn) "
+                + "SELECT 'old-r-'||id,'old-t-'||id,id,?,'STEP_EARNED','VESSEL',1,0,'2020-01-01' "
+                + "FROM occurrences WHERE id LIKE 'old-o-%'", new Object[]{owner});
+
+        assertArrayEquals(baseline, readBudget(active, available.id, owner));
+    }
+
+    private int[] readBudget(String runId, String offeredStep, String rewardOwner) {
+        measuredThread = Thread.currentThread();
+        measuredReads = new ArrayList<>();
+        assertFalse(runtime.activateReady());
+        assertTrue(projection().sheets.stream().flatMap(sheet -> sheet.entries.stream())
+                .anyMatch(entry -> entry.targetId.equals(offeredStep)));
+        assertTrue(repository.today.vesselXpForFlowStep(runId, rewardOwner) > 0);
+        List<androidx.sqlite.db.SimpleSQLiteQuery> queries = measuredReads;
+        measuredReads = null;
+        assertTrue(queries.stream().anyMatch(query -> query.getSql().contains("s.flowRunStepId IN")));
+        assertTrue(queries.stream().anyMatch(query -> query.getSql().contains("SUM(xpDelta)")));
+        int returnedRows = 0;
+        var sql = database.getOpenHelper().getReadableDatabase();
+        for (var query : queries) try (var cursor = sql.query(query)) {
+            returnedRows += cursor.getCount();
+        }
+        for (var query : queries) if (query.getSql().contains("SUM(xpDelta)")) {
+            var plan = new StringBuilder();
+            var statement = new androidx.sqlite.db.SimpleSQLiteQuery("EXPLAIN QUERY PLAN " + query.getSql(),
+                    new Object[]{runId, rewardOwner, runId, rewardOwner});
+            try (var cursor = sql.query(statement)) {
+                while (cursor.moveToNext()) plan.append(cursor.getString(3)).append(' ');
+            }
+            assertTrue(plan.toString(), plan.toString().contains("index_occurrences_flowRunId"));
+            assertTrue(plan.toString(), plan.toString().contains("index_reward_bookings_occurrenceId"));
+            assertTrue(plan.toString(), plan.toString().contains("index_reward_assignments_occurrenceId"));
+        }
+        return new int[]{queries.size(), returnedRows};
+    }
 
     @Test public void resizedStackRoundTripsAndReleasesOnlyTheDisplayedSuccessor() {
         for (boolean narrow : List.of(false, true)) {
@@ -154,6 +214,30 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(FlowGraphCommands.Status.NOT_FOUND, runtime.start(candidate, null).status);
         assertEquals(FlowGraphCommands.Status.UNCHANGED, runtime.collect(first.runId).status);
         assertEquals(paid, repository.today.xp());
+    }
+
+    @Test public void rememberingDurationUpdatesOnlyTheStillMatchingTemplateWait() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Wartezeit")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Warten", FlowDelayPolicy.rememberLast(100)).edit());
+        String first = runtime.start(candidate(task, "Start"), null).runId;
+        String next = runtime.start(candidate(task, "Start"), null).runId;
+        var wait = step(first, "Warten");
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER keep_waits BEFORE DELETE ON flow_step_waits "
+                + "BEGIN SELECT RAISE(ABORT,'remembering a wait replaced a graph'); END");
+        sql.execSQL("CREATE TRIGGER keep_other_waits BEFORE UPDATE ON flow_step_waits "
+                + "WHEN OLD.mode='FIXED' BEGIN SELECT RAISE(ABORT,'unrelated wait changed'); END");
+        runtime.complete(wait.id, 200L);
+        assertEquals(Long.valueOf(200), repository.transactions.inTransaction(() -> definitions.find(task))
+                .nodes.get(wait.source.id).waitAfter.lastUsedDelayMillis);
+        sql.execSQL("UPDATE flow_step_waits SET defaultDelayMillis=300,lastUsedDelayMillis=350 WHERE stepId=?",
+                new Object[]{wait.source.id});
+        runtime.complete(step(next, "Warten").id, 250L);
+        var retained = repository.transactions.inTransaction(() -> definitions.find(task))
+                .nodes.get(wait.source.id).waitAfter;
+        assertEquals(300L, retained.defaultDelayMillis);
+        assertEquals(Long.valueOf(350), retained.lastUsedDelayMillis);
     }
 
     @Test public void cancelledDurationQuestionCreatesNoRunOccurrenceClaimOrReward() {
