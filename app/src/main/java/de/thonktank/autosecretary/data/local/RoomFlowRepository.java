@@ -14,7 +14,7 @@ import java.util.List;
 /** Room adapter for flow definitions, runs, transitions and resources. */
 public final class RoomFlowRepository implements FlowRepository {
     private final FlowDao dao;
-    private final StepFlowEntityMapper mapper = new StepFlowEntityMapper();
+    private final FlowEntityMapper mapper = new FlowEntityMapper();
 
     public RoomFlowRepository(AppDatabase database) {
         this.dao = database.flows();
