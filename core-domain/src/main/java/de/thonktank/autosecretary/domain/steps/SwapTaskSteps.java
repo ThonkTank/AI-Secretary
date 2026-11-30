@@ -56,7 +56,7 @@ public final class SwapTaskSteps {
             TaskStepTemplate value = firstSteps.get(firstIndex);
             firstSteps.set(firstIndex, firstSteps.get(secondIndex));
             firstSteps.set(secondIndex, value);
-            steps.insertTemplates(StepTransferSupport.resequence(firstSteps, firstTask));
+            steps.upsertTemplates(StepTransferSupport.resequence(firstSteps, firstTask));
             StepTransferSupport.resequenceOpen(steps, today, firstTask.id);
             return StepTransferResult.STEPS_SWAPPED;
         }
@@ -70,7 +70,7 @@ public final class SwapTaskSteps {
         List<TaskStepTemplate> writes = new ArrayList<>();
         writes.addAll(StepTransferSupport.resequence(firstSteps, firstTask));
         writes.addAll(StepTransferSupport.resequence(secondSteps, secondTask));
-        steps.insertTemplates(writes);
+        steps.upsertTemplates(writes);
         StepTransferSupport.reparentCombo(today, first.id, secondTask.id);
         StepTransferSupport.reparentCombo(today, second.id, firstTask.id);
 

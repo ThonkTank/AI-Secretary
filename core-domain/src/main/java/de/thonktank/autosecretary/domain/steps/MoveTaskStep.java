@@ -76,7 +76,7 @@ public final class MoveTaskStep {
         List<TaskStepTemplate> writes = new ArrayList<>();
         writes.addAll(StepTransferSupport.resequence(source, sourceTask));
         if (target != source) writes.addAll(StepTransferSupport.resequence(target, targetTask));
-        steps.insertTemplates(writes);
+        steps.upsertTemplates(writes);
         StepTransferSupport.reparentCombo(today, moving.id, targetTask.id);
 
         boolean todayMoved = false;

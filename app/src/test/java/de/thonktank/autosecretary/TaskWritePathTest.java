@@ -66,6 +66,19 @@ public final class TaskWritePathTest {
         assertTrue(repository.catalog.findTask(id).conditionDone);
     }
 
+    @Test public void agentCreateCannotTakeAnExistingStepTemplate() {
+        TaskId source = app.catalog.create.execute(definition("Quelle"));
+        var existing = app.catalog.loadAgentTaskCatalog.execute().get(0);
+        var proposal = new AgentTaskChangeSet("copy", "Kopie", List.of(AgentTaskOperation.create(existing.definition)));
+        assertEquals(AgentTaskChangeResult.Status.REJECTED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
+        assertEquals(1, repository.catalog.allTasks().size());
+        assertEquals(source, repository.steps.findTemplate(existing.definition.steps.get(0).id).taskId);
+        assertThrows(IllegalArgumentException.class, () -> new TaskDefinition("Doppelt", null,
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, 1, TaskBoundKind.FOREVER,
+                null, null, null, null, "", List.of(existing.definition.steps.get(0),
+                        existing.definition.steps.get(0).withIdentity(existing.definition.steps.get(0).id, 1))));
+    }
+
     @Test public void opaqueRepetitionArchiveSurvivesStepEditTransferAndToggle() {
         String stepId = openStep();
         String archive = " 07,?;älter ";

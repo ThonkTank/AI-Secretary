@@ -26,7 +26,8 @@ public interface StepDao {
     @Query("UPDATE flow_run_steps SET note=:note WHERE id=:id")
     int updateGraphStepNote(String id, String note);
 
-    @Upsert void insertTemplates(List<TaskStepEntity> steps);
+    @Insert void insertTemplates(List<TaskStepEntity> steps);
+    @Upsert void upsertTemplates(List<TaskStepEntity> steps);
     @Update void updateTemplate(TaskStepEntity step);
     @Query("DELETE FROM task_steps WHERE id = :id") void deleteTemplate(String id);
     @Query("DELETE FROM task_steps WHERE taskId = :taskId") void deleteTemplates(String taskId);

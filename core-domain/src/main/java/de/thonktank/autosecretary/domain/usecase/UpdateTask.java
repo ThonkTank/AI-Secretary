@@ -91,6 +91,6 @@ public final class UpdateTask {
         }
         for (TaskStepTemplate old : existing)
             if (!retained.contains(old.id)) steps.deleteTemplate(old.id);
-        steps.insertTemplates(updated);
+        steps.upsertTemplates(updated);
     }
 }

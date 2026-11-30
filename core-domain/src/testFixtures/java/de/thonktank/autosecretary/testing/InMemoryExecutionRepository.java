@@ -138,6 +138,14 @@ public final class InMemoryExecutionRepository {
     }
 
     public synchronized void insertTemplates(List<TaskStepTemplate> values) {
+        Set<String> ids = new HashSet<>();
+        for (TaskStepTemplate value : values) {
+            if (templates.containsKey(value.id) || !ids.add(value.id))
+                throw new IllegalStateException("Duplicate step template ID: " + value.id);
+        }
+        upsertTemplates(values);
+    }
+    public synchronized void upsertTemplates(List<TaskStepTemplate> values) {
         for (TaskStepTemplate value : values) templates.put(value.id, value);
     }
     public synchronized void deleteTemplates(TaskId taskId) {

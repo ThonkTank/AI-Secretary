@@ -96,7 +96,7 @@ public final class MoveTaskStepTest {
             result.sort((left, right) -> Integer.compare(left.position, right.position));
             return result;
         }
-        public void insertTemplates(List<TaskStepTemplate> values) {
+        public void upsertTemplates(List<TaskStepTemplate> values) {
             for (TaskStepTemplate value : values) templates.put(value.id, value);
         }
         public List<Occurrence> openOccurrences(TaskId taskId) {

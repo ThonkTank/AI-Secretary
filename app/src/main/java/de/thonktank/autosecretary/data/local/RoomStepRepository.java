@@ -59,9 +59,17 @@ public final class RoomStepRepository implements StepRepository {
     }
 
     @Override public void insertTemplates(List<TaskStepTemplate> steps) {
-        List<TaskStepEntity> entities = new ArrayList<>();
+        if (!steps.isEmpty()) dao.insertTemplates(templateEntities(steps));
+    }
+
+    @Override public void upsertTemplates(List<TaskStepTemplate> steps) {
+        if (!steps.isEmpty()) dao.upsertTemplates(templateEntities(steps));
+    }
+
+    private List<TaskStepEntity> templateEntities(List<TaskStepTemplate> steps) {
+        List<TaskStepEntity> entities = new ArrayList<>(steps.size());
         for (TaskStepTemplate step : steps) entities.add(mapper.toEntity(step));
-        if (!entities.isEmpty()) dao.insertTemplates(entities);
+        return entities;
     }
 
     @Override public void updateTemplate(TaskStepTemplate template) {

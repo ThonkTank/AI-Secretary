@@ -13,6 +13,7 @@ public interface StepRepository {
     /** Caller owns the transaction; changes only the chosen execution and source note. */
     boolean updateNote(String stepId, String note);
     void insertTemplates(List<TaskStepTemplate> steps);
+    void upsertTemplates(List<TaskStepTemplate> steps);
     void updateTemplate(TaskStepTemplate template);
     void deleteTemplates(TaskId taskId);
     void deleteTemplate(String id);
