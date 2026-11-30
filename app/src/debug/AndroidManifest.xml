@@ -10,26 +10,22 @@
             android:name=".FlowTileEditorHarnessActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/ComposeSmokeTheme" />
+            android:theme="@style/ComposeHarnessTheme" />
         <activity android:name=".HomescreenPreviewActivity" android:exported="true" />
         <activity
             android:name=".ui.today.TodayInteractionHarnessActivity"
             android:exported="false" />
         <activity
-            android:name=".ComposeSmokeActivity"
-            android:exported="false"
-            android:theme="@style/ComposeSmokeTheme" />
-        <activity
             android:name=".TaskEditorComposeHarnessActivity"
             android:exported="false"
-            android:theme="@style/ComposeSmokeTheme" />
+            android:theme="@style/ComposeHarnessTheme" />
         <activity
             android:name=".AllTasksComposeHarnessActivity"
             android:exported="false"
-            android:theme="@style/ComposeSmokeTheme" />
+            android:theme="@style/ComposeHarnessTheme" />
         <activity
             android:name=".FlowRunsComposeHarnessActivity"
             android:exported="false"
-            android:theme="@style/ComposeSmokeTheme" />
+            android:theme="@style/ComposeHarnessTheme" />
     </application>
 </manifest>
