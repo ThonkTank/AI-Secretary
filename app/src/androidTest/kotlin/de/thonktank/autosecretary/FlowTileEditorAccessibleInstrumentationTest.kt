@@ -18,9 +18,11 @@ class FlowTileEditorAccessibleInstrumentationTest {
     @Test fun explicitJoinIsAvailableWithoutDraggingAndIsNotAppliedBeforeConfirmation() {
         val ids = compose.activity.editor.state.value.draft.graph.stepIds
         compose.onNodeWithTag("flow-editor:tile:${ids[2]}")
-            .performSemanticsAction(SemanticsActions.OnLongClick) { it() }
+            .performSemanticsAction(SemanticsActions.OnClick) { it() }
         // Use the accessibility actions themselves, not Compose's API-37-incompatible
         // touch input dispatcher. Real touch/mouse remain covered by the native host.
+        compose.onNodeWithTag("flow-editor:arrange").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.onNodeWithTag("flow-editor:handle:JOIN").performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.onNodeWithTag("flow-editor:target:${ids[1]}").performScrollTo()
@@ -28,7 +30,7 @@ class FlowTileEditorAccessibleInstrumentationTest {
         compose.onNodeWithTag("flow-editor:placement:${ids[1]}:JOIN").performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.runOnIdle { assertEquals(listOf(ids[0]), compose.activity.editor.state.value.draft.graph.predecessors(ids[1])) }
-        compose.onNodeWithTag("flow-editor:apply-move").performScrollTo()
+        compose.onNodeWithContentDescription("Speichern").performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.runOnIdle { assertEquals(setOf(ids[0], ids[2]), compose.activity.editor.state.value.draft.graph.predecessors(ids[1]).toSet()) }
         compose.onNodeWithContentDescription("Rückgängig").performScrollTo()

@@ -2,8 +2,12 @@
 
 ## Umfang und Referenz
 
-Freigegeben ist der Kachelentwurf gemäß ADR-036: Schrittdialog nur mit Name,
-Wartewert/Einheit und direkter Zeitabfrage-Checkbox; Kapazitäten auf Blatt 2.
+Antippen öffnet den Schrittdialog für Name, Wartezeit und Zeitabfrage. Bei einem
+Start gehört der Rhythmus in Tagen zum selben Dialog. Ziehen verschiebt Schritte.
+Nach Gedrückthalten lässt sich ein Zweig am Zielrand ablegen, in der Zielmitte
+verbinden oder über die Kanten in der Breite ändern. Die Anordnung lässt sich
+auch im Schrittdialog wählen und mit den übrigen Eingaben speichern. Pfeile
+zeigen die direkten Verbindungen und folgen der Ablagevorschau. Kapazitäten liegen auf Blatt 2.
 Die vorhandenen mobilen Farben und Blattflächen bleiben erhalten. Die Referenz
 `docs/reference/flow-editor/approved-tiles.html` ist kein Migrationsnachweis.
 
@@ -21,7 +25,7 @@ weiter unten dokumentieren ausschließlich die ursprüngliche Phase vom Septembe
 
 | Vertrag | Konkrete Nachweise |
 |---|---|
-| T01 – minimaler Dialog | `FlowTileEditorRenderTest`, `FlowTileEditorInstrumentationTest.stepDialogHasOnlyNameWaitAndTheDirectCheckboxAtLargeFont`; fünf Editor-Goldens einschließlich gemeinsamer und unabhängiger Stapel |
+| T01 – Schrittdialog | `FlowTileEditorRenderTest`, `FlowTileEditorInstrumentationTest.stepDialogIncludesStartCadenceAtLargeFont`; fünf Editor-Goldens einschließlich gemeinsamer und unabhängiger Stapel |
 | T02 – Struktur und Identitäten | `FlowTileGraphTest`, `FlowTileLayoutTest`, `FlowTileInteractionTest`; native Touch-/Maus-/Abbruch-/Join-/Undo-Reisen einschließlich erneutem Drag nach Undo |
 | T03 – Geräte und Zugänglichkeit | Native `FlowTileEditorInstrumentationTest` auf API 26/35/37; semantische Alternative zusätzlich auf 26/35; Kantenscrollen, große Schrift und 320-dp-Goldens |
 | T04 – alternative Starts und Parallelität | `FlowGraphExecutionTest`: nur erreichbarer Snapshot, ungleich lange Zweige, ausdrücklicher Join, unabhängiges Kapazitätswarten; echte Room-Projektion in `GraphFlowRuntimePersistenceTest` |

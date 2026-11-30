@@ -42,7 +42,8 @@ class FlowTileInteractionTest {
     }
 
     @Test fun joinRequiresAnExplicitModeAndHitsOnlyInsideTheSuccessor() {
-        val join = tileDropProposal(graph, "c", FlowTileMove.JOIN, Offset(50f, 80f), boxes, 24f)!!
+        val join = tileDropProposal(graph, "c", FlowTileMove.BRANCH, boxes.getValue("b").center, boxes, 24f)!!
+        assertEquals(FlowTileMove.JOIN, join.mode)
         assertEquals(setOf("a", "c"), join.graph.predecessors("b").toSet())
         assertNull(tileDropProposal(graph, "c", FlowTileMove.JOIN, Offset(105f, 80f), boxes, 24f))
         assertNull(tileDropProposal(graph, "b", FlowTileMove.JOIN, Offset(50f, 20f), boxes, 24f))

@@ -138,6 +138,10 @@ private fun FlowEditorFormSurface(form: FlowEditorForm, state: FlowEditorState, 
                         FlowWaitUnit(form, palette, editor, Modifier.weight(1f))
                     }
                     FlowCheck("Beim Start nachfragen", "ask", form, palette, editor)
+                    if ("days" in form.fields)
+                        FlowField("Start alle … Tage", "days", form, palette, editor, true)
+                    if (form.id != null && state.draft.steps.size > 1)
+                        FlowStepArrangement(form, state.draft, palette, editor)
                 }
                 "resource" -> {
                     FlowField("Name", "name", form, palette, editor)
@@ -151,7 +155,6 @@ private fun FlowEditorFormSurface(form: FlowEditorForm, state: FlowEditorState, 
                     FlowChoice("Freigeben nach", "to", steps, form, palette, editor)
                     FlowCheck("Nach der Wartezeit freigeben", "afterWait", form, palette, editor)
                 }
-                "cadence" -> FlowField("Alle … Tage", "days", form, palette, editor, true)
             }
             Spacer(Modifier.height(12.dp))
             if (LocalDensity.current.fontScale >= 1.3f) {

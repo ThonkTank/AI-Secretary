@@ -56,14 +56,14 @@ class FlowTileEditorGoldenRobolectricTest {
             @Suppress("DEPRECATION")
             activity.resources.updateConfiguration(config, activity.resources.displayMetrics)
             var draft = FlowEditorDraft.empty().rename("Wäsche")
-            listOf("Bunt", "Weiß", "Handtuch", "Bett").forEach {
+            listOf("Buntwäsche", "Weißwäsche", "Decken", "Kissen", "Bezüge").forEach {
                 draft = draft.addStep(it, FlowDelayPolicy.rememberLast(7_200_000L))
             }
-            listOf("Aufhängen", "Abhängen", "Wegräumen").forEach {
-                draft = draft.addStep(it, FlowDelayPolicy.fixed(if (it == "Aufhängen") 86_400_000L else 0L))
+            listOf("Trockner", "Falten", "Wegräumen").forEach {
+                draft = draft.addStep(it, FlowDelayPolicy.fixed(if (it == "Trockner") 86_400_000L else 0L))
             }
             val ids = draft.steps.map { it.id }
-            val graph = draft.graph.join(ids.take(4), ids[4]).join(listOf(ids[4]), ids[5]).join(listOf(ids[5]), ids[6])
+            val graph = draft.graph.join(ids.take(5), ids[5]).join(listOf(ids[5]), ids[6]).join(listOf(ids[6]), ids[7])
             draft = draft.withGraph(graph)
             if (narrow != null) {
                 draft = FlowEditorDraft.empty().rename("Abendessen")

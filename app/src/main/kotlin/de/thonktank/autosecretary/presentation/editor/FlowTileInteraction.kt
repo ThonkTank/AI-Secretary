@@ -95,6 +95,13 @@ internal fun tileDropProposal(graph: FlowTileGraph, source: String, mode: FlowTi
     if (!point.x.isFinite() || !point.y.isFinite()) return null
     if (mode == FlowTileMove.RESIZE_LEFT || mode == FlowTileMove.RESIZE_RIGHT)
         return tileResizeProposal(graph, source, mode, point.x, boxes.values.maxOfOrNull { it.right } ?: 0f)
+    if (mode == FlowTileMove.BRANCH) {
+        val join = boxes.entries.firstOrNull { (id, box) ->
+            id != source && abs(point.x - box.center.x) < box.width * .2f &&
+                abs(point.y - box.center.y) < box.height * .2f
+        }
+        if (join != null) return tileProposal(graph, source, join.key, FlowTileMove.JOIN)
+    }
     if (mode == FlowTileMove.STEP) {
         val shared = tileJoinLandings(graph, source, boxes, margin)
             .filter { it.box.contains(point) }.minByOrNull { abs(it.box.center.x - point.x) }

@@ -96,7 +96,7 @@ class FlowEditorViewModel(
                 legacyImport = null
                 restored = null
                 rememberSession()
-                mutableState.value = FlowEditorState(revision.draft, saved.page, saved.form, saved.error,
+                mutableState.value = FlowEditorState(revision.draft, saved.page, restoreForm(saved.form), saved.error,
                     history.isNotEmpty(), loading = saved.loading, loadFailed = saved.loadFailed,
                     savePending = pendingKey != null, savedTaskId = saved.savedTaskId)
                 if (gateway != null && saved.savedTaskId == null) {
@@ -131,18 +131,33 @@ class FlowEditorViewModel(
 
     fun openStep(id: String?) {
         if (!canEdit()) return
-        val wait = id?.let { state.value.draft.waits.getValue(it) } ?: FlowDelayPolicy.fixed(0)
+        open(stepForm(id))
+    }
+
+    private fun stepForm(id: String?): FlowEditorForm {
+        val draft = revision.draft
+        val wait = id?.let { draft.waits.getValue(it) } ?: FlowDelayPolicy.fixed(0)
         val millis = wait.proposedDelayMillis()
         val unit = when {
             millis > 0 && millis % DAY == 0L -> DAY
             millis > 0 && millis % HOUR == 0L -> HOUR
             else -> MINUTE
         }
-        open(FlowEditorForm("step", id, mapOf(
-            "name" to (id?.let { state.value.draft.step(it).text } ?: ""),
+        val fields = mutableMapOf(
+            "name" to (id?.let { draft.step(it).text } ?: ""),
             "duration" to BigDecimal.valueOf(millis).divide(BigDecimal.valueOf(unit), 9, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString(),
             "unit" to unit.toString(), "ask" to (wait.mode == FlowDelayPolicy.Mode.REMEMBER_LAST).toString(),
-        )))
+        )
+        if (id in draft.graph.roots() || id == null && draft.steps.isEmpty())
+            fields["days"] = (id?.let { draft.step(it).intervalDays } ?: 1).toString()
+        return FlowEditorForm("step", id, fields)
+    }
+
+    private fun restoreForm(form: FlowEditorForm?): FlowEditorForm? = when (form?.kind) {
+        "step" -> if ("position.action" in form.fields) form
+            else stepForm(form.id).let { it.copy(fields = it.fields + form.fields) }
+        "cadence" -> stepForm(form.id).let { it.copy(fields = it.fields + form.fields) }
+        else -> form
     }
 
     fun openResource(id: String?) {
@@ -166,10 +181,22 @@ class FlowEditorViewModel(
         )))
     }
 
-    fun openCadence(id: String) {
+    fun stageStepPosition(action: String, label: String, target: String? = null,
+                          branch: Boolean = false, parents: List<String> = emptyList()) {
         if (!canEdit()) return
-        if (!state.value.draft.graph.roots().contains(id)) return
-        open(FlowEditorForm("cadence", id, mapOf("days" to (state.value.draft.step(id).intervalDays ?: 1).toString())))
+        val form = state.value.form?.takeIf { it.kind == "step" } ?: return
+        val source = form.id ?: return
+        val draft = state.value.draft
+        val fields = form.fields.filterKeys { !it.startsWith("position.") }.toMutableMap()
+        fields["position.action"] = action
+        fields["position.label"] = label
+        target?.let { fields["position.target"] = it }
+        if (branch) fields["position.branch"] = "true"
+        parents.forEach { fields["position.after.$it"] = "true" }
+        if (source in positionedGraph(draft.graph, source, fields).roots())
+            fields.putIfAbsent("days", (draft.step(source).intervalDays ?: 1).toString())
+        else fields.remove("days")
+        publish(state.value.copy(form = form.copy(fields = fields), error = null))
     }
 
     fun field(key: String, value: String) {
@@ -185,17 +212,7 @@ class FlowEditorViewModel(
         val fields = form.fields
         val draft = state.value.draft
         val next = when (form.kind) {
-            "step" -> {
-                val duration = BigDecimal(fields.getValue("duration").replace(',', '.'))
-                    .multiply(BigDecimal(fields.getValue("unit"))).setScale(0, RoundingMode.HALF_UP).longValueExact()
-                val previous = form.id?.let { draft.waits.getValue(it) }
-                val ask = fields["ask"] == "true"
-                val wait = if (previous != null && previous.proposedDelayMillis() == duration &&
-                    (previous.mode == FlowDelayPolicy.Mode.REMEMBER_LAST) == ask) previous
-                    else if (ask) FlowDelayPolicy.rememberLast(duration) else FlowDelayPolicy.fixed(duration)
-                if (form.id == null) draft.appendStep(fields.getValue("name"), wait)
-                else draft.editStep(form.id, fields.getValue("name"), wait)
-            }
+            "step" -> applyStepForm(draft, form)
             "resource" -> draft.withCapacities(if (form.id == null)
                 draft.capacities.addResource(fields.getValue("name"), fields.getValue("total").toInt())
                 else draft.capacities.updateResource(form.id, fields.getValue("name"), fields.getValue("total").toInt()))
@@ -211,11 +228,40 @@ class FlowEditorViewModel(
                 val leaseId = form.id ?: capacities.leases.last().key
                 draft.withCapacities(capacities).releaseAfter(leaseId, fields["afterWait"] == "true")
             }
-            "cadence" -> draft.cadence(requireNotNull(form.id), fields.getValue("days").toInt())
             else -> error("Unbekannte Bearbeitung")
         }
         commit(next)
     }
+
+    private fun applyStepForm(draft: FlowEditorDraft, form: FlowEditorForm): FlowEditorDraft {
+        val fields = form.fields
+        val duration = BigDecimal(fields.getValue("duration").replace(',', '.'))
+            .multiply(BigDecimal(fields.getValue("unit"))).setScale(0, RoundingMode.HALF_UP).longValueExact()
+        val previous = form.id?.let { draft.waits.getValue(it) }
+        val ask = fields["ask"] == "true"
+        val wait = if (previous != null && previous.proposedDelayMillis() == duration &&
+            (previous.mode == FlowDelayPolicy.Mode.REMEMBER_LAST) == ask) previous
+            else if (ask) FlowDelayPolicy.rememberLast(duration) else FlowDelayPolicy.fixed(duration)
+        val edited = if (form.id == null) draft.appendStep(fields.getValue("name"), wait)
+            else draft.editStep(form.id, fields.getValue("name"), wait)
+        val id = form.id ?: edited.steps.last().id
+        val positioned = if ("position.action" in fields)
+            edited.withGraph(positionedGraph(edited.graph, id, fields)) else edited
+        val days = fields["days"]
+        return if (days == null || id !in positioned.graph.roots()) positioned else {
+            val interval = days.toIntOrNull()
+            require(interval != null && interval >= 1) { "Startrhythmus in ganzen Tagen ab 1 eingeben" }
+            if (interval == (edited.step(id).intervalDays ?: 1)) positioned else positioned.cadence(id, interval)
+        }
+    }
+
+    private fun positionedGraph(graph: FlowTileGraph, id: String, fields: Map<String, String>): FlowTileGraph =
+        when (val action = fields.getValue("position.action")) {
+            "JOIN" -> graph.join(listOf(id), fields.getValue("position.target"))
+            "WIDTH" -> graph.after(id, graph.stepIds.filter { "position.after.$it" in fields })
+            else -> graph.place(id, fields.getValue("position.target"),
+                FlowTileGraph.Placement.valueOf(action), fields["position.branch"] == "true")
+        }
 
     fun place(source: String, target: String, placement: FlowTileGraph.Placement, branch: Boolean = false) = guarded {
         commit(state.value.draft.withGraph(state.value.draft.graph.place(source, target, placement, branch)))
