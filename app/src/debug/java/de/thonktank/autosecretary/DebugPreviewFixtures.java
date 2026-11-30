@@ -129,7 +129,7 @@ public final class DebugPreviewFixtures {
     private static TodayUiModel journalOverview() {
         List<TodayUiModel.OpenTask> tasks = new ArrayList<>();
         String[] titles = {"Wäsche", "Aufstehen", "Gym", "Hygiene", "Animal Crossing", "Zocken", "Zocken"};
-        int[] counts = {1, 5, 9, 8, 12, 2, 2};
+        int[] counts = {1, 5, 9, 10, 12, 2, 2};
         int[] stages = {9, 16, 1, 13, 5, 0, 0};
         for (int index = 0; index < titles.length; index++) {
             String title = titles[index];
@@ -149,7 +149,7 @@ public final class DebugPreviewFixtures {
             var row = TimelineTaskUiModel.of(target, title, title, slot, "",
                     Collections.nCopies(steps.size(), TimelineStepUiModel.completion(false)),
                     false, false, index, reward);
-            tasks.add(new TodayUiModel.OpenTask(row, detail.build(), java.time.LocalDate.of(2026, 11, 29), false));
+            tasks.add(new TodayUiModel.OpenTask(row, detail.build(), java.time.LocalDate.of(2026, 11, 30), false));
         }
         return new TodayUiModel(new XpProgress(242948), null, List.of(), List.of(),
                 List.of(), tasks, List.of()).select(null);

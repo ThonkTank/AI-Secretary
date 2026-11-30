@@ -55,10 +55,12 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
         EdgeToEdge.enable(this);
         LocalTime time = "empty".equals(preview) || "night".equals(preview)
                 ? LocalTime.of(23, 50)
-                : "evening".equals(preview) ? LocalTime.of(19, 35) : LocalTime.of(9, 40);
+                : "evening".equals(preview) ? LocalTime.of(19, 35)
+                : "journal-overview".equals(preview) ? LocalTime.of(13, 0) : LocalTime.of(9, 40);
         DayPalette palette = DayPalette.at(time, DayPalette.Mode.AUTO);
+        FooterNavigationView.styleSystemBars(getWindow(), palette);
         FrameLayout root = new FrameLayout(this);
-        ForestBackdropView forest = new ForestBackdropView(this);
+        ForestBackdropView forest = ForestBackdropView.forJournal(this);
         forest.setPalette(palette);
         root.addView(forest, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout screen = new LinearLayout(this);
@@ -68,7 +70,7 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
         HeaderView header = new HeaderView(this, () -> { });
         TodayUiModel dashboard = DebugPreviewFixtures.reference(preview);
         int day = switch (preview) {
-            case "journal-overview" -> 29;
+            case "journal-overview" -> 30;
             case "journal-open" -> 28;
             default -> 18;
         };
@@ -86,8 +88,7 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
         NavigationDestination tab = chat ? NavigationDestination.ASSISTANT : NavigationDestination.TODAY;
         header.setVisibility(chat ? View.GONE : View.VISIBLE);
         footer.bind(tab, palette);
-        screen.addView(footer, new LinearLayout.LayoutParams(-1,
-                getResources().getDimensionPixelSize(R.dimen.footer_height)));
+        screen.addView(footer, new LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT));
         DashboardRenderer renderer = new DashboardRenderer(this, scroll, content,
                 action -> { }, action -> { }, "preview",
                 new RewardAnchorRegistry(),
@@ -114,7 +115,8 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
         }
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             androidx.core.graphics.Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-            screen.setPadding(0, bars.top, 0, bars.bottom);
+            screen.setPadding(bars.left, bars.top, bars.right, 0);
+            footer.setBottomInset(bars.bottom);
             return insets;
         });
         setContentView(root);

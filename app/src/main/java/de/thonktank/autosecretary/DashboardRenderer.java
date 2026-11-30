@@ -268,7 +268,7 @@ public final class DashboardRenderer {
             AllTasksUiState filters = catalog == null ? AllTasksUiState.empty() : catalog;
             Boolean order = filters.presentation.priorityOrder;
             boolean priority = order == null ? all : order;
-            listRule.setBackgroundColor(palette.leaf1Edge);
+            listRule.setBackgroundColor(UiStyle.alpha(context.getColor(R.color.journal_canopy_edge), .60f));
             listControls.bind(all, priority, filters, palette,
                     scope -> navigate.accept(scope ? NavigationDestination.ALL_TASKS : NavigationDestination.TODAY),
                     () -> navigate.accept(NavigationDestination.MANAGEMENT));

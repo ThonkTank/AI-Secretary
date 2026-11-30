@@ -207,7 +207,7 @@ public final class OptionsView extends LinearLayout {
         CalendarPermissionStatus permission = state.calendarPermission;
         CalendarUiState calendarState = state.calendar;
         UpdateUiState updateState = state.update;
-        heading.setTextColor(palette.accent);
+        heading.setTextColor(getContext().getColor(R.color.journal_canopy_ink));
         appearance.bind(palette, getContext().getString(R.string.options_appearance_description));
         UiThemeMode[] modes = UiThemeMode.values();
         for (int i = 0; i < themeButtons.length; i++) {
