@@ -30,7 +30,7 @@ Eine persönliche, deutschsprachige ADHS-Task-App. Die Aufgabenliste öffnet ein
   verschoben oder getauscht werden.
 - Eine eigene Sortieransicht zeigt jede eingeplante Tageszeit einer Aufgabe separat. Die
   Reihenfolge und Tageszeit werden ausschließlich per bewusstem Drag-and-drop geändert.
-- Benachrichtigungen sind im Stabilitäts-Release bewusst deaktiviert. Sie kommen erst mit einer fälligkeitsbasierten, getesteten Umsetzung zurück.
+- Das Widget zeigt fällige Aufgaben. Für einen selbst gestarteten Schritt- oder Pausentimer kann die App nach Ablauf eine Benachrichtigung ausgeben.
 
 ## Bewusste Grenzen
 
@@ -38,3 +38,8 @@ Eine persönliche, deutschsprachige ADHS-Task-App. Die Aufgabenliste öffnet ein
 - Die App verzichtet auf soziale Vergleiche, Bestrafungs-Tracking und eine zum Erledigen drängende Gesamtliste.
 - Manuelle Reihenfolgen werden nie automatisch aus dem Nutzungsverhalten überschrieben.
 - Release-APKs kommen über GitHub Releases; reguläre Updates erhalten den lokalen Zustand.
+
+
+## Bestehende Installation
+
+Die persönliche Installation auf Release 0.2.226 (Room-Schema 36) bildet die Untergrenze für weitere Updates. Ihr Datenbestand muss auch beim Überspringen von Releases erhalten bleiben. Das umfasst frühere Aufgaben und Ausführungen, XP-Buchungen, Wiederholungsergebnisse, laufende Abläufe, Gespräche und vorhandene Recovery-Einträge. Bei einer Neuinstallation entsteht das aktuelle Schema direkt. Die [Release-Anleitung](releasing.md) dokumentiert die automatisierten Nachweise.

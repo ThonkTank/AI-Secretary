@@ -2,12 +2,14 @@
 
 ## Modulgrenzen
 
-`:app` bindet Android, Room, Lifecycle, Kalender, Widgets und die Oberflächen an. Es nutzt
-`:today-core` und `:core-domain`. `:today-core` besitzt die Android-freien Today-Projektionen,
-Aktionen und Zustandsübergänge und verwendet `:core-domain`. `:core-domain` besitzt Modelle,
-Fachregeln, Use Cases und ihre Schnittstellen. Die Abhängigkeiten stehen in den Gradle-Dateien
-von [app](../../app/build.gradle.kts), [today-core](../../today-core/build.gradle.kts) und
-[core-domain](../../core-domain/build.gradle.kts).
+| Modul | Verantwortlich für | Abhängigkeiten im Projekt |
+| --- | --- | --- |
+| [core-domain](../../core-domain/build.gradle.kts) | Aufgabendefinitionen, Zeitplanung, Ausführungen, Ergebnisse, XP-Buchungen und Ablaufgraphen. Use Cases legen Transaktionsgrenzen fest und verwenden Repository-Ports. | Keine |
+| [today-core](../../today-core/build.gradle.kts) | Projektionen, Aktionen und Zustandsübergänge für den Tagesblick. | core-domain |
+| [assistant-runtime](../../assistant-runtime/src/main/cpp/CMakeLists.txt) | Lokale Inferenz mit JNI und einer festgeschriebenen llama.cpp-Version. Der App-Build stellt die geprüften Modellgewichte bereit. | Keine |
+| [app](../../app/build.gradle.kts) | Room, Android-Einstiege, Kalender, Timer, Widget, Updater, Gesprächsspeicher sowie Views und Compose. `AppContainer` verdrahtet die Module und Plattformdienste. | core-domain, today-core, assistant-runtime |
+
+Eine Aufgabe besitzt ihre Definition und ihren Zeitplan. Bei Fälligkeit entstehen konkrete Vorkommen mit eigenen Schritten und Ergebnissen. Ein gestarteter Ablauf erhält einen Snapshot seines Graphen. Änderungen an Vorlagen müssen vorhandene Ausführungen, Buchungen und Laufidentitäten erhalten.
 
 ## Today-Datenfluss
 
@@ -71,6 +73,9 @@ Die Befehle starten im Repository-Stamm. Wähle den Test für das Verhalten, das
 | Schritt erfassen, abschließen oder rückgängig machen | [StepExecutionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java) erfasst und korrigiert Ergebnisse. [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java) verbucht Abschluss, Ernte und Undo. | `./gradlew :core-domain:test --tests '*TodayStepExecutionTest' --tests '*CompletionInMemoryTest'` |
 | Aufgaben im Katalog laden | [LoadTaskCatalog](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/LoadTaskCatalog.java) liest Aufgaben, Vorlagen und Zeitplatzierungen in einer Transaktion. `AllTasksViewModel` stellt das Ergebnis für „Alles“ bereit. | `./gradlew :app:testInstrumentationUnitTest --tests '*UseCaseRobolectricTest.editorCatalogAndTodayReadTheSameCanonicalSchedule*'` |
 | Gefilterte Room-Abfragen mit vielen IDs | [RoomIdQueries](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomIdQueries.java) teilt die ID-Liste für die Room-Adapter in SQLite-kompatible Gruppen. Der Dashboardtest prüft Zuordnung, Reihenfolge und Abfragezahl bei 0, 999, 1.000 und 2.001 Schritten. | `./gradlew :app:testInstrumentationUnitTest --tests '*UseCaseRobolectricTest.dashboardReadsRepetitionsAcrossSqliteBindBoundaries*'` |
+| Widget-Aktion ausführen | `TaskActionReceiver` nimmt die Aktion entgegen. `TaskActionHandler` löst sie für die übergebene Ausführungs- oder Schritt-ID aus. Die Widget-Projektion liest das aktualisierte Dashboard. | `./gradlew :app:testInstrumentationUnitTest --tests '*WidgetPresenterTest'` prüft die Präsentation. |
+| Kalendereinträge anzeigen | `CalendarRepository` liest den Android-Provider mit der gewählten Berechtigung und Tagesgrenze. Ein ContentObserver meldet Änderungen. | `./gradlew :app:testInstrumentationUnitTest --tests '*CalendarIntegrationRobolectricTest'` |
+| App aktualisieren | Das Releasewerkzeug bindet Paket, Signatur und Kandidat. Der Updater prüft den Download und übergibt die APK an den Systeminstaller. | [Signierte Upgradeprüfung](../releasing.md) |
 
 Auf einem angeschlossenen Android-Testgerät prüfen diese beiden Klassen den Weg vom Typwähler über Speichern und Bearbeiten aus „Alles“ sowie das Laden von 1.200 Katalogeinträgen mit drei SELECTs.
 

@@ -16,7 +16,7 @@ Eine kleine, private ADHS-Task-App für Android mit **jetzt**, **danach** und ei
 - Vier responsive Homescreen-Widgetgrößen mit direkten Schritt- und Abschlussaktionen
 - Rein lesende Einbindung aller sichtbaren Kalender über die Android-Kalenderfreigabe
 - Optionen für automatische, helle oder dunkle Darstellung und einen geprüften GitHub-Updatekanal
-- Keine Benachrichtigungen im Stabilitäts-Release: Das Widget bleibt die einzige proaktive Erinnerung
+- Das Widget zeigt fällige Aufgaben. Selbst gestartete Timer können ihr Ende per Benachrichtigung melden.
 - Tägliche und manuelle Updateprüfung mit signiertem In-App-Download und Android-Installer
 
 ## Einstieg für Änderungen
