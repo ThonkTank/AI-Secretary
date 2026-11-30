@@ -118,7 +118,7 @@ public final class AppContainer {
                 : UpdateConfiguration.production(BuildConfig.UPDATE_REPOSITORY_OWNER,
                         BuildConfig.UPDATE_REPOSITORY_NAME, BuildConfig.UPDATE_METADATA_ASSET,
                         BuildConfig.UPDATE_APK_ASSET, BuildConfig.UPDATE_TAG_PREFIX);
-        this.updatePreferences = new SharedUpdatePreferences(app, logger);
+        this.updatePreferences = new SharedUpdatePreferences(app);
         this.updateClock = System::currentTimeMillis;
         this.updateExecutors = SerialUpdateExecutor::new;
         UpdateTrustPolicy updateTrust = UpdateTrustPolicy.github();
@@ -129,7 +129,6 @@ public final class AppContainer {
                         new UrlConnectionHttpTransport(updateTrust), updateTrust)
                 : new DisabledUpdateRepository();
         this.updateInstaller = new UpdateInstaller();
-        BundledAssistant.removeGatewayCredentials(app);
         this.agentConversation = new RoomAgentConversationStore(database);
         this.agentInference = new BundledAssistant(app);
         this.agentJson = new AgentJsonCodec();

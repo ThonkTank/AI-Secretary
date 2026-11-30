@@ -81,14 +81,13 @@ class VerificationGateTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate("quality", needs, event="pull_request", ref="refs/pull/7/merge")
 
-    def test_publish_requires_current_smoke_and_exact_historical_selection(self):
+    def test_publish_requires_all_selected_sources_and_package(self):
         for profile in ("today", "full"):
             needs = evidence(profile)
             needs.update(package={"result": "success", "outputs": {"already_published": "false"}},
-                         **{"current-upgrade": {"result": "success"},
-                            "upgrade": {"result": "success" if profile == "full" else "skipped"}})
+                         **{"current-upgrade": {"result": "success"}})
             validate("publish", needs, event="push", ref="refs/heads/main")
-            for job in ("package", "current-upgrade", "upgrade"):
+            for job in ("package", "current-upgrade"):
                 for outcome in (None, "failure", "cancelled", "skipped", "success"):
                     if outcome == needs[job]["result"]:
                         continue

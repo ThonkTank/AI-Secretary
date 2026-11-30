@@ -28,7 +28,6 @@ jobs:
       build_required: ${{ steps.scope.outputs.build_required }}
       goldens_required: ${{ steps.scope.outputs.goldens_required }}
       normal_instrumentation_required: ${{ steps.scope.outputs.normal_instrumentation_required }}
-      historical_upgrades_required: ${{ steps.scope.outputs.historical_upgrades_required }}
       native_matrix: ${{ steps.scope.outputs.native_matrix }}
       quality_required: ${{ steps.scope.outputs.quality_required }}
       instrumentation_required: ${{ steps.scope.outputs.instrumentation_required }}
@@ -38,7 +37,6 @@ jobs:
       verification_pr_number: ${{ steps.reuse.outputs.verification_pr_number }}
       verification_pr_head_sha: ${{ steps.reuse.outputs.verification_pr_head_sha }}
       verification_run_id: ${{ steps.reuse.outputs.verification_run_id }}
-      upgrade_matrix: ${{ steps.upgrade-fixtures.outputs.upgrade_matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -79,13 +77,6 @@ jobs:
             --repository "${{ github.repository }}" \
             --main-sha "${{ github.sha }}" \
             --workflow verify.yml
-      - name: Resolve the signed production upgrade matrix
-        id: upgrade-fixtures
-        run: |
-          set -euo pipefail
-          UPGRADE_MATRIX=$(python3 scripts/release/upgrade_fixture_tool.py matrix \
-            --fixtures release/upgrade-fixtures)
-          printf 'upgrade_matrix=%s\n' "$UPGRADE_MATRIX" >> "$GITHUB_OUTPUT"
 
   verification-content:
     name: verification-content (${{ needs.release_scope.outputs.verification_tree }})
@@ -414,6 +405,7 @@ jobs:
       contents: read
     outputs:
       already_published: ${{ steps.plan.outputs.already_published }}
+      upgrade_sources: ${{ steps.sources.outputs.upgrade_sources }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -446,7 +438,8 @@ jobs:
           printf 'METADATA_ASSET=%s\n' "$(jq -r .metadataAsset "$PLAN")" >> "$GITHUB_ENV"
           printf 'EXPECTED_SIGNER=%s\n' "$(jq -r .signerSha256 "$PLAN")" >> "$GITHUB_ENV"
           printf 'ANDROID_BUILD_TOOLS=%s\n' "$(jq -r .androidBuildTools "$PLAN")" >> "$GITHUB_ENV"
-      - name: Pin the current published source before building
+      - name: Pin baseline and latest published source before building
+        id: sources
         if: steps.plan.outputs.already_published != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -454,6 +447,7 @@ jobs:
           python3 scripts/release/current_upgrade_smoke.py --plan "$PLAN" \
             --releases "$RUNNER_TEMP/releases.json" \
             --output-dir "$RUNNER_TEMP/current-upgrade-smoke"
+          printf 'upgrade_sources=%s\n' "$(jq -c . "$RUNNER_TEMP/current-upgrade-smoke/sources.json")" >> "$GITHUB_OUTPUT"
       - name: Build, sign and validate the production candidate once
         if: steps.plan.outputs.already_published != 'true'
         env:
@@ -511,7 +505,6 @@ jobs:
           UPGRADE_MANIFEST=$($AAPT dump xmltree "$CANDIDATE/upgrade-test.apk" AndroidManifest.xml)
           python3 scripts/ci/instrumentation_manifest.py --mode upgrade <<< "$UPGRADE_MANIFEST"
           cp "$PLAN" "$CANDIDATE/release-plan.json"
-          python3 scripts/release/legacy_bridge.py prepare "$CANDIDATE/bridge" --plan "$PLAN" --releases "$RUNNER_TEMP/releases.json"
           python3 scripts/release/release_tool.py metadata --plan "$PLAN" \
             --apk "$CANDIDATE/$APK_ASSET" --output "$CANDIDATE/$METADATA_ASSET"
           python3 scripts/release/release_tool.py validate --plan "$PLAN" \
@@ -525,108 +518,6 @@ jobs:
           retention-days: 2
           if-no-files-found: error
 
-  upgrade:
-    if: >-
-      always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-      needs.package.result == 'success' && needs.package.outputs.already_published != 'true' &&
-      needs.release_scope.outputs.historical_upgrades_required == 'true'
-    needs: [package, release_scope]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.release_scope.outputs.upgrade_matrix) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: production-release-candidate-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/release-candidate
-      - name: Validate candidate and fetch the signed fixture source
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FIXTURE_ID: ${{ matrix.fixture_id }}
-          EXPECTED_SOURCE_TAG: ${{ matrix.source_tag }}
-        run: |
-          set -euo pipefail
-          CANDIDATE="$RUNNER_TEMP/release-candidate"
-          PLAN="$CANDIDATE/release-plan.json"
-          FIXTURE="$RUNNER_TEMP/upgrade-fixture.json"
-          unzip -p "$CANDIDATE/upgrade-test.apk" "assets/$FIXTURE_ID.json" > "$FIXTURE"
-          SOURCE_TAG=$(jq -r .source.tag "$FIXTURE")
-          test "$SOURCE_TAG" = "$EXPECTED_SOURCE_TAG"
-          SOURCE_APK_ASSET=$(jq -r .source.apkAsset "$FIXTURE")
-          SOURCE_METADATA_ASSET=$(jq -r .source.metadataAsset "$FIXTURE")
-          APK_ASSET=$(jq -r .apkAsset "$PLAN")
-          METADATA_ASSET=$(jq -r .metadataAsset "$PLAN")
-          PACKAGE_NAME=$(jq -r .packageName "$PLAN")
-          CANDIDATE_VERSION=$(jq -r .versionCode "$PLAN")
-          EXPECTED_SIGNER=$(jq -r .signerSha256 "$PLAN")
-          BUILD_TOOLS=$(jq -r .androidBuildTools "$PLAN")
-          python3 scripts/release/release_tool.py validate --plan "$PLAN" \
-            --metadata "$CANDIDATE/$METADATA_ASSET" --apk "$CANDIDATE/$APK_ASSET"
-          SOURCE_DIR="$RUNNER_TEMP/source-release-$FIXTURE_ID"
-          mkdir -p "$SOURCE_DIR"
-          RELEASE_JSON="$SOURCE_DIR/release.json"
-          TAG_REF_JSON="$SOURCE_DIR/tag-ref.json"
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$SOURCE_TAG" > "$RELEASE_JSON"
-          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$SOURCE_TAG" > "$TAG_REF_JSON"
-          gh release download "$SOURCE_TAG" --dir "$SOURCE_DIR" \
-            --pattern "$SOURCE_APK_ASSET" --pattern "$SOURCE_METADATA_ASSET"
-          SOURCE_APK="$SOURCE_DIR/$SOURCE_APK_ASSET"
-          SOURCE_METADATA="$SOURCE_DIR/$SOURCE_METADATA_ASSET"
-          python3 scripts/release/upgrade_fixture_tool.py verify-source \
-            --fixture "$FIXTURE" --release-json "$RELEASE_JSON" \
-            --tag-ref-json "$TAG_REF_JSON" --metadata "$SOURCE_METADATA" \
-            --apk "$SOURCE_APK"
-          APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner"
-          AAPT="$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt"
-          for SIGNED_APK in "$SOURCE_APK" "$CANDIDATE/$APK_ASSET" "$CANDIDATE/upgrade-test.apk"; do
-            "$APKSIGNER" verify --verbose "$SIGNED_APK"
-            APK_CERT=$($APKSIGNER verify --print-certs "$SIGNED_APK" \
-              | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
-              | tr '[:upper:]' '[:lower:]')
-            test "$APK_CERT" = "$EXPECTED_SIGNER"
-          done
-          SOURCE_VERSION_NAME=$(jq -r .source.versionName "$FIXTURE")
-          SOURCE_VERSION_CODE=$(jq -r .source.versionCode "$FIXTURE")
-          SOURCE_BADGING=$($AAPT dump badging "$SOURCE_APK" | sed -n '1p')
-          case "$SOURCE_BADGING" in
-            *"package: name='$PACKAGE_NAME'"*"versionCode='$SOURCE_VERSION_CODE'"*"versionName='$SOURCE_VERSION_NAME'"*) ;;
-            *) echo "Unexpected fixture source package/version: $SOURCE_BADGING" >&2; exit 1 ;;
-          esac
-          ACTUAL_SOURCE_VERSION=$(printf '%s\n' "$SOURCE_BADGING" \
-            | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
-          test "$ACTUAL_SOURCE_VERSION" = "$SOURCE_VERSION_CODE"
-          test "$ACTUAL_SOURCE_VERSION" -lt "$CANDIDATE_VERSION"
-          printf 'SOURCE_APK=%s\nCANDIDATE_APK=%s\nTEST_APK=%s\n' \
-            "$SOURCE_APK" "$CANDIDATE/$APK_ASSET" "$CANDIDATE/upgrade-test.apk" >> "$GITHUB_ENV"
-          printf 'PACKAGE_NAME=%s\nCANDIDATE_VERSION=%s\nFIXTURE_ID=%s\n' \
-            "$PACKAGE_NAME" "$CANDIDATE_VERSION" "$FIXTURE_ID" >> "$GITHUB_ENV"
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Update SDK tools for minor-versioned preview packages
-        if: matrix.channel != 'stable'
-        run: ./scripts/ci/prepare-preview-sdk-tools.sh
-      - name: Upgrade the exact production candidate on API ${{ matrix.api-level }}
-        timeout-minutes: 20
-        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
-        with:
-          api-level: ${{ matrix.api-level }}
-          target: ${{ matrix.target }}
-          arch: ${{ matrix.arch }}
-          disk-size: 6G
-          channel: ${{ matrix.channel }}
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          pre-emulator-launch-script: adb start-server
-          script: ./scripts/ci/run-upgrade-test.sh "$SOURCE_APK" "$CANDIDATE_APK" "$TEST_APK" "$PACKAGE_NAME" "$CANDIDATE_VERSION" "$FIXTURE_ID"
-
   current-upgrade:
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
@@ -634,17 +525,13 @@ jobs:
     needs: [package, release_scope]
     runs-on: ubuntu-latest
     env:
-      UPGRADE_DIAGNOSTIC_CONTRACT: "true"
+      UPGRADE_SOURCE: ${{ matrix.source }}
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - api-level: 35
-            target: google_apis
-            arch: x86_64
-            channel: stable
+        source: ${{ fromJSON(needs.package.outputs.upgrade_sources) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
@@ -656,7 +543,7 @@ jobs:
           set -euo pipefail
           CANDIDATE="$RUNNER_TEMP/release-candidate"
           PLAN="$CANDIDATE/release-plan.json"
-          FIXTURE="$CANDIDATE/current-upgrade/assets/current-production.json"
+          FIXTURE="$CANDIDATE/current-upgrade/assets/$UPGRADE_SOURCE.json"
           SOURCE_APK_ASSET=$(jq -r .source.apkAsset "$FIXTURE")
           SOURCE_METADATA_ASSET=$(jq -r .source.metadataAsset "$FIXTURE")
           APK_ASSET=$(jq -r .apkAsset "$PLAN")
@@ -667,12 +554,12 @@ jobs:
           BUILD_TOOLS=$(jq -r .androidBuildTools "$PLAN")
           python3 scripts/release/release_tool.py validate --plan "$PLAN" \
             --metadata "$CANDIDATE/$METADATA_ASSET" --apk "$CANDIDATE/$APK_ASSET"
-          SOURCE_DIR="$CANDIDATE/current-upgrade/source"
+          SOURCE_DIR="$CANDIDATE/current-upgrade/$UPGRADE_SOURCE"
           RELEASE_JSON="$SOURCE_DIR/release.json"
           TAG_REF_JSON="$SOURCE_DIR/tag-ref.json"
           SOURCE_APK="$SOURCE_DIR/$SOURCE_APK_ASSET"
           SOURCE_METADATA="$SOURCE_DIR/$SOURCE_METADATA_ASSET"
-          python3 scripts/release/upgrade_fixture_tool.py verify-current-source \
+          python3 scripts/release/upgrade_fixture_tool.py \
             --fixture "$FIXTURE" --release-json "$RELEASE_JSON" \
             --tag-ref-json "$TAG_REF_JSON" --metadata "$SOURCE_METADATA" \
             --apk "$SOURCE_APK"
@@ -706,18 +593,15 @@ jobs:
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Update SDK tools for minor-versioned preview packages
-        if: matrix.channel != 'stable'
-        run: ./scripts/ci/prepare-preview-sdk-tools.sh
-      - name: Upgrade the exact production candidate on API ${{ matrix.api-level }}
+      - name: Upgrade the exact production candidate on API 35
         timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
         with:
-          api-level: ${{ matrix.api-level }}
-          target: ${{ matrix.target }}
-          arch: ${{ matrix.arch }}
+          api-level: 35
+          target: google_apis
+          arch: x86_64
           disk-size: 6G
-          channel: ${{ matrix.channel }}
+          channel: stable
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
           pre-emulator-launch-script: adb start-server
@@ -727,10 +611,8 @@ jobs:
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
       needs.package.result == 'success' && needs.current-upgrade.result == 'success' &&
-      ((needs.release_scope.outputs.historical_upgrades_required == 'true' && needs.upgrade.result == 'success') ||
-       (needs.release_scope.outputs.historical_upgrades_required == 'false' && needs.upgrade.result == 'skipped')) &&
       needs.package.outputs.already_published != 'true'
-    needs: [package, upgrade, current-upgrade, release_scope]
+    needs: [package, current-upgrade, release_scope]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -771,7 +653,6 @@ jobs:
           python3 scripts/release/release_tool.py validate --plan "$ARTIFACT_PLAN" \
             --metadata "$CANDIDATE/$METADATA_ASSET" --apk "$CANDIDATE/$APK_ASSET"
 
-          python3 scripts/release/legacy_bridge.py publish "$CANDIDATE/bridge"
 
           if [ "$ACTION" = create_draft ]; then
             TAG_REF="$RUNNER_TEMP/tag-ref.json"

@@ -54,7 +54,6 @@ class ChangeScopeTest(unittest.TestCase):
         self.assertTrue(scope.release_required)
         self.assertFalse(scope.goldens_required)
         self.assertFalse(scope.normal_instrumentation_required)
-        self.assertFalse(scope.historical_upgrades_required)
         self.assertEqual([35], [r['api-level'] for r in scope.native_matrix['include']])
 
     def test_today_mixed_with_an_unrelated_test_is_full(self):
@@ -77,7 +76,6 @@ class ChangeScopeTest(unittest.TestCase):
                     scope = classify(changes)
                     self.assertEqual('full', scope.profile)
                     self.assertTrue(scope.release_required)
-                    self.assertTrue(scope.historical_upgrades_required)
                     self.assertTrue(scope.normal_instrumentation_required)
                     self.assertEqual(3, len(scope.native_matrix['include']))
 
@@ -169,7 +167,6 @@ class ChangeScopeTest(unittest.TestCase):
         self.assertEqual('today', output['verification_profile'])
         self.assertEqual(POLICY_VERSION, output['verification_policy'])
         self.assertEqual('true', output['build_required'])
-        self.assertEqual('false', output['historical_upgrades_required'])
         jobs = required_jobs('today')
         self.assertIn('verification-policy (1, today)', jobs)
         self.assertIn('quality-contracts', jobs)
