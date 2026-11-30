@@ -34,7 +34,7 @@ final class DiagnosticFixtures {
 
     static void seed(Context target, Context helper, int version) throws Exception {
         requireIsolated(target);
-        if (version != 24 && version != 27) throw new AssertionError("Unsupported diagnostic fixture schema");
+        if (version != DatabaseContract.VERSION) throw new AssertionError("Unexpected diagnostic fixture schema");
         WorkManager.getInstance(target).cancelAllWork().getResult().get(10, TimeUnit.SECONDS);
         target.deleteDatabase("auto_secretary.db");
         for (String name : List.of("diagnostic-worker-proof.json", "diagnostic-service-proof.json")) {
@@ -65,17 +65,12 @@ final class DiagnosticFixtures {
                 for (int i = 0; i < seed.length(); i++) {
                     JSONObject entry = seed.getJSONObject(i);
                     String table = entry.getString("table");
-                    // Schema24 predates these tables and the taskKind column. Its placement
-                    // lives in occurrences.slot/sortOrder; no historical archive is invented.
-                    if (version == 24 && (table.equals("today_placements")
-                            || table.equals("migration_recovery"))) continue;
                     JSONArray rows = entry.getJSONArray("rows");
                     for (int j = 0; j < rows.length(); j++) {
                         JSONObject row = rows.getJSONObject(j);
                         ContentValues values = new ContentValues();
                         for (java.util.Iterator<String> keys = row.keys(); keys.hasNext();) {
                             String key = keys.next();
-                            if (version == 24 && table.equals("tasks") && key.equals("taskKind")) continue;
                             Object value = row.get(key);
                             if (value == JSONObject.NULL) values.putNull(key);
                             else if (value instanceof Number) values.put(key, ((Number) value).longValue());
@@ -163,29 +158,8 @@ final class DiagnosticFixtures {
                     }
                 }
                 JSONArray columns = table.getJSONArray("columns");
-                // The diagnostic fixture has only unspecified loads. A normal 28+ upgrade
-                // retires these four columns; the read-only diagnostic snapshot above stays exact.
-                if (name.equals("occurrence_steps") && expected.length() > 0) {
-                    JSONArray survivingColumns = new JSONArray();
-                    List<Integer> positions = new ArrayList<>();
-                    for (int j = 0; j < columns.length(); j++) {
-                        String column = columns.getString(j);
-                        if (List.of("plannedLoadMode", "plannedLoadUnit", "plannedLoadMilli", "targetRir").contains(column)) continue;
-                        survivingColumns.put(column); positions.add(j);
-                    }
-                    List<String> projected = new ArrayList<>();
-                    for (int j = 0; j < expected.length(); j++) {
-                        JSONArray original = new JSONArray(expected.getString(j));
-                        JSONArray retained = new JSONArray();
-                        for (int position : positions) retained.put(original.get(position));
-                        projected.add(retained.toString());
-                    }
-                    Collections.sort(projected);
-                    expected = new JSONArray(projected); columns = survivingColumns;
-                }
                 List<String> selected = new ArrayList<>();
                 for (int j = 0; j < columns.length(); j++) selected.add(quote(columns.getString(j)));
-                // An empty historical table may have structurally removed columns after migration.
                 if (expected.length() == 0) {
                     try (Cursor count = db.rawQuery("SELECT COUNT(*) FROM " + quote(name), null)) {
                         count.moveToFirst(); check(count.getLong(0) == 0, "Normal start added rows to " + name);

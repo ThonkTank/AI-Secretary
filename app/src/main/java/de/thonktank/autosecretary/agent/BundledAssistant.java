@@ -6,7 +6,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.security.KeyStore;
 import java.util.UUID;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -19,20 +18,6 @@ public final class BundledAssistant implements AgentInference {
 
     public BundledAssistant(Context app) {
         this.app = app.getApplicationContext();
-    }
-
-    public static void removeGatewayCredentials(Context context) {
-        File file = new File(context.getNoBackupFilesDir(), "agent-gateway-connection");
-        AtomicFile legacy = new AtomicFile(file);
-        if (!file.exists() && !new File(file + ".bak").exists() && !new File(file + ".new").exists()) return;
-        try {
-            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-            store.load(null);
-            store.deleteEntry("autosecretary-agent-gateway");
-        } catch (Exception unavailable) {
-            android.util.Log.w("BundledAssistant", "Could not remove obsolete keystore alias", unavailable);
-        }
-        legacy.delete();
     }
 
     @Override public synchronized String turn(String requestJson) throws IOException {

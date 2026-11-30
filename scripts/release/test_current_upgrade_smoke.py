@@ -8,9 +8,9 @@ import sqlite3
 import tempfile
 import unittest
 
-from current_upgrade_smoke import fixture, select_source
+from current_upgrade_smoke import fixture, select_source, select_sources
 from upgrade_fixture_tool import (DATABASE_CONTRACT, UpgradeFixtureError, database_version,
-                                  validate_current_smoke, validate_fixture, verify_source)
+                                  validate_current_smoke, verify_source)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -20,13 +20,13 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.plan = dict(repository="owner/repo", tagPrefix="forest-android-", versionCode=1017301,
+        self.plan = dict(repository="owner/repo", tagPrefix="forest-offline-", versionCode=1017301,
                          packageName="de.thonktank.autosecretary", apkAsset="AutoSecretary.apk",
                          metadataAsset="release-metadata.json", signerSha256="a" * 64)
-        self.release = dict(tag_name="forest-android-1017201", target_commitish="b" * 40,
+        self.release = dict(tag_name="forest-offline-1017201", target_commitish="b" * 40,
                             draft=False, prerelease=False,
                             assets=[dict(name=self.plan[k]) for k in ("apkAsset", "metadataAsset")])
-        self.tag = dict(ref="refs/tags/forest-android-1017201", object=dict(type="commit", sha="b" * 40))
+        self.tag = dict(ref="refs/tags/forest-offline-1017201", object=dict(type="commit", sha="b" * 40))
         self.apk = self.root / "AutoSecretary.apk"
         self.apk.write_bytes(b"synthetic apk bytes; cryptographic certificate checked by Android tooling")
         self.metadata = self.root / "release-metadata.json"
@@ -37,7 +37,7 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
             signerSha256=self.plan["signerSha256"], commitSha="b" * 40)))
         self.target_contract = (ROOT / DATABASE_CONTRACT).read_text()
         self.target_version = database_version(self.target_contract)
-        self.source_version = self.target_version - 1
+        self.source_version = json.loads((ROOT / "release/upgrade-baseline.json").read_text())["databaseVersion"]
         self.source_contract = self.target_contract.replace(
             f"VERSION = {self.target_version};", f"VERSION = {self.source_version};")
         self.template = json.loads(
@@ -58,9 +58,9 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
                 clock.now.return_value = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
                 result = self.build()
             seeded = {(entry["table"], row["id"]): row
-                      for entry in result["seed"] for row in entry["rows"]}
+                      for entry in result["seed"] for row in entry["rows"] if "id" in row}
             expected = {(entry["table"], entry["where"]["id"]): entry["values"]
-                        for entry in result["expectedTarget"]}
+                        for entry in result["expectedTarget"] if "id" in entry["where"]}
             for rows in (seeded, expected):
                 self.assertEqual(day, rows["occurrences", "current-smoke-open"]["scheduledOn"])
                 self.assertEqual(day, rows["today_placements", "current-smoke-open"]["displayOn"])
@@ -75,34 +75,32 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
         self.assertEqual(self.source_version, result["source"]["databaseVersion"])
         self.assertEqual(self.target_version, result["targetDatabaseVersion"])
         validate_current_smoke(result)
-        with self.assertRaises(UpgradeFixtureError):
-            validate_fixture(result)
-        historical = deepcopy(result)
-        historical.pop("kind")
-        historical["contractVersion"] = 1
-        validate_fixture(historical)
-        historical["targetDatabaseVersion"] = historical["source"]["databaseVersion"]
-        with self.assertRaises(UpgradeFixtureError):
-            validate_fixture(historical)
+        newer = self.build(target_contract=f"int VERSION = {self.source_version + 1};")
+        self.assertEqual(self.source_version + 1, newer["targetDatabaseVersion"])
         result["kind"] = "historical"
         with self.assertRaises(UpgradeFixtureError):
             validate_current_smoke(result)
 
-    def test_first_offline_upgrade_uses_bridge_then_prefers_last_full_product(self):
-        plan = dict(self.plan, tagPrefix="forest-offline-")
-        old_product = dict(self.release, tag_name="forest-offline-1017101")
-        self.assertEqual(self.release, select_source(plan, [self.release]))
-        self.assertEqual(old_product, select_source(plan, [self.release, old_product]))
+    def test_baseline_is_mandatory_and_deduplicated_only_when_also_latest(self):
+        pin = {"tag": self.release["tag_name"], "commitSha": self.release["target_commitish"]}
+        plan = dict(self.plan, upgradeFromTag=pin["tag"], versionCode=1017401)
+        self.assertEqual({"current-production": self.release}, select_sources(plan, [self.release], pin))
+        latest = dict(self.release, tag_name="forest-offline-1017301", target_commitish="d" * 40)
+        self.assertEqual({"current-production": latest, "baseline-production": self.release},
+                         select_sources(plan, [latest, self.release], pin))
+        for releases in ([latest], [dict(self.release, target_commitish="c" * 40)]):
+            with self.assertRaises(UpgradeFixtureError):
+                select_sources(plan, releases, pin)
 
     def test_current_source_is_highest_published_and_never_silently_falls_back(self):
         old = deepcopy(self.release)
-        old["tag_name"] = "forest-android-1017101"
+        old["tag_name"] = "forest-offline-1017101"
         self.assertEqual(self.release, select_source(self.plan, [old, self.release]))
         for defect in ("assets", "mutable", "duplicate", "missing", "future"):
             bad = deepcopy(self.release)
             if defect == "assets": bad["assets"] = []
             if defect == "mutable": bad["target_commitish"] = "main"
-            if defect == "future": bad["tag_name"] = "forest-android-1017401"
+            if defect == "future": bad["tag_name"] = "forest-offline-1017401"
             releases = [old, bad]
             if defect == "duplicate": releases.append(deepcopy(bad))
             if defect == "missing": releases = []
@@ -143,7 +141,7 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
             original = path.read_bytes()
             path.write_bytes(original + b" ")
             with self.assertRaises(UpgradeFixtureError):
-                verify_source(result, self.release, self.tag, self.metadata, self.apk, current_smoke=True)
+                verify_source(result, self.release, self.tag, self.metadata, self.apk)
             path.write_bytes(original)
 
     def test_current_fixture_is_valid_in_real_sqlite_and_preserves_all_seed_values(self):

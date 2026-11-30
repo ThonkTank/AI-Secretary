@@ -49,7 +49,6 @@ def validate(stage: str, needs: dict, *, event: str, ref: str) -> None:
         if needs["package"].get("outputs", {}).get("already_published") != "false":
             raise ValueError("Missing or already-published candidate")
         result("current-upgrade")
-        result("upgrade", "success" if scope.historical_upgrades_required else "skipped")
         return
     result("verification-policy")
     result("verification-content")

@@ -76,10 +76,6 @@ class ChangeScope:
         return self.profile == "full"
 
     @property
-    def historical_upgrades_required(self) -> bool:
-        return self.release_required and self.profile == "full"
-
-    @property
     def native_matrix(self) -> dict:
         lanes = NATIVE_LANES if self.profile == "full" else (NATIVE_LANES[1],)
         return {"include": list(lanes)}
@@ -94,7 +90,6 @@ class ChangeScope:
             "goldens_required": str(self.goldens_required).lower(),
             "instrumentation_required": str(self.instrumentation_required).lower(),
             "normal_instrumentation_required": str(self.normal_instrumentation_required).lower(),
-            "historical_upgrades_required": str(self.historical_upgrades_required).lower(),
             "release_required": str(self.release_required).lower(),
             "native_matrix": json.dumps(self.native_matrix, separators=(",", ":")),
         }

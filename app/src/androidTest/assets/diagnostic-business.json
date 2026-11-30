@@ -28,7 +28,8 @@
           "deadlineOn": null,
           "note": "Persistenz aktuelles Update",
           "missedOccurrenceMode": "COLLAPSE",
-          "taskKind": "TASK"
+          "taskKind": "TASK",
+          "priority": "HIGH"
         }
       ]
     },
@@ -104,16 +105,13 @@
           "plannedDurationSeconds": null,
           "restTimerMode": "OFF",
           "restTimerSeconds": null,
-          "plannedLoadMode": "UNSPECIFIED",
-          "plannedLoadUnit": "NONE",
-          "plannedLoadMilli": null,
-          "targetRir": 2,
           "note": "Keep this exact note",
           "actualRepetitions": "",
           "sourceTemplateId": null,
           "comboOwnerId": "step:diagnostic-open-step",
           "originOccurrenceId": null,
-          "carryForwardReason": "NONE"
+          "carryForwardReason": "NONE",
+          "flowRunStepId": null
         },
         {
           "id": "diagnostic-history-step",
@@ -127,16 +125,13 @@
           "plannedDurationSeconds": null,
           "restTimerMode": "OFF",
           "restTimerSeconds": null,
-          "plannedLoadMode": "UNSPECIFIED",
-          "plannedLoadUnit": "NONE",
-          "plannedLoadMilli": null,
-          "targetRir": 2,
           "note": "Keep this exact note",
           "actualRepetitions": "",
           "sourceTemplateId": null,
           "comboOwnerId": "step:diagnostic-history-step",
           "originOccurrenceId": null,
-          "carryForwardReason": "NONE"
+          "carryForwardReason": "NONE",
+          "flowRunStepId": null
         }
       ]
     },

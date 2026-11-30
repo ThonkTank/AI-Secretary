@@ -12,7 +12,7 @@ import re
 import subprocess
 import sys
 
-from release_tool import production_code, file_sha256
+from release_tool import version_from_tag, file_sha256
 from upgrade_fixture_tool import (COMMIT, DATABASE_CONTRACT, UpgradeFixtureError, database_version,
                                   read_json, write_json, validate_current_smoke, verify_source)
 
@@ -24,18 +24,12 @@ def select_source(plan: dict, releases: list[dict]) -> dict:
         if release.get("draft") is not False or release.get("prerelease") is not False:
             continue
         tag = release.get("tag_name", "")
-        version = production_code(tag, prefix)
+        version = version_from_tag(tag, prefix)
         if version is None:
             continue
         candidates.append((version, release))
     if not candidates:
         raise UpgradeFixtureError("Current published production source is missing")
-    # Once available, exercise the actual previously shipped offline product. A feed
-    # renewal uses frozen bridge code and is released by the current build recipe.
-    if prefix == "forest-offline-":
-        offline = [(code, release) for code, release in candidates
-                   if release["tag_name"].startswith(prefix)]
-        candidates = offline or candidates
     highest = max(version for version, _ in candidates)
     latest = [release for version, release in candidates if version == highest]
     if len(latest) != 1:
@@ -53,7 +47,8 @@ def select_source(plan: dict, releases: list[dict]) -> dict:
 
 
 def fixture(plan: dict, release: dict, tag_ref: dict, metadata_path: Path, apk_path: Path,
-            source_contract: str, target_contract: str, template: dict) -> dict:
+            source_contract: str, target_contract: str, template: dict,
+            fixture_id: str = "current-production") -> dict:
     source_version = database_version(source_contract)
     target_version = database_version(target_contract)
     if template.get("databaseVersion") != source_version:
@@ -69,8 +64,7 @@ def fixture(plan: dict, release: dict, tag_ref: dict, metadata_path: Path, apk_p
     seed = rendered["seed"]
     expected = rendered["expectedTarget"]
     result = {
-        "contractVersion": 2, "kind": "current-smoke", "id": "current-production",
-        "risk": "Signed in-place update retains tasks, Today ordering and completed history",
+        "contractVersion": 2, "kind": "current-smoke", "id": fixture_id,
         "source": {
             "tag": release["tag_name"], "versionName": metadata["versionName"],
             "versionCode": metadata["versionCode"], "databaseVersion": source_version,
@@ -81,12 +75,10 @@ def fixture(plan: dict, release: dict, tag_ref: dict, metadata_path: Path, apk_p
             "signerSha256": plan["signerSha256"],
         },
         "targetDatabaseVersion": target_version,
-        "apiLanes": [{"apiLevel": 35, "target": "google_apis", "arch": "x86_64",
-                      "channel": "stable", "risk": "Current signed production update"}],
         "seed": seed, "expectedTarget": expected,
     }
     validate_current_smoke(result)
-    verify_source(result, release, tag_ref, metadata_path, apk_path, current_smoke=True)
+    verify_source(result, release, tag_ref, metadata_path, apk_path)
     return result
 
 
@@ -103,12 +95,23 @@ def gh_json(endpoint: str) -> dict:
     return json.loads(subprocess.check_output(["gh", "api", endpoint], text=True))
 
 
-def prepare(plan: dict, releases: list[dict], target_contract: Path,
-            templates: Path, output: Path) -> None:
-    release = select_source(plan, releases)
-    output.mkdir(parents=True, exist_ok=False)
+def select_sources(plan: dict, releases: list[dict], baseline: dict) -> dict[str, dict]:
+    current = select_source(plan, releases)
+    if baseline["tag"] != plan["upgradeFromTag"]:
+        raise UpgradeFixtureError("Release plan and pinned baseline differ")
+    matches = [r for r in releases if r.get("tag_name") == baseline["tag"]
+               and r.get("draft") is False and r.get("prerelease") is False]
+    if len(matches) != 1 or matches[0].get("target_commitish") != baseline["commitSha"]:
+        raise UpgradeFixtureError("Pinned baseline release is missing or changed")
+    if current["tag_name"] == baseline["tag"]:
+        return {"current-production": current}
+    return {"baseline-production": matches[0], "current-production": current}
+
+
+def prepare_source(plan: dict, release: dict, fixture_id: str, target_contract: Path,
+                   templates: Path, output: Path, baseline: dict) -> None:
     repository = plan["repository"]
-    source = output / "source"
+    source = output / fixture_id
     source.mkdir()
     tag = release["tag_name"]
     commit = release["target_commitish"]
@@ -120,11 +123,26 @@ def prepare(plan: dict, releases: list[dict], target_contract: Path,
     subprocess.run(["gh", "release", "download", tag, "--repo", repository, "--dir", str(source),
                     "--pattern", plan["apkAsset"], "--pattern", plan["metadataAsset"]], check=True)
     result = fixture(plan, release, tag_ref, source / plan["metadataAsset"],
-                     source / plan["apkAsset"], source_contract, target_contract.read_text(), template)
+                     source / plan["apkAsset"], source_contract, target_contract.read_text(), template, fixture_id)
+    if tag == baseline["tag"] and any(result["source"][field] != value for field, value in baseline.items()):
+        raise UpgradeFixtureError("Downloaded baseline differs from fixed release identity")
     write_json(source / "release.json", release)
     write_json(source / "tag-ref.json", tag_ref)
     (source / "DatabaseContract.java").write_text(source_contract)
-    write_json(output / "assets" / "current-production.json", result)
+    write_json(output / "assets" / f"{fixture_id}.json", result)
+
+
+def prepare(plan: dict, releases: list[dict], target_contract: Path, templates: Path,
+            output: Path, baseline: dict) -> None:
+    required = {"tag", "commitSha", "databaseVersion", "versionCode", "versionName",
+                "apkSha256", "metadataSha256"}
+    if set(baseline) != required:
+        raise UpgradeFixtureError("Pinned release identity is incomplete")
+    sources = select_sources(plan, releases, baseline)
+    output.mkdir(parents=True, exist_ok=False)
+    for fixture_id, release in sources.items():
+        prepare_source(plan, release, fixture_id, target_contract, templates, output, baseline)
+    write_json(output / "sources.json", list(sources))
 
 
 def main() -> int:
@@ -132,12 +150,13 @@ def main() -> int:
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--releases", type=Path, required=True)
     parser.add_argument("--target-contract", type=Path, default=Path(DATABASE_CONTRACT))
+    parser.add_argument("--baseline", type=Path, default=Path("release/upgrade-baseline.json"))
     parser.add_argument("--templates", type=Path, default=Path("release/current-smoke"))
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     try:
         prepare(read_json(args.plan), read_json(args.releases), args.target_contract,
-                args.templates, args.output_dir)
+                args.templates, args.output_dir, read_json(args.baseline))
         return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print(f"Current upgrade source rejected: {error}", file=sys.stderr)

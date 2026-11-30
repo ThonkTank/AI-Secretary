@@ -1,1 +1,676 @@
-{"databaseVersion":36,"seed":[{"table":"tasks","conflict":"ABORT","rows":[{"id":"current-smoke-task","title":"Aktuelles signiertes Update","recurrence":"ONCE","intervalDays":1,"weekdayMask":0,"ongoing":0,"conditionText":"","conditionDone":0,"archived":0,"nextDueOn":"2999-12-31","cadenceAnchorOn":"2999-12-31","lastScheduledOn":null,"lastCompletedOn":"2000-01-01","catalogOrder":4023001,"hasCompletedOccurrence":1,"estimatedMinutes":31,"boundKind":"FOREVER","boundUntilOn":null,"boundWeeks":null,"remainingCount":null,"deadlineOn":null,"note":"Persistenz aktuelles Update","missedOccurrenceMode":"COLLAPSE","taskKind":"TASK","priority":"HIGH"}]},{"table":"task_schedule_entries","conflict":"ABORT","rows":[{"id":"current-smoke-schedule","taskId":"current-smoke-task","slot":"MORNING","displayOrder":19}]},{"table":"occurrences","conflict":"ABORT","rows":[{"id":"current-smoke-history","taskId":"current-smoke-task","scheduledOn":"2000-01-01","state":"COMPLETED","sortOrder":2100,"completedOn":"2000-01-01","slot":"MORNING","kind":"SCHEDULED","sourceKey":"current-smoke:history","flowRunId":null,"flowExecutionSequence":0},{"id":"current-smoke-open","taskId":"current-smoke-task","scheduledOn":"${TODAY}","state":"OPEN","sortOrder":2101,"completedOn":null,"slot":"MORNING","kind":"SCHEDULED","sourceKey":"current-smoke:open","flowRunId":null,"flowExecutionSequence":0}]},{"table":"today_placements","conflict":"ABORT","rows":[{"kind":"OCCURRENCE","id":"current-smoke-open","displayOn":"${TODAY}","slot":"MIDDAY","position":17}]}],"expectedTarget":[{"table":"tasks","where":{"id":"current-smoke-task"},"values":{"id":"current-smoke-task","title":"Aktuelles signiertes Update","recurrence":"ONCE","intervalDays":1,"weekdayMask":0,"ongoing":0,"conditionText":"","conditionDone":0,"archived":0,"nextDueOn":"2999-12-31","cadenceAnchorOn":"2999-12-31","lastScheduledOn":null,"lastCompletedOn":"2000-01-01","catalogOrder":4023001,"hasCompletedOccurrence":1,"estimatedMinutes":31,"boundKind":"FOREVER","boundUntilOn":null,"boundWeeks":null,"remainingCount":null,"deadlineOn":null,"note":"Persistenz aktuelles Update","missedOccurrenceMode":"COLLAPSE","taskKind":"TASK","priority":"HIGH"}},{"table":"task_schedule_entries","where":{"id":"current-smoke-schedule"},"values":{"id":"current-smoke-schedule","taskId":"current-smoke-task","slot":"MORNING","displayOrder":19}},{"table":"occurrences","where":{"id":"current-smoke-history"},"values":{"id":"current-smoke-history","taskId":"current-smoke-task","scheduledOn":"2000-01-01","state":"COMPLETED","sortOrder":2100,"completedOn":"2000-01-01","slot":"MORNING","kind":"SCHEDULED","sourceKey":"current-smoke:history","flowRunId":null,"flowExecutionSequence":0}},{"table":"occurrences","where":{"id":"current-smoke-open"},"values":{"id":"current-smoke-open","taskId":"current-smoke-task","scheduledOn":"${TODAY}","state":"OPEN","sortOrder":2101,"completedOn":null,"slot":"MORNING","kind":"SCHEDULED","sourceKey":"current-smoke:open","flowRunId":null,"flowExecutionSequence":0}},{"table":"today_placements","where":{"id":"current-smoke-open"},"values":{"kind":"OCCURRENCE","id":"current-smoke-open","displayOn":"${TODAY}","slot":"MIDDAY","position":17}}]}
+{
+  "databaseVersion": 36,
+  "seed": [
+    {
+      "table": "tasks",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "current-smoke-task",
+          "title": "Aktuelles signiertes Update",
+          "recurrence": "ONCE",
+          "intervalDays": 1,
+          "weekdayMask": 0,
+          "ongoing": 0,
+          "conditionText": "",
+          "conditionDone": 0,
+          "archived": 0,
+          "nextDueOn": "2999-12-31",
+          "cadenceAnchorOn": "2999-12-31",
+          "lastScheduledOn": null,
+          "lastCompletedOn": "2000-01-01",
+          "catalogOrder": 4023001,
+          "hasCompletedOccurrence": 1,
+          "estimatedMinutes": 31,
+          "boundKind": "FOREVER",
+          "boundUntilOn": null,
+          "boundWeeks": null,
+          "remainingCount": null,
+          "deadlineOn": null,
+          "note": "Persistenz aktuelles Update",
+          "missedOccurrenceMode": "COLLAPSE",
+          "taskKind": "TASK",
+          "priority": "HIGH"
+        },
+        {
+          "id": "smoke-flow",
+          "title": "Gespeicherter Wäscheablauf",
+          "recurrence": "ONCE",
+          "intervalDays": 1,
+          "weekdayMask": 0,
+          "ongoing": 0,
+          "conditionText": "",
+          "conditionDone": 0,
+          "archived": 1,
+          "nextDueOn": "2999-12-31",
+          "cadenceAnchorOn": "2999-12-31",
+          "lastScheduledOn": null,
+          "lastCompletedOn": "2000-01-01",
+          "catalogOrder": 4023002,
+          "hasCompletedOccurrence": 1,
+          "estimatedMinutes": 31,
+          "boundKind": "FOREVER",
+          "boundUntilOn": null,
+          "boundWeeks": null,
+          "remainingCount": null,
+          "deadlineOn": null,
+          "note": "Persistenz aktuelles Update",
+          "missedOccurrenceMode": "COLLAPSE",
+          "taskKind": "FLOW",
+          "priority": "HIGH"
+        }
+      ]
+    },
+    {
+      "table": "task_schedule_entries",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "current-smoke-schedule",
+          "taskId": "current-smoke-task",
+          "slot": "MORNING",
+          "displayOrder": 19
+        }
+      ]
+    },
+    {
+      "table": "occurrences",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "current-smoke-history",
+          "taskId": "current-smoke-task",
+          "scheduledOn": "2000-01-01",
+          "state": "COMPLETED",
+          "sortOrder": 2100,
+          "completedOn": "2000-01-01",
+          "slot": "MORNING",
+          "kind": "SCHEDULED",
+          "sourceKey": "current-smoke:history",
+          "flowRunId": null,
+          "flowExecutionSequence": 0
+        },
+        {
+          "id": "current-smoke-open",
+          "taskId": "current-smoke-task",
+          "scheduledOn": "${TODAY}",
+          "state": "OPEN",
+          "sortOrder": 2101,
+          "completedOn": null,
+          "slot": "MORNING",
+          "kind": "SCHEDULED",
+          "sourceKey": "current-smoke:open",
+          "flowRunId": null,
+          "flowExecutionSequence": 0
+        }
+      ]
+    },
+    {
+      "table": "today_placements",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "kind": "OCCURRENCE",
+          "id": "current-smoke-open",
+          "displayOn": "${TODAY}",
+          "slot": "MIDDAY",
+          "position": 17
+        }
+      ]
+    },
+    {
+      "table": "occurrence_steps",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "diagnostic-history-step",
+          "occurrenceId": "current-smoke-history",
+          "position": 0,
+          "text": "Retained completed step",
+          "done": 1,
+          "amountKind": "SETS_REPS",
+          "plannedSets": 2,
+          "plannedReps": 9,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Historischer Rohwert mit getrenntem Ergebnis",
+          "actualRepetitions": "9,unlesbar",
+          "sourceTemplateId": null,
+          "comboOwnerId": "step:diagnostic-history-step",
+          "originOccurrenceId": null,
+          "carryForwardReason": "NONE",
+          "flowRunStepId": null
+        }
+      ]
+    },
+    {
+      "table": "repetition_results",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "stepId": "diagnostic-history-step",
+          "slotIndex": 0,
+          "actualRepetitions": 9
+        }
+      ]
+    },
+    {
+      "table": "reward_bookings",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "diagnostic-booking",
+          "transactionId": "diagnostic-transaction",
+          "occurrenceId": "current-smoke-history",
+          "occurrenceStepId": "diagnostic-history-step",
+          "ownerId": "head",
+          "kind": "LEGACY_COMPLETION",
+          "target": "HEAD",
+          "xpDelta": 7,
+          "comboPointDelta": 0,
+          "bookedOn": "2000-01-01",
+          "reversesBookingId": null,
+          "plannedXp": 7
+        }
+      ]
+    },
+    {
+      "table": "reward_assignments",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "bookingId": "diagnostic-booking",
+          "occurrenceId": "current-smoke-history"
+        }
+      ]
+    },
+    {
+      "table": "migration_recovery",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "sourceSchema": 24,
+          "sourceTable": "flow_run_steps",
+          "sourceId": "diagnostic-archived-step",
+          "reason": "synthetic missing parent",
+          "payload": "{\"formatVersion\":1,\"columns\":[[\"id\",3,\"diagnostic-archived-step\"],[\"runId\",3,\"synthetic-missing-run\"],[\"note\",3,\"Unveränderter Originalwert\"]]}"
+        }
+      ]
+    },
+    {
+      "table": "timer_sessions",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "diagnostic-timer",
+          "stepId": "diagnostic-history-step",
+          "title": "Expired diagnostic timer",
+          "kind": "REST",
+          "state": "FINISHED",
+          "totalSeconds": 60,
+          "remainingMillis": 0,
+          "targetElapsedRealtime": 1,
+          "targetEpochMillis": 1,
+          "notificationId": 812301,
+          "completionObserved": 1
+        }
+      ]
+    },
+    {
+      "table": "task_steps",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "smoke-flow-template",
+          "taskId": "smoke-flow",
+          "position": 0,
+          "text": "Wäsche aufhängen",
+          "weekdayMask": 0,
+          "intervalDays": 1,
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Leine im Keller",
+          "activationKind": "SCHEDULED"
+        }
+      ]
+    },
+    {
+      "table": "step_flow_runs",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "smoke-flow-run",
+          "taskId": "smoke-flow",
+          "seedStepId": "smoke-flow-template",
+          "startStepId": "smoke-run-step",
+          "sourceKey": "smoke:flow:finished",
+          "scheduledOn": "2000-01-01",
+          "slot": "MORNING",
+          "queueOrder": 2,
+          "nextExecutionSequence": 2,
+          "createdAtEpochMillis": 946688400000,
+          "updatedAtEpochMillis": 946688460000,
+          "alreadyPaidTau": 7,
+          "collected": 1,
+          "cancelled": 0
+        }
+      ]
+    },
+    {
+      "table": "flow_run_steps",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "smoke-run-step",
+          "runId": "smoke-flow-run",
+          "position": 0,
+          "sourceTemplateId": "smoke-flow-template",
+          "text": "Wäsche aufhängen",
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Gespeicherter Lauf",
+          "delayMode": "FIXED",
+          "defaultDelayMillis": 0,
+          "lastUsedDelayMillis": null,
+          "state": "DONE",
+          "chosenDelayMillis": 0,
+          "readyAtEpochMillis": null,
+          "actionAtEpochMillis": 946688460000,
+          "earnedTau": 7
+        }
+      ]
+    },
+    {
+      "table": "agent_messages",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "smoke-message",
+          "sequence": 1,
+          "role": "assistant",
+          "body": "Ein auf Bestätigung wartender Vorschlag.",
+          "createdAtEpochMillis": 946688400000
+        }
+      ]
+    },
+    {
+      "table": "agent_proposals",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "smoke-proposal",
+          "sourceMessageId": "smoke-message",
+          "status": "PENDING",
+          "payloadJson": "{\"id\":\"smoke-proposal\",\"summary\":\"Aufgabe entfernen\",\"operations\":[{\"kind\":\"DELETE\",\"taskId\":\"current-smoke-task\",\"expectedFingerprint\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}",
+          "createdAtEpochMillis": 946688400000,
+          "resolvedAtEpochMillis": 0
+        }
+      ]
+    },
+    {
+      "table": "task_write_receipts",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "scope": "EDITOR_CREATE",
+          "requestId": "smoke-once",
+          "createdIds": "[\"current-smoke-task\"]"
+        }
+      ]
+    }
+  ],
+  "expectedTarget": [
+    {
+      "table": "tasks",
+      "where": {
+        "id": "current-smoke-task"
+      },
+      "values": {
+        "id": "current-smoke-task",
+        "title": "Aktuelles signiertes Update",
+        "recurrence": "ONCE",
+        "intervalDays": 1,
+        "weekdayMask": 0,
+        "ongoing": 0,
+        "conditionText": "",
+        "conditionDone": 0,
+        "archived": 0,
+        "nextDueOn": "2999-12-31",
+        "cadenceAnchorOn": "2999-12-31",
+        "lastScheduledOn": null,
+        "lastCompletedOn": "2000-01-01",
+        "catalogOrder": 4023001,
+        "hasCompletedOccurrence": 1,
+        "estimatedMinutes": 31,
+        "boundKind": "FOREVER",
+        "boundUntilOn": null,
+        "boundWeeks": null,
+        "remainingCount": null,
+        "deadlineOn": null,
+        "note": "Persistenz aktuelles Update",
+        "missedOccurrenceMode": "COLLAPSE",
+        "taskKind": "TASK",
+        "priority": "HIGH"
+      }
+    },
+    {
+      "table": "tasks",
+      "where": {
+        "id": "smoke-flow"
+      },
+      "values": {
+        "id": "smoke-flow",
+        "title": "Gespeicherter Wäscheablauf",
+        "recurrence": "ONCE",
+        "intervalDays": 1,
+        "weekdayMask": 0,
+        "ongoing": 0,
+        "conditionText": "",
+        "conditionDone": 0,
+        "archived": 1,
+        "nextDueOn": "2999-12-31",
+        "cadenceAnchorOn": "2999-12-31",
+        "lastScheduledOn": null,
+        "lastCompletedOn": "2000-01-01",
+        "catalogOrder": 4023002,
+        "hasCompletedOccurrence": 1,
+        "estimatedMinutes": 31,
+        "boundKind": "FOREVER",
+        "boundUntilOn": null,
+        "boundWeeks": null,
+        "remainingCount": null,
+        "deadlineOn": null,
+        "note": "Persistenz aktuelles Update",
+        "missedOccurrenceMode": "COLLAPSE",
+        "taskKind": "FLOW",
+        "priority": "HIGH"
+      }
+    },
+    {
+      "table": "task_schedule_entries",
+      "where": {
+        "id": "current-smoke-schedule"
+      },
+      "values": {
+        "id": "current-smoke-schedule",
+        "taskId": "current-smoke-task",
+        "slot": "MORNING",
+        "displayOrder": 19
+      }
+    },
+    {
+      "table": "occurrences",
+      "where": {
+        "id": "current-smoke-history"
+      },
+      "values": {
+        "id": "current-smoke-history",
+        "taskId": "current-smoke-task",
+        "scheduledOn": "2000-01-01",
+        "state": "COMPLETED",
+        "sortOrder": 2100,
+        "completedOn": "2000-01-01",
+        "slot": "MORNING",
+        "kind": "SCHEDULED",
+        "sourceKey": "current-smoke:history",
+        "flowRunId": null,
+        "flowExecutionSequence": 0
+      }
+    },
+    {
+      "table": "occurrences",
+      "where": {
+        "id": "current-smoke-open"
+      },
+      "values": {
+        "id": "current-smoke-open",
+        "taskId": "current-smoke-task",
+        "scheduledOn": "${TODAY}",
+        "state": "OPEN",
+        "sortOrder": 2101,
+        "completedOn": null,
+        "slot": "MORNING",
+        "kind": "SCHEDULED",
+        "sourceKey": "current-smoke:open",
+        "flowRunId": null,
+        "flowExecutionSequence": 0
+      }
+    },
+    {
+      "table": "today_placements",
+      "where": {
+        "kind": "OCCURRENCE",
+        "id": "current-smoke-open"
+      },
+      "values": {
+        "kind": "OCCURRENCE",
+        "id": "current-smoke-open",
+        "displayOn": "${TODAY}",
+        "slot": "MIDDAY",
+        "position": 17
+      }
+    },
+    {
+      "table": "occurrence_steps",
+      "where": {
+        "id": "diagnostic-history-step"
+      },
+      "values": {
+        "id": "diagnostic-history-step",
+        "occurrenceId": "current-smoke-history",
+        "position": 0,
+        "text": "Retained completed step",
+        "done": 1,
+        "amountKind": "SETS_REPS",
+        "plannedSets": 2,
+        "plannedReps": 9,
+        "plannedDurationSeconds": null,
+        "restTimerMode": "OFF",
+        "restTimerSeconds": null,
+        "note": "Historischer Rohwert mit getrenntem Ergebnis",
+        "actualRepetitions": "9,unlesbar",
+        "sourceTemplateId": null,
+        "comboOwnerId": "step:diagnostic-history-step",
+        "originOccurrenceId": null,
+        "carryForwardReason": "NONE",
+        "flowRunStepId": null
+      }
+    },
+    {
+      "table": "repetition_results",
+      "where": {
+        "stepId": "diagnostic-history-step",
+        "slotIndex": 0
+      },
+      "values": {
+        "stepId": "diagnostic-history-step",
+        "slotIndex": 0,
+        "actualRepetitions": 9
+      }
+    },
+    {
+      "table": "reward_bookings",
+      "where": {
+        "id": "diagnostic-booking"
+      },
+      "values": {
+        "id": "diagnostic-booking",
+        "transactionId": "diagnostic-transaction",
+        "occurrenceId": "current-smoke-history",
+        "occurrenceStepId": "diagnostic-history-step",
+        "ownerId": "head",
+        "kind": "LEGACY_COMPLETION",
+        "target": "HEAD",
+        "xpDelta": 7,
+        "comboPointDelta": 0,
+        "bookedOn": "2000-01-01",
+        "reversesBookingId": null,
+        "plannedXp": 7
+      }
+    },
+    {
+      "table": "reward_assignments",
+      "where": {
+        "bookingId": "diagnostic-booking"
+      },
+      "values": {
+        "bookingId": "diagnostic-booking",
+        "occurrenceId": "current-smoke-history"
+      }
+    },
+    {
+      "table": "migration_recovery",
+      "where": {
+        "sourceSchema": 24,
+        "sourceTable": "flow_run_steps",
+        "sourceId": "diagnostic-archived-step"
+      },
+      "values": {
+        "sourceSchema": 24,
+        "sourceTable": "flow_run_steps",
+        "sourceId": "diagnostic-archived-step",
+        "reason": "synthetic missing parent",
+        "payload": "{\"formatVersion\":1,\"columns\":[[\"id\",3,\"diagnostic-archived-step\"],[\"runId\",3,\"synthetic-missing-run\"],[\"note\",3,\"Unveränderter Originalwert\"]]}"
+      }
+    },
+    {
+      "table": "timer_sessions",
+      "where": {
+        "id": "diagnostic-timer"
+      },
+      "values": {
+        "id": "diagnostic-timer",
+        "stepId": "diagnostic-history-step",
+        "title": "Expired diagnostic timer",
+        "kind": "REST",
+        "state": "FINISHED",
+        "totalSeconds": 60,
+        "remainingMillis": 0,
+        "targetElapsedRealtime": 1,
+        "targetEpochMillis": 1,
+        "notificationId": 812301,
+        "completionObserved": 1
+      }
+    },
+    {
+      "table": "task_steps",
+      "where": {
+        "id": "smoke-flow-template"
+      },
+      "values": {
+        "id": "smoke-flow-template",
+        "taskId": "smoke-flow",
+        "position": 0,
+        "text": "Wäsche aufhängen",
+        "weekdayMask": 0,
+        "intervalDays": 1,
+        "amountKind": "NONE",
+        "plannedSets": null,
+        "plannedReps": null,
+        "plannedDurationSeconds": null,
+        "restTimerMode": "OFF",
+        "restTimerSeconds": null,
+        "note": "Leine im Keller",
+        "activationKind": "SCHEDULED"
+      }
+    },
+    {
+      "table": "step_flow_runs",
+      "where": {
+        "id": "smoke-flow-run"
+      },
+      "values": {
+        "id": "smoke-flow-run",
+        "taskId": "smoke-flow",
+        "seedStepId": "smoke-flow-template",
+        "startStepId": "smoke-run-step",
+        "sourceKey": "smoke:flow:finished",
+        "scheduledOn": "2000-01-01",
+        "slot": "MORNING",
+        "queueOrder": 2,
+        "nextExecutionSequence": 2,
+        "createdAtEpochMillis": 946688400000,
+        "updatedAtEpochMillis": 946688460000,
+        "alreadyPaidTau": 7,
+        "collected": 1,
+        "cancelled": 0
+      }
+    },
+    {
+      "table": "flow_run_steps",
+      "where": {
+        "id": "smoke-run-step"
+      },
+      "values": {
+        "id": "smoke-run-step",
+        "runId": "smoke-flow-run",
+        "position": 0,
+        "sourceTemplateId": "smoke-flow-template",
+        "text": "Wäsche aufhängen",
+        "amountKind": "NONE",
+        "plannedSets": null,
+        "plannedReps": null,
+        "plannedDurationSeconds": null,
+        "restTimerMode": "OFF",
+        "restTimerSeconds": null,
+        "note": "Gespeicherter Lauf",
+        "delayMode": "FIXED",
+        "defaultDelayMillis": 0,
+        "lastUsedDelayMillis": null,
+        "state": "DONE",
+        "chosenDelayMillis": 0,
+        "readyAtEpochMillis": null,
+        "actionAtEpochMillis": 946688460000,
+        "earnedTau": 7
+      }
+    },
+    {
+      "table": "agent_messages",
+      "where": {
+        "id": "smoke-message"
+      },
+      "values": {
+        "id": "smoke-message",
+        "sequence": 1,
+        "role": "assistant",
+        "body": "Ein auf Bestätigung wartender Vorschlag.",
+        "createdAtEpochMillis": 946688400000
+      }
+    },
+    {
+      "table": "agent_proposals",
+      "where": {
+        "id": "smoke-proposal"
+      },
+      "values": {
+        "id": "smoke-proposal",
+        "sourceMessageId": "smoke-message",
+        "status": "PENDING",
+        "payloadJson": "{\"id\":\"smoke-proposal\",\"summary\":\"Aufgabe entfernen\",\"operations\":[{\"kind\":\"DELETE\",\"taskId\":\"current-smoke-task\",\"expectedFingerprint\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}",
+        "createdAtEpochMillis": 946688400000,
+        "resolvedAtEpochMillis": 0
+      }
+    },
+    {
+      "table": "task_write_receipts",
+      "where": {
+        "scope": "EDITOR_CREATE",
+        "requestId": "smoke-once"
+      },
+      "values": {
+        "scope": "EDITOR_CREATE",
+        "requestId": "smoke-once",
+        "createdIds": "[\"current-smoke-task\"]"
+      }
+    }
+  ]
+}

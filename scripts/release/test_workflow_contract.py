@@ -296,8 +296,6 @@ class WorkflowContractTest(unittest.TestCase):
             'equal(expectedLastCheck, updates.getLong("last_update_check", -1L))',
             UPGRADE_PROBE,
         )
-        for key in ("last_update_check", "postponed_update_code", "postponed_update_at"):
-            self.assertIn(f'!ui.contains("{key}")', UPGRADE_PROBE)
         self.assertIn("OK (1 probe)", UPGRADE_INSTRUMENTATION)
 
     def test_phase_7_verification_is_split_bounded_and_test_app_isolated(self):
@@ -316,7 +314,7 @@ class WorkflowContractTest(unittest.TestCase):
         animation = WORKFLOW.split("\n  animation-instrumentation:", 1)[1].split(
             "\n  instrumentation-gate:", 1
         )[0]
-        upgrade = WORKFLOW.split("\n  upgrade:", 1)[1].split("\n  publish:", 1)[0]
+        upgrade = WORKFLOW.split("\n  current-upgrade:", 1)[1].split("\n  publish:", 1)[0]
 
         self.assertIn("./scripts/ci/check-fast.sh", quality_contracts)
         self.assertIn("./scripts/ci/check-goldens.sh", quality_goldens)
@@ -364,7 +362,7 @@ class WorkflowContractTest(unittest.TestCase):
         animation = WORKFLOW.split("\n  animation-instrumentation:", 1)[1].split(
             "\n  instrumentation-gate:", 1
         )[0]
-        upgrade = WORKFLOW.split("\n  upgrade:", 1)[1].split("\n  publish:", 1)[0]
+        upgrade = WORKFLOW.split("\n  current-upgrade:", 1)[1].split("\n  publish:", 1)[0]
 
         self.assertIn(
             'python3 scripts/ci/check-assistant-apk.py app/build/outputs/apk/release/app-release-unsigned.apk 8',
@@ -382,10 +380,7 @@ class WorkflowContractTest(unittest.TestCase):
                 self.assertIn("./scripts/ci/prepare-preview-sdk-tools.sh", job)
                 self.assertIn("channel: ${{ matrix.channel }}", job)
                 self.assertIn("pre-emulator-launch-script: adb start-server", job)
-        self.assertIn("fromJSON(needs.release_scope.outputs.upgrade_matrix)", upgrade)
-        self.assertIn("if: matrix.channel != 'stable'", upgrade)
-        self.assertIn("./scripts/ci/prepare-preview-sdk-tools.sh", upgrade)
-        self.assertIn("channel: ${{ matrix.channel }}", upgrade)
+        self.assertIn("fromJSON(needs.package.outputs.upgrade_sources)", upgrade)
         self.assertIn("pre-emulator-launch-script: adb start-server", upgrade)
         self.assertNotIn('cmdline-tools;latest', WORKFLOW)
         self.assertIn('sdkmanager" --install "cmdline-tools;latest"', PREVIEW_SDK_RUNNER)
@@ -407,30 +402,6 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn('pm list packages "$package_name"', UPGRADE_RUNNER)
         self.assertNotIn('pm path "$package_name"', UPGRADE_RUNNER)
 
-    def test_release_upgrade_matrix_is_manifest_driven_and_source_authenticated(self):
-        release_scope = WORKFLOW.split("\n  release_scope:", 1)[1].split(
-            "\n  quality:", 1
-        )[0]
-        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  upgrade:", 1)[0]
-        upgrade = WORKFLOW.split("\n  upgrade:", 1)[1].split("\n  publish:", 1)[0]
-
-        self.assertIn("upgrade_matrix: ${{ steps.upgrade-fixtures.outputs.upgrade_matrix }}", release_scope)
-        self.assertIn("upgrade_fixture_tool.py matrix", release_scope)
-        self.assertNotIn("upgrade_matrix:", package)
-        self.assertIn("needs: [package, release_scope]", upgrade)
-        self.assertIn("fromJSON(needs.release_scope.outputs.upgrade_matrix)", upgrade)
-        self.assertIn("FIXTURE_ID: ${{ matrix.fixture_id }}", upgrade)
-        self.assertIn("EXPECTED_SOURCE_TAG: ${{ matrix.source_tag }}", upgrade)
-        self.assertIn('unzip -p "$CANDIDATE/upgrade-test.apk" "assets/$FIXTURE_ID.json" > "$FIXTURE"', upgrade)
-        self.assertIn("upgrade_fixture_tool.py verify-source", upgrade)
-        self.assertIn("releases/tags/$SOURCE_TAG", upgrade)
-        self.assertIn("git/ref/tags/$SOURCE_TAG", upgrade)
-        self.assertIn('--pattern "$SOURCE_METADATA_ASSET"', upgrade)
-        self.assertIn('"$SOURCE_APK" "$CANDIDATE/$APK_ASSET"', upgrade)
-        self.assertIn('"$CANDIDATE_VERSION" "$FIXTURE_ID"', upgrade)
-        self.assertIn('"fixture_id": fixture["id"]', UPGRADE_FIXTURE_TOOL)
-        self.assertNotIn("release_tool.py previous", upgrade)
-
     def test_change_scope_separates_quality_instrumentation_and_release(self):
         release_scope = WORKFLOW.split("\n  release_scope:", 1)[1].split(
             "\n  quality-contracts:", 1
@@ -450,7 +421,7 @@ class WorkflowContractTest(unittest.TestCase):
         instrumentation = WORKFLOW.split("\n  instrumentation:", 1)[1].split(
             "\n  instrumentation-gate:", 1
         )[0]
-        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  upgrade:", 1)[0]
+        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  current-upgrade:", 1)[0]
 
         self.assertIn("quality_required:", release_scope)
         self.assertIn("instrumentation_required:", release_scope)
@@ -498,8 +469,8 @@ class WorkflowContractTest(unittest.TestCase):
         gate = WORKFLOW.split("\n  instrumentation-gate:", 1)[1].split(
             "\n  pr-gate:", 1
         )[0]
-        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  upgrade:", 1)[0]
-        upgrade = WORKFLOW.split("\n  upgrade:", 1)[1].split("\n  publish:", 1)[0]
+        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  current-upgrade:", 1)[0]
+        upgrade = WORKFLOW.split("\n  current-upgrade:", 1)[1].split("\n  publish:", 1)[0]
         publish = WORKFLOW.split("\n  publish:", 1)[1]
 
         self.assertIn("actions: read", release_scope)
@@ -528,7 +499,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("needs.package.result == 'success'", upgrade)
         self.assertIn("always()", publish)
         self.assertIn("needs.package.result == 'success'", publish)
-        self.assertIn("needs.upgrade.result == 'success'", publish)
+        self.assertIn("needs.current-upgrade.result == 'success'", publish)
         self.assertIn("required_jobs(profile)", REUSE_PR_VERIFICATION)
         self.assertIn('--profile "${{ steps.scope.outputs.verification_profile }}"', release_scope)
         self.assertIn('--policy-version "${{ steps.scope.outputs.verification_policy }}"', release_scope)
@@ -539,24 +510,21 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn('ReuseDecision.denied("evidence_unavailable")', REUSE_PR_VERIFICATION)
 
     def test_current_source_is_pinned_before_build_and_all_selected_upgrades_gate_publish(self):
-        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  upgrade:", 1)[0]
+        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  current-upgrade:", 1)[0]
         current = WORKFLOW.split("\n  current-upgrade:", 1)[1].split("\n  publish:", 1)[0]
         publish = WORKFLOW.split("\n  publish:", 1)[1]
         self.assertLess(package.index("current_upgrade_smoke.py"), package.index("./gradlew assembleRelease"))
         self.assertIn("-PcurrentUpgradeSmokeAssets=", package)
         self.assertIn('cp -R "$RUNNER_TEMP/current-upgrade-smoke"', package)
-        self.assertIn("verify-current-source", current)
+        self.assertIn("upgrade_fixture_tool.py", current)
         self.assertNotIn("gh release download", current)
         self.assertNotIn("releases/latest", current)
         self.assertIn('"$SOURCE_APK" "$CANDIDATE/$APK_ASSET" "$CANDIDATE/upgrade-test.apk"', current)
         self.assertIn('CURRENT_FIXTURE=%s', current)
         self.assertIn('-timezone Etc/UTC', current)
         self.assertIn('python3 scripts/ci/current_upgrade_clock.py "$CURRENT_FIXTURE"', current)
-        historical = WORKFLOW.split("\n  upgrade:", 1)[1].split("\n  current-upgrade:", 1)[0]
-        self.assertIn("./scripts/ci/run-upgrade-test.sh", historical)
-        self.assertNotIn("current_upgrade_clock.py", historical)
         self.assertIn("needs.current-upgrade.result == 'success'", publish)
-        self.assertIn("needs: [package, upgrade, current-upgrade, release_scope]", publish)
+        self.assertIn("needs: [package, current-upgrade, release_scope]", publish)
         self.assertLess(publish.index("verification_gate.py publish"), publish.index("gh release create"))
 
     def test_signing_alias_and_passwords_are_independent_inputs(self):
@@ -585,7 +553,7 @@ class WorkflowContractTest(unittest.TestCase):
         pull_request_gate = WORKFLOW.split("\n  pr-gate:", 1)[1].split(
             "\n  package:", 1
         )[0]
-        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  upgrade:", 1)[0]
+        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  current-upgrade:", 1)[0]
 
         self.assertIn("./scripts/ci/run-instrumentation.sh", instrumentation)
         self.assertIn("name: instrumentation-gate", instrumentation_gate)
