@@ -30,7 +30,7 @@ class FlowTileEditorAccessibleInstrumentationTest {
         compose.onNodeWithTag("flow-editor:placement:${ids[1]}:JOIN").performScrollTo()
             .performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.runOnIdle { assertEquals(listOf(ids[0]), compose.activity.editor.state.value.draft.graph.predecessors(ids[1])) }
-        compose.onNodeWithContentDescription("Speichern").performScrollTo()
+        compose.onNodeWithContentDescription("Speichern")
             .performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.runOnIdle { assertEquals(setOf(ids[0], ids[2]), compose.activity.editor.state.value.draft.graph.predecessors(ids[1]).toSet()) }
         compose.onNodeWithContentDescription("Rückgängig").performScrollTo()

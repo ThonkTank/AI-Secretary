@@ -15,19 +15,12 @@ import de.thonktank.autosecretary.domain.model.FlowTileGraph.Placement
 /** The dialog offers the same legal placements as dragging and commits them with the other fields. */
 @Composable
 internal fun FlowStepArrangement(form: FlowEditorForm, draft: FlowEditorDraft, palette: DayPalette,
-                                 editor: FlowEditorViewModel) {
+                                 editor: FlowEditorViewModel, close: () -> Unit) {
     val source = requireNotNull(form.id)
     val graph = draft.graph
-    var expanded by rememberSaveable(source) { mutableStateOf(false) }
     var mode by rememberSaveable(source) { mutableStateOf<FlowTileMove?>(null) }
     var target by rememberSaveable(source) { mutableStateOf<String?>(null) }
-    fun close() { expanded = false; mode = null; target = null }
-    EditorButton("Anordnung", palette, { if (expanded) close() else expanded = true },
-        modifier = Modifier.fillMaxWidth().testTag("flow-editor:arrange"))
-    form.fields["position.label"]?.let {
-        EditorText(it, Color.argb(palette.accent), 16, serif = false)
-    }
-    if (!expanded) return
+    EditorText(draft.step(source).text, Color.argb(palette.ink2), 17, serif = false)
     val frontier = remember(graph, source) { tileFrontier(graph, source) }
     val modes = buildList {
         add(FlowTileMove.STEP to "Schritt verschieben")
@@ -78,4 +71,5 @@ internal fun FlowStepArrangement(form: FlowEditorForm, draft: FlowEditorDraft, p
             }
         }
     }
+    EditorButton("Zurück zum Schritt", palette, close, modifier = Modifier.fillMaxWidth())
 }
