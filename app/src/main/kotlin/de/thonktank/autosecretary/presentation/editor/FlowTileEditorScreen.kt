@@ -132,7 +132,7 @@ private fun FlowEditorFormSurface(form: FlowEditorForm, state: FlowEditorState, 
         Column(Modifier.fillMaxWidth()) {
             EditorText(title, Color.argb(palette.ink), 28)
             val fieldArea = if (form.kind == "step") Modifier.weight(1f, fill = false)
-                .verticalScroll(key(arranging) { rememberScrollState() }) else Modifier
+                .verticalScroll(key(arranging) { rememberScrollState() }).testTag("flow-editor:fields") else Modifier
             Column(fieldArea) {
                 if (arranging) {
                     FlowStepArrangement(form, state.draft, palette, editor) { arranging = false }

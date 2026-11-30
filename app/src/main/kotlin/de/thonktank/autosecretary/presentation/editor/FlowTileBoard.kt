@@ -61,6 +61,7 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
     var selected by remember(graph) { mutableStateOf<String?>(null) }
     val currentViewport by rememberUpdatedState(viewport)
     val density = LocalDensity.current
+    val compactViewport = viewport.height > 0 && viewport.height < with(density) { 400.dp.toPx() }
     val margin = with(density) { 24.dp.toPx() }
     val edge = with(density) { 56.dp.toPx() }
     val speed = with(density) { 420.dp.toPx() }
@@ -140,7 +141,7 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
             }
         } ?: false
     }) {
-        if (graph.stepIds.isNotEmpty()) {
+        if (graph.stepIds.isNotEmpty() && !compactViewport) {
             val hint = when {
                 selected != null -> "Zweig an den Rand ziehen · zum Verbinden in die Mitte ziehen"
                 else -> "Tippen zum Bearbeiten · ziehen zum Verschieben · halten für weitere Gesten"
@@ -227,7 +228,7 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
             }
             .onGloballyPositioned { boardOrigin = it.localToRoot(Offset.Zero) }) { measurables, constraints ->
             val gap = 6.dp.roundToPx()
-            val rowGap = 22.dp.roundToPx()
+            val rowGap = (if (compactViewport) 14.dp else 22.dp).roundToPx()
             val gutter = if (spans.values.any { it.explicitParents }) 8.dp.roundToPx() else 0
             val width = (constraints.maxWidth - 2 * gutter).coerceAtLeast(1)
             val landingWidths = measurables.indices.map { index ->
