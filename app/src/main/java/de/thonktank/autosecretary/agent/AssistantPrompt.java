@@ -68,7 +68,7 @@ final class AssistantPrompt {
         List<Name> catalog = tasks.candidates(question, userInput);
         String search = (question + " " + userInput).toLowerCase(Locale.ROOT);
         for (Name candidate : catalog) {
-            String name = candidate.title();
+            String name = candidate.title;
             int room = 1100 - catalogContext.length() - 1;
             if (room < name.length()) continue;
             String line = name;
@@ -93,8 +93,8 @@ final class AssistantPrompt {
     }
 
     private AgentTaskSnapshot definition(Name candidate) {
-        AgentTaskSnapshot value = definitions.computeIfAbsent(candidate.id(), tasks::definition);
-        return value != null && value.definition.title.equals(candidate.title()) ? value : null;
+        AgentTaskSnapshot value = definitions.computeIfAbsent(candidate.id, tasks::definition);
+        return value != null && value.definition.title.equals(candidate.title) ? value : null;
     }
 
     private String resolvedQuestion(String latest) {
@@ -150,18 +150,18 @@ final class AssistantPrompt {
     String text() throws JSONException {
         String action = directAction();
         if (!action.isEmpty()) return commandPrompt(action);
-        StringBuilder context = new StringBuilder("Datum: ").append(day.date());
-        context.append("\nHeute offen (").append(day.items().size()).append(" Aufgaben):");
-        for (var item : day.items()) {
-            String line = "\n" + item.title() + ": " + String.join(", ", item.openSteps());
+        StringBuilder context = new StringBuilder("Datum: ").append(day.date);
+        context.append("\nHeute offen (").append(day.items.size()).append(" Aufgaben):");
+        for (var item : day.items) {
+            String line = "\n" + item.title + ": " + String.join(", ", item.openSteps);
             if (context.length() + line.length() > 2300) {
                 context.append("\nWeitere offene Schritte passen nicht in diesen Auszug.");
                 break;
             }
             context.append(line);
         }
-        for (var item : day.items())
-            if (item.key().equals(day.selectedKey())) context.append("\nIm Fokus: ").append(item.title());
+        for (var item : day.items)
+            if (item.key.equals(day.selectedKey)) context.append("\nIm Fokus: ").append(item.title);
         context.append("\nAufgabenkatalog (Auszug):");
         context.append(catalogContext);
         StringBuilder previous = new StringBuilder();
@@ -234,24 +234,24 @@ final class AssistantPrompt {
             else {
                 StringBuilder choices = new StringBuilder(CHOOSE);
                 for (Name task : matches) {
-                    String ref = "#" + task.id();
+                    String ref = "#" + task.id;
                     if (mentionsRef(userInput, ref)) {
                         if (selected != null) return reply("Bitte wähle für diese Änderung genau eine Kennung.");
                         selected = task;
                     }
-                    choices.append("\n").append(task.title()).append(" · ").append(task.slot()).append(" · ").append(ref);
+                    choices.append("\n").append(task.title).append(" · ").append(task.slot).append(" · ").append(ref);
                 }
                 if (selected == null) return reply(choices.substring(0, Math.min(choices.length(), 7900)));
             }
-            if (!userInput.equals(question) && !mentionsRef(userInput, "#" + selected.id()))
+            if (!userInput.equals(question) && !mentionsRef(userInput, "#" + selected.id))
                 return reply("Die ausgewählte Aufgabe hat sich geändert. Welche Aufgabe meinst du jetzt?");
             if (!visible.contains(selected) || (target.startsWith("#") && !mentionsRef(userInput, target)))
                 return reply("Bitte nenne die Aufgabe in deiner Nachricht.");
             AgentTaskSnapshot snapshot = definition(selected);
             if (snapshot == null) return reply("Die Aufgabe hat sich geändert. Bitte versuche es erneut.");
-            op.put("taskId", selected.id()).put("expectedFingerprint", snapshot.fingerprint);
+            op.put("taskId", selected.id).put("expectedFingerprint", snapshot.fingerprint);
             JSONObject definition = AgentJsonCodec.definition(snapshot.definition);
-            summary = "Aufgabe „" + selected.title() + "“ ";
+            summary = "Aufgabe „" + selected.title + "“ ";
             if (action.equals("löschen")) {
                 op.put("kind", "DELETE");
                 summary += "löschen";
@@ -274,11 +274,11 @@ final class AssistantPrompt {
     }
 
     private String openToday() throws JSONException {
-        if (day.items().isEmpty()) return "Für heute sind keine offenen Aufgaben eingetragen.";
+        if (day.items.isEmpty()) return "Für heute sind keine offenen Aufgaben eingetragen.";
         StringBuilder answer = new StringBuilder("Heute ist noch offen:");
-        for (var item : day.items()) {
-            String line = "\n• " + item.title();
-            if (!item.openSteps().isEmpty()) line += " · " + String.join(", ", item.openSteps());
+        for (var item : day.items) {
+            String line = "\n• " + item.title;
+            if (!item.openSteps.isEmpty()) line += " · " + String.join(", ", item.openSteps);
             if (answer.length() + line.length() > 7800) {
                 answer.append("\nWeitere offene Schritte findest du unter „Heute“.");
                 break;
