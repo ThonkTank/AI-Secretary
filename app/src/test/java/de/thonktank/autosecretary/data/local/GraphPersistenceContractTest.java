@@ -162,7 +162,6 @@ public final class GraphPersistenceContractTest {
         run("run", FlowGraphRun.State.AVAILABLE, 1, FlowResourceState.ACTIVE, 0);
         run("other", FlowGraphRun.State.WAITING_TIME, 1, FlowResourceState.ACTIVE, 0);
         run("cancelled", FlowGraphRun.State.AVAILABLE, 1, FlowResourceState.RELEASED, 0);
-        db.execSQL("UPDATE step_flow_runs SET cancelled=1 WHERE id='cancelled'");
         run("collected", FlowGraphRun.State.DONE, 2, FlowResourceState.RELEASED, 0);
         inTransaction(() -> {
             SqlFlowGraphRunRepository repository = repository();
@@ -387,7 +386,8 @@ public final class GraphPersistenceContractTest {
         var lease = new FlowGraphRun.Lease(id + "-lease", "definition-lease", "rack", ids.get(acquire),
                 ids.get(2), 1, false, leaseState);
         var run = new FlowGraphRun(id, TaskId.of("task"), ids.get(0), graph, steps, List.of(lease),
-                0, activeState == FlowGraphRun.State.DONE);
+                0, activeState == FlowGraphRun.State.DONE,
+                leaseState == FlowResourceState.RELEASED && activeState != FlowGraphRun.State.DONE);
         inTransaction(() -> {
             var candidate = new FlowCandidate("candidate-" + id, TaskId.of("task"), "template0",
                     "source-" + id, DATE, TaskSlot.MORNING, 1234, 100);
