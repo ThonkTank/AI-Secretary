@@ -10,19 +10,12 @@ import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.FlowRunsScreenState
-import de.thonktank.autosecretary.domain.model.FlowRunSummary
 import java.time.LocalTime
 
 /** Java-friendly interaction boundary between the stateless screen and its Activity host. */
 interface FlowRunsComposeCallbacks {
-    fun onAdjustWait(runId: String, waitId: String, readyAtEpochMillis: Long) = Unit
+    fun onAdjustWait(runId: String, waitId: String, readyAtEpochMillis: Long)
     fun onBack()
-    fun onDefer(run: FlowRunSummary)
-    fun onPostpone(run: FlowRunSummary)
-    fun onReadyNow(run: FlowRunSummary)
-    fun onAdjustTime(run: FlowRunSummary)
-    fun onMoveBefore(runId: String, beforeRunId: String?)
-    fun onCancel(run: FlowRunSummary)
     fun onDismissError(errorId: Long)
 }
 
@@ -68,11 +61,6 @@ class FlowRunsComposeHostView @JvmOverloads constructor(
 
 private object NoopFlowRunsCallbacks : FlowRunsComposeCallbacks {
     override fun onBack() = Unit
-    override fun onDefer(run: FlowRunSummary) = Unit
-    override fun onPostpone(run: FlowRunSummary) = Unit
-    override fun onReadyNow(run: FlowRunSummary) = Unit
-    override fun onAdjustTime(run: FlowRunSummary) = Unit
-    override fun onMoveBefore(runId: String, beforeRunId: String?) = Unit
-    override fun onCancel(run: FlowRunSummary) = Unit
+    override fun onAdjustWait(runId: String, waitId: String, readyAtEpochMillis: Long) = Unit
     override fun onDismissError(errorId: Long) = Unit
 }

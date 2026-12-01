@@ -10,9 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -45,6 +46,7 @@ internal fun FlowRunsComposeScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(mobileColor(palette.background))
+            .safeDrawingPadding()
             .testTag(FlowRunsSemantics.SCREEN)
             .semantics { testTagsAsResourceId = true },
         contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 32.dp),
@@ -52,14 +54,6 @@ internal fun FlowRunsComposeScreen(
     ) {
         item(key = "header") {
             FlowRunsHeader(palette, callbacks::onBack)
-        }
-        if (state.runs.none { it.steps.isNotEmpty() }) item(key = "intro") {
-            MobileText(
-                stringResource(R.string.flow_runs_description),
-                mobileColor(palette.ink2),
-                16,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
         }
         if (state.changing) {
             item(key = "changing") {
@@ -98,12 +92,10 @@ internal fun FlowRunsComposeScreen(
                 )
             }
         } else {
-            itemsIndexed(state.runs, key = { _, run -> run.id }) { index, run ->
+            items(state.runs, key = { "run:${it.id}" }) { run ->
                 FlowRunCard(
                     run = run,
-                    index = index,
-                    runs = state.runs,
-                    busy = state.changing,
+                    busy = state.loading || state.changing,
                     palette = palette,
                     nowEpochMillis = state.nowEpochMillis,
                     callbacks = callbacks,

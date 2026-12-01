@@ -1,6 +1,6 @@
 risk_id	path	risk
-FG-01	flow-runs/graph-parallel-320.png	Ein paralleler Ablauf zeigt verfügbare und wartende Schritte getrennt ohne alte Reihenfolge- oder Abbruchaktionen.
-FG-02	flow-runs/graph-parallel-large.png	Die schmale Warteübersicht bleibt bei großer Schrift vollständig bedienbar.
+FG-01	flow-runs/graph-parallel-320.png	Ein paralleler Ablauf zeigt beide Wartephasen, den bereiten Zweig und die belegte Kapazität gemeinsam.
+FG-02	flow-runs/graph-parallel-large.png	Beide Warteaktionen und der bereite Zweig bleiben auf 320 dp mit großer Schrift getrennt lesbar.
 GF-01	graph-flow-sheet/laundry-320.png	Native Ketten-Container stehen rechts neben dem Titel; aktive Schritte bleiben ohne Fußtexte sichtbar.
 GF-02	graph-flow-sheet/laundry-320-large.png	Große Schrift erhält vollständige Folgeschrittnamen und die Später-Aktion.
 FL-01	flow-tiles/tiles-320.png	Alternative Starts und gemeinsame Folgeschritte bleiben auf 320 dp als kompakte Kacheln lesbar.
@@ -29,7 +29,7 @@ FR-03	flow-runs/error.png	Der einzige Inline-Fehlerkanal samt Schließaktion ble
 FR-04	flow-runs/font-2_0.png	Der Ablaufmonitor bleibt bei zweifacher Schriftgröße lesbar und bedienbar.
 FR-05	flow-runs/loading.png	Laden ist klar von leerem Inhalt und Fehler getrennt.
 FR-06	flow-runs/night.png	Ablaufkarten, Ressourcen und Aktionen behalten in der Nachtpalette Kontrast.
-FR-07	flow-runs/standard.png	Angebotene, zeit- und ressourcenwartende Runs bleiben gemeinsam scanbar.
+FR-07	flow-runs/standard.png	Graphläufe mit einem bereiten Zweig, Kapazitätswartezeit und einsammelbarem Tau sind klar unterscheidbar.
 FR-08	flow-runs/width-320.png	Der Ablaufmonitor bleibt auf 320 dp ohne verlorene Aktionen nutzbar.
 FV-01	focus-rendering/grain-text-cases.png	Texturen hinter kurzen und langen Fokuszeilen bleiben lesbar und stabil.
 FV-02	focus-rendering/vessel-fill-levels.png	Alle Gefäßüllstände bewahren Kontur, Clipping und visuelle Abstufung.

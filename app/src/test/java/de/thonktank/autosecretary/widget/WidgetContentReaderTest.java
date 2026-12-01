@@ -6,9 +6,8 @@ import static de.thonktank.autosecretary.presentation.observable.PresentationInv
 import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.domain.model.Dashboard;
-import de.thonktank.autosecretary.domain.model.FlowRunSummary;
-import de.thonktank.autosecretary.domain.model.StepFlowRunState;
-import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.FlowChainFixtures;
+import de.thonktank.autosecretary.presentation.today.FlowChainUiModel;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -21,9 +20,7 @@ public final class WidgetContentReaderTest {
         var preparations = new AtomicInteger();
         var reads = new AtomicInteger();
         var calendars = new AtomicInteger();
-        var wait = new FlowRunSummary("run", TaskId.of("flow"), "Ablauf", "seed", "Start",
-                "step", "Warten", StepFlowRunState.WAITING_TIME, 20L, null, 0, 0, 1,
-                null, List.of(), null);
+        var wait = FlowChainFixtures.run("run", "Start", FlowChainUiModel.Mode.COUNTDOWN, 20L);
         var reader = new WidgetContentReader(preparations::incrementAndGet,
                 day -> new Dashboard(0, List.of(), Map.of(), reads.incrementAndGet() == 1
                         ? List.of(wait) : List.of()), () -> {

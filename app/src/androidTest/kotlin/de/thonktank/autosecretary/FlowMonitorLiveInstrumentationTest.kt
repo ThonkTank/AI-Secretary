@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary
 
+import de.thonktank.autosecretary.presentation.flowruns.FlowRunsSemantics
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.os.SystemClock
@@ -43,7 +44,7 @@ class FlowMonitorLiveInstrumentationTest {
             val run = app.flows.loadFlowRuns.execute().single { it.id == runId }
             val wait = run.steps.single { it.canAdjustWait }
             ActivityScenario.launch(FlowRunsActivity::class.java).use {
-                assertTrue(device.wait(Until.hasObject(By.res("flow-run:wait:${wait.waitId}")), 8_000))
+                assertTrue(device.wait(Until.hasObject(By.res(FlowRunsSemantics.adjustWait(wait.waitId))), 8_000))
                 assertTrue(app.flows.runtime.adjustWait(runId, wait.waitId, System.currentTimeMillis()))
                 assertTrue("The running monitor did not show the newly available step",
                     device.wait(Until.hasObject(By.text("$next · Bereit")), 8_000))

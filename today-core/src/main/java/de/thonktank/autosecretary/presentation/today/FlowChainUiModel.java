@@ -44,7 +44,7 @@ public final class FlowChainUiModel {
         editableWaits = Collections.unmodifiableList(waits);
         RewardBreakdown reward = RewardPolicy.routine(Math.toIntExact(run.uncollectedTau),
                 combos.get(ComboProgress.taskOwner(run.taskId)));
-        vessel = XpVesselUiModel.quantitative(reward, done, run.totalSteps,
+        vessel = XpVesselUiModel.quantitative(reward, done, run.steps.size(),
                 Math.toIntExact(earned), Math.toIntExact(Math.addExact(earned, future)),
                 run.collectionAvailable, formatter);
     }

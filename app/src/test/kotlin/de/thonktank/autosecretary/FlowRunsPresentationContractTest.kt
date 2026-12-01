@@ -27,18 +27,13 @@ class FlowRunsPresentationContractTest {
     @Test
     fun semanticIdentifiersAreStableAndDistinctPerActionAndRun() {
         val identifiers = listOf(
-            FlowRunsSemantics.card("offered"),
-            FlowRunsSemantics.defer("offered"),
-            FlowRunsSemantics.postpone("offered"),
-            FlowRunsSemantics.readyNow("timed"),
-            FlowRunsSemantics.adjustTime("timed"),
-            FlowRunsSemantics.moveUp("timed"),
-            FlowRunsSemantics.moveDown("timed"),
-            FlowRunsSemantics.cancel("timed"),
-            FlowRunsSemantics.cancel("capacity"),
+            FlowRunsSemantics.card("parallel"),
+            FlowRunsSemantics.adjustWait("flow-wait:dry"),
+            FlowRunsSemantics.adjustWait("flow-wait:air"),
+            FlowRunsSemantics.ERROR_DISMISS,
         )
 
         assertEquals(identifiers.size, identifiers.toSet().size)
-        assertEquals("flow_runs_action_ready_now__timed", FlowRunsSemantics.readyNow("timed"))
+        assertEquals("flow-run:wait:flow-wait:air", FlowRunsSemantics.adjustWait("flow-wait:air"))
     }
 }

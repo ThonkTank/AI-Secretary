@@ -2,7 +2,6 @@ package de.thonktank.autosecretary
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import de.thonktank.autosecretary.domain.model.FlowRunSummary
 import de.thonktank.autosecretary.presentation.flowruns.FlowRunsComposeCallbacks
 import de.thonktank.autosecretary.presentation.flowruns.FlowRunsComposeFixture
 import de.thonktank.autosecretary.presentation.flowruns.FlowRunsComposeHostView
@@ -36,14 +35,9 @@ class FlowRunsComposeHarnessActivity : ComponentActivity(), FlowRunsComposeCallb
     fun actionCount(action: String): Int = actionCounts[action] ?: 0
 
     override fun onBack() { record("back") }
-    override fun onDefer(run: FlowRunSummary) { record("defer:${run.id}") }
-    override fun onPostpone(run: FlowRunSummary) { record("postpone:${run.id}") }
-    override fun onReadyNow(run: FlowRunSummary) { record("ready:${run.id}") }
-    override fun onAdjustTime(run: FlowRunSummary) { record("adjust:${run.id}") }
-    override fun onMoveBefore(runId: String, beforeRunId: String?) {
-        record("move:$runId:$beforeRunId")
+    override fun onAdjustWait(runId: String, waitId: String, readyAtEpochMillis: Long) {
+        record("adjust:$runId:$waitId:$readyAtEpochMillis")
     }
-    override fun onCancel(run: FlowRunSummary) { record("cancel:${run.id}") }
     override fun onDismissError(errorId: Long) { record("dismiss-error:$errorId") }
 
     private fun bind() = flowRuns.bind(state, palette, this)

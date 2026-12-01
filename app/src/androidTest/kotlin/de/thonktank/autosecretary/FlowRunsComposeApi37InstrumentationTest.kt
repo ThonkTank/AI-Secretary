@@ -6,9 +6,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
+import de.thonktank.autosecretary.presentation.flowruns.FlowRunsComposeFixture
 import de.thonktank.autosecretary.presentation.flowruns.FlowRunsSemantics
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -17,27 +17,20 @@ class FlowRunsComposeApi37InstrumentationTest {
     @get:Rule
     val activityRule = ActivityScenarioRule(FlowRunsComposeHarnessActivity::class.java)
 
-    private val device by lazy {
-        UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-    }
-
     @Test
-    fun visibleRunActionCrossesTheHostBoundary() {
-        assertTrue(device.wait(
-            Until.hasObject(By.res(FlowRunsSemantics.card("timed"))),
-            UI_TIMEOUT_MS,
-        ))
-        val ready = device.wait(
-            Until.findObject(By.res(FlowRunsSemantics.readyNow("timed"))),
-            UI_TIMEOUT_MS,
-        )
-        assertNotNull(ready)
-        ready.click()
-        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-        activityRule.scenario.onActivity {
-            assertTrue(it.lastAction == "ready:timed")
+    fun accessibleWaitActionReportsItsGraphIdentityExactlyOnce() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        with(FlowRunsComposeFixture) {
+            val selector = By.res(FlowRunsSemantics.adjustWait(FIRST_WAIT))
+                .desc("Wartezeit für Buntwäsche aufhängen ändern")
+            requireNotNull(device.wait(Until.findObject(selector), 5_000)).click()
+            instrumentation.waitForIdleSync()
+            activityRule.scenario.onActivity {
+                val expected = "adjust:$PARALLEL_RUN:$FIRST_WAIT:$FIRST_READY_AT"
+                assertEquals(expected, it.lastAction)
+                assertEquals(1, it.actionCount(expected))
+            }
         }
     }
-
-    private companion object { const val UI_TIMEOUT_MS = 5_000L }
 }

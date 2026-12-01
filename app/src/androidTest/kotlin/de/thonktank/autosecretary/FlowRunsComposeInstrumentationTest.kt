@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.filters.SdkSuppress
@@ -19,35 +20,23 @@ class FlowRunsComposeInstrumentationTest {
     val compose = createAndroidComposeRule<FlowRunsComposeHarnessActivity>()
 
     @Test
-    fun navigationReturnsExactlyOnceThroughTheTypedHostBoundary() {
+    fun backCrossesTheHostBoundaryExactlyOnce() {
         clickAction(FlowRunsSemantics.BACK, "back")
     }
 
     @Test
-    fun offeredRunActionsReturnExactlyOnceThroughTheTypedHostBoundary() {
-        clickAction(FlowRunsSemantics.defer("offered"), "defer:offered")
-        clickAction(FlowRunsSemantics.postpone("offered"), "postpone:offered")
-        clickAction(FlowRunsSemantics.moveDown("offered"), "move:offered:capacity")
-        clickAction(FlowRunsSemantics.cancel("offered"), "cancel:offered")
+    fun eachParallelWaitReportsItsOwnIdentityAndDeadlineExactlyOnce() {
+        with(FlowRunsComposeFixture) {
+            compose.onNodeWithText("Trockene Wäsche wegräumen · Bereit").assertExists()
+            compose.onNodeWithText("Belegt · 2 × Wäscheständer").assertExists()
+            compose.onNodeWithText("Schrank schließen", substring = true).assertDoesNotExist()
+            clickAction(FlowRunsSemantics.adjustWait(FIRST_WAIT), "adjust:$PARALLEL_RUN:$FIRST_WAIT:$FIRST_READY_AT")
+            clickAction(FlowRunsSemantics.adjustWait(SECOND_WAIT), "adjust:$PARALLEL_RUN:$SECOND_WAIT:$SECOND_READY_AT")
+        }
     }
 
     @Test
-    fun timedRunActionsReturnExactlyOnceThroughTheTypedHostBoundary() {
-        clickAction(FlowRunsSemantics.readyNow("timed"), "ready:timed")
-        clickAction(FlowRunsSemantics.adjustTime("timed"), "adjust:timed")
-        clickAction(FlowRunsSemantics.moveUp("timed"), "move:timed:offered")
-        clickAction(FlowRunsSemantics.moveDown("timed"), "move:timed:null")
-        clickAction(FlowRunsSemantics.cancel("timed"), "cancel:timed")
-    }
-
-    @Test
-    fun capacityRunActionsReturnExactlyOnceThroughTheTypedHostBoundary() {
-        clickAction(FlowRunsSemantics.moveUp("capacity"), "move:capacity:timed")
-        clickAction(FlowRunsSemantics.cancel("capacity"), "cancel:capacity")
-    }
-
-    @Test
-    fun loadingEmptyAndChangingStatesStayExplicit() {
+    fun loadingEmptyErrorAndChangingStatesStayExplicit() {
         compose.runOnUiThread { compose.activity.render(FlowRunsComposeFixture.loading()) }
         compose.onNodeWithTag(FlowRunsSemantics.LOADING).assertExists()
 
@@ -56,13 +45,15 @@ class FlowRunsComposeInstrumentationTest {
 
         compose.runOnUiThread { compose.activity.render(FlowRunsComposeFixture.error()) }
         compose.onNodeWithTag(FlowRunsSemantics.ERROR).assertExists()
-        compose.onNodeWithTag(FlowRunsSemantics.ERROR_DISMISS).performClick()
-        compose.waitUntil { compose.activity.actionCount("dismiss-error:1") == 1 }
-        assertEquals(1, compose.activity.actionCount("dismiss-error:1"))
+        clickAction(FlowRunsSemantics.ERROR_DISMISS, "dismiss-error:1")
 
         compose.runOnUiThread { compose.activity.render(FlowRunsComposeFixture.changing()) }
         compose.onNodeWithTag(FlowRunsSemantics.CHANGING).assertExists()
-        compose.onNodeWithTag(FlowRunsSemantics.defer("offered")).assertIsNotEnabled()
+        for (waitId in listOf(FlowRunsComposeFixture.FIRST_WAIT, FlowRunsComposeFixture.SECOND_WAIT)) {
+            val tag = FlowRunsSemantics.adjustWait(waitId)
+            compose.onNodeWithTag(FlowRunsSemantics.SCREEN).performScrollToNode(hasTestTag(tag))
+            compose.onNodeWithTag(tag).assertIsNotEnabled()
+        }
     }
 
     private fun clickAction(tag: String, expectedAction: String) {

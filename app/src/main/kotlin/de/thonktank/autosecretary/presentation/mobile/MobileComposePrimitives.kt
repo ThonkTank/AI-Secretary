@@ -108,6 +108,7 @@ internal fun MobileActionButton(
     horizontalPadding: Dp = 14.dp,
     fontSize: Int = 15,
     bold: Boolean = style == MobileActionStyle.PRIMARY,
+    accessibilityLabel: String = label,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val fill = if (style == MobileActionStyle.PRIMARY) {
@@ -132,7 +133,7 @@ internal fun MobileActionButton(
             .border(BorderStroke(1.dp, edge), shape)
             .then(if (enabled) Modifier else Modifier.alpha(.5f))
             .semantics {
-                contentDescription = label
+                contentDescription = accessibilityLabel
                 role = Role.Button
                 if (!enabled) disabled()
             }
