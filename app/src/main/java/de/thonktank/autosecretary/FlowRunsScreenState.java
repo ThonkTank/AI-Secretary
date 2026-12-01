@@ -22,7 +22,7 @@ public final class FlowRunsScreenState {
                                 @Nullable String errorMessage) {
         if (nowEpochMillis < 0L)
             throw new IllegalArgumentException("Presentation time is required");
-        this.runs = Collections.unmodifiableList(new ArrayList<>(runs));
+        this.runs = runs;
         this.loading = loading;
         this.changing = changing;
         this.nowEpochMillis = nowEpochMillis;
@@ -41,17 +41,18 @@ public final class FlowRunsScreenState {
 
     public FlowRunsScreenState withRuns(List<FlowRunSummary> values) {
         return new FlowRunsScreenState(
-                values, false, false, nowEpochMillis, errorId, errorMessage);
+                Collections.unmodifiableList(new ArrayList<>(values)), false, changing, nowEpochMillis,
+                errorId, errorMessage);
     }
 
-    public FlowRunsScreenState withLoading() {
+    public FlowRunsScreenState withLoading(boolean loading) {
         return new FlowRunsScreenState(
-                runs, true, changing, nowEpochMillis, errorId, errorMessage);
+                runs, loading, changing, nowEpochMillis, errorId, errorMessage);
     }
 
-    public FlowRunsScreenState withChanging() {
+    public FlowRunsScreenState withChanging(boolean changing) {
         return new FlowRunsScreenState(
-                runs, loading, true, nowEpochMillis, errorId, errorMessage);
+                runs, loading, changing, nowEpochMillis, errorId, errorMessage);
     }
 
     public FlowRunsScreenState presentAt(long epochMillis) {
@@ -60,7 +61,7 @@ public final class FlowRunsScreenState {
     }
 
     public FlowRunsScreenState withError(long id, String message) {
-        return new FlowRunsScreenState(runs, false, false, nowEpochMillis, id, message);
+        return new FlowRunsScreenState(runs, loading, changing, nowEpochMillis, id, message);
     }
 
     public FlowRunsScreenState acknowledgeError(long id) {

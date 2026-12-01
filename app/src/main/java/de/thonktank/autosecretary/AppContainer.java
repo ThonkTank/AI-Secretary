@@ -18,6 +18,7 @@ import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
 import de.thonktank.autosecretary.domain.usecase.UuidGenerator;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.DashboardPresenter;
+import de.thonktank.autosecretary.presentation.shell.AppAppearance;
 import de.thonktank.autosecretary.presentation.DashboardUiMapper;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
@@ -61,6 +62,7 @@ public final class AppContainer {
     public final PreferenceInvalidationSource preferenceInvalidations;
     public final ClockInvalidationSource clockInvalidations;
     public final PresentationInvalidationSource presentationInvalidations;
+    public final AppAppearance appearance;
     public final DashboardPresenter dashboardPresenter;
     public final UiTextProvider texts;
     public final AppExecutors executors;
@@ -101,6 +103,7 @@ public final class AppContainer {
                 clock, zones, new AndroidMinuteTicker());
         this.presentationInvalidations = new PresentationInvalidationSource(databaseInvalidations,
                 calendarInvalidations, preferenceInvalidations, clockInvalidations);
+        this.appearance = new AppAppearance(uiPreferences, clock, zones, presentationInvalidations);
         this.flowWakeScheduler = new FlowWakeScheduler(app, flows.activateReadyFlows, logger);
         this.dashboardPresenter = new DashboardPresenter(clock, today.loadDashboard,
                 today.materializeDue, new DashboardUiMapper(texts), today.applyComboDecay,

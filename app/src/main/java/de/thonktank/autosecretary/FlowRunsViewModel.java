@@ -6,12 +6,15 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.lifecycle.viewmodel.CreationExtras;
 
 import de.thonktank.autosecretary.domain.model.FlowRunSummary;
-import de.thonktank.autosecretary.domain.usecase.FlowUseCases;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
+import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 
+import java.util.ArrayDeque;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 
 import kotlinx.coroutines.flow.MutableStateFlow;
 import kotlinx.coroutines.flow.StateFlow;
@@ -19,102 +22,106 @@ import kotlinx.coroutines.flow.StateFlowKt;
 
 /** Sole state and side-effect owner for the active-flow overview. */
 public final class FlowRunsViewModel extends ViewModel {
-    private final FlowUseCases flows;
-    private final FlowWakeScheduler wakeScheduler;
+    @FunctionalInterface
+    interface AdjustWait {
+        void execute(String runId, String waitId, long readyAt);
+    }
+
+    private final AdjustWait adjustWait;
     private final AppLogger logger;
     private final ExecutorService worker;
     private final MutableStateFlow<FlowRunsScreenState> state;
-    private final Object actionLock = new Object();
-    private FlowRunsScreenState current;
+    private final MutableStateFlow<Long> refreshes = StateFlowKt.MutableStateFlow(0L);
+    private final LatestReadPipeline<Long, List<FlowRunSummary>> reads;
+    private final ArrayDeque<FlowRunsAction> pendingWrites = new ArrayDeque<>();
     private long errorSequence;
     private boolean cleared;
 
-    FlowRunsViewModel(FlowUseCases flows, FlowWakeScheduler wakeScheduler,
+    FlowRunsViewModel(Supplier<List<FlowRunSummary>> load, AdjustWait adjustWait,
                       AppLogger logger, ExecutorService worker, long initialEpochMillis) {
-        this.flows = flows;
-        this.wakeScheduler = wakeScheduler;
+        this.adjustWait = adjustWait;
         this.logger = logger;
         this.worker = worker;
-        current = FlowRunsScreenState.idle(initialEpochMillis);
-        state = StateFlowKt.MutableStateFlow(current);
-        load(true);
+        state = StateFlowKt.MutableStateFlow(FlowRunsScreenState.idle(initialEpochMillis).withLoading(true));
+        reads = LatestReadPipeline.reading(refreshes, worker, ignored -> load.get(),
+                this::publishRuns, this::readFailed);
     }
 
     public StateFlow<FlowRunsScreenState> state() { return state; }
 
-    public void dispatch(FlowRunsAction action) {
+    public synchronized void dispatch(FlowRunsAction action) {
         if (action == null) throw new IllegalArgumentException("Flow-runs action is required");
-        synchronized (actionLock) {
-            switch (action.kind) {
-                case REFRESH:
-                    load(true);
-                    return;
-                case PRESENT_AT:
-                    publish(current.presentAt(action.epochMillis));
-                    return;
-                case DEFER:
-                case POSTPONE:
-                case MOVE_BEFORE:
-                case CANCEL:
-                    throw new IllegalArgumentException("Diese Kettenaktion wird nicht unterstützt.");
-                case READY_AT:
-                    change(() -> {
-                        if (action.waitId == null) throw new IllegalArgumentException("Wartephase auswählen");
-                        return flows.runtime.adjustWait(action.runId, action.waitId, action.epochMillis);
-                    });
-                    return;
-                case ACKNOWLEDGE_ERROR:
-                    publish(current.acknowledgeError(action.errorId));
-            }
+        if (cleared) return;
+        switch (action.kind) {
+            case REFRESH:
+                refresh();
+                return;
+            case PRESENT_AT:
+                state.setValue(state.getValue().presentAt(action.epochMillis));
+                return;
+            case DEFER:
+            case POSTPONE:
+            case MOVE_BEFORE:
+            case CANCEL:
+                throw new IllegalArgumentException("Diese Kettenaktion wird nicht unterstützt.");
+            case READY_AT:
+                FlowRunsAction last = pendingWrites.peekLast();
+                if (last != null && last.epochMillis == action.epochMillis && last.runId.equals(action.runId)
+                        && Objects.equals(last.waitId, action.waitId)) return;
+                pendingWrites.addLast(action);
+                state.setValue(state.getValue().withChanging(true));
+                worker.execute(() -> changeWait(action));
+                return;
+            case ACKNOWLEDGE_ERROR:
+                state.setValue(state.getValue().acknowledgeError(action.errorId));
         }
     }
 
-    private void load(boolean showLoading) {
-        if (cleared || current.loading || current.changing) return;
-        if (showLoading) publish(current.withLoading());
-        worker.execute(() -> {
-            try {
-                List<FlowRunSummary> values = flows.loadFlowRuns.execute();
-                if (!cleared) publish(current.withRuns(values));
-            } catch (RuntimeException error) {
-                failed("Could not load flow runs", error);
-            }
-        });
+    private void refresh() {
+        state.setValue(state.getValue().withLoading(true));
+        refreshes.setValue(refreshes.getValue() + 1);
     }
 
-    private void change(Change operation) {
-        if (cleared || current.loading || current.changing) return;
-        publish(current.withChanging());
-        worker.execute(() -> {
-            try {
-                operation.run();
-                wakeScheduler.reschedule();
-                List<FlowRunSummary> values = flows.loadFlowRuns.execute();
-                if (!cleared) publish(current.withRuns(values));
-            } catch (RuntimeException error) {
-                failed("Could not change flow run", error);
-            }
-        });
+    private synchronized void publishRuns(List<FlowRunSummary> runs) {
+        if (!cleared) state.setValue(state.getValue().withRuns(runs));
     }
 
-    private void failed(String operation, RuntimeException error) {
-        logger.error("FlowRuns", operation, error);
+    private synchronized void readFailed(Throwable error) {
+        if (cleared) return;
+        logger.error("FlowRuns", "Could not load flow runs", error);
+        state.setValue(withError(state.getValue().withLoading(false), "Could not load flow runs", error));
+    }
+
+    private void changeWait(FlowRunsAction action) {
+        RuntimeException failure = null;
+        try {
+            if (action.waitId == null) throw new IllegalArgumentException("Wartephase auswählen");
+            adjustWait.execute(action.runId, action.waitId, action.epochMillis);
+        } catch (RuntimeException error) {
+            logger.error("FlowRuns", "Could not change flow run", error);
+            failure = error;
+        }
+        synchronized (this) {
+            pendingWrites.removeFirst();
+            if (cleared) return;
+            FlowRunsScreenState next = state.getValue().withChanging(!pendingWrites.isEmpty());
+            if (failure != null) next = withError(next, "Could not change flow run", failure);
+            state.setValue(next);
+            refresh();
+        }
+    }
+
+    private FlowRunsScreenState withError(FlowRunsScreenState current, String operation, Throwable error) {
         String message = error.getMessage();
         if (message == null || message.trim().isEmpty()) message = operation;
-        if (!cleared) publish(current.withError(++errorSequence, message));
+        return current.withError(++errorSequence, message);
     }
 
-    private void publish(FlowRunsScreenState value) {
-        current = value;
-        state.setValue(value);
-    }
-
-    @Override protected void onCleared() {
+    @Override protected synchronized void onCleared() {
         cleared = true;
+        reads.close();
         worker.shutdown();
     }
-
-    private interface Change { boolean run(); }
 
     public static final class Factory implements ViewModelProvider.Factory {
         private final AppContainer container;
@@ -128,7 +135,11 @@ public final class FlowRunsViewModel extends ViewModel {
                 throw new IllegalArgumentException("Unsupported ViewModel " + modelClass);
             long nowEpochMillis = container.clock.now().atZone(container.zones.zoneId())
                     .toInstant().toEpochMilli();
-            return (T) new FlowRunsViewModel(container.flows, container.flowWakeScheduler,
+            return (T) new FlowRunsViewModel(container.flows.loadFlowRuns::execute,
+                    (runId, waitId, readyAt) -> {
+                        container.flows.runtime.adjustWait(runId, waitId, readyAt);
+                        container.flowWakeScheduler.reschedule();
+                    },
                     container.logger, Executors.newSingleThreadExecutor(), nowEpochMillis);
         }
     }

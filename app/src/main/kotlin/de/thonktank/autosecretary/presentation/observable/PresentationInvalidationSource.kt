@@ -207,6 +207,7 @@ class PresentationInvalidationSource internal constructor(
         val DATABASE_TARGETS = setOf(
             PresentationInvalidationTarget.DASHBOARD,
             PresentationInvalidationTarget.CATALOG,
+            PresentationInvalidationTarget.FLOW_RUNS,
             PresentationInvalidationTarget.WIDGETS,
         )
         val DASHBOARD_AND_WIDGETS = setOf(

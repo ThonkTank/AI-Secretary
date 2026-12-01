@@ -14,11 +14,11 @@ object FlowRunsComposeFixture {
 
     @JvmStatic
     fun changing(now: Long = System.currentTimeMillis()): FlowRunsScreenState =
-        state(now).withChanging()
+        state(now).withChanging(true)
 
     @JvmStatic
     fun loading(now: Long = System.currentTimeMillis()): FlowRunsScreenState =
-        FlowRunsScreenState.idle(now).withLoading()
+        FlowRunsScreenState.idle(now).withLoading(true)
 
     @JvmStatic
     fun empty(now: Long = System.currentTimeMillis()): FlowRunsScreenState =

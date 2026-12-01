@@ -23,11 +23,15 @@ public final class FlowRunsActivity extends ComponentActivity {
         super.onCreate(state);
         if (DiagnosticBootstrap.isDiagnosing()) { finish(); return; }
         AppContainer container = AutoSecretaryApplication.from(this).container();
-        palette = DayPalette.at(container.clock.time(), DayPalette.Mode.AUTO);
+        palette = container.appearance.read().getPalette();
         viewModel = new ViewModelProvider(this,
                 new FlowRunsViewModel.Factory(container)).get(FlowRunsViewModel.class);
         build();
         LegacyStateFlowBinder.observe(this, viewModel.state(), this::render);
+        LifecycleFlowBinder.observe(this, container.appearance.getPalettes(), value -> {
+            palette = value;
+            render(viewModel.state().getValue());
+        });
         LifecycleFlowBinder.observe(this, container.presentationInvalidations.getFlowRunChanges(),
                 invalidation -> {
                     if (invalidation.getCause() == PresentationInvalidationCause.CLOCK
