@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
+import de.thonktank.autosecretary.presentation.legacy.LifecycleFlowBinder
 import de.thonktank.autosecretary.presentation.editor.FlowTileEditorScreen
 
 /** The single creation/editing host for explicit flows; the ViewModel owns the entire draft. */
@@ -31,6 +32,8 @@ class FlowSetupActivity : ComponentActivity() {
                     gateway, initialLoadId = intent.getStringExtra(TASK_ID)) as T
             }
         })[FlowEditorViewModel::class.java]
+        var palette by mutableStateOf(container.appearance.read().palette)
+        LifecycleFlowBinder.observe(this, container.appearance.palettes) { palette = it }
         setContent {
             val state by editor.state.collectAsState()
             LaunchedEffect(state.savedTaskId) {
@@ -44,7 +47,7 @@ class FlowSetupActivity : ComponentActivity() {
                     else -> confirmDiscard()
                 }
             }
-            FlowTileEditorScreen(state, DayPalette.at(container.clock.time(), DayPalette.Mode.AUTO),
+            FlowTileEditorScreen(state, palette,
                 editor, editor::save, ::finishEditor,
                 Modifier.windowInsetsPadding(WindowInsets.safeDrawing).imePadding())
         }
