@@ -10,7 +10,7 @@ import androidx.test.uiautomator.Until
 import de.thonktank.autosecretary.data.local.DatabaseFactory
 import de.thonktank.autosecretary.domain.model.FlowDelayPolicy
 import de.thonktank.autosecretary.domain.model.FlowGraphRun.State
-import de.thonktank.autosecretary.domain.usecase.FlowGraphCommands
+import de.thonktank.autosecretary.domain.usecase.GraphFlowRuntime
 import de.thonktank.autosecretary.domain.model.FlowRunSummary
 import de.thonktank.autosecretary.domain.model.FlowTaskSheet
 import de.thonktank.autosecretary.domain.model.FlowTileGraph
@@ -44,12 +44,12 @@ class GraphFlowRunWaitInstrumentationTest {
             container.today.materializeDue.execute()
             val candidate = entries(task).single { it.kind == FlowTaskSheet.Entry.Kind.CANDIDATE }
             val started = container.flows.runtime.start(candidate.targetId, null)
-            assertEquals(FlowGraphCommands.Status.CHANGED, started.status)
+            assertEquals(GraphFlowRuntime.Status.CHANGED, started.status)
             val runId = requireNotNull(started.runId)
             val initial = run(runId)
             for (title in listOf(FIRST_WAIT, SECOND_WAIT)) {
                 val result = container.flows.runtime.complete(initial.steps.single { it.title == title }.id, null)
-                assertEquals(FlowGraphCommands.Status.CHANGED, result.status)
+                assertEquals(GraphFlowRuntime.Status.CHANGED, result.status)
             }
             val running = run(runId)
             val first = running.steps.single { it.title == FIRST_WAIT }
