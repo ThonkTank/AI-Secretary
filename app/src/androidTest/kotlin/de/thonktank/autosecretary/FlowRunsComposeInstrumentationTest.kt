@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary
 
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -30,6 +31,10 @@ class FlowRunsComposeInstrumentationTest {
             compose.onNodeWithText("Trockene Wäsche wegräumen · Bereit").assertExists()
             compose.onNodeWithText("Belegt · 2 × Wäscheständer").assertExists()
             compose.onNodeWithText("Schrank schließen", substring = true).assertDoesNotExist()
+            compose.onNodeWithTag(FlowRunsSemantics.adjustWait(FIRST_WAIT))
+                .assertContentDescriptionEquals("Wartezeit für Buntwäsche aufhängen ändern")
+            compose.onNodeWithTag(FlowRunsSemantics.adjustWait(SECOND_WAIT))
+                .assertContentDescriptionEquals("Wartezeit für Feinwäsche auslüften ändern")
             clickAction(FlowRunsSemantics.adjustWait(FIRST_WAIT), "adjust:$PARALLEL_RUN:$FIRST_WAIT:$FIRST_READY_AT")
             clickAction(FlowRunsSemantics.adjustWait(SECOND_WAIT), "adjust:$PARALLEL_RUN:$SECOND_WAIT:$SECOND_READY_AT")
         }

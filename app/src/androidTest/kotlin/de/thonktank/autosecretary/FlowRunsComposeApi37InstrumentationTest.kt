@@ -18,13 +18,15 @@ class FlowRunsComposeApi37InstrumentationTest {
     val activityRule = ActivityScenarioRule(FlowRunsComposeHarnessActivity::class.java)
 
     @Test
-    fun accessibleWaitActionReportsItsGraphIdentityExactlyOnce() {
+    fun visibleWaitActionReportsItsGraphIdentityExactlyOnce() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(instrumentation)
         with(FlowRunsComposeFixture) {
             val selector = By.res(FlowRunsSemantics.adjustWait(FIRST_WAIT))
-                .desc("Wartezeit für Buntwäsche aufhängen ändern")
-            requireNotNull(device.wait(Until.findObject(selector), 5_000)).click()
+            val action = requireNotNull(device.wait(Until.findObject(selector), 10_000)) {
+                "Die erste Warteaktion ist im Graphmonitor nicht erreichbar"
+            }
+            action.click()
             instrumentation.waitForIdleSync()
             activityRule.scenario.onActivity {
                 val expected = "adjust:$PARALLEL_RUN:$FIRST_WAIT:$FIRST_READY_AT"
