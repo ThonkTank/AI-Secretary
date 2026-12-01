@@ -20,6 +20,7 @@ import de.thonktank.autosecretary.presentation.today.TodayViewModel;
 import de.thonktank.autosecretary.presentation.legacy.LegacyStateFlowBinder;
 import de.thonktank.autosecretary.presentation.shell.AppShellAction;
 import de.thonktank.autosecretary.presentation.shell.AppShellViewModel;
+import de.thonktank.autosecretary.presentation.shell.AppAppearance;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -588,23 +589,6 @@ public final class PresentationStateRobolectricTest {
         shell.onCleared();
     }
 
-    @Test public void flowRunPresentationTimeDoesNotScheduleAContentReload() {
-        ManualExecutor worker = new ManualExecutor();
-        FlowRunsViewModel flowRuns = new FlowRunsViewModel(
-                tasks.flows,
-                new FlowWakeScheduler(context, tasks.flows.activateReadyFlows, logger),
-                logger,
-                worker,
-                1_000L);
-        assertEquals(1, worker.pendingCount());
-
-        flowRuns.dispatch(FlowRunsAction.presentAt(61_000L));
-
-        assertEquals(61_000L, flowRuns.state().getValue().nowEpochMillis);
-        assertEquals(1, worker.pendingCount());
-        flowRuns.onCleared();
-    }
-
     @Test public void duplicateCommandsAreIgnoredWhileTheFirstIsRunning() throws Exception {
         ManualExecutor worker = new ManualExecutor();
         editorViewModel = newEditorViewModel(new SavedStateHandle(), worker);
@@ -1163,9 +1147,8 @@ public final class PresentationStateRobolectricTest {
     private AppShellViewModel newShellViewModel(SavedStateHandle handle) {
         if (invalidationSource == null)
             throw new IllegalStateException("Today invalidation source must exist first");
-        return new AppShellViewModel(preferences, clock, new SystemZoneIdProvider(), logger,
-                invalidationSource,
-                handle, new DirectExecutor(), Runnable::run);
+        return new AppShellViewModel(new AppAppearance(preferences, clock,
+                new SystemZoneIdProvider(), invalidationSource), logger, handle, new DirectExecutor(), Runnable::run);
     }
 
     private AllTasksViewModel newAllTasksViewModel(SavedStateHandle handle,

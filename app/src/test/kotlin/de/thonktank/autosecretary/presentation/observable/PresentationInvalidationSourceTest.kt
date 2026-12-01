@@ -73,13 +73,15 @@ class PresentationInvalidationSourceTest {
             inputs.emitInitialValues()
             assertUpstreamCauses(dashboard, PresentationInvalidationTarget.DASHBOARD)
             assertEquals(PresentationInvalidationCause.DATABASE, catalog.next("catalog startup database event").cause)
-            assertEquals(PresentationInvalidationCause.CLOCK, flowRuns.next("flow runs startup clock").cause)
+            assertEquals(setOf(PresentationInvalidationCause.CLOCK, PresentationInvalidationCause.DATABASE),
+                List(2) { flowRuns.next("flow runs startup").cause }.toSet())
 
             inputs.database.emit(setOf("tasks"))
             assertEquals(PresentationInvalidationCause.DATABASE, dashboard.next("dashboard database change").cause)
             val databaseEvent = catalog.next("catalog database change")
             assertEquals(PresentationInvalidationCause.DATABASE, databaseEvent.cause)
             assertEquals(setOf("tasks"), databaseEvent.changedTables)
+            assertEquals(databaseEvent, flowRuns.next("flow runs database change"))
 
             inputs.calendar.emit(Unit)
             assertEquals(PresentationInvalidationCause.CALENDAR, dashboard.next("dashboard calendar change").cause)
