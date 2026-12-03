@@ -1,9 +1,12 @@
 package de.thonktank.autosecretary;
 
 import de.thonktank.autosecretary.ui.today.HeaderView;
+import de.thonktank.autosecretary.ui.today.TodayDialogHost;
+import de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView;
+import de.thonktank.autosecretary.presentation.editor.TaskEditorRequestHost;
 
 import de.thonktank.autosecretary.presentation.alltasks.AllTasksAction;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksRequest;
+import de.thonktank.autosecretary.presentation.alltasks.AllTasksRequestHost;
 import de.thonktank.autosecretary.presentation.alltasks.AllTasksScreenState;
 import de.thonktank.autosecretary.presentation.alltasks.AllTasksUiState;
 import de.thonktank.autosecretary.presentation.alltasks.AllTasksViewModel;
@@ -12,19 +15,17 @@ import de.thonktank.autosecretary.presentation.editor.TaskEditorComposeHostView;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
 import de.thonktank.autosecretary.presentation.navigation.TaskEditorNavigator;
 import de.thonktank.autosecretary.presentation.options.OptionsAction;
-import de.thonktank.autosecretary.presentation.options.OptionsRequest;
+import de.thonktank.autosecretary.presentation.options.OptionsRequestHost;
 import de.thonktank.autosecretary.presentation.options.OptionsScreenState;
 import de.thonktank.autosecretary.presentation.options.OptionsViewModel;
 import de.thonktank.autosecretary.presentation.shell.AppShellAction;
 import de.thonktank.autosecretary.presentation.secretary.SecretaryViewModel;
-import de.thonktank.autosecretary.presentation.secretary.SecretaryComposeHostView;
+import de.thonktank.autosecretary.presentation.secretary.SecretaryScreenBinding;
 import de.thonktank.autosecretary.presentation.shell.AppShellScreenState;
 import de.thonktank.autosecretary.presentation.shell.AppShellViewModel;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
-import de.thonktank.autosecretary.presentation.today.TodayRequest;
 import de.thonktank.autosecretary.presentation.today.TodayScreenState;
 import de.thonktank.autosecretary.presentation.today.TodayViewModel;
-import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 
 import android.Manifest;
@@ -37,13 +38,10 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Build;
 import android.provider.Settings;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.EdgeToEdge;
@@ -54,7 +52,6 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
 
-import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.update.presentation.UpdateDialogs;
 import de.thonktank.autosecretary.update.presentation.UpdatePlatform;
 
@@ -63,37 +60,18 @@ public class MainActivity extends ComponentActivity {
     public static final String CONFIRM_TASK = "confirm_task";
     public static final String CONFIRM_TASK_TITLE = "confirm_task_title";
     public static final String OPEN_EDITOR = "open_editor";
-    private static final String VISIBLE_TODAY_REQUEST = "main.visibleTodayRequest";
-    private de.thonktank.autosecretary.ui.today.StepNoteDialog stepNoteDialog;
-    private de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView stepEditor;
+    private TodayDialogHost todayDialogs;
     private AppContainer container;
     private TodayViewModel todayViewModel;
     private AppShellViewModel shellViewModel;
     private TaskEditorViewModel editorViewModel;
     private AllTasksViewModel allTasksViewModel;
     private OptionsViewModel optionsViewModel;
-    private SecretaryViewModel secretary;
-    private final SecretaryComposeHostView.Listener chatActions = new SecretaryComposeHostView.Listener() {
-        @Override public void onSend(String message) {
-            secretary.send(message, container.clock.today(), selectedChatExecution());
-        }
-        @Override public void onRetry(String id) {
-            secretary.retry(id, container.clock.today(), selectedChatExecution());
-        }
-        @Override public void onLoadOlderMessages() { secretary.loadOlderMessages(); }
-        @Override public void onConfirm(String id) { secretary.confirm(id); }
-        @Override public void onReject(String id) { secretary.reject(id); }
-        @Override public void onOpenTask(String key) { openChatTask(key); }
-    };
-    private String selectedChatExecution() {
-        var focus = todayViewModel.state().getValue().today().focus;
-        return focus == null ? null : focus.actionTarget.item.key();
-    }
+    private SecretaryScreenBinding secretaryScreen;
 
     private TaskEditorNavigator editorNavigator;
     private AlertDialog creationDialog;
-    private UpdateDialogs updateDialogs;
-    private UpdatePlatform updatePlatform;
+    private OptionsRequestHost optionsRequests;
     private AppShellScreenState shellState;
     private TodayScreenState todayState;
     private OptionsScreenState optionsState;
@@ -107,11 +85,8 @@ public class MainActivity extends ComponentActivity {
     private LinearLayout dashboardContent;
     private AllTasksUiState allTasksState = AllTasksUiState.empty();
     private TaskEditorScreenState editorState;
-    private String handledAllTasksRequestId;
-    private String handledEditorRequestId;
-    private String handledOptionsRequestId;
-    private String handledTodayRequestId;
-    private AlertDialog todayRequestWindow;
+    private AllTasksRequestHost allTasksRequests;
+    private TaskEditorRequestHost editorRequests;
     private String handledRewardEffectId;
     private TaskEditorCoordinator editorCoordinator;
     private int systemTopInset;
@@ -129,17 +104,11 @@ public class MainActivity extends ComponentActivity {
 
     private final ActivityResultLauncher<Intent> installPermission = registerForActivityResult(
             new ActivityResultContracts.StartActivityForResult(), result -> {
-                if (optionsViewModel != null && updatePlatform != null) {
-                    handledOptionsRequestId = null;
-                    optionsViewModel.dispatch(OptionsAction.installPermissionResult(
-                            updatePlatform.canInstallPackages()));
-                }
+                if (optionsRequests != null) optionsRequests.installPermissionReturned();
             });
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (savedInstanceState != null)
-            handledTodayRequestId = savedInstanceState.getString(VISIBLE_TODAY_REQUEST);
         if (DiagnosticBootstrap.isDiagnosing()) { finish(); return; }
         if (PresentationTrace.enabled()) PresentationTrace.emit("main-host", "create",
                 "saved=" + (savedInstanceState != null));
@@ -155,7 +124,6 @@ public class MainActivity extends ComponentActivity {
                 new AppShellViewModel.Factory(container)).get(AppShellViewModel.class);
         todayViewModel = new ViewModelProvider(this,
                 new TodayViewModel.Factory(container, shellViewModel::requestEditor)).get(TodayViewModel.class);
-        stepNoteDialog = new de.thonktank.autosecretary.ui.today.StepNoteDialog(this, todayViewModel);
         allTasksViewModel = new ViewModelProvider(this,
                 new AllTasksViewModel.Factory(container, shellViewModel::requestEditor)).get(AllTasksViewModel.class);
         optionsViewModel = new ViewModelProvider(this,
@@ -168,6 +136,12 @@ public class MainActivity extends ComponentActivity {
                 optionsViewModel::dispatch, versionName(),
                 rewardAnchors, allTasksViewModel::dispatch);
         renderer.setNavigate(destination -> shellViewModel.dispatch(AppShellAction.destinationSelected(destination)));
+        editorRequests = new TaskEditorRequestHost(this,
+                id -> editorViewModel.dispatch(TaskEditorAction.acknowledgeRequest(id)));
+        allTasksRequests = new AllTasksRequestHost(this, allTasksViewModel::dispatch, renderer::rejectPendingDrop);
+        todayDialogs = new TodayDialogHost(this, findViewById(R.id.step_quick_editor_host),
+                todayViewModel, allTasksViewModel::dispatch, renderer::taskHeader,
+                renderer::rejectPendingDrop, this::requestTimerPermissions, savedInstanceState);
         editorState = editorViewModel.state().getValue();
         editorCoordinator = new TaskEditorCoordinator(this, root, dashboardScreen,
                 new TaskEditorComposeHostView.Listener() {
@@ -185,11 +159,13 @@ public class MainActivity extends ComponentActivity {
                         editorViewModel.dispatch(TaskEditorAction.dismiss());
                     }
                 });
-        updateDialogs = new AndroidUpdateDialogs(this);
-        updatePlatform = new AndroidUpdatePlatform(this, installPermission,
+        UpdateDialogs updateDialogs = new AndroidUpdateDialogs(this);
+        UpdatePlatform updatePlatform = new AndroidUpdatePlatform(this, installPermission,
                 container.updateInstaller, container.logger,
                 container.updateConfiguration.repositoryOwner,
                 container.updateConfiguration.repositoryName);
+        optionsRequests = new OptionsRequestHost(this, optionsViewModel, updateDialogs, updatePlatform,
+                () -> calendarPermission.launch(Manifest.permission.READ_CALENDAR));
         LegacyStateFlowBinder.observe(this, shellViewModel.state(), this::renderShellState);
         LegacyStateFlowBinder.observe(this, todayViewModel.state(), this::renderTodayState);
         LegacyStateFlowBinder.observe(this, editorViewModel.state(), this::renderEditorState);
@@ -241,15 +217,13 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
-        if (todayRequestWindow != null && todayRequestWindow.isShowing() && handledTodayRequestId != null)
-            outState.putString(VISIBLE_TODAY_REQUEST, handledTodayRequestId);
+        if (todayDialogs != null) todayDialogs.saveInstanceState(outState);
     }
 
     @Override protected void onDestroy() {
         if (PresentationTrace.enabled()) PresentationTrace.emit("main-host", "destroy", "");
         if (creationDialog != null) creationDialog.dismiss();
-        if (stepNoteDialog != null) stepNoteDialog.dismiss();
-        if (todayRequestWindow != null) todayRequestWindow.dismiss();
+        if (todayDialogs != null) todayDialogs.dismiss();
         if (renderer != null) renderer.dispose();
         if (rewardAnimator != null) rewardAnimator.dispose();
         if (editorCoordinator != null) editorCoordinator.dispose();
@@ -299,7 +273,7 @@ public class MainActivity extends ComponentActivity {
             if (editorCoordinator != null) editorCoordinator.setInsets(bars.top, bars.bottom);
             return insets;
         });
-        stepEditor = new de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView(this);
+        StepEditorComposeHostView stepEditor = new StepEditorComposeHostView(this);
         stepEditor.setId(R.id.step_quick_editor_host);
         root.addView(stepEditor, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
@@ -330,7 +304,7 @@ public class MainActivity extends ComponentActivity {
                 "navigation=" + shellState.navigation + " loading=" + todayState.loading
                         + " editorOpen=" + editorState.content.open);
         forest.setPalette(shellState.palette);
-        renderTodayDialogs();
+        todayDialogs.render(shellState.navigation.isTaskList() && !editorState.content.open, shellState.palette);
         header.setVisibility(shellState.navigation == NavigationDestination.ASSISTANT ? View.GONE : View.VISIBLE);
         if (shellState.navigation.isTaskList()) {
             header.bindOverview(container.clock.now().toLocalDate(), shellState.palette, todayState.today().xpProgress);
@@ -340,25 +314,19 @@ public class MainActivity extends ComponentActivity {
         footer.bind(shellState.navigation, shellState.palette);
         renderer.render(shellState, todayState, allTasksState, optionsState);
         if (shellState.navigation == NavigationDestination.ASSISTANT) {
-            if (secretary == null) {
-                secretary = new ViewModelProvider(this, new SecretaryViewModel.Factory(container))
+            if (secretaryScreen == null) {
+                SecretaryViewModel model = new ViewModelProvider(this, new SecretaryViewModel.Factory(container))
                         .get(SecretaryViewModel.class);
-                LegacyStateFlowBinder.observe(this, secretary.state(), ignored -> bindChat());
+                secretaryScreen = new SecretaryScreenBinding(this, model, container.clock::today,
+                        () -> todayViewModel.state().getValue().today(), this::openChatTask);
             }
-            bindChat();
+            secretaryScreen.show(renderer.assistant(), shellState.palette);
+        } else if (secretaryScreen != null) {
+            secretaryScreen.hide();
         }
         FooterNavigationView.styleSystemBars(getWindow(), shellState.palette);
         editorCoordinator.render(editorState, shellState.palette,
                 container.clock.today());
-    }
-
-    private void bindChat() {
-        if (shellState.navigation != NavigationDestination.ASSISTANT || renderer.assistant() == null) return;
-        TodayUiModel today = todayViewModel.state().getValue().today();
-        var task = today.focus;
-        if (task == null && !today.openTasks.isEmpty()) task = today.openTasks.get(0).detail;
-        renderer.assistant().bind(secretary.state().getValue(), shellState.palette, chatActions,
-                task == null ? null : task.actionTarget.item.key(), task == null ? "" : task.title());
     }
 
     private void openChatTask(String key) {
@@ -381,24 +349,6 @@ public class MainActivity extends ComponentActivity {
                 todayViewModel.dispatch(TodayAction.selectTask(task.row.actionTarget));
             return;
         }
-    }
-
-    private void renderTodayDialogs() {
-        boolean available = shellState.navigation.isTaskList() && !editorState.content.open;
-        todayViewModel.setStepDialogsAvailable(available);
-        TodayScreenState current = todayViewModel.state().getValue();
-        TodayRequest first = current.firstRequest();
-        if (first == null || !first.id.equals(handledTodayRequestId)) {
-            handledTodayRequestId = null;
-            if (todayRequestWindow != null) {
-                todayRequestWindow.dismiss();
-                todayRequestWindow = null;
-            }
-        }
-        boolean showDraft = available && current.stepDialog != null && handledTodayRequestId == null;
-        stepNoteDialog.bind(showDraft ? current.stepNoteDraft() : null);
-        stepEditor.bind(showDraft ? current.stepEditDraft() : null, shellState.palette, todayViewModel);
-        if (!showDraft) handleTodayRequest(first);
     }
 
     private void openEditorTarget(AppDestination target) {
@@ -440,241 +390,24 @@ public class MainActivity extends ComponentActivity {
         if (state == null) return;
         allTasksState = state.content;
         render();
-        handleAllTasksRequest(state.firstRequest());
-    }
-
-    private void handleAllTasksRequest(AllTasksRequest request) {
-        if (request == null || request.id.equals(handledAllTasksRequestId)) return;
-        handledAllTasksRequestId = request.id;
-        if (request.kind == AllTasksRequest.Kind.ERROR) {
-            renderer.rejectPendingDrop();
-            new AlertDialog.Builder(this).setTitle(R.string.error_title)
-                    .setMessage(request.message).setPositiveButton(R.string.okay,
-                            (dialog, which) -> acknowledgeAllTasksRequest(request.id))
-                    .setOnCancelListener(dialog -> acknowledgeAllTasksRequest(request.id)).show();
-        } else if (request.kind == AllTasksRequest.Kind.INFO) {
-            Toast.makeText(this, request.message, Toast.LENGTH_LONG).show();
-            acknowledgeAllTasksRequest(request.id);
-        } else if (request.kind == AllTasksRequest.Kind.CONFIRM_DELETE
-                && request.taskId != null) {
-            new AlertDialog.Builder(this)
-                    .setTitle(getString(R.string.delete_task_title, request.title))
-                    .setMessage(R.string.delete_task_loss)
-                    .setNegativeButton(R.string.keep,
-                            (dialog, which) -> acknowledgeAllTasksRequest(request.id))
-                    .setPositiveButton(R.string.delete, (dialog, which) -> {
-                        handledAllTasksRequestId = null;
-                        allTasksViewModel.dispatch(AllTasksAction.confirmDelete(request.id));
-                    }).setOnCancelListener(
-                            dialog -> acknowledgeAllTasksRequest(request.id)).show();
-        } else acknowledgeAllTasksRequest(request.id);
-    }
-
-    private void acknowledgeAllTasksRequest(String requestId) {
-        if (requestId.equals(handledAllTasksRequestId)) handledAllTasksRequestId = null;
-        allTasksViewModel.dispatch(AllTasksAction.acknowledgeRequest(requestId));
+        allTasksRequests.show(state.firstRequest());
     }
 
     private void renderEditorState(TaskEditorScreenState state) {
         if (state == null) return;
         editorState = state;
         if (shellState != null) {
-            renderTodayDialogs();
+            todayDialogs.render(shellState.navigation.isTaskList() && !editorState.content.open, shellState.palette);
             editorCoordinator.render(state, shellState.palette, container.clock.today());
         }
-        TaskEditorRequest request = state.firstRequest();
-        if (request == null) {
-            handledEditorRequestId = null;
-            return;
-        }
-        if (request.id.equals(handledEditorRequestId)) return;
-        handledEditorRequestId = request.id;
-        if (request.flowTaskId != null) {
-            startActivity(new Intent(this, FlowSetupActivity.class).putExtra(FlowSetupActivity.TASK_ID, request.flowTaskId));
-            acknowledgeEditorRequest(request.id);
-            return;
-        }
-        new AlertDialog.Builder(this).setTitle(request.notice
-                        ? R.string.editor_legacy_flow_removed_title : R.string.error_title)
-                .setMessage(request.message).setPositiveButton(R.string.okay,
-                        (dialog, which) -> acknowledgeEditorRequest(request.id))
-                .setOnCancelListener(dialog -> acknowledgeEditorRequest(request.id)).show();
-    }
-
-    private void acknowledgeEditorRequest(String requestId) {
-        if (requestId.equals(handledEditorRequestId)) handledEditorRequestId = null;
-        editorViewModel.dispatch(TaskEditorAction.acknowledgeRequest(requestId));
+        editorRequests.show(state.firstRequest());
     }
 
     private void renderOptionsState(OptionsScreenState state) {
         if (state == null) return;
         optionsState = state;
         render();
-        handleOptionsRequest(state.firstRequest());
-    }
-
-    private void handleOptionsRequest(OptionsRequest request) {
-        if (request == null) {
-            handledOptionsRequestId = null;
-            return;
-        }
-        if (request.id.equals(handledOptionsRequestId)) return;
-        handledOptionsRequestId = request.id;
-        if (request.kind == OptionsRequest.Kind.REQUEST_CALENDAR_PERMISSION) {
-            calendarPermission.launch(Manifest.permission.READ_CALENDAR);
-            acknowledgeOptionsRequest(request.id);
-        } else if (request.kind == OptionsRequest.Kind.OPEN_APP_SETTINGS) {
-            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:" + getPackageName())));
-            acknowledgeOptionsRequest(request.id);
-        } else if (request.kind == OptionsRequest.Kind.OPEN_FLOW_SETUP) {
-            startActivity(new Intent(this, FlowSetupActivity.class));
-            acknowledgeOptionsRequest(request.id);
-        } else if (request.kind == OptionsRequest.Kind.OPEN_FLOW_RUNS) {
-            startActivity(new Intent(this, FlowRunsActivity.class));
-            acknowledgeOptionsRequest(request.id);
-        } else if (request.kind == OptionsRequest.Kind.UPDATE_AVAILABLE
-                && request.update != null) {
-            updateDialogs.showAvailable(request.update,
-                    () -> optionsViewModel.dispatch(OptionsAction.updatePostponed(
-                            request.id, request.update)),
-                    () -> optionsViewModel.dispatch(OptionsAction.updateAccepted(
-                            request.id, request.update)),
-                    () -> acknowledgeOptionsRequest(request.id));
-        } else if (request.kind == OptionsRequest.Kind.INSTALL_UPDATE
-                && request.verified != null) {
-            if (updatePlatform.canInstallPackages()) {
-                if (updatePlatform.openInstaller(request.verified))
-                    acknowledgeOptionsRequest(request.id);
-                else optionsViewModel.dispatch(OptionsAction.installerFailed(request.id));
-            } else {
-                updateDialogs.showInstallPermission(updatePlatform::openInstallSettings,
-                        () -> acknowledgeOptionsRequest(request.id));
-            }
-        } else if (request.kind == OptionsRequest.Kind.UPDATE_ERROR) {
-            updateDialogs.showError(request.message, () -> {
-                updatePlatform.openReleases();
-                acknowledgeOptionsRequest(request.id);
-            }, () -> acknowledgeOptionsRequest(request.id));
-        } else acknowledgeOptionsRequest(request.id);
-    }
-
-    private void acknowledgeOptionsRequest(String requestId) {
-        if (requestId.equals(handledOptionsRequestId)) handledOptionsRequestId = null;
-        optionsViewModel.dispatch(OptionsAction.acknowledgeRequest(requestId));
-    }
-
-    private void handleTodayRequest(TodayRequest request) {
-        if (request == null) return;
-        // A restored request retains its place in front, but needs a window from the new host.
-        if (request.id.equals(handledTodayRequestId) && todayRequestWindow != null
-                && todayRequestWindow.isShowing()) return;
-        handledTodayRequestId = request.id;
-        if (request.kind == TodayRequest.Kind.ERROR) {
-            renderer.rejectPendingDrop();
-            todayRequestWindow = new AlertDialog.Builder(this).setTitle(R.string.error_title)
-                    .setMessage(request.message)
-                    .setPositiveButton(R.string.okay,
-                            (dialog, which) -> acknowledgeTodayRequest(request.id))
-                    .setOnCancelListener(dialog -> acknowledgeTodayRequest(request.id)).show();
-        } else if (request.kind == TodayRequest.Kind.INFO) {
-            Toast.makeText(this, request.message, Toast.LENGTH_LONG).show();
-            acknowledgeTodayRequest(request.id);
-        } else if (request.kind == TodayRequest.Kind.TASK_MENU) {
-            var header = renderer.taskHeader(request.target.item.key());
-            var entries = new java.util.ArrayList<>(java.util.List.of(getString(R.string.task_edit),
-                    getString(R.string.task_move), getString(R.string.task_delete), getString(R.string.task_priority)));
-            var gestures = new java.util.ArrayList<de.thonktank.autosecretary.ui.today.SwipeHeader.Action>();
-            if (header != null && header.right() != null) gestures.add(header.right());
-            if (header != null && header.left() != null) gestures.add(header.left());
-            for (var gesture : gestures) entries.add(getString(gesture.label()));
-            todayRequestWindow = new AlertDialog.Builder(this).setTitle(request.title)
-                    .setItems(entries.toArray(new String[0]),
-                            (dialog, which) -> {
-                                if (which == 0) todayViewModel.dispatch(
-                                        TodayAction.editTask(request.id));
-                                else if (which == 1) todayViewModel.dispatch(
-                                        TodayAction.requestMoveTask(request.id));
-                                else if (which == 2) todayViewModel.dispatch(
-                                        TodayAction.requestDeleteTask(request.id));
-                                else if (which >= 4) {
-                                    acknowledgeTodayRequest(request.id);
-                                    gestures.get(which - 4).perform().run();
-                                } else {
-                                    acknowledgeTodayRequest(request.id);
-                                    de.thonktank.autosecretary.ui.today.TaskListControls.choosePriority(this,
-                                            de.thonktank.autosecretary.domain.model.TaskId.of(request.target.taskId),
-                                            allTasksViewModel::dispatch);
-                                }
-                            })
-                    .setOnCancelListener(dialog -> acknowledgeTodayRequest(request.id)).show();
-        } else if (request.kind == TodayRequest.Kind.CHOOSE_MOVE) {
-            TaskSlot[] slots = TaskSlot.values();
-            todayRequestWindow = new AlertDialog.Builder(this).setTitle(R.string.task_move)
-                    .setSingleChoiceItems(slotLabels(), request.target.slot.ordinal(),
-                            (dialog, which) -> {
-                                todayViewModel.dispatch(TodayAction.moveTask(
-                                        request.id, slots[which]));
-                                dialog.dismiss();
-                            })
-                    .setNegativeButton(R.string.cancel,
-                            (dialog, which) -> acknowledgeTodayRequest(request.id))
-                    .setOnCancelListener(dialog -> acknowledgeTodayRequest(request.id)).show();
-        } else if (request.kind == TodayRequest.Kind.CONFIRM_DELETE) {
-            String loss = request.routine ? getString(R.string.delete_routine_loss)
-                    : getString(R.string.delete_task_loss);
-            todayRequestWindow = new AlertDialog.Builder(this)
-                    .setTitle(getString(R.string.delete_task_title, request.title))
-                    .setMessage(loss)
-                    .setNegativeButton(R.string.keep,
-                            (dialog, which) -> acknowledgeTodayRequest(request.id))
-                    .setPositiveButton(R.string.delete, (dialog, which) ->
-                            todayViewModel.dispatch(
-                                    TodayAction.confirmDeleteTask(request.id)))
-                    .setOnCancelListener(dialog -> acknowledgeTodayRequest(request.id)).show();
-        } else if (request.kind == TodayRequest.Kind.CONFIRM_CLOSE) {
-            todayRequestWindow = new AlertDialog.Builder(this).setTitle(R.string.close_task_title)
-                    .setMessage(getString(R.string.close_task_message, request.title))
-                    .setNegativeButton(R.string.cancel,
-                            (dialog, which) -> acknowledgeTodayRequest(request.id))
-                    .setPositiveButton(R.string.condition_met, (dialog, which) ->
-                            todayViewModel.dispatch(
-                                    TodayAction.confirmCloseTask(request.id)))
-                    .setOnCancelListener(dialog -> acknowledgeTodayRequest(request.id)).show();
-        } else if (request.kind == TodayRequest.Kind.CONFIRM_END_DAY) {
-            todayRequestWindow = new AlertDialog.Builder(this).setTitle(R.string.today_end_day_question)
-                    .setMessage(getString(todayState.today().otherTasks.stream().anyMatch(task ->
-                            task.row.actionTarget.item.key().equals(request.target.item.key()) && task.hasDeferredSteps)
-                            ? R.string.today_end_day_continue : R.string.today_end_day_message, request.title))
-                    .setNegativeButton(R.string.cancel, (dialog, which) -> acknowledgeTodayRequest(request.id))
-                    .setPositiveButton(R.string.today_end_day, (dialog, which) ->
-                            todayViewModel.dispatch(TodayAction.confirmEndDay(request.id)))
-                    .setOnCancelListener(dialog -> acknowledgeTodayRequest(request.id)).show();
-        } else if (request.kind == TodayRequest.Kind.REQUEST_TIMER_PERMISSIONS) {
-            todayRequestWindow = new AlertDialog.Builder(this)
-                    .setTitle(R.string.timer_permission_title)
-                    .setMessage(R.string.timer_permission_message)
-                    .setNegativeButton(R.string.continue_action,
-                            (dialog, which) -> acknowledgeTodayRequest(request.id))
-                    .setPositiveButton(R.string.timer_permission_open, (dialog, which) -> {
-                        if (consumeTodayRequest(request.id,
-                                TodayRequest.Kind.REQUEST_TIMER_PERMISSIONS))
-                            requestTimerPermissions();
-                    })
-                    .setOnCancelListener(dialog -> acknowledgeTodayRequest(request.id)).show();
-        } else acknowledgeTodayRequest(request.id);
-    }
-
-    private void acknowledgeTodayRequest(String requestId) {
-        if (requestId.equals(handledTodayRequestId)) handledTodayRequestId = null;
-        todayViewModel.dispatch(TodayAction.acknowledgeRequest(requestId));
-    }
-
-    private boolean consumeTodayRequest(String requestId, TodayRequest.Kind kind) {
-        TodayRequest pending = todayViewModel.state().getValue().request(requestId);
-        if (pending == null || pending.kind != kind) return false;
-        acknowledgeTodayRequest(requestId);
-        return true;
+        optionsRequests.show(state.firstRequest());
     }
 
     private void requestTimerPermissions() {
@@ -740,9 +473,5 @@ public class MainActivity extends ComponentActivity {
         }
     }
 
-    private String[] slotLabels() {
-        return new String[]{getString(R.string.slot_morning), getString(R.string.slot_midday),
-                getString(R.string.slot_evening), getString(R.string.slot_later)};
-    }
 
 }
