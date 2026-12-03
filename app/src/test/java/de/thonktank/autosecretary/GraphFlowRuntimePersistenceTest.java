@@ -68,6 +68,53 @@ public final class GraphFlowRuntimePersistenceTest {
 
     @After public void close() { database.close(); }
 
+    @Test public void idleActivationBatchesWaitingRuns() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Wartend")
+                .appendStep("Start", FlowDelayPolicy.fixed(60_000L)).edit());
+        int started = 0;
+        for (int count : List.of(1, 10, 30)) {
+            while (started < count) {
+                assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(candidate(task, "Start"), null).status);
+                started++;
+            }
+            measuredThread = Thread.currentThread();
+            measuredReads = new ArrayList<>();
+            assertFalse(runtime.activateReady());
+            int selects = measuredReads.size();
+            measuredReads = null;
+            assertEquals("Idle SELECTs for " + count + " waiting runs", 6, selects);
+        }
+    }
+
+    @Test public void laterReleaseAllowsExactlyOneEarlierWaitingRunToReserve() {
+        FlowEditorDraft draft = FlowEditorDraft.empty().rename("Gemeinsamer Platz")
+                .appendStep("Start", FlowDelayPolicy.fixed(100L))
+                .appendStep("Platz nutzen", FlowDelayPolicy.fixed(100L));
+        String useStep = draft.graph.stepIds.get(1);
+        FlowEditorCapacities capacities = draft.capacities.addResource("Platz", 1);
+        capacities = capacities.addLease(capacities.resources.get(0).key, useStep, useStep, 1);
+        TaskId task = save.execute(draft.withCapacities(capacities)
+                .releaseAfter(capacities.leases.get(0).key, true).edit());
+        String first = runtime.start(candidate(task, "Start"), null).runId;
+        String second = runtime.start(candidate(task, "Start"), null).runId;
+        String third = runtime.start(candidate(task, "Start"), null).runId;
+
+        now += 100;
+        assertTrue(runtime.activateReady());
+        assertEquals(FlowGraphRun.State.AVAILABLE, step(first, "Platz nutzen").state);
+        assertEquals(FlowGraphRun.State.WAITING_RESOURCE, step(second, "Platz nutzen").state);
+        assertEquals(FlowGraphRun.State.WAITING_RESOURCE, step(third, "Platz nutzen").state);
+        runtime.complete(step(first, "Platz nutzen").id, null);
+        repository.transactions.inTransaction(() -> runs.reorder(first, Long.MAX_VALUE, now));
+
+        now += 100;
+        assertTrue(runtime.activateReady());
+        assertEquals(FlowGraphRun.State.DONE, step(first, "Platz nutzen").state);
+        assertEquals(FlowGraphRun.State.AVAILABLE, step(second, "Platz nutzen").state);
+        assertEquals(FlowGraphRun.State.WAITING_RESOURCE, step(third, "Platz nutzen").state);
+        assertFalse(runtime.activateReady());
+    }
+
     @Test public void openOffersAndRunRewardsReturnSameQueryAndRowCountsWithArchivedHistory() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Zwei Schritte")
                 .appendStep("Start", FlowDelayPolicy.fixed(0))
@@ -221,6 +268,39 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(GraphFlowRuntime.Status.NOT_FOUND, runtime.start(candidate, null).status);
         assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.collect(first.runId).status);
         assertEquals(paid, repository.today.xp());
+    }
+
+    @Test public void olderRenameRetainsRuntimeChoiceAndExplicitConfigurationChangesResetIt() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Original")
+                .appendStep("Start", FlowDelayPolicy.rememberLast(60_000L)).edit());
+        LoadFlowGraph reader = new LoadFlowGraph(repository.catalog, repository.steps, repository.flows,
+                definitions, repository.transactions);
+        FlowEditorDraft oldEditor = FlowEditorDraft.from(reader.execute(task));
+        String stepId = oldEditor.steps.get(0).id;
+        assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(candidate(task, "Start"), 120_000L).status);
+        String secondCandidate = candidate(task, "Start");
+        assertEquals(120_000L, nextStartWait().proposedDelayMillis());
+
+        save.execute(oldEditor.rename("Neuer Titel").edit());
+        assertEquals(120_000L, nextStartWait().proposedDelayMillis());
+
+        FlowEditorDraft renamed = FlowEditorDraft.from(reader.execute(task));
+        save.execute(renamed.editStep(stepId, "Start", FlowDelayPolicy.rememberLast(180_000L)).edit());
+        assertEquals(180_000L, nextStartWait().proposedDelayMillis());
+        assertNull(nextStartWait().lastUsedDelayMillis);
+        assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(secondCandidate, 240_000L).status);
+        candidate(task, "Start");
+        assertEquals(240_000L, nextStartWait().proposedDelayMillis());
+
+        FlowEditorDraft edited = FlowEditorDraft.from(reader.execute(task));
+        save.execute(edited.editStep(stepId, "Start", FlowDelayPolicy.fixed(180_000L)).edit());
+        assertEquals(FlowDelayPolicy.fixed(180_000L), nextStartWait());
+    }
+
+    private FlowDelayPolicy nextStartWait() {
+        return projection().sheets.stream().flatMap(sheet -> sheet.entries.stream())
+                .filter(entry -> entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE)
+                .findFirst().orElseThrow().waitAfter;
     }
 
     @Test public void rememberingDurationUpdatesOnlyTheStillMatchingTemplateWait() {

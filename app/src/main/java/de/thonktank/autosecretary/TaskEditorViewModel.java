@@ -19,6 +19,8 @@ import de.thonktank.autosecretary.editor.TaskEditorStateReducer;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 
+import java.io.File;
+import java.io.IOException;
 import java.time.LocalTime;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -56,19 +58,19 @@ public final class TaskEditorViewModel extends ViewModel {
     private TaskEditorScreenState current;
     private long requestSequence;
     private long openGeneration;
+    private final File sessionDirectory;
+    private TaskEditorSessionStore session;
+    private Bundle reference;
+    private boolean cleared;
     private String creationRequest;
+    private static final String SESSION_ID = "session_id";
     private static final String CREATION_REQUEST = "creation_request";
 
     TaskEditorViewModel(CatalogUseCases catalog, FlowUseCases flows, TodayUseCases today,
                         Clock clock, AppLogger logger, UiTextProvider texts,
-                        SavedStateHandle savedState, ExecutorService worker) {
-        this(catalog, flows, today, clock, logger, texts, savedState, worker, null);
-    }
-
-    TaskEditorViewModel(CatalogUseCases catalog, FlowUseCases flows, TodayUseCases today,
-                        Clock clock, AppLogger logger, UiTextProvider texts,
                         SavedStateHandle savedState, ExecutorService worker,
-                        FlowWakeScheduler wakeScheduler) {
+                        FlowWakeScheduler wakeScheduler, File sessionDirectory) {
+        this.sessionDirectory = sessionDirectory;
         this.catalog = catalog;
         this.flows = flows;
         this.today = today;
@@ -78,46 +80,84 @@ public final class TaskEditorViewModel extends ViewModel {
         this.savedState = savedState;
         this.worker = worker;
         this.wakeScheduler = wakeScheduler;
-        Bundle savedEditor = savedState.get(SAVED_EDITOR);
-        EditorUiState editor = EditorUiState.fromBundle(savedEditor);
-        creationRequest = savedEditor == null ? null : savedEditor.getString(CREATION_REQUEST);
-        if (editor.saving) {
-            editor = TaskEditorStateReducer.feedback(
-                    TaskEditorStateReducer.saving(editor, false), Collections.emptySet(),
-                    EditorUiState.Prompt.NONE, texts.text(R.string.error_change_save));
-        }
+        reference = savedState.get(SAVED_EDITOR);
         List<TaskEditorRequest> requests = requestAdapter.decode(savedState.get(SAVED_REQUESTS));
         Long restoredSequence = savedState.get(SAVED_REQUEST_SEQUENCE);
         requestSequence = restoredSequence == null ? 0L : restoredSequence;
         for (TaskEditorRequest request : requests)
             requestSequence = Math.max(requestSequence, sequenceOf(request.id));
-        current = new TaskEditorScreenState(editor, requests);
+        boolean restoring = reference != null && !reference.isEmpty();
+        current = new TaskEditorScreenState(restoring ? EditorUiState.loading(null) : EditorUiState.closed(), requests);
         state = StateFlowKt.MutableStateFlow(current);
-        if (creationRequest != null && editor.open && editor.taskId == null) {
-            EditorUiState restored = editor;
-            String request = creationRequest;
+        savedState.setSavedStateProvider(SAVED_EDITOR, this::checkpointForHost);
+        if (restoring) {
+            Bundle previous = reference;
             long generation = openGeneration;
-            setContent(TaskEditorStateReducer.saving(restored, true));
-            worker.execute(() -> {
+            worker.execute(() -> restore(previous, generation));
+        }
+    }
+
+    private void restore(Bundle previous, long generation) {
+        String receipt = previous.getString(CREATION_REQUEST);
+        TaskEditorSessionStore recovered = null;
+        try {
+            if (previous.containsKey(SESSION_ID))
+                recovered = new TaskEditorSessionStore(sessionDirectory, previous.getString(SESSION_ID));
+            boolean committed = receipt != null ? catalog.saveTaskConfiguration.alreadyCreated(receipt)
+                    : recovered != null && catalog.saveTaskConfiguration.alreadyUpdated(recovered.getId());
+            if (committed && recovered != null) {
                 try {
-                    publishIfCurrent(generation, catalog.saveTaskConfiguration.alreadyCreated(request)
-                            ? EditorUiState.closed() : restored);
-                } catch (RuntimeException error) {
-                    logger.error("TaskEditorViewModel", "Unable to read creation receipt", error);
-                    publishIfCurrent(generation, TaskEditorStateReducer.feedback(restored,
-                            Collections.emptySet(), EditorUiState.Prompt.NONE, texts.text(R.string.error_change_save)));
+                    recovered.discardCommitted();
+                } catch (IOException cleanupError) {
+                    logger.error("TaskEditorViewModel", "Unable to remove the committed draft", cleanupError);
                 }
-            });
-        } else if (savedEditor != null) persistContent();
-        if (editor.open && editor.loading)
-            open(editor.taskId, null, false);
+            }
+            Bundle draft = committed ? null : recovered == null ? previous : recovered.restore();
+            EditorUiState editor = EditorUiState.fromBundle(draft);
+            if (draft != null && !editor.open)
+                throw new IOException("Unbekannter gespeicherter Aufgabenentwurf");
+            if (editor.saving)
+                editor = TaskEditorStateReducer.feedback(TaskEditorStateReducer.saving(editor, false),
+                        Collections.emptySet(), EditorUiState.Prompt.NONE, texts.text(R.string.error_change_save));
+            if (editor.open && recovered == null) {
+                // Commit the migration before replacing the last inline copy of a legacy draft.
+                recovered = newSession();
+                recovered.schedule(editor);
+                recovered.checkpoint();
+            }
+            synchronized (actionLock) {
+                synchronized (lock) {
+                    if (generation != openGeneration) {
+                        if (!cleared && recovered != null && !committed) discard(recovered);
+                        return;
+                    }
+                    session = committed ? null : recovered;
+                    creationRequest = receipt;
+                    current = current.withContent(editor);
+                    rememberReference();
+                    state.setValue(current);
+                }
+                if (editor.open && editor.loading) open(editor.taskId, null, false);
+            }
+        } catch (IOException | RuntimeException error) {
+            logger.error("TaskEditorViewModel", "Unable to restore the saved draft", error);
+            synchronized (lock) {
+                if (generation != openGeneration) return;
+                // Keep the original reference for another recovery attempt.
+                current = current.withContent(EditorUiState.closed());
+                enqueueLocked(new TaskEditorRequest(nextRequestIdLocked(), texts.text(R.string.error_editor_session_restore)));
+                state.setValue(current);
+            }
+        }
     }
 
     public StateFlow<TaskEditorScreenState> state() { return state; }
 
     public void dispatch(TaskEditorAction action) {
         if (action == null) throw new IllegalArgumentException("Action is required");
-        synchronized (actionLock) { reduce(action); }
+        synchronized (actionLock) {
+            if (!cleared) reduce(action);
+        }
     }
 
     private void reduce(TaskEditorAction action) {
@@ -141,6 +181,7 @@ public final class TaskEditorViewModel extends ViewModel {
         if (taskId == null) {
             synchronized (lock) {
                 openGeneration++;
+                endSession();
                 creationRequest = java.util.UUID.randomUUID().toString();
             }
             setContent(EditorUiState.create(defaultSlot(clock.time())));
@@ -149,7 +190,10 @@ public final class TaskEditorViewModel extends ViewModel {
         UiCommand key = new UiCommand(UiCommand.Kind.LOAD_EDITOR, taskId);
         if (!begin(key)) return;
         long generation;
-        synchronized (lock) { generation = ++openGeneration; }
+        synchronized (lock) {
+            generation = ++openGeneration;
+            endSession();
+        }
         setContent(EditorUiState.loading(taskId));
         worker.execute(() -> {
             try {
@@ -202,17 +246,18 @@ public final class TaskEditorViewModel extends ViewModel {
         if (!begin(key)) return;
         long generation;
         String request;
+        TaskEditorSessionStore savingSession;
         synchronized (lock) {
             generation = openGeneration;
-            if (draft.taskId == null && creationRequest == null)
-                creationRequest = java.util.UUID.randomUUID().toString();
+            setContent(TaskEditorStateReducer.saving(draft, true));
             request = creationRequest;
+            savingSession = session;
         }
-        setContent(TaskEditorStateReducer.saving(draft, true));
         worker.execute(() -> {
             try {
+                savingSession.checkpoint();
                 if (draft.taskId == null) catalog.saveTaskConfiguration.createOnce(request, draft.definition());
-                else catalog.saveTaskConfiguration.execute(TaskId.of(draft.taskId), draft.definition());
+                else catalog.saveTaskConfiguration.updateOnce(savingSession.getId(), TaskId.of(draft.taskId), draft.definition());
                 try {
                     today.materializeDue.execute();
                     flows.activateReadyFlows.execute();
@@ -223,7 +268,7 @@ public final class TaskEditorViewModel extends ViewModel {
                 }
                 finish(key);
                 publishIfCurrent(generation, EditorUiState.closed());
-            } catch (RuntimeException error) {
+            } catch (IOException | RuntimeException error) {
                 logger.error("TaskEditorViewModel", "Editor save failed", error);
                 finish(key);
                 String message = error.getMessage();
@@ -320,14 +365,59 @@ public final class TaskEditorViewModel extends ViewModel {
         return "task-editor:" + requestSequence;
     }
 
+    private TaskEditorSessionStore newSession() {
+        return new TaskEditorSessionStore(sessionDirectory, java.util.UUID.randomUUID().toString());
+    }
+
     private void persistContent() {
-        Bundle bundle = current.content.open ? current.content.toBundle() : null;
-        if (bundle == null || current.content.taskId != null) creationRequest = null;
-        else {
-            if (creationRequest == null) creationRequest = java.util.UUID.randomUUID().toString();
-            bundle.putString(CREATION_REQUEST, creationRequest);
+        if (current.content.open) {
+            if (session == null) session = newSession();
+            session.schedule(current.content);
+        } else endSession();
+        rememberReference();
+    }
+
+    private void rememberReference() {
+        reference = null;
+        if (session != null) {
+            if (current.content.taskId != null) creationRequest = null;
+            else if (creationRequest == null) creationRequest = java.util.UUID.randomUUID().toString();
+            reference = new Bundle();
+            reference.putString(SESSION_ID, session.getId());
+            if (creationRequest != null) reference.putString(CREATION_REQUEST, creationRequest);
         }
-        savedState.set(SAVED_EDITOR, bundle);
+        savedState.set(SAVED_EDITOR, reference);
+    }
+
+    private Bundle checkpointForHost() {
+        synchronized (lock) {
+            if (session != null) {
+                try {
+                    session.checkpoint();
+                } catch (IOException error) {
+                    logger.error("TaskEditorViewModel", "Unable to checkpoint the draft", error);
+                    enqueueLocked(new TaskEditorRequest(nextRequestIdLocked(), texts.text(R.string.error_editor_session_write)));
+                }
+            }
+            return reference == null ? new Bundle() : reference;
+        }
+    }
+
+    private void endSession() {
+        if (session != null) {
+            TaskEditorSessionStore finished = session;
+            worker.execute(() -> discard(finished));
+            session = null;
+        }
+        creationRequest = null;
+    }
+
+    private void discard(TaskEditorSessionStore finished) {
+        try {
+            finished.discard();
+        } catch (IOException error) {
+            logger.error("TaskEditorViewModel", "Unable to remove the finished draft", error);
+        }
     }
 
     private void persistRequests() {
@@ -350,7 +440,23 @@ public final class TaskEditorViewModel extends ViewModel {
         return TaskSlot.LATER;
     }
 
-    @Override protected void onCleared() { worker.shutdown(); }
+    @Override protected void onCleared() {
+        synchronized (actionLock) {
+            synchronized (lock) {
+                cleared = true;
+                openGeneration++;
+                savedState.clearSavedStateProvider(SAVED_EDITOR);
+                if (session != null) {
+                    try {
+                        session.close();
+                    } catch (IOException error) {
+                        logger.error("TaskEditorViewModel", "Unable to finish writing the draft", error);
+                    }
+                }
+            }
+        }
+        worker.shutdown();
+    }
 
     public static final class Factory implements ViewModelProvider.Factory {
         private final AppContainer container;
@@ -371,7 +477,8 @@ public final class TaskEditorViewModel extends ViewModel {
             return (T) new TaskEditorViewModel(container.catalog, container.flows,
                     container.today, container.clock, container.logger,
                     container.texts, SavedStateHandleSupport.createSavedStateHandle(extras),
-                    workers.get(), container.flowWakeScheduler);
+                    workers.get(), container.flowWakeScheduler, new File(java.util.Objects.requireNonNull(
+                            extras.get(ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY)).getNoBackupFilesDir(), "task-editor"));
         }
     }
 }

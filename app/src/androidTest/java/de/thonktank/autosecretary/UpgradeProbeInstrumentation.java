@@ -25,7 +25,7 @@ public final class UpgradeProbeInstrumentation extends Instrumentation {
         // Only the dedicated runner has a pre-provider diagnostic contract. Invalid legacy
         // requests do not start business initialization here, but are not a supported diagnosis.
         String phase = arguments == null ? "" : arguments.getString("upgradePhase", "");
-        if ("seed".equals(phase) || "verify".equals(phase)) {
+        if ("seed".equals(phase) || "verify".equals(phase) || "resume".equals(phase) || "retry".equals(phase)) {
             super.callApplicationOnCreate(application);
         }
     }
@@ -39,6 +39,9 @@ public final class UpgradeProbeInstrumentation extends Instrumentation {
                 UpgradePersistenceProbe.seed(getTargetContext(), getContext(), this, fixtureId);
             } else if ("verify".equals(phase)) {
                 UpgradePersistenceProbe.verify(getTargetContext(), getContext(), this, fixtureId);
+            } else if ("resume".equals(phase) || "retry".equals(phase)) {
+                UpgradePersistenceProbe.resume(getTargetContext(), getContext(), this, fixtureId,
+                        "retry".equals(phase));
             } else {
                 throw new AssertionError("Unsupported upgrade phase: " + phase
                         + "; diagnosis requires DiagnosticProbeInstrumentation");

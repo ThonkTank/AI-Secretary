@@ -25,7 +25,8 @@ class CurrentUpgradeClockTest(unittest.TestCase):
             "seed": [{"table": "today_placements", "rows": [{"displayOn": str(self.day)}]}],
         }), encoding="utf-8")
         self.rooted = False
-        self.observed_days = iter(["2026-11-28+0000", "2026-11-28+0000"])
+        self.failed_phase = None
+        self.observed_days = iter(["2026-11-28+0000", "2026-11-28+0000", "2026-11-29+0000"])
         self.adb = contexts.enter_context(patch.object(
             current_upgrade_clock, "adb_command", side_effect=self.emulator_command))
         contexts.enter_context(patch.object(
@@ -33,12 +34,14 @@ class CurrentUpgradeClockTest(unittest.TestCase):
         self.runner = contexts.enter_context(patch.object(subprocess, "run"))
         contexts.enter_context(patch.object(current_upgrade_clock, "monotonic", side_effect=[5, 21]))
 
-    def emulator_command(self, serial, *arguments, read=False):
+    def emulator_command(self, serial, *arguments, read=False, timeout=30):
         self.assertEqual("emulator-5554", serial)
         if arguments == ("root",):
             self.rooted = True
         if arguments == ("unroot",):
             self.rooted = False
+        if arguments[:3] == ("shell", "am", "instrument"):
+            return "Process crashed." if self.failed_phase in arguments else "OK (1 probe)"
         if not read:
             return ""
         return {
@@ -55,13 +58,22 @@ class CurrentUpgradeClockTest(unittest.TestCase):
         current_upgrade_clock.run_current_upgrade(day, self.runner_args)
         noon = int(datetime(2026, 11, 28, 12, tzinfo=timezone.utc).timestamp())
         self.adb.assert_any_call("emulator-5554", "shell", "date", "-u", "-s", f"@{noon}", read=False)
-        self.assertEqual(2, self.adb.call_args_list.count(
+        self.assertEqual(3, self.adb.call_args_list.count(
             call("emulator-5554", "shell", "date", "+%F%z", read=True)))
+        phases = [c.args[c.args.index("upgradePhase") + 1] for c in self.adb.call_args_list
+                  if "upgradePhase" in c.args]
+        self.assertEqual(["resume", "retry"], phases)
         self.runner.assert_called_once()
         command, = self.runner.call_args.args
         self.assertEqual("run-upgrade-test.sh", Path(command[0]).name)
         self.assertEqual([*self.runner_args, "current-production"], command[1:])
         self.assertEqual("emulator-5554", self.runner.call_args.kwargs["env"]["ANDROID_SERIAL"])
+        self.assert_clock_restored()
+
+    def test_missing_retry_proof_fails_and_restores_clock(self):
+        self.failed_phase = "retry"
+        with self.assertRaisesRegex(ValueError, "Next-day retry failed"):
+            current_upgrade_clock.run_current_upgrade(self.day, self.runner_args)
         self.assert_clock_restored()
 
     def test_a_guest_that_still_reports_the_next_day_blocks_the_upgrade(self):

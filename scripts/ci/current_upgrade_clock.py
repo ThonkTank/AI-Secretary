@@ -2,7 +2,7 @@
 """Run the current signed upgrade with the API 35 emulator on the pinned fixture day."""
 
 from contextlib import ExitStack
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -23,8 +23,8 @@ def fixture_day(path: Path) -> date:
     return date.fromisoformat(days.pop())
 
 
-def adb_command(serial: str, *arguments: str, read: bool = False) -> str:
-    result = subprocess.run(["adb", "-s", serial, *arguments], check=True, timeout=30,
+def adb_command(serial: str, *arguments: str, read: bool = False, timeout: int = 30) -> str:
+    result = subprocess.run(["adb", "-s", serial, *arguments], check=True, timeout=timeout,
                             text=True, capture_output=read)
     return result.stdout.strip() if read else ""
 
@@ -37,10 +37,10 @@ def run_current_upgrade(day: date, upgrade_arguments: list[str], fixture_id: str
     def adb(*arguments: str, read: bool = False) -> str:
         return adb_command(serial, *arguments, read=read)
 
-    def verify_day() -> None:
+    def verify_day(expected: date) -> None:
         observed = adb("shell", "date", "+%F%z", read=True)
-        if observed != f"{day}+0000":
-            raise ValueError(f"Current upgrade requires {day} in UTC, emulator reports {observed}")
+        if observed != f"{expected}+0000":
+            raise ValueError(f"Current upgrade requires {expected} in UTC, emulator reports {observed}")
 
     def restore_setting(key: str, value: str) -> None:
         if value == "null":
@@ -73,12 +73,24 @@ def run_current_upgrade(day: date, upgrade_arguments: list[str], fixture_id: str
         cleanup.callback(restore_clock, initial_epoch, monotonic())
         noon = datetime.combine(day, time(12), tzinfo=timezone.utc)
         adb("shell", "date", "-u", "-s", f"@{int(noon.timestamp())}")
-        verify_day()
+        verify_day(day)
         print(f"Current signed upgrade starts on fixture day {day} (UTC)", flush=True)
         runner = Path(__file__).with_name("run-upgrade-test.sh")
         subprocess.run([str(runner), *upgrade_arguments, fixture_id], check=True,
                        env={**os.environ, "ANDROID_SERIAL": serial})
-        verify_day()
+        verify_day(day)
+        next_noon = noon + timedelta(days=1)
+        adb("shell", "date", "-u", "-s", f"@{int(next_noon.timestamp())}")
+        verify_day(next_noon.date())
+        package = upgrade_arguments[3]
+        for phase in ("resume", "retry"):
+            adb("shell", "am", "force-stop", package)
+            proof = adb_command(serial, "shell", "am", "instrument", "-w", "-r",
+                                "-e", "upgradePhase", phase, "-e", "upgradeFixture", fixture_id,
+                                f"{package}.test/{package}.UpgradeProbeInstrumentation", read=True, timeout=90)
+            if "OK (1 probe)" not in proof:
+                raise ValueError(f"Next-day {phase} failed: {proof}")
+            print(f"Signed candidate passed next-day {phase}", flush=True)
 
 
 if __name__ == "__main__":

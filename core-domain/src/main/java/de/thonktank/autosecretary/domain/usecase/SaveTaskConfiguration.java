@@ -37,20 +37,32 @@ public final class SaveTaskConfiguration {
         return receipts.find(TaskWriteReceipts.Scope.EDITOR_CREATE, requestId) != null;
     }
 
+    public void updateOnce(String sessionId, TaskId taskId, TaskDefinition definition) {
+        if (sessionId == null || sessionId.isEmpty() || taskId == null)
+            throw new IllegalArgumentException("Missing editor update identity");
+        save(taskId, definition, sessionId);
+    }
+
+    public boolean alreadyUpdated(String sessionId) {
+        return receipts.find(TaskWriteReceipts.Scope.EDITOR_UPDATE, sessionId) != null;
+    }
+
     private TaskId save(TaskId taskId, TaskDefinition definition, String requestId) {
         if (definition == null) throw new IllegalArgumentException("Aufgabenentwurf fehlt.");
         if (definition.steps.stream().anyMatch(step -> step.activationKind == StepActivationKind.FOLLOW_UP))
             throw new IllegalArgumentException("Abläufe werden im Ablaufeditor bearbeitet.");
         return transactions.inTransaction(() -> {
-            if (requestId != null) {
+            if (taskId == null) {
+                if (requestId == null) return create.executeInsideTransaction(definition);
                 List<TaskId> prior = receipts.find(TaskWriteReceipts.Scope.EDITOR_CREATE, requestId);
                 if (prior != null) return prior.get(0);
                 TaskId created = create.executeInsideTransaction(definition);
                 receipts.record(TaskWriteReceipts.Scope.EDITOR_CREATE, requestId, List.of(created));
                 return created;
             }
-            if (taskId == null) return create.executeInsideTransaction(definition);
+            if (requestId != null && alreadyUpdated(requestId)) return taskId;
             update.executeInsideTransaction(taskId, definition);
+            if (requestId != null) receipts.record(TaskWriteReceipts.Scope.EDITOR_UPDATE, requestId, List.of());
             return taskId;
         });
     }

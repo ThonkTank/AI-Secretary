@@ -21,6 +21,8 @@ Eine kleine, private ADHS-Task-App für Android mit **jetzt**, **danach** und ei
 
 ## Einstieg für Änderungen
 
+Die [Änderungsrechte und Hintergrundpfade](docs/architecture/architecture-map.md#änderungsrechte-und-hintergrundarbeit) zeigen, wer einen gespeicherten Wert ändern darf und welcher Einstieg ihn prüft.
+
 Beantworte im Feature-PR die folgenden Fragen. Die [Architekturkarte mit Einstiegstests](docs/architecture/architecture-map.md#featurepfade) führt für jeden betroffenen Pfad zu Code und Testbefehl.
 
 1. Wer besitzt die Fachregel oder den zu ändernden Zustand?

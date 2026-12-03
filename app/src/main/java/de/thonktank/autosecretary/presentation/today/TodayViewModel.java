@@ -21,7 +21,6 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.lifecycle.viewmodel.CreationExtras;
 
 import de.thonktank.autosecretary.calendar.CalendarDataSource;
-import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.data.preferences.DisplayPreferences;
 import de.thonktank.autosecretary.data.preferences.FocusStepLimit;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
@@ -46,9 +45,7 @@ import de.thonktank.autosecretary.presentation.navigation.AppNavigator;
 import de.thonktank.autosecretary.presentation.observable.DashboardInvalidationRouting;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidation;
-import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationCause;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationSource;
-import de.thonktank.autosecretary.data.observable.ClockSnapshot;
 import de.thonktank.autosecretary.timer.TimerManager;
 import de.thonktank.autosecretary.timer.TimerSession;
 
@@ -74,8 +71,7 @@ public final class TodayViewModel extends ViewModel {
     @Nullable private final FlowUseCases flows;
     @Nullable private final FlowDeadlineScheduler flowDeadlines;
     private final CatalogUseCases catalog;
-    private final DashboardPresenter dashboard;
-    private final CalendarDataSource calendar;
+    private final TodayContentReader contents;
     private final UiPreferences preferences;
     private final Clock clock;
     private final AppLogger logger;
@@ -83,7 +79,7 @@ public final class TodayViewModel extends ViewModel {
     private final AppNavigator navigator;
     private final SavedStateHandle savedState;
     private final ExecutorService worker;
-    private final LatestReadPipeline<PresentationInvalidation, Content> contentReads;
+    private final LatestReadPipeline<PresentationInvalidation, TodayContentReader.Content> contentReads;
     private final LatestReadPipeline<PresentationInvalidation, FocusStepLimit> appearanceReads;
     private final RewardEffectQueue rewardQueue = new RewardEffectQueue();
     private final RepetitionInputReducer repetitionInputReducer = new RepetitionInputReducer();
@@ -114,7 +110,6 @@ public final class TodayViewModel extends ViewModel {
         }
     }
     private String selectedItemKey;
-    private List<CalendarEventSnapshot> calendarEvents = Collections.emptyList();
     private long requestSequence;
 
     public TodayViewModel(AppContainer container, AppNavigator navigator,
@@ -163,8 +158,7 @@ public final class TodayViewModel extends ViewModel {
         this.flows = flows;
         this.flowDeadlines = flowDeadlines;
         this.catalog = catalog;
-        this.dashboard = dashboard;
-        this.calendar = calendar;
+        this.contents = new TodayContentReader(clock::today, dashboard::prepare, dashboard::loadOverview, calendar::loadToday);
         this.preferences = preferences;
         this.clock = clock;
         this.logger = logger;
@@ -201,14 +195,14 @@ public final class TodayViewModel extends ViewModel {
                 invalidations, this::loadedDashboardDate);
         if (collectionExecutor == null) {
             contentReads = LatestReadPipeline.prepared(routing.getContentChanges(), worker,
-                    this::prepareContent, this::loadContent, this::publishContent,
+                    contents::prepare, ignored -> contents.read(), this::publishContent,
                     this::contentReadFailed);
             appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
                     this::loadAppearance, this::publishAppearance,
                     this::appearanceReadFailed);
         } else {
             contentReads = LatestReadPipeline.prepared(routing.getContentChanges(), worker,
-                    collectionExecutor, this::prepareContent, this::loadContent,
+                    collectionExecutor, contents::prepare, ignored -> contents.read(),
                     this::publishContent, this::contentReadFailed);
             appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
                     collectionExecutor, this::loadAppearance, this::publishAppearance,
@@ -631,20 +625,6 @@ public final class TodayViewModel extends ViewModel {
         synchronized (stateLock) { publish(current.withRewards(rewards)); }
     }
 
-    private Content loadContent(PresentationInvalidation invalidation) {
-        ClockSnapshot snapshot = invalidation.getClock();
-        LocalDate today = snapshot == null ? clock.now().toLocalDate() : snapshot.getDate();
-        boolean dashboardOnly = invalidation.getCause() == PresentationInvalidationCause.DATABASE
-                && loadedDashboardDate() != null;
-        return new Content(dashboard.loadOverview(today), dashboardOnly ? null : calendar.loadToday(), today);
-    }
-
-    private void prepareContent(PresentationInvalidation invalidation) {
-        if (invalidation.getCause() != PresentationInvalidationCause.CALENDAR
-                && invalidation.getCause() != PresentationInvalidationCause.CALENDAR_POLICY)
-            dashboard.prepare();
-    }
-
     private FocusStepLimit loadAppearance(PresentationInvalidation invalidation) {
         DisplayPreferences display = invalidation.getDisplayPreferences();
         return (display == null ? preferences.displayPreferences() : display).focusStepLimit;
@@ -666,16 +646,9 @@ public final class TodayViewModel extends ViewModel {
         }
     }
 
-    private void publishContent(Content content) {
-        List<CalendarEventSnapshot> eventsSnapshot;
-        synchronized (stateLock) {
-            eventsSnapshot = content.calendar == null
-                    ? calendarEvents : content.calendar.events();
-            if (content.calendar != null)
-                calendarEvents = Collections.unmodifiableList(
-                        new java.util.ArrayList<>(eventsSnapshot));
-        }
-        TodayUiModel composed = content.dashboard.withCalendar(eventsSnapshot);
+    private void publishContent(TodayContentReader.Content content) {
+        contents.published(content);
+        TodayUiModel composed = content.dashboard.withCalendar(content.calendar.events());
         synchronized (stateLock) { loadedDate = content.date; }
         if (flowDeadlines != null) flowDeadlines.update(composed.flowRuns);
         synchronized (actionLock) {
@@ -787,17 +760,6 @@ public final class TodayViewModel extends ViewModel {
     interface Action { void run(); }
     interface RewardAction { RewardReceipt run(); }
     interface StepResultAction { StepExecutionResult run(); }
-
-    private static final class Content {
-        final TodayUiModel dashboard;
-        final CalendarResult calendar;
-        final LocalDate date;
-        Content(TodayUiModel dashboard, CalendarResult calendar, LocalDate date) {
-            this.dashboard = dashboard;
-            this.calendar = calendar;
-            this.date = date;
-        }
-    }
 
     public static final class Factory implements ViewModelProvider.Factory {
         private final AppContainer container;
