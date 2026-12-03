@@ -982,7 +982,7 @@ public final class PresentationStateRobolectricTest {
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
         tasks.today.materializeDue.execute();
         String id = repository.today.openOccurrence(task).id;
-        repository.today.setTodayHidden(de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE,
+        repository.placements.setTodayHidden(de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE,
                 id, TODAY, true);
         String key = "OCCURRENCE:" + id;
         for (boolean scopeFirst : List.of(true, false)) {

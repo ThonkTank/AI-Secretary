@@ -2,7 +2,7 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.domain.model.*;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
@@ -12,11 +12,11 @@ import java.util.List;
 /** Serializes a complete visible queue so every item type shares the same ordering rules. */
 public final class MoveTodayItem {
     public enum Action { LATER, FIRST, HIDE, RESTORE }
-    private final TodayRepository repository;
+    private final TodayPlacementRepository repository;
     private final LoadDashboard dashboard;
     private final TransactionRunner transactions;
     private final Clock clock;
-    public MoveTodayItem(TodayRepository repository, LoadDashboard dashboard,
+    public MoveTodayItem(TodayPlacementRepository repository, LoadDashboard dashboard,
                          TransactionRunner transactions, Clock clock) {
         this.repository = repository; this.dashboard = dashboard;
         this.transactions = transactions; this.clock = clock;

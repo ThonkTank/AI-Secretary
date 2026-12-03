@@ -16,6 +16,7 @@ import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 import java.time.LocalDate;
@@ -32,16 +33,18 @@ public final class LoadDashboard {
     private final CatalogRepository catalog;
     private final StepRepository steps;
     private final TodayRepository today;
+    private final TodayPlacementRepository placements;
     private final LoadGraphFlowSheets graphSheets;
     private final TransactionRunner transactions;
 
     public LoadDashboard(CatalogRepository catalog, StepRepository steps,
-                         TodayRepository today,
+                         TodayRepository today, TodayPlacementRepository placements,
                          TransactionRunner transactions,
                          LoadGraphFlowSheets graphSheets) {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
+        this.placements = placements;
         this.graphSheets = Objects.requireNonNull(graphSheets);
         this.transactions = Objects.requireNonNull(transactions);
     }
@@ -128,7 +131,7 @@ public final class LoadDashboard {
         Map<String, ComboProgress> combos = new HashMap<>();
         for (ComboProgress combo : this.today.combos()) combos.put(combo.ownerId, combo);
         return new Dashboard(this.today.xp(), result, combos, graph.runs, graph.sheets,
-                this.today.todayPlacements(), this.today.hiddenToday(today), additional, this.today.resumptions());
+                this.placements.todayPlacements(), this.placements.hiddenToday(today), additional, this.placements.resumptions());
     }
 
     private static DashboardTask item(Task task, Occurrence occurrence,

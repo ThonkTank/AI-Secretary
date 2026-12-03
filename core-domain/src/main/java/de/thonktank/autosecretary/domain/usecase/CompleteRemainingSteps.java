@@ -5,26 +5,27 @@ import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 public final class CompleteRemainingSteps {
     private final OccurrenceCompletionService completion;
-    public CompleteRemainingSteps(CatalogRepository catalog, StepRepository steps, TodayRepository today, TransactionRunner transactions,
+    public CompleteRemainingSteps(CatalogRepository catalog, StepRepository steps, TodayRepository today, TodayPlacementRepository placements, TransactionRunner transactions,
                            Clock clock) {
-        completion = new OccurrenceCompletionService(catalog, steps, today, transactions, clock);
+        completion = new OccurrenceCompletionService(catalog, steps, today, placements, transactions, clock);
     }
-    public CompleteRemainingSteps(CatalogRepository catalog, StepRepository steps, TodayRepository today, TransactionRunner transactions,
+    public CompleteRemainingSteps(CatalogRepository catalog, StepRepository steps, TodayRepository today, TodayPlacementRepository placements, TransactionRunner transactions,
                            Clock clock,
                            ComboPolicySource policies) {
-        completion = new OccurrenceCompletionService(catalog, steps, today, transactions, clock,
+        completion = new OccurrenceCompletionService(catalog, steps, today, placements, transactions, clock,
                 policies);
     }
-    public CompleteRemainingSteps(CatalogRepository catalog, StepRepository steps, TodayRepository today, TransactionRunner transactions,
+    public CompleteRemainingSteps(CatalogRepository catalog, StepRepository steps, TodayRepository today, TodayPlacementRepository placements, TransactionRunner transactions,
                            Clock clock,
                            ComboPolicySource policies,
                            FlowProgression flows) {
-        completion = new OccurrenceCompletionService(catalog, steps, today, transactions, clock,
+        completion = new OccurrenceCompletionService(catalog, steps, today, placements, transactions, clock,
                 policies, flows);
     }
     public RewardReceipt execute(String occurrenceId) {

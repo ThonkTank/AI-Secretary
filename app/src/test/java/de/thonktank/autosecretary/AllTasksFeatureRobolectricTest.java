@@ -76,7 +76,7 @@ public final class AllTasksFeatureRobolectricTest {
         Task task = repository.catalog.allTasks().get(0);
         repository.catalog.putScheduleEntries(Arrays.asList(
                 new TaskScheduleEntry(ids.nextId(), task.id, TaskSlot.EVENING, 2_048)));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         TaskScheduleEntry morning = repository.catalog.scheduleEntries(task.id).stream()
                 .filter(value -> value.slot == TaskSlot.MORNING).findFirst().orElseThrow();
 
@@ -96,7 +96,7 @@ public final class AllTasksFeatureRobolectricTest {
     @Test public void reorderingOneSlotAlsoReordersItsOpenTodayRows() {
         create("Erste", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("A"));
         create("Zweite", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("B"));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Task first = repository.catalog.allTasks().stream()
                 .filter(value -> value.title.equals("Erste")).findFirst().orElseThrow();
         Task second = repository.catalog.allTasks().stream()
@@ -115,7 +115,7 @@ public final class AllTasksFeatureRobolectricTest {
     @Test public void crossTaskStepMoveCarriesDoneStateRewardAndComboToMatchingOpenSheet() {
         create("Quelle", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Erledigt", "Bleibt"));
         create("Ziel", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Zielschritt"));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Task source = repository.catalog.allTasks().stream()
                 .filter(value -> value.title.equals("Quelle")).findFirst().orElseThrow();
         Task target = repository.catalog.allTasks().stream()
@@ -154,7 +154,7 @@ public final class AllTasksFeatureRobolectricTest {
 
     @Test public void swappingStepsInsideOneTaskKeepsIdsAndReordersTheOpenSnapshot() {
         create("Routine", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Erster", "Zweiter"));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Task task = repository.catalog.allTasks().get(0);
         TaskStepTemplate first = repository.steps.templates(task.id).get(0);
         TaskStepTemplate second = repository.steps.templates(task.id).get(1);
@@ -180,7 +180,7 @@ public final class AllTasksFeatureRobolectricTest {
         new CreateTask(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock, ids).execute(sourceDefinition);
         create("Ziel", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Zielschritt"));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, ids).execute();
         Task source = repository.catalog.allTasks().stream()
                 .filter(value -> value.title.equals("Quelle")).findFirst().orElseThrow();
@@ -204,7 +204,7 @@ public final class AllTasksFeatureRobolectricTest {
     @Test public void moveWithoutMatchingTodaySlotLeavesTheSourceSnapshotUntouched() {
         create("Quelle", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Wandert"));
         create("Ziel", TaskSlot.EVENING, Recurrence.DAILY, Arrays.asList("Bleibt"));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Task source = repository.catalog.allTasks().stream()
                 .filter(value -> value.title.equals("Quelle")).findFirst().orElseThrow();
         Task target = repository.catalog.allTasks().stream()
@@ -227,7 +227,7 @@ public final class AllTasksFeatureRobolectricTest {
     @Test public void crossTaskSwapMovesOpenSnapshotsButNeverRewritesTheirRewardLedger() {
         create("Links", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("A"));
         create("Rechts", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("B"));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Task left = repository.catalog.allTasks().stream().filter(value -> value.title.equals("Links"))
                 .findFirst().orElseThrow();
         Task right = repository.catalog.allTasks().stream().filter(value -> value.title.equals("Rechts"))
@@ -272,7 +272,7 @@ public final class AllTasksFeatureRobolectricTest {
     @Test public void completedSnapshotRemainsHistoricalWhenDefinitionMoves() {
         create("Historie", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Alt"));
         create("Zukunft", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Neu"));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Task source = repository.catalog.allTasks().stream().filter(value -> value.title.equals("Historie"))
                 .findFirst().orElseThrow();
         Task target = repository.catalog.allTasks().stream().filter(value -> value.title.equals("Zukunft"))

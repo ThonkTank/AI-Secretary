@@ -77,7 +77,7 @@ public final class GymRoutineAcceptanceRobolectricTest {
                 null, null, null, null, "", steps);
 
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(gym);
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         TodayUiModel dashboard = new DashboardUiMapper(new AndroidUiTextProvider(context)).map(
                 repository.dashboard().execute(TODAY), TODAY);
         FocusTaskUiModel focus = dashboard.focus;
@@ -94,7 +94,7 @@ public final class GymRoutineAcceptanceRobolectricTest {
 
         FocusTaskView view = new FocusTaskView(context);
         RecordRepetitionResult record = new RecordRepetitionResult(repository.catalog, repository.steps, repository.today, repository.transactions, clock);
-        CompleteRemainingSteps completeRest = new CompleteRemainingSteps(repository.catalog, repository.steps, repository.today, repository.transactions, clock);
+        CompleteRemainingSteps completeRest = new CompleteRemainingSteps(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock);
         TodayActionSink actions = action -> {
             if (action.kind == TodayAction.Kind.SUBMIT_REPETITION) {
                 record.execute(action.id, 12);
@@ -160,7 +160,7 @@ public final class GymRoutineAcceptanceRobolectricTest {
                 null, null, null, null, "", definitions);
         new CreateTask(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock, ids).execute(gym);
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, ids).execute();
         List<de.thonktank.autosecretary.domain.model.OccurrenceStep> materialized =
                 repository.occurrenceSteps(repository.openOccurrences().get(0).id);
