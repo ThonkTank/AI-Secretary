@@ -3,6 +3,7 @@ package de.thonktank.autosecretary.domain.model;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 /** First-class Today projection; internal execution occurrences never become cards. */
 public final class FlowTaskSheet {
@@ -21,13 +22,6 @@ public final class FlowTaskSheet {
 
         private Entry(Kind kind, String targetId, String title, long queueOrder,
                       TaskStepTemplate candidateTemplate, OccurrenceStep runStep,
-                      FlowRunSummary run) {
-            this(kind, targetId, title, queueOrder, candidateTemplate, runStep, run,
-                    run == null ? null : run.delayAfter, null);
-        }
-
-        private Entry(Kind kind, String targetId, String title, long queueOrder,
-                      TaskStepTemplate candidateTemplate, OccurrenceStep runStep,
                       FlowRunSummary run, FlowDelayPolicy waitAfter, Long finalTau) {
             this.kind = kind;
             this.targetId = targetId;
@@ -36,22 +30,8 @@ public final class FlowTaskSheet {
             this.candidateTemplate = candidateTemplate;
             this.runStep = runStep;
             this.run = run;
-            this.waitAfter = waitAfter;
+            this.waitAfter = kind == Kind.COLLECTION ? null : Objects.requireNonNull(waitAfter, "waitAfter");
             this.finalTau = finalTau;
-        }
-
-        public static Entry candidate(FlowCandidate candidate, TaskStepTemplate template) {
-            return new Entry(Kind.CANDIDATE, candidate.id, template.text, candidate.queueOrder,
-                    template, null, null);
-        }
-
-        public static Entry runStep(FlowRunSummary run, OccurrenceStep step) {
-            return new Entry(Kind.RUN_STEP, run.id, run.seedTitle + ": " + step.text,
-                    run.queueOrder, null, step, run);
-        }
-
-        public static Entry candidate(FlowCandidate candidate, TaskStepTemplate template, FlowDelayPolicy wait) {
-            return candidate(candidate, template, wait, null);
         }
 
         public static Entry candidate(FlowCandidate candidate, TaskStepTemplate template, FlowDelayPolicy wait, Long finalTau) {

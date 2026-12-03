@@ -11,7 +11,6 @@ import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 
 import java.util.ArrayDeque;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
@@ -59,15 +58,10 @@ public final class FlowRunsViewModel extends ViewModel {
             case PRESENT_AT:
                 state.setValue(state.getValue().presentAt(action.epochMillis));
                 return;
-            case DEFER:
-            case POSTPONE:
-            case MOVE_BEFORE:
-            case CANCEL:
-                throw new IllegalArgumentException("Diese Kettenaktion wird nicht unterstützt.");
             case READY_AT:
                 FlowRunsAction last = pendingWrites.peekLast();
                 if (last != null && last.epochMillis == action.epochMillis && last.runId.equals(action.runId)
-                        && Objects.equals(last.waitId, action.waitId)) return;
+                        && last.waitId.equals(action.waitId)) return;
                 pendingWrites.addLast(action);
                 state.setValue(state.getValue().withChanging(true));
                 worker.execute(() -> changeWait(action));
@@ -95,7 +89,6 @@ public final class FlowRunsViewModel extends ViewModel {
     private void changeWait(FlowRunsAction action) {
         RuntimeException failure = null;
         try {
-            if (action.waitId == null) throw new IllegalArgumentException("Wartephase auswählen");
             adjustWait.execute(action.runId, action.waitId, action.epochMillis);
         } catch (RuntimeException error) {
             logger.error("FlowRuns", "Could not change flow run", error);

@@ -1,12 +1,10 @@
 package de.thonktank.autosecretary;
 
-import android.app.AlertDialog;
 import android.os.Bundle;
 
 import androidx.activity.ComponentActivity;
 import androidx.lifecycle.ViewModelProvider;
 
-import de.thonktank.autosecretary.domain.model.FlowRunSummary;
 import de.thonktank.autosecretary.presentation.flowruns.FlowRunsComposeCallbacks;
 import de.thonktank.autosecretary.presentation.flowruns.FlowRunsComposeHostView;
 import de.thonktank.autosecretary.presentation.legacy.LifecycleFlowBinder;
@@ -66,47 +64,10 @@ public final class FlowRunsActivity extends ComponentActivity {
                     delay -> viewModel.dispatch(FlowRunsAction.readyAt(runId, waitId, System.currentTimeMillis() + delay)));
         }
         @Override public void onBack() { finish(); }
-        @Override public void onDefer(FlowRunSummary run) {
-            viewModel.dispatch(FlowRunsAction.defer(run.id));
-        }
-        @Override public void onPostpone(FlowRunSummary run) { postpone(run); }
-        @Override public void onReadyNow(FlowRunSummary run) {
-            viewModel.dispatch(FlowRunsAction.readyAt(run.id, System.currentTimeMillis()));
-        }
-        @Override public void onAdjustTime(FlowRunSummary run) { adjustTime(run); }
-        @Override public void onMoveBefore(String runId, String beforeRunId) {
-            viewModel.dispatch(FlowRunsAction.moveBefore(runId, beforeRunId));
-        }
-        @Override public void onCancel(FlowRunSummary run) { confirmCancel(run); }
         @Override public void onDismissError(long errorId) {
             viewModel.dispatch(FlowRunsAction.acknowledgeError(errorId));
         }
     };
-
-    private void adjustTime(FlowRunSummary run) {
-        long now = System.currentTimeMillis();
-        long proposed = Math.max(0L, (run.readyAtEpochMillis == null
-                ? now : run.readyAtEpochMillis) - now);
-        FlowDurationDialog.show(this, getString(R.string.flow_adjust_prompt_title), proposed,
-                delay -> viewModel.dispatch(FlowRunsAction.readyAt(
-                        run.id, System.currentTimeMillis() + delay)));
-    }
-
-    private void postpone(FlowRunSummary run) {
-        FlowDurationDialog.show(this, getString(R.string.flow_postpone_prompt_title),
-                run.arrivalDelayMillis == null ? 0L : run.arrivalDelayMillis,
-                delay -> viewModel.dispatch(FlowRunsAction.postpone(run.id, delay)));
-    }
-
-    private void confirmCancel(FlowRunSummary run) {
-        new AlertDialog.Builder(this)
-                .setTitle(getString(R.string.flow_cancel_title, run.seedTitle))
-                .setMessage(R.string.flow_cancel_message)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.flow_run_cancel,
-                        (dialog, which) -> viewModel.dispatch(FlowRunsAction.cancel(run.id)))
-                .show();
-    }
 
     @Override protected void onDestroy() {
         if (content != null) content.dispose();

@@ -18,7 +18,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FlowRunsViewModelTest {
-    private val runs = FlowRunsComposeFixture.runs(1_000L)
+    private val runs = FlowRunsComposeFixture.runs()
     private val worker = Executors.newSingleThreadExecutor()
     private val logger = object : AppLogger {
         override fun info(tag: String, message: String) = Unit

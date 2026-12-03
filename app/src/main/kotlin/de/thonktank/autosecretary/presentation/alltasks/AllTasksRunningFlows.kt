@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.R
 import de.thonktank.autosecretary.domain.model.FlowRunSummary
-import de.thonktank.autosecretary.domain.model.StepFlowRunState
+import de.thonktank.autosecretary.domain.model.FlowGraphRun
 import de.thonktank.autosecretary.presentation.mobile.remainingDurationText
 
 @Composable
@@ -81,25 +81,16 @@ private fun flowStatus(
     run: FlowRunSummary,
     resources: android.content.res.Resources,
     nowEpochMillis: Long,
-): String =
-    if (run.steps.isNotEmpty()) {
-        when {
-            run.collectionAvailable -> "Tau einsammeln"
-            run.steps.any { it.state == de.thonktank.autosecretary.domain.model.FlowGraphRun.State.AVAILABLE } ->
-                run.steps.filter { it.state == de.thonktank.autosecretary.domain.model.FlowGraphRun.State.AVAILABLE }
-                    .joinToString(", ") { it.title }
-            run.readyAtEpochMillis != null -> "wartet · ${remainingDurationText(run.readyAtEpochMillis, nowEpochMillis)}"
-            else -> "wartet auf Kapazität"
-        }
-    } else when (run.state) {
-        StepFlowRunState.OFFERED -> resources.getString(
-            R.string.all_flow_ready,
-            run.currentStepTitle,
+): String {
+    val readySteps = run.steps.filter { it.state == FlowGraphRun.State.AVAILABLE }
+    val readyAt = run.readyAtEpochMillis
+    return when {
+        run.collectionAvailable -> resources.getString(R.string.flow_collection_in_task_sheet_short)
+        readySteps.isNotEmpty() -> readySteps.joinToString(", ") { it.title }
+        readyAt != null -> resources.getString(
+            R.string.flow_status_waiting_time_short,
+            remainingDurationText(readyAt, nowEpochMillis),
         )
-        StepFlowRunState.WAITING_TIME -> resources.getString(
-            R.string.all_flow_waiting_time,
-            run.currentStepTitle,
-            remainingDurationText(run.readyAtEpochMillis, nowEpochMillis),
-        )
-        else -> resources.getString(R.string.all_flow_waiting_capacity, run.currentStepTitle)
+        else -> resources.getString(R.string.flow_status_waiting_capacity_short)
     }
+}

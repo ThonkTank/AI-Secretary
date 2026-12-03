@@ -14,7 +14,7 @@ import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.domain.model.FlowRunSummary;
-import de.thonktank.autosecretary.domain.model.StepFlowRunState;
+import de.thonktank.autosecretary.presentation.today.FlowChainUiModel;
 import de.thonktank.autosecretary.domain.model.TaskId;
 
 import de.thonktank.autosecretary.presentation.today.FocusStepUiModel;
@@ -136,10 +136,8 @@ public final class DashboardCharacterizationTest {
         DashboardRenderer renderer = new DashboardRenderer(context, scroll, content,
                 action -> { }, optionActions::add, "test", new RewardAnchorRegistry(),
                 action -> { });
-        FlowRunSummary flow = new FlowRunSummary("run", TaskId.of("laundry"), "Wäsche",
-                "colors", "Buntwäsche", "take-down", "Abhängen",
-                StepFlowRunState.WAITING_TIME, System.currentTimeMillis() + 60_000L,
-                "sheet", 1L, 2, 4, null, Collections.emptyList(), 86_400_000L);
+        FlowRunSummary flow = FlowChainFixtures.run("run", "Buntwäsche", FlowChainUiModel.Mode.COUNTDOWN,
+                System.currentTimeMillis() + 60_000L);
         TodayUiModel base = DashboardFixtures.fullDashboard();
         TodayUiModel withFlow = new TodayUiModel(base.xpProgress, base.focus, base.timeline,
                 base.completedToday, Collections.singletonList(flow));

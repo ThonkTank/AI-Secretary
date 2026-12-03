@@ -281,25 +281,18 @@ public final class DashboardUiMapper {
             }
             de.thonktank.autosecretary.domain.model.StepPrescription prescription;
             String note;
-            String id;
+            String id = entry.targetId;
             StepExecutionUiAction action;
             if (entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE) {
                 prescription = entry.candidateTemplate.prescription;
                 note = entry.candidateTemplate.note;
-                id = entry.targetId;
-                action = entry.waitAfter != null
-                        ? entry.waitAfter.mode == FlowDelayPolicy.Mode.REMEMBER_LAST
-                            ? StepExecutionUiAction.startFlowCandidateWithDelay(entry.targetId, entry.waitAfter.proposedDelayMillis())
-                            : StepExecutionUiAction.startFlowCandidate(entry.targetId)
-                        : prescription.amount instanceof StepAmount.Duration
-                        ? StepExecutionUiAction.startFlowCandidateWithDelay(entry.targetId,
-                        ((StepAmount.Duration) prescription.amount).seconds * 1_000L)
-                        : StepExecutionUiAction.startFlowCandidate(entry.targetId);
+                action = entry.waitAfter.mode == FlowDelayPolicy.Mode.REMEMBER_LAST
+                        ? StepExecutionUiAction.startFlowCandidateWithDelay(id, entry.waitAfter.proposedDelayMillis())
+                        : StepExecutionUiAction.startFlowCandidate(id);
             } else {
                 prescription = entry.runStep.prescription;
                 note = entry.runStep.note;
-                id = entry.run.steps.isEmpty() ? entry.runStep.id : entry.targetId;
-                action = entry.waitAfter != null && entry.waitAfter.mode == FlowDelayPolicy.Mode.REMEMBER_LAST
+                action = entry.waitAfter.mode == FlowDelayPolicy.Mode.REMEMBER_LAST
                         ? StepExecutionUiAction.toggleFlowRunStepWithDelay(id, entry.waitAfter.proposedDelayMillis())
                         : StepExecutionUiAction.toggleFlowRunStep(id);
             }
