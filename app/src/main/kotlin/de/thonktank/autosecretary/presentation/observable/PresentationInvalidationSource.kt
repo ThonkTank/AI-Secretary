@@ -118,7 +118,7 @@ class PresentationInvalidationSource internal constructor(
         databaseChanges.map { tables ->
             PresentationInvalidation(
                 cause = PresentationInvalidationCause.DATABASE,
-                targets = DATABASE_TARGETS,
+                targets = databaseTargets(tables),
                 changedTables = tables,
             )
         },
@@ -204,12 +204,25 @@ class PresentationInvalidationSource internal constructor(
     }
 
     private companion object {
-        val DATABASE_TARGETS = setOf(
-            PresentationInvalidationTarget.DASHBOARD,
-            PresentationInvalidationTarget.CATALOG,
-            PresentationInvalidationTarget.FLOW_RUNS,
-            PresentationInvalidationTarget.WIDGETS,
-        )
+        // A catalog item is composed only of its task, step templates and schedule.
+        val catalogTables = setOf("tasks", "task_steps", "task_schedule_entries")
+
+        // The monitor shows active execution snapshots plus current task and resource names.
+        val runTables = setOf("tasks", "capacity_resources", "step_flow_runs", "flow_run_steps",
+            "flow_run_edges", "flow_run_resources")
+
+        // Widgets display the queue, step states and flow offers. XP and result details
+        // change the dashboard independently of that queue.
+        val dashboardOnlyTables = setOf("stats", "combo_progress", "reward_bookings",
+            "reward_assignments", "repetition_results")
+
+        fun databaseTargets(tables: Set<String>) = buildSet {
+            add(PresentationInvalidationTarget.DASHBOARD)
+            if (tables.any { it !in dashboardOnlyTables }) add(PresentationInvalidationTarget.WIDGETS)
+            if (tables.any { it in catalogTables }) add(PresentationInvalidationTarget.CATALOG)
+            if (tables.any { it in runTables }) add(PresentationInvalidationTarget.FLOW_RUNS)
+        }
+
         val DASHBOARD_AND_WIDGETS = setOf(
             PresentationInvalidationTarget.DASHBOARD,
             PresentationInvalidationTarget.WIDGETS,

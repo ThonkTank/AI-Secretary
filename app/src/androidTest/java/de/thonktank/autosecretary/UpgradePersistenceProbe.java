@@ -2,12 +2,14 @@ package de.thonktank.autosecretary;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.BroadcastReceiver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.database.Cursor;
+import android.database.DatabaseUtils;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.SystemClock;
 
@@ -22,6 +24,8 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /** Product-upgrade assertions shared by the ordinary JUnit test and the release-safe runner. */
 final class UpgradePersistenceProbe {
@@ -121,6 +125,62 @@ final class UpgradePersistenceProbe {
         } finally {
             finish(activity, instrumentation);
         }
+    }
+
+    /** Cross the wait and task resumption using real startup and a delivered widget command. */
+    static void resume(Context context, Context testContext, Instrumentation instrumentation,
+                       String fixtureId, boolean retry) throws Exception {
+        JSONObject fixture = fixture(testContext, fixtureId);
+        SharedPreferences evidence = context.getSharedPreferences(PROBE_PREFERENCES, Context.MODE_PRIVATE);
+        equal(fixtureId, evidence.getString(SELECTED_FIXTURE_ID, ""));
+        Activity activity = startMainActivity(context, instrumentation);
+        try (SQLiteDatabase database = awaitDatabaseVersion(context.getDatabasePath(DATABASE),
+                fixture.getInt("targetDatabaseVersion"), SQLiteDatabase.OPEN_READONLY, "candidate")) {
+            String offers = " FROM occurrences o JOIN occurrence_steps s ON s.occurrenceId=o.id "
+                    + "WHERE o.flowRunId='upgrade-run' AND o.state='OPEN'";
+            long deadline = SystemClock.uptimeMillis() + DATABASE_READY_TIMEOUT_MILLIS;
+            while (DatabaseUtils.longForQuery(database, "SELECT count(*)" + offers, null) < 2
+                    && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50);
+            equal(2L, DatabaseUtils.longForQuery(database, "SELECT count(*)" + offers, null));
+            StringBuilder branchIds = new StringBuilder();
+            for (String id : new String[]{"hang-run-step", "clean-run-step"}) {
+                branchIds.append(DatabaseUtils.stringForQuery(database,
+                        "SELECT o.id || '/' || s.id" + offers + " AND s.flowRunStepId=?", new String[]{id}))
+                        .append(';');
+            }
+            equal("RELEASED", DatabaseUtils.stringForQuery(database,
+                    "SELECT state FROM flow_run_resources WHERE id='upgrade-held' AND runId='upgrade-run'", null));
+            equal(retry ? "COMPLETED" : "OPEN", DatabaseUtils.stringForQuery(database,
+                    "SELECT state FROM occurrences WHERE id='upgrade-deferred' AND taskId='upgrade-deferred-task'", null));
+            sendCompletion(context);
+            equal("COMPLETED", DatabaseUtils.stringForQuery(database,
+                    "SELECT o.state FROM occurrences o JOIN occurrence_steps s ON s.occurrenceId=o.id "
+                    + "WHERE o.id='upgrade-deferred' AND s.id='upgrade-deferred-step' AND s.done=1", null));
+            String ledger = DatabaseUtils.stringForQuery(database,
+                    "SELECT group_concat(id || '/' || xpDelta) FROM (SELECT id,xpDelta FROM reward_bookings "
+                    + "WHERE occurrenceId='upgrade-deferred' ORDER BY id)", null);
+            check(ledger != null && !ledger.isEmpty(), "Resumed occurrence has no reward bookings");
+            if (retry) {
+                equal(evidence.getString("resumedBranches", null), branchIds.toString());
+                equal(evidence.getString("resumedLedger", null), ledger);
+            } else {
+                check(evidence.edit().putString("resumedBranches", branchIds.toString())
+                        .putString("resumedLedger", ledger).commit(), "Could not retain first continuation");
+            }
+        } finally {
+            finish(activity, instrumentation);
+        }
+    }
+
+    private static void sendCompletion(Context context) throws InterruptedException {
+        Intent complete = new Intent("de.thonktank.autosecretary.COMPLETE")
+                .setClassName(context.getPackageName(), "de.thonktank.autosecretary.TaskActionReceiver")
+                .putExtra("occurrence_id", "upgrade-deferred");
+        CountDownLatch delivered = new CountDownLatch(1);
+        context.sendOrderedBroadcast(complete, null, new BroadcastReceiver() {
+            @Override public void onReceive(Context ignored, Intent intent) { delivered.countDown(); }
+        }, null, 0, null, null);
+        check(delivered.await(10, TimeUnit.SECONDS), "Widget completion was not delivered");
     }
 
     private static Activity startMainActivity(Context context,

@@ -270,6 +270,39 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(paid, repository.today.xp());
     }
 
+    @Test public void olderRenameRetainsRuntimeChoiceAndExplicitConfigurationChangesResetIt() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Original")
+                .appendStep("Start", FlowDelayPolicy.rememberLast(60_000L)).edit());
+        LoadFlowGraph reader = new LoadFlowGraph(repository.catalog, repository.steps, repository.flows,
+                definitions, repository.transactions);
+        FlowEditorDraft oldEditor = FlowEditorDraft.from(reader.execute(task));
+        String stepId = oldEditor.steps.get(0).id;
+        assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(candidate(task, "Start"), 120_000L).status);
+        String secondCandidate = candidate(task, "Start");
+        assertEquals(120_000L, nextStartWait().proposedDelayMillis());
+
+        save.execute(oldEditor.rename("Neuer Titel").edit());
+        assertEquals(120_000L, nextStartWait().proposedDelayMillis());
+
+        FlowEditorDraft renamed = FlowEditorDraft.from(reader.execute(task));
+        save.execute(renamed.editStep(stepId, "Start", FlowDelayPolicy.rememberLast(180_000L)).edit());
+        assertEquals(180_000L, nextStartWait().proposedDelayMillis());
+        assertNull(nextStartWait().lastUsedDelayMillis);
+        assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(secondCandidate, 240_000L).status);
+        candidate(task, "Start");
+        assertEquals(240_000L, nextStartWait().proposedDelayMillis());
+
+        FlowEditorDraft edited = FlowEditorDraft.from(reader.execute(task));
+        save.execute(edited.editStep(stepId, "Start", FlowDelayPolicy.fixed(180_000L)).edit());
+        assertEquals(FlowDelayPolicy.fixed(180_000L), nextStartWait());
+    }
+
+    private FlowDelayPolicy nextStartWait() {
+        return projection().sheets.stream().flatMap(sheet -> sheet.entries.stream())
+                .filter(entry -> entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE)
+                .findFirst().orElseThrow().waitAfter;
+    }
+
     @Test public void rememberingDurationUpdatesOnlyTheStillMatchingTemplateWait() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Wartezeit")
                 .appendStep("Start", FlowDelayPolicy.fixed(0))

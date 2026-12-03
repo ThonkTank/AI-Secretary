@@ -267,6 +267,8 @@
     <string name="error_dashboard_load">Das Dashboard konnte nicht geladen werden.</string>
     <string name="error_change_save">Die Änderung konnte nicht gespeichert werden. Bitte versuche es erneut.</string>
     <string name="error_task_missing">Die Aufgabe wurde nicht gefunden.</string>
+    <string name="error_editor_session_restore">Der gespeicherte Aufgabenentwurf konnte nicht wiederhergestellt werden.</string>
+    <string name="error_editor_session_write">Der Aufgabenentwurf konnte nicht auf dem Gerät gesichert werden.</string>
     <string name="error_editor_load">Die Aufgabe konnte nicht zum Bearbeiten geladen werden.</string>
     <string name="error_catalog_load">Die Aufgabenverwaltung konnte nicht geladen werden.</string>
     <string name="error_management_inactive">Nur aktive Aufgaben können organisiert werden.</string>

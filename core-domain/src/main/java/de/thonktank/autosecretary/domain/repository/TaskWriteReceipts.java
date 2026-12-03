@@ -5,7 +5,7 @@ import java.util.List;
 
 /** Successful task writes and their ordered creation results, retained after deletion. */
 public interface TaskWriteReceipts {
-    enum Scope { EDITOR_CREATE, AGENT_PROPOSAL }
+    enum Scope { EDITOR_CREATE, EDITOR_UPDATE, AGENT_PROPOSAL }
 
     /** Null means no commit. An empty result represents a committed write without creations. */
     List<TaskId> find(Scope scope, String requestId);
