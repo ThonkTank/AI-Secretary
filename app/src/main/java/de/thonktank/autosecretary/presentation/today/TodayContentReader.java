@@ -1,0 +1,67 @@
+package de.thonktank.autosecretary.presentation.today;
+
+import de.thonktank.autosecretary.calendar.CalendarResult;
+import de.thonktank.autosecretary.presentation.observable.PresentationInvalidation;
+import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationCause;
+
+import java.time.LocalDate;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/**
+ * One latest-read pipeline serializes preparation, reading and publication. Invalidated
+ * projections stay dirty until a read of both inputs reaches publication.
+ */
+final class TodayContentReader {
+    private final Supplier<LocalDate> currentDate;
+    private final Runnable reconcile;
+    private final Function<LocalDate, TodayUiModel> dashboard;
+    private final Supplier<CalendarResult> calendar;
+    private LocalDate preparedDate;
+    private TodayUiModel publishedDashboard;
+    private CalendarResult publishedCalendar;
+
+    TodayContentReader(Supplier<LocalDate> currentDate, Runnable reconcile,
+                       Function<LocalDate, TodayUiModel> dashboard, Supplier<CalendarResult> calendar) {
+        this.currentDate = currentDate;
+        this.reconcile = reconcile;
+        this.dashboard = dashboard;
+        this.calendar = calendar;
+    }
+
+    void prepare(PresentationInvalidation change) {
+        LocalDate date = change.getClock() == null ? currentDate.get() : change.getClock().getDate();
+        boolean newDay = !date.equals(preparedDate);
+        preparedDate = date;
+        PresentationInvalidationCause cause = change.getCause();
+        if (newDay || cause != PresentationInvalidationCause.DATABASE) publishedCalendar = null;
+        if (newDay || (cause != PresentationInvalidationCause.CALENDAR &&
+                cause != PresentationInvalidationCause.CALENDAR_POLICY)) {
+            publishedDashboard = null;
+            reconcile.run();
+        }
+    }
+
+    Content read() {
+        return new Content(preparedDate,
+                publishedDashboard == null ? dashboard.apply(preparedDate) : publishedDashboard,
+                publishedCalendar == null ? calendar.get() : publishedCalendar);
+    }
+
+    void published(Content content) {
+        publishedDashboard = content.dashboard;
+        publishedCalendar = content.calendar;
+    }
+
+    static final class Content {
+        final LocalDate date;
+        final TodayUiModel dashboard;
+        final CalendarResult calendar;
+
+        Content(LocalDate date, TodayUiModel dashboard, CalendarResult calendar) {
+            this.date = date;
+            this.dashboard = dashboard;
+            this.calendar = calendar;
+        }
+    }
+}

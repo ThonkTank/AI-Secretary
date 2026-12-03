@@ -858,8 +858,26 @@ public final class PresentationStateRobolectricTest {
                 .map(value -> value.trim().toLowerCase(java.util.Locale.ROOT))
                 .filter(value -> value.equals("select * from tasks"))
                 .count();
-        assertEquals("Today may load tasks once for its dashboard, but not again for Alles",
-                1L, unfilteredTaskInventoryReads);
+        assertEquals("Calendar changes reuse the existing task dashboard",
+                0L, unfilteredTaskInventoryReads);
+    }
+
+    @Test public void managementCatalogSkipsAnUnrelatedRoomWriteAndReloadsChangedTasks() {
+        AllTasksViewModel management = newAllTasksViewModel(new SavedStateHandle());
+        try {
+            databaseQueries.clear();
+            database.today().putStats(new de.thonktank.autosecretary.data.local.StatsEntity(20));
+            refreshDatabase();
+            assertFalse(databaseQueries.stream().anyMatch(sql -> sql.trim().equalsIgnoreCase("select * from tasks")));
+
+            tasks.catalog.create.execute(TaskDefinition.basic("Neue Aufgabe", TaskSlot.MORNING,
+                    Recurrence.DAILY, 1, 0, Collections.emptyList()));
+            refreshDatabase();
+            assertTrue(management.state().getValue().content.tasks.stream()
+                    .anyMatch(item -> "Neue Aufgabe".equals(item.task.title)));
+        } finally {
+            management.onCleared();
+        }
     }
 
     @Test public void todayReorderUsesOneRoomDrivenDashboardReadAndSkipsCalendar() {
