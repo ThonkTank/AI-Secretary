@@ -1,6 +1,7 @@
 from copy import deepcopy
 from datetime import datetime, timezone
 from unittest.mock import patch
+import base64
 import hashlib
 import json
 from pathlib import Path
@@ -8,8 +9,9 @@ import sqlite3
 import tempfile
 import unittest
 
-from current_upgrade_smoke import fixture, select_source, select_sources
-from upgrade_fixture_tool import (DATABASE_CONTRACT, UpgradeFixtureError, database_version,
+from current_upgrade_smoke import fixture, published_schema, select_source, select_sources
+from room_schema import database_version, latest_export, local_schema_version
+from upgrade_fixture_tool import (UpgradeFixtureError,
                                   validate_current_smoke, verify_source)
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -35,19 +37,16 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
             packageName=self.plan["packageName"], apkAsset=self.apk.name,
             apkSizeBytes=self.apk.stat().st_size, sha256=hashlib.sha256(self.apk.read_bytes()).hexdigest(),
             signerSha256=self.plan["signerSha256"], commitSha="b" * 40)))
-        self.target_contract = (ROOT / DATABASE_CONTRACT).read_text()
-        self.target_version = database_version(self.target_contract)
+        self.target_version = local_schema_version(ROOT / "app/schemas")
         self.source_version = json.loads((ROOT / "release/upgrade-baseline.json").read_text())["databaseVersion"]
-        self.source_contract = self.target_contract.replace(
-            f"VERSION = {self.target_version};", f"VERSION = {self.source_version};")
         self.template = json.loads(
             (ROOT / f"release/current-smoke/schema-{self.source_version}.json").read_text())
 
     def build(self, **overrides):
         arguments = dict(plan=self.plan, release=self.release, tag_ref=self.tag,
                          metadata_path=self.metadata, apk_path=self.apk,
-                         source_contract=self.source_contract,
-                         target_contract=self.target_contract, template=self.template)
+                         source_version=self.source_version,
+                         target_version=self.target_version, template=self.template)
         arguments.update(overrides)
         return fixture(**arguments)
 
@@ -75,7 +74,7 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
         self.assertEqual(self.source_version, result["source"]["databaseVersion"])
         self.assertEqual(self.target_version, result["targetDatabaseVersion"])
         validate_current_smoke(result)
-        newer = self.build(target_contract=f"int VERSION = {self.source_version + 1};")
+        newer = self.build(target_version=self.source_version + 1)
         self.assertEqual(self.source_version + 1, newer["targetDatabaseVersion"])
         result["kind"] = "historical"
         with self.assertRaises(UpgradeFixtureError):
@@ -108,16 +107,33 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
                 select_source(self.plan, releases)
 
     def test_source_metadata_format_is_not_used_as_database_version(self):
-        self.assertEqual(self.target_version, database_version(self.target_contract))
         self.assertEqual(1, json.loads(self.metadata.read_text())["schemaVersion"])
         with self.assertRaises(UpgradeFixtureError):
-            self.build(source_contract=self.source_contract.replace(
-                f"VERSION = {self.source_version};", f"VERSION = {self.source_version + 1};"))
+            self.build(source_version=self.source_version + 1)
         with self.assertRaises(UpgradeFixtureError):
-            self.build(target_contract=self.target_contract.replace(
-                f"VERSION = {self.target_version};", f"VERSION = {self.source_version - 1};"))
-        with self.assertRaises(UpgradeFixtureError):
-            database_version("// no database version")
+            self.build(target_version=self.source_version - 1)
+
+    def test_source_export_is_selected_numerically_at_the_pinned_commit(self):
+        commit = self.release["target_commitish"]
+        directory = "app/schemas/any.renamed.Database"
+        schema = {"formatVersion": 1, "database": {"version": 36}}
+        tree = {"truncated": False, "tree": [{"type": "blob", "path": path} for path in
+                [f"{directory}/9.json", f"{directory}/36.json", "other/99.json"]]}
+        content = {"encoding": "base64", "content": base64.b64encode(json.dumps(schema).encode()).decode()}
+        with patch("current_upgrade_smoke.gh_json", side_effect=[tree, content]) as request:
+            path, document = published_schema("owner/repo", commit)
+        self.assertEqual(36, database_version(path, document))
+        self.assertEqual([f"repos/owner/repo/git/trees/{commit}?recursive=1",
+                          f"repos/owner/repo/contents/{directory}/36.json?ref={commit}"],
+                         [call.args[0] for call in request.call_args_list])
+        with patch("current_upgrade_smoke.gh_json", return_value=dict(tree, truncated=True)):
+            with self.assertRaisesRegex(UpgradeFixtureError, "incomplete"):
+                published_schema("owner/repo", commit)
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            database_version(Path("37.json"), document)
+        for paths in ([], ["first/36.json", "second/37.json"]):
+            with self.assertRaisesRegex(ValueError, "exactly one"):
+                latest_export(paths)
 
     def test_release_identity_tag_and_metadata_must_agree(self):
         for field, value in (("packageName", "other"), ("signerSha256", "0" * 64),

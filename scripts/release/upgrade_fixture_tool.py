@@ -14,7 +14,6 @@ import sys
 
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
-DATABASE_CONTRACT = "app/src/main/java/de/thonktank/autosecretary/DatabaseContract.java"
 SOURCE_FIELDS = {
     "tag", "versionName", "versionCode", "databaseVersion", "commitSha", "packageName",
     "apkAsset", "metadataAsset", "apkSha256", "metadataSha256", "signerSha256",
@@ -27,13 +26,6 @@ METADATA_FIELDS = {
 
 class UpgradeFixtureError(ValueError):
     pass
-
-
-def database_version(source: str) -> int:
-    matches = re.findall(r"\bint\s+VERSION\s*=\s*(\d+)\s*;", source)
-    if len(matches) != 1 or int(matches[0]) <= 0:
-        raise UpgradeFixtureError("DatabaseContract must declare one positive database version")
-    return int(matches[0])
 
 
 def read_json(path: Path):
