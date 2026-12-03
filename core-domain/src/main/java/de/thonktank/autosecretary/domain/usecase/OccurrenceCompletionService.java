@@ -18,6 +18,7 @@ import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
@@ -35,6 +36,7 @@ public final class OccurrenceCompletionService {
     private final CatalogRepository catalog;
     private final StepRepository steps;
     private final TodayRepository today;
+    private final TodayPlacementRepository placements;
     private final TransactionRunner transactions;
     private final Clock clock;
     private final RewardCalculator rewards;
@@ -45,35 +47,35 @@ public final class OccurrenceCompletionService {
     private final FlowProgression flows;
 
     OccurrenceCompletionService(CatalogRepository catalog, StepRepository steps,
-                                TodayRepository today,
+                                TodayRepository today, TodayPlacementRepository placements,
                                 TransactionRunner transactions, Clock clock) {
-        this(catalog, steps, today, transactions, clock, new RewardCalculator(),
+        this(catalog, steps, today, placements, transactions, clock, new RewardCalculator(),
                 new CompletionStateMachine(), new ScheduleProjector(),
                 FlowProgression.NONE);
     }
 
     OccurrenceCompletionService(CatalogRepository catalog, StepRepository steps,
-                                TodayRepository today,
+                                TodayRepository today, TodayPlacementRepository placements,
                                 TransactionRunner transactions, Clock clock,
                                 ComboPolicySource policies) {
-        this(catalog, steps, today, transactions, clock,
+        this(catalog, steps, today, placements, transactions, clock,
                 new RewardCalculator(policies),
                 new CompletionStateMachine(), new ScheduleProjector(),
                 FlowProgression.NONE);
     }
 
     OccurrenceCompletionService(CatalogRepository catalog, StepRepository steps,
-                                TodayRepository today,
+                                TodayRepository today, TodayPlacementRepository placements,
                                 TransactionRunner transactions, Clock clock,
                                 ComboPolicySource policies,
                                 FlowProgression flows) {
-        this(catalog, steps, today, transactions, clock,
+        this(catalog, steps, today, placements, transactions, clock,
                 new RewardCalculator(policies),
                 new CompletionStateMachine(), new ScheduleProjector(), flows);
     }
 
     OccurrenceCompletionService(CatalogRepository catalog, StepRepository steps,
-                      TodayRepository today,
+                      TodayRepository today, TodayPlacementRepository placements,
                       TransactionRunner transactions,
                       Clock clock, RewardCalculator rewards,
                       CompletionStateMachine states, ScheduleProjector schedules,
@@ -81,6 +83,7 @@ public final class OccurrenceCompletionService {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
+        this.placements = placements;
         this.transactions = transactions;
         this.clock = clock;
         this.rewards = rewards;
@@ -142,7 +145,7 @@ public final class OccurrenceCompletionService {
 
     private Set<String> resumptionStepIds(String occurrenceId, Predicate<TaskResumption> matches) {
         Set<String> ids = new HashSet<>();
-        for (TaskResumption row : today.resumptions()) {
+        for (TaskResumption row : placements.resumptions()) {
             if (row.belongsTo(TodayPlacement.Kind.OCCURRENCE, occurrenceId)
                     && !row.isWholeExecution() && matches.test(row))
                 ids.add(row.stepId());
@@ -193,7 +196,7 @@ public final class OccurrenceCompletionService {
                         && step.repetitionProgress.results.stream().anyMatch(value -> value.repetitions > 0))
                     stepExecution.settleRecordedStep(occurrence, step, transactionId);
                 else if (continuing && !step.done)
-                    today.putResumption(TaskResumption.skipOccurrenceStep(occurrenceId, step.id), day);
+                    placements.putResumption(TaskResumption.skipOccurrenceStep(occurrenceId, step.id), day);
             }
             int collected = uncollectedXp(today.rewardBookings(occurrenceId));
             List<RewardBooking> bookings = collected > 0

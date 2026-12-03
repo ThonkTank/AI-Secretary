@@ -18,6 +18,7 @@ import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
@@ -43,6 +44,7 @@ public final class MaterializeDueOccurrences {
     private final CatalogRepository catalog;
     private final StepRepository steps;
     private final TodayRepository today;
+    private final TodayPlacementRepository placements;
     private final TransactionRunner transactions;
     private final Clock clock;
     private final IdGenerator ids;
@@ -53,21 +55,21 @@ public final class MaterializeDueOccurrences {
     private final DueDatePlanner planner = new DueDatePlanner();
 
     public MaterializeDueOccurrences(CatalogRepository catalog, StepRepository steps,
-                              TodayRepository today, FlowRepository flows,
+                              TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock, IdGenerator ids) {
-        this(catalog, steps, today, flows, transactions, clock,
+        this(catalog, steps, today, placements, flows, transactions, clock,
                 new SystemMomentSource(), ids);
     }
 
     public MaterializeDueOccurrences(CatalogRepository catalog, StepRepository steps,
-                              TodayRepository today, FlowRepository flows,
+                              TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock,
                               MomentSource moments, IdGenerator ids) {
-        this(catalog, steps, today, flows, transactions, clock, moments, ids, null, null);
+        this(catalog, steps, today, placements, flows, transactions, clock, moments, ids, null, null);
     }
 
     public MaterializeDueOccurrences(CatalogRepository catalog, StepRepository steps,
-                              TodayRepository today, FlowRepository flows,
+                              TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock,
                               MomentSource moments, IdGenerator ids,
                               de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository graphs,
@@ -75,6 +77,7 @@ public final class MaterializeDueOccurrences {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
+        this.placements = placements;
         this.transactions = transactions;
         this.clock = clock;
         this.moments = moments;
@@ -115,7 +118,7 @@ public final class MaterializeDueOccurrences {
             Set<String> resumableOccurrences = Collections.emptySet();
             if (planningRows.stream().anyMatch(row -> row.state == OccurrenceState.OPEN
                     && row.scheduledOn.isBefore(currentDate))) {
-                resumableOccurrences = TaskResumption.occurrencesToPreserve(today.resumptions());
+                resumableOccurrences = TaskResumption.occurrencesToPreserve(placements.resumptions());
             }
             boolean changed = false;
             for (Task task : active)
@@ -124,7 +127,7 @@ public final class MaterializeDueOccurrences {
                         carries.getOrDefault(task.id, Collections.emptyList()),
                         templates.getOrDefault(task.id, Collections.emptyList()),
                         globalNextOrders, stepsByOccurrence, schedule, scheduleRanks, resumableOccurrences);
-            today.pruneTodayPlacements();
+            placements.pruneTodayPlacements();
             return changed;
         });
     }

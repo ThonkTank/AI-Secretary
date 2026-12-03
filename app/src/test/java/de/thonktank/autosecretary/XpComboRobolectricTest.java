@@ -81,7 +81,7 @@ public final class XpComboRobolectricTest {
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
                 TaskDefinition.basic("Routine", TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, Collections.singletonList("Schritt")));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         repository.today.putCombo(new ComboProgress(step.comboOwnerId, occurrence.taskId,
@@ -141,7 +141,7 @@ public final class XpComboRobolectricTest {
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
                 TaskDefinition.basic("Routine", TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, Arrays.asList("Eins", "Zwei")));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
 
         RewardReceipt fill = commands.completeRemainingSteps.execute(occurrence.id);
@@ -161,7 +161,7 @@ public final class XpComboRobolectricTest {
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
                 TaskDefinition.basic("Routine", TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, Arrays.asList("Eins", "Zwei")));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
 
         RewardReceipt receipt = commands.complete.execute(occurrence.id);
@@ -179,7 +179,7 @@ public final class XpComboRobolectricTest {
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
                 TaskDefinition.basic("Verspätet", TaskSlot.MORNING, Recurrence.ONCE,
                         1, 0, Collections.emptyList()));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         clock.date = today;
         repository.today.putCombo(new ComboProgress(ComboProgress.taskOwner(occurrence.taskId),
@@ -198,7 +198,7 @@ public final class XpComboRobolectricTest {
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
                 TaskDefinition.basic("Routine", TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, Collections.singletonList("Schritt")));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         clock.date = today;
@@ -215,7 +215,7 @@ public final class XpComboRobolectricTest {
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
                 TaskDefinition.basic("Heute", TaskSlot.MORNING, Recurrence.ONCE,
                         1, 0, Collections.emptyList()));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
 
         RewardReceipt receipt = commands.complete.execute(occurrence.id);
@@ -356,7 +356,7 @@ public final class XpComboRobolectricTest {
         // A fresh occurrence proves that "Rest erledigen" retains real input and fills the rest.
         commands.harvest.execute(occurrence.id);
         clock.date = today.plusDays(1);
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Occurrence next = repository.today.openOccurrences().stream()
                 .filter(value -> value.scheduledOn.equals(clock.date)).findFirst().get();
         OccurrenceStep nextStep = repository.steps.occurrenceSteps(next.id).get(0);
@@ -377,7 +377,7 @@ public final class XpComboRobolectricTest {
         assertEquals(0, repository.today.xp());
 
         clock.date = today;
-        SettlePreviousPartialOccurrences settle = new SettlePreviousPartialOccurrences(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ComboPolicySource.defaults());
+        SettlePreviousPartialOccurrences settle = new SettlePreviousPartialOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock, ComboPolicySource.defaults());
         assertTrue(settle.execute());
         assertEquals(2, repository.today.xp());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
@@ -394,7 +394,7 @@ public final class XpComboRobolectricTest {
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", Collections.singletonList(step));
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(task);
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
     }
 
     private int vesselXp(String occurrenceId, String stepId) {
