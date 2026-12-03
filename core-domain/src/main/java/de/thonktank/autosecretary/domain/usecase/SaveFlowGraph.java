@@ -92,8 +92,14 @@ public final class SaveFlowGraph {
         List<FlowGraphDefinition.Node> nodes = new ArrayList<>();
         for (int i = 0; i < definitions.size(); i++) {
             TaskStepDefinition definition = definitions.get(i);
+            FlowDelayPolicy requested = edit.waits.get(edit.graph.stepIds.get(i));
+            FlowGraphDefinition.Node live = previous == null ? null : previous.nodes.get(definition.id);
+            // The editor owns mode and default. Only execution remembers the last chosen duration.
+            FlowDelayPolicy wait = live != null && live.waitAfter.mode == requested.mode
+                    && live.waitAfter.defaultDelayMillis == requested.defaultDelayMillis
+                    ? live.waitAfter : new FlowDelayPolicy(requested.mode, requested.defaultDelayMillis, null);
             nodes.add(new FlowGraphDefinition.Node(definition.id, definition.text, definition.prescription,
-                    definition.note, edit.waits.get(edit.graph.stepIds.get(i))));
+                    definition.note, wait));
         }
         List<FlowTileGraph.Link> links = new ArrayList<>();
         for (FlowTileGraph.Link link : edit.graph.links)
