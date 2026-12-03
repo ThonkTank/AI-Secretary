@@ -54,7 +54,7 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
     def test_current_work_and_placement_share_the_bound_day_without_rewriting_history(self):
         before = deepcopy(self.template)
         for day in ("2026-09-12", "2031-06-18"):
-            with patch("current_upgrade_smoke.datetime") as clock:
+            with patch("current_upgrade_smoke.datetime", wraps=datetime) as clock:
                 clock.now.return_value = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
                 result = self.build()
             seeded = {(entry["table"], row["id"]): row
