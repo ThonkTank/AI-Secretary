@@ -83,6 +83,21 @@ class PresentationInvalidationSourceTest {
             assertEquals(setOf("tasks"), databaseEvent.changedTables)
             assertEquals(databaseEvent, flowRuns.next("flow runs database change"))
 
+            // The following task change acts as a barrier. A leaked reward invalidation
+            // would arrive first at either the catalog or monitor.
+            inputs.database.emit(setOf("reward_bookings"))
+            inputs.database.emit(setOf("flow_run_steps"))
+            inputs.database.emit(setOf("task_schedule_entries"))
+            inputs.database.emit(setOf("tasks", "today_placements"))
+            assertEquals(setOf("reward_bookings"), dashboard.next("dashboard reward").changedTables)
+            assertEquals(setOf("flow_run_steps"), dashboard.next("dashboard run").changedTables)
+            assertEquals(setOf("flow_run_steps"), flowRuns.next("monitor run").changedTables)
+            assertEquals(setOf("task_schedule_entries"), dashboard.next("dashboard schedule").changedTables)
+            assertEquals(setOf("task_schedule_entries"), catalog.next("catalog schedule").changedTables)
+            val taskChange = dashboard.next("dashboard task").changedTables
+            assertEquals(taskChange, catalog.next("catalog task").changedTables)
+            assertEquals(taskChange, flowRuns.next("monitor task").changedTables)
+
             inputs.calendar.emit(Unit)
             assertEquals(PresentationInvalidationCause.CALENDAR, dashboard.next("dashboard calendar change").cause)
             yield()
@@ -115,6 +130,30 @@ class PresentationInvalidationSourceTest {
             catalog.cancel()
             widgets.cancel()
             flowRuns.cancel()
+        } finally {
+            source.close()
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun widgetSubscriptionsRefreshOnEntryAndReceiveEveryRelevantTableChange() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val inputs = Inputs()
+        val source = inputs.source(dispatcher)
+        try {
+            repeat(2) { subscription ->
+                val widgets = source.widgetChanges.produceIn(this)
+                assertInitial(widgets, PresentationInvalidationTarget.WIDGETS)
+                await { inputs.allStarts(subscription + 1) }
+                inputs.database.emit(setOf("reward_bookings", "stats"))
+                inputs.database.emit(setOf("task_resumptions"))
+                inputs.database.emit(setOf("flow_run_steps", "stats"))
+                assertEquals(setOf("task_resumptions"), widgets.next("resumed queue").changedTables)
+                assertEquals(setOf("flow_run_steps", "stats"), widgets.next("updated run").changedTables)
+                widgets.cancel()
+                await { inputs.allStops(subscription + 1) }
+            }
         } finally {
             source.close()
             dispatcher.close()
@@ -209,7 +248,7 @@ class PresentationInvalidationSourceTest {
     }
 
     private class Inputs {
-        val database = TrackedFlow<Set<String>>(emptySet())
+        val database = TrackedFlow(setOf("tasks", "stats"))
         val calendar = TrackedFlow(Unit)
         val display = TrackedFlow(
             DisplayPreferences(UiThemeMode.AUTO, FocusStepLimit.THREE),
