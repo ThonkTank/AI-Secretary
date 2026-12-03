@@ -147,8 +147,13 @@ public final class FocusStepListLayout extends ViewGroup {
                     projected.mode == FocusStepRowMode.COMPACT,
                     (stepId, actionId) -> accessibilityMove(stepId, renderedIndex, actionId));
         }
-        for (Map.Entry<String, FocusStepRowView> entry : rowCache.entrySet())
-            if (!retained.containsKey(entry.getKey())) removeView(entry.getValue());
+        for (Map.Entry<String, FocusStepRowView> entry : rowCache.entrySet()) {
+            if (retained.containsKey(entry.getKey())) continue;
+            if (entry.getValue().getTranslationX() != 0) {
+                for (FocusStepRowView sibling : retained.values()) animateNextPosition(sibling);
+            }
+            removeView(entry.getValue());
+        }
         rowCache.clear();
         rowCache.putAll(retained);
         for (FocusStepRowView row : rows) bringChildToFront(row);
@@ -263,6 +268,16 @@ public final class FocusStepListLayout extends ViewGroup {
                     y + child.getMeasuredHeight());
             y += child.getMeasuredHeight() + params.bottomMargin;
         }
+    }
+
+    private static void animateNextPosition(View view) {
+        if (!view.isLaidOut() || !view.isShown()) return;
+        float oldY = view.getY();
+        androidx.core.view.OneShotPreDrawListener.add(view, () -> {
+            if (!view.isShown() || view.getTop() == oldY) return;
+            view.setTranslationY(oldY - view.getTop());
+            view.animate().translationY(0).setDuration(160).start();
+        });
     }
 
     private void updateRowMargin(FocusStepRowView row, int index) {

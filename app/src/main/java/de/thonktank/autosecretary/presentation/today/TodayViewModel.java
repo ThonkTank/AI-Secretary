@@ -235,6 +235,8 @@ public final class TodayViewModel extends ViewModel {
             case RESTORE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.RESTORE);
             case TOMORROW -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> today.moveItem.tomorrow(
                     TodayPlacement.Kind.valueOf(action.target.item.kind.name()), action.id, action.relatedId));
+            case REORDER_TASK -> run(command(UiCommand.Kind.ORGANIZE, action.id),
+                    () -> today.moveItem.drop(action.id, action.relatedId, action.value != 0));
             case DEFER -> moveTodayItem(action.target.item, MoveTodayItem.Action.LATER);
             case ADD_TODAY_STEP -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> {
                 if (!today.addTodayStep.execute(action.id, action.text))

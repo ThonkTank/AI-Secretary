@@ -47,6 +47,7 @@ public final class TodayOverviewView extends LinearLayout {
     private final TodayActionSink actions;
     private final ViewportColumn timeline;
     private final ViewportColumn hiddenRows;
+    private final TaskRowDrag drag;
     private List<TimelineTaskUiModel> hiddenItems = List.of();
     private final TextView hiddenToggle;
     private final RewardAnchorRegistry rewardAnchors;
@@ -62,6 +63,7 @@ public final class TodayOverviewView extends LinearLayout {
         style = new UiStyle(context);
         setOrientation(VERTICAL);
         timeline = new ViewportColumn(context);
+        drag = new TaskRowDrag(timeline);
         timeline.setClipChildren(false);
         timeline.setId(R.id.dashboard_timeline);
         addView(timeline);
@@ -75,6 +77,26 @@ public final class TodayOverviewView extends LinearLayout {
         addView(hiddenToggle, new LayoutParams(-1, -2));
         hiddenRows = new ViewportColumn(context);
         addView(hiddenRows);
+    }
+
+    private boolean childGestureCancelled;
+
+    @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) childGestureCancelled = false;
+        if (drag.hasLift() && !childGestureCancelled) {
+            var cancel = android.view.MotionEvent.obtain(event);
+            cancel.setAction(android.view.MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            childGestureCancelled = true;
+        }
+        if (drag.touch(event)) return true;
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        drag.cancel();
+        super.onDetachedFromWindow();
     }
 
     private LinearLayout column(Context context) {
@@ -105,6 +127,10 @@ public final class TodayOverviewView extends LinearLayout {
             if (executions.put(key, task) == null) occurrences.merge(task.row.taskId, 1, Integer::sum);
         }
         String selected = dashboard.focus == null ? null : dashboard.focus.actionTarget.item.key();
+        var todayKeys = new java.util.HashSet<String>();
+        for (var entry : dashboard.timeline)
+            if (entry.task != null) todayKeys.add(entry.task.actionTarget.item.key());
+        drag.bind(items, todayKeys, priority, all, actions, catalogActions);
         timeline.submit(new ViewportColumn.Rows() {
             public int size() { return Math.max(1, items.size()); }
             public String key(int index) {
@@ -302,6 +328,7 @@ public final class TodayOverviewView extends LinearLayout {
             body = column(getContext());
             front().addView(body, new android.widget.FrameLayout.LayoutParams(-1, -2));
             header = new SwipeHeader(getContext());
+            header.moveSurface(this);
             header.setGravity(Gravity.CENTER_VERTICAL);
             header.setMinimumHeight(style.dp(48));
             header.setPadding(style.dp(14), 0, style.dp(13), 0);
@@ -364,8 +391,9 @@ public final class TodayOverviewView extends LinearLayout {
             chains.setVisibility(GONE);
             titleTarget.setContentDescription(task.title + ", " + status);
             titleTarget.setOnClickListener(v -> sink.emit(AllTasksAction.editTask(task.id)));
+            Runnable choose = () -> TaskListControls.choosePriority(getContext(), task.id, sink);
             titleTarget.setOnLongClickListener(v -> {
-                TaskListControls.choosePriority(getContext(), task.id, sink);
+                if (!drag.begin(this, "template:" + definition.cardKey, choose)) choose.run();
                 return true;
             });
         }
@@ -420,10 +448,7 @@ public final class TodayOverviewView extends LinearLayout {
                     ? R.string.today_collapse_task : R.string.today_open_task, item.title);
             titleTarget.setContentDescription(status.isEmpty() ? description : description + ", " + status);
             titleTarget.setOnClickListener(view -> actions.emit(TodayAction.selectTask(item.actionTarget)));
-            titleTarget.setOnLongClickListener(view -> {
-                actions.emit(TodayAction.openTaskMenu(item.actionTarget));
-                return true;
-            });
+            titleTarget.setOnLongClickListener(view -> drag.begin(this, item.actionTarget.item.key(), null));
             summary = item.steps.isEmpty() ? getContext().getString(R.string.journal_tau, item.reward.resultXp)
                     : getContext().getString(R.string.journal_fraction, done, item.steps.size());
             bindVessel(item, detail, palette);

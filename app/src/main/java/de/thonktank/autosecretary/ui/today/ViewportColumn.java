@@ -33,6 +33,21 @@ final class ViewportColumn extends LinearLayout {
     private int[] offsets = {0};
     private String[] keys = {};
     private Rows rows;
+    private Map<String, Float> previousPositions;
+    private final Map<String, Integer> indices = new HashMap<>();
+
+    int index(String key) { return indices.getOrDefault(key, -1); }
+    int boundary(int index) { return offsets[index]; }
+    int hit(int y) { return y < 0 || y >= offsets[keys.length] ? -1 : indexAt(y); }
+    String key(int index) { return keys[index]; }
+    Map<String, View> mountedRows() { return java.util.Collections.unmodifiableMap(mounted); }
+    ScrollView scrollHost() { return scroll; }
+
+    void animateNextPlacement() {
+        previousPositions = new HashMap<>();
+        mounted.forEach((key, view) -> previousPositions.put(key, view.getY()));
+    }
+
     private ScrollView scroll;
     static final class Anchor {
         final String key;
@@ -58,10 +73,15 @@ final class ViewportColumn extends LinearLayout {
         keys = new String[rows.size()];
         offsets = new int[keys.length + 1];
         pinned = -1;
+        indices.clear();
         for (int i = 0; i < keys.length; i++) {
             keys[i] = rows.key(i);
+            indices.put(keys[i], i);
             if (keys[i].equals(selectedKey)) pinned = i;
         }
+        if (previousPositions == null && mounted.entrySet().stream().anyMatch(
+                entry -> entry.getValue().getTranslationX() != 0 && !indices.containsKey(entry.getKey())))
+            animateNextPlacement();
         heights.keySet().retainAll(new java.util.HashSet<>(Arrays.asList(keys)));
         measureOffsets();
         refresh(true);
@@ -72,7 +92,7 @@ final class ViewportColumn extends LinearLayout {
     private int windowTop(View view) {
         int[] location = new int[2];
         view.getLocationInWindow(location);
-        return location[1];
+        return location[1] - Math.round(view.getTranslationY());
     }
 
     Anchor anchor() {
@@ -144,6 +164,17 @@ final class ViewportColumn extends LinearLayout {
             }
         }
         layoutAnchor = null;
+        if (previousPositions != null) {
+            previousPositions.forEach((key, y) -> {
+                View row = mounted.get(key);
+                if (row != null) {
+                    row.animate().cancel();
+                    row.setTranslationY(y - row.getTop());
+                    row.animate().translationY(0).setDuration(160).start();
+                }
+            });
+            previousPositions = null;
+        }
         boolean resized = false;
         for (var entry : mounted.entrySet()) {
             View child = entry.getValue();

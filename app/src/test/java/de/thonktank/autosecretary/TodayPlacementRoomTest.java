@@ -34,6 +34,38 @@ public final class TodayPlacementRoomTest {
     }
     @After public void tearDown() { database.close(); }
 
+    @Test public void relativeDropUsesTheFullQueueAndOnlyChangesDisplayPlacement() {
+        var a = add("A", TaskSlot.MORNING, date.minusDays(1));
+        var b = add("B", TaskSlot.MORNING, date);
+        var c = add("C", TaskSlot.MIDDAY, date);
+        var keys = queue().stream().map(TodayQueue.Entry::key).collect(Collectors.toList());
+        assertTrue(mover().drop(keys.get(0), keys.get(2), true));
+        assertOrder(b, c, a);
+        assertEquals(TaskSlot.MIDDAY, queue().get(2).slot);
+        assertEquals(TaskSlot.MORNING, repository.today.findOccurrence(a.id).slot);
+        assertEquals(date.minusDays(1), repository.today.findOccurrence(a.id).scheduledOn);
+        assertFalse(mover().drop(keys.get(0), keys.get(2), true));
+        assertFalse(mover().drop(keys.get(1), "missing", false));
+        assertOrder(b, c, a);
+    }
+
+    @Test public void priorityDropMovesTheDefinitionAndPreservesOtherPrioritySlots() {
+        var a = add("A", TaskSlot.MORNING, date).taskId;
+        var b = add("B", TaskSlot.MORNING, date).taskId;
+        var c = add("C", TaskSlot.MORNING, date).taskId;
+        var update = composition().catalog.update;
+        update.setPriority(b, TaskPriority.HIGH);
+        long bOrder = repository.catalog.findTask(b).catalogOrder;
+        long first = repository.catalog.findTask(a).catalogOrder;
+        update.reorderWithinPriority(c, b, false);
+        assertEquals(first, repository.catalog.findTask(a).catalogOrder);
+        update.reorderWithinPriority(c, a, false);
+        assertEquals(first, repository.catalog.findTask(c).catalogOrder);
+        assertEquals(bOrder, repository.catalog.findTask(b).catalogOrder);
+        assertTrue(repository.catalog.findTask(a).catalogOrder > bOrder);
+        assertTrue(repository.today.todayPlacements().isEmpty());
+    }
+
     @Test public void overdueMovesToSectionEndThenNextSectionWithoutChangingDueDate() {
         Occurrence a = add("A", TaskSlot.MORNING, date.minusDays(4));
         Occurrence b = add("B", TaskSlot.MORNING, date);

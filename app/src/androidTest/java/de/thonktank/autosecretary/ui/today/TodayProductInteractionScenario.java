@@ -148,6 +148,70 @@ final class TodayProductInteractionScenario {
         }
     }
 
+    void dragTasks() {
+        Context context = instrumentation.getTargetContext();
+        assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
+        var app = AutoSecretaryApplication.from(context).container();
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        String first = "Ziehen A " + suffix, second = "Ziehen B " + suffix;
+        var a = app.catalog.create.execute(definition(first));
+        var b = app.catalog.create.execute(definition(second));
+        try (ProductActivitySession session = new ProductActivitySession(instrumentation)) {
+            app.catalog.update.setPriority(a, TaskPriority.HIGH);
+            app.catalog.update.setPriority(b, TaskPriority.HIGH);
+            app.today.materializeDue.execute();
+            var aEntry = queue(app).stream().filter(e -> e.task != null && e.task.task.id.equals(a)).findFirst().get();
+            var bEntry = queue(app).stream().filter(e -> e.task != null && e.task.task.id.equals(b)).findFirst().get();
+            app.today.moveItem.execute(bEntry.kind, bEntry.id, MoveTodayItem.Action.FIRST);
+            app.today.moveItem.execute(aEntry.kind, aEntry.id, MoveTodayItem.Action.FIRST);
+            var device = UiDevice.getInstance(instrumentation);
+            var activity = session.launch();
+            for (boolean all : new boolean[]{false, true}) {
+                View root = activity.getWindow().getDecorView();
+                if (all) object(device, By.res(context.getPackageName(), "navigation_all_tasks")).click();
+                var aTitle = titleView(root, first);
+                var bTitle = titleView(root, second);
+                Rect aBounds = reveal(activity, aTitle);
+                Rect bBounds = reveal(activity, bTitle);
+                View aSheet = ancestorSheet(aTitle), bSheet = ancestorSheet(bTitle);
+                assertTrue(aBounds.centerY() < bBounds.centerY());
+                var finger = new TouchGestureDriver(instrumentation, aTitle);
+                try {
+                    finger.down(new int[]{aBounds.centerX(), aBounds.centerY()});
+                    finger.holdForLongPress();
+                    PresentationAwaiter.await(instrumentation, "Aufgabenblatt wurde nicht angehoben",
+                            () -> aSheet.getAlpha() == 0f, root);
+                    finger.moveTo(new int[]{bBounds.centerX(), bBounds.bottom - 3});
+                    PresentationAwaiter.await(instrumentation, "Einfügelücke fehlt",
+                            () -> bSheet.getTranslationY() < -aSheet.getHeight() / 2f, root);
+                    if (!all) assertEquals(aEntry.key(), keys(queue(app)).get(0));
+                } finally { finger.up(); }
+                PresentationAwaiter.await(instrumentation, "Drop-Reihenfolge fehlt", () ->
+                        aSheet.getTop() > bSheet.getTop() && aSheet.getAlpha() == 1f, root);
+                activity = session.recreate();
+                var reopenedA = ancestorSheet(titleView(activity.getWindow().getDecorView(), first));
+                var reopenedB = ancestorSheet(titleView(activity.getWindow().getDecorView(), second));
+                PresentationAwaiter.await(instrumentation, "Reihenfolge nach Neustart fehlt", () ->
+                        reopenedA.getTop() > reopenedB.getTop(), reopenedA, reopenedB);
+            }
+            assertEquals(bEntry.key(), keys(queue(app)).get(0));
+        } finally {
+            app.catalog.delete.execute(a);
+            app.catalog.delete.execute(b);
+        }
+    }
+
+    private View titleView(View root, String title) {
+        String description = root.getContext().getString(R.string.today_open_task, title);
+        return awaitView(root, v -> v.getContentDescription() != null
+                && v.getContentDescription().toString().startsWith(description));
+    }
+
+    private static View ancestorSheet(View view) {
+        while (!(view.getParent() instanceof ViewportColumn)) view = (View) view.getParent();
+        return view;
+    }
+
     void swipes() {
         Context context = instrumentation.getTargetContext();
         assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
@@ -214,6 +278,11 @@ final class TodayProductInteractionScenario {
         try {
             finger.down(new int[]{right ? a : b, y});
             finger.moveTo(new int[]{right ? b : a, y});
+            View sheet = view;
+            while (!(sheet instanceof FocusStepRowView)) sheet = (View) sheet.getParent();
+            View step = sheet;
+            instrumentation.runOnMainSync(() -> assertEquals("Schritt folgt dem Finger",
+                    (float) (right ? b-a : a-b), step.getTranslationX(), bounds.width() * .06f));
             if (cancel) finger.moveTo(new int[]{right ? a : b, y});
         } finally { finger.up(); }
     }

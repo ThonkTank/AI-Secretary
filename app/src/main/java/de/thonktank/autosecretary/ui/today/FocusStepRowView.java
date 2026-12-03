@@ -68,6 +68,7 @@ public final class FocusStepRowView extends LinearLayout {
         addView(bottomLine, new LayoutParams(-1, style.dp(1)));
 
         header = new SwipeHeader(context);
+        header.moveSurface(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setMinimumHeight(style.dp(48));
         reward = new DewDotView(context);
