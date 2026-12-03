@@ -68,7 +68,10 @@ final class TaskRowDrag {
             if (row.entry() != null && row.entry().task == null) continue;
             String key = row.entry() == null ? "template:" + row.definition().cardKey
                     : row.entry().task.actionTarget.item.key();
-            if (priority ? row.orderingTask() == null : !today.contains(key)) continue;
+            boolean movable = priority ? row.orderingTask() != null : today.contains(key);
+            if (!movable) {
+                continue;
+            }
             eligible.put(key, row);
             String owner = owner(key);
             Group group = groups.get(owner);

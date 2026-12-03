@@ -290,6 +290,7 @@ final class TodayProductInteractionScenario {
                 var titleNode = awaitView(root, v -> v.getContentDescription() != null
                         && v.getContentDescription().toString().startsWith(context.getString(R.string.today_open_task, title)));
                 reveal(activity, titleNode);
+                swipeTaskAndCancelDialog(activity, device, titleNode, title);
                 object(device, By.descStartsWith(context.getString(R.string.today_open_task, title))).click();
                 awaitFocus(root, title);
                 var second = awaitView(root, v -> v instanceof TextView label && "Zweiter".contentEquals(label.getText()));
@@ -319,6 +320,32 @@ final class TodayProductInteractionScenario {
         } finally {
             for (var task : created) app.catalog.delete.execute(task);
         }
+    }
+
+    private void swipeTaskAndCancelDialog(MainActivity activity, UiDevice device, View titleView, String title) {
+        String description = activity.getString(R.string.today_open_task, title);
+        var bounds = object(device, By.descStartsWith(description)).getVisibleBounds();
+        View sheet = ancestorSheet(titleView);
+        int start = bounds.left + bounds.width() / 6;
+        int end = bounds.right - bounds.width() / 10;
+        int y = bounds.centerY();
+        var finger = new TouchGestureDriver(instrumentation, sheet);
+        try {
+            finger.down(new int[]{end, y});
+            finger.moveTo(new int[]{start, y});
+            instrumentation.runOnMainSync(() -> assertEquals("Aufgabenblatt folgt auch über die Textbreite hinaus",
+                    (float) (start-end), sheet.getTranslationX(), bounds.width() * .06f));
+            finger.moveTo(new int[]{end - bounds.width() / 12, y});
+            finger.up();
+            object(device, By.descStartsWith(description));
+            device.waitForIdle();
+            finger.down(new int[]{start, y});
+            finger.moveTo(new int[]{end, y});
+            finger.up();
+            object(device, By.text(activity.getString(R.string.today_end_day_question)));
+            object(device, By.res("android", "button2")).click();
+            object(device, By.descStartsWith(description));
+        } finally { finger.up(); }
     }
 
     private static SwipeHeader ancestorHeader(View label) {
