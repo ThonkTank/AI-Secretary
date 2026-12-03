@@ -145,7 +145,7 @@ public final class AllTasksViewModel extends ViewModel {
                 return 0;
             });
         } else if (action instanceof AllTasksAction.ReorderPriority move) {
-            run(new UiCommand(UiCommand.Kind.ORGANIZE, move.source.value), () -> {
+            run(new UiCommand(UiCommand.Kind.MOVE, move.source.value), () -> {
                 update.reorderWithinPriority(move.source, move.target, move.after);
                 return 0;
             });

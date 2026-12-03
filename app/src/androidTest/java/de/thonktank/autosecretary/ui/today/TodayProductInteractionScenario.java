@@ -180,6 +180,7 @@ final class TodayProductInteractionScenario {
                 View aSheet = ancestorSheet(aTitle), bSheet = ancestorSheet(bTitle);
                 assertTrue(aBounds.centerY() < bBounds.centerY());
                 var finger = new TouchGestureDriver(instrumentation, aTitle);
+                var overview = (TodayOverviewView) aSheet.getParent().getParent();
                 try {
                     finger.down(new int[]{aBounds.centerX(), aBounds.centerY()});
                     finger.holdForLongPress();
@@ -188,10 +189,14 @@ final class TodayProductInteractionScenario {
                     finger.moveTo(new int[]{bBounds.centerX(), bBounds.bottom - 3});
                     PresentationAwaiter.await(instrumentation, "Einfügelücke fehlt",
                             () -> bSheet.getTranslationY() < -aSheet.getHeight() / 2f, root);
-                    if (!all) assertEquals(aEntry.key(), keys(queue(app)).get(0));
+                    if (!all) {
+                        assertEquals(aEntry.key(), keys(queue(app)).get(0));
+                        verifyDropWhileDatabaseIsBusy(app, finger, aSheet, bSheet);
+                    }
                 } finally { finger.up(); }
                 PresentationAwaiter.await(instrumentation, "Drop-Reihenfolge fehlt", () ->
-                        aSheet.getTop() > bSheet.getTop() && aSheet.getAlpha() == 1f, root);
+                        !overview.hasPendingDrop() && aSheet.getTop() > bSheet.getTop() && aSheet.getAlpha() == 1f,
+                        root, aSheet, bSheet);
                 activity = session.recreate();
                 var reopenedA = ancestorSheet(titleView(activity.getWindow().getDecorView(), first));
                 var reopenedB = ancestorSheet(titleView(activity.getWindow().getDecorView(), second));
@@ -202,6 +207,31 @@ final class TodayProductInteractionScenario {
         } finally {
             app.catalog.delete.execute(a);
             app.catalog.delete.execute(b);
+        }
+    }
+
+    private void verifyDropWhileDatabaseIsBusy(AppContainer app, TouchGestureDriver finger, View source, View target) {
+        var locked = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var transaction = new Thread(() -> app.database.runInTransaction(() -> {
+            locked.countDown();
+            awaitLatch(release);
+        }), "hold-task-order-write");
+        transaction.start();
+        try {
+            awaitLatch(locked);
+            finger.up();
+            PresentationAwaiter.await(instrumentation, "Abgelegte Aufgabe muss schon vor dem Speichern am Ziel stehen",
+                    () -> source.getTop() > target.getTop() && source.getAlpha() == 1f, source, target);
+        } finally { release.countDown(); }
+    }
+
+    private static void awaitLatch(java.util.concurrent.CountDownLatch signal) {
+        try {
+            assertTrue(signal.await(12, java.util.concurrent.TimeUnit.SECONDS));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
         }
     }
 
@@ -246,7 +276,8 @@ final class TodayProductInteractionScenario {
                 assertEquals(keys(initial), keys(queue(app)));
             } finally { finger.up(); }
             PresentationAwaiter.await(instrumentation, "Beim Drop muss die Aufgabe im neuen Fenster erscheinen",
-                    () -> column.row(first.key()) != null && column.index(first.key()) > 1, column);
+                    () -> !((TodayOverviewView) column.getParent()).hasPendingDrop()
+                            && column.row(first.key()) != null && column.index(first.key()) > 1, column);
             var persisted = keys(queue(app));
             assertTrue(persisted.indexOf(first.key()) > keys(initial).indexOf(first.key()) + 1);
             persisted.remove(first.key());

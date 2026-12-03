@@ -130,7 +130,23 @@ public final class TodayOverviewView extends LinearLayout {
         var todayKeys = new java.util.HashSet<String>();
         for (var entry : dashboard.timeline)
             if (entry.task != null) todayKeys.add(entry.task.actionTarget.item.key());
-        drag.bind(items, todayKeys, priority, all, actions, catalogActions);
+        drag.bind(items, todayKeys, priority, all, actions, catalogActions, ordered ->
+                submitRows(ordered, selected, executions, occurrences, all, catalogActions));
+        hiddenItems = dashboard.hiddenTasks;
+        hiddenToggle.setText(getContext().getString(R.string.today_hidden_group, dashboard.hiddenTasks.size()));
+        hiddenToggle.setTextColor(palette.ink2);
+        hiddenToggle.setBackground(REVERSED.drawable(getContext(), palette.leaf2, palette.leaf2Edge, 1));
+        hiddenToggle.setVisibility(all || dashboard.hiddenTasks.isEmpty() ? GONE : VISIBLE);
+        applyHidden();
+    }
+
+    boolean hasPendingDrop() { return drag.hasPendingDrop(); }
+
+    public void rejectPendingDrop() { drag.rejectPendingDrop(); }
+
+    private void submitRows(List<TaskListProjection.Row> items, String selected,
+                            Map<String, TodayUiModel.OpenTask> executions, Map<String, Integer> occurrences,
+                            boolean all, AllTasksActionSink catalogActions) {
         timeline.submit(new ViewportColumn.Rows() {
             public int size() { return Math.max(1, items.size()); }
             public String key(int index) {
@@ -147,12 +163,6 @@ public final class TodayOverviewView extends LinearLayout {
                 return row;
             }
         }, selected);
-        hiddenItems = dashboard.hiddenTasks;
-        hiddenToggle.setText(getContext().getString(R.string.today_hidden_group, dashboard.hiddenTasks.size()));
-        hiddenToggle.setTextColor(palette.ink2);
-        hiddenToggle.setBackground(REVERSED.drawable(getContext(), palette.leaf2, palette.leaf2Edge, 1));
-        hiddenToggle.setVisibility(all || dashboard.hiddenTasks.isEmpty() ? GONE : VISIBLE);
-        applyHidden();
     }
 
     private View emptyRow(View previous) {

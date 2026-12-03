@@ -17,7 +17,9 @@ import de.thonktank.autosecretary.presentation.alltasks.TaskListProjection;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.function.Consumer;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -47,16 +49,23 @@ final class TaskRowDrag {
     private Runnable stationary;
     private TodayActionSink todayActions;
     private AllTasksActionSink catalogActions;
-    private int pendingIndex;
-    private String pendingSource;
+    private List<TaskListProjection.Row> items;
+    private Consumer<List<TaskListProjection.Row>> submit;
+    private String pendingSource, pendingTarget;
+    private boolean pendingAfter;
+    private int originalIndex;
     private android.view.ViewGroup overlayHost;
-    private final Runnable rollback = this::restoreRows;
 
     TaskRowDrag(ViewportColumn column) { this.column = column; }
 
     void bind(List<TaskListProjection.Row> items, Set<String> today, boolean priority, boolean all,
-              TodayActionSink todayActions, AllTasksActionSink catalogActions) {
-        if (this.priority != priority || this.all != all) cancel();
+              TodayActionSink todayActions, AllTasksActionSink catalogActions, Consumer<List<TaskListProjection.Row>> submit) {
+        if (this.priority != priority || this.all != all) {
+            cancel();
+            pendingSource = null;
+        }
+        this.items = items;
+        this.submit = submit;
         this.priority = priority;
         this.all = all;
         this.todayActions = todayActions;
@@ -78,18 +87,43 @@ final class TaskRowDrag {
             if (group == null) groups.put(owner, new Group(i));
             else group.last = i;
         }
-        if (pendingSource != null && (!eligible.containsKey(pendingSource)
-                || groups.get(owner(pendingSource)).first != pendingIndex)) {
-            column.animateDroppedRow(pendingSource, liftYInColumn());
-            removeLift();
-            clearPreview();
-        }
         if (source != null && (!eligible.containsKey(source) || target != null && !allowed(target))) cancel();
+        submitOrder();
+    }
+
+    /** Reconcile stable keys with each fresh model, including intermediate reads during the write. */
+    private void submitOrder() {
+        var moving = eligible.get(pendingSource);
+        var anchor = eligible.get(pendingTarget);
+        if (pendingSource != null && moving != null && anchor != null
+                && (!priority || moving.orderingTask().priority == anchor.orderingTask().priority)) {
+            Group from = groups.get(owner(pendingSource)), to = groups.get(owner(pendingTarget));
+            int insertion = pendingAfter ? to.last + 1 : to.first;
+            if (from.first == originalIndex && (insertion < from.first || insertion > from.last + 1)) {
+                var ordered = new ArrayList<>(items);
+                var block = items.subList(from.first, from.last + 1);
+                ordered.subList(from.first, from.last + 1).clear();
+                ordered.addAll(insertion < from.first ? insertion : insertion - block.size(), block);
+                submit.accept(ordered);
+                return;
+            }
+        }
+        if (pendingSource != null) trace("settled", pendingSource);
+        pendingSource = pendingTarget = null;
+        submit.accept(items);
+    }
+
+    void rejectPendingDrop() {
+        if (pendingSource == null) return;
+        pendingSource = pendingTarget = null;
+        column.animateNextPlacement();
+        submit.accept(items);
     }
 
     private void refreshLift() { if (source != null) update(); }
 
     boolean hasLift() { return source != null; }
+    boolean hasPendingDrop() { return pendingSource != null; }
 
     private static void trace(String event, String key) {
         if (de.thonktank.autosecretary.PresentationTrace.enabled())
@@ -106,6 +140,7 @@ final class TaskRowDrag {
     }
 
     boolean begin(View row, String key, Runnable stationary) {
+        if (pendingSource != null) return true;
         if (!pointerDown || !eligible.containsKey(key) || column.scrollHost() == null || !row.isShown()) {
             trace("unavailable", key);
             return false;
@@ -245,11 +280,15 @@ final class TaskRowDrag {
         trace(drop ? "drop" : "return", key);
         stopTracking();
         if (drop) {
+            column.animateDroppedRow(key, liftYInColumn());
+            removeLift();
+            shifts.clear();
             pendingSource = key;
+            pendingTarget = anchor;
+            pendingAfter = insertAfter;
+            originalIndex = from.first;
             source = target = null;
-            pendingIndex = from.first;
-            // Keep the preview in place while the transaction publishes the authoritative order.
-            column.postDelayed(rollback, 450);
+            submitOrder();
             if (priority) catalogActions.emit(new AllTasksAction.ReorderPriority(
                     moving.orderingTask().id, destination.orderingTask().id, insertAfter));
             else todayActions.emit(TodayAction.reorderTask(moving.entry().task.actionTarget,
@@ -268,7 +307,7 @@ final class TaskRowDrag {
 
     private void removeLift() {
         if (lift == null) return;
-        View row = column.row(pendingSource != null ? pendingSource : source);
+        View row = column.row(source);
         if (row != null) {
             row.setTranslationY(liftYInColumn() - row.getTop());
         }
@@ -296,17 +335,11 @@ final class TaskRowDrag {
 
     private void restoreRows() {
         removeLift();
-        if (shifts.isEmpty() && pendingSource == null) return;
+        if (shifts.isEmpty()) return;
         for (View row : column.mountedRows().values()) {
             row.setAlpha(1f);
             row.animate().translationY(0).setDuration(150).start();
         }
-        clearPreview();
-    }
-
-    private void clearPreview() {
-        column.removeCallbacks(rollback);
-        pendingSource = null;
         shifts.clear();
     }
 }
