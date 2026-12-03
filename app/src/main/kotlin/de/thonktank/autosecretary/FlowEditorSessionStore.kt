@@ -3,14 +3,9 @@ package de.thonktank.autosecretary
 import android.content.Context
 import android.util.Log
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.UUID
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.Executors
-import java.util.concurrent.Future
 
 /** A structural edit gets a new identity. A title change keeps the identity and changes only the title. */
 data class FlowSessionRevision(val id: String, val draft: FlowEditorDraft) {
@@ -44,12 +39,7 @@ class FlowEditorSessionStore internal constructor(root: File, sessionId: String)
 
     private val directory = File(root, canonicalSessionId(sessionId))
     private val head = File(directory, "head")
-    private val monitor = Any()
-    private var queued: FlowSessionSnapshot? = null
-    private var writer: Future<*>? = null
-    private var running = false
-    private var closed = false
-    private var failure: IOException? = null
+    private val writer = EditorCheckpointWriter<FlowSessionSnapshot> { synchronized(diskLock) { write(it) } }
 
     // Accessed only under diskLock. Generation prevents an old host from replacing a newer head.
     private var generation = 0L
@@ -60,51 +50,11 @@ class FlowEditorSessionStore internal constructor(root: File, sessionId: String)
     fun schedule(snapshot: FlowSessionSnapshot) {
         val captured = snapshot.copy(history = snapshot.history.toList(),
             form = snapshot.form?.let { it.copy(fields = it.fields.toMap()) })
-        synchronized(monitor) {
-            check(!closed) { "Editor session closed" }
-            queued = captured
-            if (!running) {
-                running = true
-                writer = executor.submit(::drain)
-            }
-        }
+        writer.schedule(captured)
     }
 
-    private fun drain() {
-        while (true) {
-            val next = synchronized(monitor) {
-                val item = queued
-                queued = null
-                if (item == null) {
-                    running = false
-                    return
-                }
-                item
-            }
-            val problem = try {
-                synchronized(diskLock) { write(next) }
-                null
-            } catch (e: Exception) {
-                IOException("Ablaufentwurf konnte nicht gesichert werden", e)
-            }
-            synchronized(monitor) { failure = problem }
-        }
-    }
-
-    /** Waits until previously scheduled edits are durable, or reports the write failure. */
     @Throws(IOException::class)
-    fun checkpoint() {
-        val job = synchronized(monitor) { writer } ?: return
-        try {
-            job.get()
-        } catch (e: InterruptedException) {
-            Thread.currentThread().interrupt()
-            throw IOException("Sichern des Ablaufentwurfs unterbrochen", e)
-        } catch (e: ExecutionException) {
-            throw IOException("Sichern des Ablaufentwurfs fehlgeschlagen", e.cause)
-        }
-        synchronized(monitor) { failure?.let { throw it } }
-    }
+    fun checkpoint() = writer.checkpoint()
 
     /** Reads an existing session. Missing or unreadable data must never become an editable empty draft. */
     @Throws(IOException::class)
@@ -138,16 +88,14 @@ class FlowEditorSessionStore internal constructor(root: File, sessionId: String)
     /** Finishes queued work without deleting data during rotation or host destruction. */
     @Throws(IOException::class)
     fun close() {
-        synchronized(monitor) { closed = true }
-        checkpoint()
+        writer.close()
     }
 
     /** Explicit discard or acknowledged completion. A failed write may also be explicitly discarded. */
     @Throws(IOException::class)
     fun discard() {
-        synchronized(monitor) { closed = true; queued = null }
         try {
-            checkpoint()
+            writer.close(discardPending = true)
         } catch (e: IOException) {
             if (Thread.currentThread().isInterrupted) throw e
         }
@@ -165,14 +113,14 @@ class FlowEditorSessionStore internal constructor(root: File, sessionId: String)
         val retained = mutableSetOf<String>()
         fun retain(revision: FlowSessionRevision) {
             if (!retained.add(revision.id) || revision.id in stored) return
-            replaceAtomically(revisionFile(revision.id), FlowSessionCodec.encodeDraft(revision.draft))
+            replaceEditorCheckpoint(revisionFile(revision.id), FlowSessionCodec.encodeDraft(revision.draft))
             stored += revision.id
         }
         retain(state.current)
         state.history.forEach(::retain)
         state.pending?.let(::retain)
         val next = generation + 1
-        replaceAtomically(head, FlowSessionCodec.encodeHead(next, state))
+        replaceEditorCheckpoint(head, FlowSessionCodec.encodeHead(next, state))
         generation = next
         // The new head no longer needs these undo steps. A cleanup failure leaves a harmless orphan.
         val unused = stored - retained
@@ -197,18 +145,7 @@ class FlowEditorSessionStore internal constructor(root: File, sessionId: String)
 
     private fun revisionFile(id: String) = File(directory, "${canonicalSessionId(id)}.draft")
 
-    private fun replaceAtomically(file: File, contents: ByteArray) {
-        val temp = File.createTempFile("checkpoint-", ".tmp", directory)
-        try {
-            FileOutputStream(temp).use { stream -> stream.write(contents); stream.fd.sync() }
-            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } finally {
-            if (temp.exists() && !temp.delete()) Log.w("FlowEditor", "Unable to remove temporary editor checkpoint")
-        }
-    }
-
     companion object {
-        private val executor = Executors.newSingleThreadExecutor { task -> Thread(task, "flow-editor-checkpoint").apply { isDaemon = true } }
         private val diskLock = Any()
         internal fun canonicalSessionId(value: String): String {
             require(UUID.fromString(value).toString() == value) { "Ungültige Entwurfskennung" }

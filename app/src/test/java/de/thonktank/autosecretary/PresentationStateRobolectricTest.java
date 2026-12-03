@@ -97,6 +97,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -753,6 +754,120 @@ public final class PresentationStateRobolectricTest {
         }
     }
 
+    @Test public void committedUpdateCannotReplaceNewerEditsOrRecreateDeletedTask() {
+        TaskId id = tasks.catalog.create.execute(TaskDefinition.basic("Original", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("A")));
+        var originalHandle = new SavedStateHandle();
+        ManualExecutor worker = new ManualExecutor();
+        editorViewModel = newEditorViewModel(originalHandle, worker);
+        editorViewModel.dispatch(TaskEditorAction.open(id.value));
+        worker.runAll();
+        EditorUiState first = editorValue().withDraft("Erste Fassung", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("A", "B"));
+        editorViewModel.dispatch(TaskEditorAction.save(first));
+        Bundle beforeCommit = new Bundle(originalHandle.<Bundle>get("editor"));
+        String session = beforeCommit.getString("session_id");
+        worker.runAll();
+        EditorUiState applied = EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id));
+        assertEquals(List.of("A", "B"), applied.stepStates.stream().map(step -> step.text).toList());
+        // Retrying the identical request must keep the database-generated ID of the new B step.
+        tasks.catalog.saveTaskConfiguration.updateOnce(session, id, first.definition());
+        assertEquals(applied.baseline, EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id)).baseline);
+        editorViewModel.onCleared();
+
+        var freshHandle = new SavedStateHandle();
+        editorViewModel = newEditorViewModel(freshHandle, new DirectExecutor());
+        editorViewModel.dispatch(TaskEditorAction.open(id.value));
+        assertFalse(session.equals(freshHandle.<Bundle>get("editor").getString("session_id")));
+        editorViewModel.dispatch(TaskEditorAction.save(editorValue().withDraft("Neue Fassung",
+                TaskSlot.EVENING, Recurrence.ONCE, 1, 0, List.of("A!", "B", "C"))));
+        EditorUiState newer = EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id));
+        assertEquals("Neue Fassung", newer.title);
+        assertEquals(TaskSlot.EVENING, newer.slot);
+        assertEquals(List.of("A!", "B", "C"), newer.stepStates.stream().map(step -> step.text).toList());
+        assertEquals(applied.stepStates.get(1).id, newer.stepStates.get(1).id);
+        editorViewModel.onCleared();
+
+        for (boolean deleted : new boolean[]{false, true}) {
+            if (deleted) repository.catalog.deleteTask(id);
+            var handle = new SavedStateHandle();
+            handle.set("editor", new Bundle(beforeCommit));
+            editorViewModel = newEditorViewModel(handle, new DirectExecutor());
+            assertFalse(editorValue().open);
+            assertNull(editorViewModel.state().getValue().firstRequest());
+            tasks.catalog.saveTaskConfiguration.updateOnce(session, id, first.definition());
+            if (deleted) assertNull(tasks.catalog.loadTaskDetails.execute(id));
+            else assertEquals(newer.baseline, EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id)).baseline);
+            editorViewModel.onCleared();
+            editorViewModel = null;
+        }
+    }
+
+    @Test public void migratesInlineWizardWithItsOriginalCreationReceipt() {
+        var handle = new SavedStateHandle();
+        EditorUiState draft = EditorUiState.create().withDraft("Altdaten  ", TaskSlot.MIDDAY,
+                Recurrence.DAILY, 2, 0, List.of("Eins", "Zwei")).withPage(EditorUiState.Page.STEPS, true);
+        Bundle old = draft.toBundle();
+        old.putString("creation_request", "legacy-request");
+        handle.set("editor", old);
+        editorViewModel = newEditorViewModel(handle, new DirectExecutor());
+
+        assertEquals(draft.title, editorValue().title);
+        assertEquals(draft.page, editorValue().page);
+        Bundle reference = handle.get("editor");
+        assertEquals(Set.of("session_id", "creation_request"), reference.keySet());
+        assertEquals("legacy-request", reference.getString("creation_request"));
+        editorViewModel.onCleared();
+        java.io.File file = new java.io.File(sessionDirectory(), reference.getString("session_id"));
+        assertTrue(file.isFile());
+        editorViewModel = newEditorViewModel(handle, new DirectExecutor());
+        assertTrue(editorValue().dirty);
+        editorViewModel.dispatch(TaskEditorAction.save(editorValue()));
+        assertTrue(tasks.catalog.saveTaskConfiguration.alreadyCreated("legacy-request"));
+        assertFalse(file.exists());
+    }
+
+    @Test public void unreadableSessionPreservesItsReferenceAndReportsAnError() throws Exception {
+        for (boolean missing : new boolean[]{true, false}) {
+            SavedStateHandle handle = new SavedStateHandle();
+            editorViewModel = newEditorViewModel(handle, new DirectExecutor());
+            editorViewModel.dispatch(TaskEditorAction.openNew());
+            Bundle reference = handle.get("editor");
+            editorViewModel.onCleared();
+            var file = new java.io.File(sessionDirectory(), reference.getString("session_id")).toPath();
+            if (missing) java.nio.file.Files.delete(file);
+            else java.nio.file.Files.write(file, new byte[]{1, 2, 3});
+            editorViewModel = newEditorViewModel(handle, new DirectExecutor());
+
+            assertFalse(editorValue().open);
+            assertEquals(context.getString(R.string.error_editor_session_restore),
+                    editorViewModel.state().getValue().firstRequest().message);
+            assertEquals(reference.getString("session_id"), handle.<Bundle>get("editor").getString("session_id"));
+            if (!missing) org.junit.Assert.assertArrayEquals(new byte[]{1, 2, 3}, java.nio.file.Files.readAllBytes(file));
+            assertTrue(repository.catalog.allTasks().isEmpty());
+            editorViewModel.onCleared();
+            editorViewModel = null;
+        }
+    }
+
+    @Test public void failedDraftCheckpointKeepsTheDraftAndBlocksCreationUntilRetry() throws Exception {
+        java.io.File root = java.io.File.createTempFile("editor-storage", ".tmp", context.getCacheDir());
+        editorViewModel = new TaskEditorViewModel(tasks.catalog, tasks.flows, tasks.today, clock, logger,
+                new AndroidUiTextProvider(context), new SavedStateHandle(), new DirectExecutor(), null, root);
+        EditorUiState draft = EditorUiState.create().withDraft("Speicherfehler", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Schritt"));
+
+        editorViewModel.dispatch(TaskEditorAction.save(draft));
+        assertTrue(repository.catalog.allTasks().isEmpty());
+        assertEquals(draft.title, editorValue().title);
+        assertFalse(editorValue().storageError.isEmpty());
+        assertTrue(root.delete());
+        editorViewModel.dispatch(TaskEditorAction.save(editorValue()));
+
+        assertFalse(editorValue().open);
+        assertEquals(1, repository.catalog.allTasks().size());
+    }
+
     @Test public void editorErrorRequestSurvivesProcessStateUntilAcknowledged() {
         SavedStateHandle handle = new SavedStateHandle();
         editorViewModel = newEditorViewModel(handle, new DirectExecutor());
@@ -1195,8 +1310,12 @@ public final class PresentationStateRobolectricTest {
 
     private TaskEditorViewModel newEditorViewModel(SavedStateHandle handle,
                                                     AbstractExecutorService worker) {
-        return new TaskEditorViewModel(tasks.catalog, tasks.flows, tasks.today,                 clock, logger,
-                new AndroidUiTextProvider(context), handle, worker);
+        return new TaskEditorViewModel(tasks.catalog, tasks.flows, tasks.today, clock, logger,
+                new AndroidUiTextProvider(context), handle, worker, null, sessionDirectory());
+    }
+
+    private java.io.File sessionDirectory() {
+        return new java.io.File(context.getNoBackupFilesDir(), "task-editor");
     }
 
     private ClockInvalidationSource newClockInvalidations() {
