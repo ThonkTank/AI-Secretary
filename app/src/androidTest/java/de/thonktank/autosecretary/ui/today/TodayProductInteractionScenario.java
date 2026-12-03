@@ -168,11 +168,15 @@ final class TodayProductInteractionScenario {
             var activity = session.launch();
             for (boolean all : new boolean[]{false, true}) {
                 View root = activity.getWindow().getDecorView();
-                if (all) object(device, By.res(context.getPackageName(), "navigation_all_tasks")).click();
+                if (all) {
+                    object(device, By.res(context.getPackageName(), "navigation_all_tasks")).click();
+                    object(device, By.res(context.getPackageName(), "navigation_all_tasks").selected(true));
+                }
+                device.waitForIdle();
+                Rect aBounds = object(device, By.descStartsWith(context.getString(R.string.today_open_task, first))).getVisibleBounds();
+                Rect bBounds = object(device, By.descStartsWith(context.getString(R.string.today_open_task, second))).getVisibleBounds();
                 var aTitle = titleView(root, first);
                 var bTitle = titleView(root, second);
-                Rect aBounds = reveal(activity, aTitle);
-                Rect bBounds = reveal(activity, bTitle);
                 View aSheet = ancestorSheet(aTitle), bSheet = ancestorSheet(bTitle);
                 assertTrue(aBounds.centerY() < bBounds.centerY());
                 var finger = new TouchGestureDriver(instrumentation, aTitle);
@@ -198,6 +202,59 @@ final class TodayProductInteractionScenario {
         } finally {
             app.catalog.delete.execute(a);
             app.catalog.delete.execute(b);
+        }
+    }
+
+    void edgeDrag() {
+        Context context = instrumentation.getTargetContext();
+        assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
+        var app = AutoSecretaryApplication.from(context).container();
+        String prefix = "Rand " + UUID.randomUUID().toString().substring(0, 8);
+        var created = new ArrayList<TaskId>();
+        try (var session = new ProductActivitySession(instrumentation)) {
+            app.database.runInTransaction(() -> {
+                for (int i = 0; i < 48; i++) created.add(app.catalog.create.execute(definition(prefix + " · " + i)));
+            });
+            app.today.materializeDue.execute();
+            var initial = queue(app);
+            var first = initial.stream().filter(e -> e.task != null && e.task.task.id.equals(created.get(0))).findFirst().get();
+            var activity = session.launch();
+            var device = UiDevice.getInstance(instrumentation);
+            object(device, By.res(context.getPackageName(), "task_list_filter")).click();
+            object(device, By.res(context.getPackageName(), "task_filter_query")).setText(prefix);
+            object(device, By.res("android", "button1")).click();
+            View root = activity.getWindow().getDecorView();
+            View title = titleView(root, first.task.task.title);
+            View sheet = ancestorSheet(title);
+            android.widget.ScrollView scroll = activity.findViewById(R.id.dashboard_scroll);
+            ViewportColumn column = activity.findViewById(R.id.dashboard_timeline);
+            Rect viewport = new Rect();
+            instrumentation.runOnMainSync(() -> scroll.getGlobalVisibleRect(viewport));
+            var bounds = object(device, By.descStartsWith(context.getString(R.string.today_open_task,
+                    first.task.task.title))).getVisibleBounds();
+            TouchGestureDriver finger = new TouchGestureDriver(instrumentation, title);
+            try {
+                finger.down(new int[]{bounds.centerX(), bounds.centerY()});
+                finger.holdForLongPress();
+                PresentationAwaiter.await(instrumentation, "Vor Randscrollen muss die Zeile angehoben sein",
+                        () -> sheet.getAlpha() == 0f, sheet);
+                app.clockInvalidations.materializeForeground();
+                finger.moveTo(new int[]{bounds.centerX(), viewport.bottom - 5});
+                PresentationAwaiter.await(instrumentation, "Randscrollen hat das Startfenster nicht verlassen",
+                        () -> !sheet.isAttachedToWindow(), column, scroll);
+                finger.moveTo(new int[]{bounds.centerX(), viewport.centerY()});
+                assertEquals(keys(initial), keys(queue(app)));
+            } finally { finger.up(); }
+            PresentationAwaiter.await(instrumentation, "Beim Drop muss die Aufgabe im neuen Fenster erscheinen",
+                    () -> column.row(first.key()) != null && column.index(first.key()) > 1, column);
+            var persisted = keys(queue(app));
+            assertTrue(persisted.indexOf(first.key()) > keys(initial).indexOf(first.key()) + 1);
+            persisted.remove(first.key());
+            var others = keys(initial);
+            others.remove(first.key());
+            assertEquals(others, persisted);
+        } finally {
+            app.database.runInTransaction(() -> { for (var id : created) app.catalog.delete.execute(id); });
         }
     }
 

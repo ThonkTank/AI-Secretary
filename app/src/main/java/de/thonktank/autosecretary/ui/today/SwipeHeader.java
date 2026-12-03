@@ -13,6 +13,7 @@ import android.graphics.PixelFormat;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.os.SystemClock;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.LinearLayout;
@@ -45,7 +46,8 @@ public final class SwipeHeader extends LinearLayout {
     private float startX, startY;
     private boolean tracking, dragging;
     private ValueAnimator settle;
-    private SwipeExit exit;
+    private long releaseTime;
+    private int releaseDirection;
 
     public SwipeHeader(Context context) {
         super(context);
@@ -58,7 +60,7 @@ public final class SwipeHeader extends LinearLayout {
     void moveSurface(View surface) { this.surface = surface; }
 
     void bind(String key, DayPalette colors, Action right, Action left) {
-        if (!key.equals(identity)) reset();
+        if (!key.equals(identity)) { releaseDirection = 0; reset(); }
         identity = key;
         this.palette = colors;
         this.right = right;
@@ -75,7 +77,6 @@ public final class SwipeHeader extends LinearLayout {
         removeCallbacks(returnHome);
         if (settle != null) settle.cancel();
         settle = null;
-        exit = null;
         surface.setTranslationX(0);
         if (backdrop != null) backdrop.getOverlay().remove(reveal);
         backdrop = null;
@@ -111,6 +112,7 @@ public final class SwipeHeader extends LinearLayout {
         float delta = e.getRawX() - startX;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                releaseDirection = 0;
                 reset();
                 tracking = true;
                 startX = e.getRawX();
@@ -146,7 +148,8 @@ public final class SwipeHeader extends LinearLayout {
                     dragging = tracking = false;
                     Action action = delta >= 0 ? right : left;
                     if (Math.abs(delta) >= threshold() && action != null) {
-                        if (ValueAnimator.areAnimatorsEnabled()) exit = SwipeExit.capture(surface);
+                        releaseTime = SystemClock.uptimeMillis();
+                        releaseDirection = delta > 0 ? 1 : -1;
                         postDelayed(returnHome, 90);
                         action.perform.run();
                     } else settleBack();
@@ -170,9 +173,27 @@ public final class SwipeHeader extends LinearLayout {
     }
 
     @Override protected void onDetachedFromWindow() {
-        if (exit != null) exit.finish(surface.getTranslationX());
+        releaseDirection = 0;
         reset();
         super.onDetachedFromWindow();
+    }
+
+    /** Called before a model removal. Scrolling a virtualized row offscreen is just a detach. */
+    static boolean animateRemoval(View row) {
+        if (!ValueAnimator.areAnimatorsEnabled()) return false;
+        if (row instanceof SwipeHeader header && header.releaseDirection != 0
+                && SystemClock.uptimeMillis() - header.releaseTime < 2000) {
+            var exit = SwipeExit.capture(header.surface);
+            if (exit == null) return false;
+            exit.finish(header.releaseDirection);
+            header.releaseDirection = 0;
+            return true;
+        }
+        if (row instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++)
+                if (animateRemoval(group.getChildAt(i))) return true;
+        }
+        return false;
     }
 
     private final class Reveal extends Drawable {
@@ -199,17 +220,15 @@ public final class SwipeHeader extends LinearLayout {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    /** Only the visible area is sampled, once on release. The command can remove its view immediately. */
+    /** Only the visible area is sampled, when the model actually removes the row. The command can remove its view immediately. */
     private static final class SwipeExit {
         final View root;
         final BitmapDrawable sheet;
         final Rect start;
-        final float releaseX;
-        SwipeExit(View root, BitmapDrawable sheet, Rect start, float releaseX) {
+        SwipeExit(View root, BitmapDrawable sheet, Rect start) {
             this.root = root;
             this.sheet = sheet;
             this.start = start;
-            this.releaseX = releaseX;
         }
         static SwipeExit capture(View view) {
             Rect visible = new Rect();
@@ -223,15 +242,14 @@ public final class SwipeHeader extends LinearLayout {
             view.getLocationInWindow(location);
             root.getLocationInWindow(origin);
             visible.offset(location[0] - origin[0], location[1] - origin[1]);
-            return new SwipeExit(root, new BitmapDrawable(view.getResources(), bitmap), visible, view.getTranslationX());
+            return new SwipeExit(root, new BitmapDrawable(view.getResources(), bitmap), visible);
         }
-        void finish(float currentX) {
-            if (!root.isAttachedToWindow() || releaseX == 0) return;
-            int from = Math.round(currentX - releaseX);
-            int to = releaseX < 0 ? -start.right : root.getWidth() - start.left;
-            sheet.setBounds(start.left + from, start.top, start.right + from, start.bottom);
+        void finish(int direction) {
+            if (!root.isAttachedToWindow()) return;
+            int to = direction < 0 ? -start.right : root.getWidth() - start.left;
+            sheet.setBounds(start);
             root.getOverlay().add(sheet);
-            ValueAnimator fly = ValueAnimator.ofInt(from, to);
+            ValueAnimator fly = ValueAnimator.ofInt(0, to);
             fly.setDuration(145);
             fly.addUpdateListener(a -> {
                 int x = (int) a.getAnimatedValue();

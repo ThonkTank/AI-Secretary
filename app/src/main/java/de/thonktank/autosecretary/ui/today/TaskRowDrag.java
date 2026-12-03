@@ -34,19 +34,16 @@ final class TaskRowDrag {
     private final Map<String, TaskListProjection.Row> eligible = new HashMap<>();
     private final Map<String, Group> groups = new HashMap<>();
     private final Map<View, Integer> shifts = new java.util.IdentityHashMap<>();
-    private boolean priority, all, moved, after, consuming;
+    private boolean priority, all, moved, after, consuming, pointerDown;
     private final android.view.ViewTreeObserver.OnScrollChangedListener scrolled = this::refreshLift;
     private final android.view.ViewTreeObserver.OnGlobalLayoutListener laidOut = this::refreshLift;
 
-    private void refreshLift() { if (source != null) update(); }
-
-    boolean hasLift() { return source != null; }
     private float downY, fingerY;
     private String source, target;
     private ScrollView scroll;
     private EdgeAutoScroller edge;
     private ImageView lift;
-    private int liftTop;
+    private int liftTop, cropTop;
     private Runnable stationary;
     private TodayActionSink todayActions;
     private AllTasksActionSink catalogActions;
@@ -80,10 +77,20 @@ final class TaskRowDrag {
         }
         if (pendingSource != null && (!eligible.containsKey(pendingSource)
                 || groups.get(owner(pendingSource)).first != pendingIndex)) {
-            column.animateNextPlacement();
+            column.animateDroppedRow(pendingSource, liftYInColumn());
+            removeLift();
             clearPreview();
         }
         if (source != null && (!eligible.containsKey(source) || target != null && !allowed(target))) cancel();
+    }
+
+    private void refreshLift() { if (source != null) update(); }
+
+    boolean hasLift() { return source != null; }
+
+    private static void trace(String event, String key) {
+        if (de.thonktank.autosecretary.PresentationTrace.enabled())
+            de.thonktank.autosecretary.PresentationTrace.emit("task-drag", event, key);
     }
 
     private String owner(String key) {
@@ -96,10 +103,14 @@ final class TaskRowDrag {
     }
 
     boolean begin(View row, String key, Runnable stationary) {
-        if (!eligible.containsKey(key) || column.scrollHost() == null || !row.isShown()) return false;
+        if (!pointerDown || !eligible.containsKey(key) || column.scrollHost() == null || !row.isShown()) {
+            trace("unavailable", key);
+            return false;
+        }
         Rect visible = new Rect();
         if (!row.getLocalVisibleRect(visible) || visible.isEmpty()) return false;
         restoreRows();
+        trace("lift", key);
         source = key;
         this.stationary = stationary;
         moved = false;
@@ -126,6 +137,7 @@ final class TaskRowDrag {
         overlayHost.getLocationOnScreen(point);
         x -= point[0];
         liftTop = y - point[1];
+        cropTop = visible.top;
         lift.layout(x, liftTop, x + bitmap.getWidth(), liftTop + bitmap.getHeight());
         overlayHost.getOverlay().add(lift);
         edge = new EdgeAutoScroller(new EdgeAutoScroller.AndroidScrollHost(scroll),
@@ -145,6 +157,7 @@ final class TaskRowDrag {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 cancel();
+                pointerDown = true;
                 consuming = false;
                 downY = event.getRawY();
                 return false;
@@ -156,6 +169,7 @@ final class TaskRowDrag {
                 }
                 break;
             case MotionEvent.ACTION_UP:
+                pointerDown = false;
                 if (source != null) {
                     fingerY = event.getRawY();
                     update();
@@ -164,6 +178,7 @@ final class TaskRowDrag {
                 break;
             case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_CANCEL:
+                pointerDown = false;
                 cancel();
                 break;
             default:
@@ -224,9 +239,11 @@ final class TaskRowDrag {
             drop = insertion != from.first && insertion != from.last + 1
                     || !priority && moving.entry().task.slot != destination.entry().task.slot;
         }
-        endLift();
+        trace(drop ? "drop" : "return", key);
+        stopTracking();
         if (drop) {
             pendingSource = key;
+            source = target = null;
             pendingIndex = from.first;
             // Keep the preview in place while the transaction publishes the authoritative order.
             column.postDelayed(rollback, 450);
@@ -235,36 +252,47 @@ final class TaskRowDrag {
             else todayActions.emit(TodayAction.reorderTask(moving.entry().task.actionTarget,
                     destination.entry().task.actionTarget.item, insertAfter));
         } else restoreRows();
+        source = target = null;
         if (hold != null) hold.run();
     }
 
-    private void endLift() {
-        if (source == null) return;
-        View row = column.row(source);
+    private float liftYInColumn() {
+        overlayHost.getLocationOnScreen(point);
+        float y = liftTop + point[1] + fingerY - downY - cropTop;
+        column.getLocationOnScreen(point);
+        return y - point[1];
+    }
+
+    private void removeLift() {
+        if (lift == null) return;
+        View row = column.row(pendingSource != null ? pendingSource : source);
         if (row != null) {
-            row.getLocationOnScreen(point);
-            int top = point[1] - Math.round(row.getTranslationY());
-            overlayHost.getLocationOnScreen(point);
-            row.setTranslationY(liftTop + point[1] + fingerY - downY - top);
+            row.setTranslationY(liftYInColumn() - row.getTop());
         }
         for (View view : column.mountedRows().values()) view.setAlpha(1f);
         overlayHost.getOverlay().remove(lift);
         overlayHost = null;
         lift = null;
+    }
+
+    private void stopTracking() {
+        if (source == null) return;
         edge.stop();
         column.getViewTreeObserver().removeOnScrollChangedListener(scrolled);
         column.getViewTreeObserver().removeOnGlobalLayoutListener(laidOut);
         column.requestDisallowInterceptTouchEvent(false);
-        source = target = null;
         stationary = null;
     }
 
     void cancel() {
-        endLift();
+        if (source != null) trace("cancel", source);
+        stopTracking();
         restoreRows();
+        source = target = null;
     }
 
     private void restoreRows() {
+        removeLift();
         if (shifts.isEmpty() && pendingSource == null) return;
         for (View row : column.mountedRows().values()) {
             row.setAlpha(1f);

@@ -48,6 +48,11 @@ final class ViewportColumn extends LinearLayout {
         mounted.forEach((key, view) -> previousPositions.put(key, view.getY()));
     }
 
+    void animateDroppedRow(String key, float oldY) {
+        animateNextPlacement();
+        previousPositions.put(key, oldY);
+    }
+
     private ScrollView scroll;
     static final class Anchor {
         final String key;
@@ -79,9 +84,10 @@ final class ViewportColumn extends LinearLayout {
             indices.put(keys[i], i);
             if (keys[i].equals(selectedKey)) pinned = i;
         }
-        if (previousPositions == null && mounted.entrySet().stream().anyMatch(
-                entry -> entry.getValue().getTranslationX() != 0 && !indices.containsKey(entry.getKey())))
-            animateNextPlacement();
+        for (var entry : mounted.entrySet()) {
+            if (!indices.containsKey(entry.getKey()) && SwipeHeader.animateRemoval(entry.getValue())
+                    && previousPositions == null) animateNextPlacement();
+        }
         heights.keySet().retainAll(new java.util.HashSet<>(Arrays.asList(keys)));
         measureOffsets();
         refresh(true);

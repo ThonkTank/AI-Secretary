@@ -149,7 +149,7 @@ public final class FocusStepListLayout extends ViewGroup {
         }
         for (Map.Entry<String, FocusStepRowView> entry : rowCache.entrySet()) {
             if (retained.containsKey(entry.getKey())) continue;
-            if (entry.getValue().getTranslationX() != 0) {
+            if (SwipeHeader.animateRemoval(entry.getValue())) {
                 for (FocusStepRowView sibling : retained.values()) animateNextPosition(sibling);
             }
             removeView(entry.getValue());

@@ -37,7 +37,8 @@ public final class TaskOrdering {
 
     /** Returns only changed definitions. The positions occupied by other priorities stay in order. */
     public List<Task> moveWithinPriority(List<Task> tasks, TaskId sourceId, TaskId targetId, boolean after) {
-        List<Task> ordered = sorted(tasks);
+        List<Task> ordered = new ArrayList<>(tasks);
+        ordered.sort(Comparator.comparingLong((Task task) -> task.catalogOrder).thenComparing(task -> task.id.value));
         int source = indexOf(ordered, sourceId), target = indexOf(ordered, targetId);
         if (source < 0 || target < 0 || source == target) return List.of();
         TaskPriority priority = ordered.get(source).priority;
@@ -64,7 +65,7 @@ public final class TaskOrdering {
 
     public List<Task> sorted(List<Task> tasks) {
         List<Task> result = new ArrayList<>(tasks);
-        result.sort(Comparator.comparingLong((Task task) -> task.catalogOrder).thenComparing(task -> task.id.value));
+        result.sort(Comparator.comparingLong(task -> task.catalogOrder));
         return result;
     }
 
