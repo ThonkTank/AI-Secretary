@@ -63,6 +63,10 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
 5. Der Paketjob bindet die unterstützte Mindestversion aus `release/upgrade-baseline.json`
    und den jüngsten stabilen Offline-Release. Die Mindestversion ist 0.2.226, Schema 36.
    Tag, Commit, Metadaten-/APK-Hash und Produktionsidentität werden vor dem Build geprüft.
+   Der Paketjob liest den höchsten Room-Schemaexport aus dem gebundenen Git-Commit der
+   Quell-APK und aus dem Checkout des Kandidaten. Bei beiden müssen Versionsnummer im
+   Dateinamen und Datenbankversion im Export übereinstimmen. Das funktioniert auch mit
+   dem vollständigen Exportverlauf der Mindestversion und den veröffentlichten v1-Metadaten.
    Bei zwei unterschiedlichen Versionen bekommt jede Quelle eine eigene Fixture. Die Pipeline
    signiert die Kandidaten-APK einmal und archiviert sie mit Test-APK, Quellen und Releaseplan.
 6. Ein isolierter API-35-Emulator führt je Quelle ein signiertes In-place-Upgrade durch.
@@ -153,7 +157,7 @@ in GitHub Actions.
 
 Das signierte Produkt trägt den Tag-Präfix `forest-offline-`. Die APK enthält die
 unkomprimierten, per SHA-256 geprüften Qwen-Gewichte und die native CPU-Laufzeit für die
-vier Android-ABIs. Das Gesamtlimit beträgt 768 MiB. Der Build prüft Modell, native
+vier Android-ABIs. Das Gesamtlimit beträgt 768 MiB. Der Build prüft auch in der signierten Kandidaten-APK Modell, native
 Bibliotheken und verbleibenden App-Anteil separat. Beim ersten Senden braucht Android
 zusätzlich rund 639 MB privaten Speicher für die per mmap geladene Modelldatei.
 

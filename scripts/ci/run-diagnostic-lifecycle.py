@@ -9,10 +9,14 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
+import sys
 import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/release"))
+from room_schema import local_schema_version
+
 NAMESPACE = "de.thonktank.autosecretary"
 PACKAGE = NAMESPACE + ".test"
 HELPER = PACKAGE + ".test"
@@ -230,8 +234,7 @@ def run(serial: str, reports: Path) -> None:
     reports.mkdir(parents=True, exist_ok=True)
     try:
         # The isolated diagnostic target was built from this checkout.
-        database_contract = ROOT / "app/src/main/java/de/thonktank/autosecretary/DatabaseContract.java"
-        version = int(re.search(r"\bint VERSION = (\d+);", database_contract.read_text()).group(1))
+        version = local_schema_version(ROOT / "app/schemas")
         control = reports / "normal-control"
         control.mkdir()
         device.probe(control, "seed", "DiagnosticFixtureInstrumentation", "OK (1 diagnostic fixture)",

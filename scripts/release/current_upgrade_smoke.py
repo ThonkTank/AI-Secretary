@@ -13,7 +13,8 @@ import subprocess
 import sys
 
 from release_tool import version_from_tag, file_sha256
-from upgrade_fixture_tool import (COMMIT, DATABASE_CONTRACT, UpgradeFixtureError, database_version,
+from room_schema import database_version, latest_export, local_schema_version
+from upgrade_fixture_tool import (COMMIT, UpgradeFixtureError,
                                   read_json, write_json, validate_current_smoke, verify_source)
 
 
@@ -47,10 +48,8 @@ def select_source(plan: dict, releases: list[dict]) -> dict:
 
 
 def fixture(plan: dict, release: dict, tag_ref: dict, metadata_path: Path, apk_path: Path,
-            source_contract: str, target_contract: str, template: dict,
+            source_version: int, target_version: int, template: dict,
             fixture_id: str = "current-production") -> dict:
-    source_version = database_version(source_contract)
-    target_version = database_version(target_contract)
     if template.get("databaseVersion") != source_version:
         raise UpgradeFixtureError(f"No current smoke template for source schema {source_version}")
     metadata = read_json(metadata_path)
@@ -95,6 +94,19 @@ def gh_json(endpoint: str) -> dict:
     return json.loads(subprocess.check_output(["gh", "api", endpoint], text=True))
 
 
+def published_schema(repository: str, commit: str) -> tuple[Path, dict]:
+    tree = gh_json(f"repos/{repository}/git/trees/{commit}?recursive=1")
+    if tree.get("truncated") is not False:
+        raise UpgradeFixtureError("Cannot select a schema from an incomplete source tree")
+    paths = (item["path"] for item in tree["tree"]
+             if item["type"] == "blob" and re.fullmatch(r"app/schemas/[^/]+/[^/]+\.json", item["path"]))
+    path = latest_export(paths)
+    encoded = gh_json(f"repos/{repository}/contents/{path.as_posix()}?ref={commit}")
+    if encoded.get("encoding") != "base64":
+        raise UpgradeFixtureError("Source schema content is unavailable")
+    return path, json.loads(base64.b64decode(encoded["content"]))
+
+
 def select_sources(plan: dict, releases: list[dict], baseline: dict) -> dict[str, dict]:
     current = select_source(plan, releases)
     if baseline["tag"] != plan["upgradeFromTag"]:
@@ -108,7 +120,7 @@ def select_sources(plan: dict, releases: list[dict], baseline: dict) -> dict[str
     return {"baseline-production": matches[0], "current-production": current}
 
 
-def prepare_source(plan: dict, release: dict, fixture_id: str, target_contract: Path,
+def prepare_source(plan: dict, release: dict, fixture_id: str, target_version: int,
                    templates: Path, output: Path, baseline: dict) -> None:
     repository = plan["repository"]
     source = output / fixture_id
@@ -116,23 +128,22 @@ def prepare_source(plan: dict, release: dict, fixture_id: str, target_contract: 
     tag = release["tag_name"]
     commit = release["target_commitish"]
     tag_ref = gh_json(f"repos/{repository}/git/ref/tags/{tag}")
-    encoded = gh_json(f"repos/{repository}/contents/{DATABASE_CONTRACT}?ref={commit}")
-    source_contract = base64.b64decode(encoded["content"], validate=False).decode("utf-8")
-    version = database_version(source_contract)
+    path, schema = published_schema(repository, commit)
+    version = database_version(path, schema)
     template = read_json(templates / f"schema-{version}.json")
     subprocess.run(["gh", "release", "download", tag, "--repo", repository, "--dir", str(source),
                     "--pattern", plan["apkAsset"], "--pattern", plan["metadataAsset"]], check=True)
     result = fixture(plan, release, tag_ref, source / plan["metadataAsset"],
-                     source / plan["apkAsset"], source_contract, target_contract.read_text(), template, fixture_id)
+                     source / plan["apkAsset"], version, target_version, template, fixture_id)
     if tag == baseline["tag"] and any(result["source"][field] != value for field, value in baseline.items()):
         raise UpgradeFixtureError("Downloaded baseline differs from fixed release identity")
     write_json(source / "release.json", release)
     write_json(source / "tag-ref.json", tag_ref)
-    (source / "DatabaseContract.java").write_text(source_contract)
+    write_json(source / path.name, schema)
     write_json(output / "assets" / f"{fixture_id}.json", result)
 
 
-def prepare(plan: dict, releases: list[dict], target_contract: Path, templates: Path,
+def prepare(plan: dict, releases: list[dict], target_version: int, templates: Path,
             output: Path, baseline: dict) -> None:
     required = {"tag", "commitSha", "databaseVersion", "versionCode", "versionName",
                 "apkSha256", "metadataSha256"}
@@ -141,7 +152,7 @@ def prepare(plan: dict, releases: list[dict], target_contract: Path, templates: 
     sources = select_sources(plan, releases, baseline)
     output.mkdir(parents=True, exist_ok=False)
     for fixture_id, release in sources.items():
-        prepare_source(plan, release, fixture_id, target_contract, templates, output, baseline)
+        prepare_source(plan, release, fixture_id, target_version, templates, output, baseline)
     write_json(output / "sources.json", list(sources))
 
 
@@ -149,13 +160,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", type=Path, required=True)
     parser.add_argument("--releases", type=Path, required=True)
-    parser.add_argument("--target-contract", type=Path, default=Path(DATABASE_CONTRACT))
+    parser.add_argument("--schemas", type=Path, default=Path("app/schemas"))
     parser.add_argument("--baseline", type=Path, default=Path("release/upgrade-baseline.json"))
     parser.add_argument("--templates", type=Path, default=Path("release/current-smoke"))
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
     try:
-        prepare(read_json(args.plan), read_json(args.releases), args.target_contract,
+        prepare(read_json(args.plan), read_json(args.releases), local_schema_version(args.schemas),
                 args.templates, args.output_dir, read_json(args.baseline))
         return 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:

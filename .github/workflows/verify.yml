@@ -478,6 +478,7 @@ jobs:
           mkdir -p "$CANDIDATE"
           cp -R "$RUNNER_TEMP/current-upgrade-smoke" "$CANDIDATE/current-upgrade"
           cp app/build/outputs/apk/release/app-release.apk "$CANDIDATE/$APK_ASSET"
+          python3 scripts/ci/check-assistant-apk.py "$CANDIDATE/$APK_ASSET" 8
           APKSIGNER="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner"
           AAPT="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt"
           "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$SIGNING_KEY_ALIAS" \
