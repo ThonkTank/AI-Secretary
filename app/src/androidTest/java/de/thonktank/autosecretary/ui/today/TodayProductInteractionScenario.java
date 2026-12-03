@@ -344,7 +344,7 @@ final class TodayProductInteractionScenario {
                             : !header.isAttachedToWindow() && find(root, v -> v instanceof TextView text
                             && title.contentEquals(text.getText())) == null;
                 }, root);
-                assertTrue(app.database.today().resumptions().stream().anyMatch(value -> value.ownerId.equals(owner.id)
+                assertTrue(app.database.todayPlacements().resumptions().stream().anyMatch(value -> value.ownerId.equals(owner.id)
                         && value.stepId.equals(results.get(0).id)));
                 assertFalse(keys(queue(app)).contains(owner.key()));
             }

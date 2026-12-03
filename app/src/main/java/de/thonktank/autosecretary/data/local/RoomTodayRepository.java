@@ -9,9 +9,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
-import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
-import de.thonktank.autosecretary.domain.today.TaskResumption;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -29,52 +27,6 @@ public final class RoomTodayRepository implements TodayRepository {
         idQueries = new RoomIdQueries(database);
     }
 
-    @Override public List<TaskResumption> resumptions() {
-        var result = new ArrayList<TaskResumption>();
-        for (var row : dao.resumptions()) result.add(TaskResumption.fromStorage(
-                TodayPlacement.Kind.valueOf(row.kind),
-                row.ownerId, row.stepId, LocalDate.parse(row.resumeOn)));
-        return result;
-    }
-
-    @Override public void putResumption(TaskResumption value, LocalDate day) {
-        dao.pruneResumptions(day.toString());
-        dao.putResumption(new TaskResumptionEntity(value.kind().name(), value.ownerId(), value.stepId(),
-                value.resumeOn().toString()));
-    }
-
-    @Override public java.util.Set<String> hiddenToday(LocalDate day) {
-        return new java.util.HashSet<>(dao.hiddenToday(day.toString()));
-    }
-
-    @Override public void setTodayHidden(
-            de.thonktank.autosecretary.domain.model.TodayPlacement.Kind kind,
-            String id, LocalDate day, boolean hidden) {
-        String date = day.toString();
-        if (hidden) {
-            dao.deleteExpiredHiddenItems(date);
-            dao.putHiddenItem(new TodayHiddenItemEntity(kind.name(), id, date));
-        } else {
-            dao.restoreHiddenItem(kind.name(), id, date);
-        }
-    }
-
-    @Override public List<de.thonktank.autosecretary.domain.model.TodayPlacement> todayPlacements() {
-        List<de.thonktank.autosecretary.domain.model.TodayPlacement> result = new ArrayList<>();
-        for (TodayPlacementEntity e : dao.activeTodayPlacements())
-            result.add(new de.thonktank.autosecretary.domain.model.TodayPlacement(
-                    de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.valueOf(e.kind),
-                    e.id, LocalDate.parse(e.displayOn), TaskSlot.fromStorage(e.slot), e.position));
-        return result;
-    }
-    @Override public void putTodayPlacement(de.thonktank.autosecretary.domain.model.TodayPlacement p) {
-        dao.putTodayPlacement(new TodayPlacementEntity(p.kind.name(), p.id,
-                p.displayOn.toString(), p.slot.storageCode, p.position));
-    }
-    @Override public void deleteTodayPlacement(
-            de.thonktank.autosecretary.domain.model.TodayPlacement.Kind kind, String id) {
-        dao.deleteTodayPlacement(kind.name(), id);
-    }
     @Override public void insertOccurrence(Occurrence value) {
         dao.insertOccurrence(mapper.toEntity(value));
     }
@@ -180,10 +132,6 @@ public final class RoomTodayRepository implements TodayRepository {
     @Override public RewardBooking findRewardBooking(String id) {
         RewardBookingEntity value = dao.ledgerRewardBooking(id);
         return value == null ? null : booking(value);
-    }
-
-    @Override public void pruneTodayPlacements() {
-        dao.pruneTodayPlacements();
     }
 
     @Override public List<RewardBooking> rewardBookings(String occurrenceId) {

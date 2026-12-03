@@ -154,26 +154,48 @@ public final class GraphFlowRuntime implements FlowProgression {
         boolean passChanged;
         do {
             passChanged = false;
-            for (FlowGraphRunRecord record : runs.active()) {
+            List<FlowGraphRunRecord> active = runs.active();
+            if (active.isEmpty()) break;
+            Map<String, Integer> total = capacityTotals();
+            Map<String, Long> used = new HashMap<>(runs.consumingUnits());
+            for (FlowGraphRunRecord record : active) {
                 long now = moments.nowEpochMillis();
-                FlowGraphRun next = execution.settle(record.run, now, capacity(record.run.id));
+                // The reducer adds the current run's own claims. Subsequent runs must see
+                // releases and reservations made earlier in this same transaction.
+                countClaims(used, record.run, -1);
+                FlowGraphRun next = execution.settle(record.run, now, new FlowGraphExecution.Capacity(total, used));
+                countClaims(used, next, 1);
                 if (next != record.run) { runs.update(next, now); passChanged = true; }
-                if (ensureOffers(runs.find(next.id), now)) passChanged = true;
+                if (ensureOffers(record, next.availableSteps(), now)) passChanged = true;
             }
             changed |= passChanged;
         } while (passChanged); // Monotone settle; a later release can unblock an earlier run.
         return changed;
     }
 
+    private static void countClaims(Map<String, Long> used, FlowGraphRun run, int direction) {
+        for (FlowGraphRun.Lease lease : run.leases) {
+            if (lease.state.consumesCapacity())
+                used.merge(lease.resourceId, direction * (long) lease.units, Math::addExact);
+        }
+    }
+
     public FlowGraphExecution.Capacity capacity(String excludedRunId) {
+        return new FlowGraphExecution.Capacity(capacityTotals(), runs.consumingUnitsExcluding(excludedRunId));
+    }
+
+    private Map<String, Integer> capacityTotals() {
         Map<String, Integer> total = new HashMap<>();
         for (CapacityResource resource : flows.capacityResources()) total.put(resource.id, resource.capacity);
-        return new FlowGraphExecution.Capacity(total, runs.consumingUnitsExcluding(excludedRunId));
+        return total;
     }
 
     private boolean ensureOffers(FlowGraphRunRecord record, long now) {
+        return ensureOffers(record, record.run.availableSteps(), now);
+    }
+
+    private boolean ensureOffers(FlowGraphRunRecord record, List<FlowGraphRun.Step> available, long now) {
         boolean created = false;
-        List<FlowGraphRun.Step> available = record.run.availableSteps();
         List<String> runtimeIds = new ArrayList<>(available.size());
         for (FlowGraphRun.Step action : available) runtimeIds.add(action.id);
         Map<String, OccurrenceStep> offers = steps.openFlowOffers(runtimeIds);

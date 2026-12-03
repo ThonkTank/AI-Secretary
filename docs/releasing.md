@@ -72,8 +72,12 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
 6. Ein isolierter API-35-Emulator führt je Quelle ein signiertes In-place-Upgrade durch.
    Der Test prüft Aufgaben, Today-Platzierung, Ablaufhistorie, Schritt- und Wiederholungswerte,
    Timer, Buchungen, Assistentenverlauf samt offenem Vorschlag, Schreibbelege, Einstellungen
-   und bestehende Recovery-Einträge. `current_upgrade_clock.py` bindet die Uhr an den
-   Planungstag der Fixture und stellt sie anschließend wieder her. Der Diagnosezugang wird
+   und bestehende Recovery-Einträge. Am Planungstag müssen eine auf morgen zurückgestellte
+   Aufgabe und ein wartender Waschgang mit belegter Maschine das Upgrade überstehen.
+   Am Folgetag öffnet der Emulator den Kandidaten erneut. Die Maschine wird frei, die beiden
+   Folgeschritte erhalten eigene Angebote und die Widgetaktion erledigt die zurückgestellte
+   Ausführung. Ein weiterer Prozessstart mit wiederholter Widgetaktion prüft dieselben
+   Angebots- und Buchungs-IDs. `current_upgrade_clock.py` stellt die ursprüngliche Uhr wieder her. Der Diagnosezugang wird
    mit dem produktionssignierten Helper vor und nach dem Upgrade geprüft. Jede ausgewählte
    Quelle muss erfolgreich sein, bevor Publish laufen kann. Die Quell- und Ziel-APK besitzen
    denselben Paketnamen und Signaturschlüssel, der Versionscode steigt zwingend.

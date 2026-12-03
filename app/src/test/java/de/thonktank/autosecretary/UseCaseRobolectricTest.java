@@ -111,7 +111,7 @@ public final class UseCaseRobolectricTest {
 
     @Test public void createMaterializeAndLoadAreSeparateAndIdempotent() {
         CreateTask create = new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids);
-        MaterializeDueOccurrences materialize = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids);
+        MaterializeDueOccurrences materialize = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids);
         LoadDashboard load = repository.dashboard();
         create.execute(TaskDefinition.basic("Morgenroutine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Arrays.asList("Duschen", "Anziehen")));
@@ -190,7 +190,7 @@ public final class UseCaseRobolectricTest {
         assertEquals(Arrays.asList(TaskSlot.MORNING, TaskSlot.EVENING), catalog.schedule.stream()
                 .map(value -> value.slot).collect(java.util.stream.Collectors.toList()));
 
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         assertEquals(Arrays.asList(TaskSlot.MORNING, TaskSlot.EVENING),
                 repository.dashboard().execute(TODAY).tasks.stream()
                         .map(value -> value.displaySlot)
@@ -206,7 +206,7 @@ public final class UseCaseRobolectricTest {
         for (int i = 0; i < 6; i++)
             create.execute(TaskDefinition.basic("Aufgabe " + i, TaskSlot.MORNING,
                     Recurrence.DAILY, 1, 0, Arrays.asList("Schritt A", "Schritt B")));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         LoadDashboard load = repository.dashboard();
 
         queries.clear();
@@ -246,7 +246,7 @@ public final class UseCaseRobolectricTest {
                 repository.transactions, clock, ids);
         create.execute(TaskDefinition.basic("Viele Schritte", TaskSlot.MORNING, Recurrence.DAILY,
                 1, 0, Collections.emptyList()));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, ids).execute();
         String occurrence = repository.today.openOccurrences().get(0).id;
         List<OccurrenceStepEntity> rows = new ArrayList<>();
@@ -323,7 +323,7 @@ public final class UseCaseRobolectricTest {
         TaskId task = create.execute(TaskDefinition.basic("Aktiv", TaskSlot.MORNING, recurrence,
                 1, 0, List.of("Tun")));
         MaterializeDueOccurrences plan = new MaterializeDueOccurrences(repository.catalog, repository.steps,
-                repository.today, repository.flows, repository.transactions, clock, ids);
+                repository.today, repository.placements, repository.flows, repository.transactions, clock, ids);
         plan.execute();
         String open = repository.today.openOccurrence(task).id;
         for (int i = 1; i <= 500; i++) {
@@ -346,7 +346,7 @@ public final class UseCaseRobolectricTest {
         for (int i = 0; i < 6; i++)
             create.execute(TaskDefinition.basic("Aufgabe " + i, TaskSlot.MORNING,
                     Recurrence.DAILY, 1, 0, Arrays.asList("Schritt A", "Schritt B")));
-        MaterializeDueOccurrences materialize = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids);
+        MaterializeDueOccurrences materialize = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids);
 
         queries.clear();
         materialize.execute();
@@ -434,14 +434,14 @@ public final class UseCaseRobolectricTest {
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(TaskDefinition.basic(
                 "Routine", TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 Collections.singletonList("Schritt")));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         String stepId = repository.steps.occurrenceSteps(occurrence.id).get(0).id;
 
         new ToggleStep(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(stepId);
         assertTrue(repository.steps.findOccurrenceStep(stepId).done);
 
-        CompleteOccurrence complete = new CompleteOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions, clock);
+        CompleteOccurrence complete = new CompleteOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock);
         complete.execute(occurrence.id);
         complete.execute(occurrence.id);
 
@@ -457,13 +457,13 @@ public final class UseCaseRobolectricTest {
                 Recurrence.ONCE, 1, 0, Collections.emptyList()));
         create.execute(TaskDefinition.basic("Zweite", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, Collections.emptyList()));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         LoadDashboard load = repository.dashboard();
         Dashboard before = load.execute(TODAY);
         TaskId first = before.tasks.get(0).task.id;
         String occurrenceId = before.tasks.get(0).occurrence.id;
 
-        new MoveTodayItem(repository.today, load, repository.transactions, clock).execute(
+        new MoveTodayItem(repository.placements, load, repository.transactions, clock).execute(
                 TodayPlacement.Kind.OCCURRENCE, occurrenceId, MoveTodayItem.Action.LATER);
         Dashboard after = load.execute(TODAY);
 
@@ -479,7 +479,7 @@ public final class UseCaseRobolectricTest {
         repository.catalog.putScheduleEntries(Collections.singletonList(
                 new de.thonktank.autosecretary.domain.model.TaskScheduleEntry(
                         "ongoing-schedule", ongoing.id, TaskSlot.LATER, 1_024L)));
-        CloseOngoingTask close = new CloseOngoingTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock);
+        CloseOngoingTask close = new CloseOngoingTask(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock);
 
         close.execute(ongoing.id);
         close.execute(ongoing.id);
@@ -496,7 +496,7 @@ public final class UseCaseRobolectricTest {
                 .filter(value -> value.target
                         == de.thonktank.autosecretary.domain.model.RewardBooking.Target.HEAD)
                 .mapToInt(value -> value.xpDelta).sum());
-        new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(completion.id);
+        new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(completion.id);
 
         assertFalse(repository.catalog.findTask(ongoing.id).archived);
         assertFalse(repository.catalog.findTask(ongoing.id).conditionDone);
@@ -515,13 +515,13 @@ public final class UseCaseRobolectricTest {
         Occurrence newer = new Occurrence("newer", task.id, TODAY,
                 TaskSlot.MORNING, OccurrenceState.OPEN, 2, null);
         repository.today.insertOccurrence(older); repository.today.insertOccurrence(newer);
-        CompleteOccurrence complete = new CompleteOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions, clock);
+        CompleteOccurrence complete = new CompleteOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock);
         complete.execute(older.id); complete.execute(newer.id);
         assertEquals(30, repository.today.xp());
         assertEquals(TODAY.plusDays(1), repository.catalog.findTask(task.id).nextDueOn);
 
         queries.clear();
-        RewardReceipt undo = new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(older.id);
+        RewardReceipt undo = new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(older.id);
 
         assertEquals(-15, undo.xp);
         assertEquals(15, repository.today.xp());

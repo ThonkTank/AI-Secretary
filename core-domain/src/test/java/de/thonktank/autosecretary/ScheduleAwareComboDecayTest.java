@@ -116,7 +116,7 @@ public final class ScheduleAwareComboDecayTest {
         fixture.decay.execute();
         Occurrence carried = fixture.repository.openOccurrences().get(0);
 
-        assertTrue(new CompleteOccurrence(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today, fixture.repository.transactions, fixture.clock)
+        assertTrue(new CompleteOccurrence(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today, fixture.repository.placements, fixture.repository.transactions, fixture.clock)
                 .execute(carried.id).xp > 0);
         assertEquals(11, fixture.repository.combo(ComboProgress.taskOwner(first.taskId)).points);
     }
@@ -139,7 +139,7 @@ public final class ScheduleAwareComboDecayTest {
         assertEquals(MONDAY, first.tasks.get(0).occurrence.scheduledOn);
         assertEquals(2, first.tasks.get(0).backlogCount);
 
-        new CompleteOccurrence(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today, fixture.repository.transactions, fixture.clock)
+        new CompleteOccurrence(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today, fixture.repository.placements, fixture.repository.transactions, fixture.clock)
                 .execute(first.tasks.get(0).occurrence.id);
         de.thonktank.autosecretary.domain.model.Dashboard next =
                 fixture.repository.dashboard().execute(fixture.clock.today());
@@ -151,7 +151,7 @@ public final class ScheduleAwareComboDecayTest {
         // Completing a later execution must leave the older outstanding date open.
         Occurrence latest = fixture.repository.openOccurrences().stream()
                 .filter(value -> value.scheduledOn.equals(MONDAY.plusDays(2))).findFirst().orElseThrow();
-        new CompleteOccurrence(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today,
+        new CompleteOccurrence(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today, fixture.repository.placements,
                 fixture.repository.transactions, fixture.clock).execute(latest.id);
         var outstanding = fixture.repository.openComboObligations(ComboProgress.taskOwner(latest.taskId), latest.slot);
         assertEquals(1, outstanding.size());
@@ -163,7 +163,7 @@ public final class ScheduleAwareComboDecayTest {
         final MutableClock clock = new MutableClock(MONDAY);
         final IncrementingIds ids = new IncrementingIds();
         final MaterializeDueOccurrences materialize =
-                new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids);
+                new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids);
         final ApplyComboDecay decay;
 
         Fixture(ComboPolicy policy) {

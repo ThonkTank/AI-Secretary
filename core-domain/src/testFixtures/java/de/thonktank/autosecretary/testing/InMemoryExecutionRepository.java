@@ -16,6 +16,7 @@ import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
@@ -44,6 +45,7 @@ public final class InMemoryExecutionRepository {
     public final CatalogRepository catalog = adapter(CatalogRepository.class);
     public final StepRepository steps = adapter(StepRepository.class);
     public final TodayRepository today = adapter(TodayRepository.class);
+    public final TodayPlacementRepository placements = adapter(TodayPlacementRepository.class);
     public final FlowRepository flows = adapter(FlowRepository.class);
     public final TransactionRunner transactions = adapter(TransactionRunner.class);
     private Map<TaskId, Task> tasks = new LinkedHashMap<>();
@@ -65,7 +67,7 @@ public final class InMemoryExecutionRepository {
     public LoadDashboard dashboard() {
         LoadGraphFlowSheets graph = new LoadGraphFlowSheets(catalog, steps, today, flows,
                 adapter(FlowGraphDefinitionRepository.class), adapter(FlowGraphRunRepository.class), transactions);
-        return new LoadDashboard(catalog, steps, today, transactions, graph);
+        return new LoadDashboard(catalog, steps, today, placements, transactions, graph);
     }
 
     private <T> T adapter(Class<T> port) {

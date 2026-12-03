@@ -13,14 +13,6 @@ import java.util.List;
 
 /** Occurrences, materialization state, rewards, combos and obligations. */
 public interface TodayRepository {
-    List<de.thonktank.autosecretary.domain.today.TaskResumption> resumptions();
-    void putResumption(de.thonktank.autosecretary.domain.today.TaskResumption value, LocalDate day);
-    java.util.List<de.thonktank.autosecretary.domain.model.TodayPlacement> todayPlacements();
-    java.util.Set<String> hiddenToday(LocalDate day);
-    void setTodayHidden(de.thonktank.autosecretary.domain.model.TodayPlacement.Kind kind,
-                        String id, LocalDate day, boolean hidden);
-    void putTodayPlacement(de.thonktank.autosecretary.domain.model.TodayPlacement placement);
-    void deleteTodayPlacement(de.thonktank.autosecretary.domain.model.TodayPlacement.Kind kind, String id);
     void insertOccurrence(Occurrence occurrence);
     void updateOccurrence(Occurrence occurrence);
     void deleteOccurrence(String id);
@@ -48,7 +40,6 @@ public interface TodayRepository {
     List<ComboProgress> combos();
     long vesselXpForFlowStep(String runId, String ownerId);
     RewardBooking findRewardBooking(String id);
-    void pruneTodayPlacements();
     void insertRewardBooking(RewardBooking booking);
     List<RewardBooking> rewardBookings(String occurrenceId);
     List<RewardBooking> rewardBookings(List<String> occurrenceIds);

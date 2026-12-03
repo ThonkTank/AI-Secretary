@@ -62,7 +62,7 @@ public final class CompletionInMemoryTest {
         repository.putCombo(new ComboProgress(ComboProgress.taskOwner(occurrence.taskId),
                 occurrence.taskId, ComboProgress.Kind.TASK, 3, TODAY));
 
-        RewardReceipt completed = new CompleteOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(occurrence.id);
+        RewardReceipt completed = new CompleteOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(occurrence.id);
 
         assertEquals(3, completed.bookings.size());
         assertEquals(1, completed.bookings.stream().map(value -> value.transactionId)
@@ -73,7 +73,7 @@ public final class CompletionInMemoryTest {
         assertEquals(TODAY.plusDays(1), repository.findTask(occurrence.taskId).nextDueOn);
         assertEquals(3, repository.rewardBookings(occurrence.id).size());
 
-        RewardReceipt undone = new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(occurrence.id);
+        RewardReceipt undone = new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(occurrence.id);
 
         assertEquals(RewardBooking.Kind.REVERSAL, undone.bookings.get(0).kind);
         assertEquals(completed.bookings.get(2).id, undone.bookings.get(0).reversesBookingId);
@@ -83,9 +83,9 @@ public final class CompletionInMemoryTest {
         assertEquals(TODAY.plusDays(1), repository.findTask(occurrence.taskId).nextDueOn);
         assertTrue(repository.findOccurrenceStep(first.id).done);
         assertEquals(4, repository.rewardBookings(occurrence.id).size());
-        assertEquals(0, new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(occurrence.id).xp);
+        assertEquals(0, new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(occurrence.id).xp);
 
-        RewardReceipt recompleted = new CompleteOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(occurrence.id);
+        RewardReceipt recompleted = new CompleteOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(occurrence.id);
         assertEquals(70, recompleted.xp);
         assertNotEquals(completed.transactionId, recompleted.transactionId);
         assertEquals(70, repository.xp());
@@ -114,13 +114,13 @@ public final class CompletionInMemoryTest {
                 "Vertrag unterschrieben");
         Task task = repository.allTasks().get(0);
 
-        RewardReceipt closed = new CloseOngoingTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(task.id);
+        RewardReceipt closed = new CloseOngoingTask(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(task.id);
         Occurrence occurrence = repository.occurrences(task.id).get(0);
         assertEquals(10, closed.xp);
         assertTrue(repository.findTask(task.id).conditionDone);
         assertTrue(repository.findTask(task.id).archived);
 
-        RewardReceipt undone = new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(occurrence.id);
+        RewardReceipt undone = new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(occurrence.id);
         Task reopened = repository.findTask(task.id);
         assertEquals(-10, undone.xp);
         assertFalse(reopened.conditionDone);
@@ -150,7 +150,7 @@ public final class CompletionInMemoryTest {
         new ToggleStep(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(finished.id);
 
         clock.set(TODAY.plusDays(1));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, this::nextId).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, this::nextId).execute();
 
         assertEquals(OccurrenceState.MISSED, repository.findOccurrence(yesterday.id).state);
         List<Occurrence> open = repository.openOccurrences();
@@ -158,7 +158,7 @@ public final class CompletionInMemoryTest {
         assertEquals(TODAY.plusDays(1), open.get(0).scheduledOn);
         assertEquals(Arrays.asList("Anziehen", "Duschen"), texts(open.get(0).id));
         assertEquals(0, repository.rewardBookings(open.get(0).id).size());
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, this::nextId).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, this::nextId).execute();
         assertEquals(1, repository.openOccurrences().size());
         assertEquals(2, repository.occurrenceSteps(open.get(0).id).size());
     }
@@ -168,13 +168,13 @@ public final class CompletionInMemoryTest {
         OccurrenceStep finished = repository.occurrenceSteps(yesterday.id).get(0);
         new ToggleStep(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(finished.id);
 
-        assertEquals(10, new HarvestOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(yesterday.id).xp);
+        assertEquals(10, new HarvestOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(yesterday.id).xp);
         assertEquals(OccurrenceState.HARVESTED_WITH_MISSED_STEPS,
                 repository.findOccurrence(yesterday.id).state);
         assertEquals(10, repository.xp());
 
         clock.set(TODAY.plusDays(1));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, this::nextId).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, this::nextId).execute();
         assertEquals(1, repository.openOccurrences().size());
         assertEquals(Arrays.asList("Zweiter", "Erster"),
                 texts(repository.openOccurrences().get(0).id));
@@ -199,7 +199,7 @@ public final class CompletionInMemoryTest {
                 null, null, null, null, "", definitions);
         TaskId taskId = new CreateTask(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock, this::nextId).execute(definition);
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, this::nextId).execute();
         Occurrence first = repository.openOccurrences().get(0);
         OccurrenceStep machine = repository.occurrenceSteps(first.id).get(0);
@@ -207,7 +207,7 @@ public final class CompletionInMemoryTest {
                 repository.transactions, clock).execute(machine.id);
 
         clock.set(TODAY.plusDays(1));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, this::nextId).execute();
         Occurrence current = repository.openOccurrences().get(0);
         List<OccurrenceStep> carried = repository.occurrenceSteps(current.id);
@@ -271,16 +271,16 @@ public final class CompletionInMemoryTest {
 
     @Test public void endDayWithZeroXpReopensAndCarriesAnUnfinishedOneOffExactlyOnce() {
         create("Anrufen", TaskSlot.MORNING, Recurrence.ONCE, List.of(), false, "");
-        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, this::nextId);
         plan.execute();
         Occurrence original = repository.openOccurrences().get(0);
-        var harvest = new HarvestOccurrence(repository.catalog, repository.steps, repository.today,
+        var harvest = new HarvestOccurrence(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.transactions, clock);
         harvest.endForToday(original.id, TODAY);
         assertTrue(repository.rewardBookings(original.id).isEmpty());
         assertFalse(repository.findTask(original.taskId).archived);
-        new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions,
+        new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions,
                 clock).execute(original.id);
         assertEquals(OccurrenceState.OPEN, repository.findOccurrence(original.id).state);
         harvest.endForToday(original.id, TODAY);
@@ -293,7 +293,7 @@ public final class CompletionInMemoryTest {
 
     @Test public void endDayCreditsOnlyEarnedXpAndCarriesOnlyOpenSteps() {
         create("Routine", TaskSlot.MORNING, Recurrence.ONCE, List.of("Erledigt", "Offen"), false, "");
-        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, this::nextId);
         plan.execute();
         Occurrence original = repository.openOccurrences().get(0);
@@ -301,12 +301,12 @@ public final class CompletionInMemoryTest {
         int earned = new ToggleStep(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock).execute(first.id).xp;
         assertTrue(earned > 0);
-        var harvest = new HarvestOccurrence(repository.catalog, repository.steps, repository.today,
+        var harvest = new HarvestOccurrence(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.transactions, clock);
         harvest.endForToday(original.id, TODAY);
         harvest.endForToday(original.id, TODAY);
         assertEquals(earned, repository.xp());
-        new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.transactions,
+        new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions,
                 clock).execute(original.id);
         assertEquals(0, repository.xp());
         assertTrue(repository.findOccurrenceStep(first.id).done);
@@ -328,7 +328,7 @@ public final class CompletionInMemoryTest {
                 basic.steps);
         TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock, this::nextId).execute(accumulating);
-        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, this::nextId);
         plan.execute();
         Occurrence oldest = repository.earliestOpenOccurrence(task);
@@ -337,7 +337,7 @@ public final class CompletionInMemoryTest {
         var first = repository.occurrenceSteps(oldest.id).get(0);
         int earned = new ToggleStep(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock).execute(first.id).xp;
-        new HarvestOccurrence(repository.catalog, repository.steps, repository.today,
+        new HarvestOccurrence(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.transactions, clock).endForToday(oldest.id, clock.today());
         assertEquals(1, repository.openOccurrences(task).size());
         for (int elapsed = 2; elapsed <= 3; elapsed++) {
@@ -355,7 +355,7 @@ public final class CompletionInMemoryTest {
 
     private Occurrence dailyRoutine(String title, String... steps) {
         create(title, TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList(steps), false, "");
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, this::nextId).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, this::nextId).execute();
         return repository.openOccurrences().get(0);
     }
 

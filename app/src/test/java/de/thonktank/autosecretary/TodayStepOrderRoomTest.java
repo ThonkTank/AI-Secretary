@@ -54,7 +54,7 @@ public final class TodayStepOrderRoomTest {
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(TaskDefinition.basic(
                 "Routine", TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 Arrays.asList("A", "B", "C", "D", "E")));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         java.util.List<OccurrenceStep> steps = repository.steps.occurrenceSteps(occurrence.id);
         repository.steps.updateExecutionProgress(steps.get(1).complete());

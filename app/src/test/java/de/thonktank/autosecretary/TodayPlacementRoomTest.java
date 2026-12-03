@@ -63,7 +63,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(first, repository.catalog.findTask(c).catalogOrder);
         assertEquals(bOrder, repository.catalog.findTask(b).catalogOrder);
         assertTrue(repository.catalog.findTask(a).catalogOrder > bOrder);
-        assertTrue(repository.today.todayPlacements().isEmpty());
+        assertTrue(repository.placements.todayPlacements().isEmpty());
     }
 
     @Test public void overdueMovesToSectionEndThenNextSectionWithoutChangingDueDate() {
@@ -132,11 +132,11 @@ public final class TodayPlacementRoomTest {
             sql.execSQL("CREATE TRIGGER dashboard_must_not_delete BEFORE DELETE ON today_placements "
                     + "BEGIN SELECT RAISE(ABORT,'dashboard read deleted data'); END");
             assertOrder(a);
-            assertFalse(repository.today.todayPlacements().stream().anyMatch(p -> p.id.equals(b.id)));
-            assertTrue(database.today().todayPlacements().stream().anyMatch(p -> p.id.equals(b.id)));
+            assertFalse(repository.placements.todayPlacements().stream().anyMatch(p -> p.id.equals(b.id)));
+            assertTrue(database.todayPlacements().todayPlacements().stream().anyMatch(p -> p.id.equals(b.id)));
             sql.execSQL("DROP TRIGGER dashboard_must_not_delete");
             composition().today.materializeDue.execute();
-            assertFalse(database.today().todayPlacements().stream().anyMatch(p -> p.id.equals(b.id)));
+            assertFalse(database.todayPlacements().todayPlacements().stream().anyMatch(p -> p.id.equals(b.id)));
         } finally { database.close(); context.deleteDatabase(name); }
     }
 
@@ -148,7 +148,7 @@ public final class TodayPlacementRoomTest {
                 "CREATE TRIGGER fail_placement BEFORE INSERT ON today_placements WHEN NEW.position=1 "
                 + "BEGIN SELECT RAISE(ABORT, 'test failure'); END");
         try { later(a); fail("Expected transaction failure"); } catch (RuntimeException expected) { }
-        assertTrue(repository.today.todayPlacements().isEmpty()); assertOrder(a, b);
+        assertTrue(repository.placements.todayPlacements().isEmpty()); assertOrder(a, b);
     }
     @Test public void deferredSetResumesWithSameIdentityAfterPartialHarvestAndReopen() {
         for (MissedOccurrenceMode mode : MissedOccurrenceMode.values()) verifyResumption(mode, false, false);
@@ -221,7 +221,7 @@ public final class TodayPlacementRoomTest {
     @Test public void wholeOccurrenceReturnsWithOriginalStepsAfterDayPlanning() {
         var occurrence = add("Verschieben", TaskSlot.MORNING, date);
         assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, null));
-        var stored = database.today().resumptions().get(0);
+        var stored = database.todayPlacements().resumptions().get(0);
         assertEquals("", stored.stepId);
         assertEquals(date.plusDays(1).toString(), stored.resumeOn);
         assertTrue(queue().isEmpty());
@@ -250,13 +250,26 @@ public final class TodayPlacementRoomTest {
 
             app.today.toggleStep.execute(done);
             assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, deferred));
+            var sql = database.getOpenHelper().getWritableDatabase();
+            sql.execSQL("CREATE TRIGGER reject_harvest BEFORE INSERT ON reward_bookings WHEN NEW.target='HEAD' "
+                    + "BEGIN SELECT RAISE(ABORT, 'reject harvest'); END");
+            try {
+                app.today.harvest.endForToday(occurrence.id, date);
+                fail("Expected the harvest booking to fail");
+            } catch (android.database.sqlite.SQLiteConstraintException expected) {
+                assertEquals(List.of(deferred), repository.placements.resumptions().stream()
+                        .map(row -> row.stepId()).collect(Collectors.toList()));
+                assertEquals(0, repository.today.xp());
+            } finally {
+                sql.execSQL("DROP TRIGGER reject_harvest");
+            }
             var partial = app.today.harvest.endForToday(occurrence.id, date).reward;
             assertTrue(partial.xp > 0);
             assertTrue(app.today.harvest.endForToday(occurrence.id, date).reward.bookings.isEmpty());
             assertTrue(app.today.complete.execute(occurrence.id).bookings.isEmpty());
             assertEquals(partial.xp, repository.today.xp());
             assertEquals(Map.of(deferred, date.plusDays(1).toString(), skipped, LocalDate.MAX.toString()),
-                    database.today().resumptions().stream().collect(Collectors.toMap(row -> row.stepId, row -> row.resumeOn)));
+                    database.todayPlacements().resumptions().stream().collect(Collectors.toMap(row -> row.stepId, row -> row.resumeOn)));
 
             var appMapper = new DashboardUiMapper((id, args) -> id == R.string.task_tomorrow ? "Morgen" : "Text");
             var widgetMapper = new WidgetDashboardMapper((id, args) -> "Text");
@@ -327,7 +340,7 @@ public final class TodayPlacementRoomTest {
                 OccurrenceState.OPEN, sequence, null);
         repository.today.insertOccurrence(occurrence); return occurrence;
     }
-    private MoveTodayItem mover() { return new MoveTodayItem(repository.today,
+    private MoveTodayItem mover() { return new MoveTodayItem(repository.placements,
             repository.dashboard(), repository.transactions, clock); }
     private void move(Occurrence value, MoveTodayItem.Action action) {
         assertTrue(mover().execute(TodayPlacement.Kind.OCCURRENCE, value.id, action));

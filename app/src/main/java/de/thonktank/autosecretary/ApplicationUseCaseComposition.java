@@ -4,6 +4,7 @@ import de.thonktank.autosecretary.data.local.RoomCatalogRepository;
 import de.thonktank.autosecretary.data.local.RoomFlowRepository;
 import de.thonktank.autosecretary.data.local.RoomStepRepository;
 import de.thonktank.autosecretary.data.local.RoomTodayRepository;
+import de.thonktank.autosecretary.data.local.RoomTodayPlacementRepository;
 import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
@@ -64,6 +65,7 @@ final class ApplicationUseCaseComposition {
         CatalogRepository catalogRepository = new RoomCatalogRepository(database);
         StepRepository stepRepository = new RoomStepRepository(database, transactions);
         TodayRepository todayRepository = new RoomTodayRepository(database);
+        var placements = new RoomTodayPlacementRepository(database.todayPlacements());
         FlowRepository flowRepository = new RoomFlowRepository(database);
 
         de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository definitions =
@@ -101,7 +103,7 @@ final class ApplicationUseCaseComposition {
 
         ToggleStep toggleStep = new ToggleStep(catalogRepository, stepRepository,
                 todayRepository, transactions, clock, policies, flowRuntime);
-        LoadDashboard dashboard = new LoadDashboard(catalogRepository, stepRepository, todayRepository,
+        LoadDashboard dashboard = new LoadDashboard(catalogRepository, stepRepository, todayRepository, placements,
                 transactions, graphSheets);
         StepExecutionService setExecution = new StepExecutionService(catalogRepository, stepRepository,
                 todayRepository, transactions, clock, policies, flowRuntime);
@@ -118,28 +120,28 @@ final class ApplicationUseCaseComposition {
                 new RecordSetResult(setExecution), new CorrectSetResult(setExecution),
                 new FinishStepForToday(catalogRepository, stepRepository, todayRepository,
                         transactions, clock, policies),
-                new CompleteOccurrence(catalogRepository, stepRepository, todayRepository,
+                new CompleteOccurrence(catalogRepository, stepRepository, todayRepository, placements,
                         transactions, clock, policies,
                         flowRuntime),
-                new CompleteRemainingSteps(catalogRepository, stepRepository, todayRepository,
+                new CompleteRemainingSteps(catalogRepository, stepRepository, todayRepository, placements,
                         transactions, clock, policies,
                         flowRuntime),
-                new HarvestOccurrence(catalogRepository, stepRepository, todayRepository,
+                new HarvestOccurrence(catalogRepository, stepRepository, todayRepository, placements,
                         transactions, clock, policies,
                         flowRuntime),
-                new UndoOccurrence(catalogRepository, stepRepository, todayRepository,
+                new UndoOccurrence(catalogRepository, stepRepository, todayRepository, placements,
                         transactions, clock, policies,
                         flowRuntime),
                 new ApplyComboDecay(todayRepository, transactions, clock, policies),
                 new SettlePreviousPartialOccurrences(catalogRepository, stepRepository,
-                        todayRepository, transactions,
+                        todayRepository, placements, transactions,
                         clock, policies),
-                new CloseOngoingTask(catalogRepository, stepRepository, todayRepository,
+                new CloseOngoingTask(catalogRepository, stepRepository, todayRepository, placements,
                         transactions, clock),
-                new MaterializeDueOccurrences(catalogRepository, stepRepository, todayRepository,
+                new MaterializeDueOccurrences(catalogRepository, stepRepository, todayRepository, placements,
                         flowRepository, transactions, clock, moments, ids, definitions, graphRuns),
                 dashboard, new de.thonktank.autosecretary.domain.usecase.MoveTodayItem(
-                        todayRepository, dashboard, transactions, clock),
+                        placements, dashboard, transactions, clock),
                 new de.thonktank.autosecretary.domain.usecase.EditStepNote(stepRepository, transactions),
                 new de.thonktank.autosecretary.domain.usecase.EditStep(
                         new de.thonktank.autosecretary.data.local.RoomStepEditRepository(database), transactions),
