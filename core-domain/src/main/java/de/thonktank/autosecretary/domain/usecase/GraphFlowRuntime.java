@@ -9,6 +9,8 @@ import java.util.*;
 
 /** Graph execution and the existing occurrence/reward ledger share one transaction owner. */
 public final class GraphFlowRuntime implements FlowProgression {
+    public enum Status { CHANGED, UNCHANGED, DURATION_REQUIRED, CAPACITY_UNAVAILABLE, NOT_FOUND }
+
     @Override public boolean canHarvestOccurrence(Occurrence occurrence) {
         return occurrence.kind != OccurrenceKind.FLOW_STEP;
     }
@@ -49,15 +51,15 @@ public final class GraphFlowRuntime implements FlowProgression {
             FlowGraphDefinition definition = definitions.find(candidate.taskId);
             if (definition == null || !definition.graph.roots().contains(candidate.seedStepId)) return Result.missing();
             FlowGraphRunRecord existing = runs.findBySourceKey(candidate.sourceKey);
-            if (existing != null) return new Result(FlowGraphCommands.Status.UNCHANGED, existing.run.id, RewardReceipt.none());
+            if (existing != null) return new Result(Status.UNCHANGED, existing.run.id, RewardReceipt.none());
             long now = moments.nowEpochMillis();
             FlowGraphRun run = execution.snapshot(definition, candidate.seedStepId);
             run = execution.settle(run, now, capacity(run.id));
             FlowGraphRun.Step start = run.steps.get(run.startStepId);
             if (start.state != FlowGraphRun.State.AVAILABLE)
-                return new Result(FlowGraphCommands.Status.CAPACITY_UNAVAILABLE, null, RewardReceipt.none());
+                return new Result(Status.CAPACITY_UNAVAILABLE, null, RewardReceipt.none());
             if (requiresDuration(start, chosenDelayMillis))
-                return new Result(FlowGraphCommands.Status.DURATION_REQUIRED, null, RewardReceipt.none());
+                return new Result(Status.DURATION_REQUIRED, null, RewardReceipt.none());
             start.source.waitAfter.choose(chosenDelayMillis); // Reject invalid input before admission.
             runs.insert(candidate, run, now);
             flows.deleteFlowCandidate(candidate.id);
@@ -77,9 +79,9 @@ public final class GraphFlowRuntime implements FlowProgression {
         if (record == null) return Result.missing();
         FlowGraphRun.Step runtimeStep = record.run.steps.get(runtimeStepId);
         if (record.run.cancelled || record.run.collected || runtimeStep.state != FlowGraphRun.State.AVAILABLE)
-            return new Result(FlowGraphCommands.Status.UNCHANGED, record.run.id, RewardReceipt.none());
+            return new Result(Status.UNCHANGED, record.run.id, RewardReceipt.none());
         if (requiresDuration(runtimeStep, chosenDelayMillis))
-            return new Result(FlowGraphCommands.Status.DURATION_REQUIRED, record.run.id, RewardReceipt.none());
+            return new Result(Status.DURATION_REQUIRED, record.run.id, RewardReceipt.none());
         runtimeStep.source.waitAfter.choose(chosenDelayMillis);
         ensureOffers(record, moments.nowEpochMillis());
         OccurrenceStep action = steps.openFlowOffers(Collections.singletonList(runtimeStep.id)).get(runtimeStep.id);
@@ -89,7 +91,7 @@ public final class GraphFlowRuntime implements FlowProgression {
         if (after.steps.get(runtimeStepId).state == FlowGraphRun.State.AVAILABLE)
             throw new IllegalStateException("Flow action did not advance atomically");
         activateReadyInside();
-        return new Result(FlowGraphCommands.Status.CHANGED, after.id, collectionReceipt(after));
+        return new Result(Status.CHANGED, after.id, collectionReceipt(after));
     }
 
     @Override public void onStepCompleted(Occurrence occurrence, OccurrenceStep step, Long chosenDelayMillis) {
@@ -115,7 +117,7 @@ public final class GraphFlowRuntime implements FlowProgression {
             FlowGraphRunRecord record = runs.find(runId);
             if (record == null) return Result.missing();
             FlowGraphExecution.Change change = execution.collect(record.run);
-            if (!change.changed) return new Result(FlowGraphCommands.Status.UNCHANGED, runId, RewardReceipt.none());
+            if (!change.changed) return new Result(Status.UNCHANGED, runId, RewardReceipt.none());
             long now = moments.nowEpochMillis();
             // An internal ledger occurrence is not a Today sheet. The projection exposes one
             // explicit collection action while the graph is all-done and still uncollected.
@@ -127,7 +129,7 @@ public final class GraphFlowRuntime implements FlowProgression {
             credit(change, occurrence);
             today.updateOccurrence(occurrence.complete(clock.today()));
             activateReadyInside();
-            return new Result(FlowGraphCommands.Status.CHANGED, runId, collectionReceipt(change.run));
+            return new Result(Status.CHANGED, runId, collectionReceipt(change.run));
         });
     }
 
@@ -250,12 +252,12 @@ public final class GraphFlowRuntime implements FlowProgression {
     }
 
     public static final class Result {
-        public final FlowGraphCommands.Status status;
+        public final Status status;
         public final String runId;
         public final RewardReceipt reward;
-        Result(FlowGraphCommands.Status status, String runId, RewardReceipt reward) {
+        Result(Status status, String runId, RewardReceipt reward) {
             this.status = status; this.runId = runId; this.reward = reward;
         }
-        static Result missing() { return new Result(FlowGraphCommands.Status.NOT_FOUND, null, RewardReceipt.none()); }
+        static Result missing() { return new Result(Status.NOT_FOUND, null, RewardReceipt.none()); }
     }
 }

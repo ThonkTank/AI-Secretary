@@ -67,6 +67,8 @@ Die Befehle starten im Repository-Stamm. Wähle den Test für das Verhalten, das
 | Countdown im offenen Aufgabenblatt | `TodayViewModel` veröffentlicht den Timerstand. `DashboardRenderer` aktualisiert das Detail. Tagesmodell, Katalog und Palette bestimmen, wann die Liste erneut gebunden wird. | `./gradlew :app:testInstrumentationUnitTest --tests '*DashboardCharacterizationTest.tenTimerTicksUpdateTheOpenStepWithoutRebuildingTheLargeList'` |
 | Nachricht senden und Vorschlag übernehmen | `SecretaryViewModel` liest die letzten Nachrichten und die fachliche Tageswarteschlange. Der Assistent lädt passende Aufgabennamen und die Definition der gewählten Aufgabe bei Bedarf. `BundledAssistant` erzeugt die Modellantwort mit llama.cpp auf dem Gerät. Bei Bestätigung führt `ApplyAgentTaskChangeSet` die Änderungen in der Gesprächstransaktion aus. | `./gradlew :app:testInstrumentationUnitTest --tests "*SecretaryViewModelRobolectricTest" --tests "*AgentTaskIntegrationRobolectricTest"` |
 | Normalaufgabe anlegen oder bearbeiten | [TaskEditorViewModel](../../app/src/main/java/de/thonktank/autosecretary/TaskEditorViewModel.java) hält den Wizardzustand, `TaskEditorStateReducer` ändert den Entwurf. `SaveTaskConfiguration` speichert Aufgabe und Schrittvorlagen. | `./gradlew :app:testInstrumentationUnitTest --tests '*TaskEditorFeatureRobolectricTest.templateUpdateKeepsIdentityAndDoesNotMutateOpenSnapshot*'` |
+| Lauf starten, Schritt abschließen oder Tau einsammeln | `GraphFlowRuntime` nimmt die Kandidaten-ID zum Start, die Lauf-Schritt-ID zum Abschließen und die Lauf-ID zum Einsammeln. Graphzustand, Ressourcen und Buchungen teilen eine Room-Transaktion. Ein erneut gestarteter, bereits verbrauchter Kandidat liefert `NOT_FOUND`. | `./gradlew :app:testInstrumentationUnitTest --tests '*GraphFlowRuntimePersistenceTest'` prüft konkurrierende Kommandos, Kapazitätsgrenzen, Abbruch und Wiederanlauf. |
+| Wartezeit im Ablaufmonitor ändern | `LoadGraphFlowSheets` liefert die Schritte des eingefrorenen Laufs. Der Dialog übergibt Lauf-ID und Warte-ID an `GraphFlowRuntime.adjustWait`. | Die native Probe `de.thonktank.autosecretary.GraphFlowRunWaitInstrumentationTest` führt Abbrechen, Bestätigen und erneutes Öffnen durch. |
 | Ablauf bearbeiten oder wiederherstellen | `FlowSetupActivity` öffnet den Kacheleditor. [FlowEditorViewModel](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorViewModel.kt) und [FlowEditorSessionStore](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorSessionStore.kt) erhalten Formular und Undo. `SaveFlowGraph` speichert den Graphen samt Quittung für denselben Auftragsschlüssel. | `./gradlew :app:testInstrumentationUnitTest --tests '*FlowEditorHostRestorationTest' --tests '*FlowGraphEditorPersistenceTest'` |
 | Aktion in Heute | [TodayViewModel](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayViewModel.java) leitet die `TodayAction` an den Use Case. `TodayCoordinator` und `TodayReducer` besitzen Auswahl und laufende Umsortierung. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayActionIntegrationRobolectricTest'` |
 | Schritt erfassen, abschließen oder rückgängig machen | [StepExecutionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java) erfasst und korrigiert Ergebnisse. [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java) verbucht Abschluss, Ernte und Undo. | `./gradlew :core-domain:test --tests '*TodayStepExecutionTest' --tests '*CompletionInMemoryTest'` |
@@ -83,6 +85,13 @@ Auf einem angeschlossenen Android-Testgerät prüfen diese beiden Klassen den We
   -Pandroid.testInstrumentationRunnerArguments.class=de.thonktank.autosecretary.FlowProductEditorInstrumentationTest,de.thonktank.autosecretary.TaskCatalogScaleTest
 ```
 
+Die native Monitorprobe öffnet den Ablaufmonitor über „Alle“. Sie bricht die Änderung einer Wartezeit ab, bestätigt anschließend einen neuen Termin und prüft beim erneuten Öffnen der Datenbank den betroffenen Schritt, seine Geschwister und die bestehende Kapazitätsbindung.
+
+```bash
+./gradlew :app:connectedInstrumentationAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=de.thonktank.autosecretary.GraphFlowRunWaitInstrumentationTest
+```
+
 ## Zustandsbesitz der Oberflächen
 
 | Zustand | Owner |
@@ -91,8 +100,11 @@ Auf einem angeschlossenen Android-Testgerät prüfen diese beiden Klassen den We
 | Laufender Today-Reorder | `TodayCoordinator`; bestätigte Positionsänderungen werden transaktional gespeichert |
 | Wiederholungsentwurf, Timer, Rewards und Hostanfragen in Heute | `TodayScreenState` im `TodayViewModel` |
 | Notiz- oder Schrittentwurf in Heute | `TodayStepDialogs` besitzt die Sitzung und veröffentlicht den Entwurf im `TodayScreenState` |
-| Navigation auf oberster Ebene und globale Palette | `AppShellViewModel` |
+| Navigation auf oberster Ebene und veröffentlichter Shell-Zustand | `AppShellViewModel` |
+| Gemeinsame Palette für die Shell, den Ablaufeditor und den Ablaufmonitor | `AppAppearance` berechnet die Palette aus Anzeigeeinstellungen und Uhr. Die Shell, `FlowSetupActivity` und `FlowRunsActivity` beziehen sie aus dieser Quelle. |
 | Alles-Filter, Modus, Karten und Filterbereich | `AllTasksViewModel` |
+| Laufende Graphschritte im Monitor, Lese- und Schreibstatus sowie Fehler | `FlowRunsViewModel` veröffentlicht `FlowRunsScreenState`. `FlowRunsActivity` empfängt Room-Änderungsmeldungen über `PresentationInvalidationSource.flowRunChanges` und löst den erneuten Lesevorgang über `LoadFlowRuns` aus. Ein Uhrtick aktualisiert die Zeit im Screen State. |
+| Geänderter Wartetermin eines Laufzweigs | Der Dialog übergibt die Wahl an das ViewModel. `GraphFlowRuntime.adjustWait` schreibt über `FlowGraphRunRepository` im Room-Transaktionskontext. Anschließend plant `FlowWakeScheduler` den nächsten Wecktermin. |
 | Alles-Dropdown, Swap-Auswahl und aktiver Drag | `AllTasksComposeScreen` |
 | Aufgabenentwurf, Wizardnavigation, Feedback und Prompt | `EditorUiState` im `TaskEditorViewModel` |
 | Blattform, Clip, Transformation und lokale Anker | `LeafSurface` |

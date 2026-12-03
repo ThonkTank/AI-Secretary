@@ -1,6 +1,6 @@
 # ADR-034: Mobile Aufgabenverwaltung und kompakter Ablaufmonitor
 
-- Status: angenommen
+- Status: historisch für den linearen Ablaufmonitor. Der heutige Graphmonitor folgt [ADR-036](adr-036-kachel-editor-und-parallele-ablaeufe.md) und der [Architekturkarte](architecture-map.md#featurepfade).
 - Datum: 2026-09-07
 
 ## Kontext
