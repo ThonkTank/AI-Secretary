@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -38,13 +39,12 @@ public final class CurrentUpgradeSmokeRoomTest {
         Context context = ApplicationProvider.getApplicationContext();
         String name = "current-smoke-" + java.util.UUID.randomUUID();
         JSONObject fixture = new JSONObject(Files.readString(Path.of("../release/current-smoke/schema-" + DatabaseContract.VERSION + ".json"))
-                .replace("${TODAY}", day.toString()));
-        Clock clock = new Clock() {
-            public LocalDate today() { return day; }
-            public LocalTime time() { return LocalTime.NOON; }
-        };
+                .replace("${TODAY}", day.toString())
+                .replace("${TOMORROW}", day.plusDays(1).toString())
+                .replace("\"${TODAY_0800_UTC_MILLIS}\"", Long.toString(morning(day)))
+                .replace("\"${TOMORROW_0800_UTC_MILLIS}\"", Long.toString(morning(day.plusDays(1)))));
         try {
-            for (int pass = 0; pass < 2; pass++) {
+            for (int pass = 0; pass < 3; pass++) {
                 AppDatabase database = Room.databaseBuilder(context, AppDatabase.class, name)
                         .allowMainThreadQueries().setQueryExecutor(Runnable::run)
                         .setTransactionExecutor(Runnable::run).build();
@@ -71,10 +71,28 @@ public final class CurrentUpgradeSmokeRoomTest {
                             } catch (Exception error) { throw new AssertionError(error); }
                         });
                     }
+                    LocalDate currentDay = pass < 2 ? day : day.plusDays(1);
+                    Clock clock = new Clock() {
+                        public LocalDate today() { return currentDay; }
+                        public LocalTime time() { return LocalTime.NOON; }
+                    };
                     var useCases = new ApplicationUseCaseComposition(database, clock,
+                            () -> currentDay.atTime(LocalTime.NOON).toInstant(ZoneOffset.UTC).toEpochMilli(),
                             () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
                     useCases.today.materializeDue.execute();
+                    boolean activated = useCases.flows.runtime.activateReady();
                     var queue = TodayQueue.visible(useCases.today.loadDashboard.execute(clock.today()), clock.today());
+                    if (pass == 2) {
+                        assertTrue(activated);
+                        var deferred = queue.stream().filter(entry -> entry.id.equals("upgrade-deferred"))
+                                .findFirst().orElseThrow();
+                        assertEquals("upgrade-deferred-step", deferred.task.steps.get(0).id);
+                        assertFalse(useCases.flows.runtime.activateReady());
+                        assertTrue(useCases.today.complete.execute(deferred.id).xp > 0);
+                        assertEquals(0, useCases.today.complete.execute(deferred.id).xp);
+                        continue;
+                    }
+                    assertFalse(activated);
                     assertEquals(1, queue.size());
                     assertEquals("current-smoke-open", queue.get(0).id);
                     assertEquals(TaskSlot.MIDDAY, queue.get(0).slot);
@@ -104,6 +122,10 @@ public final class CurrentUpgradeSmokeRoomTest {
                 } finally { database.close(); }
             }
         } finally { context.deleteDatabase(name); }
+    }
+
+    private static long morning(LocalDate day) {
+        return day.atTime(8, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
     }
 
     private static List<String> keys(JSONObject value) {

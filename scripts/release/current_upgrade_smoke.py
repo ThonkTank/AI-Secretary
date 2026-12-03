@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import base64
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -59,8 +59,15 @@ def fixture(plan: dict, release: dict, tag_ref: dict, metadata_path: Path, apk_p
             raise UpgradeFixtureError(f"Current source {field} is incompatible")
     if metadata["versionCode"] >= plan["versionCode"]:
         raise UpgradeFixtureError("Current smoke requires a higher application version")
-    day = datetime.now(timezone.utc).date().isoformat()
-    rendered = bind_calendar_day(template, day)
+    day = datetime.now(timezone.utc).date()
+    tomorrow = day + timedelta(days=1)
+    morning = datetime.combine(day, time(8), timezone.utc)
+
+    rendered = bind_calendar_day(template, {
+        "${TODAY}": day.isoformat(), "${TOMORROW}": tomorrow.isoformat(),
+        "${TODAY_0800_UTC_MILLIS}": int(morning.timestamp() * 1000),
+        "${TOMORROW_0800_UTC_MILLIS}": int((morning + timedelta(days=1)).timestamp() * 1000),
+    })
     seed = rendered["seed"]
     expected = rendered["expectedTarget"]
     result = {
@@ -82,13 +89,13 @@ def fixture(plan: dict, release: dict, tag_ref: dict, metadata_path: Path, apk_p
     return result
 
 
-def bind_calendar_day(value: object, day: str) -> object:
+def bind_calendar_day(value: object, markers: dict) -> object:
     """Resolve the template's exact day marker without changing historical dates."""
     if isinstance(value, dict):
-        return {key: bind_calendar_day(item, day) for key, item in value.items()}
+        return {key: bind_calendar_day(item, markers) for key, item in value.items()}
     if isinstance(value, list):
-        return [bind_calendar_day(item, day) for item in value]
-    return day if value == "${TODAY}" else value
+        return [bind_calendar_day(item, markers) for item in value]
+    return markers.get(value, value) if isinstance(value, str) else value
 
 
 def gh_json(endpoint: str) -> dict:
