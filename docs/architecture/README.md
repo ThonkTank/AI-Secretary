@@ -52,6 +52,6 @@ Persistenz im Code. Die Karte und die verlinkten Einstiegstests beschreiben den 
 - Eine Funktion ändern oder einen Defekt untersuchen: [Architekturkarte und Einstiegstests](architecture-map.md#featurepfade).
 - Verhalten, Darstellung oder Bedienung prüfen: [Teststrategie](teststrategie.md), [Homescreen](../reference/homescreen/README.md), [Aufgabeneditor](../reference/task-editor/README.md) und [Ablaufeditor](../reference/flow-editor/README.md).
 - Eine APK veröffentlichen oder die Installation wiederherstellen: [Release-Anleitung](../releasing.md) und [Signatur und Recovery](../signing-and-recovery.md).
-- Die noch ausstehenden Compose-Umbauten einordnen: [Frontend-Roadmap](frontend-modernization-roadmap.md) und [zuletzt dokumentierter Stand](frontend-modernization-progress.md).
+- Die UI-Technik für eine Änderung einordnen: [Wahl der Oberfläche](architecture-map.md#wahl-der-oberfläche). Die [frühere Migrationsplanung](frontend-modernization-roadmap.md) erklärt die bestehenden Compose-Einstiege.
 
 Frühere Phasenprotokolle, Geräteabnahmen und Messungen sind beim zugehörigen Quellstand lesbar. [Archivstand vor der Bereinigung](https://github.com/ThonkTank/AI-Secretary/tree/7a677c7ee729de8b889d517699f1681bafc06604/docs)

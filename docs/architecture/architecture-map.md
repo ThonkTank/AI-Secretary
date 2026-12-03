@@ -11,6 +11,24 @@
 
 Eine Aufgabe besitzt ihre Definition und ihren Zeitplan. Bei Fälligkeit entstehen konkrete Vorkommen mit eigenen Schritten und Ergebnissen. Ein gestarteter Ablauf erhält einen Snapshot seines Graphen. Änderungen an Vorlagen müssen vorhandene Ausführungen, Buchungen und Laufidentitäten erhalten.
 
+## Änderungsrechte und Hintergrundarbeit
+
+| Vorgang | Besitzer und Grenze | Nachweis am Einstieg |
+| --- | --- | --- |
+| Heute einen Schritt umsortieren | Die laufende Ausführung besitzt ihre Reihenfolge. Die nächste Ausführung liest die Schrittvorlagen. | [Today-Aktionen](../implementation/today-placement-actions.md) |
+| Ablauf bearbeiten, während er läuft | Der Editor bearbeitet die Definition. Der gestartete Lauf besitzt Graph, Wartezustand und Ressourcenzuordnungen als Snapshot. Bei „letzten Wert merken“ stammt der nächste Vorschlag aus der letzten Auswahl bei der Ausführung. | [Graph- und Speicherszenarien](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java) |
+| Wartezeit im Hintergrund erreicht | `FlowWakeScheduler` plant den frühesten gespeicherten Termin. `FlowWakeWorker` aktiviert fällige Schritte über dieselbe Fachoperation wie die Tagesvorbereitung und plant den nächsten Termin. | [Fälligkeit und Wiederanlauf](../../app/src/test/java/de/thonktank/autosecretary/FlowDeadlineIntegrationTest.java) |
+| Timer nach Alarm oder Gerätestart fortsetzen | `TimerManager` gleicht den Alarm mit der gespeicherten Sitzung ab. Ein Widget-Klick und die Aktion im Fokusblatt müssen denselben Schritt und seine Timer treffen. | [Timerzustände](../../app/src/test/java/de/thonktank/autosecretary/TimerSessionTest.java) und [Widget-Schreibpfad](../../app/src/test/java/de/thonktank/autosecretary/TaskWritePathTest.java) |
+| Assistentenvorschlag bestätigen | Der Gesprächsspeicher und der Aufgaben-Use-Case schreiben Vorschlagsstatus und Fachdaten in derselben Transaktion. Eine Modellantwort allein verändert keine Aufgabe. | [Bestätigung mit Room](../../app/src/test/java/de/thonktank/autosecretary/AgentTaskIntegrationRobolectricTest.java) |
+
+## Wahl der Oberfläche
+
+Heute und Alle verwenden dieselbe Aufgabenliste. Fokusblatt und Liste nutzen Android-Views,
+Verwaltung und Editoren nutzen Compose, das Widget nutzt RemoteViews. Ein Wechsel der
+Darstellungstechnik braucht einen konkreten Anlass am betroffenen Bedienpfad. Der jeweilige
+Zustandsbesitzer liefert weiterhin Aktionen und Bildschirmzustand. Für Umbauten gelten die
+[visuellen und nativen Nachweise](teststrategie.md).
+
 ## Today-Datenfluss
 
 Schrittaktionen wie Erfassen und Korrigieren folgen diesem Pfad.

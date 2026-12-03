@@ -1,6 +1,6 @@
 # ADR-022: schrittweise Compose-Präsentationsarchitektur
 
-Status: angenommen
+Status: historischer Beschluss vom August. Seit 3. Dezember 2026 richtet sich die Wahl der Oberfläche nach der [aktuellen Architekturkarte](architecture-map.md#wahl-der-oberfläche).
 
 Datum: 2026-08-24
 
