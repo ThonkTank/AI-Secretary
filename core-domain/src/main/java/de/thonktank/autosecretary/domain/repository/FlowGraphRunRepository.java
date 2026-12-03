@@ -15,6 +15,8 @@ public interface FlowGraphRunRepository {
     List<FlowGraphRunRecord> active();
     List<FlowGraphRunRecord> active(TaskId taskId);
     Long nextReadyAtEpochMillis();
+    /** All reserved and active claims, including ones whose resource definition was removed. */
+    Map<String, Long> consumingUnits();
     /** Includes reserved and active claims; excludes only the specified run. */
     Map<String, Long> consumingUnitsExcluding(String runId);
     void insert(FlowCandidate candidate, FlowGraphRun run, long now);

@@ -58,14 +58,22 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
         }
     }
 
+    @Override public Map<String, Long> consumingUnits() {
+        return readConsumingUnits("", new Object[0]);
+    }
+
     @Override public Map<String, Long> consumingUnitsExcluding(String runId) {
         requireIdentity(runId);
+        return readConsumingUnits(" AND runId<>?", new Object[]{runId});
+    }
+
+    private Map<String, Long> readConsumingUnits(String filter, Object[] args) {
         Map<String, Long> result = new LinkedHashMap<>();
         // Do not join current definitions or capacities: deleting/editing either must not
         // hide an already reserved resource. The reducer treats a missing total as zero.
         try (Cursor cursor = database().query("SELECT resourceId,SUM(units) FROM flow_run_resources "
-                + "WHERE runId<>? AND state IN ('RESERVED','ACTIVE') GROUP BY resourceId ORDER BY resourceId",
-                new Object[]{runId})) {
+                + "WHERE state IN ('RESERVED','ACTIVE')" + filter + " GROUP BY resourceId ORDER BY resourceId",
+                args)) {
             while (cursor.moveToNext()) result.put(cursor.getString(0), cursor.getLong(1));
         }
         return Collections.unmodifiableMap(result);

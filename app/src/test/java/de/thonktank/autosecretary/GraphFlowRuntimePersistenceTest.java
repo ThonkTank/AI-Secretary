@@ -68,6 +68,53 @@ public final class GraphFlowRuntimePersistenceTest {
 
     @After public void close() { database.close(); }
 
+    @Test public void idleActivationBatchesWaitingRuns() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Wartend")
+                .appendStep("Start", FlowDelayPolicy.fixed(60_000L)).edit());
+        int started = 0;
+        for (int count : List.of(1, 10, 30)) {
+            while (started < count) {
+                assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(candidate(task, "Start"), null).status);
+                started++;
+            }
+            measuredThread = Thread.currentThread();
+            measuredReads = new ArrayList<>();
+            assertFalse(runtime.activateReady());
+            int selects = measuredReads.size();
+            measuredReads = null;
+            assertEquals("Idle SELECTs for " + count + " waiting runs", 6, selects);
+        }
+    }
+
+    @Test public void laterReleaseAllowsExactlyOneEarlierWaitingRunToReserve() {
+        FlowEditorDraft draft = FlowEditorDraft.empty().rename("Gemeinsamer Platz")
+                .appendStep("Start", FlowDelayPolicy.fixed(100L))
+                .appendStep("Platz nutzen", FlowDelayPolicy.fixed(100L));
+        String useStep = draft.graph.stepIds.get(1);
+        FlowEditorCapacities capacities = draft.capacities.addResource("Platz", 1);
+        capacities = capacities.addLease(capacities.resources.get(0).key, useStep, useStep, 1);
+        TaskId task = save.execute(draft.withCapacities(capacities)
+                .releaseAfter(capacities.leases.get(0).key, true).edit());
+        String first = runtime.start(candidate(task, "Start"), null).runId;
+        String second = runtime.start(candidate(task, "Start"), null).runId;
+        String third = runtime.start(candidate(task, "Start"), null).runId;
+
+        now += 100;
+        assertTrue(runtime.activateReady());
+        assertEquals(FlowGraphRun.State.AVAILABLE, step(first, "Platz nutzen").state);
+        assertEquals(FlowGraphRun.State.WAITING_RESOURCE, step(second, "Platz nutzen").state);
+        assertEquals(FlowGraphRun.State.WAITING_RESOURCE, step(third, "Platz nutzen").state);
+        runtime.complete(step(first, "Platz nutzen").id, null);
+        repository.transactions.inTransaction(() -> runs.reorder(first, Long.MAX_VALUE, now));
+
+        now += 100;
+        assertTrue(runtime.activateReady());
+        assertEquals(FlowGraphRun.State.DONE, step(first, "Platz nutzen").state);
+        assertEquals(FlowGraphRun.State.AVAILABLE, step(second, "Platz nutzen").state);
+        assertEquals(FlowGraphRun.State.WAITING_RESOURCE, step(third, "Platz nutzen").state);
+        assertFalse(runtime.activateReady());
+    }
+
     @Test public void openOffersAndRunRewardsReturnSameQueryAndRowCountsWithArchivedHistory() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Zwei Schritte")
                 .appendStep("Start", FlowDelayPolicy.fixed(0))
