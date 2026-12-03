@@ -15,7 +15,7 @@ public final class TodayAction {
         COMPLETE_REMAINING,
         HARVEST,
         COLLECT_READY, REQUEST_END_DAY, CONFIRM_END_DAY, END_DAY_HINT,
-        DEFER, TOMORROW,
+        DEFER, TOMORROW, REORDER_TASK,
         START_FLOW_CANDIDATE,
         START_FLOW_CANDIDATE_WITH_DELAY,
         COMPLETE_FLOW_STEP, COMPLETE_FLOW_STEP_WITH_DELAY, COLLECT_FLOW, ADJUST_FLOW_WAIT,
@@ -152,6 +152,11 @@ public final class TodayAction {
     public static TodayAction sortTodaySteps(String occurrenceId, List<String> order) {
         return new TodayAction(Kind.SORT_TODAY_STEPS, requiredId(occurrenceId), null, null, 0,
                 order, null, null);
+    }
+
+    public static TodayAction reorderTask(TaskActionTarget source, TodayItemTarget anchor, boolean after) {
+        return new TodayAction(Kind.REORDER_TASK, source.item.key(), anchor.key(), null,
+                after ? 1 : 0, Collections.emptyList(), source, null);
     }
 
     public static TodayAction tomorrow(TaskActionTarget target, String stepId) {

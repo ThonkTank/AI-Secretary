@@ -54,6 +54,16 @@ public abstract class AllTasksAction {
         public final String cardKey;
         private CardToggled(String cardKey) { this.cardKey = requiredText(cardKey); }
     }
+    public static final class ReorderPriority extends AllTasksAction {
+        public final TaskId source, target;
+        public final boolean after;
+
+        public ReorderPriority(TaskId source, TaskId target, boolean after) {
+            this.source = required(source);
+            this.target = required(target);
+            this.after = after;
+        }
+    }
     public static final class SetPriority extends AllTasksAction {
         public final TaskId taskId;
         public final TaskPriority priority;

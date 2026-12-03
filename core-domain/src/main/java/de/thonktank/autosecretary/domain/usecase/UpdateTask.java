@@ -47,6 +47,15 @@ public final class UpdateTask {
         });
     }
 
+    public void reorderWithinPriority(TaskId sourceId, TaskId targetId, boolean after) {
+        transactions.inTransaction(() -> {
+            var ordering = new de.thonktank.autosecretary.domain.model.TaskOrdering();
+            for (Task changed : ordering.moveWithinPriority(catalog.allTasks(), sourceId, targetId, after))
+                catalog.updateTask(changed);
+            return null;
+        });
+    }
+
     public void execute(TaskId id, TaskDefinition definition) {
         transactions.inTransaction(() -> {
             executeInsideTransaction(id, definition);

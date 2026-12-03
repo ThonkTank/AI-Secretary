@@ -144,6 +144,11 @@ public final class AllTasksViewModel extends ViewModel {
                 update.setPriority(change.taskId, change.priority);
                 return 0;
             });
+        } else if (action instanceof AllTasksAction.ReorderPriority move) {
+            run(new UiCommand(UiCommand.Kind.MOVE, move.source.value), () -> {
+                update.reorderWithinPriority(move.source, move.target, move.after);
+                return 0;
+            });
         } else if (action instanceof AllTasksAction.EditTask) {
             AllTasksAction.EditTask edit = (AllTasksAction.EditTask) action;
             navigator.navigate(AppDestination.editTask(edit.taskId));

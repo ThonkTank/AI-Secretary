@@ -18,21 +18,30 @@ public final class TaskListProjection {
         private final TimelineItemUiModel entry;
         private final AllTasksUiState.TaskItem definition;
 
-        Row(TimelineItemUiModel entry, AllTasksUiState.TaskItem definition) {
+        private final Task orderingTask;
+
+        Row(TimelineItemUiModel entry, AllTasksUiState.TaskItem definition, Task orderingTask) {
+            this.orderingTask = orderingTask;
             this.entry = entry;
             this.definition = definition;
         }
         public TimelineItemUiModel entry() { return entry; }
         public AllTasksUiState.TaskItem definition() { return definition; }
 
-        private TaskPriority priority() { return definition == null ? TaskPriority.NORMAL : definition.task.priority; }
-        private long catalogOrder() { return definition == null ? Long.MAX_VALUE : definition.task.catalogOrder; }
+        public Task orderingTask() { return orderingTask; }
+
+        private TaskPriority priority() { return orderingTask == null ? TaskPriority.NORMAL : orderingTask.priority; }
+        private long catalogOrder() { return orderingTask == null ? Long.MAX_VALUE : orderingTask.catalogOrder; }
     }
 
     public static List<Row> rows(TodayUiModel today, AllTasksUiState catalog, boolean all, boolean priority) {
         if (catalog == null) catalog = AllTasksUiState.empty();
         Map<String, AllTasksUiState.TaskItem> definitions = new HashMap<>();
-        for (var item : catalog.tasks) definitions.put(item.cardKey, item);
+        Map<String, Task> tasks = new HashMap<>();
+        for (var item : catalog.tasks) {
+            definitions.put(item.cardKey, item);
+            tasks.put(item.task.id.value, item.task);
+        }
         Set<String> represented = new HashSet<>();
         List<Row> rows = new ArrayList<>();
         List<TimelineItemUiModel> entries = new ArrayList<>(today.timeline);
@@ -53,19 +62,20 @@ public final class TaskListProjection {
                 || catalog.status != AllTasksUiState.Status.ACTIVE;
         for (var item : entries) {
             if (item.task == null) {
-                if (!all && !filtered && !priority) rows.add(new Row(item, null));
+                if (!all && !filtered && !priority) rows.add(new Row(item, null, null));
                 continue;
             }
             var target = item.task.actionTarget;
             String key = AllTasksUiState.cardKey(target.taskId, target.slot);
             var definition = definitions.get(key);
             represented.add(key);
-            if (definition != null || !filtered) rows.add(new Row(item, definition));
+            if (definition != null || !filtered) rows.add(new Row(item, definition, tasks.get(target.taskId)));
         }
         if (all) for (var item : catalog.tasks) {
-            if (!represented.contains(item.cardKey)) rows.add(new Row(null, item));
+            if (!represented.contains(item.cardKey)) rows.add(new Row(null, item, item.task));
         }
-        if (priority) rows.sort(Comparator.comparing(Row::priority).thenComparingLong(Row::catalogOrder));
+        if (priority) rows.sort(Comparator.comparing(Row::priority).thenComparingLong(Row::catalogOrder)
+                .thenComparing(row -> row.orderingTask == null ? "" : row.orderingTask.id.value));
         return rows;
     }
 

@@ -447,6 +447,7 @@ public class MainActivity extends ComponentActivity {
         if (request == null || request.id.equals(handledAllTasksRequestId)) return;
         handledAllTasksRequestId = request.id;
         if (request.kind == AllTasksRequest.Kind.ERROR) {
+            renderer.rejectPendingDrop();
             new AlertDialog.Builder(this).setTitle(R.string.error_title)
                     .setMessage(request.message).setPositiveButton(R.string.okay,
                             (dialog, which) -> acknowledgeAllTasksRequest(request.id))
@@ -570,6 +571,7 @@ public class MainActivity extends ComponentActivity {
                 && todayRequestWindow.isShowing()) return;
         handledTodayRequestId = request.id;
         if (request.kind == TodayRequest.Kind.ERROR) {
+            renderer.rejectPendingDrop();
             todayRequestWindow = new AlertDialog.Builder(this).setTitle(R.string.error_title)
                     .setMessage(request.message)
                     .setPositiveButton(R.string.okay,

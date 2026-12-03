@@ -99,6 +99,14 @@ public final class TodayInteractionInstrumentationTest {
         new FlowDeadlineProductScenario().execute(true);
     }
 
+    @Test public void heldTaskScrollsBeyondItsOriginalViewport() {
+        new TodayProductInteractionScenario().edgeDrag();
+    }
+
+    @Test public void draggingTaskSheetsPersistsTheActiveSortOrder() {
+        new TodayProductInteractionScenario().dragTasks();
+    }
+
     @Test public void swipingTheSecondStepOnlyChangesThatExecutionInBothFilters() {
         new TodayProductInteractionScenario().swipes();
     }

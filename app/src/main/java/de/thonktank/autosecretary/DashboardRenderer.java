@@ -222,6 +222,10 @@ public final class DashboardRenderer {
         return overview == null ? null : (SwipeHeader) overview.header(key);
     }
 
+    public void rejectPendingDrop() {
+        if (overview != null) overview.rejectPendingDrop();
+    }
+
     public void dispose() {
         if (detailControls != null) detailControls.hide();
     }

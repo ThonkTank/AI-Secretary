@@ -42,6 +42,31 @@ public final class MoveTodayItem {
         });
     }
 
+    public boolean drop(String sourceKey, String targetKey, boolean after) {
+        return transactions.inTransaction(() -> {
+            LocalDate date = clock.today();
+            var entries = TodayQueue.visible(dashboard.execute(date), date);
+            var source = entries.stream().filter(e -> e.key().equals(sourceKey)).findFirst().orElse(null);
+            var target = entries.stream().filter(e -> e.key().equals(targetKey)).findFirst().orElse(null);
+            if (source == null || target == null || source == target) return false;
+            int previous = entries.indexOf(source);
+            entries.remove(previous);
+            int next = entries.indexOf(target) + (after ? 1 : 0);
+            if (previous == next && source.slot == target.slot) return false;
+            source.slot = target.slot;
+            entries.add(next, source);
+            savePositions(entries, date);
+            return true;
+        });
+    }
+
+    private void savePositions(List<TodayQueue.Entry> entries, LocalDate date) {
+        for (int i = 0; i < entries.size(); i++) {
+            TodayQueue.Entry e = entries.get(i);
+            repository.putTodayPlacement(new TodayPlacement(e.kind, e.id, date, e.slot, i));
+        }
+    }
+
     public boolean execute(TodayPlacement.Kind kind, String id, Action action) {
         return transactions.inTransaction(() -> {
             LocalDate date = clock.today();
@@ -76,10 +101,7 @@ public final class MoveTodayItem {
                     entries.add(TodayQueue.sectionEnd(entries, slot), moving);
                 }
             }
-            for (int i = 0; i < entries.size(); i++) {
-                TodayQueue.Entry e = entries.get(i);
-                repository.putTodayPlacement(new TodayPlacement(e.kind, e.id, date, e.slot, i));
-            }
+            savePositions(entries, date);
             return true;
         });
     }
