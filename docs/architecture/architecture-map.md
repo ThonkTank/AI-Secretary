@@ -61,6 +61,23 @@ Der [Fachtest für den Tagesabschluss](../../core-domain/src/test/java/de/thonkt
 prüft Null-XP, Teilarbeit, Undo und den erneuten Planungslauf am Folgetag.
 `./gradlew :core-domain:test --tests '*CompletionInMemoryTest.endDay*'` führt diese Fälle aus.
 
+## Aufgabenentwurf und Planungsfortschritt
+
+Der normale Aufgabeneditor speichert den beim Öffnen gelesenen Ausgangsstand zusammen mit dem
+Entwurf in seiner privaten Sitzungsdatei. Beim Speichern vergleicht `SaveTaskConfiguration`
+Ausgangsstand, Entwurf und aktuelle Aufgabe innerhalb der Schreibtransaktion. Ein neuer Titel
+bewahrt deshalb später ergänzte Schritte und den aktuellen Stand der Tagesplanung. Bereits
+verbrauchte Termine bleiben verbraucht. Die Restzahl null bezeichnet einen erschöpften Plan.
+Erst das ausdrückliche Setzen eines neuen positiven Kontingents verlängert ihn.
+
+Haben zwei Bearbeitungen denselben Wert unterschiedlich geändert, wählt der Nutzer im Editor
+zwischen dem aktuellen und dem eigenen Wert. Bei Schritten umfasst diese Wahl die geordnete
+Vorlagenliste. Die erneute Bestätigung prüft die inzwischen gespeicherten Werte noch einmal.
+Eine erfolgreiche Änderung und ihre Sitzungsquittung werden gemeinsam gespeichert.
+Der [Room-Test zum Titelspeichern](../../app/src/test/java/de/thonktank/autosecretary/TaskEditorSaveBoundaryRobolectricTest.java)
+prüft diesen Weg mit einer zwischenzeitlich bestätigten Assistentenaktion und gesperrten
+Schreibzugriffen auf Schrittvorlagen und Zeitplatzierungen.
+
 ## Dialogzustand in Heute
 
 Das Today-ViewModel delegiert beide Bearbeitungsdialoge an `TodayStepDialogs`. Der Besitzer
