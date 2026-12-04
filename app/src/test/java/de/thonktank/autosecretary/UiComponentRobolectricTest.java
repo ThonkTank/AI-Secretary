@@ -115,6 +115,7 @@ public final class UiComponentRobolectricTest {
             shell.saved.set("shell_task_list", "ALL_TASKS");
             old.pause().saveInstanceState(checkpoint).stop();
         }
+        var currentCheckpoint = new android.os.Bundle();
         try (var restored = Robolectric.buildActivity(MainActivity.class)) {
             var activity = restored.create(checkpoint).start().restoreInstanceState(checkpoint).resume().get();
             var provider = new ViewModelProvider(activity);
@@ -130,6 +131,22 @@ public final class UiComponentRobolectricTest {
             management.dispatch(TaskManagementAction.acknowledgeRequest("all-tasks:42"));
             management.dispatch(TaskManagementAction.deleteRequested(TaskId.of("next"), "Nächste"));
             assertEquals("all-tasks:43", management.state().getValue().requests.get(0).id);
+            list.setControls(state.content.filter.withQuery("Routine"), true);
+            restored.pause().saveInstanceState(currentCheckpoint).stop();
+        }
+        try (var reopened = Robolectric.buildActivity(MainActivity.class)) {
+            var activity = reopened.create(currentCheckpoint).start().restoreInstanceState(currentCheckpoint)
+                    .resume().get();
+            var provider = new ViewModelProvider(activity);
+            var list = provider.get(de.thonktank.autosecretary.presentation.today.TodayViewModel.class).taskList;
+            var state = provider.get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class)
+                    .state().getValue();
+            assertEquals(NavigationDestination.ALL_TASKS, list.destination());
+            assertEquals("Routine", state.content.query);
+            assertEquals(TaskListFilter.Status.ALL, state.content.status);
+            assertEquals(Boolean.TRUE, state.content.presentation.priorityOrder);
+            assertTrue(state.content.expandedCardKeys.contains("gym|MORNING"));
+            assertEquals("all-tasks:43", state.requests.get(0).id);
         }
     }
 

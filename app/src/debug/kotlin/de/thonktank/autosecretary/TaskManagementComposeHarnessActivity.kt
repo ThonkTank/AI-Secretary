@@ -10,11 +10,15 @@ import de.thonktank.autosecretary.presentation.management.TaskManagementComposeH
 import de.thonktank.autosecretary.presentation.management.TaskManagementPresentationState
 import de.thonktank.autosecretary.presentation.management.TaskManagementSavedStateAdapter
 import de.thonktank.autosecretary.presentation.management.TaskManagementUiState
+import de.thonktank.autosecretary.presentation.tasklist.TaskListSavedControls
 import java.time.LocalTime
 
 /** Debug-only authoritative-state loop for phase-6a semantics and interaction verification. */
 class TaskManagementComposeHarnessActivity : ComponentActivity(), TaskManagementActionSink {
-    private companion object { const val STATE_PRESENTATION = "all_tasks_compose_presentation" }
+    private companion object {
+        const val STATE_PRESENTATION = "all_tasks_compose_presentation"
+        const val STATE_LIST_CONTROLS = "task_list_controls"
+    }
     private val adapter = TaskManagementSavedStateAdapter()
     private val catalog = TaskManagementComposeFixture.catalog()
     lateinit var taskManagement: TaskManagementComposeHostView
@@ -28,8 +32,12 @@ class TaskManagementComposeHarnessActivity : ComponentActivity(), TaskManagement
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val presentation = savedInstanceState?.getBundle(STATE_PRESENTATION)?.let(adapter::decode)
+        val management = savedInstanceState?.getBundle(STATE_PRESENTATION)?.let(adapter::decode)
             ?: TaskManagementPresentationState.defaults()
+        val presentation = savedInstanceState?.getBundle(STATE_LIST_CONTROLS)?.let { controls ->
+            management.withFilter(TaskListSavedControls.filter(controls))
+                .withPriorityOrder(TaskListSavedControls.order(controls))
+        } ?: management
         state = TaskManagementUiState.from(catalog, presentation)
         val root = FrameLayout(this)
         root.addView(ForestBackdropView(this).also { it.setPalette(palette) },
@@ -42,6 +50,7 @@ class TaskManagementComposeHarnessActivity : ComponentActivity(), TaskManagement
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBundle(STATE_PRESENTATION, adapter.encode(state.presentation))
+        outState.putBundle(STATE_LIST_CONTROLS, TaskListSavedControls.encode(state.filter, state.presentation.priorityOrder))
         super.onSaveInstanceState(outState)
     }
 
