@@ -1,7 +1,6 @@
 package de.thonktank.autosecretary.domain.model;
 
 import de.thonktank.autosecretary.domain.model.TaskEditConflict.Field;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -23,12 +22,10 @@ public final class TaskDefinitionMerge {
                 && draft.boundKind == base.boundKind && live.boundKind == base.boundKind
                 && Objects.equals(draft.remainingCount, base.remainingCount);
         for (Field field : Field.values()) {
-            Object original = value(field, base, preserveBalance);
-            Object edited = value(field, draft, preserveBalance);
-            Object current = value(field, live, preserveBalance);
-            if (!Objects.equals(original, edited)) {
+            if (!sameValue(field, base, draft, preserveBalance)) {
                 mine.add(field);
-                if (!Objects.equals(original, current) && !Objects.equals(edited, current))
+                if (!sameValue(field, base, live, preserveBalance)
+                        && !sameValue(field, draft, live, preserveBalance))
                     conflicts.add(field);
             }
         }
@@ -56,20 +53,21 @@ public final class TaskDefinitionMerge {
         return assemble(chooseDraft, keepDraft, keepCurrent, false, false);
     }
 
-    private record Schedule(TaskSlot fallback, Recurrence recurrence, int intervalDays, int weekdays,
-                            int times, TaskBoundKind bound, LocalDate until, Integer weeks,
-                            Integer count, LocalDate deadline) { }
-
-    private static Object value(Field field, TaskDefinition source, boolean ignoreCount) {
+    private static boolean sameValue(Field field, TaskDefinition left, TaskDefinition right,
+                                     boolean ignoreCount) {
         return switch (field) {
-            case TITLE -> source.title;
-            case ESTIMATE -> source.estimatedMinutes;
-            case NOTE -> source.note;
-            case MISSED_OCCURRENCES -> source.missedOccurrenceMode;
-            case STEPS -> source.steps;
-            case SCHEDULE -> new Schedule(source.primarySlot(), source.recurrence, source.intervalDays,
-                    source.weekdayMask, source.timeOfDayMask, source.boundKind, source.boundUntilOn,
-                    source.boundWeeks, ignoreCount ? null : source.remainingCount, source.deadlineOn);
+            case TITLE -> Objects.equals(left.title, right.title);
+            case ESTIMATE -> Objects.equals(left.estimatedMinutes, right.estimatedMinutes);
+            case NOTE -> Objects.equals(left.note, right.note);
+            case MISSED_OCCURRENCES -> left.missedOccurrenceMode == right.missedOccurrenceMode;
+            case STEPS -> left.steps.equals(right.steps);
+            case SCHEDULE -> left.primarySlot() == right.primarySlot()
+                    && left.recurrence == right.recurrence && left.intervalDays == right.intervalDays
+                    && left.weekdayMask == right.weekdayMask && left.timeOfDayMask == right.timeOfDayMask
+                    && left.boundKind == right.boundKind && Objects.equals(left.boundUntilOn, right.boundUntilOn)
+                    && Objects.equals(left.boundWeeks, right.boundWeeks)
+                    && (ignoreCount || Objects.equals(left.remainingCount, right.remainingCount))
+                    && Objects.equals(left.deadlineOn, right.deadlineOn);
         };
     }
 
