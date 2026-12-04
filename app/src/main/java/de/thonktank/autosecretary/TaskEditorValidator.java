@@ -31,7 +31,8 @@ public final class TaskEditorValidator {
                     && (draft.boundWeeks == null || draft.boundWeeks < 1))
                 issues.add(ValidationIssue.task(ValidationIssue.Field.BOUND));
             if (draft.boundKind == TaskBoundKind.N_TIMES
-                    && (draft.remainingCount == null || draft.remainingCount < 1))
+                    && (draft.remainingCount == null || draft.remainingCount < 0
+                    || (draft.remainingCount == 0 && (draft.taskId == null || !draft.baseline.hasExhaustedCount()))))
                 issues.add(ValidationIssue.task(ValidationIssue.Field.BOUND));
         } else if (draft.deadlineOn != null && draft.deadlineOn.isBefore(today)) {
             issues.add(ValidationIssue.task(ValidationIssue.Field.BOUND));

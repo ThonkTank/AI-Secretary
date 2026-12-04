@@ -15,6 +15,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.test.filters.SdkSuppress
 import de.thonktank.autosecretary.domain.model.Recurrence
+import de.thonktank.autosecretary.domain.model.TaskEditConflict
+import de.thonktank.autosecretary.domain.model.TaskDefinitionMerge
+import de.thonktank.autosecretary.editor.TaskEditorStateReducer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -43,6 +46,26 @@ class TaskEditorComposeInstrumentationTest {
         compose.onNodeWithText("Wann kommt das dran?").assertExists()
         compose.onNodeWithText("täglich").performClick()
         assertEquals(Recurrence.DAILY, compose.activity.state.recurrence)
+    }
+
+    @Test
+    fun concurrentTitleShowsBothValuesAndRequiresAnExplicitChoice() {
+        val base = taskEditorComposeEditReferenceState()
+        val mine = TaskEditorStateReducer.updateTitle(base, "Eigener Titel")
+        val stored = TaskEditorStateReducer.updateTitle(base, "Geänderter Titel")
+        val error = try {
+            TaskDefinitionMerge.merge(base.definition(), mine.definition(), stored.definition())
+            error("Ein Titelkonflikt wurde erwartet")
+        } catch (conflict: TaskEditConflict) {
+            conflict
+        }
+        compose.runOnUiThread { compose.activity.render(mine.withConflict(TaskEditorConflict.from(error))) }
+        compose.onNodeWithText("Eigener Titel").assertExists()
+        compose.onNodeWithText("Geänderter Titel").assertExists()
+        compose.onNodeWithText("Speichern").assertIsNotEnabled()
+        compose.onNodeWithTag("task-editor:conflict:TITLE:true").performScrollTo().performClick()
+        compose.onNodeWithText("Speichern").performScrollTo().performClick()
+        compose.waitUntil { compose.activity.saveCount == 1 }
     }
 
     @Test

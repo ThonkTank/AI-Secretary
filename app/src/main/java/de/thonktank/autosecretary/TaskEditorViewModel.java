@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.lifecycle.viewmodel.CreationExtras;
 
 import de.thonktank.autosecretary.domain.model.TaskDetails;
+import de.thonktank.autosecretary.domain.model.TaskEditConflict;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.usecase.CatalogUseCases;
@@ -236,6 +237,20 @@ public final class TaskEditorViewModel extends ViewModel {
     }
 
     private void save(EditorUiState draft) {
+        if (draft.conflict == null) {
+            persistDraft(draft);
+            return;
+        }
+        if (!draft.conflict.complete()) return;
+        try {
+            persistDraft(draft.resolvedConflict());
+        } catch (IllegalArgumentException incompatibleChoices) {
+            setContent(draft.withFeedback(draft.issues, EditorUiState.Prompt.NONE,
+                    incompatibleChoices.getMessage()));
+        }
+    }
+
+    private void persistDraft(EditorUiState draft) {
         Set<ValidationIssue> issues = new TaskEditorValidator().issues(draft, clock.today());
         if (!issues.isEmpty()) {
             setContent(TaskEditorStateReducer.allValidationAttempted(draft, issues));
@@ -257,7 +272,8 @@ public final class TaskEditorViewModel extends ViewModel {
             try {
                 savingSession.checkpoint();
                 if (draft.taskId == null) catalog.saveTaskConfiguration.createOnce(request, draft.definition());
-                else catalog.saveTaskConfiguration.updateOnce(savingSession.getId(), TaskId.of(draft.taskId), draft.definition());
+                else catalog.saveTaskConfiguration.updateOnce(savingSession.getId(), TaskId.of(draft.taskId),
+                        draft.baseline.definition(), draft.definition());
                 try {
                     today.materializeDue.execute();
                     flows.activateReadyFlows.execute();
@@ -268,6 +284,9 @@ public final class TaskEditorViewModel extends ViewModel {
                 }
                 finish(key);
                 publishIfCurrent(generation, EditorUiState.closed());
+            } catch (TaskEditConflict conflict) {
+                finish(key);
+                publishIfCurrent(generation, draft.withConflict(TaskEditorConflict.from(conflict)));
             } catch (IOException | RuntimeException error) {
                 logger.error("TaskEditorViewModel", "Editor save failed", error);
                 finish(key);

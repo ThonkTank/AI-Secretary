@@ -11,6 +11,7 @@ import java.util.Objects;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 
 /** Typed, semantic baseline used for dirty checking. */
@@ -48,11 +49,21 @@ public final class TaskDraftSnapshot {
         return new TaskDraftSnapshot(draft, false);
     }
 
+    public TaskDefinition definition() { return asDraft().definition(); }
+
+    boolean hasExhaustedCount() {
+        return boundKind == TaskBoundKind.N_TIMES && Integer.valueOf(0).equals(remainingCount);
+    }
+
+    private TaskEditorDraft asDraft() {
+        return new TaskEditorDraft(title, slot, estimatedMinutes, recurrence,
+                intervalDays, weekdayMask, timeOfDayMask, boundKind, boundUntilOn, boundWeeks,
+                remainingCount, deadlineOn, note, missedOccurrenceMode, steps, 1);
+    }
+
     Bundle toBundle() {
         Bundle bundle = new Bundle();
-        bundle.putBundle("draft", new TaskEditorDraft(title, slot, estimatedMinutes, recurrence,
-                intervalDays, weekdayMask, timeOfDayMask, boundKind, boundUntilOn, boundWeeks,
-                remainingCount, deadlineOn, note, missedOccurrenceMode, steps, 1).toBundle());
+        bundle.putBundle("draft", asDraft().toBundle());
         bundle.putBoolean("legacy_different", legacyDifferent);
         return bundle;
     }

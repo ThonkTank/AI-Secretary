@@ -1,0 +1,7 @@
+<resources>
+    <string name="editor_conflict_title">Aufgabe inzwischen geändert</string>
+    <string name="editor_conflict_explain">Wähle für jedes Feld, welche Fassung du speichern möchtest.</string>
+    <string name="editor_conflict_schedule">Zeitplan</string>
+    <string name="editor_conflict_mine">Mein Entwurf</string>
+    <string name="editor_conflict_stored">Gespeichert</string>
+</resources>

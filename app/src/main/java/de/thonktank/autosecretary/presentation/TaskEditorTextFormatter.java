@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Locale;
 
 import de.thonktank.autosecretary.EditorStepState;
+import de.thonktank.autosecretary.TaskEditorDraft;
+import de.thonktank.autosecretary.domain.model.TaskEditConflict.Field;
+import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.EditorUiState;
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.StepCadenceMode;
@@ -40,7 +43,9 @@ public final class TaskEditorTextFormatter {
         return join(values);
     }
 
-    public String rhythm(EditorUiState state) {
+    public String rhythm(EditorUiState state) { return rhythm(state.draft); }
+
+    private String rhythm(TaskEditorDraft state) {
         if (state.recurrence == Recurrence.ONCE) return texts.text(R.string.rhythm_once);
         if (state.recurrence == Recurrence.DAILY) return texts.text(R.string.rhythm_daily);
         if (state.recurrence == Recurrence.INTERVAL)
@@ -48,7 +53,9 @@ public final class TaskEditorTextFormatter {
         return days(state.weekdayMask);
     }
 
-    public String time(EditorUiState state) {
+    public String time(EditorUiState state) { return time(state.draft); }
+
+    private String time(TaskEditorDraft state) {
         if (state.recurrence == Recurrence.ONCE) return empty();
         int[] names = {R.string.tod_morning, R.string.tod_noon,
                 R.string.tod_evening, R.string.tod_night};
@@ -59,12 +66,16 @@ public final class TaskEditorTextFormatter {
         return join(values);
     }
 
-    public String duration(EditorUiState state) {
+    public String duration(EditorUiState state) { return duration(state.draft); }
+
+    private String duration(TaskEditorDraft state) {
         return state.estimatedMinutes == null ? empty()
                 : texts.text(R.string.editor_duration_minutes, state.estimatedMinutes);
     }
 
-    public String bound(EditorUiState state) {
+    public String bound(EditorUiState state) { return bound(state.draft); }
+
+    private String bound(TaskEditorDraft state) {
         if (state.recurrence == Recurrence.ONCE) return state.deadlineOn == null
                 ? texts.text(R.string.deadline_none)
                 : texts.text(R.string.bound_until_value, date.format(state.deadlineOn));
@@ -75,6 +86,37 @@ public final class TaskEditorTextFormatter {
             return texts.text(R.string.bound_weeks_value, state.boundWeeks,
                     date.format(state.boundUntilOn));
         return texts.text(R.string.bound_times_value, state.remainingCount);
+    }
+
+    public String conflictValue(Field field, TaskEditorDraft draft) {
+        return switch (field) {
+            case TITLE -> draft.title;
+            case ESTIMATE -> duration(draft);
+            case NOTE -> draft.note.trim().isEmpty() ? empty() : draft.note;
+            case MISSED_OCCURRENCES -> texts.text(draft.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE
+                    ? R.string.backlog_collapse : R.string.backlog_accumulate);
+            case SCHEDULE -> {
+                String when = draft.recurrence == Recurrence.ONCE ? texts.text(switch (draft.slot) {
+                    case MORNING -> R.string.slot_morning;
+                    case MIDDAY -> R.string.slot_midday;
+                    case EVENING -> R.string.slot_evening;
+                    case LATER -> R.string.slot_later;
+                }) : time(draft);
+                yield join(List.of(rhythm(draft), when, bound(draft)));
+            }
+            case STEPS -> {
+                List<String> rows = new ArrayList<>();
+                for (EditorStepState step : draft.steps) {
+                    List<String> parts = new ArrayList<>();
+                    parts.add(step.text);
+                    String meta = stepMeta(step);
+                    if (!meta.isEmpty()) parts.add(meta);
+                    if (!step.note.isEmpty()) parts.add(step.note);
+                    rows.add(join(parts));
+                }
+                yield rows.isEmpty() ? empty() : String.join("\n", rows);
+            }
+        };
     }
 
     public String steps(EditorUiState state) {

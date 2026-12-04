@@ -90,6 +90,11 @@ fun TaskEditorComposeScreen(
     val dispatcher = remember(state, today, callbacks, validator) {
         TaskEditorComposeDispatcher(state, today, callbacks, validator)
     }
+    if (state.conflict != null) {
+        TaskEditorConflictScreen(state, palette, formatter, callbacks,
+            modifier.padding(top = contentTopInset, bottom = contentBottomInset))
+        return
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -516,6 +521,7 @@ internal class TaskEditorComposeDispatcher(
 
     fun back() {
         when {
+            state.conflict != null -> callbacks.onDraftChanged(state.withConflict(null))
             state.prompt != EditorUiState.Prompt.NONE -> closePrompt()
             state.expandedStepId != null -> closeStep()
             state.returnToSummary -> navigate(EditorUiState.Page.SUMMARY, false)

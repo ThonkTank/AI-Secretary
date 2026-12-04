@@ -189,9 +189,9 @@ private fun BoundOrDeadline(
             }
         }
         state.boundKind == TaskBoundKind.N_TIMES && state.recurrence != Recurrence.ONCE -> {
-            val count = state.remainingCount?.coerceAtLeast(1) ?: 1
+            val count = state.remainingCount ?: 1
             ValueLeaf(stringResource(R.string.bound_times_value, count), palette) {
-                pickNumber(context, count) {
+                pickNumber(context, count.coerceAtLeast(1)) {
                     dispatcher.emit(TaskEditorStateReducer.updateBound(state, null, null, it))
                 }
             }
