@@ -56,10 +56,9 @@ public final class RoomTransactionRunner implements TransactionRunner {
         }
         Commit commit = new Commit();
         Map<String, TimerSession> removed = commit.candidates;
-        active.set(commit);
-        T result;
-        try {
-            result = database.runInTransaction((Callable<T>) () -> {
+        T result = database.runInTransaction((Callable<T>) () -> {
+            active.set(commit);
+            try {
                 T value = operation.execute();
                 if (commit.failure != null)
                     throw new IllegalStateException("A nested database operation failed", commit.failure);
@@ -70,10 +69,11 @@ public final class RoomTransactionRunner implements TransactionRunner {
                     for (String id : removed.keySet()) store.delete(id);
                 }
                 return value;
-            });
-        } finally {
-            active.remove();
-        }
+            } finally {
+                // Invalidation callbacks may synchronously start another write after this callback returns.
+                active.remove();
+            }
+        });
         // Never acquire the timer manager's monitor while holding the SQLite writer.
         if (timers != null && !removed.isEmpty()) timers.executionCommitted(removed.values());
         return result;

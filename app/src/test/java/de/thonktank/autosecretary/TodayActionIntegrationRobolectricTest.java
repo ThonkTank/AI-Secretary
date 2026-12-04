@@ -26,6 +26,7 @@ import de.thonktank.autosecretary.presentation.observable.PresentationInvalidati
 import de.thonktank.autosecretary.presentation.shell.AppShellScreenState;
 import de.thonktank.autosecretary.presentation.today.*;
 import de.thonktank.autosecretary.testing.StepTestFixtures;
+import de.thonktank.autosecretary.timer.*;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -75,6 +76,33 @@ public final class TodayActionIntegrationRobolectricTest {
         closeDatabase();
         context.deleteDatabase(DATABASE);
         context.deleteSharedPreferences("forest_ui");
+    }
+
+    @Test public void delayedCompletionTargetsItsOccurrenceAfterTheUserChangesFocus() {
+        var timers = new TimerManager(new RoomTimerSessionStore(database), new AndroidTimerScheduler(context),
+                new TimerNotificationPublisher(context), new AndroidTimerClock(), Runnable::run, logger);
+        useCases = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
+                () -> "integration-" + ++sequence, ComboPolicySource.defaults(), timers);
+        var step = StepTestFixtures.definition(null, 0, "Dehnen", 0, 0,
+                StepAmount.duration(60), "", StepActivationKind.SCHEDULED);
+        var first = useCases.catalog.create.execute(definition("Erster", TaskSlot.MORNING, List.of(step)));
+        var second = useCases.catalog.create.execute(definition("Zweiter", TaskSlot.MIDDAY, List.of(step)));
+        mount(timers);
+        title("Erster");
+        var firstRun = repository.today.openOccurrence(first);
+        var action = TodayAction.completeRemaining(firstRun.id);
+        String firstStep = repository.steps.occurrenceSteps(firstRun.id).get(0).id;
+        String secondStep = repository.steps.occurrenceSteps(repository.today.openOccurrence(second).id).get(0).id;
+        timers.start(firstStep, "Erster", TimerSession.Kind.DURATION, 60);
+        timers.start(secondStep, "Zweiter", TimerSession.Kind.DURATION, 60);
+        title("Zweiter");
+        assertEquals("Zweiter", viewModel.state().getValue().today().focus.title());
+        viewModel.dispatch(action);
+        assertTrue(repository.steps.findOccurrenceStep(firstStep).done);
+        assertFalse(repository.steps.findOccurrenceStep(secondStep).done);
+        assertNull(timers.snapshot().forStep(firstStep));
+        assertEquals(1, database.timers().forStep(secondStep).size());
+        assertNotNull(timers.snapshot().forStep(secondStep));
     }
 
     @Test public void openingDetailLeavesQueueIntactAcrossDatabaseReopen() {
@@ -354,7 +382,9 @@ public final class TodayActionIntegrationRobolectricTest {
         if (database != null) database.close();
     }
     private void reopen() { closeDatabase(); openDatabase(); mount(); }
-    private void mount() {
+    private void mount() { mount(null); }
+
+    private void mount(TimerManager timers) {
         CalendarDataSource calendar = new CalendarDataSource() {
             public CalendarResult loadToday() { return new CalendarResult.Success(Collections.emptyList()); }
             public Subscription observeChanges(Runnable observer) { return () -> { }; }
@@ -367,7 +397,7 @@ public final class TodayActionIntegrationRobolectricTest {
         DashboardPresenter presenter = new DashboardPresenter(clock, useCases.today.loadDashboard,
                 useCases.today.materializeDue, new DashboardUiMapper(texts));
         viewModel = new TodayViewModel(useCases.today, useCases.catalog, presenter,
-                calendar, preferences, clock, logger, texts, invalidations, new SavedStateHandle(),
+                calendar, preferences, clock, logger, texts, invalidations, timers, destination -> { }, new SavedStateHandle(),
                 new DirectExecutor(), Runnable::run);
         ScrollView scroll = new ScrollView(context);
         content = new LinearLayout(context);
