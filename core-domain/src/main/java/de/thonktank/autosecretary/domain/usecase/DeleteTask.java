@@ -14,6 +14,9 @@ public final class DeleteTask {
     }
 
     public void execute(TaskId id) {
-        transactions.inTransaction(() -> { repository.deleteTask(id); return null; });
+        transactions.inExecutionTransaction(TransactionRunner.Owner.TASK, id.value, () -> {
+            repository.deleteTask(id);
+            return null;
+        });
     }
 }

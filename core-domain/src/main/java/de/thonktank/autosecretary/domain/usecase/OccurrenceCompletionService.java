@@ -96,7 +96,7 @@ public final class OccurrenceCompletionService {
     }
 
     public RewardReceipt completeRemainingSteps(String occurrenceId) {
-        return transactions.inTransaction(() -> {
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.OCCURRENCE, occurrenceId, () -> {
             Occurrence occurrence = today.findOccurrence(occurrenceId);
             if (occurrence == null || occurrence.state != OccurrenceState.OPEN)
                 return RewardReceipt.none();
@@ -109,7 +109,7 @@ public final class OccurrenceCompletionService {
 
     public RewardReceipt completeOccurrence(String occurrenceId) {
         if (occurrenceId == null || occurrenceId.isEmpty()) return RewardReceipt.none();
-        return transactions.inTransaction(() -> {
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.OCCURRENCE, occurrenceId, () -> {
             Occurrence occurrence = today.findOccurrence(occurrenceId);
             if (occurrence == null || occurrence.state != OccurrenceState.OPEN)
                 return RewardReceipt.none();
@@ -136,7 +136,7 @@ public final class OccurrenceCompletionService {
     }
 
     public RewardReceipt harvestOccurrence(String occurrenceId) {
-        return transactions.inTransaction(() -> {
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.OCCURRENCE, occurrenceId, () -> {
             Occurrence occurrence = today.findOccurrence(occurrenceId);
             Task task = occurrence == null ? null : catalog.findTask(occurrence.taskId);
             return harvest(occurrence, task, newId());
@@ -154,7 +154,7 @@ public final class OccurrenceCompletionService {
     }
 
     public RewardReceipt collectReadyOccurrence(String occurrenceId) {
-        return transactions.inTransaction(() -> {
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.OCCURRENCE, occurrenceId, () -> {
             Occurrence occurrence = today.findOccurrence(occurrenceId);
             if (occurrence == null || occurrence.kind != OccurrenceKind.SCHEDULED
                     || occurrence.state != OccurrenceState.OPEN)
@@ -171,8 +171,8 @@ public final class OccurrenceCompletionService {
         });
     }
 
-    public EndForTodayResult endForToday(String occurrenceId, java.time.LocalDate requestedDay) {
-        return transactions.inTransaction(() -> {
+    public RewardReceipt endForToday(String occurrenceId, java.time.LocalDate requestedDay) {
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.OCCURRENCE, occurrenceId, () -> {
             java.time.LocalDate day = clock.today();
             Occurrence occurrence = today.findOccurrence(occurrenceId);
             Task task = occurrence == null ? null : catalog.findTask(occurrence.taskId);
@@ -180,18 +180,16 @@ public final class OccurrenceCompletionService {
                     || (task.ongoing && !task.conditionText.isEmpty())
                     || occurrence.kind != OccurrenceKind.SCHEDULED
                     || occurrence.state != OccurrenceState.OPEN)
-                return new EndForTodayResult(RewardReceipt.none(), Collections.emptyList());
+                return RewardReceipt.none();
             List<OccurrenceStep> current = steps.occurrenceSteps(occurrenceId);
             if (!current.isEmpty() && current.stream().allMatch(step -> step.done))
-                return new EndForTodayResult(RewardReceipt.none(), Collections.emptyList());
+                return RewardReceipt.none();
 
             String transactionId = newId();
-            List<String> timerSteps = new ArrayList<>();
             Set<String> held = resumptionStepIds(occurrenceId, row -> row.isDeferredStepOn(day));
             boolean continuing = current.stream().anyMatch(step -> !step.done && held.contains(step.id));
             for (OccurrenceStep step : current) {
                 if (continuing && held.contains(step.id)) continue;
-                timerSteps.add(step.id);
                 if (!step.done && step.repetitionProgress != null
                         && step.repetitionProgress.results.stream().anyMatch(value -> value.repetitions > 0))
                     stepExecution.settleRecordedStep(occurrence, step, transactionId);
@@ -203,23 +201,12 @@ public final class OccurrenceCompletionService {
                     ? bookHarvest(task, occurrence, true, collected, transactionId, day, continuing)
                     : Collections.emptyList();
             if (!continuing) today.updateOccurrence(occurrence.endForToday(day));
-            return new EndForTodayResult(
-                    RewardReceipt.of(transactionId, bookings, RewardReceipt.Target.HEAD), timerSteps);
+            return RewardReceipt.of(transactionId, bookings, RewardReceipt.Target.HEAD);
         });
     }
 
-    public static final class EndForTodayResult {
-        public final RewardReceipt reward;
-        public final List<String> timerSteps;
-
-        EndForTodayResult(RewardReceipt reward, List<String> timerSteps) {
-            this.reward = reward;
-            this.timerSteps = Collections.unmodifiableList(timerSteps);
-        }
-    }
-
     public RewardReceipt undoOccurrence(String occurrenceId) {
-        return transactions.inTransaction(() -> {
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.OCCURRENCE, occurrenceId, () -> {
             Occurrence occurrence = today.findOccurrence(occurrenceId);
             Task task = occurrence == null ? null : catalog.findTask(occurrence.taskId);
             return undoHarvest(occurrence, task);
@@ -227,7 +214,7 @@ public final class OccurrenceCompletionService {
     }
 
     public RewardReceipt closeCondition(TaskId taskId) {
-        return transactions.inTransaction(() -> {
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.TASK, taskId.value, () -> {
             Task task = catalog.findTask(taskId);
             if (task == null || !task.ongoing || task.conditionText.isEmpty()
                     || task.conditionDone) return RewardReceipt.none();

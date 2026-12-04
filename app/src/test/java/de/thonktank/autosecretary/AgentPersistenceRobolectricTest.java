@@ -48,7 +48,7 @@ public final class AgentPersistenceRobolectricTest {
     }
 
     @Test public void aDelayedReplyCannotDuplicateACompletedTurnOrItsProposal() {
-        var store = new RoomAgentConversationStore(database);
+        var store = new RoomAgentConversationStore(database, new de.thonktank.autosecretary.data.local.RoomTransactionRunner(database));
         store.appendMessage("question", "user", "Was steht heute an?", 100);
 
         assertNotNull(store.appendReply("question", "first", "Die Morgenroutine",

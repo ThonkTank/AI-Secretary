@@ -652,6 +652,36 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(FlowResourceState.ACTIVE, run(id).leases.get(0).state);
     }
 
+    @Test public void completingAnOfferRemovesOnlyTheTimerOfItsRuntimeStep() {
+        FlowEditorDraft draft = FlowEditorDraft.empty().rename("Zwei Durchläufe")
+                .appendStep("Start", FlowDelayPolicy.fixed(0)).appendStep("Ende", FlowDelayPolicy.fixed(0));
+        TaskId task = save.execute(draft.edit());
+        String firstRun = runtime.start(candidate(task, "Start"), null).runId;
+        String secondRun = runtime.start(candidate(task, "Start"), null).runId;
+        String firstRuntimeStep = step(firstRun, "Ende").id;
+        String secondRuntimeStep = step(secondRun, "Ende").id;
+        var offers = repository.steps.openFlowOffers(List.of(firstRuntimeStep, secondRuntimeStep));
+        var store = new de.thonktank.autosecretary.timer.RoomTimerSessionStore(database);
+        int notificationId = 100;
+        for (String runtimeId : List.of(firstRuntimeStep, secondRuntimeStep)) {
+            String occurrenceStep = offers.get(runtimeId).id;
+            assertTrue(store.canStartForStep(occurrenceStep));
+            database.timers().put(new de.thonktank.autosecretary.data.local.TimerSessionEntity(
+                    "timer:" + runtimeId, occurrenceStep, "Ende", "DURATION", "RUNNING",
+                    1, 1000, now + 1000, now + 1000, notificationId++, false));
+        }
+        assertEquals(GraphFlowRuntime.Status.NOT_FOUND, runtime.complete(offers.get(firstRuntimeStep).id, null).status);
+        assertNotNull(database.timers().find("timer:" + firstRuntimeStep));
+        assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.complete(firstRuntimeStep, null).status);
+        assertNull(database.timers().find("timer:" + firstRuntimeStep));
+        assertNotNull(database.timers().find("timer:" + secondRuntimeStep));
+        assertFalse(store.canStartForStep(offers.get(firstRuntimeStep).id));
+        assertTrue(store.canStartForStep(offers.get(secondRuntimeStep).id));
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE step_flow_runs SET cancelled=1 WHERE id=?", new Object[]{secondRun});
+        assertFalse(store.canStartForStep(offers.get(secondRuntimeStep).id));
+    }
+
     @Test public void failedFinalActionRetainsItsOfferAndPreviouslyEarnedTau() {
         FlowEditorDraft draft = FlowEditorDraft.empty().rename("Atomarer Abschluss")
                 .addStep("Start", FlowDelayPolicy.fixed(0)).addStep("Ende", FlowDelayPolicy.fixed(0));

@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary.agent;
 
 import de.thonktank.autosecretary.AppDatabase;
+import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.data.local.AgentDao;
 import de.thonktank.autosecretary.data.local.AgentMessageEntity;
 import de.thonktank.autosecretary.data.local.AgentProposalEntity;
@@ -10,15 +11,23 @@ import java.util.concurrent.Callable;
 
 public final class RoomAgentConversationStore implements AgentConversationStore {
     private final AgentDao dao;
-    private final AppDatabase database;
+    private final TransactionRunner transactions;
 
-    public RoomAgentConversationStore(AppDatabase database) {
-        this.database = database;
+    public RoomAgentConversationStore(AppDatabase database, TransactionRunner transactions) {
+        this.transactions = transactions;
         this.dao = database.agent();
     }
 
     @Override public <T> T transact(Callable<T> change) {
-        return database.runInTransaction(change);
+        return transactions.inTransaction(() -> {
+            try {
+                return change.call();
+            } catch (RuntimeException failure) {
+                throw failure;
+            } catch (Exception failure) {
+                throw new IllegalStateException("Conversation transaction failed", failure);
+            }
+        });
     }
 
     @Override public List<Message> latestMessages(int limit) {

@@ -5,16 +5,13 @@ import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
-import de.thonktank.autosecretary.domain.model.RewardReceipt;
+import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
-import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
-
-import java.util.Set;
 
 /** Idempotently closes and harvests positive work left open across a day boundary. */
 public final class SettlePreviousPartialOccurrences {
@@ -22,6 +19,7 @@ public final class SettlePreviousPartialOccurrences {
     private final TodayRepository today;
     private final TodayPlacementRepository placements;
     private final Clock clock;
+    private final TransactionRunner transactions;
     private final FinishStepForToday finishStep;
     private final OccurrenceCompletionService completion;
 
@@ -33,6 +31,7 @@ public final class SettlePreviousPartialOccurrences {
         this.today = today;
         this.placements = placements;
         this.clock = clock;
+        this.transactions = transactions;
         finishStep = new FinishStepForToday(catalog, steps, today, transactions, clock, policies);
         completion = new OccurrenceCompletionService(catalog, steps, today, placements, transactions, clock,
                 policies);
@@ -40,22 +39,28 @@ public final class SettlePreviousPartialOccurrences {
 
     public boolean execute() {
         boolean changed = false;
-        Set<String> resumableOccurrences = TaskResumption.occurrencesToPreserve(placements.resumptions());
-        for (Occurrence occurrence : today.openOccurrences()) {
-            if (resumableOccurrences.contains(occurrence.id)) continue;
-            if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
-            if (!occurrence.scheduledOn.isBefore(clock.today())) continue;
-            for (OccurrenceStep step : steps.occurrenceSteps(occurrence.id)) {
-                if (!step.done && positivePartial(step)) {
-                    RewardReceipt receipt = finishStep.execute(step.id);
-                    changed |= !receipt.bookings.isEmpty();
-                }
-            }
-            if (vesselXp(occurrence.id) > 0) {
-                RewardReceipt receipt = completion.harvestOccurrence(occurrence.id);
-                changed |= !receipt.bookings.isEmpty();
-            }
+        for (Occurrence candidate : today.openOccurrences()) {
+            if (candidate.kind == OccurrenceKind.FLOW_STEP
+                    || !candidate.scheduledOn.isBefore(clock.today())) continue;
+            changed |= transactions.inExecutionTransaction(TransactionRunner.Owner.OCCURRENCE, candidate.id,
+                    () -> settle(candidate.id));
         }
+        return changed;
+    }
+
+    private boolean settle(String occurrenceId) {
+        Occurrence occurrence = today.findOccurrence(occurrenceId);
+        if (occurrence == null || occurrence.kind == OccurrenceKind.FLOW_STEP || occurrence.state != OccurrenceState.OPEN
+                || !occurrence.scheduledOn.isBefore(clock.today())
+                || placements.preservesOccurrence(occurrenceId))
+            return false;
+        boolean changed = false;
+        for (OccurrenceStep step : steps.occurrenceSteps(occurrenceId)) {
+            if (!step.done && positivePartial(step))
+                changed |= !finishStep.execute(step.id).bookings.isEmpty();
+        }
+        if (vesselXp(occurrenceId) > 0)
+            changed |= !completion.harvestOccurrence(occurrenceId).bookings.isEmpty();
         return changed;
     }
 

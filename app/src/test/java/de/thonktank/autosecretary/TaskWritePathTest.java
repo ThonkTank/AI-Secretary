@@ -25,11 +25,12 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = {26, 35})
 public final class TaskWritePathTest {
-    private final LocalDate day = LocalDate.of(2026, 11, 30);
+    private LocalDate day = LocalDate.of(2026, 11, 30);
     private final Context context = ApplicationProvider.getApplicationContext();
     private AppDatabase database;
     private RoomRepositoryFixture repository;
     private ApplicationUseCaseComposition app;
+    private TimerManager timers;
     private int sequence;
     private boolean rejectAlarmCancellation;
     private long millis = 100_000;
@@ -38,10 +39,15 @@ public final class TaskWritePathTest {
     @Before public void setup() {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries().build();
         repository = new RoomRepositoryFixture(database);
-        app = new ApplicationUseCaseComposition(database, new Clock() {
+        timers = timers();
+        app = composition(timers);
+    }
+
+    private ApplicationUseCaseComposition composition(TimerManager owner) {
+        return new ApplicationUseCaseComposition(database, new Clock() {
             public LocalDate today() { return day; }
             public LocalTime time() { return LocalTime.NOON; }
-        }, () -> "write-" + ++sequence, ComboPolicySource.defaults());
+        }, new SystemMomentSource(), () -> "write-" + ++sequence, ComboPolicySource.defaults(), owner);
     }
 
     @After public void close() { database.close(); }
@@ -95,7 +101,7 @@ public final class TaskWritePathTest {
         assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, app.catalog.moveTaskStep.execute(
                 new StepMoveRequest(TaskStepId.of(original.id), target, Optional.empty())));
         assertEquals(repository.today.openOccurrence(target).id, database.steps().occurrenceStep(stepId).occurrenceId);
-        new StepToggleCommand(app.today.toggleStep, timers()).execute(stepId, null);
+        app.today.toggleStep.execute(stepId, null);
         assertTrue(database.steps().occurrenceStep(stepId).done);
         assertEquals(archive, database.steps().occurrenceStep(stepId).legacyActualRepetitions);
         assertTrue(database.steps().repetitionResults(stepId).isEmpty());
@@ -129,7 +135,7 @@ public final class TaskWritePathTest {
         assertEquals(2, scheduled.size());
         TimerManager cold = timers();
         assertTrue(cold.snapshot().sessions.isEmpty());
-        new TaskActionHandler(app.today, cold).handle(new Intent(TaskActionReceiver.TOGGLE_STEP)
+        new TaskActionHandler(composition(cold).today).handle(new Intent(TaskActionReceiver.TOGGLE_STEP)
                 .putExtra(TaskActionReceiver.EXTRA_STEP_ID, stepId));
         assertTrue(repository.steps.findOccurrenceStep(stepId).done);
         assertTrue(database.timers().forStep(stepId).isEmpty());
@@ -146,20 +152,18 @@ public final class TaskWritePathTest {
         var id = app.catalog.create.execute(task);
         app.today.materializeDue.execute();
         String stepId = repository.steps.occurrenceSteps(repository.today.openOccurrence(id).id).get(0).id;
-        TimerManager timers = timers();
         timers.start(stepId, "Satzpause", TimerSession.Kind.REST, 20);
-        assertTrue(new StepToggleCommand(app.today.toggleStep, timers).execute(stepId, null).bookings.isEmpty());
+        assertTrue(app.today.toggleStep.execute(stepId, null).bookings.isEmpty());
         assertEquals(1, database.timers().forStep(stepId).size());
         assertTrue(cancelled.isEmpty());
     }
 
     @Test public void failedPlatformCancellationKeepsCommittedToggleSuccessful() {
         String stepId = openStep();
-        TimerManager timers = timers();
         timers.start(stepId, "Schritt", TimerSession.Kind.DURATION, 10);
         TimerSession obsolete = timers.snapshot().forStep(stepId);
         rejectAlarmCancellation = true;
-        assertFalse(new StepToggleCommand(app.today.toggleStep, timers).execute(stepId, null).bookings.isEmpty());
+        assertFalse(app.today.toggleStep.execute(stepId, null).bookings.isEmpty());
         assertTrue(repository.steps.findOccurrenceStep(stepId).done);
         assertTrue(database.timers().forStep(stepId).isEmpty());
         millis += 10_000;
@@ -169,12 +173,11 @@ public final class TaskWritePathTest {
 
     @Test public void failedTimerDeleteRollsBackStepAndRewardAndRetainsAlarm() {
         String stepId = openStep();
-        TimerManager timers = timers();
         timers.start(stepId, "Schritt", TimerSession.Kind.DURATION, 10);
         database.getOpenHelper().getWritableDatabase().execSQL(
                 "CREATE TRIGGER reject_timer_delete BEFORE DELETE ON timer_sessions "
                         + "BEGIN SELECT RAISE(ABORT,'test failure'); END");
-        assertThrows(RuntimeException.class, () -> new StepToggleCommand(app.today.toggleStep, timers).execute(stepId, null));
+        assertThrows(RuntimeException.class, () -> app.today.toggleStep.execute(stepId, null));
         var stored = repository.steps.findOccurrenceStep(stepId);
         assertFalse(stored.done);
         assertTrue(repository.today.rewardBookings(stored.occurrenceId).isEmpty());
@@ -184,7 +187,6 @@ public final class TaskWritePathTest {
 
     @Test public void lateAlarmCannotFinishPausedResumedOrReplacementSessions() {
         String stepId = openStep();
-        TimerManager timers = timers();
         timers.start(stepId, "Schritt", TimerSession.Kind.DURATION, 10);
         TimerSession first = timers.snapshot().forStep(stepId);
         timers.pause(first.id);
@@ -210,6 +212,219 @@ public final class TaskWritePathTest {
         timers.finishIfDue(replacement.id, replacement.targetEpochMillis, null);
         assertEquals("FINISHED", database.timers().find(replacement.id).state);
         assertTrue(database.timers().find(replacement.id).completionObserved);
+    }
+
+    @Test public void visibleWidgetCompletionRemovesDurationAndRejectsLateAlarm() {
+        var step = new TaskStepDefinition(null, 0, "Dehnen", 0, 0,
+            StepPrescription.forAmount(StepAmount.duration(30)), "", StepActivationKind.SCHEDULED);
+        var task = new TaskDefinition("Training", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0, 1,
+            TaskBoundKind.FOREVER, null, null, null, null, "", List.of(step));
+        var taskId = app.catalog.create.execute(task);
+        app.today.materializeDue.execute();
+        var occurrence = repository.today.openOccurrence(taskId);
+        String stepId = repository.steps.occurrenceSteps(occurrence.id).get(0).id;
+        timers.start(stepId, "Dehnen", TimerSession.Kind.DURATION, 30);
+        String timerId = database.timers().forStep(stepId).get(0).id;
+        var data = new de.thonktank.autosecretary.widget.WidgetPresenter.CycleData(
+            new de.thonktank.autosecretary.widget.WidgetDashboardMapper(
+                new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(context))
+                .map(app.today.loadDashboard.execute(day), day),
+            new de.thonktank.autosecretary.calendar.CalendarResult.Success(List.of()),
+            DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT));
+        var ui = new de.thonktank.autosecretary.widget.WidgetPresenter(context)
+            .present(data, WidgetSizeClassifier.Size.WIDE);
+        assertEquals(de.thonktank.autosecretary.widget.WidgetUiModel.PrimaryAction.COMPLETE_OCCURRENCE, ui.primaryAction);
+        assertEquals(occurrence.id, ui.primaryActionId);
+        var applied = new WidgetRemoteViewsFactory(context, new WidgetForestCache()).create(ui)
+            .apply(context, new android.widget.FrameLayout(context));
+        var action = applied.<android.widget.TextView>findViewById(R.id.widget_action);
+        assertEquals(android.view.View.VISIBLE, applied.findViewById(R.id.widget_action_target).getVisibility());
+        assertEquals(context.getString(R.string.action_complete_rest), action.getText().toString());
+        new TaskActionHandler(app.today).handle(new Intent(TaskActionReceiver.COMPLETE)
+            .putExtra(TaskActionReceiver.EXTRA_OCCURRENCE_ID, ui.primaryActionId));
+        assertTrue(repository.steps.findOccurrenceStep(stepId).done);
+        assertNull(database.timers().find(timerId));
+        assertTrue(cancelled.contains(timerId));
+        millis += 30_000;
+        timers.finishIfDue(timerId, null, null);
+        assertNull(database.timers().find(timerId));
+    }
+
+    @Test public void quantitativeProgressKeepsTimerUntilFinalSetAndRepeatCannotRebook() {
+        var occurrence = training();
+        String step = repository.steps.occurrenceSteps(occurrence.id).get(0).id;
+        String timer = startTimer(step);
+        app.today.recordSetResult.execute(step, new SetResult(5));
+        assertNotNull(database.timers().find(timer));
+        app.today.correctSetResult.execute(step, 0, new SetResult(6));
+        assertNotNull(database.timers().find(timer));
+        app.today.recordSetResult.execute(step, new SetResult(8));
+        assertNull(database.timers().find(timer));
+        int bookings = repository.today.rewardBookings(occurrence.id).size();
+        app.today.recordSetResult.execute(step, new SetResult(8));
+        assertEquals(bookings, repository.today.rewardBookings(occurrence.id).size());
+        assertEquals(List.of(timer), cancelled);
+    }
+
+    @Test public void balanceFromYesterdayRollsBackEveryStepAndTimerOnFailure() {
+        var occurrence = training();
+        var rows = repository.steps.occurrenceSteps(occurrence.id);
+        String quantitative = rows.get(0).id;
+        String other = rows.get(1).id;
+        app.today.recordSetResult.execute(quantitative, new SetResult(4));
+        String firstTimer = startTimer(quantitative);
+        String otherTimer = startTimer(other);
+        int before = repository.today.rewardBookings(occurrence.id).size();
+        day = day.plusDays(1);
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "CREATE TRIGGER reject_harvest BEFORE INSERT ON reward_bookings WHEN NEW.target='HEAD' "
+                        + "BEGIN SELECT RAISE(ABORT,'no harvest'); END");
+        assertThrows(RuntimeException.class, () -> app.today.settlePreviousPartialOccurrences.execute());
+        assertFalse(repository.steps.findOccurrenceStep(quantitative).done);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+        assertEquals(before, repository.today.rewardBookings(occurrence.id).size());
+        assertNotNull(database.timers().find(firstTimer));
+        assertNotNull(database.timers().find(otherTimer));
+        assertTrue(cancelled.isEmpty());
+        database.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_harvest");
+        assertTrue(app.today.settlePreviousPartialOccurrences.execute());
+        assertNull(database.timers().find(firstTimer));
+        assertNull(database.timers().find(otherTimer));
+        assertFalse(app.today.settlePreviousPartialOccurrences.execute());
+        assertEquals(2, cancelled.size());
+    }
+
+    @Test public void completeRemainingAndEndDayKeepOnlyTheDeferredExecution() {
+        var occurrence = training();
+        var rows = repository.steps.occurrenceSteps(occurrence.id);
+        String deferred = rows.get(0).id;
+        String current = rows.get(1).id;
+        String deferredTimer = startTimer(deferred);
+        String currentTimer = startTimer(current);
+        assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, deferred));
+        assertFalse(app.today.completeRemainingSteps.execute(occurrence.id).bookings.isEmpty());
+        assertNull(database.timers().find(currentTimer));
+        assertNotNull(database.timers().find(deferredTimer));
+        app.today.harvest.endForToday(occurrence.id, day);
+        day = day.plusDays(1);
+        assertFalse(app.today.settlePreviousPartialOccurrences.execute());
+        app.today.materializeDue.execute();
+        assertNotNull(database.timers().find(deferredTimer));
+        app.today.finishStepForToday.execute(deferred);
+        assertNull(database.timers().find(deferredTimer));
+    }
+
+    @Test public void endDaySkipsOneStepWhileAnotherKeepsItsTimerForTomorrow() {
+        var occurrence = training();
+        var rows = repository.steps.occurrenceSteps(occurrence.id);
+        String deferred = rows.get(0).id;
+        String skipped = rows.get(1).id;
+        String deferredTimer = startTimer(deferred);
+        String skippedTimer = startTimer(skipped);
+        assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, deferred));
+        app.today.harvest.endForToday(occurrence.id, day);
+        assertNull(database.timers().find(skippedTimer));
+        assertNotNull(database.timers().find(deferredTimer));
+        timers.start(skipped, "Alter Auftrag", TimerSession.Kind.REST, 2);
+        assertNull(timers.snapshot().forStep(skipped));
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+    }
+
+    @Test public void coldRecoveryAndDirectAlarmRejectLegacyOrphansWithoutNotification() {
+        for (boolean recoverFirst : List.of(false, true)) {
+            String step = openStep();
+            String timer = startTimer(step);
+            database.getOpenHelper().getWritableDatabase().execSQL(
+                    "UPDATE occurrence_steps SET done=1 WHERE id=?", new Object[]{step});
+            millis += 31_000;
+            TimerManager cold = timers();
+            if (recoverFirst) cold.reconcile();
+            cold.finishIfDue(timer, null, null);
+            assertNull(database.timers().find(timer));
+            assertNull(cold.snapshot().forStep(step));
+            assertTrue(cancelled.contains(timer));
+            assertEquals(0, context.getSystemService(android.app.NotificationManager.class)
+                    .getActiveNotifications().length);
+        }
+    }
+
+    @Test public void conditionClosureRemovesTimersEvenWhenOnlyTheOwnerCloses() {
+        String step = openStep();
+        String timer = startTimer(step);
+        var occurrence = repository.today.findOccurrence(repository.steps.findOccurrenceStep(step).occurrenceId);
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE tasks SET ongoing=1, conditionText='Freigabe' WHERE id=?",
+                new Object[]{occurrence.taskId.value});
+        app.today.closeOngoing.execute(occurrence.taskId);
+        assertNull(database.timers().find(timer));
+        assertTrue(repository.catalog.findTask(occurrence.taskId).conditionDone);
+        assertTrue(cancelled.contains(timer));
+    }
+
+    @Test public void multiTaskAgentDeleteClearsTimersOnlyWhenTheConversationCommits() {
+        var conversation = new de.thonktank.autosecretary.agent.RoomAgentConversationStore(database, app.transactions);
+        List<TaskId> ids = new ArrayList<>();
+        List<String> sessions = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            String step = openStep();
+            ids.add(repository.today.findOccurrence(repository.steps.findOccurrenceStep(step).occurrenceId).taskId);
+            sessions.add(startTimer(step));
+        }
+        var operations = app.catalog.loadAgentTaskCatalog.execute(ids).stream()
+                .map(task -> AgentTaskOperation.delete(task.id, task.fingerprint)).toList();
+        var proposal = new AgentTaskChangeSet("deletions", "Beide entfernen", operations);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER reject_receipt BEFORE INSERT ON task_write_receipts "
+                + "BEGIN SELECT RAISE(ABORT,'receipt unavailable'); END");
+        assertThrows(RuntimeException.class, () -> conversation.transact(
+                () -> app.catalog.applyAgentTaskChangeSet.execute(proposal)));
+        sql.execSQL("DROP TRIGGER reject_receipt");
+        assertThrows(IllegalStateException.class, () -> conversation.transact(() -> {
+            assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
+            assertTrue(cancelled.isEmpty());
+            throw new IllegalStateException("conversation write failed");
+        }));
+        for (TaskId id : ids) assertNotNull(repository.catalog.findTask(id));
+        for (String id : sessions) assertNotNull(database.timers().find(id));
+        assertTrue(cancelled.isEmpty());
+        assertEquals(AgentTaskChangeResult.Status.APPLIED,
+                conversation.transact(() -> app.catalog.applyAgentTaskChangeSet.execute(proposal)).status);
+        for (TaskId id : ids) assertNull(repository.catalog.findTask(id));
+        for (String id : sessions) assertNull(database.timers().find(id));
+        assertTrue(cancelled.containsAll(sessions));
+        assertEquals(2, cancelled.size());
+        app.catalog.applyAgentTaskChangeSet.execute(proposal);
+        assertEquals(2, cancelled.size());
+    }
+
+    @Test public void dayRolloverRetiresDurationOnMissedSourceAndPreservesCurrentStep() {
+        String previousStep = openStep();
+        String timer = startTimer(previousStep);
+        day = day.plusDays(1);
+        app.today.materializeDue.execute();
+        assertNull(database.timers().find(timer));
+        assertTrue(cancelled.contains(timer));
+        var old = repository.today.findOccurrence(repository.steps.findOccurrenceStep(previousStep).occurrenceId);
+        assertEquals(OccurrenceState.MISSED, old.state);
+        String currentStep = repository.steps.occurrenceSteps(repository.today.openOccurrence(old.taskId).id).get(0).id;
+        assertNotEquals(previousStep, currentStep);
+        assertNotNull(database.timers().find(startTimer(currentStep)));
+    }
+
+    private Occurrence training() {
+        var quantitative = new TaskStepDefinition(null, 0, "Sätze", 0, 0,
+                StepPrescription.forAmount(StepAmount.setsReps(2, 8)), "", StepActivationKind.SCHEDULED);
+        var simple = definition("Pause").steps.get(0).withIdentity(null, 1);
+        TaskId id = app.catalog.create.execute(new TaskDefinition("Training", null, TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, 1, TaskBoundKind.FOREVER, null, null, null, null, "",
+                List.of(quantitative, simple)));
+        app.today.materializeDue.execute();
+        return repository.today.openOccurrence(id);
+    }
+
+    private String startTimer(String stepId) {
+        timers.start(stepId, "Timer", TimerSession.Kind.DURATION, 30);
+        return timers.snapshot().forStep(stepId).id;
     }
 
     private String openStep() {

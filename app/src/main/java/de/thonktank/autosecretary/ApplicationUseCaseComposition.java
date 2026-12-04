@@ -49,6 +49,7 @@ import de.thonktank.autosecretary.domain.usecase.ApplyAgentTaskChangeSet;
 
 /** Concrete composition root for the four focused application slices. */
 final class ApplicationUseCaseComposition {
+    final TransactionRunner transactions;
     final CatalogUseCases catalog;
     final TodayUseCases today;
     final FlowUseCases flows;
@@ -61,7 +62,13 @@ final class ApplicationUseCaseComposition {
     ApplicationUseCaseComposition(AppDatabase database, Clock clock,
                                   MomentSource moments, IdGenerator ids,
                                   ComboPolicySource policies) {
-        TransactionRunner transactions = new RoomTransactionRunner(database);
+        this(database, clock, moments, ids, policies, null);
+    }
+
+    ApplicationUseCaseComposition(AppDatabase database, Clock clock, MomentSource moments,
+                                  IdGenerator ids, ComboPolicySource policies,
+                                  de.thonktank.autosecretary.timer.TimerManager timers) {
+        transactions = new RoomTransactionRunner(database, timers);
         CatalogRepository catalogRepository = new RoomCatalogRepository(database);
         StepRepository stepRepository = new RoomStepRepository(database, transactions);
         TodayRepository todayRepository = new RoomTodayRepository(database);
@@ -119,7 +126,7 @@ final class ApplicationUseCaseComposition {
                         transactions, clock, policies),
                 new RecordSetResult(setExecution), new CorrectSetResult(setExecution),
                 new FinishStepForToday(catalogRepository, stepRepository, todayRepository,
-                        transactions, clock, policies),
+                        transactions, clock, policies, flowRuntime),
                 new CompleteOccurrence(catalogRepository, stepRepository, todayRepository, placements,
                         transactions, clock, policies,
                         flowRuntime),

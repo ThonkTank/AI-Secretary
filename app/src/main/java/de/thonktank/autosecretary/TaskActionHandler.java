@@ -2,7 +2,6 @@ package de.thonktank.autosecretary;
 
 import android.content.Intent;
 import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
-import de.thonktank.autosecretary.timer.TimerManager;
 
 /** Validates and executes the non-destructive task actions allowed directly from widgets. */
 final class TaskActionHandler {
@@ -16,12 +15,11 @@ final class TaskActionHandler {
     private final Actions actions;
 
     TaskActionHandler(AppContainer container) {
-        this(container.today, container.timers);
+        this(container.today);
     }
 
-    TaskActionHandler(TodayUseCases today, TimerManager timers) {
+    TaskActionHandler(TodayUseCases today) {
         this(new Actions() {
-            private final StepToggleCommand stepToggle = new StepToggleCommand(today.toggleStep, timers);
             @Override public void complete(String occurrenceId) {
                 today.complete.execute(occurrenceId);
             }
@@ -31,7 +29,7 @@ final class TaskActionHandler {
                         occurrenceId, de.thonktank.autosecretary.domain.usecase.MoveTodayItem.Action.LATER);
             }
             @Override public void toggleStep(String stepId) {
-                stepToggle.execute(stepId, null);
+                today.toggleStep.execute(stepId, null);
             }
             @Override public void materializeDue() {
                 today.materializeDue.execute();

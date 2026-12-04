@@ -1,7 +1,6 @@
 package de.thonktank.autosecretary.presentation.today;
 
 import de.thonktank.autosecretary.AppContainer;
-import de.thonktank.autosecretary.StepToggleCommand;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.EditorStepState;
 import de.thonktank.autosecretary.R;
@@ -91,7 +90,6 @@ public final class TodayViewModel extends ViewModel {
     private final TodayCoordinator todayCoordinator;
     private final TodayStepDialogs stepDialogs;
     @Nullable private final TimerManager timers;
-    private final StepToggleCommand stepToggle;
     private final TimerManager.Listener timerListener = this::publishTimers;
     private boolean timerPermissionWarningShown;
     private TodayScreenState current;
@@ -169,7 +167,6 @@ public final class TodayViewModel extends ViewModel {
         restoringSelection = selectedItemKey != null;
         this.worker = worker;
         this.timers = timers;
-        this.stepToggle = new StepToggleCommand(today.toggleStep, timers);
         DisplayPreferences display = preferences.displayPreferences();
         List<TodayRequest> restored = requestState.decode(savedState.get(SAVED_REQUESTS));
         Long sequence = savedState.get(SAVED_REQUEST_SEQUENCE);
@@ -436,14 +433,8 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private void completeRemaining(String occurrenceId) {
-        Set<String> timerStepIds = focusStepIds();
         runTodayReward(command(UiCommand.Kind.COMPLETE_REMAINING, occurrenceId),
-                () -> {
-                    RewardReceipt receipt = today.completeRemainingSteps.execute(occurrenceId);
-                    if (timers != null)
-                        for (String stepId : timerStepIds) timers.resetForStep(stepId);
-                    return receipt;
-                });
+                () -> today.completeRemainingSteps.execute(occurrenceId));
     }
 
     private void harvest(String occurrenceId) {
@@ -453,11 +444,8 @@ public final class TodayViewModel extends ViewModel {
 
     private void endDay(TodayRequest request) {
         String occurrenceId = request.target.item.id;
-        runTodayReward(command(UiCommand.Kind.HARVEST, occurrenceId), () -> {
-            var result = today.harvest.endForToday(occurrenceId, request.requestedDay);
-            if (timers != null) for (String stepId : result.timerSteps) timers.resetForStep(stepId);
-            return result.reward;
-        });
+        runTodayReward(command(UiCommand.Kind.HARVEST, occurrenceId),
+                () -> today.harvest.endForToday(occurrenceId, request.requestedDay));
     }
 
     private void moveTodayItem(TodayItemTarget target, MoveTodayItem.Action action) {
@@ -491,16 +479,12 @@ public final class TodayViewModel extends ViewModel {
 
     private void toggleStep(String stepId, Long chosenDelayMillis) {
         runTodayReward(command(UiCommand.Kind.TOGGLE_STEP, stepId),
-                () -> stepToggle.execute(stepId, chosenDelayMillis));
+                () -> today.toggleStep.execute(stepId, chosenDelayMillis));
     }
 
     private void finishStep(String stepId) {
         runTodayReward(command(UiCommand.Kind.FINISH_STEP, stepId),
-                () -> {
-                    RewardReceipt receipt = today.finishStepForToday.execute(stepId);
-                    if (timers != null) timers.resetForStep(stepId);
-                    return receipt;
-                });
+                () -> today.finishStepForToday.execute(stepId));
     }
 
     private void undoOccurrence(String occurrenceId) {
@@ -697,16 +681,6 @@ public final class TodayViewModel extends ViewModel {
 
     private void publishTimers(TimerManager.Snapshot snapshot) {
         synchronized (stateLock) { publish(current.withTimers(snapshot)); }
-    }
-
-    private Set<String> focusStepIds() {
-        Set<String> stepIds = new LinkedHashSet<>();
-        TodayUiModel today;
-        synchronized (stateLock) { today = current.today(); }
-        if (today.focus != null)
-            for (de.thonktank.autosecretary.presentation.today.FocusStepUiModel step
-                    : today.focus.steps) stepIds.add(step.id);
-        return stepIds;
     }
 
     private void startRestTimerAfterRecordedSet(StepExecutionResult result) {

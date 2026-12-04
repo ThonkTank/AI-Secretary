@@ -9,7 +9,7 @@ import java.util.Set;
 /** A deferred execution or step, or a step skipped while another step is deferred. */
 public final class TaskResumption {
     private static final String WHOLE_EXECUTION = "";
-    private static final LocalDate SKIPPED_STEP = LocalDate.MAX;
+    public static final LocalDate SKIPPED_STEP = LocalDate.MAX;
 
     private final TodayPlacement.Kind kind;
     private final String ownerId;

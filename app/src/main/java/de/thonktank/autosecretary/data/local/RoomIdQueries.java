@@ -12,8 +12,14 @@ import java.util.function.Function;
 final class RoomIdQueries {
     static final int LIMIT = 999;
     private final RoomDatabase db;
+    private final int limit;
 
-    RoomIdQueries(RoomDatabase db) { this.db = db; }
+    RoomIdQueries(RoomDatabase db) { this(db, LIMIT); }
+
+    RoomIdQueries(RoomDatabase db, int limit) {
+        this.db = db;
+        this.limit = limit;
+    }
 
     /** The DAO orders by the filtered ID first, so sorted, disjoint batches can be concatenated. */
     <R> List<R> byId(List<String> ids, Function<List<String>, List<R>> query) {
@@ -22,14 +28,14 @@ final class RoomIdQueries {
 
     <R> List<R> read(List<String> ids, Function<List<String>, List<R>> query, Comparator<R> order) {
         if (ids.isEmpty()) return new ArrayList<>();
-        if (ids.size() <= LIMIT) return query.apply(ids);
+        if (ids.size() <= limit) return query.apply(ids);
         TreeSet<String> unique = new TreeSet<>(RoomIdQueries::compareText);
         unique.addAll(ids);
         List<String> sorted = new ArrayList<>(unique);
         return db.runInTransaction(() -> {
             List<R> result = new ArrayList<>();
-            for (int i = 0; i < sorted.size(); i += LIMIT)
-                result.addAll(query.apply(sorted.subList(i, Math.min(i + LIMIT, sorted.size()))));
+            for (int i = 0; i < sorted.size(); i += limit)
+                result.addAll(query.apply(sorted.subList(i, Math.min(i + limit, sorted.size()))));
             if (order != null) result.sort(order);
             return result;
         });

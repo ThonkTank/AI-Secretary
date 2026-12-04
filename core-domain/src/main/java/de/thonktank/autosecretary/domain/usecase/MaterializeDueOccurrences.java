@@ -118,6 +118,7 @@ public final class MaterializeDueOccurrences {
             Set<String> resumableOccurrences = Collections.emptySet();
             if (planningRows.stream().anyMatch(row -> row.state == OccurrenceState.OPEN
                     && row.scheduledOn.isBefore(currentDate))) {
+                transactions.trackExecution(TransactionRunner.Owner.ROLLOVER, currentDate.toString());
                 resumableOccurrences = TaskResumption.occurrencesToPreserve(placements.resumptions());
             }
             boolean changed = false;
@@ -178,6 +179,7 @@ public final class MaterializeDueOccurrences {
             changed = true;
         } else if (task.recurrence == Recurrence.ONCE && !hasOpen && history.stream().noneMatch(value ->
                 value.state == OccurrenceState.ENDED_FOR_TODAY && today.equals(value.completedOn))) {
+            transactions.trackExecution(TransactionRunner.Owner.TASK, task.id.value);
             catalog.updateTask(task.withOccurrenceState(true, null, task.lastScheduledOn,
                     task.lastCompletedOn, task.hasCompletedOccurrence));
             changed = true;
