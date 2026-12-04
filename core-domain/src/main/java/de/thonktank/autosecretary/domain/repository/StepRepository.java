@@ -7,6 +7,7 @@ import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Reusable templates, materialized steps, ordering and their atomic set results. */
 public interface StepRepository {
@@ -22,6 +23,7 @@ public interface StepRepository {
     TaskStepTemplate findTemplate(String id);
     List<TaskStepTemplate> allTemplates();
     List<TaskStepTemplate> templatesFor(List<TaskId> taskIds);
+    Set<String> openFlowOfferIds(List<String> runtimeStepIds);
     Map<String, OccurrenceStep> openFlowOffers(List<String> runtimeStepIds);
     void insertOccurrenceSteps(List<OccurrenceStep> steps);
     OccurrenceStep findOccurrenceStep(String id);

@@ -108,8 +108,8 @@ public final class SecretaryViewModel extends ViewModel {
         Message newest = history.get(history.size() - 1);
         if (!"user".equals(newest.role) || !newest.id.equals(questionId)) return;
 
-        AssistantDay day = AssistantDay.from(dashboard.execute(date), date, selectedKey);
-        AgentJsonCodec.Turn turn = codec.response(inference.turn(history, day));
+        AgentJsonCodec.Turn turn = codec.response(inference.turn(history,
+                () -> AssistantDay.from(dashboard.execute(date), date, selectedKey)));
         Message reply = conversation.appendReply(questionId, ids.nextId(), turn.message,
                 turn.proposal == null ? null : turn.proposal.id,
                 turn.proposal == null ? null : codec.proposal(turn.proposal), System.currentTimeMillis());

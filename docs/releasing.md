@@ -162,7 +162,7 @@ in GitHub Actions.
 Das signierte Produkt trägt den Tag-Präfix `forest-offline-`. Die APK enthält die
 unkomprimierten, per SHA-256 geprüften Qwen-Gewichte und die native CPU-Laufzeit für die
 vier Android-ABIs. Das Gesamtlimit beträgt 768 MiB. Der Build prüft auch in der signierten Kandidaten-APK Modell, native
-Bibliotheken und verbleibenden App-Anteil separat. Beim ersten Senden braucht Android
+Bibliotheken und verbleibenden App-Anteil separat. Beim ersten Modellaufruf braucht Android
 zusätzlich rund 639 MB privaten Speicher für die per mmap geladene Modelldatei.
 
 Die unterstützte Ausgangsversion 0.2.226 enthält den Offline-Updater. Er folgt dem Kanal

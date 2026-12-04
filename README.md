@@ -9,7 +9,7 @@ Eine kleine, private ADHS-Task-App für Android mit **jetzt**, **danach** und ei
 - Wiederholungen: täglich, alle N Tage und ausgewählte Wochentage, auch mehrmals täglich
 - Fristen und Laufzeitgrenzen sowie Schritte mit Wochentagen, Mengen und Notizen
 - Gemeinsame Aufgabenliste mit „Heute“ und „Alle“, Suche und Priorität. Über das Filtermenü öffnet sich die Verwaltung zum Bearbeiten und Ordnen.
-- Der Assistent funktioniert ab Installation im Flugmodus. Sein Sprachmodell (Qwen3-0.6B, rund 639 MB) gehört zur APK. Beim ersten Senden legt die App eine private Modellkopie an. Tageskontext, Aufgaben und Gespräch bleiben auf dem Gerät. Vorgeschlagene Aufgabenänderungen brauchen eine Bestätigung.
+- Der Assistent funktioniert ab Installation im Flugmodus. Sein Sprachmodell (Qwen3-0.6B, rund 639 MB) gehört zur APK. Beim ersten Modellaufruf legt die App eine private Modellkopie an. Eine direkte Frage nach den offenen Aufgaben heute beantwortet sie aus der Tagesansicht. Tageskontext, Aufgaben und Gespräch bleiben auf dem Gerät. Vorgeschlagene Aufgabenänderungen brauchen eine Bestätigung.
 - Ist-Wiederholungen direkt erfassen und Schritte oder Schrittnotizen im Heute-Tab bearbeiten
 - Sanftes Verschieben mit „Später“, XP-Stufen, Routinegefäßen und einer sichtbaren Kombo-Maserung
 - Uhrzeitabhängiger Heute-Screen im Design „Tiefer Wald, goldener Sonnenaufgang“

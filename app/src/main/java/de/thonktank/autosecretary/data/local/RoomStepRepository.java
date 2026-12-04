@@ -10,9 +10,11 @@ import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Focused Room adapter for reusable and materialized step rows and their atomic set results. */
 public final class RoomStepRepository implements StepRepository {
@@ -131,6 +133,14 @@ public final class RoomStepRepository implements StepRepository {
     @Override public List<OccurrenceStep> occurrenceStepsFor(List<String> occurrenceIds) {
         if (occurrenceIds.isEmpty()) return new ArrayList<>();
         return mapOccurrenceSteps(idQueries.byId(occurrenceIds, dao::occurrenceStepsFor));
+    }
+
+    @Override public Set<String> openFlowOfferIds(List<String> runtimeStepIds) {
+        List<String> open = idQueries.byId(runtimeStepIds, dao::openFlowOfferIds);
+        Set<String> unique = new HashSet<>(open);
+        if (unique.size() != open.size())
+            throw new IllegalStateException("Runtime step has duplicate open execution offers");
+        return unique;
     }
 
     @Override public Map<String, OccurrenceStep> openFlowOffers(List<String> runtimeStepIds) {

@@ -9,6 +9,47 @@ import java.util.List;
 
 @Dao
 public interface TodayPlacementDao {
+    class OpenRow {
+        public String id, taskId, slot, scheduledOn, missedOccurrenceMode;
+        public int sortOrder;
+    }
+
+    class TaskSlotRow {
+        public String taskId, slot;
+    }
+
+    class OpenStep {
+        public String occurrenceId, id;
+    }
+
+    String OPEN_TASKS = " FROM occurrences o JOIN tasks t ON t.id=o.taskId "
+            + "WHERE o.state='OPEN' AND o.kind!='FLOW_STEP' AND t.taskKind='TASK' "
+            + "AND t.archived=0 AND t.conditionDone=0 ";
+
+    @Query("SELECT o.id, o.taskId, o.slot, o.scheduledOn, o.sortOrder, t.missedOccurrenceMode" + OPEN_TASKS)
+    List<OpenRow> openQueueRows();
+
+    @Query("SELECT DISTINCT taskId, slot FROM occurrences WHERE state='ENDED_FOR_TODAY' AND completedOn=:day")
+    List<TaskSlotRow> endedSlots(String day);
+
+    @Query("SELECT t.id AS taskId, (SELECT s.slot FROM task_schedule_entries s WHERE s.taskId=t.id "
+            + "ORDER BY CASE s.slot WHEN 'MORNING' THEN 0 WHEN 'MIDDAY' THEN 1 WHEN 'EVENING' THEN 2 ELSE 3 END, "
+            + "s.displayOrder, s.id LIMIT 1) AS slot FROM tasks t WHERE t.ongoing=1 AND t.conditionText!='' "
+            + "AND t.archived=0 AND t.conditionDone=0")
+    List<TaskSlotRow> ongoingQueueTasks();
+
+    @Query("SELECT occurrenceId, id FROM occurrence_steps WHERE done=0 AND occurrenceId IN (:owners) ORDER BY occurrenceId, id")
+    List<OpenStep> openStepsOfHeldOccurrences(List<String> owners);
+
+    @Query("SELECT EXISTS(SELECT 1" + OPEN_TASKS + "AND o.id=:id AND (:stepId='' OR EXISTS "
+            + "(SELECT 1 FROM occurrence_steps s WHERE s.id=:stepId AND s.occurrenceId=o.id AND s.done=0)))")
+    boolean canDeferOccurrence(String id, String stepId);
+
+    @Query("SELECT * FROM tasks WHERE id IN (SELECT taskId FROM flow_candidates WHERE scheduledOn<=:day "
+            + "UNION SELECT taskId FROM step_flow_runs WHERE collected=0 AND cancelled=0) "
+            + "AND taskKind='FLOW' AND archived=0 AND conditionDone=0")
+    List<TaskEntity> actionableFlowTasks(String day);
+
     @Query("SELECT r.* FROM task_resumptions r WHERE "
             + "(r.kind='OCCURRENCE' AND EXISTS (SELECT 1 FROM occurrences o WHERE o.id=r.ownerId AND o.state='OPEN')) "
             + "OR r.kind='FLOW_TASK_SHEET'")

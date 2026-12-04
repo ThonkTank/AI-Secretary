@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.function.Supplier;
 
 /** Small model actions refer to visible task names. Only the app supplies IDs and fingerprints. */
 final class AssistantPrompt {
@@ -52,12 +53,13 @@ final class AssistantPrompt {
     private final StringBuilder catalogContext = new StringBuilder();
     private final String question;
     private final String userInput;
-    private final AssistantDay day;
+    private final Supplier<AssistantDay> readDay;
+    private AssistantDay day;
 
-    AssistantPrompt(List<AgentConversationStore.Message> history, AssistantDay day,
+    AssistantPrompt(List<AgentConversationStore.Message> history, Supplier<AssistantDay> readDay,
                     AssistantTaskLookup tasks) throws JSONException {
         this.history = history;
-        this.day = day;
+        this.readDay = readDay;
         this.tasks = tasks;
         userInput = history.get(history.size() - 1).body;
         question = resolvedQuestion(userInput);
@@ -150,6 +152,7 @@ final class AssistantPrompt {
     String text() throws JSONException {
         String action = directAction();
         if (!action.isEmpty()) return commandPrompt(action);
+        AssistantDay day = day();
         StringBuilder context = new StringBuilder("Datum: ").append(day.date);
         context.append("\nHeute offen (").append(day.items.size()).append(" Aufgaben):");
         for (var item : day.items) {
@@ -273,7 +276,13 @@ final class AssistantPrompt {
                 .put("id", proposalId).put("summary", summary).put("operations", new JSONArray().put(op)));
     }
 
+    private AssistantDay day() {
+        if (day == null) day = readDay.get();
+        return day;
+    }
+
     private String openToday() throws JSONException {
+        AssistantDay day = day();
         if (day.items.isEmpty()) return "Für heute sind keine offenen Aufgaben eingetragen.";
         StringBuilder answer = new StringBuilder("Heute ist noch offen:");
         for (var item : day.items) {

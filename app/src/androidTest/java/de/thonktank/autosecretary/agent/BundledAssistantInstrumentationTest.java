@@ -32,6 +32,6 @@ public class BundledAssistantInstrumentationTest {
     private static AgentJsonCodec.Turn ask(AgentInference assistant, AssistantDay day, String text)
             throws Exception {
         var question = new AgentConversationStore.Message("q", 1, "user", text, 0);
-        return new AgentJsonCodec().response(assistant.turn(java.util.List.of(question), day));
+        return new AgentJsonCodec().response(assistant.turn(java.util.List.of(question), () -> day));
     }
 }

@@ -24,6 +24,7 @@ public class AssistantPromptTest {
     private static final LocalDate DATE = LocalDate.of(2026, 11, 29);
     private final AssistantDay day = new AssistantDay(DATE, List.of(
             new AssistantDay.Item("OCCURRENCE:1", "Bewegen", List.of("Anziehen"))), null);
+    private int dayReads;
     private final List<TaskId> loaded = new ArrayList<>();
     private AppDatabase database;
     private RoomCatalogRepository tasks;
@@ -55,7 +56,28 @@ public class AssistantPromptTest {
     }
 
     private AssistantPrompt prompt(String question) throws Exception {
-        return new AssistantPrompt(List.of(msg("user", question)), day, lookup);
+        return new AssistantPrompt(List.of(msg("user", question)), this::readDay, lookup);
+    }
+
+    private AssistantDay readDay() {
+        dayReads++;
+        return day;
+    }
+
+    @Test public void directCommandsSkipDayReadsAndBothTodayAnswerPathsReadOncePerTurn() throws Exception {
+        for (String command : List.of("Erstelle Blumen gießen", "Benenne A in B um", "Ergänze bei A Milch", "Lösche A")) {
+            AssistantPrompt direct = prompt(command);
+            assertNull(direct.todayOverviewIfRequested());
+            direct.text();
+        }
+        assertEquals(0, dayReads);
+        assertTrue(prompt("Was steht heute noch an?").todayOverviewIfRequested().getString("message").contains("Anziehen"));
+        assertEquals(1, dayReads);
+
+        AssistantPrompt free = prompt("Wobei kannst du mir helfen?");
+        assertTrue(free.text().contains("Bewegen: Anziehen"));
+        assertTrue(free.response(new JSONObject().put("heute", true), "p").getString("message").contains("Anziehen"));
+        assertEquals(2, dayReads);
     }
 
     @Test public void dayAndCreateSkipAllCatalogQueries() throws Exception {
@@ -83,7 +105,7 @@ public class AssistantPromptTest {
         assertTrue(choices.contains("#a") && choices.contains("#b"));
         assertTrue(loaded.isEmpty());
         var clarified = new AssistantPrompt(List.of(msg("user", question), msg("assistant", choices),
-                msg("user", "#b")), day, lookup);
+                msg("user", "#b")), this::readDay, lookup);
         assertTrue(clarified.text().contains(question));
         var op = clarified.response(rename, "p").getJSONObject("proposal").getJSONArray("operations").getJSONObject(0);
         assertEquals("b", op.getString("taskId"));

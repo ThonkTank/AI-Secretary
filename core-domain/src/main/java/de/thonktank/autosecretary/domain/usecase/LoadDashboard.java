@@ -18,6 +18,7 @@ import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+import de.thonktank.autosecretary.domain.today.TodayQueue;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -79,10 +80,10 @@ public final class LoadDashboard {
             String key = occurrence.taskId.value + '|' + occurrence.slot.name();
             openCounts.put(key, openCounts.getOrDefault(key, 0) + 1);
         }
-        Set<String> accumulatedSlots = new HashSet<>();
+        var accumulatedSlots = new TodayQueue.AccumulatedSlots();
         for (Occurrence occurrence : completed)
             if (occurrence.state == de.thonktank.autosecretary.domain.model.OccurrenceState.ENDED_FOR_TODAY)
-                accumulatedSlots.add(occurrence.taskId.value + '|' + occurrence.slot.name());
+                accumulatedSlots.ended(occurrence.taskId.value, occurrence.slot);
         for (FlowTaskSheet sheet : graph.sheets) included.add(sheet.task.id);
         for (Occurrence occurrence : open) {
             Task task = tasks.get(occurrence.taskId);
@@ -90,9 +91,7 @@ public final class LoadDashboard {
             if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
             if (task.kind == TaskKind.FLOW) continue;
             String key = occurrence.taskId.value + '|' + occurrence.slot.name();
-            if (occurrence.kind != OccurrenceKind.FLOW_STEP
-                    && task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
-                    && !accumulatedSlots.add(key)) {
+            if (!accumulatedSlots.include(task.id.value, occurrence.slot, task.missedOccurrenceMode)) {
                 additional.add(item(task, occurrence, steps, rewards, false, 0));
                 continue;
             }

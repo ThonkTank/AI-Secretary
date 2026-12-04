@@ -115,6 +115,26 @@ public final class GraphFlowRuntimePersistenceTest {
         assertFalse(runtime.activateReady());
     }
 
+    @Test public void deferringAnActiveFlowOfferReadsItsIdentityWithoutLoadingStepResultsOrRewards() {
+        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
+        TaskId task = app.flows.saveGraph.execute(FlowEditorDraft.empty().rename("Zwei Schritte")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        String run = runtime.start(candidate(task, "Start"), null).runId;
+        String stepId = step(run, "Ende").id;
+        String sheet = app.today.loadDashboard.execute(DATE).flowTaskSheets.get(0).placement.id;
+
+        measuredThread = Thread.currentThread();
+        measuredReads = new ArrayList<>();
+        assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.FLOW_TASK_SHEET, sheet, stepId));
+        List<String> sql = measuredReads.stream().map(query -> query.getSql().toLowerCase(Locale.ROOT)).toList();
+        measuredReads = null;
+        assertTrue(sql.toString(), sql.stream().anyMatch(query -> query.startsWith("select s.flowrunstepid from occurrence_steps")));
+        assertFalse(sql.toString(), sql.stream().anyMatch(query -> query.contains("repetition_results")
+                || query.contains("reward_bookings") || query.contains("combo_progress")
+                || query.startsWith("select s.* from occurrence_steps")));
+    }
+
     @Test public void openOffersAndRunRewardsReturnSameQueryAndRowCountsWithArchivedHistory() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Zwei Schritte")
                 .appendStep("Start", FlowDelayPolicy.fixed(0))
@@ -768,17 +788,23 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(1, before.flowTaskSheets.size());
         assertEquals(1, before.flowTaskSheets.get(0).entries.size());
         assertFalse(app.today.materializeDue.execute());
+        String sheetId = before.flowTaskSheets.get(0).placement.id;
+        assertTrue(app.today.moveItem.execute(TodayPlacement.Kind.FLOW_TASK_SHEET, sheetId, MoveTodayItem.Action.LATER));
         String candidate = before.flowTaskSheets.get(0).entries.get(0).targetId;
         assertEquals(StartFlowCandidateResult.Status.STARTED, app.flows.startFlowCandidate.execute(candidate, null).status);
         Dashboard waiting = app.today.loadDashboard.execute(DATE);
         assertTrue(waiting.tasks.isEmpty());
         assertTrue(waiting.flowTaskSheets.isEmpty());
         assertEquals(1, waiting.flowRuns.size());
+        assertFalse(app.today.moveItem.execute(TodayPlacement.Kind.FLOW_TASK_SHEET, sheetId, MoveTodayItem.Action.FIRST));
+        assertFalse(app.today.moveItem.tomorrow(TodayPlacement.Kind.FLOW_TASK_SHEET, sheetId, null));
+        assertTrue(repository.placements.todayPlacements().stream().anyMatch(p -> p.id.equals(sheetId)));
         assertFalse(app.today.materializeDue.execute());
         now += 100;
         assertTrue(app.flows.activateReadyFlows.execute());
         FlowTaskSheet sheet = app.today.loadDashboard.execute(DATE).flowTaskSheets.get(0);
         assertEquals(FlowTaskSheet.Entry.Kind.COLLECTION, sheet.entries.get(0).kind);
+        assertTrue(app.today.moveItem.execute(TodayPlacement.Kind.FLOW_TASK_SHEET, sheetId, MoveTodayItem.Action.FIRST));
         assertEquals(RewardReceipt.Target.HEAD, app.flows.runtime.collect(sheet.entries.get(0).targetId).reward.target);
         assertTrue(app.today.loadDashboard.execute(DATE).flowTaskSheets.isEmpty());
         assertFalse(app.today.materializeDue.execute());

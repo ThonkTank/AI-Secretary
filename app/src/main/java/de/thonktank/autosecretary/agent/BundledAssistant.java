@@ -6,7 +6,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -23,7 +25,7 @@ public final class BundledAssistant implements AgentInference {
         this.tasks = tasks;
     }
 
-    @Override public synchronized String turn(java.util.List<AgentConversationStore.Message> history, AssistantDay day) throws IOException {
+    @Override public synchronized String turn(List<AgentConversationStore.Message> history, Supplier<AssistantDay> day) throws IOException {
         try {
             AssistantPrompt prompt = new AssistantPrompt(history, day, tasks);
             JSONObject today = prompt.todayOverviewIfRequested();

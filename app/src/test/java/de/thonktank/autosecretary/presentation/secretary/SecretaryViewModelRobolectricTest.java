@@ -45,6 +45,7 @@ public final class SecretaryViewModelRobolectricTest {
     private RoomAgentConversationStore conversation;
     private ExecutorService worker;
     private int ids;
+    private int dashboardReads;
     private boolean failFirst;
     private boolean failNextOlderRead;
     private boolean failNextProposalRead;
@@ -60,6 +61,7 @@ public final class SecretaryViewModelRobolectricTest {
     private void connect(RoomDatabase.Builder<AppDatabase> builder) {
         database = builder.allowMainThreadQueries()
                 .setQueryCallback((sql, args) -> {
+                    if (sql.equalsIgnoreCase("SELECT * FROM tasks")) dashboardReads++;
                     if (sql.startsWith("SELECT * FROM agent_messages"))
                         messageQueries.add(new MessageQuery(sql, new ArrayList<>(args)));
                 }, Runnable::run).build();
@@ -104,6 +106,7 @@ public final class SecretaryViewModelRobolectricTest {
         viewModel.send("Lege mir eine Morgenroutine an", DATE, null);
         awaitIdle();
         assertNotNull(viewModel.state().getValue().pendingProposal);
+        assertEquals(0, dashboardReads);
         assertEquals(0, app.catalog.loadTaskCatalog.execute().items.size());
         assertEquals(2, viewModel.state().getValue().messages.size());
 
