@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import de.thonktank.autosecretary.DayPalette
@@ -30,7 +32,8 @@ internal fun TaskEditorConflictScreen(
     val conflict = state.conflict ?: return
     Column(
         modifier.fillMaxSize().background(Color(palette.leaf1))
-            .verticalScroll(rememberScrollState()).padding(20.dp).testTag("task-editor:conflict"),
+            .semantics { testTagsAsResourceId = true }.verticalScroll(rememberScrollState())
+            .padding(20.dp).testTag("task-editor:conflict"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Question(R.string.editor_conflict_title, palette)
