@@ -40,7 +40,7 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
                 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null,
                 "", List.of(step));
         assertThrows(IllegalArgumentException.class,
-                () -> app.catalog.saveTaskConfiguration.execute(null, task));
+                () -> app.catalog.saveTaskConfiguration.createOnce("create", task));
         assertTrue(repository.catalog.allTasks().isEmpty());
         assertTrue(repository.flows.capacityResources().isEmpty());
     }
@@ -50,7 +50,8 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
                 .addStep("Start", FlowDelayPolicy.rememberLast(100)).edit());
         TaskDefinition replacement = TaskDefinition.basic("Veraltet", TaskSlot.EVENING, Recurrence.DAILY,
                 1, 0, List.of("Ersatz"));
-        assertThrows(IllegalArgumentException.class, () -> app.catalog.saveTaskConfiguration.execute(id, replacement));
+        assertThrows(IllegalArgumentException.class, () ->
+                app.catalog.saveTaskConfiguration.updateOnce("stale", id, replacement, replacement));
         assertEquals("Ablauf", app.flows.loadGraph.execute(id).task.title);
         assertEquals("Start", repository.steps.templates(id).get(0).text);
     }
@@ -64,7 +65,7 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
                 new FlowTileGraph.Link(keys.get(0), keys.get(2)))));
         TaskId flowId = app.flows.saveGraph.execute(flow.edit());
         TaskDefinition task = TaskDefinition.basic("Normal", TaskSlot.EVENING, Recurrence.DAILY, 1, 0, List.of("Tun"));
-        TaskId normal = app.catalog.saveTaskConfiguration.execute(null, task);
+        TaskId normal = app.catalog.saveTaskConfiguration.createOnce("create", task);
         assertEquals(TaskKind.TASK, repository.catalog.findTask(normal).kind);
         assertEquals(2, app.flows.loadGraph.execute(flowId).definition.graph.links.size());
     }
