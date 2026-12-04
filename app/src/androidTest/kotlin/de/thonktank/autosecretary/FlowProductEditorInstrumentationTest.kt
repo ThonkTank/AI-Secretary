@@ -4,6 +4,10 @@ import android.content.Intent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
+import de.thonktank.autosecretary.domain.model.Recurrence
+import de.thonktank.autosecretary.domain.model.TaskBoundKind
+import de.thonktank.autosecretary.domain.model.TaskDefinition
+import de.thonktank.autosecretary.domain.model.TaskSlot
 import de.thonktank.autosecretary.domain.model.TaskKind
 import de.thonktank.autosecretary.domain.model.FlowDelayPolicy
 import de.thonktank.autosecretary.ui.today.ProductActivitySession
@@ -75,6 +79,60 @@ class FlowProductEditorInstrumentationTest {
                 assertEquals(TaskKind.TASK, edited.kind)
             }
         } finally { deleteTestTasks(title, renamed) }
+    }
+
+    @Test fun concurrentTaskEditsSaveTheChosenTitleAndStoredNoteThroughTheProductHost() {
+        val context = instrumentation.targetContext
+        val catalog = AutoSecretaryApplication.from(context).container().catalog
+        val title = "Konflikt ${UUID.randomUUID()}"
+        val myTitle = "Mein Titel"
+        val storedTitle = "Anderer Titel"
+        val oldNote = "Alte Notiz"
+        val myNote = "Eigene Notiz"
+        val storedNote = "Parallel ergänzte Notiz"
+        fun definition(name: String, note: String) = TaskDefinition(name, null, TaskSlot.MORNING,
+            Recurrence.ONCE, 1, 0, 0, TaskBoundKind.FOREVER, null, null, null, null, note, emptyList())
+        val id = catalog.create.execute(definition(title, oldNote))
+        val save = By.desc(context.getString(R.string.action_save))
+        try {
+            ProductActivitySession(instrumentation).use { session ->
+                session.launch()
+                openFromAllTasks(title)
+                awaitText(R.string.editor_ctx_edit)
+                val titleRow = context.getString(R.string.a11y_editor_summary_row,
+                    context.getString(R.string.field_title_label), title, context.getString(R.string.editor_change))
+                click(By.desc(titleRow), "Titel und Notiz bearbeiten")
+                editText(oldNote).text = myNote
+                editText(title).text = myTitle
+                click(By.desc(context.getString(R.string.editor_next)), "Änderungen in der Zusammenfassung prüfen")
+                requireNotNull(device.wait(Until.findObject(save), 5_000))
+                catalog.update.execute(id, definition(storedTitle, storedNote))
+                click(save, "Abweichenden Stand erkennen")
+                awaitText(R.string.editor_conflict_title)
+                assertEquals(storedTitle, catalog.loadTaskDetails.execute(id).title)
+
+                conflictControl(By.res("task-editor:conflict:TITLE:true")).click()
+                conflictControl(By.res("task-editor:conflict:NOTE:false")).click()
+                val confirm = conflictControl(save.enabled(true))
+                confirm.click()
+                assertTrue("Die gewählte Kombination wurde nicht in Room gespeichert",
+                    device.wait(Condition<UiDevice, Boolean> {
+                        val stored = catalog.loadTaskDetails.execute(id)
+                        stored.title == myTitle && stored.note == storedNote
+                    }, 10_000))
+                assertTrue(device.wait(Until.gone(By.res("task-editor:conflict")), 5_000))
+            }
+        } finally { catalog.delete.execute(id) }
+    }
+
+    private fun conflictControl(selector: BySelector): UiObject2 {
+        repeat(5) {
+            device.findObject(selector)?.let { return it }
+            val panel = requireNotNull(device.findObject(By.res("task-editor:conflict")))
+            panel.scroll(Direction.DOWN, .6f)
+            device.waitForIdle()
+        }
+        return requireNotNull(device.wait(Until.findObject(selector), 5_000)) { "Konfliktauswahl fehlt: $selector" }
     }
 
     @Test fun typePickerCreatesAFlowAndAllTasksOpensTheDedicatedEditor() {
