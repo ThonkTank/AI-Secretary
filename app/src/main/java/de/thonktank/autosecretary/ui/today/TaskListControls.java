@@ -1,5 +1,7 @@
 package de.thonktank.autosecretary.ui.today;
 
+import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
+
 import android.app.AlertDialog;
 import android.content.Context;
 import android.view.Gravity;
@@ -12,17 +14,19 @@ import android.view.WindowManager;
 import android.view.ContextThemeWrapper;
 import android.widget.TextView;
 import de.thonktank.autosecretary.*;
-import de.thonktank.autosecretary.presentation.alltasks.*;
+import de.thonktank.autosecretary.presentation.management.*;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner;
 
 public final class TaskListControls extends LinearLayout {
     private final UiStyle style;
     private final TextView today, allTasks, filter;
-    private final AllTasksActionSink actions;
+    private final BiConsumer<TaskListFilter, Boolean> apply;
 
-    public TaskListControls(Context context, AllTasksActionSink actions) {
+    public TaskListControls(Context context, BiConsumer<TaskListFilter, Boolean> apply) {
         super(context);
-        this.actions = actions;
+        this.apply = apply;
         style = new UiStyle(context);
         setGravity(Gravity.CENTER_VERTICAL);
         today = button(R.string.task_list_today);
@@ -38,9 +42,9 @@ public final class TaskListControls extends LinearLayout {
     }
 
     public static void choosePriority(Context context, de.thonktank.autosecretary.domain.model.TaskId task,
-                                      AllTasksActionSink actions) {
+                                      TaskManagementActionSink actions) {
         new AlertDialog.Builder(context).setTitle(R.string.task_priority)
-                .setItems(R.array.task_priorities, (dialog, index) -> actions.emit(new AllTasksAction.SetPriority(
+                .setItems(R.array.task_priorities, (dialog, index) -> actions.emit(new TaskManagementAction.SetPriority(
                         task, de.thonktank.autosecretary.domain.model.TaskPriority.values()[index]))).show();
     }
 
@@ -55,8 +59,9 @@ public final class TaskListControls extends LinearLayout {
         return button;
     }
 
-    public void bind(boolean all, boolean priority, AllTasksUiState state, DayPalette palette,
+    public void bind(boolean all, Boolean orderOverride, TaskListFilter state, DayPalette palette,
                      Consumer<Boolean> selectScope, Runnable openManagement) {
+        boolean priority = TaskListStateOwner.priorityFor(all, orderOverride);
         setGravity(Gravity.BOTTOM);
         filter.setBackground(new android.graphics.drawable.InsetDrawable(style.pill(getContext().getColor(R.color.journal_canopy_surface), 12), 0, style.dp(5), 0, style.dp(5)));
         for (TextView tab : new TextView[]{today, allTasks}) {
@@ -69,22 +74,22 @@ public final class TaskListControls extends LinearLayout {
                     .drawable(getContext(), palette.leaf1, palette.leaf1Edge, 0), 0, style.dp(9), 0, 0) : null);
             tab.setPadding(style.dp(12), style.dp(9), style.dp(12), 0);
             tab.setOnClickListener(v -> {
-                if (!targetAll && state.status != AllTasksUiState.Status.ACTIVE)
-                    actions.emit(AllTasksAction.statusChanged(AllTasksUiState.Status.ACTIVE));
+                if (!targetAll && state.status != TaskListFilter.Status.ACTIVE)
+                    apply.accept(state.withStatus(TaskListFilter.Status.ACTIVE), orderOverride);
                 if (!active) selectScope.accept(targetAll);
             });
         }
         filter.setPadding(style.dp(12), 0, style.dp(12), 0);
         filter.setTextColor(getContext().getColor(R.color.journal_canopy_ink));
         filter.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(getContext().getColor(R.color.journal_canopy_ink)));
-        boolean filtered = !state.query.trim().isEmpty() || state.status != AllTasksUiState.Status.ACTIVE
-                || !state.slots.isEmpty() || !state.recurrences.isEmpty() || state.weekday != 0 || priority != all;
+        boolean filtered = state.active() || priority != all;
         filter.setText(filtered ? R.string.journal_filter_active : R.string.task_list_filter);
-        filter.setOnClickListener(v -> showFilter(all, priority, state, palette, selectScope, openManagement));
+        filter.setOnClickListener(v -> showFilter(all, orderOverride, state, palette, selectScope, openManagement));
     }
 
-    private void showFilter(boolean all, boolean priority, AllTasksUiState state, DayPalette palette,
+    private void showFilter(boolean all, Boolean orderOverride, TaskListFilter state, DayPalette palette,
                             Consumer<Boolean> selectScope, Runnable openManagement) {
+        boolean priority = TaskListStateOwner.priorityFor(all, orderOverride);
         Context theme = new ContextThemeWrapper(getContext(), android.graphics.Color.luminance(palette.leaf1) < .25
                 ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
         LinearLayout form = new LinearLayout(theme);
@@ -110,19 +115,15 @@ public final class TaskListControls extends LinearLayout {
         form.addView(manage);
         AlertDialog dialog = new AlertDialog.Builder(theme).setTitle(R.string.all_filter_sheet_title)
                 .setView(scroll).setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(R.string.all_filter_reset, (d, w) -> {
-                    actions.emit(AllTasksAction.resetFilters());
-                    actions.emit(AllTasksAction.queryChanged(""));
-                    actions.emit(new AllTasksAction.PriorityOrderChanged(null));
-                })
+                .setNeutralButton(R.string.all_filter_reset, (d, w) -> apply.accept(TaskListFilter.defaults(), null))
                 .setPositiveButton(R.string.step_apply, (d, w) -> {
-                    var selected = AllTasksUiState.Status.values()[status.getSelectedItemPosition()];
-                    if (!all && selected != AllTasksUiState.Status.ACTIVE) selectScope.accept(true);
-                    if (selected != state.status) actions.emit(AllTasksAction.statusChanged(selected));
-                    String query = search.getText().toString();
-                    if (!query.equals(state.query)) actions.emit(AllTasksAction.queryChanged(query));
+                    var selected = TaskListFilter.Status.values()[status.getSelectedItemPosition()];
+                    if (!all && selected != TaskListFilter.Status.ACTIVE) selectScope.accept(true);
+                    var next = state.withStatus(selected).withQuery(search.getText().toString());
                     boolean byPriority = order.getSelectedItemPosition() == 1;
-                    if (byPriority != priority) actions.emit(new AllTasksAction.PriorityOrderChanged(byPriority));
+                    Boolean nextOrder = byPriority == priority ? orderOverride : Boolean.valueOf(byPriority);
+                    if (!next.equals(state) || !java.util.Objects.equals(nextOrder, orderOverride))
+                        apply.accept(next, nextOrder);
                 }).create();
         manage.setOnClickListener(v -> { dialog.dismiss(); openManagement.run(); });
         dialog.getWindow().setGravity(Gravity.BOTTOM);

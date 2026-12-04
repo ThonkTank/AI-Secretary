@@ -6,7 +6,7 @@ import de.thonktank.autosecretary.presentation.secretary.SecretaryScreenState;
 
 import de.thonktank.autosecretary.ui.today.HeaderView;
 
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksUiState;
+import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
 import de.thonktank.autosecretary.presentation.options.OptionsScreenState;
 import de.thonktank.autosecretary.presentation.shell.AppShellScreenState;
 import de.thonktank.autosecretary.data.preferences.FocusStepLimit;
@@ -92,7 +92,7 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
         DashboardRenderer renderer = new DashboardRenderer(this, scroll, content,
                 action -> { }, action -> { }, "preview",
                 new RewardAnchorRegistry(),
-                action -> { });
+                action -> { }, (filter, order) -> { });
         java.util.List<CalendarEventSnapshot> events = DebugPreviewFixtures.referenceCalendar(preview);
         TodayUiModel today = TodayUiModel.compose(dashboard, events);
         renderer.render(new AppShellScreenState(tab, palette),
@@ -100,7 +100,7 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
                         Collections.emptySet(), RepetitionInputState.idle(),
                         FocusStepLimit.AUTO, TimerManager.Snapshot.empty(),
                         new RewardEffectQueue().snapshot(), Collections.emptyList()),
-                AllTasksUiState.empty(), new OptionsScreenState(palette, UiThemeMode.AUTO,
+                TaskManagementUiState.empty(), new OptionsScreenState(palette, UiThemeMode.AUTO,
                         FocusStepLimit.AUTO, 60, CalendarPermissionStatus.GRANTED,
                         CalendarUiState.from(new CalendarResult.Success(events)),
                         UpdateUiState.idle(), Collections.emptyList()));

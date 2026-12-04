@@ -405,7 +405,7 @@ public final class TodayActionIntegrationRobolectricTest {
         scroll.addView(content);
         renderer = new DashboardRenderer(context, scroll, content, viewModel::dispatch,
                 action -> fail("Unexpected options action"), "test", new RewardAnchorRegistry(),
-                action -> fail("Unexpected all-tasks action"));
+                action -> fail("Unexpected all-tasks action"), (filter, order) -> { });
         render();
     }
     private void render() {

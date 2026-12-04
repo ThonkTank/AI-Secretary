@@ -1,13 +1,14 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.today.CalendarEventSnapshot;
 
 import de.thonktank.autosecretary.ui.today.CompletedTodayView;
 
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksUiState;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksAction;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksComposeFixture;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksComposeHostView;
+import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
+import de.thonktank.autosecretary.presentation.management.TaskManagementAction;
+import de.thonktank.autosecretary.presentation.management.TaskManagementComposeFixture;
+import de.thonktank.autosecretary.presentation.management.TaskManagementComposeHostView;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.presentation.today.CompletedTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
@@ -94,7 +95,7 @@ public final class DashboardCharacterizationTest {
         assertEquals(3, TaskSlot.LATER.rank);
     }
 
-    @Test public void allTasksDestinationMountsComposeAndPublishesTypedActions() {
+    @Test public void taskManagementDestinationMountsComposeAndPublishesTypedActions() {
         Context context = ApplicationProvider.getApplicationContext();
         LinearLayout shell = new LinearLayout(context);
         ScrollView scroll = new ScrollView(context);
@@ -102,12 +103,12 @@ public final class DashboardCharacterizationTest {
         content.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(content);
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        List<AllTasksAction> actions = new ArrayList<>();
+        List<TaskManagementAction> actions = new ArrayList<>();
         DashboardRenderer renderer = new DashboardRenderer(context, scroll, content,
-                action -> { }, action -> { }, "test", new RewardAnchorRegistry(), actions::add);
-        AllTasksUiState state = AllTasksComposeFixture.state(true).toggleExpanded(
-                AllTasksUiState.cardKey("morning", TaskSlot.MORNING)).toggleExpanded(
-                AllTasksUiState.cardKey("bed", TaskSlot.MORNING));
+                action -> { }, action -> { }, "test", new RewardAnchorRegistry(), actions::add, (filter, order) -> { });
+        TaskManagementUiState state = TaskManagementComposeFixture.state(true).toggleExpanded(
+                TaskListCatalog.cardKey("morning", TaskSlot.MORNING)).toggleExpanded(
+                TaskListCatalog.cardKey("bed", TaskSlot.MORNING));
         DayPalette palette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.LIGHT);
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.MANAGEMENT, palette),
@@ -115,15 +116,15 @@ public final class DashboardCharacterizationTest {
                 options(palette));
 
         assertEquals(View.GONE, scroll.getVisibility());
-        assertTrue(shell.getChildAt(1) instanceof AllTasksComposeHostView);
-        AllTasksComposeHostView host = (AllTasksComposeHostView) shell.getChildAt(1);
+        assertTrue(shell.getChildAt(1) instanceof TaskManagementComposeHostView);
+        TaskManagementComposeHostView host = (TaskManagementComposeHostView) shell.getChildAt(1);
         assertEquals(R.id.all_tasks_compose_host, host.getId());
         assertTrue(host.dispatchDropForTest(
                 "step:morning|MORNING:morning-step-0", "task:bed|MORNING"));
-        assertTrue(actions.get(0) instanceof AllTasksAction.StepMoved);
+        assertTrue(actions.get(0) instanceof TaskManagementAction.StepMoved);
     }
 
-    @Test public void runningFlowsLiveInAllTasksAndOpenTheirDetailScreen() {
+    @Test public void runningFlowsLiveInTaskManagementAndOpenTheirDetailScreen() {
         Context context = ApplicationProvider.getApplicationContext();
         LinearLayout shell = new LinearLayout(context);
         ScrollView scroll = new ScrollView(context);
@@ -135,7 +136,7 @@ public final class DashboardCharacterizationTest {
                 new ArrayList<>();
         DashboardRenderer renderer = new DashboardRenderer(context, scroll, content,
                 action -> { }, optionActions::add, "test", new RewardAnchorRegistry(),
-                action -> { });
+                action -> { }, (filter, order) -> { });
         FlowRunSummary flow = FlowChainFixtures.run("run", "Buntwäsche", FlowChainUiModel.Mode.COUNTDOWN,
                 System.currentTimeMillis() + 60_000L);
         TodayUiModel base = DashboardFixtures.fullDashboard();
@@ -144,10 +145,10 @@ public final class DashboardCharacterizationTest {
         DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.MANAGEMENT, palette),
-                TodayScreenStateFixtures.today(withFlow), AllTasksUiState.empty(),
+                TodayScreenStateFixtures.today(withFlow), TaskManagementUiState.empty(),
                 options(palette));
 
-        AllTasksComposeHostView host = (AllTasksComposeHostView) shell.getChildAt(1);
+        TaskManagementComposeHostView host = (TaskManagementComposeHostView) shell.getChildAt(1);
         assertEquals(1, host.runningFlowCountForTest());
         host.openFlowRunsForTest();
         assertEquals(1, optionActions.size());
@@ -171,7 +172,7 @@ public final class DashboardCharacterizationTest {
         TodayActionRecorder recorded = new TodayActionRecorder();
         DashboardRenderer renderer = new DashboardRenderer(context, scroll, content,
                 recorded, action -> { }, "test", new RewardAnchorRegistry(),
-                action -> { });
+                action -> { }, (filter, order) -> { });
         List<CalendarEventSnapshot> events = Collections.singletonList(
                 new CalendarEventSnapshot("12:00", "Termin", 12 * 60));
         TodayUiModel dashboardState = new TodayUiModel(new XpProgress(10), null,
@@ -184,7 +185,7 @@ public final class DashboardCharacterizationTest {
         DayPalette palette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.AUTO);
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette),
                 TodayScreenStateFixtures.today(TodayUiModel.compose(dashboardState, events)),
-                AllTasksUiState.empty(), options(palette));
+                TaskManagementUiState.empty(), options(palette));
 
         LinearLayout timeline = content.findViewById(R.id.dashboard_timeline);
         List<String> text = new ArrayList<>();
@@ -227,7 +228,7 @@ public final class DashboardCharacterizationTest {
         context.setContentView(scroll);
         var recorded = new TodayActionRecorder();
         var renderer = new DashboardRenderer(context, scroll, content, recorded, action -> {},
-                "test", new RewardAnchorRegistry(), action -> {});
+                "test", new RewardAnchorRegistry(), action -> {}, (filter, order) -> { });
         var focus = DashboardFixtures.taskWithSteps();
         var entries = new ArrayList<TimelineItemUiModel>();
         for (int i = 0; i < 1200; i++) {
@@ -238,7 +239,7 @@ public final class DashboardCharacterizationTest {
                 List.of(), List.of(), List.of(new TodayUiModel.OpenTask(entries.get(0).task, focus)), List.of()));
         var palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);
         var shell = TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette);
-        var catalog = AllTasksUiState.empty();
+        var catalog = TaskManagementUiState.empty();
         var timer = new TimerSession("timer", "step-2", "Anziehen", TimerSession.Kind.DURATION,
                 TimerSession.State.RUNNING, 60, 60000, 60000, 60000, 1, false);
         var projections = new ArrayList<String>();
@@ -288,7 +289,7 @@ public final class DashboardCharacterizationTest {
         scroll.addView(content);
         DashboardRenderer renderer = new DashboardRenderer(context, scroll, content,
                 action -> { }, action -> { }, "test", new RewardAnchorRegistry(),
-                action -> { });
+                action -> { }, (filter, order) -> { });
         TodayUiModel today = new TodayUiModel(new XpProgress(10), null,
                 Collections.emptyList(),
                 Collections.singletonList(DashboardFixtures.completedTodayTask()));
@@ -296,7 +297,7 @@ public final class DashboardCharacterizationTest {
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette),
                 TodayScreenStateFixtures.today(today.withCalendar(Collections.emptyList())),
-                AllTasksUiState.empty(), options(palette));
+                TaskManagementUiState.empty(), options(palette));
 
         View empty = findDirectChild(content, de.thonktank.autosecretary.ui.today.TodayOverviewView.class);
         CompletedTodayView completed = content.findViewById(R.id.dashboard_completed_today);

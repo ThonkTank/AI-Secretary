@@ -1,11 +1,13 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
+
 import de.thonktank.autosecretary.ui.today.*;
 import de.thonktank.autosecretary.ui.leaf.WoodGrainView;
 
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksAction;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksUiState;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksViewModel;
+import de.thonktank.autosecretary.presentation.management.TaskManagementAction;
+import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
+import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
 import de.thonktank.autosecretary.presentation.editor.TaskEditorComposeHostView;
 import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
@@ -83,6 +85,57 @@ public final class UiComponentRobolectricTest {
             MainActivity activity = controller.setup().get();
             assertEquals(false, activity.isFinishing());
         }
+    }
+
+    /** A pre-rename activity checkpoint uses AndroidX's original default ViewModel keys. */
+    @Test public void processRestoreImportsLegacyListScopeFiltersAndPendingManagementConfirmation() {
+        var checkpoint = new android.os.Bundle();
+        try (var old = Robolectric.buildActivity(androidx.activity.ComponentActivity.class).setup()) {
+            var provider = new ViewModelProvider(old.get());
+            var historical = provider.get("androidx.lifecycle.ViewModelProvider.DefaultKey:"
+                    + "de.thonktank.autosecretary.presentation.alltasks.AllTasksViewModel", LegacyModel.class);
+            var filter = new android.os.Bundle();
+            filter.putString("query", "Gym");
+            filter.putString("status", "ALL");
+            filter.putBoolean("priorityOrder", false);
+            filter.putStringArrayList("expanded_cards", new ArrayList<>(List.of("gym|MORNING")));
+            historical.saved.set("all_tasks_filter", filter);
+            var request = new android.os.Bundle();
+            request.putString("id", "all-tasks:42");
+            request.putString("kind", "CONFIRM_DELETE");
+            request.putString("task_id", "gym");
+            request.putString("title", "Gym");
+            var requests = new android.os.Bundle();
+            requests.putParcelableArrayList("items", new ArrayList<>(List.of(request)));
+            historical.saved.set("all_tasks_requests", requests);
+            historical.saved.set("all_tasks_request_sequence", 42L);
+            var shell = provider.get("androidx.lifecycle.ViewModelProvider.DefaultKey:"
+                    + "de.thonktank.autosecretary.presentation.shell.AppShellViewModel", LegacyModel.class);
+            shell.saved.set("shell_navigation", "MANAGEMENT");
+            shell.saved.set("shell_task_list", "ALL_TASKS");
+            old.pause().saveInstanceState(checkpoint).stop();
+        }
+        try (var restored = Robolectric.buildActivity(MainActivity.class)) {
+            var activity = restored.create(checkpoint).start().restoreInstanceState(checkpoint).resume().get();
+            var provider = new ViewModelProvider(activity);
+            var list = provider.get(de.thonktank.autosecretary.presentation.today.TodayViewModel.class).taskList;
+            var management = provider.get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class);
+            var state = management.state().getValue();
+            assertEquals(NavigationDestination.ALL_TASKS, list.destination());
+            assertEquals("Gym", state.content.query);
+            assertEquals(TaskListFilter.Status.ALL, state.content.status);
+            assertEquals(Boolean.FALSE, state.content.presentation.priorityOrder);
+            assertTrue(state.content.expandedCardKeys.contains("gym|MORNING"));
+            assertEquals("all-tasks:42", state.requests.get(0).id);
+            management.dispatch(TaskManagementAction.acknowledgeRequest("all-tasks:42"));
+            management.dispatch(TaskManagementAction.deleteRequested(TaskId.of("next"), "Nächste"));
+            assertEquals("all-tasks:43", management.state().getValue().requests.get(0).id);
+        }
+    }
+
+    public static final class LegacyModel extends androidx.lifecycle.ViewModel {
+        final androidx.lifecycle.SavedStateHandle saved;
+        public LegacyModel(androidx.lifecycle.SavedStateHandle saved) { this.saved = saved; }
     }
 
     @Test public void editorLaunchIntentTargetsTheDedicatedStateOwner() {
@@ -210,12 +263,10 @@ public final class UiComponentRobolectricTest {
         try (ActivityController<MainActivity> controller =
                      Robolectric.buildActivity(MainActivity.class)) {
             MainActivity activity = controller.setup().get();
-            AppContainer container = AutoSecretaryApplication.from(activity).container();
-            AllTasksViewModel management = new ViewModelProvider(activity,
-                    new AllTasksViewModel.Factory(container, destination -> { }))
-                    .get(AllTasksViewModel.class);
+            TaskManagementViewModel management = new ViewModelProvider(activity)
+                    .get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class);
 
-            management.dispatch(AllTasksAction.deleteRequested(
+            management.dispatch(TaskManagementAction.deleteRequested(
                     TaskId.of("pending-delete"), "Offene Aufgabe"));
             ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
 
@@ -259,19 +310,19 @@ public final class UiComponentRobolectricTest {
         scroll.addView(content);
         DashboardRenderer renderer = new DashboardRenderer(context, scroll, content,
                 action -> { }, action -> { }, "1.0", new RewardAnchorRegistry(),
-                action -> { });
+                action -> { }, (filter, order) -> { });
         DayPalette morning = DayPalette.at(LocalTime.of(8, 0), DayPalette.Mode.AUTO);
         de.thonktank.autosecretary.presentation.today.TodayScreenState first = state();
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, morning),
-                first, AllTasksUiState.empty(), options(morning));
+                first, TaskManagementUiState.empty(), options(morning));
         View focus = content.findViewById(R.id.dashboard_focus);
         focus.setFocusableInTouchMode(true);
         focus.requestFocus();
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY,
                         DayPalette.at(LocalTime.of(8, 1), DayPalette.Mode.AUTO)),
-                state(), AllTasksUiState.empty(), options(morning));
+                state(), TaskManagementUiState.empty(), options(morning));
 
         assertSame(focus, content.findViewById(R.id.dashboard_focus));
         assertSame(focus, content.findFocus());
@@ -366,14 +417,18 @@ public final class UiComponentRobolectricTest {
         assertEquals(2, labels);
     }
 
-    @Test public void journalFiltersOnlyApplyWhenConfirmedAndArchiveOpensAllTasks() {
+    @Test public void journalFiltersOnlyApplyWhenConfirmedAndArchiveOpensAllExecutions() {
         try (var controller = Robolectric.buildActivity(Activity.class).setup()) {
             var activity = controller.get();
-            var events = new java.util.ArrayList<AllTasksAction>();
+            var events = new java.util.ArrayList<TaskListFilter>();
+            var order = new AtomicReference<Boolean>();
             var all = new java.util.concurrent.atomic.AtomicBoolean();
-            var controls = new TaskListControls(activity, events::add);
+            var controls = new TaskListControls(activity, (filters, priority) -> {
+                events.add(filters);
+                order.set(priority);
+            });
             activity.setContentView(controls);
-            controls.bind(false, false, AllTasksUiState.empty(),
+            controls.bind(false, null, TaskListFilter.defaults(),
                     DayPalette.at(java.time.LocalTime.NOON, DayPalette.Mode.AUTO), all::set, () -> {});
             controls.findViewById(R.id.task_list_filter).performClick();
             AlertDialog draft = ShadowAlertDialog.getLatestAlertDialog();
@@ -389,11 +444,10 @@ public final class UiComponentRobolectricTest {
             sheet.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             ShadowLooper.idleMainLooper();
             assertTrue(all.get());
-            assertEquals(3, events.size());
-            assertEquals(AllTasksUiState.Status.ARCHIVED,
-                    ((AllTasksAction.StatusChanged) events.get(0)).value);
-            assertEquals("Gym", ((AllTasksAction.QueryChanged) events.get(1)).value);
-            assertEquals(Boolean.TRUE, ((AllTasksAction.PriorityOrderChanged) events.get(2)).priority);
+            assertEquals(1, events.size());
+            assertEquals(TaskListFilter.Status.ARCHIVED, events.get(0).status);
+            assertEquals("Gym", events.get(0).query);
+            assertEquals(Boolean.TRUE, order.get());
         }
     }
 

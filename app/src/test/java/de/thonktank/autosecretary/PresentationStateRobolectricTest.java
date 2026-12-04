@@ -1,13 +1,20 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListDrop;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListSavedControls;
+
 import android.os.Bundle;
 
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksAction;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksPresentationState;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksRequest;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksSavedStateAdapter;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksUiState;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksViewModel;
+import de.thonktank.autosecretary.presentation.management.TaskManagementAction;
+import de.thonktank.autosecretary.presentation.management.TaskManagementPresentationState;
+import de.thonktank.autosecretary.presentation.management.TaskManagementRequest;
+import de.thonktank.autosecretary.presentation.management.TaskManagementSavedStateAdapter;
+import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
+import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.presentation.today.StepEditDraft;
 import de.thonktank.autosecretary.presentation.today.StepNoteDraft;
@@ -1038,7 +1045,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void managementCatalogSkipsAnUnrelatedRoomWriteAndReloadsChangedTasks() {
-        AllTasksViewModel management = newAllTasksViewModel(new SavedStateHandle());
+        TaskManagementViewModel management = newTaskManagementViewModel(new SavedStateHandle());
         try {
             databaseQueries.clear();
             database.today().putStats(new de.thonktank.autosecretary.data.local.StatsEntity(20));
@@ -1122,34 +1129,35 @@ public final class PresentationStateRobolectricTest {
 
     @Test public void managementViewModelOwnsCatalogAndRestoresOnlyThroughSavedStateAdapter() {
         SavedStateHandle handle = new SavedStateHandle();
-        AllTasksViewModel management = newAllTasksViewModel(handle);
+        TaskManagementViewModel management = newTaskManagementViewModel(handle);
 
-        management.dispatch(AllTasksAction.queryChanged("Gym"));
-        management.dispatch(AllTasksAction.statusChanged(AllTasksUiState.Status.ALL));
-        management.dispatch(AllTasksAction.slotsChanged(
+        management.dispatch(TaskManagementAction.queryChanged("Gym"));
+        management.dispatch(TaskManagementAction.statusChanged(TaskListFilter.Status.ALL));
+        management.dispatch(TaskManagementAction.slotsChanged(
                 java.util.EnumSet.of(TaskSlot.EVENING)));
-        management.dispatch(AllTasksAction.recurrencesChanged(
+        management.dispatch(TaskManagementAction.recurrencesChanged(
                 java.util.EnumSet.of(Recurrence.WEEKDAYS)));
-        management.dispatch(AllTasksAction.weekdayChanged(4));
-        management.dispatch(AllTasksAction.modeChanged(AllTasksUiState.Mode.SORT));
-        String cardKey = AllTasksUiState.cardKey("rotation-task", TaskSlot.MORNING);
-        management.dispatch(AllTasksAction.cardToggled(cardKey));
+        management.dispatch(TaskManagementAction.weekdayChanged(4));
+        management.dispatch(TaskManagementAction.modeChanged(TaskManagementUiState.Mode.SORT));
+        String cardKey = TaskListCatalog.cardKey("rotation-task", TaskSlot.MORNING);
+        management.dispatch(TaskManagementAction.cardToggled(cardKey));
 
         android.os.Bundle stored = handle.get("all_tasks_filter");
-        AllTasksPresentationState restored = new AllTasksSavedStateAdapter().decode(stored);
-        assertEquals("Gym", restored.filter.query);
-        assertEquals(AllTasksUiState.Status.ACTIVE, restored.filter.status);
-        assertEquals(java.util.EnumSet.of(TaskSlot.EVENING), restored.filter.slots);
-        assertEquals(java.util.EnumSet.of(Recurrence.WEEKDAYS), restored.filter.recurrences);
-        assertEquals(4, restored.filter.weekday);
-        assertEquals(AllTasksUiState.Mode.SORT, restored.mode);
+        TaskManagementPresentationState restored = new TaskManagementSavedStateAdapter().decode(stored);
+        var filters = TaskListSavedControls.filter(handle.get("task_list_controls"));
+        assertEquals("Gym", filters.query);
+        assertEquals(TaskListFilter.Status.ACTIVE, filters.status);
+        assertEquals(java.util.EnumSet.of(TaskSlot.EVENING), filters.slots);
+        assertEquals(java.util.EnumSet.of(Recurrence.WEEKDAYS), filters.recurrences);
+        assertEquals(4, filters.weekday);
+        assertEquals(TaskManagementUiState.Mode.SORT, restored.mode);
         assertTrue(restored.expandedCardKeys.contains(cardKey));
         assertNotNull(management.state().getValue());
         management.onCleared();
 
-        AllTasksViewModel afterRotation = newAllTasksViewModel(handle);
+        TaskManagementViewModel afterRotation = newTaskManagementViewModel(handle);
         assertEquals("Gym", afterRotation.state().getValue().content.query);
-        assertEquals(AllTasksUiState.Mode.SORT, afterRotation.state().getValue().content.mode);
+        assertEquals(TaskManagementUiState.Mode.SORT, afterRotation.state().getValue().content.mode);
         assertTrue(afterRotation.state().getValue().content.expandedCardKeys.contains(cardKey));
         afterRotation.onCleared();
     }
@@ -1159,9 +1167,9 @@ public final class PresentationStateRobolectricTest {
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
         de.thonktank.autosecretary.domain.model.Task task = repository.catalog.allTasks().get(0);
         String entryId = repository.catalog.scheduleEntries(task.id).get(0).id;
-        AllTasksViewModel management = newAllTasksViewModel(new SavedStateHandle());
+        TaskManagementViewModel management = newTaskManagementViewModel(new SavedStateHandle());
 
-        management.dispatch(AllTasksAction.scheduleMoved(new ScheduleMoveRequest(
+        management.dispatch(TaskManagementAction.scheduleMoved(new ScheduleMoveRequest(
                 ScheduleEntryId.of(entryId), TaskSlot.EVENING, java.util.Optional.empty())));
 
         assertEquals(TaskSlot.EVENING, repository.catalog.scheduleEntries(task.id).get(0).slot);
@@ -1183,9 +1191,9 @@ public final class PresentationStateRobolectricTest {
             handle.set("today_selected_item", key);
             ManualExecutor worker = new ManualExecutor();
             viewModel = newViewModel(handle, worker);
-            if (scopeFirst) viewModel.showAllExecutions(true);
+            if (scopeFirst) viewModel.taskList.showAll(true);
             worker.runAll();
-            if (!scopeFirst) viewModel.showAllExecutions(true);
+            if (!scopeFirst) viewModel.taskList.showAll(true);
             assertEquals(key, handle.get("today_selected_item"));
             assertTrue(value().today().openTasks.isEmpty());
             assertEquals(key, value().today().focus.actionTarget.item.key());
@@ -1195,8 +1203,77 @@ public final class PresentationStateRobolectricTest {
         SavedStateHandle missing = new SavedStateHandle();
         missing.set("today_selected_item", "OCCURRENCE:removed");
         viewModel = newViewModel(missing);
-        viewModel.showAllExecutions(true);
+        viewModel.taskList.showAll(true);
         assertNull(missing.get("today_selected_item"));
+    }
+
+    @Test public void taskRowDropUsesExecutionKeysForDayOrderAndDefinitionIdsForPriority() {
+        var first = tasks.catalog.create.execute(TaskDefinition.basic("Erste", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, Collections.emptyList()));
+        var second = tasks.catalog.create.execute(TaskDefinition.basic("Zweite", TaskSlot.EVENING,
+                Recurrence.DAILY, 1, 0, Collections.emptyList()));
+        tasks.today.materializeDue.execute();
+        String firstKey = "OCCURRENCE:" + repository.today.openOccurrence(first).id;
+        String secondKey = "OCCURRENCE:" + repository.today.openOccurrence(second).id;
+        viewModel = newViewModel(new SavedStateHandle());
+        var catalog = TaskManagementUiState.from(tasks.catalog.loadTaskCatalog.execute(),
+                TaskManagementPresentationState.defaults());
+        var rows = TaskListProjection.rows(value().today(), catalog.listCatalog, false, false);
+        var source = rows.stream().filter(r -> firstKey.equals(TaskListDrop.rowKey(r))).findFirst().orElseThrow();
+        var target = rows.stream().filter(r -> secondKey.equals(TaskListDrop.rowKey(r))).findFirst().orElseThrow();
+        var day = new java.util.ArrayList<TodayAction>();
+        var priority = new java.util.ArrayList<TaskManagementAction>();
+        assertTrue(TaskListDrop.movable(source, java.util.Set.of(firstKey), false));
+        assertFalse(TaskListDrop.movable(target, java.util.Set.of(firstKey), false));
+        assertTrue(TaskListDrop.compatible(source, target, true));
+        assertEquals(firstKey, TaskListDrop.group(source, false));
+        assertEquals(first.value, TaskListDrop.group(source, true));
+        TaskListDrop.commit(source, target, true, false, day::add, priority::add);
+        TaskListDrop.commit(source, target, false, true, day::add, priority::add);
+        assertEquals(1, day.size());
+        assertEquals(firstKey, day.get(0).id);
+        assertEquals(secondKey, day.get(0).relatedId);
+        assertEquals(1, day.get(0).value);
+        assertEquals(1, priority.size());
+        var move = (TaskManagementAction.ReorderPriority) priority.get(0);
+        assertEquals(first, move.source);
+        assertEquals(second, move.target);
+        assertFalse(move.after);
+    }
+
+    @Test public void chatRevealsTheExactHiddenExecutionAndPreservesVisibleFilters() {
+        var task = tasks.catalog.create.execute(TaskDefinition.basic("Später", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, Collections.emptyList()));
+        tasks.today.materializeDue.execute();
+        String id = repository.today.openOccurrence(task).id;
+        repository.placements.setTodayHidden(de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE,
+                id, TODAY, true);
+        SavedStateHandle handle = new SavedStateHandle();
+        viewModel = newViewModel(handle);
+        TaskListStateOwner list = viewModel.taskList;
+        TaskManagementViewModel management = newTaskManagementViewModel(new SavedStateHandle(), dest -> { }, list);
+        try {
+            list.restoreScope(NavigationDestination.TODAY);
+            list.setControls(TaskListFilter.defaults().withQuery("verborgen"), false);
+            var catalog = management.state().getValue().content.listCatalog;
+            assertNull(list.openExecution("FLOW_TASK_SHEET:" + id, catalog));
+            assertEquals("verborgen", management.state().getValue().content.query);
+
+            String key = "OCCURRENCE:" + id;
+            assertEquals(NavigationDestination.ALL_TASKS, list.openExecution(key, catalog));
+            assertEquals(key, value().today().focus.actionTarget.item.key());
+            assertEquals("", management.state().getValue().content.query);
+            assertEquals(Boolean.FALSE, management.state().getValue().content.presentation.priorityOrder);
+
+            list.setControls(TaskListFilter.defaults().withQuery("Später"), false);
+            assertEquals(NavigationDestination.ALL_TASKS,
+                    list.openExecution(key, management.state().getValue().content.listCatalog));
+            assertEquals("Später", management.state().getValue().content.query);
+            assertEquals(key, value().today().focus.actionTarget.item.key());
+            assertEquals(Boolean.TRUE, handle.get("task_list_scope_all"));
+        } finally {
+            management.onCleared();
+        }
     }
 
     @Test public void managementRequestSurvivesRecreationUntilExplicitConfirmation() {
@@ -1204,31 +1281,31 @@ public final class PresentationStateRobolectricTest {
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
         Task task = repository.catalog.allTasks().get(0);
         SavedStateHandle handle = new SavedStateHandle();
-        AllTasksViewModel management = newAllTasksViewModel(handle);
+        TaskManagementViewModel management = newTaskManagementViewModel(handle);
 
-        management.dispatch(AllTasksAction.deleteRequested(task.id, task.title));
+        management.dispatch(TaskManagementAction.deleteRequested(task.id, task.title));
 
-        AllTasksRequest pending = management.state().getValue().firstRequest();
+        TaskManagementRequest pending = management.state().getValue().firstRequest();
         assertNotNull(pending);
-        assertEquals(AllTasksRequest.Kind.CONFIRM_DELETE, pending.kind);
+        assertEquals(TaskManagementRequest.Kind.CONFIRM_DELETE, pending.kind);
         assertNotNull(handle.get("all_tasks_requests"));
         handle.set("all_tasks_request_sequence", 0L);
         management.onCleared();
 
-        AllTasksViewModel recreated = newAllTasksViewModel(handle);
-        AllTasksRequest restored = recreated.state().getValue().firstRequest();
+        TaskManagementViewModel recreated = newTaskManagementViewModel(handle);
+        TaskManagementRequest restored = recreated.state().getValue().firstRequest();
         assertNotNull(restored);
         assertEquals(pending.id, restored.id);
         assertEquals(task.id, restored.taskId);
 
         java.util.List<AppDestination> destinations = new java.util.ArrayList<>();
         recreated.onCleared();
-        recreated = newAllTasksViewModel(handle, destinations::add);
-        recreated.dispatch(AllTasksAction.editTask(task.id));
+        recreated = newTaskManagementViewModel(handle, destinations::add);
+        recreated.dispatch(TaskManagementAction.editTask(task.id));
         assertEquals(1, destinations.size());
         assertEquals(1, recreated.state().getValue().requests.size());
 
-        recreated.dispatch(AllTasksAction.confirmDelete(restored.id));
+        recreated.dispatch(TaskManagementAction.confirmDelete(restored.id));
 
         assertNull(recreated.state().getValue().firstRequest());
         assertTrue(repository.catalog.allTasks().stream().noneMatch(value -> value.id.equals(task.id)));
@@ -1237,14 +1314,14 @@ public final class PresentationStateRobolectricTest {
 
     @Test public void managementNavigationUsesAppBoundaryWithoutPollutingScreenState() {
         java.util.List<AppDestination> destinations = new java.util.ArrayList<>();
-        AllTasksViewModel management = newAllTasksViewModel(
+        TaskManagementViewModel management = newTaskManagementViewModel(
                 new SavedStateHandle(), destinations::add);
-        AllTasksUiState content = management.state().getValue().content;
+        TaskManagementUiState content = management.state().getValue().content;
 
-        management.dispatch(AllTasksAction.editTask(TaskId.of("request-task")));
-        management.dispatch(AllTasksAction.editStep(TaskId.of("request-task"),
+        management.dispatch(TaskManagementAction.editTask(TaskId.of("request-task")));
+        management.dispatch(TaskManagementAction.editStep(TaskId.of("request-task"),
                 TaskStepId.of("request-step")));
-        management.dispatch(AllTasksAction.addStep(TaskId.of("request-task")));
+        management.dispatch(TaskManagementAction.addStep(TaskId.of("request-task")));
 
         assertEquals(3, destinations.size());
         AppDestination.TaskEditor target = (AppDestination.TaskEditor) destinations.get(0);
@@ -1283,7 +1360,7 @@ public final class PresentationStateRobolectricTest {
     @SuppressWarnings("deprecation")
     @Test public void oneRoomWriteReprojectsDashboardAndCatalogWithoutCrossSignals() {
         viewModel = newViewModel(new SavedStateHandle());
-        AllTasksViewModel management = newAllTasksViewModel(new SavedStateHandle());
+        TaskManagementViewModel management = newTaskManagementViewModel(new SavedStateHandle());
 
         tasks.catalog.create.execute(TaskDefinition.basic("Gemeinsame Wahrheit", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
@@ -1333,8 +1410,8 @@ public final class PresentationStateRobolectricTest {
                 Runnable::run);
     }
 
-    private AllTasksViewModel newAllTasksViewModel(SavedStateHandle handle) {
-        return newAllTasksViewModel(handle, destination -> { });
+    private TaskManagementViewModel newTaskManagementViewModel(SavedStateHandle handle) {
+        return newTaskManagementViewModel(handle, destination -> { });
     }
 
     private AppShellViewModel newShellViewModel(SavedStateHandle handle) {
@@ -1344,8 +1421,13 @@ public final class PresentationStateRobolectricTest {
                 new SystemZoneIdProvider(), invalidationSource), logger, handle, new DirectExecutor(), Runnable::run);
     }
 
-    private AllTasksViewModel newAllTasksViewModel(SavedStateHandle handle,
+    private TaskManagementViewModel newTaskManagementViewModel(SavedStateHandle handle,
                                                     AppNavigator navigator) {
+        return newTaskManagementViewModel(handle, navigator, new TaskListStateOwner(handle, ignored -> { }));
+    }
+
+    private TaskManagementViewModel newTaskManagementViewModel(SavedStateHandle handle,
+                                                              AppNavigator navigator, TaskListStateOwner list) {
         if (invalidationSource == null) {
             CalendarDataSource calendar = new CalendarDataSource() {
                 @Override public CalendarResult loadToday() {
@@ -1362,10 +1444,10 @@ public final class PresentationStateRobolectricTest {
                     new PreferenceInvalidationSource(preferences),
                     clockInvalidations, Runnable::run);
         }
-        return new AllTasksViewModel(tasks.catalog.loadTaskCatalog, tasks.catalog.update, tasks.catalog.moveScheduleEntry,
+        return new TaskManagementViewModel(tasks.catalog.loadTaskCatalog, tasks.catalog.update, tasks.catalog.moveScheduleEntry,
                 tasks.catalog.moveTaskStep, tasks.catalog.swapTaskSteps, tasks.catalog.delete,
                 new AndroidUiTextProvider(context), handle, new DirectExecutor(),
-                invalidationSource, Runnable::run, navigator);
+                invalidationSource, Runnable::run, navigator, list);
     }
 
     private TaskEditorViewModel newEditorViewModel(SavedStateHandle handle,

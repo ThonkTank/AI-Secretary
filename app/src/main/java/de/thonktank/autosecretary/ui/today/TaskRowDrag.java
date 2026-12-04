@@ -11,10 +11,9 @@ import android.view.ViewConfiguration;
 import android.view.ViewOutlineProvider;
 import android.widget.ImageView;
 import android.widget.ScrollView;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksAction;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksActionSink;
-import de.thonktank.autosecretary.presentation.alltasks.TaskListProjection;
-import de.thonktank.autosecretary.presentation.today.TodayAction;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListDrop;
+import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 
 import java.util.ArrayList;
@@ -48,7 +47,7 @@ final class TaskRowDrag {
     private int liftTop, cropTop;
     private Runnable stationary;
     private TodayActionSink todayActions;
-    private AllTasksActionSink catalogActions;
+    private TaskManagementActionSink catalogActions;
     private List<TaskListProjection.Row> items;
     private Consumer<List<TaskListProjection.Row>> submit;
     private String pendingSource, pendingTarget;
@@ -59,7 +58,7 @@ final class TaskRowDrag {
     TaskRowDrag(ViewportColumn column) { this.column = column; }
 
     void bind(List<TaskListProjection.Row> items, Set<String> today, boolean priority, boolean all,
-              TodayActionSink todayActions, AllTasksActionSink catalogActions, Consumer<List<TaskListProjection.Row>> submit) {
+              TodayActionSink todayActions, TaskManagementActionSink catalogActions, Consumer<List<TaskListProjection.Row>> submit) {
         if (this.priority != priority || this.all != all) {
             cancel();
             pendingSource = null;
@@ -74,13 +73,8 @@ final class TaskRowDrag {
         groups.clear();
         for (int i = 0; i < items.size(); i++) {
             var row = items.get(i);
-            if (row.entry() != null && row.entry().task == null) continue;
-            String key = row.entry() == null ? "template:" + row.definition().cardKey
-                    : row.entry().task.actionTarget.item.key();
-            boolean movable = priority ? row.orderingTask() != null : today.contains(key);
-            if (!movable) {
-                continue;
-            }
+            String key = TaskListDrop.rowKey(row);
+            if (!TaskListDrop.movable(row, today, priority)) continue;
             eligible.put(key, row);
             String owner = owner(key);
             Group group = groups.get(owner);
@@ -96,7 +90,7 @@ final class TaskRowDrag {
         var moving = eligible.get(pendingSource);
         var anchor = eligible.get(pendingTarget);
         if (pendingSource != null && moving != null && anchor != null
-                && (!priority || moving.orderingTask().priority == anchor.orderingTask().priority)) {
+                && TaskListDrop.compatible(moving, anchor, priority)) {
             Group from = groups.get(owner(pendingSource)), to = groups.get(owner(pendingTarget));
             int insertion = pendingAfter ? to.last + 1 : to.first;
             if (from.first == originalIndex && (insertion < from.first || insertion > from.last + 1)) {
@@ -131,12 +125,12 @@ final class TaskRowDrag {
     }
 
     private String owner(String key) {
-        return priority ? eligible.get(key).orderingTask().id.value : key;
+        return TaskListDrop.group(eligible.get(key), priority);
     }
 
     private boolean allowed(String key) {
         var row = eligible.get(key);
-        return row != null && (!priority || row.orderingTask().priority == eligible.get(source).orderingTask().priority);
+        return TaskListDrop.compatible(eligible.get(source), row, priority);
     }
 
     boolean begin(View row, String key, Runnable stationary) {
@@ -289,10 +283,7 @@ final class TaskRowDrag {
             originalIndex = from.first;
             source = target = null;
             submitOrder();
-            if (priority) catalogActions.emit(new AllTasksAction.ReorderPriority(
-                    moving.orderingTask().id, destination.orderingTask().id, insertAfter));
-            else todayActions.emit(TodayAction.reorderTask(moving.entry().task.actionTarget,
-                    destination.entry().task.actionTarget.item, insertAfter));
+            TaskListDrop.commit(moving, destination, insertAfter, priority, todayActions, catalogActions);
         } else restoreRows();
         source = target = null;
         if (hold != null) hold.run();

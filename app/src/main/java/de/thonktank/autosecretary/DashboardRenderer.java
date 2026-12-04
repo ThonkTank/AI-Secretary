@@ -1,10 +1,14 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner;
+import java.util.function.BiConsumer;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksUiState;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksActionSink;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksComposeHostView;
+import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
+import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink;
+import de.thonktank.autosecretary.presentation.management.TaskManagementComposeHostView;
 import de.thonktank.autosecretary.presentation.options.OptionsActionSink;
 import de.thonktank.autosecretary.presentation.options.OptionsAction;
 import de.thonktank.autosecretary.presentation.options.OptionsScreenState;
@@ -36,7 +40,8 @@ public final class DashboardRenderer {
     private final OptionsActionSink optionsActions;
     private final String version;
     private final RewardAnchorRegistry rewardAnchors;
-    private final AllTasksActionSink allTasksActions;
+    private final TaskManagementActionSink taskManagementActions;
+    private final BiConsumer<TaskListFilter, Boolean> listActions;
     private NavigationDestination mounted;
     private TaskListControls listControls;
     private View listRule;
@@ -52,12 +57,12 @@ public final class DashboardRenderer {
     private TodayDetailControls detailControls;
     private String selectedKey;
     private TodayUiModel boundDashboard;
-    private AllTasksUiState boundCatalog;
+    private TaskListCatalog boundCatalog;
     private DayPalette boundPalette;
     private final java.util.EnumMap<NavigationDestination, TodayOverviewView.ScrollPosition> listPositions =
             new java.util.EnumMap<>(NavigationDestination.class);
     private CompletedTodayView completedToday;
-    private AllTasksComposeHostView allTasks;
+    private TaskManagementComposeHostView taskManagement;
     private OptionsView options;
 
     public DashboardRenderer(Context context, ScrollView scroll, LinearLayout content,
@@ -65,7 +70,8 @@ public final class DashboardRenderer {
                              OptionsActionSink optionsActions,
                              String version,
                              RewardAnchorRegistry rewardAnchors,
-                             AllTasksActionSink allTasksActions) {
+                             TaskManagementActionSink taskManagementActions,
+                             BiConsumer<TaskListFilter, Boolean> listActions) {
         this.context = context;
         this.scroll = scroll;
         scrollHost = new EdgeAutoScroller.AndroidScrollHost(scroll);
@@ -74,19 +80,20 @@ public final class DashboardRenderer {
         this.optionsActions = optionsActions;
         this.version = version;
         this.rewardAnchors = rewardAnchors;
-        this.allTasksActions = allTasksActions;
+        this.taskManagementActions = taskManagementActions;
+        this.listActions = listActions;
         style = new UiStyle(context);
     }
 
     public void render(AppShellScreenState shell, TodayScreenState todayState,
-                       AllTasksUiState allTasksState,
+                       TaskManagementUiState taskManagementState,
                        OptionsScreenState optionsState) {
         if (mounted != shell.navigation) mount(shell.navigation);
         if (shell.navigation.isTaskList()) {
-            bindToday(todayState, shell.palette, allTasksState);
+            bindToday(todayState, shell.palette, taskManagementState == null ? TaskListCatalog.empty() : taskManagementState.listCatalog);
         }
         else if (shell.navigation == NavigationDestination.MANAGEMENT)
-            allTasks.bind(allTasksState, shell.palette, allTasksActions,
+            taskManagement.bind(taskManagementState, shell.palette, taskManagementActions,
                     todayState.today().flowRuns, shell.nowEpochMillis,
                     () -> optionsActions.emit(OptionsAction.openFlowRunsSelected()));
         else if (shell.navigation == NavigationDestination.OPTIONS) options.bind(optionsState, version);
@@ -164,20 +171,20 @@ public final class DashboardRenderer {
         if (assistant != null) assistant.setVisibility(destination == NavigationDestination.ASSISTANT ? View.VISIBLE : View.GONE);
         scroll.setVisibility(destination == NavigationDestination.MANAGEMENT || destination == NavigationDestination.ASSISTANT
                 ? View.GONE : View.VISIBLE);
-        if (allTasks != null) {
-            if (destination != NavigationDestination.MANAGEMENT) allTasks.closeTransientState();
-            allTasks.setVisibility(destination == NavigationDestination.MANAGEMENT
+        if (taskManagement != null) {
+            if (destination != NavigationDestination.MANAGEMENT) taskManagement.closeTransientState();
+            taskManagement.setVisibility(destination == NavigationDestination.MANAGEMENT
                     ? View.VISIBLE : View.GONE);
         }
         mounted = destination;
         if (destination.isTaskList()) mountToday();
         else if (destination == NavigationDestination.MANAGEMENT) {
             content.setPadding(0, 0, 0, 0);
-            if (allTasks == null) {
-                allTasks = new AllTasksComposeHostView(context);
-                allTasks.setId(R.id.all_tasks_compose_host);
+            if (taskManagement == null) {
+                taskManagement = new TaskManagementComposeHostView(context);
+                taskManagement.setId(R.id.all_tasks_compose_host);
             }
-            ViewGroupParent.mountBesideScroll(scroll, content, allTasks);
+            ViewGroupParent.mountBesideScroll(scroll, content, taskManagement);
         } else if (destination == NavigationDestination.ASSISTANT) {
             if (assistant == null) {
                 assistant = new SecretaryComposeHostView(context);
@@ -240,7 +247,7 @@ public final class DashboardRenderer {
         if (detailControls == null) detailControls = new TodayDetailControls(context, todayActions);
         content.setPadding(style.dp(14), 0, style.dp(14), style.dp(14));
         overview = new TodayOverviewView(context, todayActions, rewardAnchors);
-        listControls = new TaskListControls(context, allTasksActions);
+        listControls = new TaskListControls(context, listActions);
         content.addView(listControls);
         listRule = new View(context);
         LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, style.dp(1));
@@ -253,7 +260,7 @@ public final class DashboardRenderer {
         content.addView(completedToday, completedParams);
     }
 
-    private void bindToday(TodayScreenState state, DayPalette palette, AllTasksUiState catalog) {
+    private void bindToday(TodayScreenState state, DayPalette palette, TaskListCatalog catalog) {
         TodayUiModel dashboard = state.today();
         FocusTaskUiModel selected = dashboard.focus;
         String key = selected == null ? null : selected.actionTarget.item.key();
@@ -269,15 +276,14 @@ public final class DashboardRenderer {
             boundCatalog = catalog;
             boundPalette = palette;
             boolean all = mounted == NavigationDestination.ALL_TASKS;
-            AllTasksUiState filters = catalog == null ? AllTasksUiState.empty() : catalog;
-            Boolean order = filters.presentation.priorityOrder;
-            boolean priority = order == null ? all : order;
+            Boolean order = catalog.priorityOrder;
+            boolean priority = TaskListStateOwner.priorityFor(all, order);
             listRule.setBackgroundColor(UiStyle.alpha(context.getColor(R.color.journal_canopy_edge), .60f));
-            listControls.bind(all, priority, filters, palette,
+            listControls.bind(all, order, catalog.filter, palette,
                     scope -> navigate.accept(scope ? NavigationDestination.ALL_TASKS : NavigationDestination.TODAY),
                     () -> navigate.accept(NavigationDestination.MANAGEMENT));
             rewardAnchors.clearDynamic();
-            overview.bind(dashboard, palette, filters, all, priority, allTasksActions);
+            overview.bind(dashboard, palette, catalog, all, priority, taskManagementActions);
             completedToday.bind(dashboard.completedToday, palette);
         }
         if (selected != null && overview.header(key) == null && (!dashboard.openTasks.isEmpty() || !dashboard.otherTasks.isEmpty()))

@@ -69,7 +69,8 @@ public final class AppShellViewModel extends ViewModel {
         return editorTarget.compareAndSet(destination, null);
     }
 
-    public NavigationDestination taskListDestination() {
+    /** Legacy checkpoint used once when the execution list restores its own scope. */
+    public NavigationDestination restoredTaskListDestination() {
         synchronized (lock) {
             if (current.navigation.isTaskList()) return current.navigation;
             return NavigationDestination.ALL_TASKS.name().equals(savedState.get("shell_task_list"))
@@ -83,7 +84,6 @@ public final class AppShellViewModel extends ViewModel {
         NavigationDestination destination =
                 ((AppShellAction.DestinationSelected) action).destination;
         synchronized (lock) {
-            if (current.navigation.isTaskList()) savedState.set("shell_task_list", current.navigation.name());
             savedState.set(SAVED_NAVIGATION, destination.name());
             publish(current.withNavigation(destination));
         }
