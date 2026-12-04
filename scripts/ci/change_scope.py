@@ -23,6 +23,7 @@ TODAY_TESTS = frozenset({
 RELEASE_UPGRADE_INPUTS = frozenset({
     "app/src/androidTest/java/de/thonktank/autosecretary/UpgradePersistenceProbe.java",
     "app/src/androidTest/java/de/thonktank/autosecretary/UpgradeProbeInstrumentation.java",
+    "app/src/androidTest/java/de/thonktank/autosecretary/SignedAssistantProbe.java",
     "app/src/androidTest/java/de/thonktank/autosecretary/EarlyDiagnosticInstrumentation.java",
     "app/src/androidTest/java/de/thonktank/autosecretary/DiagnosticProbeInstrumentation.java",
     "app/src/androidTest/AndroidManifest.xml",

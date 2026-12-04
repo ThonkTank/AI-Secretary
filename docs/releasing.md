@@ -69,7 +69,12 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
    dem vollständigen Exportverlauf der Mindestversion und den veröffentlichten v1-Metadaten.
    Bei zwei unterschiedlichen Versionen bekommt jede Quelle eine eigene Fixture. Die Pipeline
    signiert die Kandidaten-APK einmal und archiviert sie mit Test-APK, Quellen und Releaseplan.
-6. Ein isolierter API-35-Emulator führt je Quelle ein signiertes In-place-Upgrade durch.
+6. Vor dem Upgrade vom jüngsten Produktrelease öffnet der signierte Helper den Chat der frisch
+   installierten Kandidaten-APK auf dem API-35-x86_64-Emulator. Ein Erstellauftrag muss die
+   passende Aufgabenkarte mit Bestätigung zeigen. Damit durchläuft der Test Modellextraktion,
+   JNI und Inferenz im minifizierten Produkt. Die Prüfung aller vier ABI-Bibliotheken erfolgt
+   am APK-Inhalt. Anschließend werden Helper und Kandidat vom Emulator entfernt.
+   Ein isolierter API-35-Emulator führt je Quelle ein signiertes In-place-Upgrade durch.
    Der Test prüft Aufgaben, Today-Platzierung, Ablaufhistorie, Schritt- und Wiederholungswerte,
    Timer, Buchungen, Assistentenverlauf samt offenem Vorschlag, Schreibbelege, Einstellungen
    und bestehende Recovery-Einträge. Am Planungstag müssen eine auf morgen zurückgestellte

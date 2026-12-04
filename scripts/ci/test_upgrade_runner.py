@@ -11,7 +11,8 @@ RUNNER = ROOT / "scripts" / "ci" / "run-upgrade-test.sh"
 
 
 class UpgradeRunnerTest(unittest.TestCase):
-    def run_runner(self, package_present=False, probe_crash=False, diagnostics=(0, 0)):
+    def run_runner(self, package_present=False, probe_crash=False, diagnostics=(0, 0),
+                   fixture="current-production", fail_model=False):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = pathlib.Path(temporary.name)
@@ -36,6 +37,13 @@ class UpgradeRunnerTest(unittest.TestCase):
                   "shell pm path "*) exit 1 ;;
                   "shell am start "*) echo 'Status: ok' ;;
                   "shell dumpsys package de.example.autosecretary") echo '  versionCode=123 minSdk=26 targetSdk=35' ;;
+                  "shell am instrument "*"-e upgradePhase assistant"*)
+                    if [ "${ADB_MODEL_FAILED:-false}" = true ]; then
+                      echo 'FAIL: missing proposal'
+                    else
+                      echo 'OK (1 probe)'
+                    fi
+                    ;;
                   "shell am instrument "*"-e upgradePhase verify"*)
                     if [ "${ADB_PROBE_CRASH:-false}" = true ]; then
                       echo 'INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
@@ -57,6 +65,7 @@ class UpgradeRunnerTest(unittest.TestCase):
         environment["ADB_LOG"] = str(log)
         environment["ADB_PACKAGE_PRESENT"] = str(package_present).lower()
         environment["ADB_PROBE_CRASH"] = str(probe_crash).lower()
+        environment["ADB_MODEL_FAILED"] = str(fail_model).lower()
         if diagnostics is not None:
             python = root / "python3"
             python.write_text("#!/usr/bin/env bash\n"
@@ -80,7 +89,7 @@ class UpgradeRunnerTest(unittest.TestCase):
                 str(root / "test.apk"),
                 "de.example.autosecretary",
                 "123",
-                "current-production",
+                fixture,
             ],
             cwd=ROOT,
             env=environment,
@@ -97,14 +106,16 @@ class UpgradeRunnerTest(unittest.TestCase):
         fresh_candidate = calls.index(f"install {root / 'candidate.apk'}")
         uninstall = calls.index("uninstall de.example.autosecretary")
         source = calls.index(f"install {root / 'source.apk'}")
-        test_apk = calls.index(f"install {root / 'test.apk'}")
+        test_apk = calls.index(f"install {root / 'test.apk'}", source)
         upgraded_candidate = calls.index(f"install -r {root / 'candidate.apk'}")
-        self.assertLess(fresh_candidate, uninstall)
+        model = next(i for i, call in enumerate(calls) if "-e upgradePhase assistant" in call)
+        self.assertLess(fresh_candidate, model)
+        self.assertLess(model, uninstall)
         self.assertLess(uninstall, source)
         self.assertLess(source, test_apk)
         self.assertLess(test_apk, upgraded_candidate)
         self.assertEqual(
-            2,
+            3,
             sum(call.startswith("shell am instrument ") for call in calls),
         )
         probe_calls = [call for call in calls if call.startswith("shell am instrument ")]
@@ -130,6 +141,17 @@ class UpgradeRunnerTest(unittest.TestCase):
                 for call in calls
             ),
         )
+
+    def test_baseline_lane_does_not_repeat_the_same_candidate_model_probe(self):
+        _, result, calls = self.run_runner(fixture="baseline-production")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertFalse(any("-e upgradePhase assistant" in call for call in calls))
+
+    def test_missing_model_proposal_blocks_upgrade(self):
+        root, result, calls = self.run_runner(fail_model=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("Upgrade probe 'assistant' failed", result.stderr)
+        self.assertNotIn(f"install {root / 'source.apk'}", calls)
 
     def test_supported_diagnosis_runs_before_and_after_update(self):
         root, result, calls = self.run_runner(diagnostics=(0, 0))
