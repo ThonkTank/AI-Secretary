@@ -421,7 +421,26 @@ public final class DashboardUiMapper {
         return texts.text(R.string.soft_time_later);
     }
 
-    private record StepKey(TodayPlacement.Kind kind, String owner, String stepId) { }
+    private static final class StepKey {
+        final TodayPlacement.Kind kind;
+        final String owner;
+        final String stepId;
+
+        StepKey(TodayPlacement.Kind kind, String owner, String stepId) {
+            this.kind = kind;
+            this.owner = owner;
+            this.stepId = stepId;
+        }
+
+        @Override public boolean equals(Object other) {
+            if (!(other instanceof StepKey key)) return false;
+            return kind == key.kind && owner.equals(key.owner) && stepId.equals(key.stepId);
+        }
+
+        @Override public int hashCode() {
+            return 31 * (31 * kind.hashCode() + owner.hashCode()) + stepId.hashCode();
+        }
+    }
 
     private static final class ProjectionIndex {
         final Map<String, FocusStepUiModel> normalSteps = new HashMap<>();

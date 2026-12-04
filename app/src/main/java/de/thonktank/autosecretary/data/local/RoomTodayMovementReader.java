@@ -36,18 +36,18 @@ public final class RoomTodayMovementReader implements TodayMovementReader {
     @Override public boolean canDefer(TaskResumption target, LocalDate day) {
         if (target.kind() == TodayPlacement.Kind.OCCURRENCE)
             return dao.canDeferOccurrence(target.ownerId(), target.stepId());
-        return flowSheets(day).stream().anyMatch(sheet -> sheet.placement().id.equals(target.ownerId())
-                && (target.isWholeExecution() || sheet.targetIds().contains(target.stepId())));
+        return flowSheets(day).stream().anyMatch(sheet -> sheet.placement.id.equals(target.ownerId())
+                && (target.isWholeExecution() || sheet.targetIds.contains(target.stepId())));
     }
 
     @Override public List<TodayQueue.Position> positions(LocalDate day, List<TaskResumption> resumptions) {
         List<TodayQueue.Position> result = new ArrayList<>();
         Set<String> includedTasks = new HashSet<>();
         for (var sheet : flowSheets(day)) {
-            var placement = sheet.placement();
+            var placement = sheet.placement;
             includedTasks.add(placement.taskId.value);
             result.add(new TodayQueue.Position(TodayPlacement.Kind.FLOW_TASK_SHEET, placement.id,
-                    placement.slot, placement.displayOn, placement.sortOrder, sheet.targetIds()));
+                    placement.slot, placement.displayOn, placement.sortOrder, sheet.targetIds));
         }
 
         var accumulated = new TodayQueue.AccumulatedSlots();

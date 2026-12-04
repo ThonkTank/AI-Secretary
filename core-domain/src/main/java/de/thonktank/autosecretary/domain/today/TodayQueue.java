@@ -9,15 +9,18 @@ public final class TodayQueue {
     private TodayQueue() { }
     /** ACCUMULATE exposes the oldest open occurrence per task and slot, unless that slot was ended today. */
     public static final class AccumulatedSlots {
-        private record Slot(String taskId, TaskSlot slot) { }
-        private final Set<Slot> occupied = new HashSet<>();
+        private final Map<TaskSlot, Set<String>> occupied = new EnumMap<>(TaskSlot.class);
+
+        private boolean occupy(String taskId, TaskSlot slot) {
+            return occupied.computeIfAbsent(slot, ignored -> new HashSet<>()).add(taskId);
+        }
 
         public void ended(String taskId, TaskSlot slot) {
-            occupied.add(new Slot(taskId, slot));
+            occupy(taskId, slot);
         }
 
         public boolean include(String taskId, TaskSlot slot, MissedOccurrenceMode mode) {
-            return mode != MissedOccurrenceMode.ACCUMULATE || occupied.add(new Slot(taskId, slot));
+            return mode != MissedOccurrenceMode.ACCUMULATE || occupy(taskId, slot);
         }
     }
 

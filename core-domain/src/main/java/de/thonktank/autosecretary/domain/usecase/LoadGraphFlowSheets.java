@@ -53,10 +53,17 @@ public final class LoadGraphFlowSheets {
     }
 
     private static MovementSheet movementSheet(Map<String, MovementSheet> sheets, FlowTaskSheetPlacement placement) {
-        return sheets.computeIfAbsent(placement.id, id -> new MovementSheet(placement, new ArrayList<>()));
+        return sheets.computeIfAbsent(placement.id, id -> new MovementSheet(placement));
     }
 
-    public record MovementSheet(FlowTaskSheetPlacement placement, List<String> targetIds) { }
+    public static final class MovementSheet {
+        public final FlowTaskSheetPlacement placement;
+        public final List<String> targetIds = new ArrayList<>();
+
+        MovementSheet(FlowTaskSheetPlacement placement) {
+            this.placement = placement;
+        }
+    }
 
     private Work work(LocalDate date, Map<TaskId, Task> tasks) {
         Work work = new Work();
@@ -144,7 +151,17 @@ public final class LoadGraphFlowSheets {
         return new Result(summaries, visible);
     }
 
-    private record TauPreview(String comboOwner, long uncollected, long earned) { }
+    private static final class TauPreview {
+        final String comboOwner;
+        final long uncollected;
+        final long earned;
+
+        TauPreview(String comboOwner, long uncollected, long earned) {
+            this.comboOwner = comboOwner;
+            this.uncollected = uncollected;
+            this.earned = earned;
+        }
+    }
 
     private static TauPreview tauPreview(FlowGraphRun run, FlowGraphRun.Step action) {
         if (action.source.waitAfter.mode != FlowDelayPolicy.Mode.FIXED
@@ -172,16 +189,43 @@ public final class LoadGraphFlowSheets {
         final List<Admitted> candidates = new ArrayList<>();
     }
 
-    private record Running(Task task, FlowTaskSheetPlacement placement, FlowGraphRunRecord record,
-                           List<FlowGraphRun.Step> available) {
+    private static final class Running {
+        final Task task;
+        final FlowTaskSheetPlacement placement;
+        final FlowGraphRunRecord record;
+        final List<FlowGraphRun.Step> available;
+
+        Running(Task task, FlowTaskSheetPlacement placement, FlowGraphRunRecord record, List<FlowGraphRun.Step> available) {
+            this.task = task;
+            this.placement = placement;
+            this.record = record;
+            this.available = available;
+        }
+
         void visitActions(Set<String> openOffers, Consumer<FlowGraphRun.Step> action, Runnable collection) {
             for (FlowGraphRun.Step step : available) if (openOffers.contains(step.id)) action.accept(step);
             if (record.run.collectionAvailable()) collection.run();
         }
     }
 
-    private record Admitted(Task task, FlowTaskSheetPlacement placement, FlowCandidate candidate,
-                            TaskStepTemplate template, FlowDelayPolicy waitAfter, TauPreview tau) { }
+    private static final class Admitted {
+        final Task task;
+        final FlowTaskSheetPlacement placement;
+        final FlowCandidate candidate;
+        final TaskStepTemplate template;
+        final FlowDelayPolicy waitAfter;
+        final TauPreview tau;
+
+        Admitted(Task task, FlowTaskSheetPlacement placement, FlowCandidate candidate, TaskStepTemplate template,
+                 FlowDelayPolicy waitAfter, TauPreview tau) {
+            this.task = task;
+            this.placement = placement;
+            this.candidate = candidate;
+            this.template = template;
+            this.waitAfter = waitAfter;
+            this.tau = tau;
+        }
+    }
 
     private static String key(TaskId taskId, TaskSlot slot) { return taskId.value + "|" + slot.name(); }
     private static final class Builder {
