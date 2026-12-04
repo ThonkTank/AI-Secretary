@@ -31,6 +31,8 @@ public interface TodayRepository {
     List<Occurrence> occurrences(TaskId taskId);
     Occurrence earliestOpenOccurrence(TaskId taskId);
     Occurrence latestCompletedOccurrence(TaskId taskId);
+    /** Most recent genuine task schedule date, including dates collapsed into one execution. */
+    LocalDate lastPlannedOn(TaskId taskId);
     List<Occurrence> completedOccurrences(LocalDate date);
     void assignRewardBookings(String occurrenceStepId, String occurrenceId);
     int xp();

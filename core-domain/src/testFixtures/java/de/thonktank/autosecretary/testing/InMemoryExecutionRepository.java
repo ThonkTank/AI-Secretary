@@ -410,6 +410,12 @@ public final class InMemoryExecutionRepository {
         return new ArrayList<>(comboObligations.values());
     }
 
+    public synchronized LocalDate lastPlannedOn(TaskId taskId) {
+        return comboObligations.values().stream()
+                .filter(row -> row.taskId.equals(taskId) && row.kind == ComboProgress.Kind.TASK)
+                .map(row -> row.scheduledOn).max(LocalDate::compareTo).orElse(null);
+    }
+
     public synchronized List<ComboObligation> openComboObligations() {
         return comboObligations.values().stream()
                 .filter(value -> value.state == ComboObligation.State.OPEN).toList();

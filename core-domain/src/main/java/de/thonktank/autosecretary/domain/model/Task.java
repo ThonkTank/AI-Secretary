@@ -108,6 +108,7 @@ public final class Task {
 
     public static Task create(TaskId id, TaskDefinition definition, LocalDate firstDueOn,
                               long catalogOrder) {
+        definition.requirePositiveNewLimit();
         return restore(id, definition.title, definition.recurrence, definition.intervalDays,
                 definition.weekdayMask, false, "", false, false, firstDueOn, null, null,
                 firstDueOn, catalogOrder, false, definition.estimatedMinutes, definition.boundKind,
