@@ -61,8 +61,16 @@ public final class TaskListViewportTest {
                 Rect header = node(By.descStartsWith(selected)).getVisibleBounds();
                 device.swipe(header.right - header.width() / 5, header.centerY(),
                         header.left + header.width() / 10, header.centerY(), 14);
-                node(By.desc(Pattern.compile(".*" + Pattern.quote(target) + ".*"
+                UiObject2 tomorrow = node(By.desc(Pattern.compile(".*" + Pattern.quote(target) + ".*"
                         + Pattern.quote(context.getString(R.string.task_tomorrow)) + ".*")));
+                if (!tomorrow.getContentDescription().startsWith(selected)) tomorrow.click();
+                node(By.text("Messschritt"));
+
+                node(By.res(context.getPackageName(), "navigation_assistant")).click();
+                node(By.text("Aufgabe öffnen · " + target)).click();
+                node(By.descStartsWith(selected));
+                node(By.text("Messschritt"));
+                assertTrue(node(By.res(context.getPackageName(), "navigation_all_tasks")).isSelected());
             }
         } finally {
             app.database.runInTransaction(() -> {
