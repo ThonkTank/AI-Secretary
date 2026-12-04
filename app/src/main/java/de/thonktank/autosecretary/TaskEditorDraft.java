@@ -69,6 +69,22 @@ public final class TaskEditorDraft {
         this.nextDraftIdentity = nextDraftIdentity;
     }
 
+    static TaskEditorDraft from(TaskDefinition definition) {
+        List<EditorStepState> steps = new ArrayList<>();
+        int nextId = 1;
+        for (TaskStepDefinition step : definition.steps) {
+            String id = step.id == null ? EditorStepState.blank(nextId++).id : step.id;
+            StepCadenceMode cadence = step.weekdayMask != 0 ? StepCadenceMode.WEEKDAYS
+                    : step.intervalDays != 0 ? StepCadenceMode.INTERVAL : StepCadenceMode.ALWAYS;
+            steps.add(new EditorStepState(id, step.text, cadence, step.weekdayMask, step.intervalDays,
+                    step.prescription, step.note, step.activationKind));
+        }
+        return new TaskEditorDraft(definition.title, definition.fallbackSlot, definition.estimatedMinutes,
+                definition.recurrence, definition.intervalDays, definition.weekdayMask, definition.timeOfDayMask,
+                definition.boundKind, definition.boundUntilOn, definition.boundWeeks, definition.remainingCount,
+                definition.deadlineOn, definition.note, definition.missedOccurrenceMode, steps, nextId);
+    }
+
     public TaskEditorDraft withValues(String title, TaskSlot slot, Integer estimatedMinutes,
                                       Recurrence recurrence, int intervalDays, int weekdayMask,
                                       int timeOfDayMask, TaskBoundKind boundKind,

@@ -32,6 +32,7 @@ public final class EditorUiState {
     public final TaskEditorNavigation navigation;
     public final TaskEditorFeedback feedback;
     public final TaskDraftSnapshot baseline;
+    public final TaskEditorConflict conflict;
     public final boolean dirty;
 
     // Compatibility projections used by the public listener contract and existing callers.
@@ -63,6 +64,13 @@ public final class EditorUiState {
     EditorUiState(boolean open, boolean loading, boolean saving, String taskId,
                   TaskEditorDraft draft, TaskEditorNavigation navigation,
                   TaskEditorFeedback feedback, TaskDraftSnapshot baseline) {
+        this(open, loading, saving, taskId, draft, navigation, feedback, baseline, null);
+    }
+
+    private EditorUiState(boolean open, boolean loading, boolean saving, String taskId,
+                          TaskEditorDraft draft, TaskEditorNavigation navigation,
+                          TaskEditorFeedback feedback, TaskDraftSnapshot baseline, TaskEditorConflict conflict) {
+        this.conflict = conflict;
         this.open = open; this.loading = loading; this.saving = saving; this.taskId = taskId;
         this.draft = draft; this.navigation = navigation; this.feedback = feedback;
         this.baseline = baseline == null ? draft.snapshot() : baseline;
@@ -152,7 +160,7 @@ public final class EditorUiState {
                                       String storageError) {
         return new EditorUiState(open, loading, saving, taskId, draft, navigation,
                 new TaskEditorFeedback(issues, attemptedPages, attemptedStepIds, prompt,
-                        storageError), baseline);
+                        storageError), baseline, conflict);
     }
 
     public EditorUiState withValidationAttempt(Page attemptedPage, String attemptedStepId,
@@ -192,6 +200,17 @@ public final class EditorUiState {
                 navigation.withExpandedStep(id), feedback, baseline);
     }
 
+    public EditorUiState withConflict(TaskEditorConflict value) {
+        return new EditorUiState(open, false, false, taskId, draft, navigation,
+                TaskEditorFeedback.empty(), baseline, value);
+    }
+
+    EditorUiState resolvedConflict() {
+        return new EditorUiState(open, false, false, taskId, TaskEditorDraft.from(conflict.resolve()),
+                new TaskEditorNavigation(Page.SUMMARY, false, null), TaskEditorFeedback.empty(),
+                conflict.current.snapshot());
+    }
+
     public TaskDefinition definition() { return draft.definition(); }
 
     public Bundle toBundle() {
@@ -203,6 +222,7 @@ public final class EditorUiState {
         bundle.putBundle("navigation", navigation.toBundle());
         bundle.putBundle("feedback", feedback.toBundle());
         bundle.putBundle("baseline", baseline.toBundle());
+        if (conflict != null) bundle.putBundle("conflict", conflict.toBundle());
         return bundle;
     }
 
@@ -216,6 +236,7 @@ public final class EditorUiState {
                 bundle.getBoolean("saving"), bundle.getString("task_id"), draft,
                 TaskEditorNavigation.fromBundle(bundle.getBundle("navigation"), fallback),
                 TaskEditorFeedback.fromBundle(bundle.getBundle("feedback")),
-                TaskDraftSnapshot.fromBundle(bundle.getBundle("baseline"), draft));
+                TaskDraftSnapshot.fromBundle(bundle.getBundle("baseline"), draft),
+                TaskEditorConflict.fromBundle(bundle.getBundle("conflict")));
     }
 }

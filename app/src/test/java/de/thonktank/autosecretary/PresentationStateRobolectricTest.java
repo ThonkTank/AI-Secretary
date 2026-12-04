@@ -57,6 +57,8 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.ScheduleEntryId;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
+import de.thonktank.autosecretary.domain.model.TaskEditConflict.Field;
+import de.thonktank.autosecretary.editor.TaskEditorStateReducer;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
@@ -754,6 +756,64 @@ public final class PresentationStateRobolectricTest {
         }
     }
 
+    @Test public void restoredEditorConflictKeepsChoicesAndRechecksNewerChanges() {
+        TaskId id = tasks.catalog.create.execute(TaskDefinition.basic("Original", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Schritt")));
+        SavedStateHandle handle = new SavedStateHandle();
+        editorViewModel = newEditorViewModel(handle, new DirectExecutor());
+        editorViewModel.dispatch(TaskEditorAction.open(id.value));
+        EditorUiState base = editorValue();
+        EditorUiState mine = TaskEditorStateReducer.updateTitle(base, "Mein Titel");
+        mine = TaskEditorStateReducer.updateNote(mine, "Meine Notiz");
+        EditorUiState other = TaskEditorStateReducer.updateTitle(base, "Titel aus der Verwaltung");
+        other = TaskEditorStateReducer.updateNote(other, "Vorhandene Notiz");
+        other = TaskEditorStateReducer.updateDuration(other, 25);
+        tasks.catalog.update.execute(id, other.definition());
+        editorViewModel.dispatch(TaskEditorAction.save(mine));
+        assertEquals(Set.of(Field.TITLE, Field.NOTE), editorValue().conflict.fields);
+        editorViewModel.dispatch(TaskEditorAction.draftChanged(editorValue().withConflict(
+                editorValue().conflict.choose(Field.TITLE, false))));
+        Bundle reference = new Bundle(handle.<Bundle>get("editor"));
+        assertEquals(Set.of("session_id"), reference.keySet());
+        editorViewModel.onCleared();
+        SavedStateHandle restored = new SavedStateHandle();
+        restored.set("editor", reference);
+        editorViewModel = newEditorViewModel(restored, new DirectExecutor());
+        assertEquals(Boolean.FALSE, editorValue().conflict.choices.get(Field.TITLE));
+        assertFalse(editorValue().conflict.complete());
+        editorViewModel.dispatch(TaskEditorAction.save(editorValue()));
+        assertEquals("Vorhandene Notiz", repository.catalog.findTask(id).note);
+        tasks.catalog.update.execute(id, TaskEditorStateReducer.updateNote(other, "Noch neuer").definition());
+        editorViewModel.dispatch(TaskEditorAction.save(editorValue().withConflict(
+                editorValue().conflict.choose(Field.NOTE, true))));
+        assertEquals(Set.of(Field.NOTE), editorValue().conflict.fields);
+        assertEquals("Noch neuer", editorValue().conflict.stored.note);
+        assertEquals("Meine Notiz", editorValue().conflict.mine.note);
+        editorViewModel.dispatch(TaskEditorAction.save(editorValue().withConflict(
+                editorValue().conflict.choose(Field.NOTE, true))));
+        Task stored = repository.catalog.findTask(id);
+        assertEquals("Titel aus der Verwaltung", stored.title);
+        assertEquals("Meine Notiz", stored.note);
+        assertEquals(Integer.valueOf(25), stored.estimatedMinutes);
+        assertFalse(editorValue().open);
+    }
+
+    @Test public void editorCanRenameAnExhaustedTaskWithoutResettingItsLimit() {
+        TaskDefinition limited = new TaskDefinition("Ein Termin", null, TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES,
+                null, null, 1, null, "", List.of());
+        TaskId id = tasks.catalog.create.execute(limited);
+        tasks.today.materializeDue.execute();
+        editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
+        editorViewModel.dispatch(TaskEditorAction.open(id.value));
+        assertEquals(Integer.valueOf(0), editorValue().remainingCount);
+        editorViewModel.dispatch(TaskEditorAction.save(TaskEditorStateReducer.updateTitle(editorValue(), "Umbenannt")));
+        assertFalse(editorValue().open);
+        Task stored = repository.catalog.findTask(id);
+        assertEquals("Umbenannt", stored.title);
+        assertEquals(Integer.valueOf(0), stored.remainingCount);
+    }
+
     @Test public void committedUpdateCannotReplaceNewerEditsOrRecreateDeletedTask() {
         TaskId id = tasks.catalog.create.execute(TaskDefinition.basic("Original", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("A")));
@@ -771,7 +831,7 @@ public final class PresentationStateRobolectricTest {
         EditorUiState applied = EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id));
         assertEquals(List.of("A", "B"), applied.stepStates.stream().map(step -> step.text).toList());
         // Retrying the identical request must keep the database-generated ID of the new B step.
-        tasks.catalog.saveTaskConfiguration.updateOnce(session, id, first.definition());
+        tasks.catalog.saveTaskConfiguration.updateOnce(session, id, first.baseline.definition(), first.definition());
         assertEquals(applied.baseline, EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id)).baseline);
         editorViewModel.onCleared();
 
@@ -795,7 +855,7 @@ public final class PresentationStateRobolectricTest {
             editorViewModel = newEditorViewModel(handle, new DirectExecutor());
             assertFalse(editorValue().open);
             assertNull(editorViewModel.state().getValue().firstRequest());
-            tasks.catalog.saveTaskConfiguration.updateOnce(session, id, first.definition());
+            tasks.catalog.saveTaskConfiguration.updateOnce(session, id, first.baseline.definition(), first.definition());
             if (deleted) assertNull(tasks.catalog.loadTaskDetails.execute(id));
             else assertEquals(newer.baseline, EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id)).baseline);
             editorViewModel.onCleared();

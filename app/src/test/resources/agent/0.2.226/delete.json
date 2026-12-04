@@ -1,0 +1,1 @@
+{"id":"legacy-delete","summary":"Aufgabe „Lesen“ löschen","operations":[{"kind":"DELETE","taskId":"domain-1","expectedFingerprint":"cc4177413203c88aaffdd95f3691e3ec1f42d40ab3feac7e2ba3697c2acb5eaa","definition":null}]}

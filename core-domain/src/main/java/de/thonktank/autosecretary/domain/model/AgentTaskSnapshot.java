@@ -24,20 +24,8 @@ public final class AgentTaskSnapshot {
     public static AgentTaskSnapshot from(TaskCatalog.Item item) {
         if (item == null || item.task.kind != TaskKind.TASK)
             throw new IllegalArgumentException("Only normal tasks can be exposed to the agent");
-        if (item.schedule.isEmpty())
-            throw new IllegalArgumentException("Agent task needs a schedule placement");
-        TaskSlot fallback = item.schedule.get(0).slot;
-        int timeOfDayMask = 0;
-        for (TaskScheduleEntry entry : item.schedule)
-            timeOfDayMask |= TimeOfDay.fromSlot(entry.slot).bit;
-        List<TaskStepDefinition> stepDefinitions = new ArrayList<>();
-        for (TaskStepTemplate step : item.steps) stepDefinitions.add(step.definition());
         Task task = item.task;
-        TaskDefinition definition = new TaskDefinition(task.title, task.estimatedMinutes,
-                fallback, task.recurrence, task.intervalDays, task.weekdayMask,
-                task.recurrence == Recurrence.ONCE ? 0 : timeOfDayMask,
-                task.boundKind, task.boundUntilOn, task.boundWeeks, task.remainingCount,
-                task.deadlineOn, task.note, task.missedOccurrenceMode, stepDefinitions);
+        TaskDefinition definition = TaskDefinition.from(task, item.steps, item.schedule);
         return new AgentTaskSnapshot(task.id, task.archived || task.conditionDone, definition);
     }
 

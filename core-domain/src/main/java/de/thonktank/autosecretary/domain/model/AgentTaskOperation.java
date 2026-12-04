@@ -19,6 +19,7 @@ public final class AgentTaskOperation {
     }
 
     public static AgentTaskOperation create(TaskDefinition definition) {
+        if (definition != null) definition.requirePositiveNewLimit();
         return new AgentTaskOperation(Kind.CREATE, null, null, definition);
     }
 

@@ -3,16 +3,21 @@ package de.thonktank.autosecretary;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
 
+import de.thonktank.autosecretary.agent.AgentJsonCodec;
 import de.thonktank.autosecretary.domain.model.AgentTaskChangeResult;
 import de.thonktank.autosecretary.domain.model.AgentTaskChangeSet;
 import de.thonktank.autosecretary.domain.model.AgentTaskOperation;
 import de.thonktank.autosecretary.domain.model.AgentTaskSnapshot;
 import de.thonktank.autosecretary.domain.model.Recurrence;
+import de.thonktank.autosecretary.domain.model.TaskBoundKind;
+import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -20,6 +25,7 @@ import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 
 import de.thonktank.autosecretary.domain.usecase.ApplyAgentTaskChangeSet;
 import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
+import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -88,6 +94,36 @@ public final class AgentTaskIntegrationRobolectricTest {
         assertEquals(2, current.size());
         assertTrue(current.stream().anyMatch(value -> value.definition.title.equals("Geändert")));
         assertTrue(current.stream().anyMatch(value -> value.definition.title.equals("Erstellt")));
+    }
+
+    @Test public void storedUpdatesCanRenameAnExhaustedTaskButCannotSetANewZeroLimit() throws Exception {
+        var limited = new TaskDefinition("Lesen", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES, null, null, 1, null, "", List.of());
+        TaskId id = app.catalog.create.execute(limited);
+        AgentTaskSnapshot before = onlySnapshot();
+        var codec = new AgentJsonCodec();
+        var edit = new AgentTaskChangeSet("rename", "Umbenennen",
+                List.of(AgentTaskOperation.update(id, before.fingerprint, before.definition)));
+        var payload = new JSONObject(codec.proposal(edit));
+        var operation = payload.getJSONArray("operations").getJSONObject(0);
+        operation.getJSONObject("definition").put("remainingCount", 0).put("title", "Weiterlesen");
+
+        assertEquals(AgentTaskChangeResult.Status.REJECTED,
+                app.catalog.applyAgentTaskChangeSet.execute(codec.proposal(payload.toString())).status);
+        assertEquals(Integer.valueOf(1), onlySnapshot().definition.remainingCount);
+        app.today.materializeDue.execute();
+        var exhausted = onlySnapshot();
+        assertEquals(Integer.valueOf(0), exhausted.definition.remainingCount);
+        operation.put("expectedFingerprint", exhausted.fingerprint);
+        assertEquals(AgentTaskChangeResult.Status.APPLIED,
+                app.catalog.applyAgentTaskChangeSet.execute(codec.proposal(payload.toString())).status);
+        assertEquals("Weiterlesen", onlySnapshot().definition.title);
+        assertEquals(Integer.valueOf(0), onlySnapshot().definition.remainingCount);
+        assertNull(app.catalog.loadTaskCatalog.execute().items.get(0).task.nextDueOn);
+
+        operation.put("kind", "CREATE").remove("expectedFingerprint");
+        operation.remove("taskId");
+        assertThrows(IllegalArgumentException.class, () -> codec.proposal(payload.toString()));
     }
 
     @Test public void staleOperationRollsBackEveryOperation() {

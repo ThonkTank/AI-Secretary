@@ -69,8 +69,8 @@ public final class TaskDefinition {
             until = boundUntilOn;
             weeks = boundWeeks;
         } else if (boundKind == TaskBoundKind.N_TIMES) {
-            if (remainingCount == null || remainingCount < 1)
-                throw new IllegalArgumentException("Occurrence count must be positive");
+            if (remainingCount == null || remainingCount < 0)
+                throw new IllegalArgumentException("Occurrence count must not be negative");
             count = remainingCount;
         }
         List<TaskStepDefinition> copied = new ArrayList<>();
@@ -101,6 +101,26 @@ public final class TaskDefinition {
         this.note = note == null ? "" : note;
         this.missedOccurrenceMode = missedOccurrenceMode;
         this.steps = Collections.unmodifiableList(copied);
+    }
+
+    /** Returns the current editable values, including an exhausted schedule's zero balance. */
+    public static TaskDefinition from(Task task, List<TaskStepTemplate> templates,
+                                      List<TaskScheduleEntry> placements) {
+        if (placements.isEmpty()) throw new IllegalArgumentException("Task needs a schedule placement");
+        int times = 0;
+        for (TaskScheduleEntry entry : placements) times |= TimeOfDay.fromSlot(entry.slot).bit;
+        List<TaskStepDefinition> steps = new ArrayList<>();
+        for (TaskStepTemplate template : templates) steps.add(template.definition());
+        return new TaskDefinition(task.title, task.estimatedMinutes, placements.get(0).slot,
+                task.recurrence, task.intervalDays, task.weekdayMask, times, task.boundKind,
+                task.boundUntilOn, task.boundWeeks, task.remainingCount, task.deadlineOn, task.note,
+                task.missedOccurrenceMode, steps);
+    }
+
+    /** A zero balance describes an exhausted schedule. Setting a new limit requires a positive count. */
+    public void requirePositiveNewLimit() {
+        if (boundKind == TaskBoundKind.N_TIMES && remainingCount == 0)
+            throw new IllegalArgumentException("Die neue Anzahl muss positiv sein.");
     }
 
     public TaskSlot primarySlot() {
