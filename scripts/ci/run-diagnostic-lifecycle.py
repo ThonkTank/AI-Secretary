@@ -103,7 +103,8 @@ def exercise_events(device: Device, directory: Path, pid: int) -> None:
     broadcast(PACKAGE + ".DIAGNOSTIC_EVENTS")
     for action in ("android.intent.action.BOOT_COMPLETED", "android.intent.action.MY_PACKAGE_REPLACED"):
         broadcast(action, "timer.TimerBootReceiver")
-    broadcast(NAMESPACE + ".TIMER_FINISH", "timer.TimerAlarmReceiver", "--es", "timer_id", "diagnostic-timer")
+    for timer_id in ("diagnostic-timer", "diagnostic-orphan"):
+        broadcast(NAMESPACE + ".TIMER_FINISH", "timer.TimerAlarmReceiver", "--es", "timer_id", timer_id)
     for action in ("COMPLETE", "LATER", "TOGGLE_STEP"):
         broadcast(NAMESPACE + "." + action, "TaskActionReceiver", "--es", "occurrence_id",
                          "current-smoke-open", "--es", "step_id", "diagnostic-open-step")

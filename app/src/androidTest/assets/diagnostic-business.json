@@ -168,7 +168,7 @@
       "rows": [
         {
           "id": "diagnostic-timer",
-          "stepId": "diagnostic-history-step",
+          "stepId": "diagnostic-open-step",
           "title": "Expired diagnostic timer",
           "kind": "REST",
           "state": "RUNNING",
@@ -177,6 +177,19 @@
           "targetElapsedRealtime": 1,
           "targetEpochMillis": 1,
           "notificationId": 812301,
+          "completionObserved": 0
+        },
+        {
+          "id": "diagnostic-orphan",
+          "stepId": "diagnostic-history-step",
+          "title": "Expired diagnostic timer",
+          "kind": "REST",
+          "state": "RUNNING",
+          "totalSeconds": 60,
+          "remainingMillis": 12345,
+          "targetElapsedRealtime": 1,
+          "targetEpochMillis": 1,
+          "notificationId": 812302,
           "completionObserved": 0
         }
       ]

@@ -313,6 +313,19 @@
           "targetEpochMillis": 1,
           "notificationId": 812301,
           "completionObserved": 1
+        },
+        {
+          "id": "upgrade-paused-timer",
+          "stepId": "upgrade-deferred-step",
+          "title": "Pausierte Satzpause",
+          "kind": "REST",
+          "state": "PAUSED",
+          "totalSeconds": 60,
+          "remainingMillis": 8000,
+          "targetElapsedRealtime": 0,
+          "targetEpochMillis": 0,
+          "notificationId": 812302,
+          "completionObserved": 0
         }
       ]
     },
@@ -891,18 +904,25 @@
       "where": {
         "id": "diagnostic-timer"
       },
+      "absent": true
+    },
+    {
+      "table": "timer_sessions",
+      "where": {
+        "id": "upgrade-paused-timer"
+      },
       "values": {
-        "id": "diagnostic-timer",
-        "stepId": "diagnostic-history-step",
-        "title": "Expired diagnostic timer",
+        "id": "upgrade-paused-timer",
+        "stepId": "upgrade-deferred-step",
+        "title": "Pausierte Satzpause",
         "kind": "REST",
-        "state": "FINISHED",
+        "state": "PAUSED",
         "totalSeconds": 60,
-        "remainingMillis": 0,
-        "targetElapsedRealtime": 1,
-        "targetEpochMillis": 1,
-        "notificationId": 812301,
-        "completionObserved": 1
+        "remainingMillis": 8000,
+        "targetElapsedRealtime": 0,
+        "targetEpochMillis": 0,
+        "notificationId": 812302,
+        "completionObserved": 0
       }
     },
     {

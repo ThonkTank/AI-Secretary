@@ -126,7 +126,8 @@ final class DiagnosticFixtures {
         while (android.os.SystemClock.elapsedRealtime() < deadline) {
             boolean timer;
             try (SQLiteDatabase db = open(context); Cursor row = db.rawQuery(
-                    "SELECT state,remainingMillis FROM timer_sessions WHERE id='diagnostic-timer'", null)) {
+                    "SELECT state,remainingMillis FROM timer_sessions WHERE id='diagnostic-timer' "
+                            + "AND NOT EXISTS(SELECT 1 FROM timer_sessions WHERE id='diagnostic-orphan')", null)) {
                 timer = row.moveToFirst() && row.getString(0).equals("FINISHED") && row.getLong(1) == 0;
             }
             WorkInfo state = work == null ? null : WorkManager.getInstance(context)
@@ -167,7 +168,18 @@ final class DiagnosticFixtures {
                     continue;
                 }
                 if (name.equals("timer_sessions")) {
+                    check(expected.length() == 2, "Fixture must contain the live and orphaned timers");
+                    int idColumn = selected.indexOf(quote("id"));
                     JSONArray row = new JSONArray(expected.getString(0));
+                    JSONArray other = new JSONArray(expected.getString(1));
+                    if (!"diagnostic-timer".equals(row.getJSONArray(idColumn).getString(1))) {
+                        JSONArray swap = row;
+                        row = other;
+                        other = swap;
+                    }
+                    check("diagnostic-timer".equals(row.getJSONArray(idColumn).getString(1))
+                            && "diagnostic-orphan".equals(other.getJSONArray(idColumn).getString(1)),
+                            "Unexpected timer identities in the diagnostic snapshot");
                     for (int j = 0; j < columns.length(); j++) {
                         if (columns.getString(j).equals("state")) row.put(j, new JSONArray().put(3).put("FINISHED"));
                         if (columns.getString(j).equals("remainingMillis")) row.put(j, new JSONArray().put(1).put(0L));

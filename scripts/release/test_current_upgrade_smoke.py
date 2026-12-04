@@ -59,7 +59,7 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
             seeded = {(entry["table"], row["id"]): row
                       for entry in result["seed"] for row in entry["rows"] if "id" in row}
             expected = {(entry["table"], entry["where"]["id"]): entry["values"]
-                        for entry in result["expectedTarget"] if "id" in entry["where"]}
+                        for entry in result["expectedTarget"] if "id" in entry["where"] and "values" in entry}
             for rows in (seeded, expected):
                 self.assertEqual(day, rows["occurrences", "current-smoke-open"]["scheduledOn"])
                 self.assertEqual(day, rows["today_placements", "current-smoke-open"]["displayOn"])
@@ -180,6 +180,13 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
                 database.execute(f'INSERT INTO "{entry["table"]}" ({names}) VALUES ({marks})', list(row.values()))
         self.assertEqual([], database.execute("PRAGMA foreign_key_check").fetchall())
         for expected in result["expectedTarget"]:
+            if expected.get("absent"):
+                self.assertEqual(("timer_sessions", {"id": "diagnostic-timer"}),
+                                 (expected["table"], expected["where"]))
+                self.assertEqual(1, database.execute(
+                    "SELECT COUNT(*) FROM timer_sessions ts JOIN occurrence_steps s ON s.id=ts.stepId "
+                    "WHERE ts.id=? AND s.done=1", (expected["where"]["id"],)).fetchone()[0])
+                continue
             names = ",".join('"' + key + '"' for key in expected["values"])
             where = " AND ".join('"' + key + '" = ?' for key in expected["where"])
             actual = database.execute(f'SELECT {names} FROM "{expected["table"]}" WHERE {where}',

@@ -119,6 +119,10 @@ final class UpgradePersistenceProbe {
         try {
             try (SQLiteDatabase database = awaitDatabaseVersion(context.getDatabasePath(DATABASE),
                     targetDatabaseVersion, SQLiteDatabase.OPEN_READONLY, "product")) {
+                long deadline = SystemClock.uptimeMillis() + DATABASE_READY_TIMEOUT_MILLIS;
+                while (DatabaseUtils.longForQuery(database,
+                        "SELECT COUNT(*) FROM timer_sessions WHERE id='diagnostic-timer'", null) != 0
+                        && SystemClock.uptimeMillis() < deadline) Thread.sleep(50);
                 verifyRows(database, fixture);
             }
             verifyPreferencesAfterActivityStart(context, expectedLastCheck);
@@ -156,6 +160,8 @@ final class UpgradePersistenceProbe {
             equal("COMPLETED", DatabaseUtils.stringForQuery(database,
                     "SELECT o.state FROM occurrences o JOIN occurrence_steps s ON s.occurrenceId=o.id "
                     + "WHERE o.id='upgrade-deferred' AND s.id='upgrade-deferred-step' AND s.done=1", null));
+            equal(0L, DatabaseUtils.longForQuery(database,
+                    "SELECT COUNT(*) FROM timer_sessions WHERE id='upgrade-paused-timer'", null));
             String ledger = DatabaseUtils.stringForQuery(database,
                     "SELECT group_concat(id || '/' || xpDelta) FROM (SELECT id,xpDelta FROM reward_bookings "
                     + "WHERE occurrenceId='upgrade-deferred' ORDER BY id)", null);
