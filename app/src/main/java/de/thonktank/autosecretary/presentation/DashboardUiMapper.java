@@ -1,42 +1,46 @@
 package de.thonktank.autosecretary.presentation;
 
 import java.time.LocalDate;
-import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import java.util.ArrayList;
-import java.util.List;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.domain.model.DashboardTask;
+import de.thonktank.autosecretary.domain.model.FlowDelayPolicy;
+import de.thonktank.autosecretary.domain.model.FlowRunSummary;
+import de.thonktank.autosecretary.domain.model.FlowTaskSheet;
+import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
-import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.RewardBreakdown;
 import de.thonktank.autosecretary.domain.model.RewardPolicy;
 import de.thonktank.autosecretary.domain.model.StepAmount;
+import de.thonktank.autosecretary.domain.model.StepPrescription;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.model.XpProgress;
-import de.thonktank.autosecretary.domain.model.FlowDelayPolicy;
-import de.thonktank.autosecretary.domain.model.FlowRunSummary;
-import de.thonktank.autosecretary.domain.model.FlowTaskSheet;
+import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.presentation.today.CompletedTaskUiModel;
+import de.thonktank.autosecretary.presentation.today.FlowChainUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusStepUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.RepetitionProgressUiModel;
 import de.thonktank.autosecretary.presentation.today.RewardTextFormatter;
 import de.thonktank.autosecretary.presentation.today.StepExecutionUiAction;
 import de.thonktank.autosecretary.presentation.today.TaskActionTarget;
-import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
 import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.presentation.today.TimelineStepUiModel;
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
+import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.presentation.today.XpVesselUiModel;
 
@@ -104,19 +108,19 @@ public final class DashboardUiMapper {
             if (item.done) {
                 if (item.occurrence != null)
                     completed.add(item.occurrence.state
-                            == de.thonktank.autosecretary.domain.model.OccurrenceState.ENDED_FOR_TODAY
+                            == OccurrenceState.ENDED_FOR_TODAY
                             ? CompletedTaskUiModel.endedForToday(item.occurrence.id, item.task.title, item.awardedXp)
                             : CompletedTaskUiModel.of(item.occurrence.id, item.task.title, item.awardedXp, true));
             }
         }
         List<TodayUiModel.OpenTask> other = new ArrayList<>();
         if (overview) {
-            Set<String> visible = new java.util.HashSet<>();
+            Set<String> visible = new HashSet<>();
             for (var choice : choices) visible.add(choice.row.actionTarget.item.key());
-            Set<String> postponed = new java.util.HashSet<>();
+            Set<String> postponed = new HashSet<>();
             for (var placement : dashboard.todayPlacements)
                 if (placement.displayOn.isAfter(today)) postponed.add(placement.key());
-            Set<String> withHeldSteps = new java.util.HashSet<>();
+            Set<String> withHeldSteps = new HashSet<>();
             for (var row : dashboard.resumptions) if (row.isHeldOn(today)) {
                 String key = row.ownerKey();
                 if (row.isWholeExecution() || !visible.contains(key)) postponed.add(key);
@@ -278,68 +282,73 @@ public final class DashboardUiMapper {
     private List<FocusStepUiModel> flowSteps(FlowTaskSheet sheet, Dashboard dashboard, ProjectionIndex index) {
         List<FocusStepUiModel> result = new ArrayList<>();
         for (FlowTaskSheet.Entry entry : sheet.entries) {
-            if (entry.kind == FlowTaskSheet.Entry.Kind.COLLECTION) {
-                if (sheet.entries.size() > 1) {
-                    RewardBreakdown reward = RewardPolicy.routine(Math.toIntExact(entry.run.uncollectedTau),
-                            dashboard.combos.get(ComboProgress.taskOwner(sheet.task.id)));
-                    result.add(FocusStepUiModel.executable(entry.targetId, entry.title,
-                            resumptionLabel(index, TodayPlacement.Kind.FLOW_TASK_SHEET, sheet.placement.id,
-                                    entry.targetId, ""), "", false, StepExecutionUiAction.collectFlow(entry.targetId),
-                            null, reward, 0, reward.resultXp));
-                }
-                continue;
-            }
-            de.thonktank.autosecretary.domain.model.StepPrescription prescription;
-            String note;
-            String id = entry.targetId;
-            StepExecutionUiAction action;
-            if (entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE) {
-                prescription = entry.candidateTemplate.prescription;
-                note = entry.candidateTemplate.note;
-                action = entry.waitAfter.mode == FlowDelayPolicy.Mode.REMEMBER_LAST
-                        ? StepExecutionUiAction.startFlowCandidateWithDelay(id, entry.waitAfter.proposedDelayMillis())
-                        : StepExecutionUiAction.startFlowCandidate(id);
-            } else {
-                prescription = entry.runStep.prescription;
-                note = entry.runStep.note;
-                action = entry.waitAfter.mode == FlowDelayPolicy.Mode.REMEMBER_LAST
-                        ? StepExecutionUiAction.toggleFlowRunStepWithDelay(id, entry.waitAfter.proposedDelayMillis())
-                        : StepExecutionUiAction.toggleFlowRunStep(id);
-            }
-            ComboProgress combo = dashboard.combos.get(ComboProgress.stepOwner(
-                    entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE
-                            ? entry.candidateTemplate.id : entry.runStep.sourceTemplateId));
-            RewardBreakdown reward = entry.finalTau == null ? RewardBreakdown.fromStage(0, 0)
-                    : RewardPolicy.routine(Math.toIntExact(entry.finalTau),
-                    dashboard.combos.get(ComboProgress.taskOwner(sheet.task.id)));
-            String amount = resumptionLabel(index, TodayPlacement.Kind.FLOW_TASK_SHEET,
-                    sheet.placement.id, id, stepTexts.compactAmount(prescription.amount));
-            if (entry.finalTau != null) amount = (amount.isEmpty() ? "" : amount + " · ") + reward.resultXp + " Tau";
-            FocusStepUiModel mapped = FocusStepUiModel.executableWithGrainLevel(id, entry.title,
-                    amount, note, false, action,
-                    null, reward, RewardPolicy.step(combo).comboStage, 0);
-            result.add(mapped.withNoteTarget(entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE
-                    ? entry.candidateTemplate.id : id));
+            if (entry.kind == FlowTaskSheet.Entry.Kind.COLLECTION && sheet.entries.size() == 1) continue;
+            var key = new StepKey(TodayPlacement.Kind.FLOW_TASK_SHEET, sheet.placement.id, entry.targetId);
+            result.add(index.flowSteps.computeIfAbsent(key, id -> flowStep(sheet, entry, dashboard, index)));
         }
         return result;
     }
 
-    private List<de.thonktank.autosecretary.presentation.today.FlowChainUiModel> flowChains(
+    private FocusStepUiModel flowStep(FlowTaskSheet sheet, FlowTaskSheet.Entry entry,
+                                      Dashboard dashboard, ProjectionIndex index) {
+        if (entry.kind == FlowTaskSheet.Entry.Kind.COLLECTION) {
+            RewardBreakdown reward = RewardPolicy.routine(Math.toIntExact(entry.run.uncollectedTau),
+                    dashboard.combos.get(ComboProgress.taskOwner(sheet.task.id)));
+            return FocusStepUiModel.executable(entry.targetId, entry.title,
+                    resumptionLabel(index, TodayPlacement.Kind.FLOW_TASK_SHEET, sheet.placement.id,
+                            entry.targetId, ""), "", false, StepExecutionUiAction.collectFlow(entry.targetId),
+                    null, reward, 0, reward.resultXp);
+        }
+        StepPrescription prescription;
+        String note;
+        String id = entry.targetId;
+        StepExecutionUiAction action;
+        if (entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE) {
+            prescription = entry.candidateTemplate.prescription;
+            note = entry.candidateTemplate.note;
+            action = entry.waitAfter.mode == FlowDelayPolicy.Mode.REMEMBER_LAST
+                    ? StepExecutionUiAction.startFlowCandidateWithDelay(id, entry.waitAfter.proposedDelayMillis())
+                    : StepExecutionUiAction.startFlowCandidate(id);
+        } else {
+            prescription = entry.runStep.prescription;
+            note = entry.runStep.note;
+            action = entry.waitAfter.mode == FlowDelayPolicy.Mode.REMEMBER_LAST
+                    ? StepExecutionUiAction.toggleFlowRunStepWithDelay(id, entry.waitAfter.proposedDelayMillis())
+                    : StepExecutionUiAction.toggleFlowRunStep(id);
+        }
+        ComboProgress combo = dashboard.combos.get(ComboProgress.stepOwner(
+                entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE
+                        ? entry.candidateTemplate.id : entry.runStep.sourceTemplateId));
+        RewardBreakdown reward = entry.finalTau == null ? RewardBreakdown.fromStage(0, 0)
+                : RewardPolicy.routine(Math.toIntExact(entry.finalTau),
+                dashboard.combos.get(ComboProgress.taskOwner(sheet.task.id)));
+        String amount = resumptionLabel(index, TodayPlacement.Kind.FLOW_TASK_SHEET,
+                sheet.placement.id, id, stepTexts.compactAmount(prescription.amount));
+        if (entry.finalTau != null) amount = (amount.isEmpty() ? "" : amount + " · ") + reward.resultXp + " Tau";
+        FocusStepUiModel mapped = FocusStepUiModel.executableWithGrainLevel(id, entry.title,
+                amount, note, false, action,
+                null, reward, RewardPolicy.step(combo).comboStage, 0);
+        return mapped.withNoteTarget(entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE
+                ? entry.candidateTemplate.id : id);
+    }
+
+    private List<FlowChainUiModel> flowChains(
             FlowTaskSheet sheet, Dashboard dashboard) {
         List<FlowRunSummary> runs = new ArrayList<>(sheet.running);
-        runs.sort(java.util.Comparator.comparingLong((FlowRunSummary run) -> run.queueOrder)
+        runs.sort(Comparator.comparingLong((FlowRunSummary run) -> run.queueOrder)
                 .thenComparing(run -> run.id));
-        List<de.thonktank.autosecretary.presentation.today.FlowChainUiModel> result = new ArrayList<>();
+        List<FlowChainUiModel> result = new ArrayList<>();
+        Set<String> collections = new HashSet<>();
+        for (var entry : sheet.entries) {
+            if (entry.kind == FlowTaskSheet.Entry.Kind.COLLECTION) collections.add(entry.targetId);
+        }
         for (FlowRunSummary run : runs) {
-            if (run.collectionAvailable && sheet.entries.stream().noneMatch(entry ->
-                    entry.kind == FlowTaskSheet.Entry.Kind.COLLECTION && entry.targetId.equals(run.id))) continue;
+            if (run.collectionAvailable && !collections.contains(run.id)) continue;
             result.add(
-                new de.thonktank.autosecretary.presentation.today.FlowChainUiModel(run, dashboard.combos, rewardTexts));
+                new FlowChainUiModel(run, dashboard.combos, rewardTexts));
         }
         return result;
     }
-
-
 
     private static RepetitionProgressUiModel repetition(OccurrenceStep step) {
         if (step.prescription.amount instanceof StepAmount.SetsReps) {
@@ -416,6 +425,7 @@ public final class DashboardUiMapper {
 
     private static final class ProjectionIndex {
         final Map<String, FocusStepUiModel> normalSteps = new HashMap<>();
+        final Map<StepKey, FocusStepUiModel> flowSteps = new HashMap<>();
         final Set<StepKey> skipped = new HashSet<>();
         final Set<StepKey> deferred = new HashSet<>();
         final Map<String, TaskSlot> placements = new HashMap<>();

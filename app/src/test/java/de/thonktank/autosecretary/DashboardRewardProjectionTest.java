@@ -2,36 +2,40 @@ package de.thonktank.autosecretary;
 
 import static org.junit.Assert.assertEquals;
 
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.domain.model.DashboardTask;
+import de.thonktank.autosecretary.domain.model.FlowCandidate;
+import de.thonktank.autosecretary.domain.model.FlowDelayPolicy;
+import de.thonktank.autosecretary.domain.model.FlowTaskSheet;
+import de.thonktank.autosecretary.domain.model.FlowTaskSheetPlacement;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
+import de.thonktank.autosecretary.domain.model.StepAmount;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
+import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.presentation.DashboardUiMapper;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
-import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
+import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.testing.StepTestFixtures;
-import de.thonktank.autosecretary.domain.today.TaskResumption;
-import de.thonktank.autosecretary.domain.model.TodayPlacement;
-import de.thonktank.autosecretary.domain.model.StepAmount;
-import org.junit.Test;
 
-import java.time.LocalDate;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
+import org.junit.Test;
 
 public final class DashboardRewardProjectionTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 21);
@@ -121,6 +125,33 @@ public final class DashboardRewardProjectionTest {
             assertEquals(8, entry.row.steps.size());
         }
         assertEquals(128 * 8, formatted.get());
+    }
+
+    @Test public void visibleAndDeferredFlowCandidatesShareTheSameProjectedStep() {
+        TaskId id = TaskId.of("flow");
+        Task task = Task.restore(id, "Ablauf", Recurrence.DAILY, 1, 0,
+                false, "", false, false, TODAY, null, null, TODAY, 0, false,
+                null, TaskBoundKind.FOREVER, null, null, null, null, "");
+        var placement = new FlowTaskSheetPlacement("sheet", id, TaskSlot.MORNING, TODAY, 0);
+        var entries = new ArrayList<FlowTaskSheet.Entry>();
+        for (String name : List.of("Jetzt", "Morgen")) {
+            var template = StepTestFixtures.template("template-" + name, id, entries.size(),
+                    name, 0, StepAmount.repetitions(5), "");
+            var candidate = new FlowCandidate(name, id, template.id, name, TODAY,
+                    TaskSlot.MORNING, entries.size(), 0);
+            entries.add(FlowTaskSheet.Entry.candidate(candidate, template, FlowDelayPolicy.fixed(0), null));
+        }
+        var sheet = new FlowTaskSheet(placement, task, entries);
+        var tomorrow = TaskResumption.deferUntil(TodayPlacement.Kind.FLOW_TASK_SHEET,
+                placement.id, "Morgen", TODAY.plusDays(1));
+        var day = new DashboardUiMapper(new ResourceNames()).mapOverview(new Dashboard(0, List.of(),
+                Map.of(), List.of(), List.of(sheet), List.of(), Set.of(), List.of(), List.of(tomorrow)), TODAY);
+        var visible = day.openTasks.get(0).detail.steps;
+        var all = day.otherTasks.get(0).detail.steps;
+        assertEquals(1, visible.size());
+        assertEquals(2, all.size());
+        org.junit.Assert.assertSame(visible.get(0), all.get(0));
+        assertEquals("Morgen", all.get(1).title);
     }
 
     private static final class ResourceNames implements UiTextProvider {
