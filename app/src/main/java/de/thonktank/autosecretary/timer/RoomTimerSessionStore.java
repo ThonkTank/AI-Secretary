@@ -1,5 +1,7 @@
 package de.thonktank.autosecretary.timer;
 
+import de.thonktank.autosecretary.domain.transaction.TransactionRunner.Owner;
+import de.thonktank.autosecretary.domain.today.TaskResumption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -22,12 +24,23 @@ public final class RoomTimerSessionStore implements TimerSessionStore {
         return database.runInTransaction((Callable<T>) action::get);
     }
 
-    @Override public boolean canStartForStep(String stepId) { return dao.canStartForStep(stepId); }
+    @Override public boolean canStartForStep(String stepId) {
+        return dao.canStartForStep(stepId, TaskResumption.SKIPPED_STEP.toString());
+    }
+
+    public List<TimerSession> forOwner(Owner owner, String id) {
+        return map(switch (owner) {
+            case STEP -> dao.forStep(id);
+            case OCCURRENCE -> dao.forOccurrence(id);
+            case TASK -> dao.forTask(id);
+            case FLOW_STEP -> dao.forFlowStep(id);
+            case FLOW_RUN -> dao.forFlowRun(id);
+            case ROLLOVER -> dao.forRollover(id);
+        });
+    }
 
     @Override public List<TimerSession> forStep(String stepId) {
-        List<TimerSession> result = new ArrayList<>();
-        for (TimerSessionEntity entity : dao.forStep(stepId)) result.add(map(entity));
-        return result;
+        return map(dao.forStep(stepId));
     }
 
     @Override public void put(TimerSession session) {
@@ -39,8 +52,12 @@ public final class RoomTimerSessionStore implements TimerSessionStore {
     }
 
     @Override public List<TimerSession> all() {
+        return map(dao.all());
+    }
+
+    private static List<TimerSession> map(List<TimerSessionEntity> rows) {
         List<TimerSession> result = new ArrayList<>();
-        for (TimerSessionEntity entity : dao.all()) result.add(map(entity));
+        for (TimerSessionEntity entity : rows) result.add(map(entity));
         return result;
     }
 

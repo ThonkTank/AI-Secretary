@@ -6,4 +6,18 @@ public interface TransactionRunner {
     interface Transaction<T> { T execute(); }
 
     <T> T inTransaction(Transaction<T> operation);
+
+    /** STEP is an occurrence-step ID, FLOW_STEP is a runtime-step ID, ROLLOVER takes an ISO planning day. */
+    enum Owner { STEP, OCCURRENCE, TASK, FLOW_STEP, FLOW_RUN, ROLLOVER }
+
+    /** Add an execution owner discovered inside an already active transaction. */
+    default void trackExecution(Owner owner, String id) {}
+
+    /** Changes execution ownership or progress and commits dependent execution state with it. */
+    default <T> T inExecutionTransaction(Owner owner, String id, Transaction<T> operation) {
+        return inTransaction(() -> {
+            trackExecution(owner, id);
+            return operation.execute();
+        });
+    }
 }

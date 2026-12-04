@@ -190,8 +190,8 @@ public final class TodayPlacementRoomTest {
         if (!whole) {
             assertEquals(first, queue().get(0).task.steps.get(0).id);
             app.today.toggleStep.execute(first);
-            assertTrue(app.today.harvest.endForToday(occurrence.id, date).reward.xp > 0);
-            assertEquals(0, app.today.harvest.endForToday(occurrence.id, date).reward.xp);
+            assertTrue(app.today.harvest.endForToday(occurrence.id, date).xp > 0);
+            assertEquals(0, app.today.harvest.endForToday(occurrence.id, date).xp);
         }
         assertTrue(queue().isEmpty());
         int previousXp = repository.today.xp();
@@ -263,9 +263,9 @@ public final class TodayPlacementRoomTest {
             } finally {
                 sql.execSQL("DROP TRIGGER reject_harvest");
             }
-            var partial = app.today.harvest.endForToday(occurrence.id, date).reward;
+            var partial = app.today.harvest.endForToday(occurrence.id, date);
             assertTrue(partial.xp > 0);
-            assertTrue(app.today.harvest.endForToday(occurrence.id, date).reward.bookings.isEmpty());
+            assertTrue(app.today.harvest.endForToday(occurrence.id, date).bookings.isEmpty());
             assertTrue(app.today.complete.execute(occurrence.id).bookings.isEmpty());
             assertEquals(partial.xp, repository.today.xp());
             assertEquals(Map.of(deferred, date.plusDays(1).toString(), skipped, LocalDate.MAX.toString()),

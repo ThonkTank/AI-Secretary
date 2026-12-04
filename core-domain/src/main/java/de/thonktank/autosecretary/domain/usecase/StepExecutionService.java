@@ -87,7 +87,7 @@ public final class StepExecutionService {
     }
 
     public RewardReceipt toggleStep(String stepId, Long chosenDelayMillis) {
-        return transactions.inTransaction(() -> {
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.STEP, stepId, () -> {
             OccurrenceStep step = steps.findOccurrenceStep(stepId);
             if (step == null || step.repetitionProgress != null)
                 return RewardReceipt.none();
@@ -102,7 +102,8 @@ public final class StepExecutionService {
     }
 
     public StepExecutionResult recordSetResult(String stepId, SetResult value) {
-        return transactions.inTransaction(() -> recordSetResultInsideTransaction(stepId, value));
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.STEP, stepId,
+                () -> recordSetResultInsideTransaction(stepId, value));
     }
 
     private StepExecutionResult recordSetResultInsideTransaction(String stepId, SetResult value) {
@@ -130,7 +131,7 @@ public final class StepExecutionService {
     }
 
     public StepExecutionResult correctRepetitionResult(String stepId, int index, int repetitions) {
-        return transactions.inTransaction(() -> {
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.STEP, stepId, () -> {
             OccurrenceStep current = steps.findOccurrenceStep(stepId);
             if (current == null)
                 return result(StepExecutionResult.Status.INVALID_STEP, null,
@@ -141,7 +142,7 @@ public final class StepExecutionService {
     }
 
     public StepExecutionResult correctSetResult(String stepId, int index, SetResult value) {
-        return transactions.inTransaction(
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.STEP, stepId,
                 () -> correctSetResultInsideTransaction(stepId, index, value));
     }
 
@@ -169,7 +170,7 @@ public final class StepExecutionService {
     }
 
     public AdvanceTodayStepResult advanceStepWithPlannedResult(String stepId) {
-        return transactions.inTransaction(() -> {
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.STEP, stepId, () -> {
             OccurrenceStep step = steps.findOccurrenceStep(stepId);
             if (step == null)
                 return advance(AdvanceTodayStepResult.Status.INVALID_STEP, null,

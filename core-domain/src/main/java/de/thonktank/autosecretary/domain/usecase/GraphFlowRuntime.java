@@ -71,7 +71,8 @@ public final class GraphFlowRuntime implements FlowProgression {
 
     /** Only a runtime step ID is accepted, never a run ID or a mutable template position. */
     public Result complete(String runtimeStepId, Long chosenDelayMillis) {
-        return transactions.inTransaction(() -> completeInside(runtimeStepId, chosenDelayMillis));
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.FLOW_STEP, runtimeStepId,
+                () -> completeInside(runtimeStepId, chosenDelayMillis));
     }
 
     private Result completeInside(String runtimeStepId, Long chosenDelayMillis) {
@@ -113,7 +114,7 @@ public final class GraphFlowRuntime implements FlowProgression {
     }
 
     public Result collect(String runId) {
-        return transactions.inTransaction(() -> {
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.FLOW_RUN, runId, () -> {
             FlowGraphRunRecord record = runs.find(runId);
             if (record == null) return Result.missing();
             FlowGraphExecution.Change change = execution.collect(record.run);

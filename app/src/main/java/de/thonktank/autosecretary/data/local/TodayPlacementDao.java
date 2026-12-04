@@ -14,6 +14,9 @@ public interface TodayPlacementDao {
             + "OR r.kind='FLOW_TASK_SHEET'")
     List<TaskResumptionEntity> resumptions();
 
+    @Query("SELECT EXISTS(SELECT 1 FROM task_resumptions WHERE kind='OCCURRENCE' AND ownerId=:occurrenceId)")
+    boolean preservesOccurrence(String occurrenceId);
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void putResumption(TaskResumptionEntity value);
 

@@ -26,6 +26,10 @@ public final class RoomTodayPlacementRepository implements TodayPlacementReposit
         return result;
     }
 
+    @Override public boolean preservesOccurrence(String occurrenceId) {
+        return dao.preservesOccurrence(occurrenceId);
+    }
+
     @Override public void putResumption(TaskResumption value, LocalDate day) {
         dao.pruneResumptions(day.toString());
         dao.putResumption(new TaskResumptionEntity(value.kind().name(), value.ownerId(), value.stepId(),

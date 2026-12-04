@@ -21,6 +21,7 @@ public final class ApplyAgentTaskChangeSet {
     private final TransactionRunner transactions;
     private final CreateTask create;
     private final UpdateTask update;
+    private final DeleteTask delete;
     private final TaskWriteReceipts receipts;
     private final LoadAgentTaskCatalog agentCatalog;
 
@@ -35,6 +36,7 @@ public final class ApplyAgentTaskChangeSet {
         this.transactions = transactions;
         this.create = create;
         this.update = update;
+        this.delete = new DeleteTask(catalog, transactions);
         this.agentCatalog = agentCatalog;
     }
 
@@ -79,7 +81,7 @@ public final class ApplyAgentTaskChangeSet {
                 created.add(create.executeInsideTransaction(operation.definition));
             else if (operation.kind == AgentTaskOperation.Kind.UPDATE)
                 update.executeInsideTransaction(operation.taskId, operation.definition);
-            else catalog.deleteTask(operation.taskId);
+            else delete.execute(operation.taskId);
         }
         receipts.record(TaskWriteReceipts.Scope.AGENT_PROPOSAL, changeSet.id, created);
         return AgentTaskChangeResult.applied(created);

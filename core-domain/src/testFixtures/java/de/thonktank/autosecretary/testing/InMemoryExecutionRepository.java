@@ -98,6 +98,16 @@ public final class InMemoryExecutionRepository {
         }
     }
 
+    public boolean preservesOccurrence(String id) {
+        return de.thonktank.autosecretary.domain.today.TaskResumption.occurrencesToPreserve(placements.resumptions()).contains(id);
+    }
+
+    public void trackExecution(TransactionRunner.Owner owner, String id) { }
+
+    public <T> T inExecutionTransaction(TransactionRunner.Owner owner, String id, TransactionRunner.Transaction<T> operation) {
+        return inTransaction(operation);
+    }
+
     public synchronized <T> T inTransaction(TransactionRunner.Transaction<T> operation) {
         Snapshot before = snapshot();
         try {

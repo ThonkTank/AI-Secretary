@@ -30,6 +30,21 @@ Fehlende Benachrichtigungs- oder Exaktalarm-Freigaben verhindern weder App-Start
 Die App weist auf die eingeschränkte Zuverlässigkeit hin und bietet die Android-Freigaben an.
 Ein abgelaufener Timer schließt fachlich niemals selbst einen Schritt ab.
 
+### Abschluss und Wiederanlauf
+
+App und Widget schließen Schritte und Vorkommen über dieselben Fachoperationen ab. Die automatische
+Vortagsabrechnung prüft den aktuellen Zustand und die Wiedervorlage innerhalb der Abrechnung des
+einzelnen Vorkommens. Jeder Schreibweg meldet die betroffene Ausführungs-ID an den
+`TransactionRunner`. Das gilt auch für mehrere Löschungen in einem bestätigten Assistentenvorschlag.
+
+Der Room-Adapter erfasst dazugehörige Sitzungen vor möglichen Löschkaskaden. Direkt vor dem Commit
+prüft er den Endzustand ihrer Schritte, Vorkommen und Aufgaben. Bei Abläufen gehören auch die
+Lauf-ID und die Verfügbarkeit des Laufzeitschritts zur Prüfung. Erledigte oder übersprungene
+Schritte verlieren ihren Timer in derselben Transaktion wie Fortschritt und XP. Ein offener,
+auf morgen verschobener Schritt behält seine Sitzung. Nach erfolgreichem Commit räumt der
+`TimerManager` Alarme und Benachrichtigungen auf. Kaltstart und direkte Alarmzustellung prüfen
+dieselbe Zugehörigkeit für bereits gespeicherte Sitzungen.
+
 ## Persistenz
 
 Schema 17 ergänzt `restTimerMode` und `restTimerSeconds` an Definitionen und Occurrence-Snapshots

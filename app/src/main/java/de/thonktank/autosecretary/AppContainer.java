@@ -89,8 +89,12 @@ public final class AppContainer {
         this.database = databases.create(app);
         this.databaseInvalidations = new DatabaseInvalidationSource(database);
         this.uiPreferences = new UiPreferences(app, logger);
+        this.executors = new AppExecutors();
+        this.timers = new TimerManager(new RoomTimerSessionStore(database),
+                new AndroidTimerScheduler(app), new TimerNotificationPublisher(app),
+                new AndroidTimerClock(), executors.timerSerial, logger);
         ApplicationUseCaseComposition useCases = new ApplicationUseCaseComposition(database,
-                clock, ids, uiPreferences);
+                clock, new SystemMomentSource(), ids, uiPreferences, timers);
         this.catalog = useCases.catalog;
         this.today = useCases.today;
         this.flows = useCases.flows;
@@ -109,10 +113,6 @@ public final class AppContainer {
                 today.materializeDue, new DashboardUiMapper(texts), today.applyComboDecay,
                 today.settlePreviousPartialOccurrences, flows.activateReadyFlows,
                 flowWakeScheduler::reschedule);
-        this.executors = new AppExecutors();
-        this.timers = new TimerManager(new RoomTimerSessionStore(database),
-                new AndroidTimerScheduler(app), new TimerNotificationPublisher(app),
-                new AndroidTimerClock(), executors.timerSerial, logger);
         this.widgetUpdates = WidgetUpdateCoordinator.create(app, this, executors.widgetSerial);
         this.updateConfiguration = BuildConfig.DEBUG
                 ? UpdateConfiguration.development(BuildConfig.UPDATE_REPOSITORY_OWNER,
@@ -132,7 +132,7 @@ public final class AppContainer {
                         new UrlConnectionHttpTransport(updateTrust), updateTrust)
                 : new DisabledUpdateRepository();
         this.updateInstaller = new UpdateInstaller();
-        this.agentConversation = new RoomAgentConversationStore(database);
+        this.agentConversation = new RoomAgentConversationStore(database, useCases.transactions);
         this.agentInference = new BundledAssistant(app, new de.thonktank.autosecretary.agent.RoomAssistantTaskLookup(
                 database.catalog(), catalog.loadAgentTaskCatalog));
         this.agentJson = new AgentJsonCodec();

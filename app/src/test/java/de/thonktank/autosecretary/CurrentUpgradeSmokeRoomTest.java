@@ -8,6 +8,12 @@ import androidx.test.core.app.ApplicationProvider;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
+import de.thonktank.autosecretary.infrastructure.AndroidAppLogger;
+import de.thonktank.autosecretary.timer.AndroidTimerClock;
+import de.thonktank.autosecretary.timer.AndroidTimerScheduler;
+import de.thonktank.autosecretary.timer.RoomTimerSessionStore;
+import de.thonktank.autosecretary.timer.TimerManager;
+import de.thonktank.autosecretary.timer.TimerNotificationPublisher;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -79,6 +85,9 @@ public final class CurrentUpgradeSmokeRoomTest {
                     var useCases = new ApplicationUseCaseComposition(database, clock,
                             () -> currentDay.atTime(LocalTime.NOON).toInstant(ZoneOffset.UTC).toEpochMilli(),
                             () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
+                    new TimerManager(new RoomTimerSessionStore(database), new AndroidTimerScheduler(context),
+                            new TimerNotificationPublisher(context), new AndroidTimerClock(), Runnable::run,
+                            new AndroidAppLogger()).reconcile();
                     useCases.today.materializeDue.execute();
                     boolean activated = useCases.flows.runtime.activateReady();
                     var queue = TodayQueue.visible(useCases.today.loadDashboard.execute(clock.today()), clock.today());
@@ -108,6 +117,10 @@ public final class CurrentUpgradeSmokeRoomTest {
                         }
                         try (var row = sql.query("SELECT * FROM " + entry.getString("table")
                                 + " WHERE " + String.join(" AND ", conditions), bindings.toArray())) {
+                            if (entry.optBoolean("absent")) {
+                                assertFalse(row.moveToFirst());
+                                continue;
+                            }
                             assertTrue(row.moveToFirst());
                             JSONObject values = entry.getJSONObject("values");
                             for (String column : keys(values)) {

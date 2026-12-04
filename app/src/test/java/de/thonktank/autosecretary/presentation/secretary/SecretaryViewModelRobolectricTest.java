@@ -69,7 +69,7 @@ public final class SecretaryViewModelRobolectricTest {
         };
         app = new ApplicationUseCaseComposition(database, clock,
                 () -> "domain-" + ++ids, ComboPolicySource.defaults());
-        conversation = new RoomAgentConversationStore(database);
+        conversation = new RoomAgentConversationStore(database, app.transactions);
     }
 
     private void startViewModel() throws Exception {

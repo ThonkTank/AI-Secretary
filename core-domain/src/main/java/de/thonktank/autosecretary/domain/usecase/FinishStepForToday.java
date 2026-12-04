@@ -20,14 +20,20 @@ public final class FinishStepForToday {
 
     public FinishStepForToday(CatalogRepository catalog, StepRepository steps, TodayRepository today, TransactionRunner transactions, Clock clock,
                        ComboPolicySource policies) {
+        this(catalog, steps, today, transactions, clock, policies, FlowProgression.NONE);
+    }
+
+    public FinishStepForToday(CatalogRepository catalog, StepRepository steps, TodayRepository today,
+                              TransactionRunner transactions, Clock clock, ComboPolicySource policies,
+                              FlowProgression flows) {
         this.steps = steps;
         this.today = today;
         this.transactions = transactions;
-        execution = new StepExecutionService(catalog, steps, today, transactions, clock, policies);
+        execution = new StepExecutionService(catalog, steps, today, transactions, clock, policies, flows);
     }
 
     public RewardReceipt execute(String stepId) {
-        return transactions.inTransaction(() -> {
+        return transactions.inExecutionTransaction(TransactionRunner.Owner.STEP, stepId, () -> {
             OccurrenceStep step = steps.findOccurrenceStep(stepId);
             Occurrence occurrence = step == null ? null
                     : today.findOccurrence(step.occurrenceId);

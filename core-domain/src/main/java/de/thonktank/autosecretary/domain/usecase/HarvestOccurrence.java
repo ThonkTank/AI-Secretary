@@ -25,7 +25,7 @@ public final class HarvestOccurrence {
         completion = new OccurrenceCompletionService(catalog, steps, today, placements, transactions, clock,
                 policies, flows);
     }
-    public OccurrenceCompletionService.EndForTodayResult endForToday(
+    public RewardReceipt endForToday(
             String occurrenceId, java.time.LocalDate requestedDay) {
         return completion.endForToday(occurrenceId, requestedDay);
     }
