@@ -23,6 +23,7 @@ public final class TaskListStateOwner {
     private boolean loaded;
     private Boolean all;
     private String selected;
+    private boolean awaitingRestoredScope;
     private TaskListFilter filter = TaskListFilter.defaults();
     private Boolean priorityOrder;
     private boolean activeOnly;
@@ -33,6 +34,7 @@ public final class TaskListStateOwner {
         this.publish = publish;
         all = saved.get(SCOPE);
         selected = saved.get(SELECTED);
+        awaitingRestoredScope = all == null && selected != null;
     }
 
     /** Restore filters from the original catalog checkpoint, which also holds management-only choices. */
@@ -85,7 +87,7 @@ public final class TaskListStateOwner {
         overview = value;
         loaded = true;
         // An older saved execution may belong to All. Wait for the shell checkpoint.
-        if (selected != null && all == null) publish.accept(value);
+        if (awaitingRestoredScope && all == null) publish.accept(value);
         else select(selected);
     }
 
@@ -94,6 +96,7 @@ public final class TaskListStateOwner {
     }
 
     public synchronized void select(@Nullable String key) {
+        awaitingRestoredScope = false;
         TodayUiModel model = overview.select(key, Boolean.TRUE.equals(all));
         selected = model.focus == null ? null : key;
         saved.set(SELECTED, selected);
