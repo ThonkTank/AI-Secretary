@@ -20,7 +20,7 @@ import androidx.test.uiautomator.Until;
 import de.thonktank.autosecretary.data.local.TaskEntity;
 import de.thonktank.autosecretary.data.local.TaskScheduleEntity;
 import de.thonktank.autosecretary.data.local.TaskStepEntity;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksViewModel;
+import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
 import de.thonktank.autosecretary.presentation.legacy.LegacyStateFlowBinder;
 import de.thonktank.autosecretary.ui.today.ProductActivitySession;
 
@@ -50,7 +50,7 @@ public final class TaskListViewportTest {
             seed(app);
             try (var session = new ProductActivitySession(instrumentation)) {
                 MainActivity activity = session.launch();
-                openCatalog(activity);
+                openAllExecutions(activity);
                 checkScrollAndReturn(activity);
                 node(By.res(context.getPackageName(), "task_list_filter")).click();
                 node(By.res(context.getPackageName(), "task_filter_query")).setText(target);
@@ -61,8 +61,16 @@ public final class TaskListViewportTest {
                 Rect header = node(By.descStartsWith(selected)).getVisibleBounds();
                 device.swipe(header.right - header.width() / 5, header.centerY(),
                         header.left + header.width() / 10, header.centerY(), 14);
-                node(By.desc(Pattern.compile(".*" + Pattern.quote(target) + ".*"
+                UiObject2 tomorrow = node(By.desc(Pattern.compile(".*" + Pattern.quote(target) + ".*"
                         + Pattern.quote(context.getString(R.string.task_tomorrow)) + ".*")));
+                if (!tomorrow.getContentDescription().startsWith(selected)) tomorrow.click();
+                node(By.text("Messschritt"));
+
+                node(By.res(context.getPackageName(), "navigation_assistant")).click();
+                node(By.text("Aufgabe öffnen · " + target)).click();
+                node(By.descStartsWith(selected));
+                node(By.text("Messschritt"));
+                assertTrue(node(By.res(context.getPackageName(), "navigation_all_tasks")).isSelected());
             }
         } finally {
             app.database.runInTransaction(() -> {
@@ -91,10 +99,10 @@ public final class TaskListViewportTest {
         app.today.materializeDue.execute();
     }
 
-    private void openCatalog(MainActivity activity) throws Exception {
+    private void openAllExecutions(MainActivity activity) throws Exception {
         var ready = new CountDownLatch(1);
         instrumentation.runOnMainSync(() -> {
-            var model = new ViewModelProvider(activity).get(AllTasksViewModel.class);
+            var model = new ViewModelProvider(activity).get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class);
             LegacyStateFlowBinder.observe(activity, model.state(), state -> {
                 if (state.content.tasks.size() >= SIZE) ready.countDown();
             });

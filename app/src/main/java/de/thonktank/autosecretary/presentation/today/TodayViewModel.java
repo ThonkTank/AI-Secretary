@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.presentation.today;
 
+import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner;
 import de.thonktank.autosecretary.AppContainer;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.EditorStepState;
@@ -94,20 +95,7 @@ public final class TodayViewModel extends ViewModel {
     private boolean timerPermissionWarningShown;
     private TodayScreenState current;
     private LocalDate loadedDate;
-    private TodayUiModel overview = TodayUiModel.empty();
-    private boolean allTasksVisible;
-    private boolean listScopeKnown;
-    private boolean overviewLoaded;
-    private boolean restoringSelection;
-    public void showAllExecutions(boolean all) {
-        synchronized (actionLock) {
-            if (listScopeKnown && all == allTasksVisible) return;
-            listScopeKnown = true;
-            allTasksVisible = all;
-            if (overviewLoaded) selectTodayItem(selectedItemKey);
-        }
-    }
-    private String selectedItemKey;
+    public final TaskListStateOwner taskList;
     private long requestSequence;
 
     public TodayViewModel(AppContainer container, AppNavigator navigator,
@@ -163,8 +151,6 @@ public final class TodayViewModel extends ViewModel {
         this.texts = texts;
         this.navigator = navigator;
         this.savedState = savedState;
-        selectedItemKey = savedState.get("today_selected_item");
-        restoringSelection = selectedItemKey != null;
         this.worker = worker;
         this.timers = timers;
         DisplayPreferences display = preferences.displayPreferences();
@@ -187,6 +173,7 @@ public final class TodayViewModel extends ViewModel {
         state = StateFlowKt.MutableStateFlow(current);
         todayCoordinator = new TodayCoordinator(initial,
                 this::persistTodayReorder, this::publishTodayFeatureState);
+        taskList = new TaskListStateOwner(savedState, todayCoordinator::rebind);
         if (timers != null) timers.addListener(timerListener);
         DashboardInvalidationRouting routing = new DashboardInvalidationRouting(
                 invalidations, this::loadedDashboardDate);
@@ -217,11 +204,8 @@ public final class TodayViewModel extends ViewModel {
 
     private void reduce(TodayAction action) {
         switch (action.kind) {
-            case SELECT_TASK -> {
-                String key = action.target.item.key();
-                selectTodayItem(key.equals(selectedItemKey) ? null : key);
-            }
-            case SHOW_OVERVIEW -> selectTodayItem(null);
+            case SELECT_TASK -> taskList.toggle(action.target.item.key());
+            case SHOW_OVERVIEW -> taskList.select(null);
             case HIDE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.HIDE);
             case RESTORE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.RESTORE);
             case TOMORROW -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> today.moveItem.tomorrow(
@@ -307,14 +291,6 @@ public final class TodayViewModel extends ViewModel {
                     todayCoordinator.applyStepAction(action);
             default -> throw new AssertionError("Unhandled Today action " + action.kind);
         }
-    }
-
-    private void selectTodayItem(@Nullable String key) {
-        restoringSelection = false;
-        TodayUiModel selected = overview.select(key, allTasksVisible);
-        selectedItemKey = selected.focus == null ? null : key;
-        savedState.set("today_selected_item", selectedItemKey);
-        todayCoordinator.rebind(selected);
     }
 
     private void publishStepDialog(@Nullable StepDialogDraft draft) {
@@ -635,14 +611,7 @@ public final class TodayViewModel extends ViewModel {
         TodayUiModel composed = content.dashboard.withCalendar(content.calendar.events());
         synchronized (stateLock) { loadedDate = content.date; }
         if (flowDeadlines != null) flowDeadlines.update(composed.flowRuns);
-        synchronized (actionLock) {
-            overview = composed;
-            overviewLoaded = true;
-            if (restoringSelection && !listScopeKnown)
-                todayCoordinator.rebind(overview);
-            else
-                selectTodayItem(selectedItemKey);
-        }
+        taskList.overviewChanged(composed);
     }
 
     private void fail(UiCommand key, String message, RuntimeException error) {

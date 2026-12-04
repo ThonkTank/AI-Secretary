@@ -5,11 +5,10 @@ import de.thonktank.autosecretary.ui.today.TodayDialogHost;
 import de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView;
 import de.thonktank.autosecretary.presentation.editor.TaskEditorRequestHost;
 
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksAction;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksRequestHost;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksScreenState;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksUiState;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksViewModel;
+import de.thonktank.autosecretary.presentation.management.TaskManagementRequestHost;
+import de.thonktank.autosecretary.presentation.management.TaskManagementScreenState;
+import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
+import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
 import de.thonktank.autosecretary.presentation.legacy.LegacyStateFlowBinder;
 import de.thonktank.autosecretary.presentation.editor.TaskEditorComposeHostView;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
@@ -65,7 +64,7 @@ public class MainActivity extends ComponentActivity {
     private TodayViewModel todayViewModel;
     private AppShellViewModel shellViewModel;
     private TaskEditorViewModel editorViewModel;
-    private AllTasksViewModel allTasksViewModel;
+    private TaskManagementViewModel taskManagementViewModel;
     private OptionsViewModel optionsViewModel;
     private SecretaryScreenBinding secretaryScreen;
 
@@ -83,9 +82,9 @@ public class MainActivity extends ComponentActivity {
     private FrameLayout root;
     private LinearLayout dashboardScreen;
     private LinearLayout dashboardContent;
-    private AllTasksUiState allTasksState = AllTasksUiState.empty();
+    private TaskManagementUiState taskManagementState = TaskManagementUiState.empty();
     private TaskEditorScreenState editorState;
-    private AllTasksRequestHost allTasksRequests;
+    private TaskManagementRequestHost taskManagementRequests;
     private TaskEditorRequestHost editorRequests;
     private String handledRewardEffectId;
     private TaskEditorCoordinator editorCoordinator;
@@ -124,8 +123,10 @@ public class MainActivity extends ComponentActivity {
                 new AppShellViewModel.Factory(container)).get(AppShellViewModel.class);
         todayViewModel = new ViewModelProvider(this,
                 new TodayViewModel.Factory(container, shellViewModel::requestEditor)).get(TodayViewModel.class);
-        allTasksViewModel = new ViewModelProvider(this,
-                new AllTasksViewModel.Factory(container, shellViewModel::requestEditor)).get(AllTasksViewModel.class);
+        taskManagementViewModel = new ViewModelProvider(this,
+                new TaskManagementViewModel.Factory(container, shellViewModel::requestEditor, todayViewModel.taskList))
+                .get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class);
+        todayViewModel.taskList.restoreScope(shellViewModel.restoredTaskListDestination());
         optionsViewModel = new ViewModelProvider(this,
                 new OptionsViewModel.Factory(container)).get(OptionsViewModel.class);
         shellState = shellViewModel.state().getValue();
@@ -134,13 +135,13 @@ public class MainActivity extends ComponentActivity {
         renderer = new DashboardRenderer(this, scroll, dashboardContent,
                 todayViewModel::dispatch,
                 optionsViewModel::dispatch, versionName(),
-                rewardAnchors, allTasksViewModel::dispatch);
-        renderer.setNavigate(destination -> shellViewModel.dispatch(AppShellAction.destinationSelected(destination)));
+                rewardAnchors, taskManagementViewModel::dispatch, todayViewModel.taskList::setControls);
+        renderer.setNavigate(this::navigate);
         editorRequests = new TaskEditorRequestHost(this,
                 id -> editorViewModel.dispatch(TaskEditorAction.acknowledgeRequest(id)));
-        allTasksRequests = new AllTasksRequestHost(this, allTasksViewModel::dispatch, renderer::rejectPendingDrop);
+        taskManagementRequests = new TaskManagementRequestHost(this, taskManagementViewModel::dispatch, renderer::rejectPendingDrop);
         todayDialogs = new TodayDialogHost(this, findViewById(R.id.step_quick_editor_host),
-                todayViewModel, allTasksViewModel::dispatch, renderer::taskHeader,
+                todayViewModel, taskManagementViewModel::dispatch, renderer::taskHeader,
                 renderer::rejectPendingDrop, this::requestTimerPermissions, savedInstanceState);
         editorState = editorViewModel.state().getValue();
         editorCoordinator = new TaskEditorCoordinator(this, root, dashboardScreen,
@@ -169,15 +170,15 @@ public class MainActivity extends ComponentActivity {
         LegacyStateFlowBinder.observe(this, shellViewModel.state(), this::renderShellState);
         LegacyStateFlowBinder.observe(this, todayViewModel.state(), this::renderTodayState);
         LegacyStateFlowBinder.observe(this, editorViewModel.state(), this::renderEditorState);
-        LegacyStateFlowBinder.observe(this, allTasksViewModel.state(),
-                this::renderAllTasksState);
+        LegacyStateFlowBinder.observe(this, taskManagementViewModel.state(),
+                this::renderTaskManagementState);
         LegacyStateFlowBinder.observe(this, optionsViewModel.state(), this::renderOptionsState);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
                 if (editorCoordinator != null && editorCoordinator.handleBack()) return;
                 if (shellState.navigation == NavigationDestination.MANAGEMENT
                         || shellState.navigation == NavigationDestination.ASSISTANT) {
-                    shellViewModel.dispatch(AppShellAction.destinationSelected(shellViewModel.taskListDestination()));
+                    navigate(todayViewModel.taskList.destination());
                     return;
                 }
                 if (renderer != null && renderer.handleTodayBack()) return;
@@ -260,8 +261,8 @@ public class MainActivity extends ComponentActivity {
         screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         footer = new FooterNavigationView(this, destination -> {
             if (shellViewModel != null)
-                shellViewModel.dispatch(AppShellAction.destinationSelected(destination == NavigationDestination.TODAY
-                        ? shellViewModel.taskListDestination() : destination));
+                navigate(destination == NavigationDestination.TODAY
+                        ? todayViewModel.taskList.destination() : destination);
         });
         screen.addView(footer, new LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT));
         rewardAnimator = new RewardAnimator(root, header, rewardAnchors);
@@ -284,10 +285,16 @@ public class MainActivity extends ComponentActivity {
         footer.bind(NavigationDestination.TODAY, initial);
     }
 
+    private void navigate(NavigationDestination destination) {
+        if (destination.isTaskList()) todayViewModel.taskList.showAll(destination == NavigationDestination.ALL_TASKS);
+        shellViewModel.dispatch(AppShellAction.destinationSelected(destination));
+    }
+
     private void renderShellState(AppShellScreenState state) {
         if (state == null) return;
         shellState = state;
-        todayViewModel.showAllExecutions(shellViewModel.taskListDestination() == NavigationDestination.ALL_TASKS);
+        if (state.navigation.isTaskList())
+            todayViewModel.taskList.showAll(state.navigation == NavigationDestination.ALL_TASKS);
         render();
     }
 
@@ -312,7 +319,7 @@ public class MainActivity extends ComponentActivity {
             header.bind(container.clock.time(), shellState.palette, todayState.today().xpProgress);
         }
         footer.bind(shellState.navigation, shellState.palette);
-        renderer.render(shellState, todayState, allTasksState, optionsState);
+        renderer.render(shellState, todayState, taskManagementState, optionsState);
         if (shellState.navigation == NavigationDestination.ASSISTANT) {
             if (secretaryScreen == null) {
                 SecretaryViewModel model = new ViewModelProvider(this, new SecretaryViewModel.Factory(container))
@@ -330,25 +337,9 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void openChatTask(String key) {
-        TodayUiModel day = todayViewModel.state().getValue().today();
-        java.util.List<TodayUiModel.OpenTask> tasks = new java.util.ArrayList<>(day.openTasks);
-        tasks.addAll(day.otherTasks);
-        for (var task : tasks) if (task.row.actionTarget.item.key().equals(key)) {
-            boolean all = !day.openTasks.contains(task);
-            if (allTasksState != null && !de.thonktank.autosecretary.presentation.alltasks.TaskListProjection
-                    .rows(day, allTasksState, all, false).stream().anyMatch(row -> row.entry() != null
-                    && row.entry().task != null && key.equals(row.entry().task.actionTarget.item.key()))) {
-                allTasksViewModel.dispatch(AllTasksAction.resetFilters());
-                allTasksViewModel.dispatch(AllTasksAction.queryChanged(""));
-            }
-            shellViewModel.dispatch(AppShellAction.destinationSelected(all
-                    ? NavigationDestination.ALL_TASKS : NavigationDestination.TODAY));
-            todayViewModel.showAllExecutions(all);
-            var focus = todayViewModel.state().getValue().today().focus;
-            if (focus == null || !focus.actionTarget.item.key().equals(key))
-                todayViewModel.dispatch(TodayAction.selectTask(task.row.actionTarget));
-            return;
-        }
+        NavigationDestination destination = todayViewModel.taskList.openExecution(key,
+                taskManagementViewModel.state().getValue().content.listCatalog);
+        if (destination != null) navigate(destination);
     }
 
     private void openEditorTarget(AppDestination target) {
@@ -386,11 +377,11 @@ public class MainActivity extends ComponentActivity {
         renderer.animateEditorTransition(editorCoordinator::completeDeferredOpen);
     }
 
-    private void renderAllTasksState(AllTasksScreenState state) {
+    private void renderTaskManagementState(TaskManagementScreenState state) {
         if (state == null) return;
-        allTasksState = state.content;
+        taskManagementState = state.content;
         render();
-        allTasksRequests.show(state.firstRequest());
+        taskManagementRequests.show(state.firstRequest());
     }
 
     private void renderEditorState(TaskEditorScreenState state) {

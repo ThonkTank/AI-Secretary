@@ -9,7 +9,7 @@ import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksActionSink;
+import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink;
 import de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.TodayRequest;
@@ -27,7 +27,7 @@ public final class TodayDialogHost {
     private final StepNoteDialog stepNoteDialog;
     private final StepEditorComposeHostView stepEditor;
     private final TodayViewModel todayViewModel;
-    private final AllTasksActionSink allTasksActions;
+    private final TaskManagementActionSink taskManagementActions;
     private final Function<String, SwipeHeader> taskHeader;
     private final Runnable rejectPendingDrop;
     private final Runnable requestTimerPermissions;
@@ -35,14 +35,14 @@ public final class TodayDialogHost {
     private AlertDialog todayRequestWindow;
 
     public TodayDialogHost(Activity activity, StepEditorComposeHostView stepEditor,
-                           TodayViewModel todayViewModel, AllTasksActionSink allTasksActions,
+                           TodayViewModel todayViewModel, TaskManagementActionSink taskManagementActions,
                            Function<String, SwipeHeader> taskHeader, Runnable rejectPendingDrop,
                            Runnable requestTimerPermissions,
                            Bundle savedState) {
         this.activity = activity;
         this.stepEditor = stepEditor;
         this.todayViewModel = todayViewModel;
-        this.allTasksActions = allTasksActions;
+        this.taskManagementActions = taskManagementActions;
         this.taskHeader = taskHeader;
         this.rejectPendingDrop = rejectPendingDrop;
         this.requestTimerPermissions = requestTimerPermissions;
@@ -107,7 +107,7 @@ public final class TodayDialogHost {
                                     acknowledgeRequest(request.id);
                                     TaskListControls.choosePriority(activity,
                                             TaskId.of(request.target.taskId),
-                                            allTasksActions);
+                                            taskManagementActions);
                                 }
                             })
                     .setOnCancelListener(dialog -> acknowledgeRequest(request.id)).show();

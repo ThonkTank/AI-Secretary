@@ -156,7 +156,7 @@ public final class FlowDeadlineIntegrationTest {
         content.setOrientation(LinearLayout.VERTICAL); scroll.addView(content); host.get().setContentView(scroll);
         renderer = new DashboardRenderer(host.get(), scroll, content, model::dispatch,
                 action -> fail("Unexpected options action"), "test", new RewardAnchorRegistry(),
-                action -> fail("Unexpected all-tasks action"));
+                action -> fail("Unexpected all-tasks action"), (filter, order) -> { });
         model.setFlowForeground(true); drain();
     }
 

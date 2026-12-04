@@ -20,7 +20,7 @@
             android:exported="false"
             android:theme="@style/ComposeHarnessTheme" />
         <activity
-            android:name=".AllTasksComposeHarnessActivity"
+            android:name=".TaskManagementComposeHarnessActivity"
             android:exported="false"
             android:theme="@style/ComposeHarnessTheme" />
         <activity

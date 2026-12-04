@@ -33,10 +33,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksAction;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksActionSink;
-import de.thonktank.autosecretary.presentation.alltasks.AllTasksUiState;
-import de.thonktank.autosecretary.presentation.alltasks.TaskListProjection;
+import de.thonktank.autosecretary.presentation.management.TaskManagementAction;
+import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
 
 /** Keeps every leaf in the timeline and mounts one reusable step panel below its header. */
 public final class TodayOverviewView extends LinearLayout {
@@ -106,11 +106,11 @@ public final class TodayOverviewView extends LinearLayout {
     }
 
     public void bind(TodayUiModel dashboard, DayPalette palette) {
-        bind(dashboard, palette, AllTasksUiState.empty(), false, false, action -> {});
+        bind(dashboard, palette, TaskListCatalog.empty(), false, false, action -> {});
     }
 
-    public void bind(TodayUiModel dashboard, DayPalette palette, AllTasksUiState catalog, boolean all,
-                     boolean priority, AllTasksActionSink catalogActions) {
+    public void bind(TodayUiModel dashboard, DayPalette palette, TaskListCatalog catalog, boolean all,
+                     boolean priority, TaskManagementActionSink catalogActions) {
         this.palette = palette;
         List<TaskListProjection.Row> items = TaskListProjection.rows(dashboard, catalog, all, priority);
         if (PresentationTrace.enabled())
@@ -146,7 +146,7 @@ public final class TodayOverviewView extends LinearLayout {
 
     private void submitRows(List<TaskListProjection.Row> items, String selected,
                             Map<String, TodayUiModel.OpenTask> executions, Map<String, Integer> occurrences,
-                            boolean all, AllTasksActionSink catalogActions) {
+                            boolean all, TaskManagementActionSink catalogActions) {
         timeline.submit(new ViewportColumn.Rows() {
             public int size() { return Math.max(1, items.size()); }
             public String key(int index) {
@@ -176,7 +176,7 @@ public final class TodayOverviewView extends LinearLayout {
 
     private View bindRow(TaskListProjection.Row projected, int index, View previous, String selected,
                          Map<String, TodayUiModel.OpenTask> executions, Map<String, Integer> occurrences, boolean allDates,
-                         AllTasksActionSink catalogActions) {
+                         TaskManagementActionSink catalogActions) {
         TimelineItemUiModel item = projected.entry();
         if (item == null) {
             var definition = projected.definition();
@@ -387,7 +387,7 @@ public final class TodayOverviewView extends LinearLayout {
             titleTarget.setContentDescription(titleTarget.getContentDescription() + ", " + qualifier);
         }
 
-        void bindTemplate(AllTasksUiState.TaskItem definition, DayPalette colors, AllTasksActionSink sink) {
+        void bindTemplate(TaskListCatalog.Placement definition, DayPalette colors, TaskManagementActionSink sink) {
             bindSurface(colors, colors.leaf1, colors.leaf1Edge, 0f, 0f);
             var task = definition.task;
             title.setText(task.title);
@@ -400,7 +400,7 @@ public final class TodayOverviewView extends LinearLayout {
             vessel.setVisibility(GONE);
             chains.setVisibility(GONE);
             titleTarget.setContentDescription(task.title + ", " + status);
-            titleTarget.setOnClickListener(v -> sink.emit(AllTasksAction.editTask(task.id)));
+            titleTarget.setOnClickListener(v -> sink.emit(TaskManagementAction.editTask(task.id)));
             Runnable choose = () -> TaskListControls.choosePriority(getContext(), task.id, sink);
             titleTarget.setOnLongClickListener(v -> {
                 if (!drag.begin(this, "template:" + definition.cardKey, choose)) choose.run();

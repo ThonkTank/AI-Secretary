@@ -38,7 +38,7 @@ class FlowProductEditorInstrumentationTest {
         }
     }
 
-    @Test fun typePickerCreatesANormalTaskAndAllTasksOpensItForEditing() {
+    @Test fun typePickerCreatesANormalTaskAndTaskManagementOpensItForEditing() {
         val context = instrumentation.targetContext
         val title = "Aufgabenprüfung ${UUID.randomUUID()}"
         val renamed = "$title geändert"
@@ -64,7 +64,7 @@ class FlowProductEditorInstrumentationTest {
                 val created = catalogTask(title)
                 assertEquals(TaskKind.TASK, created.kind)
 
-                openFromAllTasks(title)
+                openFromTaskManagement(title)
                 awaitText(R.string.editor_ctx_edit)
                 val titleRow = context.getString(R.string.a11y_editor_summary_row,
                     context.getString(R.string.field_title_label), title, context.getString(R.string.editor_change))
@@ -137,7 +137,7 @@ class FlowProductEditorInstrumentationTest {
         }
     }
 
-    @Test fun typePickerCreatesAFlowAndAllTasksOpensTheDedicatedEditor() {
+    @Test fun typePickerCreatesAFlowAndTaskManagementOpensTheDedicatedEditor() {
         val context = instrumentation.targetContext
         val container = AutoSecretaryApplication.from(context).container()
         val title = "Ablaufprüfung ${UUID.randomUUID()}"
@@ -161,7 +161,7 @@ class FlowProductEditorInstrumentationTest {
                 finishFlow()
                 val created = catalogTask(title)
                 assertEquals(TaskKind.FLOW, created.kind)
-                openFromAllTasks(title)
+                openFromTaskManagement(title)
                 assertEquals(title, input("title").text)
                 input("title").text = renamed
                 finishFlow()
@@ -198,7 +198,7 @@ class FlowProductEditorInstrumentationTest {
         click(By.text(type), "$type anlegen")
     }
 
-    private fun openFromAllTasks(title: String) {
+    private fun openFromTaskManagement(title: String) {
         val context = instrumentation.targetContext
         val tab = By.res(context.resources.getResourceName(R.id.task_list_filter))
         click(tab, "Filter öffnen")

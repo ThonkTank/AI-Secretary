@@ -29,6 +29,17 @@ Darstellungstechnik braucht einen konkreten Anlass am betroffenen Bedienpfad. De
 Zustandsbesitzer liefert weiterhin Aktionen und Bildschirmzustand. Für Umbauten gelten die
 [visuellen und nativen Nachweise](teststrategie.md).
 
+Die Liste verwendet Art und ID der Ausführung auch beim Öffnen aus dem Chat. In der
+Tagesreihenfolge verschiebt ein Drop diese Ausführung. In der Prioritätsreihenfolge
+verschiebt er die Definition mit ihren Platzierungen innerhalb derselben Priorität.
+Der View hält Scrollposition, angehobene Zeile und Drop-Vorschau. [Listenprojektion](../../app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListProjection.java) · [Drop-Vertrag](../../app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListDrop.java)
+
+Beim Wiederherstellen eines älteren Prozesses liest die Liste den Umfang aus der Shell
+und Filter und Sortierung aus dem bisherigen Verwaltungsstand. Der Schlüssel
+`today_selected_item` benennt weiterhin die geöffnete Ausführung. Der Android-Registry-Schlüssel
+der umbenannten Verwaltung bleibt erhalten, damit ausstehende Bestätigungen und ihre
+Anfragennummer wiedergefunden werden. [Prozesswiederherstellung](../../app/src/test/java/de/thonktank/autosecretary/UiComponentRobolectricTest.java)
+
 ## Today-Datenfluss
 
 Schrittaktionen wie Erfassen und Korrigieren folgen diesem Pfad.
@@ -97,29 +108,29 @@ Die Befehle starten im Repository-Stamm. Wähle den Test für das Verhalten, das
 
 | Änderung | Zuständiger Code und Datenpfad | Gezielter Test |
 | --- | --- | --- |
-| Zwischen „Heute“ und „Alle“ wechseln und filtern | Die Shell wählt den Umfang, `AllTasksViewModel` besitzt die Filter. `TaskListProjection.rows` führt Tagesausführungen mit ihren Katalogplatzierungen zusammen. | `./gradlew :app:testInstrumentationUnitTest --tests "*AllTasksUiStateTest.allIncludesFutureTemplatesAndSortsByPriorityBeforeCatalogOrder"` · [Nativer Listenpfad](../../app/src/androidTest/java/de/thonktank/autosecretary/TaskListViewportTest.java) für Filter, Scrollposition, geöffnetes Blatt und Wischen bei 1.200 Aufgaben. |
+| Zwischen „Heute“ und „Alle“ wechseln und filtern | `TaskListStateOwner` besitzt Umfang, Filter, Sortierung und geöffnete Ausführung. Er prüft Chat-Verweise mit derselben Projektion wie die sichtbare Liste. `TaskListProjection.rows` führt Tagesausführungen mit ihren Katalogplatzierungen zusammen. | `./gradlew :app:testInstrumentationUnitTest --tests "*TaskListProjectionTest.allIncludesFutureTemplatesAndSortsByPriorityBeforeCatalogOrder"` · [Nativer Listenpfad](../../app/src/androidTest/java/de/thonktank/autosecretary/TaskListViewportTest.java) für Filter, Scrollposition, geöffnetes Blatt und Wischen bei 1.200 Aufgaben. |
 | Countdown im offenen Aufgabenblatt | `TodayViewModel` veröffentlicht den Timerstand. `DashboardRenderer` aktualisiert das Detail. Tagesmodell, Katalog und Palette bestimmen, wann die Liste erneut gebunden wird. | `./gradlew :app:testInstrumentationUnitTest --tests '*DashboardCharacterizationTest.tenTimerTicksUpdateTheOpenStepWithoutRebuildingTheLargeList'` |
 | Nachricht senden und Vorschlag übernehmen | `SecretaryViewModel` liest die letzten Nachrichten und die fachliche Tageswarteschlange. Der Assistent lädt passende Aufgabennamen und die Definition der gewählten Aufgabe bei Bedarf. `BundledAssistant` erzeugt die Modellantwort mit llama.cpp auf dem Gerät. Bei Bestätigung führt `ApplyAgentTaskChangeSet` die Änderungen in der Gesprächstransaktion aus. | `./gradlew :app:testInstrumentationUnitTest --tests "*SecretaryViewModelRobolectricTest" --tests "*AgentTaskIntegrationRobolectricTest"` |
 | Normalaufgabe anlegen oder bearbeiten | [TaskEditorViewModel](../../app/src/main/java/de/thonktank/autosecretary/TaskEditorViewModel.java) hält den Wizardzustand. `TaskEditorSessionStore` sichert Entwurf und Ausgangsstand app-privat. Android hält die Sitzungskennung und bei neuen Aufgaben den Erstellbeleg. `SaveTaskConfiguration` speichert Aufgabe, Schrittvorlagen und den Beleg für die Erstellung bzw. Änderung gemeinsam. | `./gradlew :app:testInstrumentationUnitTest --tests '*TaskEditorHostRestorationTest' --tests '*PresentationStateRobolectricTest.committed*'` |
 | Lauf starten, Schritt abschließen oder Tau einsammeln | `GraphFlowRuntime` nimmt die Kandidaten-ID zum Start, die Lauf-Schritt-ID zum Abschließen und die Lauf-ID zum Einsammeln. Graphzustand, Ressourcen und Buchungen teilen eine Room-Transaktion. Ein erneut gestarteter, bereits verbrauchter Kandidat liefert `NOT_FOUND`. | `./gradlew :app:testInstrumentationUnitTest --tests '*GraphFlowRuntimePersistenceTest'` prüft konkurrierende Kommandos, Kapazitätsgrenzen, Abbruch und Wiederanlauf. |
 | Wartezeit im Ablaufmonitor ändern | `LoadGraphFlowSheets` liefert die Schritte des eingefrorenen Laufs. Der Dialog übergibt Lauf-ID und Warte-ID an `GraphFlowRuntime.adjustWait`. | Die native Probe `de.thonktank.autosecretary.GraphFlowRunWaitInstrumentationTest` führt Abbrechen, Bestätigen und erneutes Öffnen durch. |
 | Ablauf bearbeiten oder wiederherstellen | `FlowSetupActivity` öffnet den Kacheleditor. [FlowEditorViewModel](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorViewModel.kt) und [FlowEditorSessionStore](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorSessionStore.kt) erhalten Formular und Undo. `SaveFlowGraph` speichert den Graphen samt Quittung für denselben Auftragsschlüssel. | `./gradlew :app:testInstrumentationUnitTest --tests '*FlowEditorHostRestorationTest' --tests '*FlowGraphEditorPersistenceTest'` |
-| Aktion in Heute | [TodayViewModel](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayViewModel.java) leitet die `TodayAction` an den Use Case. `TodayCoordinator` und `TodayReducer` besitzen Auswahl und laufende Umsortierung. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayActionIntegrationRobolectricTest'` |
+| Aktion in Heute | [TodayViewModel](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayViewModel.java) leitet die `TodayAction` an den Use Case. `TodayCoordinator` und `TodayReducer` besitzen die Schrittauswahl und laufende Umsortierung im geöffneten Blatt. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayActionIntegrationRobolectricTest'` |
 | Schritt erfassen, abschließen oder rückgängig machen | [StepExecutionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java) erfasst und korrigiert Ergebnisse. [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java) verbucht Abschluss, Ernte und Undo. | `./gradlew :core-domain:test --tests '*TodayStepExecutionTest' --tests '*CompletionInMemoryTest'` |
-| Aufgaben im Katalog laden | [LoadTaskCatalog](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/LoadTaskCatalog.java) liest Aufgaben, Vorlagen und Zeitplatzierungen in einer Transaktion. `AllTasksViewModel` stellt das Ergebnis für „Alles“ bereit. | `./gradlew :app:testInstrumentationUnitTest --tests '*UseCaseRobolectricTest.editorCatalogAndTodayReadTheSameCanonicalSchedule*'` |
+| Aufgaben im Katalog laden | [LoadTaskCatalog](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/LoadTaskCatalog.java) liest Aufgaben, Vorlagen und Zeitplatzierungen in einer Transaktion. `TaskManagementViewModel` stellt das Ergebnis für die Verwaltung und die gemeinsame Liste bereit. | `./gradlew :app:testInstrumentationUnitTest --tests '*UseCaseRobolectricTest.editorCatalogAndTodayReadTheSameCanonicalSchedule*'` |
 | Gefilterte Room-Abfragen mit vielen IDs | [RoomIdQueries](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomIdQueries.java) teilt die ID-Liste für die Room-Adapter in SQLite-kompatible Gruppen. Der Dashboardtest prüft Zuordnung, Reihenfolge und Abfragezahl bei 0, 999, 1.000 und 2.001 Schritten. | `./gradlew :app:testInstrumentationUnitTest --tests '*UseCaseRobolectricTest.dashboardReadsRepetitionsAcrossSqliteBindBoundaries*'` |
 | Widget-Aktion ausführen | `TaskActionReceiver` nimmt die Aktion entgegen. `TaskActionHandler` löst sie für die übergebene Ausführungs- oder Schritt-ID aus. Beim Umschalten eines Schritts entfernt derselbe Schreibauftrag wie in Heute die zugehörigen Timer. `WidgetContentReader` verwendet die gelesenen Inhalte bei Größen-, Paletten- und Countdownänderungen weiter. | `./gradlew :app:testInstrumentationUnitTest --tests "*TaskWritePathTest.coldWidgetToggleClearsBothStoredTimersAndCancelsTheirAlarms" --tests "*WidgetContentReaderTest"` |
 | Kalendereinträge anzeigen | `CalendarRepository` liest den Android-Provider mit der gewählten Berechtigung und Tagesgrenze. Ein ContentObserver meldet Änderungen. | `./gradlew :app:testInstrumentationUnitTest --tests '*CalendarIntegrationRobolectricTest'` |
 | App aktualisieren | Das Releasewerkzeug bindet Paket, Signatur und Kandidat. Der Updater prüft den Download und übergibt die APK an den Systeminstaller. | [Signierte Upgradeprüfung](../releasing.md) |
 
-Auf einem angeschlossenen Android-Testgerät prüfen diese beiden Klassen den Weg vom Typwähler über Speichern und Bearbeiten aus „Alles“ sowie das Laden von 1.200 Katalogeinträgen mit drei SELECTs.
+Auf einem angeschlossenen Android-Testgerät prüfen diese beiden Klassen den Weg vom Typwähler über Speichern und Bearbeiten aus der Verwaltung sowie das Laden von 1.200 Katalogeinträgen mit drei SELECTs.
 
 ```bash
 ./gradlew :app:connectedInstrumentationAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=de.thonktank.autosecretary.FlowProductEditorInstrumentationTest,de.thonktank.autosecretary.TaskCatalogScaleTest
 ```
 
-Die native Monitorprobe öffnet den Ablaufmonitor über „Alle“. Sie bricht die Änderung einer Wartezeit ab, bestätigt anschließend einen neuen Termin und prüft beim erneuten Öffnen der Datenbank den betroffenen Schritt, seine Geschwister und die bestehende Kapazitätsbindung.
+Die native Monitorprobe öffnet den Ablaufmonitor über die Verwaltung. Sie bricht die Änderung einer Wartezeit ab, bestätigt anschließend einen neuen Termin und prüft beim erneuten Öffnen der Datenbank den betroffenen Schritt, seine Geschwister und die bestehende Kapazitätsbindung.
 
 ```bash
 ./gradlew :app:connectedInstrumentationAndroidTest \
@@ -136,10 +147,11 @@ Die native Monitorprobe öffnet den Ablaufmonitor über „Alle“. Sie bricht d
 | Notiz- oder Schrittentwurf in Heute | `TodayStepDialogs` besitzt die Sitzung und veröffentlicht den Entwurf im `TodayScreenState` |
 | Navigation auf oberster Ebene und veröffentlichter Shell-Zustand | `AppShellViewModel` |
 | Gemeinsame Palette für die Shell, den Ablaufeditor und den Ablaufmonitor | `AppAppearance` berechnet die Palette aus Anzeigeeinstellungen und Uhr. Die Shell, `FlowSetupActivity` und `FlowRunsActivity` beziehen sie aus dieser Quelle. |
-| Alles-Filter, Modus, Karten und Filterbereich | `AllTasksViewModel` |
+| Listenansicht „Heute“ oder „Alle“, Filter, Sortierung und ausgewählte Ausführung | [TaskListStateOwner](../../app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListStateOwner.java) |
+| Verwaltungsmodus, aufgeklappte Katalogkarten und Bestätigungsanfragen | `TaskManagementViewModel` |
 | Laufende Graphschritte im Monitor, Lese- und Schreibstatus sowie Fehler | `FlowRunsViewModel` veröffentlicht `FlowRunsScreenState`. `FlowRunsActivity` empfängt Room-Änderungsmeldungen über `PresentationInvalidationSource.flowRunChanges` und löst den erneuten Lesevorgang über `LoadFlowRuns` aus. Ein Uhrtick aktualisiert die Zeit im Screen State. |
 | Geänderter Wartetermin eines Laufzweigs | Der Dialog übergibt die Wahl an das ViewModel. `GraphFlowRuntime.adjustWait` schreibt über `FlowGraphRunRepository` im Room-Transaktionskontext. Anschließend plant `FlowWakeScheduler` den nächsten Wecktermin. |
-| Alles-Dropdown, Swap-Auswahl und aktiver Drag | `AllTasksComposeScreen` |
+| Verwaltungsdropdown, Swap-Auswahl und aktiver Drag im Katalog | `TaskManagementComposeScreen` |
 | Aufgabenentwurf, Wizardnavigation, Feedback und Prompt | `EditorUiState` im `TaskEditorViewModel` |
 | Blattform, Clip, Transformation und lokale Anker | `LeafSurface` |
 
