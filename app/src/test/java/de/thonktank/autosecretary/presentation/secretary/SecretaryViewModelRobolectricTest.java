@@ -3,6 +3,7 @@ package de.thonktank.autosecretary;
 import static org.junit.Assert.*;
 
 import androidx.room.Room;
+import androidx.room.RoomDatabase;
 import androidx.test.core.app.ApplicationProvider;
 import de.thonktank.autosecretary.agent.*;
 import de.thonktank.autosecretary.data.local.AgentMessageEntity;
@@ -10,6 +11,9 @@ import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.secretary.SecretaryViewModel;
+import java.io.File;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -22,7 +26,9 @@ import java.util.concurrent.TimeUnit;
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
@@ -45,9 +51,14 @@ public final class SecretaryViewModelRobolectricTest {
     private final List<List<String>> requests = new CopyOnWriteArrayList<>();
     private final List<MessageQuery> messageQueries = new CopyOnWriteArrayList<>();
 
+    @Rule public final TemporaryFolder files = new TemporaryFolder();
+
     @Before public void setup() {
-        database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),
-                AppDatabase.class).allowMainThreadQueries()
+        connect(Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class));
+    }
+
+    private void connect(RoomDatabase.Builder<AppDatabase> builder) {
+        database = builder.allowMainThreadQueries()
                 .setQueryCallback((sql, args) -> {
                     if (sql.startsWith("SELECT * FROM agent_messages"))
                         messageQueries.add(new MessageQuery(sql, new ArrayList<>(args)));
@@ -118,6 +129,79 @@ public final class SecretaryViewModelRobolectricTest {
         assertEquals("REJECTED", conversation.proposal("proposal-1").status);
         assertEquals(3, conversation.latestMessages(4).size());
         assertTrue(app.catalog.loadTaskCatalog.execute().items.isEmpty());
+    }
+
+    @Test public void previouslyStoredRenameSurvivesReopeningAndReplaysOnce() throws Exception {
+        restoreBaselineProposal("rename");
+        startViewModel();
+        AgentTaskChangeSet pending = viewModel.state().getValue().pendingProposal;
+        assertEquals("legacy-rename", pending.id);
+        viewModel.confirm(pending.id);
+        awaitIdle();
+        assertEquals("APPLIED", conversation.proposal(pending.id).status);
+        TaskDefinition edited = app.catalog.loadAgentTaskCatalog.execute(List.of(TaskId.of("domain-1")))
+                .get(0).definition;
+        assertEquals("Abendlektüre", edited.title);
+        assertEquals(Integer.valueOf(2), edited.remainingCount);
+        assertEquals("bookmark", edited.steps.get(0).id);
+        assertEquals("Bibliothek", edited.note);
+        assertEquals("Lesezeichen", edited.steps.get(0).note);
+
+        reopenProposalDatabase();
+        assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(pending).status);
+        assertEquals("APPLIED", conversation.proposal(pending.id).status);
+        assertEquals(3, conversation.latestMessages(10).size());
+    }
+
+    @Test public void previouslyStoredDeleteSurvivesReopeningAndReplaysOnce() throws Exception {
+        restoreBaselineProposal("delete");
+        startViewModel();
+        AgentTaskChangeSet pending = viewModel.state().getValue().pendingProposal;
+        assertEquals("legacy-delete", pending.id);
+        viewModel.confirm(pending.id);
+        awaitIdle();
+        assertEquals("APPLIED", conversation.proposal(pending.id).status);
+        assertTrue(app.catalog.loadTaskCatalog.execute().items.isEmpty());
+
+        reopenProposalDatabase();
+        assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(pending).status);
+        assertEquals("APPLIED", conversation.proposal(pending.id).status);
+        assertEquals(3, conversation.latestMessages(10).size());
+    }
+
+    @Test public void changedCounterMakesAPreviouslyStoredDeleteStale() throws Exception {
+        restoreBaselineProposal("delete");
+        app.today.materializeDue.execute();
+        startViewModel();
+        viewModel.confirm("legacy-delete");
+        awaitIdle();
+        assertEquals("STALE", conversation.proposal("legacy-delete").status);
+        assertEquals(Integer.valueOf(1), app.catalog.loadTaskCatalog.execute().items.get(0).task.remainingCount);
+    }
+
+    private void reopenProposalDatabase() {
+        database.close();
+        File file = new File(files.getRoot(), "proposals.db");
+        connect(Room.databaseBuilder(ApplicationProvider.getApplicationContext(),
+                AppDatabase.class, file.getAbsolutePath()));
+    }
+
+    // Payloads and fingerprints captured from the supported 0.2.226 prompt and storage codec.
+    private void restoreBaselineProposal(String operation) throws Exception {
+        reopenProposalDatabase();
+        var step = new TaskStepDefinition("bookmark", 0, "Kapitel lesen", 0, 0,
+                StepPrescription.forAmount(StepAmount.duration(900)), "Lesezeichen", StepActivationKind.SCHEDULED);
+        var task = new TaskDefinition("Lesen", 15, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES, null, null, 2, null, "Bibliothek", List.of(step));
+        assertEquals(TaskId.of("domain-1"), app.catalog.create.execute(task));
+        String id = "legacy-" + operation;
+        try (InputStream input = getClass().getResourceAsStream("/agent/0.2.226/" + operation + ".json")) {
+            assertNotNull(input);
+            String payload = new String(input.readAllBytes(), StandardCharsets.UTF_8).trim();
+            conversation.appendMessage("question", "user", "Lesen bearbeiten", 1);
+            conversation.appendReply("question", "reply", "Soll ich diese Änderung übernehmen?", id, payload, 2);
+        }
+        reopenProposalDatabase();
     }
 
     @Test public void longHistoryPagesInOrderAndRetriesUseOneBoundedContextRead() throws Exception {
