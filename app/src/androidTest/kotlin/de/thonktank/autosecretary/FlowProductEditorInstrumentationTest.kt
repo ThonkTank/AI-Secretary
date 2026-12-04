@@ -1,6 +1,13 @@
 package de.thonktank.autosecretary
 
 import android.content.Intent
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.v2.runEmptyComposeUiTest
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
@@ -81,7 +88,8 @@ class FlowProductEditorInstrumentationTest {
         } finally { deleteTestTasks(title, renamed) }
     }
 
-    @Test fun concurrentTaskEditsSaveTheChosenTitleAndStoredNoteThroughTheProductHost() {
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun concurrentTaskEditsSaveTheChosenTitleAndStoredNoteThroughTheProductHost() = runEmptyComposeUiTest {
         val context = instrumentation.targetContext
         val catalog = AutoSecretaryApplication.from(context).container().catalog
         val title = "Konflikt ${UUID.randomUUID()}"
@@ -102,8 +110,9 @@ class FlowProductEditorInstrumentationTest {
                 val titleRow = context.getString(R.string.a11y_editor_summary_row,
                     context.getString(R.string.field_title_label), title, context.getString(R.string.editor_change))
                 click(By.desc(titleRow), "Titel und Notiz bearbeiten")
-                editText(oldNote).text = myNote
-                editText(title).text = myTitle
+                onNodeWithTag("task:note").performScrollTo().performTextReplacement(myNote)
+                onNodeWithTag("task:title").performScrollTo().performTextReplacement(myTitle)
+                waitForIdle()
                 click(By.desc(context.getString(R.string.editor_next)), "Änderungen in der Zusammenfassung prüfen")
                 requireNotNull(device.wait(Until.findObject(save), 5_000))
                 catalog.update.execute(id, definition(storedTitle, storedNote))
@@ -111,10 +120,9 @@ class FlowProductEditorInstrumentationTest {
                 awaitText(R.string.editor_conflict_title)
                 assertEquals(storedTitle, catalog.loadTaskDetails.execute(id).title)
 
-                conflictControl(By.res("task-editor:conflict:TITLE:true")).click()
-                conflictControl(By.res("task-editor:conflict:NOTE:false")).click()
-                val confirm = conflictControl(save.enabled(true))
-                confirm.click()
+                onNodeWithTag("task-editor:conflict:TITLE:true").performScrollTo().performClick()
+                onNodeWithTag("task-editor:conflict:NOTE:false").performScrollTo().performClick()
+                onNodeWithText(context.getString(R.string.action_save)).performScrollTo().performClick()
                 assertTrue("Die gewählte Kombination wurde nicht in Room gespeichert",
                     device.wait(Condition<UiDevice, Boolean> {
                         val stored = catalog.loadTaskDetails.execute(id)
@@ -123,16 +131,6 @@ class FlowProductEditorInstrumentationTest {
                 assertTrue(device.wait(Until.gone(By.res("task-editor:conflict")), 5_000))
             }
         } finally { catalog.delete.execute(id) }
-    }
-
-    private fun conflictControl(selector: BySelector): UiObject2 {
-        repeat(5) {
-            device.findObject(selector)?.let { return it }
-            val panel = requireNotNull(device.findObject(By.res("task-editor:conflict")))
-            panel.scroll(Direction.DOWN, .6f)
-            device.waitForIdle()
-        }
-        return requireNotNull(device.wait(Until.findObject(selector), 5_000)) { "Konfliktauswahl fehlt: $selector" }
     }
 
     @Test fun typePickerCreatesAFlowAndAllTasksOpensTheDedicatedEditor() {
