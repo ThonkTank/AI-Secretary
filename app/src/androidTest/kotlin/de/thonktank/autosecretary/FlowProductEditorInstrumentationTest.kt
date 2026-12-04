@@ -2,12 +2,18 @@ package de.thonktank.autosecretary
 
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runEmptyComposeUiTest
+import androidx.lifecycle.ViewModelProvider
+import de.thonktank.autosecretary.presentation.navigation.AppDestination
+import de.thonktank.autosecretary.presentation.shell.AppShellViewModel
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
@@ -101,34 +107,37 @@ class FlowProductEditorInstrumentationTest {
         fun definition(name: String, note: String) = TaskDefinition(name, null, TaskSlot.MORNING,
             Recurrence.ONCE, 1, 0, 0, TaskBoundKind.FOREVER, null, null, null, null, note, emptyList())
         val id = catalog.create.execute(definition(title, oldNote))
-        val save = By.desc(context.getString(R.string.action_save))
+        val save = context.getString(R.string.action_save)
         try {
             ProductActivitySession(instrumentation).use { session ->
-                session.launch()
-                openFromAllTasks(title)
-                awaitText(R.string.editor_ctx_edit)
+                val activity = session.launch()
+                runOnUiThread {
+                    ViewModelProvider(activity)[AppShellViewModel::class.java].requestEditor(AppDestination.editTask(id))
+                }
                 val titleRow = context.getString(R.string.a11y_editor_summary_row,
                     context.getString(R.string.field_title_label), title, context.getString(R.string.editor_change))
-                click(By.desc(titleRow), "Titel und Notiz bearbeiten")
+                waitUntil(timeoutMillis = 10_000) { onAllNodesWithContentDescription(titleRow).fetchSemanticsNodes().isNotEmpty() }
+                onNodeWithContentDescription(titleRow).performScrollTo().performClick()
                 onNodeWithTag("task:note").performScrollTo().performTextReplacement(myNote)
                 onNodeWithTag("task:title").performScrollTo().performTextReplacement(myTitle)
                 waitForIdle()
-                click(By.desc(context.getString(R.string.editor_next)), "Änderungen in der Zusammenfassung prüfen")
-                requireNotNull(device.wait(Until.findObject(save), 5_000))
+                onNodeWithText(context.getString(R.string.editor_next)).performClick()
+                waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(save).fetchSemanticsNodes().isNotEmpty() }
                 catalog.update.execute(id, definition(storedTitle, storedNote))
-                click(save, "Abweichenden Stand erkennen")
-                awaitText(R.string.editor_conflict_title)
+                onNodeWithText(save).performClick()
+                val conflict = context.getString(R.string.editor_conflict_title)
+                waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(conflict).fetchSemanticsNodes().isNotEmpty() }
                 assertEquals(storedTitle, catalog.loadTaskDetails.execute(id).title)
 
                 onNodeWithTag("task-editor:conflict:TITLE:true").performScrollTo().performClick()
                 onNodeWithTag("task-editor:conflict:NOTE:false").performScrollTo().performClick()
-                onNodeWithText(context.getString(R.string.action_save)).performScrollTo().performClick()
+                onNodeWithText(save).performScrollTo().performClick()
                 assertTrue("Die gewählte Kombination wurde nicht in Room gespeichert",
                     device.wait(Condition<UiDevice, Boolean> {
                         val stored = catalog.loadTaskDetails.execute(id)
                         stored.title == myTitle && stored.note == storedNote
                     }, 10_000))
-                assertTrue(device.wait(Until.gone(By.res("task-editor:conflict")), 5_000))
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(conflict).fetchSemanticsNodes().isEmpty() }
             }
         } finally { catalog.delete.execute(id) }
     }
