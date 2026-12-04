@@ -4,7 +4,9 @@ import java.time.LocalDate;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.LinkedHashSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 
@@ -13,7 +15,7 @@ import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.domain.model.DashboardTask;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
-import de.thonktank.autosecretary.domain.model.OccurrenceKind;
+import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.RewardBreakdown;
 import de.thonktank.autosecretary.domain.model.RewardPolicy;
@@ -64,37 +66,38 @@ public final class DashboardUiMapper {
     }
 
     private TodayUiModel map(Dashboard dashboard, LocalDate today, boolean overview) {
-        List<TodaySource> open = new ArrayList<>();
-        for (de.thonktank.autosecretary.domain.today.TodayQueue.Entry entry :
-                de.thonktank.autosecretary.domain.today.TodayQueue.visible(dashboard, today))
-            open.add(new TodaySource(entry.task, entry.sheet, entry.slot));
-        TodaySource focusSource = overview || open.isEmpty() ? null : open.get(0);
-
-        FocusTaskUiModel focus = focusSource == null ? null
-                : focusSource.sheet == null
-                ? focus(focusSource.task, today, dashboard, true)
-                : focus(focusSource.sheet, today, dashboard, true);
-        String focusId = focusSource == null ? null : focusSource.id();
+        ProjectionIndex index = new ProjectionIndex(dashboard, today);
+        List<TodayQueue.Entry> open = TodayQueue.visible(dashboard, today);
+        TodayQueue.Entry first = overview || open.isEmpty() ? null : open.get(0);
+        FocusTaskUiModel focus = first == null ? null : first.sheet == null
+                ? focus(first.task, today, dashboard, index)
+                : focus(first.sheet, today, dashboard, index);
         List<TimelineItemUiModel> timeline = new ArrayList<>();
         List<CompletedTaskUiModel> completed = new ArrayList<>();
         List<TodayUiModel.OpenTask> choices = new ArrayList<>();
-        for (TodaySource item : open) if (!item.id().equals(focusId)) {
-            TimelineTaskUiModel row = item.sheet == null
-                    ? timeline(item.task, today, dashboard, item.displaySlot)
-                    : timeline(item.sheet, dashboard, item.displaySlot);
+        for (TodayQueue.Entry item : open) {
+            if (first != null && item.key().equals(first.key())) continue;
+            FocusTaskUiModel detail = null;
+            TimelineTaskUiModel row;
+            if (item.sheet == null) {
+                List<FocusStepUiModel> steps = focusSteps(item.task, dashboard, index);
+                row = timeline(item.task, today, dashboard, item.slot, steps);
+                if (overview) detail = focus(item.task, today, dashboard, index, steps);
+            } else {
+                row = timeline(item.sheet, item.slot);
+                if (overview) detail = focus(item.sheet, today, dashboard, index);
+            }
             timeline.add(TimelineItemUiModel.task(row));
-            if (overview) choices.add(new TodayUiModel.OpenTask(row, item.sheet == null
-                    ? focus(item.task, today, dashboard, true)
-                    : focus(item.sheet, today, dashboard, true), item.sheet != null ? item.sheet.placement.displayOn
-                    : item.task.occurrence == null ? null : item.task.occurrence.scheduledOn, false));
+            if (overview) choices.add(new TodayUiModel.OpenTask(row, detail, item.sheet != null
+                    ? item.sheet.placement.displayOn : item.task.occurrence == null ? null
+                    : item.task.occurrence.scheduledOn, false));
         }
         List<TimelineTaskUiModel> hidden = new ArrayList<>();
         if (overview) {
-            for (de.thonktank.autosecretary.domain.today.TodayQueue.Entry item :
-                    de.thonktank.autosecretary.domain.today.TodayQueue.hidden(dashboard, today)) {
+            for (TodayQueue.Entry item : TodayQueue.hidden(dashboard, today)) {
                 hidden.add(item.sheet == null
-                        ? timeline(item.task, today, dashboard, item.slot)
-                        : timeline(item.sheet, dashboard, item.slot));
+                        ? timeline(item.task, today, dashboard, item.slot, focusSteps(item.task, dashboard, index))
+                        : timeline(item.sheet, item.slot));
             }
         }
         for (DashboardTask item : dashboard.tasks) {
@@ -124,15 +127,16 @@ public final class DashboardUiMapper {
             for (DashboardTask task : executions) {
                 String key = actionTarget(task).item.key();
                 if (task.done || (visible.contains(key) && !withHeldSteps.contains(key))) continue;
-                var row = timeline(task, today, dashboard, task.displaySlot);
-                other.add(new TodayUiModel.OpenTask(row, focus(task, today, dashboard, true),
+                var steps = focusSteps(task, dashboard, index);
+                var row = timeline(task, today, dashboard, task.displaySlot, steps);
+                other.add(new TodayUiModel.OpenTask(row, focus(task, today, dashboard, index, steps),
                         task.occurrence == null ? null : task.occurrence.scheduledOn,
                         postponed.contains(key), withHeldSteps.contains(key)));
             }
             for (var sheet : dashboard.flowTaskSheets) {
                 String key = TodayItemTarget.flowTaskSheet(sheet.placement.id).key();
                 if (!visible.contains(key) || withHeldSteps.contains(key)) other.add(new TodayUiModel.OpenTask(
-                        timeline(sheet, dashboard, sheet.placement.slot), focus(sheet, today, dashboard, true),
+                        timeline(sheet, sheet.placement.slot), focus(sheet, today, dashboard, index),
                         sheet.placement.displayOn, postponed.contains(key)));
             }
         }
@@ -141,9 +145,13 @@ public final class DashboardUiMapper {
     }
 
     private FocusTaskUiModel focus(DashboardTask item, LocalDate today, Dashboard dashboard,
-                                   boolean allowDefer) {
+                                   ProjectionIndex index) {
+        return focus(item, today, dashboard, index, focusSteps(item, dashboard, index));
+    }
+
+    private FocusTaskUiModel focus(DashboardTask item, LocalDate today, Dashboard dashboard,
+                                   ProjectionIndex index, List<FocusStepUiModel> steps) {
         Task task = item.task;
-        List<FocusStepUiModel> steps = focusSteps(item, today, dashboard);
         int remaining = 0;
         String next = task.conditionText;
         for (FocusStepUiModel step : steps) {
@@ -166,8 +174,8 @@ public final class DashboardUiMapper {
                 .ongoing(task.ongoing)
                 .overdue(overdue(item, today))
                 .backlogCount(item.backlogCount)
-                .placementLabel(placementLabel(target.item, dashboard))
-                .allowDefer(allowDefer)
+                .placementLabel(placementLabel(target.item, index))
+                .allowDefer(true)
                 .allowBulkComplete(true)
                 .harvestReady(!steps.isEmpty() && collected > 0)
                 .reward(reward, XpVesselUiModel.quantitative(reward, done, steps.size(),
@@ -176,8 +184,8 @@ public final class DashboardUiMapper {
     }
 
     private FocusTaskUiModel focus(FlowTaskSheet sheet, LocalDate today, Dashboard dashboard,
-                                   boolean allowDefer) {
-        List<FocusStepUiModel> steps = flowSteps(sheet, today, dashboard);
+                                   ProjectionIndex index) {
+        List<FocusStepUiModel> steps = flowSteps(sheet, dashboard, index);
         int remaining = steps.size();
         String next = steps.isEmpty() ? texts.text(R.string.next_all_done) : steps.get(0).title;
         RewardBreakdown reward = RewardPolicy.routine(0, null);
@@ -188,8 +196,8 @@ public final class DashboardUiMapper {
                 .steps(steps, remaining)
                 .ongoing(false)
                 .overdue(false)
-                .placementLabel(placementLabel(TodayItemTarget.flowTaskSheet(sheet.placement.id), dashboard))
-                .allowDefer(allowDefer)
+                .placementLabel(placementLabel(TodayItemTarget.flowTaskSheet(sheet.placement.id), index))
+                .allowDefer(true)
                 .allowBulkComplete(false)
                 .chains(flowChains(sheet, dashboard))
                 .harvestReady(false)
@@ -199,8 +207,7 @@ public final class DashboardUiMapper {
     }
 
     private TimelineTaskUiModel timeline(DashboardTask item, LocalDate today,
-                                         Dashboard dashboard, TaskSlot displaySlot) {
-        List<FocusStepUiModel> focusSteps = focusSteps(item, today, dashboard);
+                                         Dashboard dashboard, TaskSlot displaySlot, List<FocusStepUiModel> focusSteps) {
         List<TimelineStepUiModel> steps = new ArrayList<>();
         for (FocusStepUiModel step : focusSteps)
             steps.add(TimelineStepUiModel.completion(step.isDone()));
@@ -214,7 +221,7 @@ public final class DashboardUiMapper {
                 overdue(item, today), item.task.catalogOrder, reward);
     }
 
-    private TimelineTaskUiModel timeline(FlowTaskSheet sheet, Dashboard dashboard, TaskSlot displaySlot) {
+    private TimelineTaskUiModel timeline(FlowTaskSheet sheet, TaskSlot displaySlot) {
         List<TimelineStepUiModel> steps = new ArrayList<>();
         for (int index = 0; index < sheet.entries.size(); index++)
             steps.add(TimelineStepUiModel.completion(false));
@@ -226,11 +233,10 @@ public final class DashboardUiMapper {
                 sheet.placement.sortOrder, RewardBreakdown.fromStage(0, 0));
     }
 
-    private List<FocusStepUiModel> focusSteps(DashboardTask item, LocalDate today, Dashboard dashboard) {
+    private List<FocusStepUiModel> focusSteps(DashboardTask item, Dashboard dashboard, ProjectionIndex index) {
         List<FocusStepUiModel> steps = new ArrayList<>();
         for (OccurrenceStep step : item.steps) {
-            if (dashboard.resumptions.stream().anyMatch(row -> row.belongsTo(TodayPlacement.Kind.OCCURRENCE,
-                    step.occurrenceId) && row.stepId().equals(step.id) && row.isSkippedStep())) continue;
+            if (index.skipped.contains(new StepKey(TodayPlacement.Kind.OCCURRENCE, step.occurrenceId, step.id))) continue;
             if (item.done && !step.done) continue;
             boolean done = item.done || step.done;
             ComboProgress combo = dashboard.combos.get(step.comboOwnerId);
@@ -245,7 +251,7 @@ public final class DashboardUiMapper {
             int plannedXp = item.plannedXp(step.id,
                     earnedXp > 0 ? earnedXp : reward.resultXp);
             FocusStepUiModel mapped = FocusStepUiModel.executable(step.id, step.text,
-                    resumptionLabel(dashboard, TodayPlacement.Kind.OCCURRENCE, step.occurrenceId, step.id, today,
+                    resumptionLabel(index, TodayPlacement.Kind.OCCURRENCE, step.occurrenceId, step.id,
                             stepTexts.compactAmount(step.prescription.amount)), step.note, done, action,
                     repetition, reward, earnedXp, plannedXp);
             if (step.prescription.amount instanceof StepAmount.Duration)
@@ -256,16 +262,14 @@ public final class DashboardUiMapper {
         return steps;
     }
 
-    private String resumptionLabel(Dashboard dashboard, TodayPlacement.Kind kind, String owner,
-                                   String stepId, LocalDate date, String amount) {
-        boolean tomorrow = dashboard.resumptions.stream().anyMatch(row -> row.belongsTo(kind, owner)
-                && row.stepId().equals(stepId) && row.isDeferredStepOn(date));
-        if (!tomorrow) return amount;
+    private String resumptionLabel(ProjectionIndex index, TodayPlacement.Kind kind, String owner,
+                                   String stepId, String amount) {
+        if (!index.deferred.contains(new StepKey(kind, owner, stepId))) return amount;
         String label = texts.text(R.string.task_tomorrow);
         return amount.isEmpty() ? label : label + " · " + amount;
     }
 
-    private List<FocusStepUiModel> flowSteps(FlowTaskSheet sheet, LocalDate today, Dashboard dashboard) {
+    private List<FocusStepUiModel> flowSteps(FlowTaskSheet sheet, Dashboard dashboard, ProjectionIndex index) {
         List<FocusStepUiModel> result = new ArrayList<>();
         for (FlowTaskSheet.Entry entry : sheet.entries) {
             if (entry.kind == FlowTaskSheet.Entry.Kind.COLLECTION) {
@@ -273,8 +277,8 @@ public final class DashboardUiMapper {
                     RewardBreakdown reward = RewardPolicy.routine(Math.toIntExact(entry.run.uncollectedTau),
                             dashboard.combos.get(ComboProgress.taskOwner(sheet.task.id)));
                     result.add(FocusStepUiModel.executable(entry.targetId, entry.title,
-                            resumptionLabel(dashboard, TodayPlacement.Kind.FLOW_TASK_SHEET, sheet.placement.id,
-                                    entry.targetId, today, ""), "", false, StepExecutionUiAction.collectFlow(entry.targetId),
+                            resumptionLabel(index, TodayPlacement.Kind.FLOW_TASK_SHEET, sheet.placement.id,
+                                    entry.targetId, ""), "", false, StepExecutionUiAction.collectFlow(entry.targetId),
                             null, reward, 0, reward.resultXp));
                 }
                 continue;
@@ -302,8 +306,8 @@ public final class DashboardUiMapper {
             RewardBreakdown reward = entry.finalTau == null ? RewardBreakdown.fromStage(0, 0)
                     : RewardPolicy.routine(Math.toIntExact(entry.finalTau),
                     dashboard.combos.get(ComboProgress.taskOwner(sheet.task.id)));
-            String amount = resumptionLabel(dashboard, TodayPlacement.Kind.FLOW_TASK_SHEET,
-                    sheet.placement.id, id, today, stepTexts.compactAmount(prescription.amount));
+            String amount = resumptionLabel(index, TodayPlacement.Kind.FLOW_TASK_SHEET,
+                    sheet.placement.id, id, stepTexts.compactAmount(prescription.amount));
             if (entry.finalTau != null) amount = (amount.isEmpty() ? "" : amount + " · ") + reward.resultXp + " Tau";
             FocusStepUiModel mapped = FocusStepUiModel.executableWithGrainLevel(id, entry.title,
                     amount, note, false, action,
@@ -367,11 +371,6 @@ public final class DashboardUiMapper {
         return planned;
     }
 
-    private static String stableId(DashboardTask item) {
-        return item.occurrence == null ? "task:" + item.task.id.value
-                : "occurrence:" + item.occurrence.id;
-    }
-
     private static TaskActionTarget actionTarget(DashboardTask item) {
         return TaskActionTarget.of(item.task.id.value,
                 item.occurrence == null ? TodayItemTarget.task(item.task.id.value)
@@ -387,15 +386,16 @@ public final class DashboardUiMapper {
         return !item.done && due != null && due.isBefore(today);
     }
 
-    private String placementLabel(TodayItemTarget target, Dashboard dashboard) {
-        for (de.thonktank.autosecretary.domain.model.TodayPlacement p : dashboard.todayPlacements) {
-            if (!p.kind.name().equals(target.kind.name()) || !p.id.equals(target.id)) continue;
-            int label = p.slot == TaskSlot.MORNING ? R.string.slot_morning
-                    : p.slot == TaskSlot.MIDDAY ? R.string.slot_midday
-                    : p.slot == TaskSlot.EVENING ? R.string.slot_evening : R.string.slot_later;
-            return texts.text(R.string.today_placement_label, texts.text(label));
-        }
-        return "";
+    private String placementLabel(TodayItemTarget target, ProjectionIndex index) {
+        TaskSlot slot = index.placements.get(target.key());
+        if (slot == null) return "";
+        int label = switch (slot) {
+            case MORNING -> R.string.slot_morning;
+            case MIDDAY -> R.string.slot_midday;
+            case EVENING -> R.string.slot_evening;
+            case LATER -> R.string.slot_later;
+        };
+        return texts.text(R.string.today_placement_label, texts.text(label));
     }
 
     public String softTime(TaskSlot slot, boolean ongoing) {
@@ -406,13 +406,20 @@ public final class DashboardUiMapper {
         return texts.text(R.string.soft_time_later);
     }
 
-    private static final class TodaySource {
-        final DashboardTask task;
-        final FlowTaskSheet sheet;
-        final TaskSlot displaySlot;
-        TodaySource(DashboardTask task, FlowTaskSheet sheet, TaskSlot displaySlot) {
-            this.task = task; this.sheet = sheet; this.displaySlot = displaySlot;
+    private record StepKey(TodayPlacement.Kind kind, String owner, String stepId) { }
+
+    private static final class ProjectionIndex {
+        final Set<StepKey> skipped = new HashSet<>();
+        final Set<StepKey> deferred = new HashSet<>();
+        final Map<String, TaskSlot> placements = new HashMap<>();
+
+        ProjectionIndex(Dashboard dashboard, LocalDate today) {
+            for (var row : dashboard.resumptions) {
+                if (row.isSkippedStep()) skipped.add(new StepKey(row.kind(), row.ownerId(), row.stepId()));
+                if (row.isDeferredStepOn(today)) deferred.add(new StepKey(row.kind(), row.ownerId(), row.stepId()));
+            }
+            for (var placement : dashboard.todayPlacements)
+                placements.put(placement.key(), placement.slot);
         }
-        String id() { return sheet == null ? stableId(task) : "flow-sheet:" + sheet.placement.id; }
     }
 }

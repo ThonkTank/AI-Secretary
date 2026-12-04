@@ -18,6 +18,14 @@ import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import de.thonktank.autosecretary.testing.StepTestFixtures;
+import de.thonktank.autosecretary.domain.today.TaskResumption;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
+import de.thonktank.autosecretary.domain.model.StepAmount;
 import org.junit.Test;
 
 import java.time.LocalDate;
@@ -35,11 +43,11 @@ public final class DashboardRewardProjectionTest {
                 null, TaskBoundKind.FOREVER, null, null, null, null, "");
         Occurrence occurrence = new Occurrence("today", taskId, TODAY, TaskSlot.MORNING,
                 OccurrenceState.OPEN, 1, null);
-        OccurrenceStep done = de.thonktank.autosecretary.testing.StepTestFixtures.occurrence("done", occurrence.id, 0, "Fertig", true,
-                de.thonktank.autosecretary.domain.model.StepAmount.none(), "",
+        OccurrenceStep done = StepTestFixtures.occurrence("done", occurrence.id, 0, "Fertig", true,
+                StepAmount.none(), "",
                 Collections.emptyList(), "template-done", "step:done");
-        OccurrenceStep open = de.thonktank.autosecretary.testing.StepTestFixtures.occurrence("open", occurrence.id, 1, "Offen", false,
-                de.thonktank.autosecretary.domain.model.StepAmount.none(), "",
+        OccurrenceStep open = StepTestFixtures.occurrence("open", occurrence.id, 1, "Offen", false,
+                StepAmount.none(), "",
                 Collections.emptyList(), "template-open", "step:open");
         Map<String, Integer> earned = Collections.singletonMap(done.id, 15);
         DashboardTask item = new DashboardTask(task, occurrence,
@@ -71,6 +79,43 @@ public final class DashboardRewardProjectionTest {
         assertEquals(1, model.completedToday.size());
         assertEquals("completed", model.completedToday.get(0).occurrenceId);
         assertEquals(0, model.timeline.size());
+    }
+
+    @Test public void overviewFormatsEachStepOnceForItsRowAndDetail() {
+        var items = new ArrayList<DashboardTask>();
+        var resumptions = new ArrayList<TaskResumption>();
+        for (int i = 0; i < 128; i++) {
+            TaskId id = TaskId.of("task-" + i);
+            var task = Task.restore(id, "Routine", Recurrence.DAILY, 1, 0,
+                    false, "", false, false, TODAY, null, null, TODAY, i, false,
+                    null, TaskBoundKind.FOREVER, null, null, null, null, "");
+            var occurrence = new Occurrence("work-" + i, id, TODAY, TaskSlot.MORNING,
+                    OccurrenceState.OPEN, i, null);
+            var steps = new ArrayList<OccurrenceStep>();
+            for (int j = 0; j < 8; j++) {
+                String key = occurrence.id + "-" + j;
+                steps.add(StepTestFixtures.occurrence(key, occurrence.id, j,
+                        "Schritt", false, StepAmount.repetitions(5),
+                        "", Collections.emptyList(), "source-" + key, "step-" + key));
+                resumptions.add(TaskResumption.deferUntil(
+                        TodayPlacement.Kind.OCCURRENCE,
+                        occurrence.id, key, TODAY));
+            }
+            items.add(new DashboardTask(task, occurrence, steps, false, Map.of(), 0, TaskSlot.MORNING));
+        }
+        var formatted = new AtomicInteger();
+        DashboardUiMapper mapper = new DashboardUiMapper((resource, arguments) -> {
+            if (resource == R.string.step_amount_reps_summary) formatted.incrementAndGet();
+            return Integer.toString(resource);
+        });
+        var day = mapper.mapOverview(new Dashboard(0, items, Map.of(), List.of(),
+                List.of(), List.of(), Set.of(), List.of(), resumptions), TODAY);
+        assertEquals(128, day.openTasks.size());
+        for (var entry : day.openTasks) {
+            assertEquals(8, entry.detail.steps.size());
+            assertEquals(8, entry.row.steps.size());
+        }
+        assertEquals(128 * 8, formatted.get());
     }
 
     private static final class ResourceNames implements UiTextProvider {
