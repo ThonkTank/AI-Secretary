@@ -109,6 +109,8 @@ public interface TodayDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertComboObligations(List<ComboObligationEntity> obligations);
     @Update void updateComboObligation(ComboObligationEntity obligation);
+    @Query("SELECT MAX(scheduledOn) FROM combo_obligations WHERE taskId = :taskId AND kind = 'TASK'")
+    String lastPlannedOn(String taskId);
     @Query("SELECT * FROM combo_obligations WHERE state='OPEN'")
     List<ComboObligationEntity> openComboObligations();
     @Query("SELECT * FROM combo_obligations WHERE state='OPEN' AND ownerId=:ownerId AND slot=:slot")

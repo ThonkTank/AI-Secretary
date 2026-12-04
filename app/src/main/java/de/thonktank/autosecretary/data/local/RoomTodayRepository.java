@@ -27,6 +27,11 @@ public final class RoomTodayRepository implements TodayRepository {
         idQueries = new RoomIdQueries(database);
     }
 
+    @Override public LocalDate lastPlannedOn(TaskId taskId) {
+        String day = dao.lastPlannedOn(taskId.value);
+        return day == null ? null : LocalDate.parse(day);
+    }
+
     @Override public void insertOccurrence(Occurrence value) {
         dao.insertOccurrence(mapper.toEntity(value));
     }
