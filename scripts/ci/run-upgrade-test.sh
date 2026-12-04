@@ -89,6 +89,11 @@ verify_package_absent
 install_apk "$candidate_apk"
 start_main_activity
 verify_installed_version
+if [ "$fixture_id" = current-production ]; then
+  install_apk "$test_apk"
+  run_probe assistant
+  adb uninstall "${package_name}.test"
+fi
 adb shell am force-stop "$package_name"
 uninstall_result=$(adb uninstall "$package_name")
 case "$uninstall_result" in

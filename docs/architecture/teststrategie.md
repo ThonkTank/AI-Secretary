@@ -23,6 +23,7 @@ Fortschritt: Die Vorlage erhält die neuen Vorgaben und die begonnene Ausführun
 | Fehler im Bildschirmzustand | Robolectric prüft Aktion, Speichern, Fehler und Wiederherstellung über den öffentlichen Einstieg. Eine kompilierbare Modulgrenze schützt den Android-freien Kern. |
 | Abweichung in Layout oder Darstellung | Goldens prüfen die gerenderte Oberfläche. Die abgedeckten visuellen Risiken stehen im [Golden-Register](../../app/src/test/resources/golden-risks.tsv). Die Sollbilder sind versioniert. |
 | Unterschiede zwischen Android-Versionen | Native Tests prüfen Gesten, Fokus, Tastatur, Accessibility und Lifecycle im installierten Testpaket. Reguläre und animationsaktive Läufe verwenden im vollständigen Profil API 26, 35 und 37. |
+| Ausfall der gebündelten Inferenz im Release | Der signierte Releasekandidat muss über seine Chat-Oberfläche auf API 35 x86_64 einen bestätigbaren Erstellvorschlag ausgeben. Der APK-Inhalt wird für alle vier ABIs geprüft. |
 | Verlust bestehender Daten beim Update | Der [Releasevertrag](../releasing.md) bindet Quell-APK, Schema und Kandidat. Neuinstallation und Update prüfen verschiedene Einstiegspfade. |
 
 ## Lokal prüfen
