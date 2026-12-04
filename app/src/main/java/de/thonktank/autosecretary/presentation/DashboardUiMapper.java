@@ -71,7 +71,7 @@ public final class DashboardUiMapper {
         TodayQueue.Entry first = overview || open.isEmpty() ? null : open.get(0);
         FocusTaskUiModel focus = first == null ? null : first.sheet == null
                 ? focus(first.task, today, dashboard, index)
-                : focus(first.sheet, today, dashboard, index);
+                : focus(first.sheet, dashboard, index);
         List<TimelineItemUiModel> timeline = new ArrayList<>();
         List<CompletedTaskUiModel> completed = new ArrayList<>();
         List<TodayUiModel.OpenTask> choices = new ArrayList<>();
@@ -85,7 +85,7 @@ public final class DashboardUiMapper {
                 if (overview) detail = focus(item.task, today, dashboard, index, steps);
             } else {
                 row = timeline(item.sheet, item.slot);
-                if (overview) detail = focus(item.sheet, today, dashboard, index);
+                if (overview) detail = focus(item.sheet, dashboard, index);
             }
             timeline.add(TimelineItemUiModel.task(row));
             if (overview) choices.add(new TodayUiModel.OpenTask(row, detail, item.sheet != null
@@ -136,7 +136,7 @@ public final class DashboardUiMapper {
             for (var sheet : dashboard.flowTaskSheets) {
                 String key = TodayItemTarget.flowTaskSheet(sheet.placement.id).key();
                 if (!visible.contains(key) || withHeldSteps.contains(key)) other.add(new TodayUiModel.OpenTask(
-                        timeline(sheet, sheet.placement.slot), focus(sheet, today, dashboard, index),
+                        timeline(sheet, sheet.placement.slot), focus(sheet, dashboard, index),
                         sheet.placement.displayOn, postponed.contains(key)));
             }
         }
@@ -183,7 +183,7 @@ public final class DashboardUiMapper {
                 .build();
     }
 
-    private FocusTaskUiModel focus(FlowTaskSheet sheet, LocalDate today, Dashboard dashboard,
+    private FocusTaskUiModel focus(FlowTaskSheet sheet, Dashboard dashboard,
                                    ProjectionIndex index) {
         List<FocusStepUiModel> steps = flowSteps(sheet, dashboard, index);
         int remaining = steps.size();
@@ -238,28 +238,34 @@ public final class DashboardUiMapper {
         for (OccurrenceStep step : item.steps) {
             if (index.skipped.contains(new StepKey(TodayPlacement.Kind.OCCURRENCE, step.occurrenceId, step.id))) continue;
             if (item.done && !step.done) continue;
-            boolean done = item.done || step.done;
-            ComboProgress combo = dashboard.combos.get(step.comboOwnerId);
-            RewardBreakdown reward = RewardPolicy.step(combo);
-            RepetitionProgressUiModel repetition = repetition(step);
-            StepExecutionUiAction action;
-            if (done) action = StepExecutionUiAction.none();
-            else if (repetition != null)
-                action = StepExecutionUiAction.submitRepetition(step.id);
-            else action = StepExecutionUiAction.toggle(step.id);
-            int earnedXp = item.earnedXp(step.id);
-            int plannedXp = item.plannedXp(step.id,
-                    earnedXp > 0 ? earnedXp : reward.resultXp);
-            FocusStepUiModel mapped = FocusStepUiModel.executable(step.id, step.text,
-                    resumptionLabel(index, TodayPlacement.Kind.OCCURRENCE, step.occurrenceId, step.id,
-                            stepTexts.compactAmount(step.prescription.amount)), step.note, done, action,
-                    repetition, reward, earnedXp, plannedXp);
-            if (step.prescription.amount instanceof StepAmount.Duration)
-                mapped = mapped.withDurationSeconds(
-                        ((StepAmount.Duration) step.prescription.amount).seconds);
-            steps.add(mapped);
+            // Hidden and partially deferred tasks also have a full row under "Alle".
+            steps.add(index.normalSteps.computeIfAbsent(step.id, id -> stepModel(item, step, dashboard, index)));
         }
         return steps;
+    }
+
+    private FocusStepUiModel stepModel(DashboardTask item, OccurrenceStep step, Dashboard dashboard,
+                                       ProjectionIndex index) {
+        boolean done = item.done || step.done;
+        ComboProgress combo = dashboard.combos.get(step.comboOwnerId);
+        RewardBreakdown reward = RewardPolicy.step(combo);
+        RepetitionProgressUiModel repetition = repetition(step);
+        StepExecutionUiAction action;
+        if (done) action = StepExecutionUiAction.none();
+        else if (repetition != null)
+            action = StepExecutionUiAction.submitRepetition(step.id);
+        else action = StepExecutionUiAction.toggle(step.id);
+        int earnedXp = item.earnedXp(step.id);
+        int plannedXp = item.plannedXp(step.id,
+                earnedXp > 0 ? earnedXp : reward.resultXp);
+        FocusStepUiModel mapped = FocusStepUiModel.executable(step.id, step.text,
+                resumptionLabel(index, TodayPlacement.Kind.OCCURRENCE, step.occurrenceId, step.id,
+                        stepTexts.compactAmount(step.prescription.amount)), step.note, done, action,
+                repetition, reward, earnedXp, plannedXp);
+        if (step.prescription.amount instanceof StepAmount.Duration)
+            mapped = mapped.withDurationSeconds(
+                    ((StepAmount.Duration) step.prescription.amount).seconds);
+        return mapped;
     }
 
     private String resumptionLabel(ProjectionIndex index, TodayPlacement.Kind kind, String owner,
@@ -409,6 +415,7 @@ public final class DashboardUiMapper {
     private record StepKey(TodayPlacement.Kind kind, String owner, String stepId) { }
 
     private static final class ProjectionIndex {
+        final Map<String, FocusStepUiModel> normalSteps = new HashMap<>();
         final Set<StepKey> skipped = new HashSet<>();
         final Set<StepKey> deferred = new HashSet<>();
         final Map<String, TaskSlot> placements = new HashMap<>();

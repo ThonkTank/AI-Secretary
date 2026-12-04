@@ -99,7 +99,7 @@ public final class DashboardRewardProjectionTest {
                         "", Collections.emptyList(), "source-" + key, "step-" + key));
                 resumptions.add(TaskResumption.deferUntil(
                         TodayPlacement.Kind.OCCURRENCE,
-                        occurrence.id, key, TODAY));
+                        occurrence.id, key, j == 0 ? TODAY.plusDays(1) : TODAY));
             }
             items.add(new DashboardTask(task, occurrence, steps, false, Map.of(), 0, TaskSlot.MORNING));
         }
@@ -112,6 +112,11 @@ public final class DashboardRewardProjectionTest {
                 List.of(), List.of(), Set.of(), List.of(), resumptions), TODAY);
         assertEquals(128, day.openTasks.size());
         for (var entry : day.openTasks) {
+            assertEquals(7, entry.detail.steps.size());
+            assertEquals(7, entry.row.steps.size());
+        }
+        assertEquals(128, day.otherTasks.size());
+        for (var entry : day.otherTasks) {
             assertEquals(8, entry.detail.steps.size());
             assertEquals(8, entry.row.steps.size());
         }
