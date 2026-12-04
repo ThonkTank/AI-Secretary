@@ -272,7 +272,15 @@ public final class TimerManager {
         if (obsolete != null) clearPlatformState(obsolete);
     }
 
-    private record Change(TimerSession before, TimerSession after) {}
+    private static final class Change {
+        final TimerSession before;
+        final TimerSession after;
+
+        Change(TimerSession before, TimerSession after) {
+            this.before = before;
+            this.after = after;
+        }
+    }
 
     /** Eligibility and the session write share a SQLite snapshot with concurrent task completion. */
     private Change updateLive(String id, Mutation mutation) {
