@@ -56,6 +56,41 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
         assertEquals("Start", repository.steps.templates(id).get(0).text);
     }
 
+    @Test public void titleOnlySavePreservesConcurrentStepsAndExistingPlacementsWithoutRewritingThem() {
+        TaskId id = app.catalog.create.execute(TaskDefinition.basic(
+                "Lesen", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Buch holen")));
+        AgentTaskSnapshot opened = app.catalog.loadAgentTaskCatalog.execute(List.of(id)).get(0);
+        List<TaskStepDefinition> appended = new ArrayList<>(opened.definition.steps);
+        appended.add(new TaskStepDefinition(null, 1, "Kapitel lesen", 0, 0,
+                StepPrescription.forAmount(StepAmount.none()), "", StepActivationKind.SCHEDULED));
+        AgentTaskChangeSet proposal = new AgentTaskChangeSet("append", "Schritt ergänzen", List.of(
+                AgentTaskOperation.update(id, opened.fingerprint, daily(opened.definition.title, appended))));
+        assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
+        List<String> stepIds = repository.steps.templates(id).stream().map(step -> step.id).toList();
+        String placementId = repository.catalog.scheduleEntries(id).get(0).id;
+
+        // A metadata-only edit must succeed even if SQLite refuses every template or placement mutation.
+        var sqlite = database.getOpenHelper().getWritableDatabase();
+        for (String table : List.of("task_steps", "task_schedule_entries")) {
+            for (String operation : List.of("INSERT", "UPDATE", "DELETE")) {
+                sqlite.execSQL("CREATE TRIGGER reject_" + table + "_" + operation + " BEFORE " + operation
+                        + " ON " + table + " BEGIN SELECT RAISE(ABORT,'unexpected write'); END");
+            }
+        }
+        app.catalog.saveTaskConfiguration.updateOnce("title-edit", id, opened.definition,
+                daily("Abends lesen", opened.definition.steps));
+        assertEquals("Abends lesen", repository.catalog.findTask(id).title);
+        assertEquals(stepIds, repository.steps.templates(id).stream().map(step -> step.id).toList());
+        assertEquals(2, stepIds.size());
+        assertEquals(placementId, repository.catalog.scheduleEntries(id).get(0).id);
+        assertTrue(app.catalog.saveTaskConfiguration.alreadyUpdated("title-edit"));
+    }
+
+    private static TaskDefinition daily(String title, List<TaskStepDefinition> steps) {
+        return new TaskDefinition(title, null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null, "", steps);
+    }
+
     @Test public void unrelatedNormalTaskCanBeSavedWhileAParallelFlowExists() {
         FlowEditorDraft flow = FlowEditorDraft.empty().rename("Parallel")
                 .addStep("Start", FlowDelayPolicy.fixed(0)).addStep("Links", FlowDelayPolicy.fixed(0))
