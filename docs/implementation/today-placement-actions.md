@@ -23,33 +23,34 @@ reorder preview. Dropping a step emits one `ReorderWrite` whose ID correlates su
 failure with that drag. The detail sort dialog commits its full list of open step IDs on
 confirmation.
 
-Schema 26 adds `today_placements`, keyed by the closed item kind and ID. It stores visibility
-date, presentation section and queue position. No existing table or occurrence due date is
-rewritten by the migration. `Integer.MAX_VALUE` represents returning at a section's end.
+The `today_placements` table is keyed by item kind and ID. It stores the visibility date,
+presentation section and queue position. `Integer.MAX_VALUE` represents returning at the
+end of a section.
 
-`TodayQueue` owns the combined normal/task/flow projection for app, widget and commands. Without
-overrides it retains the previous date/section/order/identity ordering. Commands reload the queue
-and persist its new positions in one transaction. Previously unseen items retain baseline ordering;
-saved positions are applied to that baseline. A future placement excludes only its card, not its
-runtime. Flow placement identity and original schedule section remain unchanged.
+`TodayQueue` orders regular tasks and flow sheets for the app, widget and movement commands.
+The baseline order uses date, section, order and identity. Movement commands read those
+fields and identify the open steps on held occurrences. Flow sheets share the dashboard's
+capacity, offer and waiting rules.
 
-`MoveTodayItem` replaces both old defer use cases, including the widget action route. Errors
-roll back the entire placement change and use the existing save-error UI. Missing/stale targets
-are no-ops against the latest dashboard; normal database invalidations refresh the presentation.
-Placement invalidation is included in the existing observable database table set.
+`MoveTodayItem` reads and writes in one transaction. The first move records every visible
+card's position. Later moves write newly arrived cards and those whose stored visibility
+date, section or position changed. Unplaced cards follow baseline order and saved positions
+anchor existing cards within it. A future placement hides its card until the visibility date.
+Missing and stale targets leave the queue untouched. A failed write rolls back the move.
 
-The Room adapter removes orphaned/completed placements when placements are read. A flow with
-active candidates or an uncollected run retains its placement while waiting, even if its sheet
-has no currently actionable steps. Hidden work does not acquire resources or modify timer state.
+The Room adapter filters orphaned and completed placements on reads. Day planning removes
+them from storage. A flow with active candidates or an uncollected run retains its placement
+while waiting. The sheet becomes actionable again when a step or collection is available.
 
 ## Verification
 
-- `TodayPlacementRoomTest`: overdue work, empty sections, tomorrow visibility, first placement,
-  app/widget agreement, reopened file database, stale targets, completion cleanup, transaction rollback;
-  runs on Robolectric API 26 and 35.
-- `StepFlowRuntimeRobolectricTest`: mixed normal/flow ordering with unchanged candidates/resources.
-- `DatabaseMigrationRobolectricTest`: schema 25 to 26 Room validation and retained XP, plus historical
-  upgrade coverage on API 26 and 35.
+- `TodayPlacementRoomTest` covers overdue work, empty sections, tomorrow visibility, the first
+  placement, app/widget agreement, reopening, stale targets, completion cleanup and rollback
+  on Robolectric API 26 and 35. Its API 35 growth cases compare full-dashboard and movement
+  reads at 20 and 1,200 initial cards and count writes for an adjacent swap after new work arrives.
+- `StepFlowRuntimeRobolectricTest` covers mixed normal/flow ordering with unchanged candidates
+  and resources. `GraphFlowRuntimePersistenceTest` covers waiting runs, available follow-up steps
+  and Tau collection during queue operations.
 - `TodayActionIntegrationRobolectricTest` covers title selection, queue order, hide/restore,
   detail actions and Room state after reopening.
 - `TodayInteractionInstrumentationTest` exercises overview and detail navigation, step

@@ -7,31 +7,93 @@ import java.util.*;
 /** Shared order and visibility for app, widget and movement commands. */
 public final class TodayQueue {
     private TodayQueue() { }
-    public static final class Entry {
-        public final DashboardTask task;
-        public final FlowTaskSheet sheet;
+    /** ACCUMULATE exposes the oldest open occurrence per task and slot, unless that slot was ended today. */
+    public static final class AccumulatedSlots {
+        private record Slot(String taskId, TaskSlot slot) { }
+        private final Set<Slot> occupied = new HashSet<>();
+
+        public void ended(String taskId, TaskSlot slot) {
+            occupied.add(new Slot(taskId, slot));
+        }
+
+        public boolean include(String taskId, TaskSlot slot, MissedOccurrenceMode mode) {
+            return mode != MissedOccurrenceMode.ACCUMULATE || occupied.add(new Slot(taskId, slot));
+        }
+    }
+
+    /** The ordering fields needed by movement commands. Open step IDs are consulted only for held rows. */
+    public static class Position {
         public final TodayPlacement.Kind kind;
         public final String id;
         public final TaskSlot originalSlot;
         public TaskSlot slot;
-        private final LocalDate date;
-        private final int order;
-        private Entry(DashboardTask task, FlowTaskSheet sheet) {
-            this.task = task; this.sheet = sheet;
-            kind = sheet != null ? TodayPlacement.Kind.FLOW_TASK_SHEET
-                    : task.occurrence != null ? TodayPlacement.Kind.OCCURRENCE : TodayPlacement.Kind.TASK;
-            id = sheet != null ? sheet.placement.id
-                    : task.occurrence != null ? task.occurrence.id : task.task.id.value;
-            originalSlot = sheet != null ? sheet.placement.slot : task.displaySlot;
-            slot = originalSlot;
-            date = sheet != null ? sheet.placement.displayOn
-                    : task.occurrence != null ? task.occurrence.scheduledOn : LocalDate.MAX;
-            order = sheet != null ? sheet.placement.sortOrder
-                    : task.occurrence != null ? task.occurrence.sortOrder : Integer.MAX_VALUE;
+        final LocalDate date;
+        final int order;
+        private final List<String> openStepIds;
+
+        public Position(TodayPlacement.Kind kind, String id, TaskSlot slot, LocalDate date, int order,
+                        List<String> openStepIds) {
+            this.kind = kind;
+            this.id = id;
+            this.originalSlot = slot;
+            this.slot = slot;
+            this.date = date;
+            this.order = order;
+            this.openStepIds = openStepIds;
         }
+
         public String key() { return kind.name() + ":" + id; }
+        List<String> openStepIds() { return openStepIds; }
     }
-    public static int sectionEnd(List<Entry> entries, TaskSlot slot) {
+
+    public static final class Entry extends Position {
+        public final DashboardTask task;
+        public final FlowTaskSheet sheet;
+
+        private Entry(DashboardTask task) {
+            super(task.occurrence == null ? TodayPlacement.Kind.TASK : TodayPlacement.Kind.OCCURRENCE,
+                    task.occurrence == null ? task.task.id.value : task.occurrence.id, task.displaySlot,
+                    task.occurrence == null ? LocalDate.MAX : task.occurrence.scheduledOn,
+                    task.occurrence == null ? Integer.MAX_VALUE : task.occurrence.sortOrder, Collections.emptyList());
+            this.task = task;
+            this.sheet = null;
+        }
+
+        private Entry(FlowTaskSheet sheet) {
+            super(TodayPlacement.Kind.FLOW_TASK_SHEET, sheet.placement.id, sheet.placement.slot,
+                    sheet.placement.displayOn, sheet.placement.sortOrder, Collections.emptyList());
+            this.task = null;
+            this.sheet = sheet;
+        }
+
+        @Override List<String> openStepIds() {
+            List<String> ids = new ArrayList<>();
+            if (sheet != null) {
+                for (FlowTaskSheet.Entry entry : sheet.entries) ids.add(entry.targetId);
+            } else {
+                for (OccurrenceStep step : task.steps) if (!step.done) ids.add(step.id);
+            }
+            return ids;
+        }
+
+        private Entry withoutHeldSteps(Set<String> held) {
+            Entry filtered;
+            if (sheet != null) {
+                List<FlowTaskSheet.Entry> visible = new ArrayList<>(sheet.entries);
+                visible.removeIf(step -> held.contains(step.targetId));
+                filtered = new Entry(new FlowTaskSheet(sheet.placement, sheet.task, visible, sheet.running));
+            } else {
+                List<OccurrenceStep> visible = new ArrayList<>(task.steps);
+                visible.removeIf(step -> !step.done && held.contains(step.id));
+                filtered = new Entry(new DashboardTask(task.task, task.occurrence, visible, task.done,
+                        task.stepEarnedXp, task.awardedXp, task.displaySlot, task.backlogCount, task.stepPlannedXp, task.collectedStepXp));
+            }
+            filtered.slot = slot;
+            return filtered;
+        }
+    }
+
+    public static int sectionEnd(List<? extends Position> entries, TaskSlot slot) {
         int insertion = 0;
         int lastInSection = -1;
         for (int i = 0; i < entries.size(); i++) {
@@ -42,65 +104,74 @@ public final class TodayQueue {
     }
 
     public static List<Entry> visible(Dashboard dashboard, LocalDate date) {
-        List<Entry> result = ordered(dashboard, date);
-        result.removeIf(entry -> dashboard.hiddenToday.contains(entry.key()));
-        if (!dashboard.resumptions.isEmpty()) applyResumptions(result, dashboard, date);
-        return result;
-    }
-
-    private static void applyResumptions(List<Entry> result, Dashboard dashboard, LocalDate date) {
-        Map<String, List<TaskResumption>> heldByOwner = new HashMap<>();
-        for (TaskResumption row : dashboard.resumptions) if (row.isHeldOn(date))
-            heldByOwner.computeIfAbsent(row.ownerKey(), key -> new ArrayList<>()).add(row);
-        for (var iterator = result.listIterator(); iterator.hasNext();) {
-            Entry entry = iterator.next();
-            List<TaskResumption> held = heldByOwner.get(entry.key());
-            if (held == null) continue;
-            if (held.stream().anyMatch(TaskResumption::isWholeExecution)) { iterator.remove(); continue; }
-            Set<String> steps = new HashSet<>();
-            for (TaskResumption row : held) steps.add(row.stepId());
-            Entry filtered;
-            if (entry.sheet != null) {
-                FlowTaskSheet sheet = entry.sheet;
-                List<FlowTaskSheet.Entry> visible = new ArrayList<>(sheet.entries);
-                visible.removeIf(step -> steps.contains(step.targetId));
-                if (visible.isEmpty()) { iterator.remove(); continue; }
-                filtered = new Entry(null, new FlowTaskSheet(sheet.placement, sheet.task, visible, sheet.running));
-            } else {
-                DashboardTask task = entry.task;
-                List<OccurrenceStep> visible = new ArrayList<>(task.steps);
-                boolean removed = visible.removeIf(step -> !step.done && steps.contains(step.id));
-                if (!removed) continue;
-                boolean hasDeferredStep = held.stream().anyMatch(row -> row.isDeferredStepOn(date)
-                        && task.steps.stream().anyMatch(step -> !step.done && step.id.equals(row.stepId())));
-                if (hasDeferredStep && visible.stream().allMatch(step -> step.done)) { iterator.remove(); continue; }
-                filtered = new Entry(new DashboardTask(task.task, task.occurrence, visible, task.done,
-                        task.stepEarnedXp, task.awardedXp, task.displaySlot, task.backlogCount, task.stepPlannedXp, task.collectedStepXp), null);
-            }
-            filtered.slot = entry.slot;
-            iterator.set(filtered);
-        }
+        return select(entries(dashboard), placementsByKey(dashboard.todayPlacements), dashboard.hiddenToday,
+                dashboard.resumptions, date, false, Entry::withoutHeldSteps);
     }
 
     public static List<Entry> hidden(Dashboard dashboard, LocalDate date) {
         if (dashboard.hiddenToday.isEmpty()) return Collections.emptyList();
-        List<Entry> result = ordered(dashboard, date);
-        result.removeIf(entry -> !dashboard.hiddenToday.contains(entry.key()));
+        return select(entries(dashboard), placementsByKey(dashboard.todayPlacements), dashboard.hiddenToday,
+                Collections.emptyList(), date, true, Entry::withoutHeldSteps);
+    }
+
+    private static List<Entry> entries(Dashboard dashboard) {
+        List<Entry> entries = new ArrayList<>();
+        for (DashboardTask task : dashboard.tasks) if (!task.done) entries.add(new Entry(task));
+        for (FlowTaskSheet sheet : dashboard.flowTaskSheets) entries.add(new Entry(sheet));
+        return entries;
+    }
+
+    public static Map<String, TodayPlacement> placementsByKey(List<TodayPlacement> values) {
+        Map<String, TodayPlacement> placements = new HashMap<>();
+        for (TodayPlacement p : values) placements.put(p.key(), p);
+        return placements;
+    }
+
+    public static List<Position> positions(List<Position> rows, Map<String, TodayPlacement> placements,
+                                           Set<String> hidden, List<TaskResumption> resumptions,
+                                           LocalDate date, boolean showHidden) {
+        return select(rows, placements, hidden, resumptions, date, showHidden, (row, held) -> row);
+    }
+
+    private static <P extends Position> List<P> select(List<P> rows, Map<String, TodayPlacement> placements,
+            Set<String> hidden, List<TaskResumption> resumptions, LocalDate date, boolean showHidden,
+            java.util.function.BiFunction<P, Set<String>, P> withoutHeldSteps) {
+        List<P> result = ordered(rows, placements, date);
+        result.removeIf(entry -> hidden.contains(entry.key()) != showHidden);
+        if (showHidden || resumptions.isEmpty()) return result;
+        Map<String, List<TaskResumption>> heldByOwner = new HashMap<>();
+        for (TaskResumption row : resumptions) if (row.isHeldOn(date))
+            heldByOwner.computeIfAbsent(row.ownerKey(), key -> new ArrayList<>()).add(row);
+        for (var iterator = result.listIterator(); iterator.hasNext();) {
+            P entry = iterator.next();
+            List<TaskResumption> held = heldByOwner.get(entry.key());
+            if (held == null) continue;
+            if (held.stream().anyMatch(TaskResumption::isWholeExecution)) { iterator.remove(); continue; }
+
+            Set<String> open = new HashSet<>(entry.openStepIds());
+            Set<String> heldSteps = new HashSet<>();
+            boolean deferred = false;
+            for (TaskResumption row : held) {
+                if (!open.contains(row.stepId())) continue;
+                heldSteps.add(row.stepId());
+                if (row.isDeferredStepOn(date)) deferred = true;
+            }
+            if (heldSteps.size() == open.size() && (entry.kind == TodayPlacement.Kind.FLOW_TASK_SHEET || deferred))
+                iterator.remove();
+            else if (!heldSteps.isEmpty())
+                iterator.set(withoutHeldSteps.apply(entry, heldSteps));
+        }
         return result;
     }
 
-    private static List<Entry> ordered(Dashboard dashboard, LocalDate date) {
-        List<Entry> baseline = new ArrayList<>();
-        for (DashboardTask task : dashboard.tasks) if (!task.done) baseline.add(new Entry(task, null));
-        for (FlowTaskSheet sheet : dashboard.flowTaskSheets) baseline.add(new Entry(null, sheet));
-        baseline.sort(Comparator.comparing((Entry e) -> e.date)
+    private static <P extends Position> List<P> ordered(List<P> baseline, Map<String, TodayPlacement> placements,
+                                                         LocalDate date) {
+        baseline.sort(Comparator.comparing((Position e) -> e.date)
                 .thenComparingInt(e -> e.slot.rank).thenComparingInt(e -> e.order)
-                .thenComparing(e -> e.sheet == null ? e.id : "flow-sheet:" + e.id));
-        Map<String, TodayPlacement> placements = new HashMap<>();
-        for (TodayPlacement p : dashboard.todayPlacements) placements.put(p.key(), p);
-        List<Entry> result = new ArrayList<>();
-        List<Entry> positioned = new ArrayList<>();
-        for (Entry e : baseline) {
+                .thenComparing(e -> e.kind == TodayPlacement.Kind.FLOW_TASK_SHEET ? "flow-sheet:" + e.id : e.id));
+        List<P> result = new ArrayList<>();
+        List<P> positioned = new ArrayList<>();
+        for (P e : baseline) {
             TodayPlacement p = placements.get(e.key());
             if (p == null) result.add(e);
             else if (!p.displayOn.isAfter(date)) {
@@ -108,9 +179,9 @@ public final class TodayQueue {
                 positioned.add(e);
             }
         }
-        positioned.sort(Comparator.comparingInt((Entry e) -> placements.get(e.key()).position)
-                .thenComparing(Entry::key));
-        for (Entry e : positioned) {
+        positioned.sort(Comparator.comparingInt((Position e) -> placements.get(e.key()).position)
+                .thenComparing(Position::key));
+        for (P e : positioned) {
             int position = placements.get(e.key()).position;
             if (position == Integer.MAX_VALUE) {
                 // A deferred item returns at the end of its original section tomorrow.

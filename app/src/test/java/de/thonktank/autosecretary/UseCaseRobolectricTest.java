@@ -463,8 +463,8 @@ public final class UseCaseRobolectricTest {
         TaskId first = before.tasks.get(0).task.id;
         String occurrenceId = before.tasks.get(0).occurrence.id;
 
-        new MoveTodayItem(repository.placements, load, repository.transactions, clock).execute(
-                TodayPlacement.Kind.OCCURRENCE, occurrenceId, MoveTodayItem.Action.LATER);
+        new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults())
+                .today.moveItem.execute(TodayPlacement.Kind.OCCURRENCE, occurrenceId, MoveTodayItem.Action.LATER);
         Dashboard after = load.execute(TODAY);
 
         assertNotEquals(first, TodayQueue.visible(after, TODAY).get(0).task.task.id);

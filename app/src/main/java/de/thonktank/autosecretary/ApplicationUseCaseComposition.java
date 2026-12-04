@@ -5,6 +5,7 @@ import de.thonktank.autosecretary.data.local.RoomFlowRepository;
 import de.thonktank.autosecretary.data.local.RoomStepRepository;
 import de.thonktank.autosecretary.data.local.RoomTodayRepository;
 import de.thonktank.autosecretary.data.local.RoomTodayPlacementRepository;
+import de.thonktank.autosecretary.data.local.RoomTodayMovementReader;
 import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
@@ -148,7 +149,7 @@ final class ApplicationUseCaseComposition {
                 new MaterializeDueOccurrences(catalogRepository, stepRepository, todayRepository, placements,
                         flowRepository, transactions, clock, moments, ids, definitions, graphRuns),
                 dashboard, new de.thonktank.autosecretary.domain.usecase.MoveTodayItem(
-                        placements, dashboard, transactions, clock),
+                        placements, new RoomTodayMovementReader(database, graphSheets), transactions, clock),
                 new de.thonktank.autosecretary.domain.usecase.EditStepNote(stepRepository, transactions),
                 new de.thonktank.autosecretary.domain.usecase.EditStep(
                         new de.thonktank.autosecretary.data.local.RoomStepEditRepository(database), transactions),

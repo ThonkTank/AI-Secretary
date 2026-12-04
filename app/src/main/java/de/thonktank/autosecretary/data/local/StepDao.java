@@ -11,10 +11,15 @@ import java.util.List;
 
 @Dao
 public interface StepDao {
-    @Query("SELECT s.* FROM occurrence_steps s JOIN occurrences o ON o.id=s.occurrenceId "
+    String OPEN_FLOW_OFFERS = " FROM occurrence_steps s JOIN occurrences o ON o.id=s.occurrenceId "
             + "JOIN flow_run_steps r ON r.id=s.flowRunStepId AND r.runId=o.flowRunId "
-            + "WHERE s.flowRunStepId IN (:ids) AND s.done=0 AND o.state='OPEN' AND o.kind='FLOW_STEP'")
+            + "WHERE s.flowRunStepId IN (:ids) AND s.done=0 AND o.state='OPEN' AND o.kind='FLOW_STEP'";
+
+    @Query("SELECT s.*" + OPEN_FLOW_OFFERS)
     List<OccurrenceStepEntity> openFlowOffers(List<String> ids);
+
+    @Query("SELECT s.flowRunStepId" + OPEN_FLOW_OFFERS)
+    List<String> openFlowOfferIds(List<String> ids);
 
     @Query("SELECT * FROM occurrence_steps WHERE flowRunStepId=:id")
     List<OccurrenceStepEntity> runtimeOccurrences(String id);

@@ -22,6 +22,8 @@ public final class TodayPlacementRoomTest {
     private AppDatabase database;
     private RoomRepositoryFixture repository;
     private int sequence;
+    private final List<String> sqlLog = new ArrayList<>();
+    private Thread measuredThread;
     private LocalDate date = LocalDate.of(2026, 9, 12);
     private final Clock clock = new Clock() {
         public LocalDate today() { return date; }
@@ -29,7 +31,10 @@ public final class TodayPlacementRoomTest {
     };
     @Before public void setUp() {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
-                .allowMainThreadQueries().build();
+                .allowMainThreadQueries().setQueryCallback((sql, args) -> {
+                    if (Thread.currentThread() == measuredThread && !sql.contains("room_table_modification_log"))
+                        sqlLog.add(sql.toLowerCase(Locale.ROOT).replace("`", ""));
+                }, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
     }
     @After public void tearDown() { database.close(); }
@@ -47,6 +52,94 @@ public final class TodayPlacementRoomTest {
         assertFalse(mover().drop(keys.get(0), keys.get(2), true));
         assertFalse(mover().drop(keys.get(1), "missing", false));
         assertOrder(b, c, a);
+    }
+
+    @Test @Config(sdk = 35)
+    public void queueMoveReadsOnlyQueueDataAndWritesChangedOrMissingPositions() {
+        measureMove(20);
+    }
+
+    @Test @Config(sdk = 35)
+    public void largeQueueMoveReadsOnlyQueueDataAndWritesChangedOrMissingPositions() {
+        measureMove(1200);
+    }
+
+    private void measureMove(int size) {
+        List<Occurrence> open = new ArrayList<>();
+        database.runInTransaction(() -> {
+            TaskDefinition def = TaskDefinition.basic("Wachstum", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of());
+            for (int i = 0; i < size; i++) {
+                TaskId id = TaskId.of("scale-" + i);
+                repository.catalog.insertTask(Task.create(id, def, date, i));
+                repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry("morning-" + i, id, TaskSlot.MORNING, i)));
+                Occurrence row = new Occurrence("work-" + i, id, date, TaskSlot.MORNING, OccurrenceState.OPEN, i, null);
+                repository.today.insertOccurrence(row);
+                open.add(row);
+            }
+        });
+        String first = "OCCURRENCE:" + open.get(0).id;
+        String second = "OCCURRENCE:" + open.get(1).id;
+        MoveTodayItem move = mover();
+
+        measuredThread = Thread.currentThread();
+        assertTrue(move.drop(first, second, true));
+        measuredThread = null;
+        assertEquals(size, placementWrites());
+        Occurrence extra = add("Neue überfällige Aufgabe", TaskSlot.MORNING, date.minusDays(1));
+        sqlLog.clear();
+        measuredThread = Thread.currentThread();
+        List<TodayQueue.Entry> oldReadPath = queue();
+        measuredThread = null;
+        long dashboardReads = reads();
+        assertEquals(extra.id, oldReadPath.get(size).id);
+
+        sqlLog.clear();
+        measuredThread = Thread.currentThread();
+        assertTrue(move.drop(first, second, false));
+        measuredThread = null;
+        assertEquals(sqlLog.toString(), 3L, placementWrites());
+        long movementReads = reads();
+        assertTrue(sqlLog.toString(), movementReads <= 9);
+        assertTrue(movementReads < dashboardReads);
+        assertFalse(sqlLog.toString(), sqlLog.stream().anyMatch(sql -> sql.contains("reward_booking")
+                || sql.contains("combo_progress") || sql.contains("actualrepetitions")
+                || sql.contains("from occurrence_steps") || sql.equals("select * from tasks")));
+        System.out.printf(Locale.ROOT, "Queue size=%d full-dashboard reads=%d movement reads=%d placement writes=%d%n",
+                oldReadPath.size(), dashboardReads, movementReads, placementWrites());
+        List<TodayQueue.Entry> visible = queue();
+        assertEquals(first, visible.get(0).key());
+        assertEquals(second, visible.get(1).key());
+        assertEquals(extra.id, visible.get(size).id);
+    }
+
+    private long reads() {
+        return sqlLog.stream().filter(sql -> sql.startsWith("select ") || sql.startsWith("with ")).count();
+    }
+
+    private long placementWrites() {
+        return sqlLog.stream().filter(sql -> sql.startsWith("insert or replace into today_placements")).count();
+    }
+
+    @Test public void accumulatedBacklogCanBeDeferredButOnlyTheVisiblePrimaryCanBeReordered() {
+        var definition = new TaskDefinition("Rückstand", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null, "",
+                MissedOccurrenceMode.ACCUMULATE, List.of());
+        TaskId id = composition().catalog.create.execute(definition);
+        Occurrence oldest = new Occurrence("old", id, date.minusDays(2), TaskSlot.MORNING, OccurrenceState.OPEN, 0, null);
+        Occurrence newest = new Occurrence("new", id, date.minusDays(1), TaskSlot.MORNING, OccurrenceState.OPEN, 0, null);
+        repository.today.insertOccurrence(newest);
+        repository.today.insertOccurrence(oldest);
+        assertOrder(oldest);
+        assertFalse(mover().execute(TodayPlacement.Kind.OCCURRENCE, newest.id, MoveTodayItem.Action.FIRST));
+        assertTrue(mover().execute(TodayPlacement.Kind.OCCURRENCE, oldest.id, MoveTodayItem.Action.HIDE));
+        assertTrue(queue().isEmpty());
+        assertTrue(mover().execute(TodayPlacement.Kind.OCCURRENCE, oldest.id, MoveTodayItem.Action.RESTORE));
+        assertOrder(oldest);
+
+        repository.today.updateOccurrence(oldest.endForToday(date));
+        assertTrue(queue().isEmpty());
+        assertFalse(mover().execute(TodayPlacement.Kind.OCCURRENCE, newest.id, MoveTodayItem.Action.HIDE));
+        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, newest.id, null));
     }
 
     @Test public void priorityDropMovesTheDefinitionAndPreservesOtherPrioritySlots() {
@@ -189,11 +282,13 @@ public final class TodayPlacementRoomTest {
         }
         if (!whole) {
             assertEquals(first, queue().get(0).task.steps.get(0).id);
+            assertTrue(mover().execute(TodayPlacement.Kind.OCCURRENCE, occurrence.id, MoveTodayItem.Action.FIRST));
             app.today.toggleStep.execute(first);
             assertTrue(app.today.harvest.endForToday(occurrence.id, date).xp > 0);
             assertEquals(0, app.today.harvest.endForToday(occurrence.id, date).xp);
         }
         assertTrue(queue().isEmpty());
+        assertFalse(mover().execute(TodayPlacement.Kind.OCCURRENCE, occurrence.id, MoveTodayItem.Action.FIRST));
         int previousXp = repository.today.xp();
         database.close();
         date = date.plusDays(1);
@@ -203,6 +298,7 @@ public final class TodayPlacementRoomTest {
         app.today.settlePreviousPartialOccurrences.execute();
         app.today.materializeDue.execute();
         assertEquals(occurrence.id, queue().get(0).id);
+        assertTrue(mover().execute(TodayPlacement.Kind.OCCURRENCE, occurrence.id, MoveTodayItem.Action.FIRST));
         assertEquals(5, repository.steps.findOccurrenceStep(second).repetitionProgress.results.get(0).repetitions);
         assertEquals(previousXp, repository.today.xp());
         var projection = new DashboardUiMapper((key, args) -> "Test")
@@ -340,8 +436,7 @@ public final class TodayPlacementRoomTest {
                 OccurrenceState.OPEN, sequence, null);
         repository.today.insertOccurrence(occurrence); return occurrence;
     }
-    private MoveTodayItem mover() { return new MoveTodayItem(repository.placements,
-            repository.dashboard(), repository.transactions, clock); }
+    private MoveTodayItem mover() { return composition().today.moveItem; }
     private void move(Occurrence value, MoveTodayItem.Action action) {
         assertTrue(mover().execute(TodayPlacement.Kind.OCCURRENCE, value.id, action));
     }

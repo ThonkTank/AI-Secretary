@@ -3,22 +3,25 @@ package de.thonktank.autosecretary.domain.usecase;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
+import de.thonktank.autosecretary.domain.repository.TodayMovementReader;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
-/** Serializes a complete visible queue so every item type shares the same ordering rules. */
+/** Moves visible queue items and commits their changed positions in one transaction. */
 public final class MoveTodayItem {
     public enum Action { LATER, FIRST, HIDE, RESTORE }
     private final TodayPlacementRepository repository;
-    private final LoadDashboard dashboard;
+    private final TodayMovementReader queue;
     private final TransactionRunner transactions;
     private final Clock clock;
-    public MoveTodayItem(TodayPlacementRepository repository, LoadDashboard dashboard,
+    public MoveTodayItem(TodayPlacementRepository repository, TodayMovementReader queue,
                          TransactionRunner transactions, Clock clock) {
-        this.repository = repository; this.dashboard = dashboard;
+        this.repository = repository; this.queue = queue;
         this.transactions = transactions; this.clock = clock;
     }
     public boolean tomorrow(TodayPlacement.Kind kind, String id, String stepId) {
@@ -26,17 +29,7 @@ public final class MoveTodayItem {
         return transactions.inTransaction(() -> {
             LocalDate day = clock.today();
             TaskResumption deferred = TaskResumption.deferUntil(kind, id, stepId, day.plusDays(1));
-            Dashboard snapshot = dashboard.execute(day);
-            var executions = new java.util.ArrayList<>(snapshot.tasks);
-            executions.addAll(snapshot.additionalExecutions);
-            boolean exists = kind == TodayPlacement.Kind.OCCURRENCE
-                    ? executions.stream().anyMatch(task -> !task.done && task.occurrence != null
-                        && task.occurrence.id.equals(id) && (deferred.isWholeExecution() || task.steps.stream()
-                        .anyMatch(step -> !step.done && step.id.equals(deferred.stepId()))))
-                    : snapshot.flowTaskSheets.stream().anyMatch(sheet -> sheet.placement.id.equals(id)
-                        && (deferred.isWholeExecution() || sheet.entries.stream()
-                        .anyMatch(entry -> entry.targetId.equals(deferred.stepId()))));
-            if (!exists) return false;
+            if (!queue.canDefer(deferred, day)) return false;
             repository.putResumption(deferred, day);
             return true;
         });
@@ -45,7 +38,8 @@ public final class MoveTodayItem {
     public boolean drop(String sourceKey, String targetKey, boolean after) {
         return transactions.inTransaction(() -> {
             LocalDate date = clock.today();
-            var entries = TodayQueue.visible(dashboard.execute(date), date);
+            var saved = TodayQueue.placementsByKey(repository.todayPlacements());
+            var entries = positions(date, saved, false);
             var source = entries.stream().filter(e -> e.key().equals(sourceKey)).findFirst().orElse(null);
             var target = entries.stream().filter(e -> e.key().equals(targetKey)).findFirst().orElse(null);
             if (source == null || target == null || source == target) return false;
@@ -55,14 +49,24 @@ public final class MoveTodayItem {
             if (previous == next && source.slot == target.slot) return false;
             source.slot = target.slot;
             entries.add(next, source);
-            savePositions(entries, date);
+            savePositions(entries, date, saved);
             return true;
         });
     }
 
-    private void savePositions(List<TodayQueue.Entry> entries, LocalDate date) {
+    private List<TodayQueue.Position> positions(LocalDate day, Map<String, TodayPlacement> saved, boolean hidden) {
+        var hiddenKeys = repository.hiddenToday(day);
+        if (hidden && hiddenKeys.isEmpty()) return Collections.emptyList();
+        List<TaskResumption> holds = hidden ? Collections.emptyList() : repository.resumptions();
+        return TodayQueue.positions(queue.positions(day, holds), saved, hiddenKeys, holds, day, hidden);
+    }
+
+    private void savePositions(List<TodayQueue.Position> entries, LocalDate date, Map<String, TodayPlacement> saved) {
         for (int i = 0; i < entries.size(); i++) {
-            TodayQueue.Entry e = entries.get(i);
+            TodayQueue.Position e = entries.get(i);
+            TodayPlacement previous = saved.get(e.key());
+            if (previous != null && previous.slot == e.slot && previous.position == i
+                    && previous.displayOn.equals(date)) continue;
             repository.putTodayPlacement(new TodayPlacement(e.kind, e.id, date, e.slot, i));
         }
     }
@@ -70,11 +74,10 @@ public final class MoveTodayItem {
     public boolean execute(TodayPlacement.Kind kind, String id, Action action) {
         return transactions.inTransaction(() -> {
             LocalDate date = clock.today();
-            Dashboard snapshot = dashboard.execute(date);
-            List<TodayQueue.Entry> entries = action == Action.RESTORE
-                    ? TodayQueue.hidden(snapshot, date) : TodayQueue.visible(snapshot, date);
-            TodayQueue.Entry moving = null;
-            for (TodayQueue.Entry e : entries) if (e.kind == kind && e.id.equals(id)) moving = e;
+            var saved = TodayQueue.placementsByKey(repository.todayPlacements());
+            var entries = positions(date, saved, action == Action.RESTORE);
+            TodayQueue.Position moving = null;
+            for (TodayQueue.Position e : entries) if (e.kind == kind && e.id.equals(id)) moving = e;
             if (moving == null) return false;
             if (action == Action.HIDE || action == Action.RESTORE) {
                 repository.setTodayHidden(kind, id, date, action == Action.HIDE);
@@ -101,7 +104,7 @@ public final class MoveTodayItem {
                     entries.add(TodayQueue.sectionEnd(entries, slot), moving);
                 }
             }
-            savePositions(entries, date);
+            savePositions(entries, date, saved);
             return true;
         });
     }
