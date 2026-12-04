@@ -26,13 +26,25 @@ final class SignedAssistantProbe {
         message.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
                 "Lege eine Aufgabe Staubsaugen an.");
         act(input, AccessibilityNodeInfo.ACTION_SET_TEXT, message, "enter message");
-        var send = await(ui, "enabled send action", 15_000, node -> node.isEnabled() && node.isClickable()
-                && "Senden".equals(text(node.getContentDescription())));
+        var send = awaitAction(ui, "Senden");
         act(send, AccessibilityNodeInfo.ACTION_CLICK, null, "send message");
         await(ui, "local model proposal", 180_000, node ->
                 text(node.getText()).contains("Neu: Staubsaugen"));
-        await(ui, "proposal confirmation", 15_000, node -> node.isEnabled() && node.isClickable()
-                && "Bestätigen".equals(text(node.getContentDescription())));
+        awaitAction(ui, "Bestätigen");
+    }
+
+    private static AccessibilityNodeInfo awaitAction(UiAutomation ui, String label) {
+        // Compose exposes the action on the parent of the node carrying its description.
+        var labeled = await(ui, label, 15_000, node -> label.equals(text(node.getContentDescription()))
+                && clickableParent(node) != null);
+        return clickableParent(labeled);
+    }
+
+    private static AccessibilityNodeInfo clickableParent(AccessibilityNodeInfo node) {
+        for (var current = node; current != null; current = current.getParent()) {
+            if (current.isClickable()) return current.isEnabled() ? current : null;
+        }
+        return null;
     }
 
     private static String text(CharSequence value) {
