@@ -1,16 +1,6 @@
 package de.thonktank.autosecretary
 
 import android.content.Intent
-import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.v2.runEmptyComposeUiTest
 import androidx.lifecycle.ViewModelProvider
 import de.thonktank.autosecretary.presentation.navigation.AppDestination
 import de.thonktank.autosecretary.presentation.shell.AppShellViewModel
@@ -94,8 +84,7 @@ class FlowProductEditorInstrumentationTest {
         } finally { deleteTestTasks(title, renamed) }
     }
 
-    @OptIn(ExperimentalTestApi::class)
-    @Test fun concurrentTaskEditsSaveTheChosenTitleAndStoredNoteThroughTheProductHost() = runEmptyComposeUiTest {
+    @Test fun concurrentTaskEditsSaveTheChosenTitleAndStoredNoteThroughTheProductHost() {
         val context = instrumentation.targetContext
         val catalog = AutoSecretaryApplication.from(context).container().catalog
         val title = "Konflikt ${UUID.randomUUID()}"
@@ -111,35 +100,41 @@ class FlowProductEditorInstrumentationTest {
         try {
             ProductActivitySession(instrumentation).use { session ->
                 val activity = session.launch()
-                runOnUiThread {
+                instrumentation.runOnMainSync {
                     ViewModelProvider(activity)[AppShellViewModel::class.java].requestEditor(AppDestination.editTask(id))
                 }
                 val titleRow = context.getString(R.string.a11y_editor_summary_row,
                     context.getString(R.string.field_title_label), title, context.getString(R.string.editor_change))
-                waitUntil(timeoutMillis = 10_000) { onAllNodesWithContentDescription(titleRow).fetchSemanticsNodes().isNotEmpty() }
-                onNodeWithContentDescription(titleRow).performScrollTo().performClick()
-                onNodeWithTag("task:note").performScrollTo().performTextReplacement(myNote)
-                onNodeWithTag("task:title").performScrollTo().performTextReplacement(myTitle)
-                waitForIdle()
-                onNodeWithText(context.getString(R.string.editor_next)).performClick()
-                waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(save).fetchSemanticsNodes().isNotEmpty() }
+                click(By.desc(titleRow), "Titel und Notiz bearbeiten")
+                editText(oldNote).text = myNote
+                editText(myNote)
+                editText(title).text = myTitle
+                editText(myTitle)
+                click(By.desc(context.getString(R.string.editor_next)), "Änderungen in der Zusammenfassung prüfen")
+                requireNotNull(device.wait(Until.findObject(By.desc(save)), 5_000))
                 catalog.update.execute(id, definition(storedTitle, storedNote))
-                onNodeWithText(save).performClick()
-                val conflict = context.getString(R.string.editor_conflict_title)
-                waitUntil(timeoutMillis = 10_000) { onAllNodesWithText(conflict).fetchSemanticsNodes().isNotEmpty() }
+                click(By.desc(save), "Abweichenden Stand erkennen")
+                awaitText(R.string.editor_conflict_title)
                 assertEquals(storedTitle, catalog.loadTaskDetails.execute(id).title)
-
-                onNodeWithTag("task-editor:conflict:TITLE:true").performScrollTo().performClick()
-                onNodeWithTag("task-editor:conflict:NOTE:false").performScrollTo().performClick()
-                onNodeWithText(save).performScrollTo().performClick()
+                conflictControl(By.res("task-editor:conflict:TITLE:true")).click()
+                conflictControl(By.res("task-editor:conflict:NOTE:false")).click()
+                conflictControl(By.desc(save).enabled(true)).click()
                 assertTrue("Die gewählte Kombination wurde nicht in Room gespeichert",
                     device.wait(Condition<UiDevice, Boolean> {
                         val stored = catalog.loadTaskDetails.execute(id)
                         stored.title == myTitle && stored.note == storedNote
                     }, 10_000))
-                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(conflict).fetchSemanticsNodes().isEmpty() }
+                assertTrue(device.wait(Until.gone(By.res("task-editor:conflict")), 5_000))
             }
         } finally { catalog.delete.execute(id) }
+    }
+
+    private fun conflictControl(selector: BySelector): UiObject2 {
+        device.findObject(selector)?.let { return it }
+        val scroll = requireNotNull(device.findObject(By.scrollable(true))) { "Konfliktliste fehlt" }
+        return requireNotNull(scroll.scrollUntil(Direction.DOWN, Until.findObject(selector))) {
+            "Konfliktauswahl fehlt: $selector"
+        }
     }
 
     @Test fun typePickerCreatesAFlowAndAllTasksOpensTheDedicatedEditor() {
