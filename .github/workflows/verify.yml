@@ -292,6 +292,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           pre-emulator-launch-script: adb start-server
           script: ./scripts/ci/run-instrumentation.sh
+      - name: Retain paired card comparison images
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: card-comparison-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: app/build/outputs/connected_android_test_additional_output/**/card-comparison/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Retain native test execution evidence
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
@@ -369,6 +377,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           pre-emulator-launch-script: adb start-server
           script: ./scripts/ci/run-instrumentation.sh
+      - name: Retain animation-on card comparison images
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: card-comparison-animation-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: app/build/outputs/connected_android_test_additional_output/**/card-comparison/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Retain animation test execution evidence
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:

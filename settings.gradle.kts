@@ -22,4 +22,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "AutoSecretary"
-include(":assistant-runtime", ":app", ":core-domain", ":today-core")
+include(":assistant-runtime", ":app", ":core-domain", ":today-core", ":card-benchmark")

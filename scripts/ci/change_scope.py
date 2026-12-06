@@ -72,6 +72,11 @@ def animation_test_classes(profile: str, api_level: int | str) -> str:
         "ui.today.StepQuickEditInstrumentationTest",
         "ui.today.StepNoteDialogInstrumentationTest",
     ])
+    if profile == "full":
+        tests.extend([
+            "TaskCardPrototypeApi37InstrumentationTest" if preview else "TaskCardPrototypeInstrumentationTest",
+            "TaskCardComparisonInstrumentationTest",
+        ])
     selected = [ANDROID_TEST_PACKAGE + name for name in tests]
     if api_level == 35:
         selected.append(FLOW_PALETTE_TEST)

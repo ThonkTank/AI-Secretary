@@ -500,8 +500,12 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("fromJSON(needs.release_scope.outputs.native_matrix)", animation_instrumentation)
         self.assertEqual([26, 35, "37.0"], [lane["api-level"] for lane in
                          ChangeScope("full", True).native_matrix["include"]])
-        self.assertEqual(ChangeScope("full", True).native_matrix,
-                         ChangeScope("editor-ui", True).native_matrix)
+        # Both profiles retain the same device lanes; full additionally exercises the card prototype.
+        platform_lanes = lambda profile: [
+            {key: value for key, value in lane.items() if key != "test-classes"}
+            for lane in ChangeScope(profile, True).native_matrix["include"]
+        ]
+        self.assertEqual(platform_lanes("full"), platform_lanes("editor-ui"))
         self.assertEqual([35], [lane["api-level"] for lane in
                          ChangeScope("today", True).native_matrix["include"]])
         self.assertIn(
@@ -582,6 +586,22 @@ class WorkflowContractTest(unittest.TestCase):
                       INSTRUMENTATION_RUNNER)
         regular = WORKFLOW.split("\n  instrumentation:", 1)[1].split("\n  animation-instrumentation:", 1)[0]
         self.assertNotIn("INSTRUMENTATION_TEST_CLASS", regular)
+
+    def test_card_images_and_native_execution_evidence_are_both_retained(self):
+        for job, image_prefix, evidence_prefix in (
+            ("instrumentation", "card-comparison-", "native-test-evidence-"),
+            ("animation-instrumentation", "card-comparison-animation-", "animation-test-evidence-"),
+        ):
+            block = WORKFLOW.split(f"\n  {job}:", 1)[1].split("\n  instrumentation-gate:", 1)[0]
+            if job == "instrumentation":
+                block = block.split("\n  animation-instrumentation:", 1)[0]
+            with self.subTest(job=job):
+                suffix = "${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}"
+                self.assertIn("name: " + image_prefix + suffix, block)
+                self.assertIn("path: app/build/outputs/connected_android_test_additional_output/**/card-comparison/", block)
+                self.assertIn("name: " + evidence_prefix + suffix, block)
+                self.assertIn("build/reports/instrumentation/api-${{ matrix.api-level }}/attempt-1/test-results.json", block)
+                self.assertIn("app/build/outputs/androidTest-results/connected/**/*.xml", block)
 
     def test_instrumentation_failures_are_captured_before_the_emulator_stops(self):
         instrumentation = WORKFLOW.split("\n  instrumentation:", 1)[1].split(

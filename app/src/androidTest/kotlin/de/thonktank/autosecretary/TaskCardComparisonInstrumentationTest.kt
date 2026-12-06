@@ -1,0 +1,176 @@
+package de.thonktank.autosecretary
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.widget.TextView
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import de.thonktank.autosecretary.editor.EditorStepChange
+import de.thonktank.autosecretary.presentation.today.StepEditDraft
+import de.thonktank.autosecretary.presentation.today.TodayAction
+import de.thonktank.autosecretary.ui.leaf.WoodGrainRenderPipeline
+import java.io.File
+import java.time.LocalTime
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Host contracts use the real database and screen owners on every supported native API. */
+@RunWith(AndroidJUnit4::class)
+class TaskCardComparisonInstrumentationTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+
+    @Test fun recordingLayersPreserveHardwarePixels() =
+        de.thonktank.autosecretary.ui.today.compose.PrototypeRecordingPixelProbe.verify(instrumentation)
+
+    @Test fun changingRendererRetainsCommittedDataAndTheSingleActionOwner() {
+        launch("native", "routine").use { scenario ->
+            var activity = activity(scenario)
+            ready(activity, "native", true)
+            val owner = activity.session
+            val before = TaskCardComparisonActivity.fingerprint(activity.currentState())
+            val beforeCount = owner.records.size
+            scenario.onActivity { it.findViewById<View>(R.id.card_prototype_advance).performClick() }
+            await(activity, "The genuine step transaction reaches the renderer") {
+                TaskCardComparisonActivity.fingerprint(activity.currentState()) != before
+            }
+            val committed = TaskCardComparisonActivity.fingerprint(activity.currentState())
+            assertEquals(beforeCount + 1, owner.records.size)
+            scenario.onActivity { it.switchRenderer("compose") }
+            ready(activity, "compose", true)
+            assertSame(owner, activity.session)
+            assertEquals(committed, TaskCardComparisonActivity.fingerprint(activity.currentState()))
+            scenario.onActivity { it.findViewById<View>(R.id.card_prototype_toggle).performClick() }
+            ready(activity, "compose", false)
+            scenario.onActivity { it.switchRenderer("native") }
+            ready(activity, "native", false)
+            assertEquals(committed, TaskCardComparisonActivity.fingerprint(activity.currentState()))
+            scenario.recreate()
+            activity = activity(scenario)
+            ready(activity, "native", false)
+            assertSame(owner, activity.session)
+            assertEquals(committed, TaskCardComparisonActivity.fingerprint(activity.currentState()))
+        }
+    }
+
+    @Test fun editorDraftSurvivesRecreationAndCancelNeverWrites() {
+        launch("compose", "routine").use { scenario ->
+            var activity = activity(scenario)
+            ready(activity, "compose", true)
+            val owner = activity.session
+            val original = TaskCardComparisonActivity.fingerprint(activity.currentState())
+            val step = activity.currentState().feature.focus.rows.first().step
+            scenario.onActivity { it.session.actions.emit(TodayAction.editStep(step.noteTargetId)) }
+            await(activity, "Shared step editor loads the selected occurrence") {
+                activity.currentState().stepDialog is StepEditDraft
+            }
+            scenario.onActivity {
+                val draft = it.currentState().stepDialog as StepEditDraft
+                it.session.today.changeStepEdit(draft.id, draft.step.id, EditorStepChange.title("Nur ein Entwurf"))
+            }
+            scenario.recreate()
+            activity = activity(scenario)
+            await(activity, "The retained editor draft returns after recreation") {
+                (activity.currentState().stepDialog as? StepEditDraft)?.step?.text == "Nur ein Entwurf"
+            }
+            assertSame(owner, activity.session)
+            scenario.onActivity { it.session.today.cancelStepDialog() }
+            await(activity, "Cancel closes the existing draft") { activity.currentState().stepDialog == null }
+            assertEquals(original, TaskCardComparisonActivity.fingerprint(activity.currentState()))
+            scenario.onActivity { it.switchRenderer("native") }
+            ready(activity, "native", true)
+            assertEquals(original, TaskCardComparisonActivity.fingerprint(activity.currentState()))
+        }
+    }
+
+    @Test fun switchingAndRecreationPreserveTheStressCardScrollPosition() {
+        launch("compose", "stress").use { scenario ->
+            var activity = activity(scenario)
+            ready(activity, "compose", true)
+            scenario.onActivity { it.scroll.scrollTo(0, 300) }
+            await(activity, "Stress fixture has genuine scrollable content") { activity.scroll.scrollY == 300 }
+            scenario.recreate()
+            activity = activity(scenario)
+            ready(activity, "compose", true)
+            await(activity, "Recreated renderer restores the scroll anchor") { activity.scroll.scrollY == 300 }
+            scenario.onActivity { it.switchRenderer("native") }
+            ready(activity, "native", true)
+            await(activity, "Renderer switch restores the visible scroll position") { activity.scroll.scrollY == 300 }
+        }
+    }
+
+    @Test fun capturePairedCardArtifactsForEveryScenarioAndExpansionState() {
+        val directory = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+            ?: instrumentation.targetContext.getExternalFilesDir(null)!!.absolutePath, "card-comparison")
+        check(directory.isDirectory || directory.mkdirs())
+        for (fixture in CardPrototypeSession.SCENARIOS) {
+            launch("native", fixture).use { scenario ->
+                val activity = activity(scenario)
+                for (expanded in listOf(true, false)) {
+                    if (!expanded) scenario.onActivity {
+                        it.findViewById<View>(R.id.card_prototype_toggle).performClick()
+                    }
+                    for (renderer in listOf("native", "compose")) {
+                        scenario.onActivity { it.switchRenderer(renderer) }
+                        ready(activity, renderer, expanded)
+                        settleGraphics(activity)
+                        val bounds = Rect()
+                        scenario.onActivity {
+                            assertTrue(it.findViewById<View>(R.id.card_prototype_surface).getGlobalVisibleRect(bounds))
+                        }
+                        val screen = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+                        val card = Bitmap.createBitmap(screen, bounds.left, bounds.top,
+                            minOf(bounds.width(), screen.width - bounds.left),
+                            minOf(bounds.height(), screen.height - bounds.top))
+                        File(directory, "$fixture-$renderer-${if (expanded) "open" else "closed"}.png")
+                            .outputStream().use { assertTrue(card.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                        card.recycle()
+                        screen.recycle()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun settleGraphics(activity: TaskCardComparisonActivity) {
+        WoodGrainRenderPipeline.awaitIdleForTest()
+        val drawn = CountDownLatch(1)
+        val duration = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.LIGHT).motion.vesselFillDurationMs
+        Handler(Looper.getMainLooper()).postDelayed({
+            activity.scroll.postOnAnimation { activity.scroll.postOnAnimation { drawn.countDown() } }
+        }, duration)
+        assertTrue("The declared vessel transition and next frame finish", drawn.await(5, TimeUnit.SECONDS))
+        WoodGrainRenderPipeline.awaitIdleForTest()
+        instrumentation.runOnMainSync { }
+    }
+
+    private fun launch(renderer: String, fixture: String) = ActivityScenario.launch<TaskCardComparisonActivity>(
+        Intent(instrumentation.targetContext, TaskCardComparisonActivity::class.java)
+            .putExtra("renderer", renderer).putExtra("scenario", fixture))
+
+    private fun activity(scenario: ActivityScenario<TaskCardComparisonActivity>): TaskCardComparisonActivity {
+        val result = AtomicReference<TaskCardComparisonActivity>()
+        scenario.onActivity { result.set(it) }
+        return result.get()
+    }
+
+    private fun ready(activity: TaskCardComparisonActivity, renderer: String, expanded: Boolean) {
+        val marker = "card-prototype:$renderer:${activity.session.scenario}:${if (expanded) "open" else "closed"}"
+        await(activity, "The $renderer card is drawn in the expected state") {
+            activity.findViewById<TextView>(R.id.card_prototype_state).contentDescription == marker
+        }
+    }
+
+    private fun await(activity: TaskCardComparisonActivity, message: String, condition: () -> Boolean) {
+        PresentationAwaiter.await(instrumentation, message, condition,
+            activity.scroll, activity.findViewById(R.id.card_prototype_surface))
+    }
+}

@@ -143,6 +143,23 @@ class ChangeScopeTest(unittest.TestCase):
                     self.assertEqual(not preview, prefix + 'FlowTileEditorAccessibleInstrumentationTest' in selected)
                     self.assertEqual(lane['api-level'] == 35, FLOW_PALETTE_TEST in selected)
 
+    def test_only_full_adds_the_applicable_card_prototype_and_comparison_tests(self):
+        prefix = 'de.thonktank.autosecretary.'
+        full = ChangeScope('full', True).native_matrix['include']
+        editor = ChangeScope('editor-ui', True).native_matrix['include']
+        for full_lane, editor_lane in zip(full, editor):
+            with self.subTest(api=full_lane['api-level']):
+                full_selected = set(full_lane['test-classes'].split(','))
+                editor_selected = set(editor_lane['test-classes'].split(','))
+                prototype = ('TaskCardPrototypeApi37InstrumentationTest'
+                             if full_lane['api-level'] == '37.0'
+                             else 'TaskCardPrototypeInstrumentationTest')
+                required = {prefix + prototype, prefix + 'TaskCardComparisonInstrumentationTest'}
+                self.assertEqual(editor_selected | required, full_selected)
+                self.assertFalse(any('TaskCard' in name for name in editor_selected))
+        today = ChangeScope('today', True).native_matrix['include'][0]
+        self.assertEqual(prefix + 'ui.today.TodayInteractionInstrumentationTest', today['test-classes'])
+
     def test_unknown_and_platform_storage_build_policy_changes_are_full(self):
         paths = [
             'app/src/main/java/example/Main.java', 'app/src/main/AndroidManifest.xml',
