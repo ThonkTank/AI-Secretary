@@ -75,6 +75,13 @@ prüft Null-XP, Teilarbeit, Undo und den erneuten Planungslauf am Folgetag.
 
 ## Aufgabenentwurf und Planungsfortschritt
 
+`EditorUiState` veröffentlicht die Aufgabenfelder ausschließlich über `draft`, die Wizardposition
+über `navigation` und Rückmeldungen über `feedback`. `TaskEditorDraft.copy` übernimmt nur die
+benannten Änderungen; explizites `null` leert optionale Felder. Die Schrittliste bleibt defensiv
+kopiert und unveränderbar. Der Reducer erhält die bisherigen Rücksetzregeln für Validierung,
+Navigation und Konflikte. Das gespeicherte Bundleformat 4 und der semantische Ausgangsvergleich
+über `TaskDraftSnapshot` bleiben erhalten.
+
 Der normale Aufgabeneditor speichert den beim Öffnen gelesenen Ausgangsstand zusammen mit dem
 Entwurf in seiner privaten Sitzungsdatei. Beim Speichern vergleicht `SaveTaskConfiguration`
 Ausgangsstand, Entwurf und aktuelle Aufgabe innerhalb der Schreibtransaktion. Ein neuer Titel
