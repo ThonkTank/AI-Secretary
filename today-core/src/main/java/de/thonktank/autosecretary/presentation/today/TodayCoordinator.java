@@ -1,7 +1,5 @@
 package de.thonktank.autosecretary.presentation.today;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -42,9 +40,6 @@ public final class TodayCoordinator {
             case DROP_REORDER:
                 apply(reducer.drop(state, action.id, action.relatedId, nextCommandId()));
                 return;
-            case MOVE_STEP:
-                moveImmediately(action.id, action.relatedId);
-                return;
         }
         throw new AssertionError("Expected a step selection or reorder action, got " + action.kind);
     }
@@ -59,22 +54,6 @@ public final class TodayCoordinator {
 
     public synchronized void reorderFailed(String commandId) {
         apply(reducer.failed(state, commandId));
-    }
-
-    private void moveImmediately(String stepId, String beforeStepId) {
-        List<String> canonical = TodayFeatureState.openStepIds(state.today);
-        apply(reducer.begin(state, stepId, canonical));
-        if (state.reorder.phase != TodayFeatureState.Reorder.Phase.DRAGGING) return;
-        List<String> preview = new ArrayList<>(canonical);
-        if (!preview.remove(stepId)) return;
-        int target = beforeStepId == null ? preview.size() : preview.indexOf(beforeStepId);
-        if (target < 0) {
-            apply(reducer.cancel(state, stepId));
-            return;
-        }
-        preview.add(target, stepId);
-        apply(reducer.preview(state, stepId, preview));
-        apply(reducer.drop(state, stepId, beforeStepId, nextCommandId()));
     }
 
     private String nextCommandId() { return "today-reorder-" + ++sequence; }

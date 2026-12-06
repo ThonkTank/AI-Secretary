@@ -37,7 +37,7 @@ public final class TodayAction {
         ADD_TASK,
         SELECT_TASK, SHOW_OVERVIEW,
         HIDE_TASK, RESTORE_TASK,
-        ADD_TODAY_STEP, REMOVE_TODAY_STEP, SORT_TODAY_STEPS,
+        ADD_TODAY_STEP, REMOVE_TODAY_STEP,
         OPEN_TASK_MENU,
         EDIT_TASK,
         REQUEST_MOVE_TASK,
@@ -51,8 +51,7 @@ public final class TodayAction {
         BEGIN_REORDER,
         PREVIEW_REORDER,
         CANCEL_REORDER,
-        DROP_REORDER,
-        MOVE_STEP
+        DROP_REORDER
     }
 
     public final Kind kind;
@@ -151,11 +150,6 @@ public final class TodayAction {
 
     public static TodayAction removeTodayStep(String stepId) {
         return identified(Kind.REMOVE_TODAY_STEP, stepId);
-    }
-
-    public static TodayAction sortTodaySteps(String occurrenceId, List<String> order) {
-        return new TodayAction(Kind.SORT_TODAY_STEPS, requiredId(occurrenceId), null, null, 0,
-                order, null, null);
     }
 
     public static TodayAction reorderTask(TaskActionTarget source, TodayItemTarget anchor, boolean after) {
@@ -347,11 +341,6 @@ public final class TodayAction {
 
     public static TodayAction dropReorder(String stepId, String beforeStepId) {
         return new TodayAction(Kind.DROP_REORDER, requiredId(stepId), beforeStepId,
-                null, 0, Collections.emptyList(), null, null);
-    }
-
-    public static TodayAction moveStep(String stepId, String beforeStepId) {
-        return new TodayAction(Kind.MOVE_STEP, requiredId(stepId), beforeStepId,
                 null, 0, Collections.emptyList(), null, null);
     }
 

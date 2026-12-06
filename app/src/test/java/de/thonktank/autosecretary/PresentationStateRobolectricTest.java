@@ -1077,10 +1077,17 @@ public final class PresentationStateRobolectricTest {
         List<de.thonktank.autosecretary.presentation.today.FocusStepUiModel> steps =
                 value().today().focus.steps;
         String first = steps.get(0).id;
+        List<String> canonical = steps.stream().map(step -> step.id)
+                .collect(java.util.stream.Collectors.toList());
+        List<String> preview = new ArrayList<>(canonical);
+        preview.remove(first);
+        preview.add(first);
         databaseQueries.clear();
         calendarLoads.set(0);
 
-        viewModel.dispatch(TodayAction.moveStep(first, null));
+        viewModel.dispatch(TodayAction.beginReorder(first, canonical));
+        viewModel.dispatch(TodayAction.previewReorder(first, preview));
+        viewModel.dispatch(TodayAction.dropReorder(first, null));
 
         assertEquals(0, calendarLoads.get());
         assertEquals(first, value().today().focus.steps.get(2).id);

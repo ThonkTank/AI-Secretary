@@ -51,9 +51,10 @@ Today-Oberfläche → TodayAction → TodayViewModel → Use Case → Repository
 
 Die Auswahl in der Übersicht öffnet das Detail anhand von Art und ID des Today-Eintrags.
 Für die Schrittauswahl und das direkte Umsortieren in der Karte veröffentlicht der
-`TodayCoordinator` den Zustand des Reducers. Beim Drop übergibt er dem ViewModel
-einen Schreibauftrag mit Command-ID, Schritt-ID und Zielposition. Der Sortierdialog
-übergibt beim Bestätigen die vollständige Reihenfolge der offenen Schritte. [Today-Aktionen und Persistenz](../implementation/today-placement-actions.md)
+`TodayCoordinator` den Zustand des Reducers. Drag-and-drop und barrierefreie Verschiebeaktionen
+verwenden denselben Ablauf aus Beginn, Vorschau und Drop. Beim Drop übergibt der Coordinator
+dem ViewModel einen Schreibauftrag mit Command-ID, Schritt-ID und Zielposition.
+[Today-Aktionen und Persistenz](../implementation/today-placement-actions.md)
 
 [MainActivity](../../app/src/main/java/de/thonktank/autosecretary/MainActivity.java) bindet
 die Eingaben an das ViewModel und rendert den Screen State. Die Projektionen für Fokus,
