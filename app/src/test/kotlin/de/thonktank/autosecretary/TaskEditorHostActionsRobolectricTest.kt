@@ -2,10 +2,12 @@ package de.thonktank.autosecretary
 
 import android.app.DatePickerDialog
 import android.content.DialogInterface
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import de.thonktank.autosecretary.domain.model.Recurrence
 import de.thonktank.autosecretary.editor.TaskEditorStateReducer
 import org.junit.Assert.assertEquals
@@ -18,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowDialog
 import java.time.LocalDate
 
@@ -39,16 +42,14 @@ class TaskEditorHostActionsRobolectricTest {
                         host.setup()
                         host.get().render(newTask("Erste Aufgabe"))
                     }
-                    compose.onNodeWithText("Datum…").performScrollTo().performClick()
-                    picker = showingPicker()
+                    picker = openPicker()
                     val firstDate = host.get().today.plusDays(7)
                     confirmDate(picker, firstDate)
                     compose.runOnIdle {
                         assertEquals(firstDate, host.get().state.draft.deadlineOn)
                     }
 
-                    compose.onNodeWithText("Datum…").performScrollTo().performClick()
-                    picker = showingPicker()
+                    picker = openPicker()
                     val nextTask = newTask("Zweite Aufgabe")
                     compose.runOnIdle {
                         assertNull(host.get().state.taskId)
@@ -77,18 +78,37 @@ class TaskEditorHostActionsRobolectricTest {
         TaskEditorStateReducer.updateRecurrence(EditorUiState.create(), Recurrence.ONCE), title,
     )
 
+    private fun openPicker(): DatePickerDialog {
+        // Invoke the real chip handler through its accessibility action. Robolectric's
+        // legacy touch injection does not open a dialog on this rendered surface.
+        compose.onNodeWithText("Datum…").performScrollTo().assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.OnClick) { click ->
+                assertTrue("The date chip handles its click", click())
+            }
+        return showingPicker()
+    }
+
     private fun showingPicker(): DatePickerDialog {
         compose.waitForIdle()
         val dialog = ShadowDialog.getLatestDialog()
-        assertTrue("Expected the native date picker", dialog is DatePickerDialog && dialog.isShowing)
+        val alert = ShadowAlertDialog.getLatestAlertDialog()
+        assertTrue(
+            "Expected the native date picker; latest=${dialog?.javaClass?.name}, " +
+                "showing=${dialog?.isShowing}, latestAlert=${alert?.javaClass?.name}, " +
+                "alertShowing=${alert?.isShowing}, shown=" +
+                ShadowDialog.getShownDialogs().map { "${it.javaClass.name}(showing=${it.isShowing})" },
+            dialog is DatePickerDialog && dialog.isShowing,
+        )
         return dialog as DatePickerDialog
     }
 
     private fun confirmDate(picker: DatePickerDialog?, date: LocalDate) {
         compose.runOnIdle {
             val dialog = checkNotNull(picker)
+            assertTrue("The native picker remains visible until confirmed", dialog.isShowing)
             dialog.updateDate(date.year, date.monthValue - 1, date.dayOfMonth)
-            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            assertTrue("The native positive button handles confirmation",
+                dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick())
         }
         compose.waitForIdle()
     }

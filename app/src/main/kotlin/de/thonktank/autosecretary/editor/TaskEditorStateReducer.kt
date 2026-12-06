@@ -351,10 +351,6 @@ object TaskEditorStateReducer {
     ): EditorUiState = state.withAllValidationAttempted(issues).withPage(page, true).withExpandedStep(stepId)
 
     @JvmStatic
-    fun allValidationAttempted(state: EditorUiState, issues: Set<ValidationIssue>): EditorUiState =
-        state.withAllValidationAttempted(issues)
-
-    @JvmStatic
     fun saving(state: EditorUiState, value: Boolean): EditorUiState = state.withSaving(value)
 
     private fun issuesForPage(

@@ -28,10 +28,6 @@ public final class TaskEditorScreenState {
         this.inputGeneration = inputGeneration;
     }
 
-    TaskEditorScreenState withContent(EditorUiState value) {
-        return new TaskEditorScreenState(value, requests, inputGeneration);
-    }
-
     TaskEditorScreenState withContent(EditorUiState value, long generation) {
         return new TaskEditorScreenState(value, requests, generation);
     }
