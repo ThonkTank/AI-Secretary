@@ -12,7 +12,7 @@ import subprocess
 from typing import Callable, Iterable, Mapping, Sequence
 
 
-from change_scope import POLICY_VERSION, policy_job, required_jobs
+from change_scope import ChangeScope, POLICY_VERSION, policy_job, required_jobs
 
 
 @dataclass(frozen=True)
@@ -46,10 +46,12 @@ def decide(
         return ReuseDecision.denied("not_main_push")
     try:
         policy_job(profile, policy_version)
-        if release_required and profile in {"docs", "host"}:
-            return ReuseDecision.denied("invalid_profile_release")
     except ValueError:
         return ReuseDecision.denied("unsupported_policy_or_profile")
+    try:
+        ChangeScope(profile, release_required)
+    except ValueError:
+        return ReuseDecision.denied("invalid_profile_release")
     merged = [
         pull
         for pull in pulls
@@ -119,10 +121,12 @@ def live_decision(
         return ReuseDecision.denied("not_main_push")
     try:
         policy_job(profile, policy_version)
-        if release_required and profile in {"docs", "host"}:
-            return ReuseDecision.denied("invalid_profile_release")
     except ValueError:
         return ReuseDecision.denied("unsupported_policy_or_profile")
+    try:
+        ChangeScope(profile, release_required)
+    except ValueError:
+        return ReuseDecision.denied("invalid_profile_release")
     try:
         main_commit = _mapping(request(f"repos/{repository}/git/commits/{main_sha}"))
         pulls = _sequence(request(f"repos/{repository}/commits/{main_sha}/pulls?per_page=100"))

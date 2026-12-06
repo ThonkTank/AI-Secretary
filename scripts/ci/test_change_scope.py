@@ -4,10 +4,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from change_scope import (Change, ChangeScope, POLICY_VERSION, TODAY_PRODUCTION, TODAY_TESTS,
+from change_scope import (Change, ChangeScope, EDITOR_UI_PRODUCTION, EDITOR_UI_TESTS,
+                          FLOW_PALETTE_TEST, POLICY_VERSION, TODAY_PRODUCTION, TODAY_TESTS,
                           classify, classify_changes, git_scope, parse_name_status, required_jobs)
 
 COORDINATOR = next(p for p in TODAY_PRODUCTION if p.endswith('/TodayCoordinator.java'))
+PRIMITIVES = ('app/src/main/kotlin/de/thonktank/autosecretary/presentation/editor/'
+              'TaskEditorComposePrimitives.kt')
 
 
 class ChangeScopeTest(unittest.TestCase):
@@ -59,6 +62,104 @@ class ChangeScopeTest(unittest.TestCase):
     def test_today_mixed_with_an_unrelated_test_is_full(self):
         self.assertEqual('full', classify([COORDINATOR, 'app/src/test/java/example/OtherTest.java']).profile)
 
+    def test_existing_editor_primitives_and_only_the_three_direct_goldens_are_audited(self):
+        self.assertEqual({PRIMITIVES}, EDITOR_UI_PRODUCTION)
+        expected_tests = {
+            'app/src/test/kotlin/de/thonktank/autosecretary/TaskEditorComposeGoldenRobolectricTest.kt',
+            'app/src/test/kotlin/de/thonktank/autosecretary/StepQuickEditorGoldenRobolectricTest.kt',
+            'app/src/test/kotlin/de/thonktank/autosecretary/FlowTileEditorRenderTest.kt',
+        }
+        self.assertEqual(expected_tests, EDITOR_UI_TESTS)
+        for paths in ([PRIMITIVES], [PRIMITIVES, *expected_tests, 'docs/architecture/teststrategie.md']):
+            scope = classify(paths)
+            self.assertEqual('editor-ui', scope.profile)
+            self.assertTrue(scope.quality_required)
+            self.assertTrue(scope.goldens_required)
+            self.assertTrue(scope.build_required)
+            self.assertTrue(scope.release_required)
+            self.assertTrue(scope.instrumentation_required)
+            self.assertFalse(scope.normal_instrumentation_required)
+            self.assertEqual([26, 35, '37.0'], [r['api-level'] for r in scope.native_matrix['include']])
+        self.assertEqual('host', classify(expected_tests).profile)
+
+    def test_editor_inputs_state_resources_baselines_and_unrelated_tests_remain_full(self):
+        excluded = [
+            PRIMITIVES.replace('Primitives.kt', 'Inputs.kt'),
+            PRIMITIVES.replace('Primitives.kt', 'HostView.kt'),
+            PRIMITIVES.replace('Primitives.kt', 'Pages.kt'),
+            PRIMITIVES.replace('Primitives.kt', 'Steps.kt'),
+            PRIMITIVES.replace('Primitives.kt', 'Screen.kt'),
+            PRIMITIVES.replace('TaskEditorComposePrimitives.kt', 'StepEditorComposeHostView.kt'),
+            'app/src/main/kotlin/de/thonktank/autosecretary/TaskEditorSessionStore.kt',
+            'app/src/main/kotlin/de/thonktank/autosecretary/editor/TaskEditorStateReducer.kt',
+            'app/src/main/java/de/thonktank/autosecretary/TaskEditorViewModel.java',
+            'app/src/main/java/de/thonktank/autosecretary/data/local/RoomStepEditRepository.java',
+            'app/src/main/res/values/strings.xml',
+            'app/src/test/resources/golden/step-editor/compact-light.png',
+            'app/src/test/resources/golden-risks.tsv',
+            'app/src/test/java/de/thonktank/autosecretary/ArchitectureBoundaryTest.java',
+            'app/src/test/java/example/OtherTest.java',
+            'app/src/androidTest/java/example/NativeTest.java',
+            'unknown-input.conf',
+            COORDINATOR,
+        ]
+        for path in excluded:
+            with self.subTest(path=path):
+                scope = classify([PRIMITIVES, path])
+                self.assertEqual('full', scope.profile)
+                self.assertTrue(scope.normal_instrumentation_required)
+                self.assertTrue(scope.release_required)
+
+    def test_editor_structural_changes_and_the_policy_introduction_are_full(self):
+        for change in (Change('A', PRIMITIVES), Change('D', PRIMITIVES), Change('T', PRIMITIVES),
+                       Change('R100', PRIMITIVES, 'app/src/main/Old.kt'),
+                       Change('R100', 'docs/disguised.md', PRIMITIVES),
+                       Change('C100', PRIMITIVES, 'app/src/main/Old.kt')):
+            with self.subTest(change=change):
+                self.assertEqual('full', classify_changes([change]).profile)
+        for path in EDITOR_UI_TESTS:
+            self.assertEqual('full', classify_changes([Change('M', PRIMITIVES), Change('A', path)]).profile)
+        for path in ('scripts/ci/change_scope.py', '.github/workflows/verify.yml',
+                     'scripts/ci/check-changes.sh', 'scripts/ci/run-instrumentation.sh',
+                     'scripts/ci/reuse_pr_verification.py', 'scripts/ci/verification_gate.py'):
+            with self.subTest(policy_input=path):
+                self.assertEqual('full', classify([PRIMITIVES, path]).profile)
+
+    def test_editor_and_full_keep_all_applicable_animation_entries_and_live_palette_on_35(self):
+        prefix = 'de.thonktank.autosecretary.'
+        for profile in ('editor-ui', 'full'):
+            for lane in ChangeScope(profile, True).native_matrix['include']:
+                selected = lane['test-classes'].split(',')
+                with self.subTest(profile=profile, api=lane['api-level']):
+                    self.assertEqual(len(selected), len(set(selected)))
+                    for name in ('FlowTileEditorInstrumentationTest', 'FlowProductEditorInstrumentationTest',
+                                 'ui.today.StepQuickEditInstrumentationTest', 'ui.today.StepNoteDialogInstrumentationTest',
+                                 'ui.today.TodayInteractionInstrumentationTest'):
+                        self.assertIn(prefix + name, selected)
+                    preview = lane['api-level'] == '37.0'
+                    for family in ('TaskEditor', 'TaskManagement'):
+                        self.assertEqual(not preview, prefix + family + 'ComposeInstrumentationTest' in selected)
+                        self.assertEqual(preview, prefix + family + 'ComposeApi37InstrumentationTest' in selected)
+                    self.assertEqual(not preview, prefix + 'FlowTileEditorAccessibleInstrumentationTest' in selected)
+                    self.assertEqual(lane['api-level'] == 35, FLOW_PALETTE_TEST in selected)
+
+    def test_only_full_adds_the_applicable_card_prototype_and_comparison_tests(self):
+        prefix = 'de.thonktank.autosecretary.'
+        full = ChangeScope('full', True).native_matrix['include']
+        editor = ChangeScope('editor-ui', True).native_matrix['include']
+        for full_lane, editor_lane in zip(full, editor):
+            with self.subTest(api=full_lane['api-level']):
+                full_selected = set(full_lane['test-classes'].split(','))
+                editor_selected = set(editor_lane['test-classes'].split(','))
+                prototype = ('TaskCardPrototypeApi37InstrumentationTest'
+                             if full_lane['api-level'] == '37.0'
+                             else 'TaskCardPrototypeInstrumentationTest')
+                required = {prefix + prototype, prefix + 'TaskCardComparisonInstrumentationTest'}
+                self.assertEqual(editor_selected | required, full_selected)
+                self.assertFalse(any('TaskCard' in name for name in editor_selected))
+        today = ChangeScope('today', True).native_matrix['include'][0]
+        self.assertEqual(prefix + 'ui.today.TodayInteractionInstrumentationTest', today['test-classes'])
+
     def test_unknown_and_platform_storage_build_policy_changes_are_full(self):
         paths = [
             'app/src/main/java/example/Main.java', 'app/src/main/AndroidManifest.xml',
@@ -72,7 +173,7 @@ class ChangeScopeTest(unittest.TestCase):
         ]
         for path in paths:
             with self.subTest(path=path):
-                for changes in ([path], [COORDINATOR, path]):
+                for changes in ([path], [COORDINATOR, path], [PRIMITIVES, path]):
                     scope = classify(changes)
                     self.assertEqual('full', scope.profile)
                     self.assertTrue(scope.release_required)
@@ -169,16 +270,24 @@ class ChangeScopeTest(unittest.TestCase):
         self.assertEqual(POLICY_VERSION, output['verification_policy'])
         self.assertEqual('true', output['build_required'])
         jobs = required_jobs('today')
-        self.assertIn('verification-policy (1, today)', jobs)
+        self.assertIn('verification-policy (2, today)', jobs)
         self.assertIn('quality-contracts', jobs)
         self.assertIn('quality-build', jobs)
         self.assertIn('animation-instrumentation (35, google_apis, x86_64, stable)', jobs)
         self.assertNotIn('quality-goldens', jobs)
+        editor_jobs = required_jobs('editor-ui')
+        self.assertIn('verification-policy (2, editor-ui)', editor_jobs)
+        self.assertIn('quality-goldens', editor_jobs)
+        self.assertIn('quality-build', editor_jobs)
+        self.assertEqual(3, len([j for j in editor_jobs if j.startswith('animation-instrumentation (')]))
+        self.assertFalse(any(j.startswith('instrumentation (') for j in editor_jobs))
         self.assertEqual(6, len([j for j in required_jobs('full') if '-instrumentation (' in j or j.startswith('instrumentation (')]))
         with self.assertRaises(ValueError):
             required_jobs('unknown')
         with self.assertRaises(ValueError):
             ChangeScope('docs', True)
+        with self.assertRaises(ValueError):
+            ChangeScope('editor-ui', False)
 
 
 if __name__ == '__main__':

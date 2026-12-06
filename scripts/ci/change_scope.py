@@ -10,8 +10,8 @@ import subprocess
 import sys
 from typing import Iterable
 
-POLICY_VERSION = "1"
-PROFILES = frozenset({"docs", "host", "today", "full"})
+POLICY_VERSION = "2"
+PROFILES = frozenset({"docs", "host", "today", "editor-ui", "full"})
 TODAY_PRODUCTION = frozenset({
     "today-core/src/main/java/de/thonktank/autosecretary/presentation/today/TodayCoordinator.java",
 })
@@ -19,6 +19,16 @@ TODAY_TESTS = frozenset({
     "app/src/test/java/de/thonktank/autosecretary/TodayCoordinatorTest.java",
     "app/src/test/java/de/thonktank/autosecretary/TodayActionIntegrationRobolectricTest.java",
     "app/src/test/java/de/thonktank/autosecretary/FocusTaskViewTest.java",
+})
+# Only presentation primitives whose platform input/focus behavior lives outside
+# this file. New files and all other editor/state/storage inputs remain full.
+EDITOR_UI_PRODUCTION = frozenset({
+    "app/src/main/kotlin/de/thonktank/autosecretary/presentation/editor/TaskEditorComposePrimitives.kt",
+})
+EDITOR_UI_TESTS = frozenset({
+    "app/src/test/kotlin/de/thonktank/autosecretary/TaskEditorComposeGoldenRobolectricTest.kt",
+    "app/src/test/kotlin/de/thonktank/autosecretary/StepQuickEditorGoldenRobolectricTest.kt",
+    "app/src/test/kotlin/de/thonktank/autosecretary/FlowTileEditorRenderTest.kt",
 })
 RELEASE_UPGRADE_INPUTS = frozenset({
     "app/src/androidTest/java/de/thonktank/autosecretary/UpgradePersistenceProbe.java",
@@ -34,6 +44,43 @@ NATIVE_LANES = (
     {"api-level": 35, "target": "google_apis", "arch": "x86_64", "channel": "stable"},
     {"api-level": "37.0", "target": "google_apis", "arch": "x86_64", "channel": "canary"},
 )
+ANDROID_TEST_PACKAGE = "de.thonktank.autosecretary."
+TODAY_INTERACTION_TEST = ANDROID_TEST_PACKAGE + "ui.today.TodayInteractionInstrumentationTest"
+FLOW_PALETTE_TEST = (ANDROID_TEST_PACKAGE + "FlowMonitorLiveInstrumentationTest"
+                     "#flowScreensRenderTheSelectedPaletteOnEntryAndWhileVisible")
+
+
+def animation_test_classes(profile: str, api_level: int | str) -> str:
+    """Select only classes that can execute on this lane, including API-specific hosts."""
+    if profile == "today":
+        return TODAY_INTERACTION_TEST
+    if profile not in {"editor-ui", "full"}:
+        return ""
+    if api_level not in {26, 35, "37.0"}:
+        raise ValueError(f"Unsupported interaction API: {api_level}")
+    preview = api_level == "37.0"
+    tests = [
+        "TaskEditorComposeApi37InstrumentationTest" if preview else "TaskEditorComposeInstrumentationTest",
+        "TaskManagementComposeApi37InstrumentationTest" if preview else "TaskManagementComposeInstrumentationTest",
+        "FlowTileEditorInstrumentationTest",
+    ]
+    if not preview:
+        tests.append("FlowTileEditorAccessibleInstrumentationTest")
+    tests.extend([
+        "FlowProductEditorInstrumentationTest",
+        "ui.today.TodayInteractionInstrumentationTest",
+        "ui.today.StepQuickEditInstrumentationTest",
+        "ui.today.StepNoteDialogInstrumentationTest",
+    ])
+    if profile == "full":
+        tests.extend([
+            "TaskCardPrototypeApi37InstrumentationTest" if preview else "TaskCardPrototypeInstrumentationTest",
+            "TaskCardComparisonInstrumentationTest",
+        ])
+    selected = [ANDROID_TEST_PACKAGE + name for name in tests]
+    if api_level == 35:
+        selected.append(FLOW_PALETTE_TEST)
+    return ",".join(selected)
 
 
 @dataclass(frozen=True)
@@ -54,6 +101,8 @@ class ChangeScope:
             raise ValueError(f"Unknown verification profile: {self.profile}")
         if self.release_required and self.profile in {"docs", "host"}:
             raise ValueError("Non-product profiles cannot publish")
+        if self.profile == "editor-ui" and not self.release_required:
+            raise ValueError("Editor presentation changes require release verification")
 
     @property
     def quality_required(self) -> bool:
@@ -61,16 +110,16 @@ class ChangeScope:
 
     @property
     def instrumentation_required(self) -> bool:
-        return self.profile in {"today", "full"}
+        return self.profile in {"today", "editor-ui", "full"}
 
     @property
     def build_required(self) -> bool:
-        return self.profile in {"today", "full"}
+        return self.profile in {"today", "editor-ui", "full"}
 
     @property
     def goldens_required(self) -> bool:
         # Host-only changes run the complete host suite once in the contracts job.
-        return self.profile == "full"
+        return self.profile in {"editor-ui", "full"}
 
     @property
     def normal_instrumentation_required(self) -> bool:
@@ -78,8 +127,10 @@ class ChangeScope:
 
     @property
     def native_matrix(self) -> dict:
-        lanes = NATIVE_LANES if self.profile == "full" else (NATIVE_LANES[1],)
-        return {"include": list(lanes)}
+        lanes = NATIVE_LANES if self.profile in {"editor-ui", "full"} else (NATIVE_LANES[1],)
+        return {"include": [dict(lane, **{
+            "test-classes": animation_test_classes(self.profile, lane["api-level"]),
+        }) for lane in lanes]}
 
     def github_output(self) -> str:
         values = {
@@ -104,7 +155,7 @@ def policy_job(profile: str, version: str = POLICY_VERSION) -> str:
 
 
 def required_jobs(profile: str) -> frozenset[str]:
-    scope = ChangeScope(profile, profile in {"today", "full"})
+    scope = ChangeScope(profile, profile in {"today", "editor-ui", "full"})
     result = {"release_scope", policy_job(profile), "instrumentation-gate", "pull-request-gate"}
     if scope.quality_required:
         result.update({"quality", "quality-contracts"})
@@ -172,6 +223,9 @@ def classify_changes(changes: Iterable[Change]) -> ChangeScope:
     if (all(c.path in TODAY_PRODUCTION | TODAY_TESTS for c in relevant)
             and all(c.status == "M" for c in relevant if c.path in TODAY_PRODUCTION)):
         return ChangeScope("today", True, ("audited_today_action_forwarding",))
+    if (all(c.path in EDITOR_UI_PRODUCTION | EDITOR_UI_TESTS for c in relevant)
+            and all(c.status == "M" for c in relevant)):
+        return ChangeScope("editor-ui", True, ("audited_editor_presentation_primitives",))
     return ChangeScope("full", release, tuple(f"full_scope:{c.status}:{c.path}" for c in relevant))
 
 

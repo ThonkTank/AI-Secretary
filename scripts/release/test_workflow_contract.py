@@ -500,6 +500,12 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("fromJSON(needs.release_scope.outputs.native_matrix)", animation_instrumentation)
         self.assertEqual([26, 35, "37.0"], [lane["api-level"] for lane in
                          ChangeScope("full", True).native_matrix["include"]])
+        # Both profiles retain the same device lanes; full additionally exercises the card prototype.
+        platform_lanes = lambda profile: [
+            {key: value for key, value in lane.items() if key != "test-classes"}
+            for lane in ChangeScope(profile, True).native_matrix["include"]
+        ]
+        self.assertEqual(platform_lanes("full"), platform_lanes("editor-ui"))
         self.assertEqual([35], [lane["api-level"] for lane in
                          ChangeScope("today", True).native_matrix["include"]])
         self.assertIn(
@@ -518,12 +524,11 @@ class WorkflowContractTest(unittest.TestCase):
             'INSTRUMENTATION_PREPARE_INTERACTION_DEVICE: "true"',
             animation_instrumentation,
         )
-        self.assertIn("TaskEditorComposeInstrumentationTest", animation_instrumentation)
-        self.assertIn("TaskEditorComposeApi37InstrumentationTest", animation_instrumentation)
-        self.assertIn("TaskManagementComposeInstrumentationTest", animation_instrumentation)
-        self.assertIn("TaskManagementComposeApi37InstrumentationTest", animation_instrumentation)
-        self.assertNotIn("AllTasksInteractionTest", animation_instrumentation)
-        self.assertIn("TodayInteractionInstrumentationTest", animation_instrumentation)
+        self.assertIn("INSTRUMENTATION_TEST_CLASS: ${{ matrix.test-classes }}", animation_instrumentation)
+        # Test selections are matrix metadata, not part of the stable required job identity.
+        suffix = "(${{ matrix.api-level }}, ${{ matrix.target }}, ${{ matrix.arch }}, ${{ matrix.channel }})"
+        self.assertIn("name: instrumentation " + suffix, instrumentation)
+        self.assertIn("name: animation-instrumentation " + suffix, animation_instrumentation)
         self.assertNotIn("INSTRUMENTATION_RERUN_TASKS", animation_instrumentation)
         self.assertIn(
             "needs: [quality, release_scope, verification-policy, verification-content, instrumentation, animation-instrumentation]",
@@ -538,33 +543,65 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("verification_gate.py pr", pull_request_gate)
         self.assertIn("needs: [quality, instrumentation-gate, release_scope]", package)
 
-    def test_full_animation_filter_exercises_both_step_editor_entry_paths(self):
+    def test_animation_filters_execute_applicable_editor_paths_from_the_single_policy(self):
         animation = WORKFLOW.split("\n  animation-instrumentation:", 1)[1].split(
             "\n  instrumentation-gate:", 1
         )[0]
         filters = [line.split(":", 1)[1].strip() for line in animation.splitlines()
                    if line.strip().startswith("INSTRUMENTATION_TEST_CLASS:")]
-        self.assertEqual(1, len(filters))
-        selection = re.fullmatch(
-            r"\$\{\{ needs\.release_scope\.outputs\.verification_profile == 'today' "
-            r"&& '([^']+)' \|\| '([^']+)' \}\}", filters[0]
-        )
-        self.assertIsNotNone(selection, "Animation classes must follow the selected profile")
+        self.assertEqual(["${{ matrix.test-classes }}"], filters)
         self.assertEqual(
             "de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest",
-            selection.group(1),
+            ChangeScope("today", True).native_matrix["include"][0]["test-classes"],
         )
-        full_classes = selection.group(2).split(",")
-        self.assertEqual(len(full_classes), len(set(full_classes)))
-        for name in ("StepQuickEditInstrumentationTest", "StepNoteDialogInstrumentationTest"):
-            with self.subTest(entry_path=name):
-                qualified_name = f"de.thonktank.autosecretary.ui.today.{name}"
-                self.assertIn(qualified_name, full_classes)
-                self.assertTrue((ROOT / "app/src/androidTest/java" /
-                                 (qualified_name.replace(".", "/") + ".java")).is_file())
+        for profile in ("editor-ui", "full"):
+            for lane in ChangeScope(profile, True).native_matrix["include"]:
+                api = int(str(lane["api-level"]).split(".")[0])
+                selected = lane["test-classes"].split(",")
+                self.assertEqual(len(selected), len(set(selected)))
+                for name in ("StepQuickEditInstrumentationTest", "StepNoteDialogInstrumentationTest"):
+                    self.assertIn(f"de.thonktank.autosecretary.ui.today.{name}", selected)
+                for selector in selected:
+                    qualified_name, _, method = selector.partition("#")
+                    short_name = qualified_name.rsplit(".", 1)[-1]
+                    relative = qualified_name.replace(".", "/")
+                    sources = [ROOT / f"app/src/androidTest/{language}/{relative}.{extension}"
+                               for language, extension in (("java", "java"), ("kotlin", "kt"))]
+                    existing = [source for source in sources if source.is_file()]
+                    with self.subTest(profile=profile, api=api, selector=selector):
+                        self.assertEqual(1, len(existing), "Every selected test must have one source")
+                        source = existing[0].read_text(encoding="utf-8")
+                        header = source.split("class " + short_name, 1)[0]
+                        for annotation in re.findall(r"@SdkSuppress\(([^)]*)\)", header):
+                            minimum = re.search(r"minSdkVersion\s*=\s*(\d+)", annotation)
+                            maximum = re.search(r"maxSdkVersion\s*=\s*(\d+)", annotation)
+                            if minimum:
+                                self.assertGreaterEqual(api, int(minimum.group(1)))
+                            if maximum:
+                                self.assertLessEqual(api, int(maximum.group(1)))
+                        if method:
+                            self.assertRegex(source, r"\b(?:fun|void)\s+" + re.escape(method) + r"\s*\(")
         self.assertIn("script: ./scripts/ci/run-instrumentation.sh", animation)
         self.assertIn('"-Pandroid.testInstrumentationRunnerArguments.class=$test_class"',
                       INSTRUMENTATION_RUNNER)
+        regular = WORKFLOW.split("\n  instrumentation:", 1)[1].split("\n  animation-instrumentation:", 1)[0]
+        self.assertNotIn("INSTRUMENTATION_TEST_CLASS", regular)
+
+    def test_card_images_and_native_execution_evidence_are_both_retained(self):
+        for job, image_prefix, evidence_prefix in (
+            ("instrumentation", "card-comparison-", "native-test-evidence-"),
+            ("animation-instrumentation", "card-comparison-animation-", "animation-test-evidence-"),
+        ):
+            block = WORKFLOW.split(f"\n  {job}:", 1)[1].split("\n  instrumentation-gate:", 1)[0]
+            if job == "instrumentation":
+                block = block.split("\n  animation-instrumentation:", 1)[0]
+            with self.subTest(job=job):
+                suffix = "${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}"
+                self.assertIn("name: " + image_prefix + suffix, block)
+                self.assertIn("path: app/build/outputs/connected_android_test_additional_output/**/card-comparison/", block)
+                self.assertIn("name: " + evidence_prefix + suffix, block)
+                self.assertIn("build/reports/instrumentation/api-${{ matrix.api-level }}/attempt-1/test-results.json", block)
+                self.assertIn("app/build/outputs/androidTest-results/connected/**/*.xml", block)
 
     def test_instrumentation_failures_are_captured_before_the_emulator_stops(self):
         instrumentation = WORKFLOW.split("\n  instrumentation:", 1)[1].split(

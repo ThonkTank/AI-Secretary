@@ -63,6 +63,22 @@ class ReusePrVerificationTest(unittest.TestCase):
             decision(),
         )
 
+    def test_editor_proof_requires_matching_tree_policy_and_all_three_animation_lanes(self):
+        options = dict(profile="editor-ui", jobs_by_run={RUN: jobs(profile="editor-ui")})
+        self.assertTrue(decision(**options).reuse)
+        self.assertFalse(decision(**options, head_trees={HEAD: "2" * 40}).reuse)
+        self.assertFalse(decision(**options, policy_version="1").reuse)
+        self.assertFalse(decision(**options, release_required=False).reuse)
+        self.assertFalse(decision(**options, runs=[run(conclusion="failure")]).reuse)
+        for name in (
+            "animation-instrumentation (26, default, x86_64, stable)",
+            "animation-instrumentation (35, google_apis, x86_64, stable)",
+            "animation-instrumentation (37.0, google_apis, x86_64, canary)",
+        ):
+            missing = [job for job in jobs(profile="editor-ui") if job["name"] != name]
+            with self.subTest(missing_lane=name):
+                self.assertFalse(decision(profile="editor-ui", jobs_by_run={RUN: missing}).reuse)
+
     def test_non_main_and_manual_runs_never_reuse(self):
         self.assertEqual("not_main_push", decision(event_name="pull_request").reason)
         self.assertEqual("not_main_push", decision(ref="refs/heads/other").reason)
@@ -74,6 +90,7 @@ class ReusePrVerificationTest(unittest.TestCase):
 
     def test_profile_and_policy_must_match(self):
         self.assertFalse(decision(profile="today").reuse)
+        self.assertFalse(decision(profile="editor-ui").reuse)
         self.assertFalse(decision(profile="unknown").reuse)
         self.assertFalse(decision(policy_version="old").reuse)
         self.assertFalse(decision(profile="host").reuse)
@@ -129,7 +146,7 @@ class ReusePrVerificationTest(unittest.TestCase):
         )
 
     def test_missing_duplicate_incomplete_or_red_individual_jobs_are_rejected(self):
-        for profile in ("docs", "host", "today", "full"):
+        for profile in ("docs", "host", "today", "editor-ui", "full"):
             for name in required_jobs(profile):
                 good = jobs(profile=profile)
                 matched = next(j for j in good if j["name"] == name)
@@ -145,7 +162,7 @@ class ReusePrVerificationTest(unittest.TestCase):
                 for evidence in variants:
                     with self.subTest(profile=profile, job=name, evidence=evidence):
                         self.assertFalse(decision(profile=profile,
-                            release_required=profile in {"today", "full"},
+                            release_required=profile in {"today", "editor-ui", "full"},
                             jobs_by_run={RUN: evidence}).reuse)
 
     def test_tested_merge_tree_must_match_even_when_pr_head_matches_main(self):
