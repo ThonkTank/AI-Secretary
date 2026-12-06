@@ -5,6 +5,8 @@ api_level="${INSTRUMENTATION_API_LEVEL:-unknown}"
 attempt="${INSTRUMENTATION_ATTEMPT:-1}"
 report_root="${INSTRUMENTATION_REPORT_ROOT:-build/reports/instrumentation}"
 report_dir="$report_root/api-$api_level/attempt-$attempt"
+results_dir="${INSTRUMENTATION_RESULTS_DIR:-app/build/outputs/androidTest-results/connected}"
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 test_class="${INSTRUMENTATION_TEST_CLASS:-}"
 gradle_executable="${INSTRUMENTATION_GRADLE_EXECUTABLE:-./gradlew}"
 animation_scale="${INSTRUMENTATION_ANIMATION_SCALE:-}"
@@ -14,7 +16,9 @@ diagnostic_executable="${INSTRUMENTATION_DIAGNOSTIC_EXECUTABLE:-./scripts/ci/run
 animation_settings=(window_animation_scale transition_animation_scale animator_duration_scale)
 error_dialog_setting=hide_error_dialogs
 
-gradle_arguments=(connectedInstrumentationAndroidTest --stacktrace)
+# Rerun this device-test task, not its compilation/packaging dependencies. Even a
+# cacheable test task must execute instead of restoring an earlier XML report.
+gradle_arguments=(connectedInstrumentationAndroidTest --rerun --stacktrace)
 if [ -n "$test_class" ]; then
   gradle_arguments+=("-Pandroid.testInstrumentationRunnerArguments.class=$test_class")
 fi
@@ -24,6 +28,8 @@ fi
 
 status=0
 gradle_status=not_run
+mkdir -p "$report_dir" || exit 45
+rm -f "$report_dir/test-results.json" "$report_dir/test-results-error.txt" || exit 45
 if [ "$prepare_interaction_device" = true ]; then
   adb shell settings put global "$error_dialog_setting" 1 || status=43
   actual=$(adb shell settings get global "$error_dialog_setting") || status=43
@@ -49,9 +55,22 @@ if [ -n "$animation_scale" ]; then
 fi
 
 if [ "$status" -eq 0 ]; then
+  python3 "$script_dir/instrumentation_results.py" prepare --results "$results_dir" || status=45
+fi
+
+if [ "$status" -eq 0 ]; then
   "$gradle_executable" "${gradle_arguments[@]}"
   status=$?
   gradle_status=$status
+fi
+
+if [ "$status" -eq 0 ]; then
+  python3 "$script_dir/instrumentation_results.py" verify --results "$results_dir" \
+    --selection "$test_class" --api-level "$api_level" --report "$report_dir/test-results.json" \
+    2> "$report_dir/test-results-error.txt" || status=45
+  if [ "$status" -ne 0 ]; then
+    cat "$report_dir/test-results-error.txt" >&2
+  fi
 fi
 
 if [ "$status" -eq 0 ] && [ "$diagnostic_lifecycle" = true ]; then

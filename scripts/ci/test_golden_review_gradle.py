@@ -1,4 +1,4 @@
-"""Run the production Gradle integration against a tiny, real JUnit test task.
+"""Run production reporting/gate integrations against tiny, real JUnit test tasks.
 
 CI enables these cases after Java/Gradle setup. Local contract-only checks do not
 download a runtime; opt in with GOLDEN_REVIEW_GRADLE_TESTS=true when it is available.
@@ -68,7 +68,18 @@ class GoldenReviewGradleTest(unittest.TestCase):
                 testClassesDirs = sourceSets.test.get().output.classesDirs
                 classpath = sourceSets.test.get().runtimeClasspath
                 useJUnit()
+                filter { includeTestsMatching("FixtureGoldenTest") }
                 systemProperty("fixture.fail", providers.gradleProperty("fixtureTestFailure").orElse("false").get())
+            }
+            // A real JUnit task supplies the native runner's XML contract without an emulator.
+            tasks.register<Test>("connectedInstrumentationAndroidTest") {
+                testClassesDirs = sourceSets.test.get().output.classesDirs
+                classpath = sourceSets.test.get().runtimeClasspath
+                useJUnit()
+                filter { includeTestsMatching("fixture.NativeInteractionTest") }
+                reports.junitXml.outputLocation.set(layout.buildDirectory.dir("outputs/androidTest-results/connected/fixture"))
+                systemProperty("fixture.fail", providers.gradleProperty("fixtureNativeFailure").orElse("false").get())
+                systemProperty("fixture.executions", layout.projectDirectory.file("native-executions.txt").asFile.absolutePath)
             }
             apply(from = rootProject.file("scripts/ci/golden-review.gradle.kts"))
         """)
@@ -86,6 +97,22 @@ class GoldenReviewGradleTest(unittest.TestCase):
                     assertNotNull("The actual test receives the output directory", root);
                     assertTrue(Files.readString(Path.of(root, "review/run.json")).contains(run));
                     if (Boolean.getBoolean("fixture.fail")) fail("Deliberate golden fixture failure");
+                }
+            }
+        """)
+        (self.repo / "app/src/test/java/fixture").mkdir()
+        self.write("app/src/test/java/fixture/NativeInteractionTest.java", """
+            package fixture;
+            import java.nio.file.Files;
+            import java.nio.file.Path;
+            import java.nio.file.StandardOpenOption;
+            import org.junit.Test;
+            import static org.junit.Assert.*;
+            public class NativeInteractionTest {
+                @Test public void selectedInteraction() throws Exception {
+                    Files.writeString(Path.of(System.getProperty("fixture.executions")), "executed\\n",
+                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+                    assertFalse("Deliberate interaction fixture failure", Boolean.getBoolean("fixture.fail"));
                 }
             }
         """)
@@ -192,3 +219,55 @@ class GoldenReviewGradleTest(unittest.TestCase):
         # In either case it cannot emit a newly bound successful review run.
         if self.events()[-1]["run_id"] is None:
             self.assertIn(self.events()[-1]["outcome"], {"skipped", "incomplete"})
+
+    def test_native_runner_checks_real_junit_and_test_failure_reaches_final_gates(self):
+        self.write("gradle.properties", "org.gradle.caching=true\n")
+        executions = self.repo / "app/native-executions.txt"
+        task = ":app:connectedInstrumentationAndroidTest"
+        self.assert_result(self.gradle(task), True)
+        self.assertEqual(1, len(executions.read_text().splitlines()))
+        cached = self.gradle(":app:clean", task)
+        self.assert_result(cached, True)
+        self.assertIn("connectedInstrumentationAndroidTest FROM-CACHE", cached.stdout)
+        self.assertEqual(1, len(executions.read_text().splitlines()))
+        adb = self.repo / "adb"
+        adb.write_text("#!/bin/sh\nexit 0\n")
+        adb.chmod(0o755)
+        environment = {**os.environ,
+                       "PATH": str(self.repo) + os.pathsep + os.environ["PATH"],
+                       "INSTRUMENTATION_API_LEVEL": "35",
+                       "INSTRUMENTATION_TEST_CLASS": "fixture.NativeInteractionTest#selectedInteraction",
+                       "INSTRUMENTATION_GRADLE_EXECUTABLE": str(self.repo / "gradlew"),
+                       "INSTRUMENTATION_RESULTS_DIR": str(self.repo / "app/build/outputs/androidTest-results/connected"),
+                       "INSTRUMENTATION_REPORT_ROOT": str(self.repo / "native-evidence")}
+        proof = self.repo / "native-evidence/api-35/attempt-1/test-results.json"
+
+        def run(fail):
+            return subprocess.run([ROOT / "scripts/ci/run-instrumentation.sh"], cwd=self.repo,
+                                  env={**environment, "ORG_GRADLE_PROJECT_fixtureNativeFailure": str(fail).lower()},
+                                  capture_output=True, text=True, timeout=180)
+
+        passed = run(False)
+        self.assert_result(passed, True)
+        self.assertNotIn("connectedInstrumentationAndroidTest FROM-CACHE", passed.stdout)
+        self.assertEqual(2, len(executions.read_text().splitlines()), "The runner must execute the test despite its cached output")
+        self.assertEqual(["fixture.NativeInteractionTest#selectedInteraction"], json.loads(proof.read_text())["tests"])
+
+        failed = run(True)
+        self.assert_result(failed, False)
+        self.assertIn("connectedInstrumentationAndroidTest FAILED", failed.stdout)
+        self.assertFalse(proof.exists(), "Failed invocation must remove the previous success witness")
+        needs = evidence("editor-ui")
+        needs["animation-instrumentation"]["result"] = "failure" if failed.returncode else "success"
+        with self.assertRaisesRegex(ValueError, "animation-instrumentation"):
+            validate("android", needs, event="pull_request", ref="refs/pull/7/merge")
+        needs["instrumentation-gate"]["result"] = "failure"
+        with self.assertRaisesRegex(ValueError, "instrumentation-gate"):
+            validate("pr", needs, event="pull_request", ref="refs/pull/7/merge")
+
+        restored = run(False)
+        self.assert_result(restored, True)
+        self.assertEqual(4, len(executions.read_text().splitlines()))
+        self.assertEqual(1, json.loads(proof.read_text())["executed"])
+        validate("android", evidence("editor-ui"), event="pull_request", ref="refs/pull/7/merge")
+        validate("pr", evidence("editor-ui"), event="pull_request", ref="refs/pull/7/merge")

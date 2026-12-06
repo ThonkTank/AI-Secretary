@@ -3,7 +3,9 @@ from collections import Counter
 import os
 from pathlib import Path
 import shutil
+import shlex
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -23,9 +25,12 @@ class QualityRunnerTest(unittest.TestCase):
         ci = self.repo / "scripts/ci"
         ci.mkdir(parents=True)
         (self.repo / "scripts/release").mkdir()
-        for name in ("all", "fast", "host", "goldens", "docs"):
+        for name in ("all", "fast", "host", "goldens", "docs", "changes"):
             shutil.copy2(ROOT / f"scripts/ci/check-{name}.sh", ci)
-        self.executable("python3", "exit 0")  # The Python suites are exercised by the real CI job.
+        shutil.copy2(ROOT / "scripts/ci/change_scope.py", ci)
+        # Exercise the actual classifier; its nested Python suites run in the real CI job.
+        self.executable("python3", 'if [ "$1" = scripts/ci/change_scope.py ]; then\n'
+                        f'  exec {shlex.quote(sys.executable)} "$@"\nfi\nexit 0')
         self.executable("gradlew", 'printf "%s\\n" "$@" >> gradle-arguments\nexit "$GRADLE_RESULT"')
         self.executable("scripts/ci/verify-instrumentation-identity.sh", "touch checked-identity")
         for path in ("app/build/outputs/apk/debug/app-debug.apk",
@@ -74,4 +79,26 @@ class QualityRunnerTest(unittest.TestCase):
         for profile in ("fast", "host", "all", "goldens"):
             with self.subTest(profile=profile):
                 self.assertEqual(19, self.run_profile(profile, gradle_result=19).returncode)
+                self.assertFalse((self.repo / "checked-identity").exists())
+
+    def test_editor_change_dispatches_to_complete_host_suite_and_propagates_failure(self):
+        from change_scope import EDITOR_UI_PRODUCTION
+        primitive = self.repo / next(iter(EDITOR_UI_PRODUCTION))
+        primitive.parent.mkdir(parents=True)
+        primitive.write_text("baseline")
+        for arguments in (("init", "-q"), ("add", "."),
+                          ("-c", "user.name=Scope test", "-c", "user.email=scope@example.invalid",
+                           "commit", "-qm", "baseline")):
+            subprocess.run(["git", *arguments], cwd=self.repo, check=True, capture_output=True)
+        primitive.write_text("presentation change")
+        for exit_code in (0, 19):
+            log = self.repo / "gradle-arguments"
+            log.unlink(missing_ok=True)
+            result = subprocess.run([self.repo / "scripts/ci/check-changes.sh", "HEAD"], cwd=self.repo,
+                                    env={**os.environ, "PATH": f"{self.repo}:{os.environ['PATH']}",
+                                         "GRADLE_RESULT": str(exit_code)}, capture_output=True, text=True)
+            with self.subTest(gradle_exit=exit_code):
+                self.assertEqual(exit_code, result.returncode, result.stderr)
+                self.assertIn("verification_profile=editor-ui", result.stdout)
+                self.assertEqual(CORE_TASKS + [APP_TEST], log.read_text().splitlines())
                 self.assertFalse((self.repo / "checked-identity").exists())

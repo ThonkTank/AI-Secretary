@@ -15,7 +15,7 @@ printf '%s\n' "$scope"
 profile=$(printf '%s\n' "$scope" | sed -n 's/^verification_profile=//p')
 case "$profile" in
   docs) exec ./scripts/ci/check-docs.sh ;;
-  host) exec ./scripts/ci/check-host.sh ;;
+  host|editor-ui) exec ./scripts/ci/check-host.sh ;;
   today) exec ./scripts/ci/check-fast.sh ;;
   full) exec ./scripts/ci/check-all.sh ;;
   *) echo 'Invalid verification profile; refusing incomplete checks' >&2; exit 1 ;;

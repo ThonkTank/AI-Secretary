@@ -1,9 +1,14 @@
+import json
 import os
 import pathlib
 import subprocess
 import tempfile
 import textwrap
 import unittest
+from unittest.mock import patch
+
+from test_verification_gate import evidence
+from verification_gate import validate
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -11,6 +16,18 @@ RUNNER = ROOT / "scripts" / "ci" / "run-instrumentation.sh"
 
 
 class InstrumentationRunnerTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory(prefix="instrumentation-results-")
+        self.addCleanup(temporary.cleanup)
+        self.results = pathlib.Path(temporary.name) / "results"
+        self.environment = patch.dict(os.environ, {
+            "INSTRUMENTATION_RESULTS_DIR": str(self.results),
+            "INSTRUMENTATION_REPORT_ROOT": str(pathlib.Path(temporary.name) / "reports"),
+            "INSTRUMENTATION_TEST_CLASS": "",
+        })
+        self.environment.start()
+        self.addCleanup(self.environment.stop)
+
     def test_failure_exit_code_is_preserved_and_diagnostics_are_collected(self):
         with tempfile.TemporaryDirectory() as directory:
             temporary = pathlib.Path(directory)
@@ -66,7 +83,7 @@ class InstrumentationRunnerTest(unittest.TestCase):
     def test_diagnostic_failure_blocks_lane_after_successful_gradle(self):
         with tempfile.TemporaryDirectory() as directory:
             temporary = pathlib.Path(directory)
-            gradle = self._executable(temporary / "gradle", "#!/usr/bin/env bash\nexit 0\n")
+            gradle = self._successful_gradle(temporary)
             diagnostic = self._executable(temporary / "diagnostic", "#!/usr/bin/env bash\nexit 31\n")
             self._executable(temporary / "adb", "#!/usr/bin/env bash\nexit 0\n")
             environment = os.environ.copy()
@@ -86,7 +103,7 @@ class InstrumentationRunnerTest(unittest.TestCase):
     def test_success_does_not_create_failure_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:
             temporary = pathlib.Path(directory)
-            gradle = self._executable(temporary / "gradle", "#!/usr/bin/env bash\nexit 0\n")
+            gradle = self._successful_gradle(temporary)
             report_root = temporary / "reports"
             environment = os.environ.copy()
             environment.update(
@@ -99,16 +116,19 @@ class InstrumentationRunnerTest(unittest.TestCase):
             result = subprocess.run([str(RUNNER)], cwd=ROOT, env=environment, check=False)
 
             self.assertEqual(0, result.returncode)
-            self.assertFalse(report_root.exists())
+            report = report_root / "api-unknown/attempt-1"
+            proof = json.loads((report / "test-results.json").read_text())
+            self.assertEqual("passed", proof["status"])
+            self.assertEqual(1, proof["executed"])
+            self.assertFalse((report / "screenshot.png").exists())
+            self.assertFalse((report / "run-context.txt").exists())
 
     def test_requested_animation_scale_is_set_and_verified_before_gradle(self):
         with tempfile.TemporaryDirectory() as directory:
             temporary = pathlib.Path(directory)
             gradle_marker = temporary / "gradle-ran.txt"
-            gradle = self._executable(
-                temporary / "gradle",
-                "#!/usr/bin/env bash\nprintf 'yes\\n' > \"$GRADLE_MARKER\"\n",
-            )
+            gradle = self._successful_gradle(temporary,
+                before="printf 'yes\\n' > \"$GRADLE_MARKER\"\n")
             adb_log = temporary / "adb-calls.txt"
             self._executable(
                 temporary / "adb",
@@ -246,6 +266,127 @@ class InstrumentationRunnerTest(unittest.TestCase):
                 "animator_duration_scale=0.0",
                 (report / "animation-scales.txt").read_text(),
             )
+
+    def test_selected_class_and_method_are_proved_with_sdk_skips_recorded(self):
+        xml = '''<testsuite tests="3" failures="0" errors="0" skipped="1">
+          <testcase classname="example.EditorTest" name="edit"/>
+          <testcase classname="example.EditorTest" name="anotherSdk"><skipped/></testcase>
+          <testcase classname="example.PaletteTest" name="live"/>
+        </testsuite>'''
+        result, report = self._run_fixture(xml, "example.EditorTest,example.PaletteTest#live")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        proof = json.loads((report / "test-results.json").read_text())
+        self.assertEqual(2, proof["executed"])
+        self.assertEqual(1, proof["skipped"])
+        self.assertEqual(["example.EditorTest", "example.PaletteTest#live"], proof["required"])
+        self.assertEqual(["example.EditorTest#edit", "example.PaletteTest#live"], proof["tests"])
+        self.assertEqual("35", proof["api_level"])
+        self.assertEqual(64, len(proof["sources"][0]["sha256"]))
+        validate("android", evidence("editor-ui"), event="pull_request", ref="refs/pull/7/merge")
+
+    def test_successful_gradle_with_incomplete_results_keeps_lane_and_gates_red(self):
+        cases = {
+            "missing": None,
+            "malformed": "<testsuite>",
+            "not_junit": "<results/>",
+            "zero": '<testsuite tests="0"/>',
+            "skipped_only": '<testsuite><testcase classname="example.EditorTest" name="edit"><skipped/></testcase></testsuite>',
+            "failed": '<testsuite><testcase classname="example.EditorTest" name="edit"><failure>Injected failure</failure></testcase></testsuite>',
+            "errored": '<testsuite><testcase classname="example.EditorTest" name="edit"><error>Injected error</error></testcase></testsuite>',
+            "truncated": '<testsuite tests="2"><testcase classname="example.EditorTest" name="edit"/></testsuite>',
+            "failed_counter": '<testsuite failures="1"><testcase classname="example.EditorTest" name="edit"/></testsuite>',
+            "missing_identity": '<testsuite><testcase name="edit"/></testsuite>',
+            "duplicate": '<testsuite><testcase classname="example.EditorTest" name="edit"/><testcase classname="example.EditorTest" name="edit"/></testsuite>',
+            "wrong_class": '<testsuite><testcase classname="example.OtherTest" name="edit"/></testsuite>',
+            "selected_class_skipped": '<testsuite><testcase classname="example.OtherTest" name="edit"/><testcase classname="example.EditorTest" name="edit"><skipped/></testcase></testsuite>',
+        }
+        for label, xml in cases.items():
+            with self.subTest(case=label):
+                result, report = self._run_fixture(xml, "example.EditorTest")
+                self.assertEqual(45, result.returncode, result.stdout + result.stderr)
+                self.assertFalse((report / "test-results.json").exists())
+                self.assertIn("Native evidence rejected", (report / "test-results-error.txt").read_text())
+                self.assertIn("gradle_exit_code=0", (report / "run-context.txt").read_text())
+                needs = evidence("editor-ui")
+                needs["animation-instrumentation"]["result"] = "failure"
+                with self.assertRaises(ValueError):
+                    validate("android", needs, event="pull_request", ref="refs/pull/7/merge")
+                needs["instrumentation-gate"]["result"] = "failure"
+                with self.assertRaises(ValueError):
+                    validate("pr", needs, event="pull_request", ref="refs/pull/7/merge")
+
+    def test_required_method_and_selector_format_cannot_be_substituted(self):
+        xml = '<testsuite><testcase classname="example.PaletteTest" name="other"/></testsuite>'
+        for selection in ("example.PaletteTest#live", "example.PaletteTest,",
+                          "example.PaletteTest,example.PaletteTest"):
+            with self.subTest(selection=selection):
+                result, _ = self._run_fixture(xml, selection)
+                self.assertEqual(45, result.returncode, result.stdout + result.stderr)
+        skipped = '<testsuite><testcase classname="example.PaletteTest" name="other"/><testcase classname="example.PaletteTest" name="live"><skipped/></testcase></testsuite>'
+        result, _ = self._run_fixture(skipped, "example.PaletteTest#live")
+        self.assertEqual(45, result.returncode)
+
+    def test_android_aggregate_ignored_count_does_not_turn_assumptions_into_executions(self):
+        # ddmlib 32.2 XmlTestRunListener: the outer skipped count excludes assumptions;
+        # its per-suite count and testcase nodes include both ignored and assumptions.
+        xml = '''<testsuites tests="3" failures="0" errors="0" skipped="1">
+          <testsuite tests="3" failures="0" errors="0" skipped="2">
+            <testcase classname="example.EditorTest" name="edit"/>
+            <testcase classname="example.EditorTest" name="ignored"><skipped/></testcase>
+            <testcase classname="example.EditorTest" name="assumed"><skipped/></testcase>
+          </testsuite>
+        </testsuites>'''
+        result, report = self._run_fixture(xml, "example.EditorTest")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        proof = json.loads((report / "test-results.json").read_text())
+        self.assertEqual(1, proof["executed"])
+        self.assertEqual(2, proof["skipped"])
+        for invalid, selected in ((xml, "example.EditorTest#assumed"),
+                                  (xml.replace('skipped="2"', 'skipped="1"'), "example.EditorTest"),
+                                  (xml.replace('skipped="1"', 'skipped="4"'), "example.EditorTest")):
+            result, _ = self._run_fixture(invalid, selected)
+            self.assertEqual(45, result.returncode, result.stdout + result.stderr)
+
+    def test_skipped_invocation_cannot_reuse_previous_results_or_success_report(self):
+        success, report = self._run_fixture(self._passing_xml(), "example.EditorTest")
+        self.assertEqual(0, success.returncode)
+        self.assertTrue(list(self.results.rglob("*.xml")))
+        failure, repeated_report = self._run_fixture(None, "example.EditorTest", report_root=report.parents[1])
+        self.assertEqual(report, repeated_report)
+        self.assertEqual(45, failure.returncode)
+        self.assertFalse(list(self.results.rglob("*.xml")))
+        self.assertFalse((report / "test-results.json").exists())
+
+    def _run_fixture(self, xml, selection, report_root=None):
+        temporary = tempfile.TemporaryDirectory(prefix="instrumentation-runner-")
+        self.addCleanup(temporary.cleanup)
+        root = pathlib.Path(temporary.name)
+        report_root = report_root or root / "reports"
+        script = "#!/usr/bin/env bash\n"
+        if xml is not None:
+            script += 'mkdir -p "$INSTRUMENTATION_RESULTS_DIR/device"\n'
+            script += 'cat > "$INSTRUMENTATION_RESULTS_DIR/device/TEST-result.xml" <<\'JUNIT\'\n' + xml + "\nJUNIT\n"
+        script += "exit 0\n"
+        gradle = self._executable(root / "gradle", script)
+        self._executable(root / "adb", "#!/usr/bin/env bash\nexit 0\n")
+        environment = {**os.environ, "INSTRUMENTATION_API_LEVEL": "35",
+                       "INSTRUMENTATION_TEST_CLASS": selection,
+                       "INSTRUMENTATION_GRADLE_EXECUTABLE": str(gradle),
+                       "INSTRUMENTATION_REPORT_ROOT": str(report_root),
+                       "PATH": str(root) + os.pathsep + os.environ["PATH"]}
+        result = subprocess.run([str(RUNNER)], cwd=ROOT, env=environment,
+                                check=False, capture_output=True, text=True)
+        return result, report_root / "api-35/attempt-1"
+
+    @staticmethod
+    def _passing_xml():
+        return '<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase classname="example.EditorTest" name="edit"/></testsuite>'
+
+    def _successful_gradle(self, temporary, before=""):
+        return self._executable(temporary / "gradle", "#!/usr/bin/env bash\n" + before
+            + 'mkdir -p "$INSTRUMENTATION_RESULTS_DIR"\n'
+            + 'cat > "$INSTRUMENTATION_RESULTS_DIR/TEST-result.xml" <<\'JUNIT\'\n'
+            + self._passing_xml() + "\nJUNIT\n")
 
     @staticmethod
     def _executable(path: pathlib.Path, contents: str) -> pathlib.Path:
