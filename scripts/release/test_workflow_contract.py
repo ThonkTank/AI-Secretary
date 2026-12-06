@@ -467,6 +467,39 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("needs: [package, current-upgrade, release_scope]", publish)
         self.assertLess(publish.index("verification_gate.py publish"), publish.index("gh release create"))
 
+    def test_release_consumers_use_the_successful_package_identity_before_download(self):
+        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  current-upgrade:", 1)[0]
+        current = WORKFLOW.split("\n  current-upgrade:", 1)[1].split("\n  publish:", 1)[0]
+        publish = WORKFLOW.split("\n  publish:", 1)[1]
+        producers = {
+            "candidate_artifact_id": "steps.upload.outputs.artifact-id",
+            "candidate_run_id": "steps.candidate.outputs.run_id",
+            "candidate_run_attempt": "steps.candidate.outputs.run_attempt",
+            "candidate_commit_sha": "steps.candidate.outputs.commit_sha",
+            "candidate_apk_sha256": "steps.candidate.outputs.apk_sha256",
+        }
+        for output, producer in producers.items():
+            self.assertRegex(package, rf"(?m)^\s+{output}:\s+\$\{{\{{\s*{re.escape(producer)}\s*\}}\}}$")
+        self.assertIn("id: candidate", package)
+        self.assertIn("id: upload", package)
+        self.assertIn("production-release-candidate-${{ github.sha }}-${{ github.run_attempt }}", package)
+
+        for stage, consumer in (("candidate", current), ("publish", publish)):
+            with self.subTest(stage=stage):
+                selectors = re.findall(r"(?m)^\s+artifact-ids:\s*(.+)$", consumer)
+                self.assertEqual(["${{ needs.package.outputs.candidate_artifact_id }}"], selectors)
+                self.assertNotIn("production-release-candidate-", consumer)
+                self.assertLess(consumer.index(f"verification_gate.py {stage}"),
+                                consumer.index("uses: actions/download-artifact@"))
+                self.assertIn("VERIFICATION_NEEDS: ${{ toJSON(needs) }}", consumer)
+                self.assertIn("CANDIDATE_APK_SHA256: ${{ needs.package.outputs.candidate_apk_sha256 }}", consumer)
+                validations = [line for line in consumer.replace("\\\n", " ").splitlines()
+                               if "python3 scripts/release/release_tool.py validate " in line]
+                self.assertEqual(1 if stage == "candidate" else 2, len(validations))
+                for command in validations:
+                    self.assertIn('--expected-commit "$GITHUB_SHA"', command)
+                    self.assertIn('--expected-apk-sha256 "$CANDIDATE_APK_SHA256"', command)
+
     def test_signing_alias_and_passwords_are_independent_inputs(self):
         self.assertIn("SIGNING_KEY_ALIAS: ${{ secrets.KEYSTORE_ALIAS || 'release' }}", WORKFLOW)
         self.assertIn(

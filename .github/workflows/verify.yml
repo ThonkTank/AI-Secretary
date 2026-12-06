@@ -444,6 +444,11 @@ jobs:
     outputs:
       already_published: ${{ steps.plan.outputs.already_published }}
       upgrade_sources: ${{ steps.sources.outputs.upgrade_sources }}
+      candidate_artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      candidate_run_id: ${{ steps.candidate.outputs.run_id }}
+      candidate_run_attempt: ${{ steps.candidate.outputs.run_attempt }}
+      candidate_commit_sha: ${{ steps.candidate.outputs.commit_sha }}
+      candidate_apk_sha256: ${{ steps.candidate.outputs.apk_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -487,6 +492,7 @@ jobs:
             --output-dir "$RUNNER_TEMP/current-upgrade-smoke"
           printf 'upgrade_sources=%s\n' "$(jq -c . "$RUNNER_TEMP/current-upgrade-smoke/sources.json")" >> "$GITHUB_OUTPUT"
       - name: Build, sign and validate the production candidate once
+        id: candidate
         if: steps.plan.outputs.already_published != 'true'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -548,7 +554,11 @@ jobs:
             --apk "$CANDIDATE/$APK_ASSET" --output "$CANDIDATE/$METADATA_ASSET"
           python3 scripts/release/release_tool.py validate --plan "$PLAN" \
             --metadata "$CANDIDATE/$METADATA_ASSET" --apk "$CANDIDATE/$APK_ASSET"
+          printf 'run_id=%s\nrun_attempt=%s\ncommit_sha=%s\napk_sha256=%s\n' \
+            "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" \
+            "$(jq -r .sha256 "$CANDIDATE/$METADATA_ASSET")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        id: upload
         if: steps.plan.outputs.already_published != 'true'
         with:
           name: production-release-candidate-${{ github.sha }}-${{ github.run_attempt }}
@@ -565,6 +575,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       UPGRADE_SOURCE: ${{ matrix.source }}
+      CANDIDATE_APK_SHA256: ${{ needs.package.outputs.candidate_apk_sha256 }}
     permissions:
       contents: read
     strategy:
@@ -573,9 +584,13 @@ jobs:
         source: ${{ fromJSON(needs.package.outputs.upgrade_sources) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Require the successful package candidate before download
+        env:
+          VERIFICATION_NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/ci/verification_gate.py candidate
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
-          name: production-release-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          artifact-ids: ${{ needs.package.outputs.candidate_artifact_id }}
           path: ${{ runner.temp }}/release-candidate
       - name: Validate candidate and the source pinned at release planning
         run: |
@@ -592,7 +607,8 @@ jobs:
           EXPECTED_SIGNER=$(jq -r .signerSha256 "$PLAN")
           BUILD_TOOLS=$(jq -r .androidBuildTools "$PLAN")
           python3 scripts/release/release_tool.py validate --plan "$PLAN" \
-            --metadata "$CANDIDATE/$METADATA_ASSET" --apk "$CANDIDATE/$APK_ASSET"
+            --metadata "$CANDIDATE/$METADATA_ASSET" --apk "$CANDIDATE/$APK_ASSET" \
+            --expected-commit "$GITHUB_SHA" --expected-apk-sha256 "$CANDIDATE_APK_SHA256"
           SOURCE_DIR="$CANDIDATE/current-upgrade/$UPGRADE_SOURCE"
           RELEASE_JSON="$SOURCE_DIR/release.json"
           TAG_REF_JSON="$SOURCE_DIR/tag-ref.json"
@@ -653,18 +669,20 @@ jobs:
       needs.package.outputs.already_published != 'true'
     needs: [package, current-upgrade, release_scope]
     runs-on: ubuntu-latest
+    env:
+      CANDIDATE_APK_SHA256: ${{ needs.package.outputs.candidate_apk_sha256 }}
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: production-release-candidate-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/release-candidate
       - name: Require every selected signed upgrade result
         env:
           VERIFICATION_NEEDS: ${{ toJSON(needs) }}
         run: python3 scripts/ci/verification_gate.py publish
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          artifact-ids: ${{ needs.package.outputs.candidate_artifact_id }}
+          path: ${{ runner.temp }}/release-candidate
       - name: Resume, prove and publish the tested release candidate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -690,7 +708,8 @@ jobs:
           APK_ASSET=$(jq -r .apkAsset "$ARTIFACT_PLAN")
           METADATA_ASSET=$(jq -r .metadataAsset "$ARTIFACT_PLAN")
           python3 scripts/release/release_tool.py validate --plan "$ARTIFACT_PLAN" \
-            --metadata "$CANDIDATE/$METADATA_ASSET" --apk "$CANDIDATE/$APK_ASSET"
+            --metadata "$CANDIDATE/$METADATA_ASSET" --apk "$CANDIDATE/$APK_ASSET" \
+            --expected-commit "$GITHUB_SHA" --expected-apk-sha256 "$CANDIDATE_APK_SHA256"
 
 
           if [ "$ACTION" = create_draft ]; then
@@ -713,7 +732,8 @@ jobs:
           gh release download "$TAG" --dir "$PROOF" \
             --pattern "$APK_ASSET" --pattern "$METADATA_ASSET"
           python3 scripts/release/release_tool.py validate --plan "$ARTIFACT_PLAN" \
-            --metadata "$PROOF/$METADATA_ASSET" --apk "$PROOF/$APK_ASSET"
+            --metadata "$PROOF/$METADATA_ASSET" --apk "$PROOF/$APK_ASSET" \
+            --expected-commit "$GITHUB_SHA" --expected-apk-sha256 "$CANDIDATE_APK_SHA256"
           cmp "$CANDIDATE/$APK_ASSET" "$PROOF/$APK_ASSET"
 
           RELEASE_ID=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \

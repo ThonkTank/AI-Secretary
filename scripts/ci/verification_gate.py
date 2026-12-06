@@ -10,7 +10,9 @@ import re
 from change_scope import ChangeScope, POLICY_VERSION
 
 
-def validate(stage: str, needs: dict, *, event: str, ref: str) -> None:
+def validate(stage: str, needs: dict, *, event: str, ref: str,
+             run_id: str | None = None, run_attempt: str | None = None,
+             commit: str | None = None) -> None:
     def result(job: str, expected: str = "success") -> None:
         actual = needs.get(job, {}).get("result")
         if actual != expected:
@@ -42,13 +44,35 @@ def validate(stage: str, needs: dict, *, event: str, ref: str) -> None:
             raise ValueError("Reuse proof identifiers missing")
     if stage == "policy":
         return
-    if stage == "publish":
+    if stage in {"candidate", "publish"}:
         if not scope.release_required or event == "pull_request" or ref != "refs/heads/main":
-            raise ValueError("Publication requires a release on main")
+            raise ValueError("Candidate consumption requires a release on main")
         result("package")
-        if needs["package"].get("outputs", {}).get("already_published") != "false":
+        candidate = needs["package"].get("outputs", {})
+        if candidate.get("already_published") != "false":
             raise ValueError("Missing or already-published candidate")
-        result("current-upgrade")
+        for name, value in (
+            ("current run ID", run_id), ("current run attempt", run_attempt),
+            ("candidate artifact ID", candidate.get("candidate_artifact_id")),
+            ("candidate run ID", candidate.get("candidate_run_id")),
+            ("candidate run attempt", candidate.get("candidate_run_attempt")),
+        ):
+            if not isinstance(value, str) or re.fullmatch(r"[1-9][0-9]*", value) is None:
+                raise ValueError(f"{name} must be a single positive decimal integer")
+        if candidate["candidate_run_id"] != run_id:
+            raise ValueError("Candidate belongs to a different workflow run")
+        # A selective downstream rerun retains the successful producer's outputs.
+        # Bind to that producer instead of requiring a fresh package on every retry.
+        if int(candidate["candidate_run_attempt"]) > int(run_attempt):
+            raise ValueError("Candidate belongs to a future workflow attempt")
+        for name, length in (("candidate_commit_sha", 40), ("candidate_apk_sha256", 64)):
+            value = candidate.get(name)
+            if not isinstance(value, str) or re.fullmatch(rf"[0-9a-f]{{{length}}}", value) is None:
+                raise ValueError(f"Missing or invalid {name}")
+        if candidate["candidate_commit_sha"] != commit:
+            raise ValueError("Candidate belongs to a different commit")
+        if stage == "publish":
+            result("current-upgrade")
         return
     result("verification-policy")
     result("verification-content")
@@ -77,11 +101,17 @@ def validate(stage: str, needs: dict, *, event: str, ref: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("policy", "quality", "android", "pr", "publish"))
+    parser.add_argument("stage", choices=("policy", "quality", "android", "pr", "candidate", "publish"))
     args = parser.parse_args()
     try:
+        candidate_context = {}
+        if args.stage in {"candidate", "publish"}:
+            candidate_context = {"run_id": os.environ["GITHUB_RUN_ID"],
+                                 "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+                                 "commit": os.environ["GITHUB_SHA"]}
         validate(args.stage, json.loads(os.environ["VERIFICATION_NEEDS"]),
-                 event=os.environ["GITHUB_EVENT_NAME"], ref=os.environ["GITHUB_REF"])
+                 event=os.environ["GITHUB_EVENT_NAME"], ref=os.environ["GITHUB_REF"],
+                 **candidate_context)
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         parser.exit(1, f"Verification denied: {error}\n")
     print(f"{args.stage}: selected verification contract satisfied")

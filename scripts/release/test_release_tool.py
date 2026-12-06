@@ -1,5 +1,7 @@
 import hashlib
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,6 +45,11 @@ class ReleaseToolTest(unittest.TestCase):
 
     def tearDown(self):
         self.temporary.cleanup()
+
+    def candidate(self, apk_bytes=b"signed apk bytes", commit=COMMIT):
+        apk = self.root / "AutoSecretary.apk"
+        apk.write_bytes(apk_bytes)
+        return build_metadata(release_plan(self.contract, commit, []), apk), apk
 
     def test_versions_advance_from_the_last_published_product_not_ci_runs(self):
         releases = [{"tag_name": "forest-android-1008901", "draft": False}]
@@ -127,6 +134,87 @@ class ReleaseToolTest(unittest.TestCase):
         plan = release_plan(self.contract, COMMIT, [])
         with self.assertRaises(ReleaseContractError):
             build_metadata(plan, apk)
+
+    def test_metadata_can_be_bound_to_expected_commit_and_apk_bytes(self):
+        metadata, apk = self.candidate()
+        validate_metadata(metadata, apk, expected_commit=COMMIT,
+                          expected_apk_sha256=hashlib.sha256(b"signed apk bytes").hexdigest())
+
+    def test_binding_rejects_an_internally_valid_candidate_from_another_commit(self):
+        metadata, apk = self.candidate(commit="c" * 40)
+        validate_metadata(metadata, apk)
+        with self.assertRaisesRegex(ReleaseContractError, "commit differs"):
+            validate_metadata(metadata, apk, expected_commit=COMMIT,
+                              expected_apk_sha256=metadata["sha256"])
+
+    def test_binding_rejects_internally_consistent_replacement_apk_bytes(self):
+        metadata, apk = self.candidate(apk_bytes=b"replacement signed apk bytes")
+        validate_metadata(metadata, apk)
+        with self.assertRaisesRegex(ReleaseContractError, "SHA-256 differs"):
+            validate_metadata(metadata, apk, expected_commit=COMMIT,
+                              expected_apk_sha256=hashlib.sha256(b"signed apk bytes").hexdigest())
+
+    def test_binding_requires_both_nonempty_lowercase_hex_expectations(self):
+        metadata, apk = self.candidate()
+        digest = metadata["sha256"]
+        invalid = [
+            (None, digest), (COMMIT, None), ("", ""),
+            ("", digest), (COMMIT, ""),
+            (COMMIT.upper(), digest), (COMMIT, digest.upper()),
+            ("g" * 40, digest), (COMMIT, "g" * 64),
+            (COMMIT[:-1], digest), (COMMIT, digest[:-1]),
+            (COMMIT + "a", digest), (COMMIT, digest + "a"),
+            (" " + COMMIT, digest), (COMMIT, digest + "\n"),
+            (42, digest), (COMMIT, 42),
+        ]
+        for expected_commit, expected_digest in invalid:
+            with self.subTest(commit=expected_commit, digest=expected_digest):
+                with self.assertRaises(ReleaseContractError):
+                    validate_metadata(metadata, apk, expected_commit=expected_commit,
+                                      expected_apk_sha256=expected_digest)
+
+    def test_binding_still_checks_actual_apk_bytes(self):
+        metadata, apk = self.candidate()
+        apk.write_bytes(b"forged apk bytes")
+        self.assertEqual(metadata["apkSizeBytes"], apk.stat().st_size)
+        with self.assertRaisesRegex(ReleaseContractError, "APK bytes do not match"):
+            validate_metadata(metadata, apk, expected_commit=COMMIT,
+                              expected_apk_sha256=metadata["sha256"])
+
+    def test_binding_does_not_replace_release_plan_validation(self):
+        metadata, apk = self.candidate()
+        plan = release_plan(self.contract, COMMIT, [])
+        plan["packageName"] = "another.package"
+        with self.assertRaisesRegex(ReleaseContractError, "packageName differs"):
+            validate_metadata(metadata, apk, plan, expected_commit=COMMIT,
+                              expected_apk_sha256=metadata["sha256"])
+
+    def test_validate_cli_binding_controls_exit_status(self):
+        metadata, apk = self.candidate()
+        metadata_path = self.root / "release-metadata.json"
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+        digest = metadata["sha256"]
+        cases = [
+            ([], 0),
+            (["--expected-commit", COMMIT, "--expected-apk-sha256", digest], 0),
+            (["--expected-commit", "c" * 40, "--expected-apk-sha256", digest], 1),
+            (["--expected-commit", COMMIT, "--expected-apk-sha256", "c" * 64], 1),
+            (["--expected-commit", COMMIT], 1),
+            (["--expected-apk-sha256", digest], 1),
+            (["--expected-commit", "", "--expected-apk-sha256", ""], 1),
+            (["--expected-commit", COMMIT.upper(), "--expected-apk-sha256", digest], 1),
+            (["--expected-commit", COMMIT, "--expected-apk-sha256", "invalid"], 1),
+        ]
+        for arguments, expected_status in cases:
+            with self.subTest(arguments=arguments):
+                result = subprocess.run(
+                    [sys.executable, str(Path(__file__).with_name("release_tool.py")),
+                     "validate", "--metadata", str(metadata_path), "--apk", str(apk),
+                     *arguments], capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(expected_status, result.returncode, result.stderr)
+                if expected_status:
+                    self.assertIn("release_tool:", result.stderr)
 
     def test_upgrade_release_is_the_explicit_supported_production_version(self):
         releases = [

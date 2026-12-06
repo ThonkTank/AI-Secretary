@@ -208,7 +208,20 @@ def build_metadata(plan: dict, apk: Path) -> dict:
     return metadata
 
 
-def validate_metadata(metadata: dict, apk: Path, plan: dict | None = None) -> None:
+def validate_metadata(
+    metadata: dict,
+    apk: Path,
+    plan: dict | None = None,
+    *,
+    expected_commit: str | None = None,
+    expected_apk_sha256: str | None = None,
+) -> None:
+    bound = expected_commit is not None or expected_apk_sha256 is not None
+    if bound:
+        if not isinstance(expected_commit, str) or not COMMIT.fullmatch(expected_commit):
+            raise ReleaseContractError("expected_commit must be a full lowercase Git SHA")
+        if not isinstance(expected_apk_sha256, str) or not SHA256.fullmatch(expected_apk_sha256):
+            raise ReleaseContractError("expected_apk_sha256 must be lowercase SHA-256")
     expected_fields = {
         "schemaVersion", "versionCode", "versionName", "packageName", "apkAsset",
         "apkSizeBytes", "sha256", "signerSha256", "commitSha",
@@ -229,6 +242,11 @@ def validate_metadata(metadata: dict, apk: Path, plan: dict | None = None) -> No
         raise ReleaseContractError("Commit SHA is invalid")
     if apk.stat().st_size != size or file_sha256(apk) != metadata["sha256"]:
         raise ReleaseContractError("APK bytes do not match release metadata")
+    if bound:
+        if metadata["commitSha"] != expected_commit:
+            raise ReleaseContractError("Release commit differs from the expected candidate")
+        if metadata["sha256"] != expected_apk_sha256:
+            raise ReleaseContractError("APK SHA-256 differs from the expected candidate")
     if plan is not None:
         mapping = {
             "versionCode": "versionCode", "versionName": "versionName",
@@ -274,7 +292,9 @@ def command_metadata(args) -> None:
 
 def command_validate(args) -> None:
     validate_metadata(load_json(args.metadata), args.apk,
-                      load_json(args.plan) if args.plan else None)
+                      load_json(args.plan) if args.plan else None,
+                      expected_commit=args.expected_commit,
+                      expected_apk_sha256=args.expected_apk_sha256)
 
 
 def command_previous(args) -> None:
@@ -306,6 +326,8 @@ def parser() -> argparse.ArgumentParser:
     validate.add_argument("--metadata", type=Path, required=True)
     validate.add_argument("--apk", type=Path, required=True)
     validate.add_argument("--plan", type=Path)
+    validate.add_argument("--expected-commit", help="Candidate commit; requires --expected-apk-sha256")
+    validate.add_argument("--expected-apk-sha256", help="Candidate APK hash; requires --expected-commit")
     validate.set_defaults(handler=command_validate)
 
     previous = commands.add_parser("previous")
