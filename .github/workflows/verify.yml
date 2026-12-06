@@ -131,6 +131,7 @@ jobs:
         timeout-minutes: 12
         env:
           VERIFICATION_PROFILE: ${{ needs.release_scope.outputs.verification_profile }}
+          GOLDEN_REVIEW_GRADLE_TESTS: "true"
         run: |
           if [ "$VERIFICATION_PROFILE" = host ]; then
             ./scripts/ci/check-host.sh
@@ -147,6 +148,7 @@ jobs:
             core-domain/build/test-results/
             today-core/build/reports/tests/
             today-core/build/test-results/
+            app/build/reports/goldens/
             app/build/reports/tests/
             app/build/test-results/
           if-no-files-found: ignore

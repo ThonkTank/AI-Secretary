@@ -57,7 +57,6 @@ class FlowRunsComposeGoldenRobolectricTest {
                     actual,
                     64,
                     .10,
-                    "UPDATE_FLOW_RUNS_GOLDENS",
                 )
             } catch (failure: AssertionError) {
                 if (firstFailure == null) firstFailure = failure

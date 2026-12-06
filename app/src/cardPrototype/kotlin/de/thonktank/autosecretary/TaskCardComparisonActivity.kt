@@ -16,7 +16,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
-import androidx.activity.EdgeToEdge
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -99,7 +99,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        EdgeToEdge.enable(this)
+        enableEdgeToEdge()
         renderer = validRenderer(savedInstanceState?.getString("renderer")
             ?: intent.getStringExtra("renderer") ?: "native")
         selectionApplied = savedInstanceState?.getBoolean("selectionApplied") ?: false
@@ -212,7 +212,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
             it.setPadding(dp(14), 0, dp(14), dp(14))
             it.clipChildren = false
         }
-        scroll.addView(surface, ScrollView.LayoutParams(-1, -2))
+        scroll.addView(surface, FrameLayout.LayoutParams(-1, -2))
         scrollHost = EdgeAutoScroller.AndroidScrollHost(scroll)
         screen.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         FooterNavigationView.styleSystemBars(window, palette)

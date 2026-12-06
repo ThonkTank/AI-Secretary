@@ -130,10 +130,16 @@ internal class StepReorderGesture(
         if (index < 0) return
         val center = pointerY - grabbedAt + moving.height / 2f
         var target = index
-        while (target < current.lastIndex && center > (bounds[current[target + 1]]?.center?.y ?: break))
+        while (target < current.lastIndex) {
+            val nextCenter = bounds[current[target + 1]]?.center?.y ?: break
+            if (center <= nextCenter) break
             target++
-        while (target > 0 && center < (bounds[current[target - 1]]?.center?.y ?: break))
+        }
+        while (target > 0) {
+            val previousCenter = bounds[current[target - 1]]?.center?.y ?: break
+            if (center >= previousCenter) break
             target--
+        }
         val next = moved(current, id, target)
         if (next != emittedPreview) {
             emittedPreview = next

@@ -148,8 +148,7 @@ public final class HomescreenGoldenRobolectricTest {
         GoldenAssertions.compare(HomescreenGoldenRobolectricTest.class,
                 "/golden/homescreen/" + name + ".png",
                 new File("src/test/resources/golden/homescreen", name + ".png"),
-                new File("build/reports/goldens/homescreen", name), actual, 0, 0d,
-                "UPDATE_HOMESCREEN_GOLDENS");
+                new File("build/reports/goldens/homescreen", name), actual, 0, 0d);
     }
 
 }
