@@ -374,26 +374,26 @@ public final class TaskEditorFeatureRobolectricTest {
     @Test public void editorBundleKeepsDirtyExpandedStepsAndErrors() {
         EditorUiState initial = EditorUiState.create();
         EditorStepState step = EditorStepState.blank(1).withText("Bad putzen");
-        EditorUiState draft = initial.draft("Wohnung", TaskSlot.MORNING, 30,
+        EditorUiState draft = initial.withDraft(new TaskEditorDraft("Wohnung", TaskSlot.MORNING, 30,
                 Recurrence.WEEKDAYS, 1, 1 | 8, TimeOfDay.MORNING.bit,
                 TaskBoundKind.FOR_WEEKS, TODAY.plusWeeks(2), 2, null, null,
-                "Notiz", Collections.singletonList(step), step.id, 2)
+                "Notiz", Collections.singletonList(step), 2), step.id)
                 .withFeedback(Collections.singleton(ValidationIssue.step(
                                 ValidationIssue.Field.STEP_AMOUNT, step.id)),
                         EditorUiState.Prompt.DISCARD, "");
         draft = draft.withPage(EditorUiState.Page.SCHEDULE, true);
-        draft = draft.withValidationAttempt(EditorUiState.Page.STEPS, step.id, draft.issues);
-        draft = draft.withValidationAttempt(EditorUiState.Page.SCHEDULE, null, draft.issues);
+        draft = draft.withValidationAttempt(EditorUiState.Page.STEPS, step.id, draft.feedback.issues);
+        draft = draft.withValidationAttempt(EditorUiState.Page.SCHEDULE, null, draft.feedback.issues);
         EditorUiState restored = EditorUiState.fromBundle(draft.toBundle());
         assertTrue(restored.dirty);
-        assertEquals(step.id, restored.expandedStepId);
-        assertEquals(EditorUiState.Prompt.DISCARD, restored.prompt);
-        assertTrue(restored.issues.contains(ValidationIssue.step(
+        assertEquals(step.id, restored.navigation.expandedStepId);
+        assertEquals(EditorUiState.Prompt.DISCARD, restored.feedback.prompt);
+        assertTrue(restored.feedback.issues.contains(ValidationIssue.step(
                 ValidationIssue.Field.STEP_AMOUNT, step.id)));
-        assertTrue(restored.attemptedStepIds.contains(step.id));
-        assertTrue(restored.attemptedPages.contains(EditorUiState.Page.SCHEDULE));
-        assertEquals(EditorUiState.Page.SCHEDULE, restored.page);
-        assertTrue(restored.returnToSummary);
+        assertTrue(restored.feedback.attemptedStepIds.contains(step.id));
+        assertTrue(restored.feedback.attemptedPages.contains(EditorUiState.Page.SCHEDULE));
+        assertEquals(EditorUiState.Page.SCHEDULE, restored.navigation.page);
+        assertTrue(restored.navigation.returnToSummary);
     }
 
     @Test public void stepCadenceBundleKeepsSelectedEmptyInterval() {

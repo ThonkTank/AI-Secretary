@@ -2,7 +2,6 @@ package de.thonktank.autosecretary;
 
 import android.os.Bundle;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -18,7 +17,7 @@ import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 
-/** Immutable editor state facade with separated draft, navigation and feedback components. */
+/** Immutable editor state with canonical draft, navigation and feedback components. */
 public final class EditorUiState {
     private static final int BUNDLE_VERSION = 4;
     public enum Prompt { NONE, DISCARD, DELETE }
@@ -35,32 +34,6 @@ public final class EditorUiState {
     public final TaskEditorConflict conflict;
     public final boolean dirty;
 
-    // Compatibility projections used by the public listener contract and existing callers.
-    public final String title;
-    public final TaskSlot slot;
-    public final Integer estimatedMinutes;
-    public final Recurrence recurrence;
-    public final int intervalDays;
-    public final int weekdayMask;
-    public final int timeOfDayMask;
-    public final TaskBoundKind boundKind;
-    public final LocalDate boundUntilOn;
-    public final Integer boundWeeks;
-    public final Integer remainingCount;
-    public final LocalDate deadlineOn;
-    public final String note;
-    public final MissedOccurrenceMode missedOccurrenceMode;
-    public final List<EditorStepState> stepStates;
-    public final int nextDraftIdentity;
-    public final String expandedStepId;
-    public final Page page;
-    public final boolean returnToSummary;
-    public final Set<ValidationIssue> issues;
-    public final Set<Page> attemptedPages;
-    public final Set<String> attemptedStepIds;
-    public final Prompt prompt;
-    public final String storageError;
-
     EditorUiState(boolean open, boolean loading, boolean saving, String taskId,
                   TaskEditorDraft draft, TaskEditorNavigation navigation,
                   TaskEditorFeedback feedback, TaskDraftSnapshot baseline) {
@@ -75,19 +48,6 @@ public final class EditorUiState {
         this.draft = draft; this.navigation = navigation; this.feedback = feedback;
         this.baseline = baseline == null ? draft.snapshot() : baseline;
         dirty = !this.baseline.equals(draft.snapshot());
-        title = draft.title; slot = draft.slot; estimatedMinutes = draft.estimatedMinutes;
-        recurrence = draft.recurrence; intervalDays = draft.intervalDays;
-        weekdayMask = draft.weekdayMask; timeOfDayMask = draft.timeOfDayMask;
-        boundKind = draft.boundKind; boundUntilOn = draft.boundUntilOn;
-        boundWeeks = draft.boundWeeks; remainingCount = draft.remainingCount;
-        deadlineOn = draft.deadlineOn; note = draft.note; stepStates = draft.steps;
-        missedOccurrenceMode = draft.missedOccurrenceMode;
-        nextDraftIdentity = draft.nextDraftIdentity;
-        expandedStepId = navigation.expandedStepId; page = navigation.page;
-        returnToSummary = navigation.returnToSummary;
-        issues = feedback.issues; attemptedPages = feedback.attemptedPages;
-        attemptedStepIds = feedback.attemptedStepIds; prompt = feedback.prompt;
-        storageError = feedback.storageError;
     }
 
     public static EditorUiState closed() { return base(false, false, null); }
@@ -126,59 +86,41 @@ public final class EditorUiState {
                 TaskEditorFeedback.empty(), null);
     }
 
-    public EditorUiState withDraft(String title, TaskSlot slot, Recurrence recurrence,
-                                   int intervalDays, int weekdayMask, List<String> labels) {
-        List<EditorStepState> values = new ArrayList<>();
-        for (int index = 0; index < labels.size(); index++) {
-            EditorStepState old = index < stepStates.size() ? stepStates.get(index)
-                    : EditorStepState.blank(nextDraftIdentity + index);
-            values.add(old.withText(labels.get(index)));
-        }
-        int times = recurrence == Recurrence.ONCE ? 0 : TimeOfDay.fromSlot(slot).bit;
-        return draft(title, slot, estimatedMinutes, recurrence, intervalDays, weekdayMask,
-                times, TaskBoundKind.FOREVER, null, null, null, null, note, values,
-                expandedStepId, nextDraftIdentity + Math.max(0, labels.size() - stepStates.size()));
+    public EditorUiState withDraft(TaskEditorDraft value) {
+        return withDraft(value, navigation.expandedStepId);
     }
 
-    public EditorUiState draft(String title, TaskSlot slot, Integer estimatedMinutes,
-                               Recurrence recurrence, int intervalDays, int weekdayMask,
-                               int timeOfDayMask, TaskBoundKind boundKind,
-                               LocalDate boundUntilOn, Integer boundWeeks,
-                               Integer remainingCount, LocalDate deadlineOn, String note,
-                               List<EditorStepState> steps, String expandedStepId,
-                               int nextDraftIdentity) {
-        TaskEditorDraft value = draft.withValues(title, slot, estimatedMinutes, recurrence,
-                intervalDays, weekdayMask, timeOfDayMask, boundKind, boundUntilOn, boundWeeks,
-                remainingCount, deadlineOn, note, steps, nextDraftIdentity);
+    /** A field/step edit clears transient feedback while retaining validation history and baseline. */
+    public EditorUiState withDraft(TaskEditorDraft value, String expandedStepId) {
         return new EditorUiState(open, loading, saving, taskId, value,
                 navigation.withExpandedStep(expandedStepId),
-                new TaskEditorFeedback(Collections.emptySet(), attemptedPages, attemptedStepIds,
+                new TaskEditorFeedback(Collections.emptySet(), feedback.attemptedPages, feedback.attemptedStepIds,
                         Prompt.NONE, ""), baseline);
     }
 
     public EditorUiState withFeedback(Set<ValidationIssue> issues, Prompt prompt,
                                       String storageError) {
         return new EditorUiState(open, loading, saving, taskId, draft, navigation,
-                new TaskEditorFeedback(issues, attemptedPages, attemptedStepIds, prompt,
+                new TaskEditorFeedback(issues, feedback.attemptedPages, feedback.attemptedStepIds, prompt,
                         storageError), baseline, conflict);
     }
 
     public EditorUiState withValidationAttempt(Page attemptedPage, String attemptedStepId,
                                                Set<ValidationIssue> visibleIssues) {
-        Set<Page> pages = new LinkedHashSet<>(attemptedPages);
-        Set<String> steps = new LinkedHashSet<>(attemptedStepIds);
+        Set<Page> pages = new LinkedHashSet<>(feedback.attemptedPages);
+        Set<String> steps = new LinkedHashSet<>(feedback.attemptedStepIds);
         if (attemptedStepId == null) pages.add(attemptedPage); else steps.add(attemptedStepId);
         return new EditorUiState(open, loading, saving, taskId, draft, navigation,
-                new TaskEditorFeedback(visibleIssues, pages, steps, prompt, storageError), baseline);
+                new TaskEditorFeedback(visibleIssues, pages, steps, feedback.prompt, feedback.storageError), baseline);
     }
 
     public EditorUiState withAllValidationAttempted(Set<ValidationIssue> visibleIssues) {
-        Set<Page> pages = new LinkedHashSet<>(attemptedPages);
+        Set<Page> pages = new LinkedHashSet<>(feedback.attemptedPages);
         pages.add(Page.TITLE); pages.add(Page.SCHEDULE); pages.add(Page.STEPS);
-        Set<String> steps = new LinkedHashSet<>(attemptedStepIds);
-        for (EditorStepState step : stepStates) steps.add(step.id);
+        Set<String> steps = new LinkedHashSet<>(feedback.attemptedStepIds);
+        for (EditorStepState step : draft.steps) steps.add(step.id);
         return new EditorUiState(open, loading, saving, taskId, draft, navigation,
-                new TaskEditorFeedback(visibleIssues, pages, steps, prompt, storageError), baseline);
+                new TaskEditorFeedback(visibleIssues, pages, steps, feedback.prompt, feedback.storageError), baseline);
     }
 
     public EditorUiState withSaving(boolean value) {

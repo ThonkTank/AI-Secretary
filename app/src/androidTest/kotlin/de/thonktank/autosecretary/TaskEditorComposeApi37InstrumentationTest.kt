@@ -33,22 +33,22 @@ class TaskEditorComposeApi37InstrumentationTest {
         device.findObject(By.text("weiter")).click()
 
         assertTrue(device.wait(Until.hasObject(By.text("Wann kommt das dran?")), UI_TIMEOUT_MS))
-        assertState { it.page == EditorUiState.Page.SCHEDULE }
+        assertState { it.navigation.page == EditorUiState.Page.SCHEDULE }
     }
 
     @Test
     fun restoredDiscardPromptStillNeedsAnExplicitChoice() {
         device.findObject(By.desc("abbrechen")).click()
         assertTrue(device.wait(Until.hasObject(By.text("weiter bearbeiten")), UI_TIMEOUT_MS))
-        assertState { it.prompt == EditorUiState.Prompt.DISCARD }
+        assertState { it.feedback.prompt == EditorUiState.Prompt.DISCARD }
 
         activityRule.scenario.recreate()
         assertTrue(device.wait(Until.hasObject(By.text("weiter bearbeiten")), UI_TIMEOUT_MS))
-        assertState { it.prompt == EditorUiState.Prompt.DISCARD }
+        assertState { it.feedback.prompt == EditorUiState.Prompt.DISCARD }
 
         device.findObject(By.text("weiter bearbeiten")).click()
         assertTrue(device.wait(Until.gone(By.text("weiter bearbeiten")), UI_TIMEOUT_MS))
-        assertState { it.prompt == EditorUiState.Prompt.NONE }
+        assertState { it.feedback.prompt == EditorUiState.Prompt.NONE }
         activityRule.scenario.onActivity { assertEquals(0, it.dismissCount) }
     }
 

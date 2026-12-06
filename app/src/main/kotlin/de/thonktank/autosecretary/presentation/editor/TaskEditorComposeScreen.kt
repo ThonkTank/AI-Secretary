@@ -101,7 +101,7 @@ fun TaskEditorComposeScreen(
             .background(Color.Transparent)
             .testTag("task-editor:compose"),
     ) {
-        val hiddenByPrompt = if (state.prompt == EditorUiState.Prompt.NONE) Modifier
+        val hiddenByPrompt = if (state.feedback.prompt == EditorUiState.Prompt.NONE) Modifier
         else Modifier.clearAndSetSemantics { }
         Column(
             Modifier
@@ -121,7 +121,7 @@ fun TaskEditorComposeScreen(
             )
             EditorFooter(state, palette, layout, dispatcher)
         }
-        if (state.prompt != EditorUiState.Prompt.NONE) {
+        if (state.feedback.prompt != EditorUiState.Prompt.NONE) {
             EditorPrompt(state, palette, layout, dispatcher)
         }
     }
@@ -134,7 +134,7 @@ private fun EditorHeader(
     layout: EditorLayout,
     dispatcher: TaskEditorComposeDispatcher,
 ) {
-    val detail = state.expandedStepId != null
+    val detail = state.navigation.expandedStepId != null
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -188,8 +188,8 @@ private fun EditorPageViewport(
     dispatcher: TaskEditorComposeDispatcher,
     modifier: Modifier,
 ) {
-    val pageKey = state.page.name + ':' + (state.expandedStepId ?: "list")
-    val direction = if (state.returnToSummary) -1 else 1
+    val pageKey = state.navigation.page.name + ':' + (state.navigation.expandedStepId ?: "list")
+    val direction = if (state.navigation.returnToSummary) -1 else 1
     AnimatedContent(
         targetState = pageKey,
         modifier = modifier.fillMaxWidth(),
@@ -207,7 +207,7 @@ private fun EditorPageViewport(
         val animatedPage = EditorUiState.Page.valueOf(animatedPageKey.substringBefore(':'))
         val animatedStepId = animatedPageKey.substringAfter(':').takeUnless { it == "list" }
         val displayedState = state
-            .withPage(animatedPage, state.returnToSummary)
+            .withPage(animatedPage, state.navigation.returnToSummary)
             .withExpandedStep(animatedStepId)
         var restoredScroll by rememberSaveable(animatedPageKey) { mutableIntStateOf(0) }
         val scroll = rememberScrollState(restoredScroll)
@@ -226,8 +226,8 @@ private fun EditorPageViewport(
                     bottom = 18.dp,
                 ),
         ) {
-            val summary = displayedState.page == EditorUiState.Page.SUMMARY &&
-                    displayedState.expandedStepId == null
+            val summary = displayedState.navigation.page == EditorUiState.Page.SUMMARY &&
+                    displayedState.navigation.expandedStepId == null
             val pageModifier = if (summary) {
                 Modifier.fillMaxWidth()
             } else {
@@ -266,9 +266,9 @@ private fun EditorPageViewport(
                     )
                 }
             }
-            if (state.storageError.isNotEmpty()) {
+            if (state.feedback.storageError.isNotEmpty()) {
                 EditorText(
-                    state.storageError,
+                    state.feedback.storageError,
                     Color.argb(palette.bad),
                     14,
                     Modifier.padding(top = 12.dp),
@@ -287,12 +287,12 @@ private fun EditorFooter(
     layout: EditorLayout,
     dispatcher: TaskEditorComposeDispatcher,
 ) {
-    val detail = state.expandedStepId != null
+    val detail = state.navigation.expandedStepId != null
     val primaryText = stringResource(
         when {
             state.saving -> R.string.update_busy
             detail -> R.string.step_apply
-            state.page == EditorUiState.Page.SUMMARY -> R.string.action_save
+            state.navigation.page == EditorUiState.Page.SUMMARY -> R.string.action_save
             else -> R.string.editor_next
         },
     )
@@ -303,7 +303,7 @@ private fun EditorFooter(
             onClick = {
                 when {
                     detail -> dispatcher.applyStepDetail()
-                    state.page == EditorUiState.Page.SUMMARY -> dispatcher.save()
+                    state.navigation.page == EditorUiState.Page.SUMMARY -> dispatcher.save()
                     else -> dispatcher.advance()
                 }
             },
@@ -313,15 +313,15 @@ private fun EditorFooter(
         )
     }
     val secondary: @Composable () -> Unit = {
-        if (!detail && state.page != EditorUiState.Page.TITLE) {
+        if (!detail && state.navigation.page != EditorUiState.Page.TITLE) {
             EditorButton(
                 text = stringResource(
-                    if (state.page == EditorUiState.Page.SUMMARY) R.string.action_discard
+                    if (state.navigation.page == EditorUiState.Page.SUMMARY) R.string.action_discard
                     else R.string.editor_back,
                 ),
                 palette = palette,
                 onClick = {
-                    if (state.page == EditorUiState.Page.SUMMARY) dispatcher.requestClose()
+                    if (state.navigation.page == EditorUiState.Page.SUMMARY) dispatcher.requestClose()
                     else dispatcher.previous()
                 },
             )
@@ -335,7 +335,7 @@ private fun EditorFooter(
                 onClick = dispatcher::removeExpandedStep,
                 destructive = true,
             )
-            state.page == EditorUiState.Page.SUMMARY && state.taskId != null -> EditorButton(
+            state.navigation.page == EditorUiState.Page.SUMMARY && state.taskId != null -> EditorButton(
                 text = stringResource(R.string.action_delete),
                 palette = palette,
                 onClick = dispatcher::showDeletePrompt,
@@ -385,14 +385,14 @@ private fun EditorFooter(
 
 @Composable
 private fun EditorProgress(state: EditorUiState, palette: DayPalette, detail: Boolean) {
-    if (detail || state.page == EditorUiState.Page.SUMMARY) return
+    if (detail || state.navigation.page == EditorUiState.Page.SUMMARY) return
     val pages = listOf(
         EditorUiState.Page.TITLE,
         EditorUiState.Page.SCHEDULE,
         EditorUiState.Page.STEPS,
         EditorUiState.Page.SUMMARY,
     )
-    val current = pages.indexOf(state.page)
+    val current = pages.indexOf(state.navigation.page)
     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         pages.forEach { page ->
             Box(
@@ -416,7 +416,7 @@ private fun EditorPrompt(
     layout: EditorLayout,
     dispatcher: TaskEditorComposeDispatcher,
 ) {
-    val deleting = state.prompt == EditorUiState.Prompt.DELETE
+    val deleting = state.feedback.prompt == EditorUiState.Prompt.DELETE
     val promptPaneTitle = stringResource(
         if (deleting) R.string.ask_delete_kicker else R.string.ask_discard_kicker,
     )
@@ -444,18 +444,18 @@ private fun EditorPrompt(
                         italic = true,
                     )
                     EditorText(
-                        if (deleting) stringResource(R.string.ask_delete_title, state.title)
+                        if (deleting) stringResource(R.string.ask_delete_title, state.draft.title)
                         else stringResource(R.string.ask_discard_title),
                         Color.argb(palette.ink),
                         29,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                     val body = if (deleting) {
-                        if (state.stepStates.isEmpty()) stringResource(R.string.ask_delete_body)
-                        else stringResource(R.string.ask_delete_body_steps, state.stepStates.size)
+                        if (state.draft.steps.isEmpty()) stringResource(R.string.ask_delete_body)
+                        else stringResource(R.string.ask_delete_body_steps, state.draft.steps.size)
                     } else {
-                        if (state.stepStates.isEmpty()) stringResource(R.string.ask_discard_body)
-                        else stringResource(R.string.ask_discard_body_steps, state.stepStates.size)
+                        if (state.draft.steps.isEmpty()) stringResource(R.string.ask_discard_body)
+                        else stringResource(R.string.ask_discard_body_steps, state.draft.steps.size)
                     }
                     EditorText(
                         body,
@@ -522,23 +522,23 @@ internal class TaskEditorComposeDispatcher(
     fun back() {
         when {
             state.conflict != null -> callbacks.onDraftChanged(state.withConflict(null))
-            state.prompt != EditorUiState.Prompt.NONE -> closePrompt()
-            state.expandedStepId != null -> closeStep()
-            state.returnToSummary -> navigate(EditorUiState.Page.SUMMARY, false)
-            state.page == EditorUiState.Page.TITLE -> requestClose()
-            state.page == EditorUiState.Page.SUMMARY && state.taskId != null -> requestClose()
+            state.feedback.prompt != EditorUiState.Prompt.NONE -> closePrompt()
+            state.navigation.expandedStepId != null -> closeStep()
+            state.navigation.returnToSummary -> navigate(EditorUiState.Page.SUMMARY, false)
+            state.navigation.page == EditorUiState.Page.TITLE -> requestClose()
+            state.navigation.page == EditorUiState.Page.SUMMARY && state.taskId != null -> requestClose()
             else -> previous()
         }
     }
 
     fun previous() {
-        val target = when (state.page) {
+        val target = when (state.navigation.page) {
             EditorUiState.Page.TITLE -> EditorUiState.Page.TITLE
             EditorUiState.Page.SCHEDULE -> EditorUiState.Page.TITLE
             EditorUiState.Page.STEPS -> EditorUiState.Page.SCHEDULE
             EditorUiState.Page.SUMMARY -> EditorUiState.Page.STEPS
         }
-        navigate(if (state.returnToSummary) EditorUiState.Page.SUMMARY else target, false)
+        navigate(if (state.navigation.returnToSummary) EditorUiState.Page.SUMMARY else target, false)
     }
 
     fun navigate(page: EditorUiState.Page, returnToSummary: Boolean) =
@@ -551,13 +551,13 @@ internal class TaskEditorComposeDispatcher(
         if (index >= 0) emit(TaskEditorStateReducer.removeStep(state, index))
     }
 
-    fun expandedIndex(): Int = state.stepStates.indexOfFirst { it.id == state.expandedStepId }
+    fun expandedIndex(): Int = state.draft.steps.indexOfFirst { it.id == state.navigation.expandedStepId }
 
     fun showDeletePrompt() = showPrompt(EditorUiState.Prompt.DELETE)
 
     fun showPrompt(prompt: EditorUiState.Prompt) {
         if (prompt == EditorUiState.Prompt.DELETE && state.taskId == null) return
-        emit(TaskEditorStateReducer.feedback(state, state.issues, prompt, state.storageError))
+        emit(TaskEditorStateReducer.feedback(state, state.feedback.issues, prompt, state.feedback.storageError))
     }
 
     fun closePrompt() = showPrompt(EditorUiState.Prompt.NONE)

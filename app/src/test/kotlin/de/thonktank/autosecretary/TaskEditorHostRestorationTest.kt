@@ -24,11 +24,11 @@ class TaskEditorHostRestorationTest {
         val previous = editor(firstHost.get())
         previous.dispatch(TaskEditorAction.openNew())
         val steps = List(480) { index -> "Schritt $index — " + "Ü".repeat(1400) }
-        val populated = previous.state().value.content.withDraft(
+        val populated = TaskEditorTestFixtures.withLabels(previous.state().value.content,
             "Titel   ", TaskSlot.MIDDAY, Recurrence.DAILY, 2, 0, steps,
         )
         val draft = populated.withPage(EditorUiState.Page.STEPS, true)
-            .withExpandedStep(populated.stepStates[7].id)
+            .withExpandedStep(populated.draft.steps[7].id)
         previous.dispatch(TaskEditorAction.draftChanged(draft))
         val saved = Bundle()
         try {
@@ -56,13 +56,13 @@ class TaskEditorHostRestorationTest {
             val content = screen.content
             assertNotSame(previous, current)
             assertNull(screen.firstRequest())
-            assertEquals("Titel   ", content.title)
-            assertEquals(steps, content.stepStates.map { it.text })
-            assertEquals(draft.stepStates.map { it.id }, content.stepStates.map { it.id })
+            assertEquals("Titel   ", content.draft.title)
+            assertEquals(steps, content.draft.steps.map { it.text })
+            assertEquals(draft.draft.steps.map { it.id }, content.draft.steps.map { it.id })
             assertEquals(draft.baseline, content.baseline)
             assertTrue(content.dirty)
-            assertEquals(draft.page, content.page)
-            assertEquals(draft.expandedStepId, content.expandedStepId)
+            assertEquals(draft.navigation.page, content.navigation.page)
+            assertEquals(draft.navigation.expandedStepId, content.navigation.expandedStepId)
             current.dispatch(TaskEditorAction.dismiss())
         } finally {
             secondHost.pause().stop().destroy()

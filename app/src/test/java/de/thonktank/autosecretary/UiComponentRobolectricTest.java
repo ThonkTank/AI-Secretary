@@ -236,7 +236,7 @@ public final class UiComponentRobolectricTest {
             editor = new ViewModelProvider(activity, new TaskEditorViewModel.Factory(container))
                     .get(TaskEditorViewModel.class);
 
-            assertEquals("Erhaltener Entwurf", editor.state().getValue().content.title);
+            assertEquals("Erhaltener Entwurf", editor.state().getValue().content.draft.title);
             assertFalse(activity.getIntent().hasExtra(MainActivity.OPEN_EDITOR));
         }
     }
@@ -309,11 +309,11 @@ public final class UiComponentRobolectricTest {
         EditorUiState base = EditorUiState.create();
         assertTrue(validator.issues(base, LocalDate.of(2026, 8, 21))
                 .contains(ValidationIssue.task(ValidationIssue.Field.TITLE)));
-        EditorUiState weekdays = base.withDraft("Routine", TaskSlot.MORNING,
+        EditorUiState weekdays = TaskEditorTestFixtures.withLabels(base, "Routine", TaskSlot.MORNING,
                 Recurrence.WEEKDAYS, 1, 0, Collections.emptyList());
         assertTrue(validator.issues(weekdays, LocalDate.of(2026, 8, 21))
                 .contains(ValidationIssue.task(ValidationIssue.Field.WEEKDAYS)));
-        EditorUiState valid = base.withDraft("Vorhaben", TaskSlot.LATER,
+        EditorUiState valid = TaskEditorTestFixtures.withLabels(base, "Vorhaben", TaskSlot.LATER,
                 Recurrence.ONCE, 1, 0, Collections.emptyList());
         assertTrue(validator.issues(valid, LocalDate.of(2026, 8, 21)).isEmpty());
 

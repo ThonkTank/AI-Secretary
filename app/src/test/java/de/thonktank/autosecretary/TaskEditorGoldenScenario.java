@@ -88,11 +88,11 @@ final class TaskEditorGoldenScenario {
         List<EditorStepState> stepStates = steps();
         String expanded = steps == Steps.DETAIL ? stepStates.get(0).id : null;
         int times = recurrence == Recurrence.ONCE ? 0 : TimeOfDay.MORNING.bit;
-        EditorUiState state = EditorUiState.create().draft(title, TaskSlot.MORNING, duration,
-                recurrence, intervalDays, weekdayMask, times, boundKind,
-                boundKind == TaskBoundKind.FOR_WEEKS ? TODAY.plusWeeks(boundWeeks) : null,
+        EditorUiState state = EditorUiState.create().withDraft(new TaskEditorDraft(title, TaskSlot.MORNING, duration,
+                recurrence, intervalDays, weekdayMask, times,
+                boundKind, boundKind == TaskBoundKind.FOR_WEEKS ? TODAY.plusWeeks(boundWeeks) : null,
                 boundWeeks, null, recurrence == Recurrence.ONCE ? TODAY.plusDays(12) : null,
-                note, stepStates, expanded, stepStates.size() + 1).withPage(page, false);
+                note, stepStates, stepStates.size() + 1), expanded).withPage(page, false);
         if (title.isEmpty()) state = state.withFeedback(
                 Collections.singleton(ValidationIssue.task(ValidationIssue.Field.TITLE)),
                 EditorUiState.Prompt.NONE, "");
@@ -101,7 +101,7 @@ final class TaskEditorGoldenScenario {
             state = EditorUiState.fromBundle(bundle);
         }
         return prompt == EditorUiState.Prompt.NONE ? state : state.withFeedback(
-                state.issues, prompt, state.storageError);
+                state.feedback.issues, prompt, state.feedback.storageError);
     }
 
     private List<EditorStepState> steps() {

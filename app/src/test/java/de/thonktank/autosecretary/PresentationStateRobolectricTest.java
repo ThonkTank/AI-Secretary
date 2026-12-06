@@ -472,9 +472,9 @@ public final class PresentationStateRobolectricTest {
         shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.OPTIONS));
         editorViewModel.dispatch(TaskEditorAction.open(taskId));
         assertTrue(editorValue().open && !editorValue().loading);
-        assertEquals("Bearbeitbar", editorValue().title);
-        assertEquals(4, editorValue().intervalDays);
-        assertEquals(2, editorValue().stepStates.size());
+        assertEquals("Bearbeitbar", editorValue().draft.title);
+        assertEquals(4, editorValue().draft.intervalDays);
+        assertEquals(2, editorValue().draft.steps.size());
         viewModel.onCleared();
         shell.onCleared();
         editorViewModel.onCleared();
@@ -530,7 +530,7 @@ public final class PresentationStateRobolectricTest {
         ManualExecutor worker = new ManualExecutor();
         editorViewModel = newEditorViewModel(new SavedStateHandle(), worker);
 
-        EditorUiState draft = EditorUiState.create().withDraft("Einmal", TaskSlot.MORNING,
+        EditorUiState draft = TaskEditorTestFixtures.withLabels(EditorUiState.create(), "Einmal", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, Collections.emptyList());
         editorViewModel.dispatch(TaskEditorAction.save(draft));
         editorViewModel.dispatch(TaskEditorAction.save(draft));
@@ -576,7 +576,7 @@ public final class PresentationStateRobolectricTest {
 
         editorViewModel.dispatch(TaskEditorAction.save(EditorUiState.create()));
 
-        assertFalse(editorValue().issues.isEmpty());
+        assertFalse(editorValue().feedback.issues.isEmpty());
         assertFalse(editorValue().saving);
     }
 
@@ -620,21 +620,21 @@ public final class PresentationStateRobolectricTest {
                 .execute(definition);
         editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
-        var draft = editorValue().withDraft("Neuer Titel", TaskSlot.MORNING, Recurrence.ONCE,
+        var draft = TaskEditorTestFixtures.withLabels(editorValue(), "Neuer Titel", TaskSlot.MORNING, Recurrence.ONCE,
                 1, 0, Collections.emptyList());
         repository.catalog.deleteTask(id);
         editorViewModel.dispatch(TaskEditorAction.save(draft));
         assertTrue(editorValue().open);
         assertFalse(editorValue().saving);
-        assertEquals("Neuer Titel", editorValue().title);
-        assertTrue(editorValue().storageError.contains("existiert nicht mehr"));
+        assertEquals("Neuer Titel", editorValue().draft.title);
+        assertTrue(editorValue().feedback.storageError.contains("existiert nicht mehr"));
         assertTrue(repository.catalog.allTasks().isEmpty());
     }
 
     @Test public void completedSaveCannotCloseANewerEditorGeneration() {
         ManualExecutor worker = new ManualExecutor();
         editorViewModel = newEditorViewModel(new SavedStateHandle(), worker);
-        EditorUiState draft = EditorUiState.create().withDraft("Gespeichert",
+        EditorUiState draft = TaskEditorTestFixtures.withLabels(EditorUiState.create(), "Gespeichert",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, Collections.emptyList());
 
         editorViewModel.dispatch(TaskEditorAction.save(draft));
@@ -651,7 +651,7 @@ public final class PresentationStateRobolectricTest {
         SavedStateHandle handle = new SavedStateHandle();
         ManualExecutor interruptedWorker = new ManualExecutor();
         editorViewModel = newEditorViewModel(handle, interruptedWorker);
-        EditorUiState draft = EditorUiState.create().withDraft("Nicht verloren",
+        EditorUiState draft = TaskEditorTestFixtures.withLabels(EditorUiState.create(), "Nicht verloren",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, Collections.emptyList());
 
         editorViewModel.dispatch(TaskEditorAction.save(draft));
@@ -662,8 +662,8 @@ public final class PresentationStateRobolectricTest {
 
         assertTrue(editorValue().open);
         assertFalse(editorValue().saving);
-        assertEquals("Nicht verloren", editorValue().title);
-        assertFalse(editorValue().storageError.isEmpty());
+        assertEquals("Nicht verloren", editorValue().draft.title);
+        assertFalse(editorValue().feedback.storageError.isEmpty());
         editorViewModel.dispatch(TaskEditorAction.save(editorValue()));
         assertEquals(1, repository.catalog.allTasks().size());
     }
@@ -673,7 +673,7 @@ public final class PresentationStateRobolectricTest {
         ManualExecutor worker = new ManualExecutor();
         editorViewModel = newEditorViewModel(original, worker);
         editorViewModel.dispatch(TaskEditorAction.openNew());
-        EditorUiState draft = EditorUiState.create().withDraft("Nur einmal",
+        EditorUiState draft = TaskEditorTestFixtures.withLabels(EditorUiState.create(), "Nur einmal",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, Collections.emptyList());
         editorViewModel.dispatch(TaskEditorAction.save(draft));
         Bundle beforeCommit = new Bundle(original.<Bundle>get("editor"));
@@ -740,7 +740,7 @@ public final class PresentationStateRobolectricTest {
         tasks.today.materializeDue.execute();
         editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
-        assertEquals(Integer.valueOf(0), editorValue().remainingCount);
+        assertEquals(Integer.valueOf(0), editorValue().draft.remainingCount);
         editorViewModel.dispatch(TaskEditorAction.save(TaskEditorStateReducer.updateTitle(editorValue(), "Umbenannt")));
         assertFalse(editorValue().open);
         Task stored = repository.catalog.findTask(id);
@@ -756,14 +756,14 @@ public final class PresentationStateRobolectricTest {
         editorViewModel = newEditorViewModel(originalHandle, worker);
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
         worker.runAll();
-        EditorUiState first = editorValue().withDraft("Erste Fassung", TaskSlot.MORNING,
+        EditorUiState first = TaskEditorTestFixtures.withLabels(editorValue(), "Erste Fassung", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("A", "B"));
         editorViewModel.dispatch(TaskEditorAction.save(first));
         Bundle beforeCommit = new Bundle(originalHandle.<Bundle>get("editor"));
         String session = beforeCommit.getString("session_id");
         worker.runAll();
         EditorUiState applied = EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id));
-        assertEquals(List.of("A", "B"), applied.stepStates.stream().map(step -> step.text).toList());
+        assertEquals(List.of("A", "B"), applied.draft.steps.stream().map(step -> step.text).toList());
         // Retrying the identical request must keep the database-generated ID of the new B step.
         tasks.catalog.saveTaskConfiguration.updateOnce(session, id, first.baseline.definition(), first.definition());
         assertEquals(applied.baseline, EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id)).baseline);
@@ -773,13 +773,13 @@ public final class PresentationStateRobolectricTest {
         editorViewModel = newEditorViewModel(freshHandle, new DirectExecutor());
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
         assertFalse(session.equals(freshHandle.<Bundle>get("editor").getString("session_id")));
-        editorViewModel.dispatch(TaskEditorAction.save(editorValue().withDraft("Neue Fassung",
+        editorViewModel.dispatch(TaskEditorAction.save(TaskEditorTestFixtures.withLabels(editorValue(), "Neue Fassung",
                 TaskSlot.EVENING, Recurrence.ONCE, 1, 0, List.of("A!", "B", "C"))));
         EditorUiState newer = EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id));
-        assertEquals("Neue Fassung", newer.title);
-        assertEquals(TaskSlot.EVENING, newer.slot);
-        assertEquals(List.of("A!", "B", "C"), newer.stepStates.stream().map(step -> step.text).toList());
-        assertEquals(applied.stepStates.get(1).id, newer.stepStates.get(1).id);
+        assertEquals("Neue Fassung", newer.draft.title);
+        assertEquals(TaskSlot.EVENING, newer.draft.slot);
+        assertEquals(List.of("A!", "B", "C"), newer.draft.steps.stream().map(step -> step.text).toList());
+        assertEquals(applied.draft.steps.get(1).id, newer.draft.steps.get(1).id);
         editorViewModel.onCleared();
 
         for (boolean deleted : new boolean[]{false, true}) {
@@ -799,15 +799,15 @@ public final class PresentationStateRobolectricTest {
 
     @Test public void migratesInlineWizardWithItsOriginalCreationReceipt() {
         var handle = new SavedStateHandle();
-        EditorUiState draft = EditorUiState.create().withDraft("Altdaten  ", TaskSlot.MIDDAY,
+        EditorUiState draft = TaskEditorTestFixtures.withLabels(EditorUiState.create(), "Altdaten  ", TaskSlot.MIDDAY,
                 Recurrence.DAILY, 2, 0, List.of("Eins", "Zwei")).withPage(EditorUiState.Page.STEPS, true);
         Bundle old = draft.toBundle();
         old.putString("creation_request", "legacy-request");
         handle.set("editor", old);
         editorViewModel = newEditorViewModel(handle, new DirectExecutor());
 
-        assertEquals(draft.title, editorValue().title);
-        assertEquals(draft.page, editorValue().page);
+        assertEquals(draft.draft.title, editorValue().draft.title);
+        assertEquals(draft.navigation.page, editorValue().navigation.page);
         Bundle reference = handle.get("editor");
         assertEquals(Set.of("session_id", "creation_request"), reference.keySet());
         assertEquals("legacy-request", reference.getString("creation_request"));
@@ -848,13 +848,13 @@ public final class PresentationStateRobolectricTest {
         java.io.File root = java.io.File.createTempFile("editor-storage", ".tmp", context.getCacheDir());
         editorViewModel = new TaskEditorViewModel(tasks.catalog, tasks.flows, tasks.today, clock, logger,
                 new AndroidUiTextProvider(context), new SavedStateHandle(), new DirectExecutor(), null, root);
-        EditorUiState draft = EditorUiState.create().withDraft("Speicherfehler", TaskSlot.MORNING,
+        EditorUiState draft = TaskEditorTestFixtures.withLabels(EditorUiState.create(), "Speicherfehler", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt"));
 
         editorViewModel.dispatch(TaskEditorAction.save(draft));
         assertTrue(repository.catalog.allTasks().isEmpty());
-        assertEquals(draft.title, editorValue().title);
-        assertFalse(editorValue().storageError.isEmpty());
+        assertEquals(draft.draft.title, editorValue().draft.title);
+        assertFalse(editorValue().feedback.storageError.isEmpty());
         assertTrue(root.delete());
         editorViewModel.dispatch(TaskEditorAction.save(editorValue()));
 
