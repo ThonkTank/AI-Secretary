@@ -87,7 +87,23 @@ jobs:
           script: python3 scripts/benchmark/run_task_card.py --emulator-exploration --output build/reports/card-benchmark/ci
       - name: Summarize observed measurements
         if: success()
-        run: cat build/reports/card-benchmark/ci/comparison.md >> "$GITHUB_STEP_SUMMARY"
+        run: tee -a "$GITHUB_STEP_SUMMARY" < build/reports/card-benchmark/ci/comparison.md
+      - name: Retain a small report bundle for review
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: card-prototype-report-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            build/reports/card-benchmark/ci/run.json
+            build/reports/card-benchmark/ci/comparison.json
+            build/reports/card-benchmark/ci/comparison.md
+            build/reports/card-benchmark/ci/**/*benchmarkData.json
+            build/reports/card-benchmark/ci/**/test-results/**/*.xml
+            card-benchmark/build/outputs/connected_android_test_additional_output/**/*benchmarkData.json
+            card-benchmark/build/outputs/androidTest-results/connected/**/*.xml
+          compression-level: 9
+          if-no-files-found: error
+          retention-days: 14
       - name: Retain source, APKs, raw traces, reports and failure evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7

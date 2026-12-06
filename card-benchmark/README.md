@@ -75,6 +75,13 @@ The runner writes a new timestamped directory under `build/reports/card-benchmar
 - original AndroidX JSON reports and all Perfetto traces, separately for both renderer orders;
 - `comparison.json` with per-iteration observations and `comparison.md` with the comparison.
 
+CI also uploads a small `card-prototype-report-*` artifact with `run.json`, both comparison files,
+raw `*benchmarkData.json` reports and test XMLs. This supports review when the complete source/APK/
+trace bundle exceeds a download limit; the complete evidence artifact remains available separately.
+The comparison is printed in the job log as well as the workflow summary. Metadata is checkpointed
+before long commands, so an interrupted run remains explicitly incomplete. Regenerating the full
+identity-checked comparison below still requires the complete bundle.
+
 To regenerate a summary from a complete retained bundle:
 
 ```bash

@@ -43,6 +43,13 @@ def apk_paths():
     return result
 
 
+def save_metadata(destination, metadata):
+    # Keep cancellation evidence readable even if CI terminates a long instrumentation command.
+    temporary = destination / "run.json.tmp"
+    temporary.write_text(json.dumps(metadata, indent=2) + "\n")
+    temporary.replace(destination / "run.json")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "build/reports/card-benchmark" /
@@ -88,6 +95,7 @@ def main():
         env = {**os.environ, "ANDROID_SERIAL": serial}
         build = ["./gradlew", ":app:assembleCardBenchmark", ":card-benchmark:assembleCardBenchmark"]
         metadata["commands"].append(build)
+        save_metadata(destination, metadata)
         run_logged(build, destination / "build.log", env)
         apks = apk_paths()
         (destination / "apks").mkdir()
@@ -113,6 +121,7 @@ def main():
                 command += ["-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR",
                             "-Pandroid.testInstrumentationRunnerArguments.cardBenchmarkEmulatorExploration=true"]
             metadata["commands"].append(command)
+            save_metadata(destination, metadata)
             (block / "battery-before.txt").write_text(capture(*adb, "shell", "dumpsys", "battery") + "\n")
             try:
                 run_logged(command, block / "gradle.log", env)
@@ -131,7 +140,7 @@ def main():
             raise RuntimeError("Source changed during measurement")
         metadata["status"] = "complete"
         metadata["finishedUtc"] = datetime.now(timezone.utc).isoformat()
-        (destination / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
+        save_metadata(destination, metadata)
         report = compare(destination)
         (destination / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
         (destination / "comparison.md").write_text(markdown(report))
@@ -143,7 +152,7 @@ def main():
             if metadata["status"] != "complete":
                 metadata["status"] = "failed"
             metadata["error"] = str(error)
-            (destination / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
+            save_metadata(destination, metadata)
         print(f"Benchmark not completed: {error}", file=sys.stderr)
         return 1
 
