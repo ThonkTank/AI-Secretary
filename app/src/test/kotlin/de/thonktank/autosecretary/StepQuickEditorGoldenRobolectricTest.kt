@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.platform.ComposeView
 import de.thonktank.autosecretary.domain.model.*
 import de.thonktank.autosecretary.presentation.editor.StepEditorDialog
+import de.thonktank.autosecretary.presentation.today.StepCreateDraft
 import de.thonktank.autosecretary.presentation.today.StepDialogDraft
 import de.thonktank.autosecretary.presentation.today.StepEditDraft
 import de.thonktank.autosecretary.presentation.today.StepNoteDraft
@@ -48,6 +49,16 @@ class StepQuickEditorGoldenRobolectricTest {
     @Test fun noteOnlyDarkDialogRenders() = renderNote(DayPalette.Mode.DARK, 1f, "dark")
 
     @Test fun noteOnlyLargeTextDialogRenders() = renderNote(DayPalette.Mode.LIGHT, 1.6f, "large-text")
+
+    @Test fun createLightDialogRenders() = renderCreate(DayPalette.Mode.LIGHT, 1f, "light")
+
+    @Test fun createDarkDialogRenders() = renderCreate(DayPalette.Mode.DARK, 1f, "dark")
+
+    @Test fun createLargeTextDialogRenders() = renderCreate(DayPalette.Mode.LIGHT, 1.6f, "large-text")
+
+    private fun renderCreate(mode: DayPalette.Mode, scale: Float, name: String) {
+        render(StepCreateDraft.start("execution", false), mode, scale, "create-$name")
+    }
 
     private fun renderNote(mode: DayPalette.Mode, scale: Float, name: String) {
         render(StepNoteDraft("execution", "40 kg\nSitz 7\nLangsam absenken", "", false),

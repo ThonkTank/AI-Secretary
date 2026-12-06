@@ -30,7 +30,6 @@
     <item name="step_quick_editor_host" type="id" />
     <item name="today_back_to_overview" type="id" />
     <item name="today_choose_task" type="id" />
-    <item name="today_step_name_field" type="id" />
     <item type="id" name="today_add_step"/>
     <item type="id" name="navigation_assistant"/>
     <item type="id" name="secretary_host"/>

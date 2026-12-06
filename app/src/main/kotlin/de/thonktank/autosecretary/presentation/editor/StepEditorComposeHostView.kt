@@ -25,6 +25,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.R
 import de.thonktank.autosecretary.StepEditorValidator
+import de.thonktank.autosecretary.presentation.today.StepCreateDraft
 import de.thonktank.autosecretary.presentation.today.StepDialogDraft
 import de.thonktank.autosecretary.presentation.today.StepEditDraft
 import de.thonktank.autosecretary.presentation.today.StepNoteDraft
@@ -66,15 +67,16 @@ internal fun StepEditorDialog(
     onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val busy = draft.busy()
     Dialog(
-        onDismissRequest = { if (!draft.saving) onDismiss() },
+        onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             // Otherwise Compose's pre-API-30 wrap-content measurement uses the
             // full display height and can put the fixed actions behind the IME.
             decorFitsSystemWindows = false,
-            dismissOnBackPress = !draft.saving,
-            dismissOnClickOutside = !draft.saving,
+            dismissOnBackPress = !busy,
+            dismissOnClickOutside = !busy,
         ),
     ) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
@@ -86,18 +88,33 @@ internal fun StepEditorDialog(
             onDispose { }
         }
         val focus = rememberSaveable(draft.id) { mutableStateOf<String?>(null) }
-        val issues = if (draft is StepEditDraft && draft.validated)
-            StepEditorValidator.issues(draft.step, draft.showCadence()) else emptySet()
+        val issues = when {
+            draft is StepEditDraft && draft.validated -> StepEditorValidator.issues(draft.step, draft.showCadence())
+            draft is StepCreateDraft && draft.validated -> StepEditorValidator.issues(draft.step, draft.showCadence())
+            else -> emptySet()
+        }
         CompositionLocalProvider(LocalEditorFocusedInputTag provides focus) {
             BoxWithConstraints(Modifier.fillMaxWidth(.94f).systemBarsPadding().imePadding()) {
                 val layout = EditorLayout.from(maxWidth.value.toInt(), LocalDensity.current.fontScale)
                 Column(Modifier.fillMaxWidth().heightIn(max = maxHeight * .92f)
                     .background(Color.argb(palette.leaf1), RoundedCornerShape(24.dp))
                     .padding(20.dp).testTag("step-editor:dialog").semantics { testTagsAsResourceId = true }) {
-                    EditorText(stringResource(R.string.action_edit_step), Color.argb(palette.ink), 24)
+                    EditorText(stringResource(if (draft is StepCreateDraft) R.string.step_add
+                        else R.string.action_edit_step), Color.argb(palette.ink), 24)
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
                         .testTag("step-editor:fields")) {
                         when (draft) {
+                            is StepCreateDraft -> {
+                                if (draft.receiptCheckRequired) {
+                                    EditorText(stringResource(R.string.step_create_restoring), Color.argb(palette.muted), 14,
+                                        Modifier.padding(top = 8.dp))
+                                } else {
+                                    EditorStepFields(draft.step, draft.showCadence(), palette, layout, issues,
+                                        requestInitialFocus = true, multilineNote = true, showQuestion = false) {
+                                        if (draft.editable()) onChangeStep(it)
+                                    }
+                                }
+                            }
                             is StepEditDraft -> {
                                 if (draft.prescriptionProtected) {
                                     EditorText(stringResource(R.string.step_edit_deferred), Color.argb(palette.muted), 14,
@@ -105,14 +122,14 @@ internal fun StepEditorDialog(
                                 }
                                 EditorStepFields(draft.step, draft.showCadence(), palette, layout, issues,
                                     requestInitialFocus = true, multilineNote = true, showQuestion = false) {
-                                    if (!draft.saving) onChangeStep(it)
+                                    if (draft.editable()) onChangeStep(it)
                                 }
                                 EditorText(stringResource(R.string.step_edit_future_hint), Color.argb(palette.muted), 14,
                                     Modifier.padding(top = 16.dp))
                             }
                             is StepNoteDraft -> EditorStepNoteField(draft.id, draft.text, palette,
                                 multiline = true, requestInitialFocus = true) {
-                                if (!draft.saving) onChangeNote(it)
+                                if (draft.editable()) onChangeNote(it)
                             }
                             else -> error("Unsupported step dialog draft")
                         }
@@ -123,9 +140,13 @@ internal fun StepEditorDialog(
                     }
                     FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
                         EditorButton(stringResource(android.R.string.cancel), palette, onDismiss,
-                            enabled = !draft.saving, modifier = Modifier.testTag("step-editor:cancel"))
-                        EditorButton(stringResource(R.string.action_save), palette, onSave,
-                            enabled = !draft.saving, primary = true, modifier = Modifier.testTag("step-editor:save"))
+                            enabled = !busy, modifier = Modifier.testTag("step-editor:cancel"))
+                        EditorButton(stringResource(when {
+                            draft is StepCreateDraft && draft.receiptCheckRequired -> R.string.action_retry
+                            draft is StepCreateDraft -> R.string.today_step_submit
+                            else -> R.string.action_save
+                        }), palette, onSave,
+                            enabled = !busy, primary = true, modifier = Modifier.testTag("step-editor:save"))
                     }
                 }
             }

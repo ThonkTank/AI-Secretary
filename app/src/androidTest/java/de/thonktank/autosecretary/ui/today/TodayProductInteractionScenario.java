@@ -24,6 +24,7 @@ import de.thonktank.autosecretary.presentation.today.TodayViewModel;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 
 /** Production MainActivity, renderer, ViewModel, worker and Room; only setup/cleanup bypass the UI. */
 final class TodayProductInteractionScenario {
@@ -84,9 +85,12 @@ final class TodayProductInteractionScenario {
                     View add = awaitView(root, view -> view.getId() == R.id.today_add_step);
                     reveal(activity, add);
                     instrumentation.runOnMainSync(add::performClick);
-                    object(device, By.res(context.getPackageName(), "today_step_name_field")).setText(step);
+                    object(device, By.res("step-editor:dialog"));
+                    object(device, By.res(Pattern.compile("^step:.*:title$"))).setText(step);
                     device.waitForIdle();
-                    object(device, By.text(context.getString(R.string.today_step_submit))).click();
+                    object(device, By.res("step-editor:save")).click();
+                    assertTrue("Adding a step must finish before the next request", device.wait(
+                            Until.gone(By.res("step-editor:dialog")), 10_000));
                     awaitView(root, view -> view instanceof TextView
                             && step.contentEquals(((TextView) view).getText()));
                 }
@@ -324,8 +328,11 @@ final class TodayProductInteractionScenario {
                 created.add(id);
                 app.today.materializeDue.execute();
                 var owner = queue(app).stream().filter(e -> e.task != null && e.task.task.id.equals(id)).findFirst().get();
-                app.today.addTodayStep.execute(owner.id, "Erster");
-                app.today.addTodayStep.execute(owner.id, "Zweiter");
+                for (String step : List.of("Erster", "Zweiter")) {
+                    assertTrue(app.today.addTodayStep.executeOnce("swipe:" + owner.id + ":" + step,
+                            owner.id, new TaskStepDefinition(null, 0, step, 0, 0,
+                                    StepPrescription.forAmount(StepAmount.none()), "", StepActivationKind.SCHEDULED)));
+                }
                 if (all) object(device, By.res(context.getPackageName(), "navigation_all_tasks")).click();
                 var titleNode = awaitView(root, v -> v.getContentDescription() != null
                         && v.getContentDescription().toString().startsWith(context.getString(R.string.today_open_task, title)));

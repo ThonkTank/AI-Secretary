@@ -40,7 +40,7 @@ final class TodayStepDialogs {
     private boolean loading;
     private long generation;
     private boolean available = true;
-    private boolean closed;
+    private volatile boolean closed;
 
     TodayStepDialogs(TodayUseCases today, SavedStateHandle saved, Executor worker,
                      UiTextProvider texts, AppLogger logger, Consumer<StepDialogDraft> publish,
@@ -56,28 +56,46 @@ final class TodayStepDialogs {
         if (value != null) {
             draft = StepEditDraft.restore(value.getBundle("step"));
             if (draft == null) draft = StepNoteDraft.restore(value.getBundle("note"));
+            if (draft == null) draft = StepCreateDraft.restore(value.getBundle("create"));
         }
     }
 
     @Nullable StepDialogDraft draft() { return draft; }
 
+    /** Called after the owner's initial state is mounted; restoration never starts a write. */
+    void reconcileRestoredDraft() {
+        if (draft instanceof StepCreateDraft) reconcile((StepCreateDraft) draft);
+    }
+
+    @AnyThread void create(String occurrenceId) {
+        openDraft("load step creation", () -> {
+            var context = today.addTodayStep.loadIfAvailable(occurrenceId);
+            if (context == null) throw new IllegalArgumentException(texts.text(R.string.error_step_add));
+            return StepCreateDraft.start(occurrenceId, context.once);
+        });
+    }
+
     @AnyThread void open(String stepId) {
-        // Today actions can also be dispatched outside the UI thread.
-        if (Looper.myLooper() != main.getLooper()) {
-            main.postAtTime(() -> open(stepId), pendingOpens, SystemClock.uptimeMillis());
-            return;
-        }
-        if (closed || !available || draft != null || loading) return;
-        loading = true;
-        generation++;
-        submit("load step", () -> {
+        openDraft("load step", () -> {
             var step = today.editStep.loadIfAvailable(stepId);
             if (step != null) return StepEditDraft.from(step);
             // An existing execution can outlive its source and still keep editable notes.
             StepNote note = today.editStepNote.load(stepId);
             if (note == null) throw new IllegalArgumentException("Der Schritt ist nicht mehr vorhanden.");
             return new StepNoteDraft(note.id, note.note, "", false);
-        }, this::setDraft, error -> {
+        });
+    }
+
+    @AnyThread private void openDraft(String operation, Supplier<StepDialogDraft> load) {
+        // Today actions can also be dispatched outside the UI thread.
+        if (Looper.myLooper() != main.getLooper()) {
+            main.postAtTime(() -> openDraft(operation, load), pendingOpens, SystemClock.uptimeMillis());
+            return;
+        }
+        if (closed || !available || draft != null || loading) return;
+        loading = true;
+        generation++;
+        submit(operation, load, this::setDraft, error -> {
             loading = false;
             feedback.accept(TodayRequest.Kind.ERROR, message(error));
         });
@@ -100,9 +118,14 @@ final class TodayStepDialogs {
     }
 
     void changeStep(EditorStepState value) {
-        if (!(draft instanceof StepEditDraft) || draft.saving || closed) return;
-        StepEditDraft step = (StepEditDraft) draft;
-        if (step.step.id.equals(value.id)) setDraft(step.change(value));
+        if (draft == null || !draft.editable() || closed) return;
+        if (draft instanceof StepEditDraft) {
+            StepEditDraft step = (StepEditDraft) draft;
+            if (step.step.id.equals(value.id)) setDraft(step.change(value));
+        } else if (draft instanceof StepCreateDraft) {
+            StepCreateDraft step = (StepCreateDraft) draft;
+            if (step.step.id.equals(value.id)) setDraft(step.change(value));
+        }
     }
 
     void cancel() {
@@ -114,7 +137,11 @@ final class TodayStepDialogs {
     }
 
     void save() {
-        if (closed || draft == null || draft.saving) return;
+        if (closed || draft == null || draft.busy()) return;
+        if (draft instanceof StepCreateDraft) {
+            saveNewStep((StepCreateDraft) draft);
+            return;
+        }
         if (draft instanceof StepNoteDraft) {
             StepNoteDraft note = (StepNoteDraft) draft;
             setDraft(new StepNoteDraft(note.id, note.text, "", true));
@@ -134,6 +161,32 @@ final class TodayStepDialogs {
                     step.original.definition(0, step.once), step.step.definition(0, step.once)),
                     this::savedSuccessfully, error -> setDraft(step.status(message(error), false)));
         }
+    }
+
+    private void saveNewStep(StepCreateDraft step) {
+        if (step.receiptCheckRequired) {
+            reconcile(step.receiptCheck("", false));
+            return;
+        }
+        if (!StepEditorValidator.issues(step.step, step.showCadence()).isEmpty()) {
+            setDraft(step.status("", false));
+            return;
+        }
+        setDraft(step.status("", true));
+        submit("create step", () -> today.addTodayStep.executeOnce(step.requestId,
+                step.occurrenceId, step.step.definition(0, step.once), () -> !closed), added -> {
+            if (added) setDraft(null);
+            else setDraft(step.status(texts.text(R.string.error_step_add), false));
+        }, error -> reconcile(step.status(message(error), false)));
+    }
+
+    private void reconcile(StepCreateDraft step) {
+        if (closed || step.reconciling) return;
+        StepCreateDraft checking = step.receiptCheck(step.error, true);
+        setDraft(checking);
+        submit("reconcile step creation", () -> today.addTodayStep.wasApplied(step.requestId),
+                applied -> setDraft(applied ? null : checking.reconciled()),
+                error -> setDraft(step.receiptCheck(message(error), false)));
     }
 
     private void savedSuccessfully(boolean deferred) {
@@ -180,7 +233,9 @@ final class TodayStepDialogs {
             return;
         }
         Bundle value = new Bundle();
-        value.putBundle(draft instanceof StepEditDraft ? "step" : "note", draft.saved());
+        String kind = draft instanceof StepEditDraft ? "step"
+                : draft instanceof StepCreateDraft ? "create" : "note";
+        value.putBundle(kind, draft.saved());
         saved.set(SAVED, value);
     }
 

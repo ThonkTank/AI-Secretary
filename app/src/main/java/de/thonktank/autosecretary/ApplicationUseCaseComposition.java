@@ -154,7 +154,7 @@ final class ApplicationUseCaseComposition {
                 new de.thonktank.autosecretary.domain.usecase.EditStep(
                         new de.thonktank.autosecretary.data.local.RoomStepEditRepository(database), transactions),
                 new de.thonktank.autosecretary.domain.usecase.AddTodayStep(
-                        catalogRepository, stepRepository, todayRepository, transactions, ids),
+                        catalogRepository, stepRepository, todayRepository, transactions, ids, receipts),
                 new de.thonktank.autosecretary.domain.usecase.RemoveTodayStep(
                         catalogRepository, stepRepository,
                         new de.thonktank.autosecretary.data.local.RoomStepEditRepository(database),

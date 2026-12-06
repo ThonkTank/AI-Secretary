@@ -31,6 +31,7 @@ import org.junit.*;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowLooper;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.AbstractExecutorService;
@@ -273,7 +274,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertNotNull(addButton);
         assertEquals("+ Schritt", ((TextView) addButton).getText().toString());
         for (String title : Arrays.asList("Erster", "Zweiter", "Dritter")) {
-            viewModel.dispatch(TodayAction.addTodayStep(occurrence, title));
+            createStep(occurrence, title);
             render();
         }
         var steps = repository.steps.occurrenceSteps(occurrence);
@@ -301,8 +302,8 @@ public final class TodayActionIntegrationRobolectricTest {
         mount();
         title("Aufgabe");
         String occurrence = viewModel.state().getValue().today().focus.itemId();
-        viewModel.dispatch(TodayAction.addTodayStep(occurrence, "Entfernen"));
-        viewModel.dispatch(TodayAction.addTodayStep(occurrence, "Behalten"));
+        createStep(occurrence, "Entfernen");
+        createStep(occurrence, "Behalten");
         render();
         var rows = repository.steps.occurrenceSteps(occurrence);
         String removed = rows.get(0).id;
@@ -414,6 +415,21 @@ public final class TodayActionIntegrationRobolectricTest {
 
     private TaskId add(String title, TaskSlot slot) {
         return useCases.catalog.create.execute(definition(title, slot, Collections.emptyList()));
+    }
+
+    private void createStep(String occurrence, String title) {
+        View addButton = find(content, view -> view.getId() == R.id.today_add_step);
+        assertNotNull(addButton);
+        assertTrue(addButton.performClick());
+        ShadowLooper.idleMainLooper();
+        StepCreateDraft draft = (StepCreateDraft) viewModel.state().getValue().stepDialog;
+        assertNotNull(draft);
+        assertEquals(occurrence, draft.occurrenceId);
+        assertFalse(draft.showCadence());
+        viewModel.changeStepEdit(draft.step.withText(title));
+        viewModel.saveStepDialog();
+        ShadowLooper.idleMainLooper();
+        assertNull(viewModel.state().getValue().stepDialog);
     }
     private TaskDefinition definition(String title, TaskSlot slot, List<TaskStepDefinition> steps) {
         return new TaskDefinition(title, null, slot, Recurrence.ONCE, 1, 0, 0,

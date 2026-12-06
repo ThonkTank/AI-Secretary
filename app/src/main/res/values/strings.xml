@@ -397,6 +397,7 @@
     <string name="content_value_decrease">%1$s verringern</string>
     <string name="content_value_increase">%1$s erhöhen</string>
     <string name="action_save">Speichern</string>
+    <string name="action_retry">Erneut versuchen</string>
     <string name="action_discard">verwerfen</string>
     <string name="action_delete">Löschen</string>
     <string name="hint_once">Ohne Schritte ist es eine einzelne Erledigung. Rhythmus „einmalig“ heißt: eine gewöhnliche Aufgabe.</string>
@@ -526,8 +527,8 @@
     <string name="today_hidden_feedback">„%1$s“ für heute ausgeblendet</string>
     <string name="today_hidden_group">Heute ausgeblendet (%1$d)</string>
     <string name="today_no_open_work">Gerade ist keine Aufgabe offen.</string>
-    <string name="today_step_name">Name des Schritts</string>
     <string name="today_step_submit">Hinzufügen</string>
+    <string name="step_create_restoring">Schritt wird wiederhergestellt …</string>
     <string name="today_step_done_group">Erledigt (%1$d)</string>
     <string name="today_step_empty">Diese Aufgabe hat noch keine Schritte.</string>
     <string name="today_cancel">Abbrechen</string>

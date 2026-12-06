@@ -36,7 +36,7 @@ public final class TodayAction {
         ADD_TASK,
         SELECT_TASK, SHOW_OVERVIEW,
         HIDE_TASK, RESTORE_TASK,
-        ADD_TODAY_STEP, REMOVE_TODAY_STEP,
+        CREATE_STEP, REMOVE_TODAY_STEP,
         OPEN_TASK_MENU,
         EDIT_TASK,
         REQUEST_MOVE_TASK,
@@ -142,9 +142,8 @@ public final class TodayAction {
                 Collections.emptyList(), target, null);
     }
 
-    public static TodayAction addTodayStep(String occurrenceId, String title) {
-        return new TodayAction(Kind.ADD_TODAY_STEP, requiredId(occurrenceId), null, title, 0,
-                Collections.emptyList(), null, null);
+    public static TodayAction createStep(String occurrenceId) {
+        return identified(Kind.CREATE_STEP, occurrenceId);
     }
 
     public static TodayAction removeTodayStep(String stepId) {
