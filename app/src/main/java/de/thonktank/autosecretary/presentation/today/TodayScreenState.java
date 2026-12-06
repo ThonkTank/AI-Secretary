@@ -152,11 +152,4 @@ public final class TodayScreenState {
                 focusStepLimit, timers, rewards, requests, value);
     }
 
-    @Nullable public StepEditDraft stepEditDraft() {
-        return stepDialog instanceof StepEditDraft ? (StepEditDraft) stepDialog : null;
-    }
-
-    @Nullable public StepNoteDraft stepNoteDraft() {
-        return stepDialog instanceof StepNoteDraft ? (StepNoteDraft) stepDialog : null;
-    }
 }

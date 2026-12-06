@@ -240,7 +240,6 @@ public final class FocusTaskViewTest {
             assertEquals("plain", events.lastToday(TodayAction.Kind.REMOVE_TODAY_STEP).id);
             listener.onMenuItemClick(popup.getMenu().findItem(3));
             assertEquals("plain", events.lastToday(TodayAction.Kind.EDIT_STEP).id);
-            assertNull(events.lastToday(TodayAction.Kind.EDIT_STEP_NOTE));
             assertNull(events.lastToday(TodayAction.Kind.TOGGLE_STEP));
         }
     }

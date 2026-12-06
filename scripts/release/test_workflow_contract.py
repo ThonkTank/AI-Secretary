@@ -1,5 +1,6 @@
 import hashlib
 import pathlib
+import re
 import unittest
 import sys
 import xml.etree.ElementTree as ET
@@ -536,6 +537,34 @@ class WorkflowContractTest(unittest.TestCase):
         )
         self.assertIn("verification_gate.py pr", pull_request_gate)
         self.assertIn("needs: [quality, instrumentation-gate, release_scope]", package)
+
+    def test_full_animation_filter_exercises_both_step_editor_entry_paths(self):
+        animation = WORKFLOW.split("\n  animation-instrumentation:", 1)[1].split(
+            "\n  instrumentation-gate:", 1
+        )[0]
+        filters = [line.split(":", 1)[1].strip() for line in animation.splitlines()
+                   if line.strip().startswith("INSTRUMENTATION_TEST_CLASS:")]
+        self.assertEqual(1, len(filters))
+        selection = re.fullmatch(
+            r"\$\{\{ needs\.release_scope\.outputs\.verification_profile == 'today' "
+            r"&& '([^']+)' \|\| '([^']+)' \}\}", filters[0]
+        )
+        self.assertIsNotNone(selection, "Animation classes must follow the selected profile")
+        self.assertEqual(
+            "de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest",
+            selection.group(1),
+        )
+        full_classes = selection.group(2).split(",")
+        self.assertEqual(len(full_classes), len(set(full_classes)))
+        for name in ("StepQuickEditInstrumentationTest", "StepNoteDialogInstrumentationTest"):
+            with self.subTest(entry_path=name):
+                qualified_name = f"de.thonktank.autosecretary.ui.today.{name}"
+                self.assertIn(qualified_name, full_classes)
+                self.assertTrue((ROOT / "app/src/androidTest/java" /
+                                 (qualified_name.replace(".", "/") + ".java")).is_file())
+        self.assertIn("script: ./scripts/ci/run-instrumentation.sh", animation)
+        self.assertIn('"-Pandroid.testInstrumentationRunnerArguments.class=$test_class"',
+                      INSTRUMENTATION_RUNNER)
 
     def test_instrumentation_failures_are_captured_before_the_emulator_stops(self):
         instrumentation = WORKFLOW.split("\n  instrumentation:", 1)[1].split(

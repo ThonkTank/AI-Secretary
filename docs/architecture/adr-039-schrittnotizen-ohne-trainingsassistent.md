@@ -10,13 +10,16 @@ allgemeine Schrittidentitäten, Ergebnisfortschritt, Pausen und Transaktionen bl
 
 ## Verhalten
 
-Die Today-Schrittzeile verwendet wieder den direkten Plus/Minus-Zähler mit horizontal scrollbar angeordneten
-Satzbalken. Das Drei-Punkte-Menü enthält „Notiz bearbeiten“ für jeden echten dargestellten
-Schritt. Sammelaktionen sind keine Schritte. Der Dialog enthält mehrzeiligen Freitext,
-Abbrechen und Speichern. Ein leerer Text löscht die Notiz. SavedStateHandle bewahrt den
-Entwurf bei Hostwechsel oder Prozesswiederherstellung; Fehler lassen den Entwurf offen.
-Fokus und initialer Tastaturmodus werden vor dem Anzeigen des Dialogfensters gesetzt,
-damit die Bildschirmtastatur auch auf API 26 beim Öffnen zuverlässig erscheint.
+Die Today-Schrittzeile verwendet den direkten Plus/Minus-Zähler mit horizontal scrollbar
+angeordneten Satzbalken. Das Drei-Punkte-Menü öffnet über „Schritt bearbeiten“ den gemeinsamen
+Compose-Schritteditor einschließlich Notiz (siehe [ADR-040](adr-040-schritte-direkt-bearbeiten.md)).
+Sammelaktionen sind keine Schritte. Bei einer Ausführung ohne Vorlage zeigt derselbe Dialog
+ausschließlich das mehrzeilige Notizfeld. Er verwendet dieselbe Eingabekomponente wie der
+vollständige Schritteditor und der Wizard. Der frühere native Notizdialog ist entfernt.
+Ein leerer Text löscht die Notiz. SavedStateHandle bewahrt den Entwurf bei Hostwechsel oder
+Prozesswiederherstellung; Fehler lassen den Entwurf offen. Alte Notizentwürfe bleiben auch
+bei noch vorhandener Vorlage reine Notizentwürfe. Der Notizmodus fordert initialen Fokus
+an, sobald das Dialogfenster aktiv ist; der Dialog berücksichtigt Tastatur und Systemleisten.
 
 `EditStepNote` liest und schreibt über `StepRepository` in einer Transaktion. Es ändert nur
 Notizfelder an der gewählten Ausführung und deren Vorlage; bei Flow-Ausführungen auch am
@@ -46,9 +49,11 @@ und die allgemeine Schrittbedienung. Screenshots prüfen Satzbalken auf kleinen 
 
 `StepNoteDialogInstrumentationTest` bedient das echte Drei-Punkte-Menü und den Dialog über
 MainActivity, produktive Zustandsverarbeitung und Room mit sichtbarer Bildschirmtastatur.
-Die fünf Fälle prüfen mehrzeiliges Speichern, Abbrechen, Leeren, den ungespeicherten Entwurf
+Die Fälle prüfen mehrzeiliges Speichern, Abbrechen, Leeren, den ungespeicherten Entwurf
 nach Activity-Wiederherstellung und die Vorlagenbearbeitung eines Ablauf-Startkandidaten ohne
-Laufstart. Ausführung, Vorlage und unveränderter Satzfortschritt werden aus Room zurückgelesen.
+Laufstart. Verwaiste Ausführungen verwenden dabei den Compose-Notizmodus einschließlich
+Tastatur und Wiederherstellung. Ausführung, Vorlage und unveränderter Satzfortschritt werden
+aus Room zurückgelesen; eine fehlende Vorlage wird nicht neu angelegt.
 Die Activity-Wiederherstellung ist kein nativer Nachweis eines Prozessabbruchs.
 
 Die Nachbesserung bestand den vollständigen lokalen Gate einschließlich 800 bestandener

@@ -37,14 +37,11 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import android.app.AlertDialog;
 import android.content.Context;
 
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule;
 import androidx.lifecycle.SavedStateHandle;
 import androidx.lifecycle.Lifecycle;
-import androidx.lifecycle.ViewModel;
-import androidx.lifecycle.ViewModelProvider;
 import androidx.lifecycle.LifecycleOwner;
 import androidx.lifecycle.LifecycleRegistry;
 import androidx.room.Room;
@@ -93,10 +90,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TestRule;
 import org.junit.runner.RunWith;
-import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.android.controller.ActivityController;
-import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
 
@@ -163,107 +157,101 @@ public final class PresentationStateRobolectricTest {
         context.deleteSharedPreferences("forest_ui");
     }
 
-    @Test public void quickNoteDialogRestoresDraftAndCancelDoesNotWrite() {
-        String stepId = noteStep();
-        viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor());
-        viewModel.dispatch(TodayAction.editStepNote(stepId));
-        org.robolectric.shadows.ShadowLooper.idleMainLooper();
-        assertEquals("40 kg", viewModel.state().getValue().stepNoteDraft().text);
-        android.app.Activity activity = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup().get();
-        de.thonktank.autosecretary.ui.today.StepNoteDialog host =
-                new de.thonktank.autosecretary.ui.today.StepNoteDialog(activity, viewModel);
-        host.bind(viewModel.state().getValue().stepNoteDraft());
-        android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
-        ((android.widget.EditText) dialog.findViewById(R.id.step_note_input)).setText("42 kg\nSitz 7");
-        host.dismiss();
-        host = new de.thonktank.autosecretary.ui.today.StepNoteDialog(activity, viewModel);
-        host.bind(viewModel.state().getValue().stepNoteDraft());
-        dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
-        assertEquals("42 kg\nSitz 7", ((android.widget.EditText) dialog.findViewById(R.id.step_note_input)).getText().toString());
-        dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
-        org.robolectric.shadows.ShadowLooper.idleMainLooper();
-        assertNull(viewModel.state().getValue().stepNoteDraft());
+    @Test public void orphanNoteDraftRestoresAcrossOwnersAndCancelDoesNotWrite() {
+        String stepId = orphanNoteStep();
+        SavedStateHandle handle = new SavedStateHandle();
+        viewModel = newViewModel(handle, new DirectExecutor());
+        viewModel.dispatch(TodayAction.editStep(stepId));
+        ShadowLooper.idleMainLooper();
+        assertEquals("40 kg", noteDraft().text);
+        viewModel.changeStepNote("42 kg\nSitz 7");
+        viewModel.onCleared();
+        invalidationSource.close();
+        viewModel = newViewModel(handle, new DirectExecutor());
+        assertEquals("42 kg\nSitz 7", noteDraft().text);
+        viewModel.cancelStepDialog();
+        assertNull(noteDraft());
         assertEquals("40 kg", tasks.today.editStepNote.load(stepId).note);
-        host.dismiss(); activity.finish();
     }
 
     @Test public void quickNoteSaveUpdatesTheTemplateAndEmptyTextClearsIt() {
         String stepId = noteStep();
         viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor());
-        viewModel.dispatch(TodayAction.editStepNote(stepId));
+        viewModel.dispatch(TodayAction.editStep(stepId));
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
-        viewModel.changeStepNote("42 kg"); viewModel.saveStepNote();
+        viewModel.changeStepEdit(stepDraft().step.withNote("42 kg")); viewModel.saveStepDialog();
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
-        assertNull(viewModel.state().getValue().stepNoteDraft());
+        assertNull(value().stepDialog);
         assertEquals("42 kg", tasks.today.editStepNote.load(stepId).note);
         String templateId = repository.steps.findOccurrenceStep(stepId).sourceTemplateId;
         assertEquals("42 kg", repository.steps.findTemplate(templateId).note);
-        viewModel.dispatch(TodayAction.editStepNote(stepId));
+        viewModel.dispatch(TodayAction.editStep(stepId));
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
-        viewModel.changeStepNote(""); viewModel.saveStepNote();
+        viewModel.changeStepEdit(stepDraft().step.withNote("")); viewModel.saveStepDialog();
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
         assertEquals("", repository.steps.findTemplate(templateId).note);
     }
 
     @Test public void quickNoteFailureRetainsDraftAndAllowsRetryAfterRestoration() {
         String stepId = noteStep();
-        SavedStateHandle handle = new SavedStateHandle();
+        SavedStateHandle handle = legacyNoteDialog(stepId, "40 kg", "");
         viewModel = newViewModel(handle, new DirectExecutor());
-        viewModel.dispatch(TodayAction.editStepNote(stepId));
-        org.robolectric.shadows.ShadowLooper.idleMainLooper();
         viewModel.changeStepNote("42 kg");
         database.getOpenHelper().getWritableDatabase().execSQL(
                 "CREATE TRIGGER reject_note BEFORE UPDATE OF note ON task_steps BEGIN SELECT RAISE(ABORT,'injected'); END");
-        viewModel.saveStepNote();
+        viewModel.saveStepDialog();
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
-        de.thonktank.autosecretary.presentation.today.StepNoteDraft failed = viewModel.state().getValue().stepNoteDraft();
+        de.thonktank.autosecretary.presentation.today.StepNoteDraft failed = noteDraft();
         assertEquals("42 kg", failed.text);
         assertFalse(failed.error.isEmpty());
         assertEquals("40 kg", tasks.today.editStepNote.load(stepId).note);
         android.os.Bundle saved = failed.saved();
         saved.putBoolean("saving", true);
         viewModel.onCleared();
+        invalidationSource.close();
         viewModel = newViewModel(restoredDialog("note", saved),
                 new DirectExecutor());
-        assertEquals("42 kg", viewModel.state().getValue().stepNoteDraft().text);
-        assertFalse(viewModel.state().getValue().stepNoteDraft().saving);
+        assertEquals("42 kg", noteDraft().text);
+        assertFalse(noteDraft().saving);
         database.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_note");
-        viewModel.saveStepNote();
+        viewModel.saveStepDialog();
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
-        assertNull(viewModel.state().getValue().stepNoteDraft());
+        assertNull(noteDraft());
         assertEquals("42 kg", tasks.today.editStepNote.load(stepId).note);
     }
 
-    @Test public void supersededNoteCallbacksCannotReplaceOrCoverTheSelectedDialog() {
+    @Test public void repeatedOpensKeepTheFirstTargetAndCanceledCallbacksCannotReplaceIt() {
         String id = noteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
-        viewModel.dispatch(TodayAction.editStepNote("missing"));
-        viewModel.dispatch(TodayAction.editStepNote(id));
+        viewModel.dispatch(TodayAction.editStep(id));
+        viewModel.dispatch(TodayAction.editStep("missing"));
         worker.runAll();
         ShadowLooper.idleMainLooper();
-        assertEquals(id, value().stepNoteDraft().id);
+        assertEquals(id, stepDraft().id);
         assertNull(value().firstRequest());
 
-        viewModel.cancelStepNote();
-        viewModel.dispatch(TodayAction.editStepNote("missing"));
+        viewModel.cancelStepDialog();
+        viewModel.dispatch(TodayAction.editStep("missing"));
+        worker.runAll(); // An error is now waiting for delivery on the main thread.
+        viewModel.cancelStepDialog();
         viewModel.dispatch(TodayAction.editStep(id));
-        viewModel.dispatch(TodayAction.editStepNote("also missing"));
+        viewModel.dispatch(TodayAction.editStep("also missing"));
         worker.runAll();
         ShadowLooper.idleMainLooper();
-        assertEquals(id, value().stepEditDraft().id);
-        assertNull(value().stepNoteDraft());
+        assertEquals(id, stepDraft().id);
+        assertNull(noteDraft());
         assertNull(value().firstRequest());
     }
 
     @Test public void navigationDropsPendingLoadsAndKeepsAnAlreadyOpenDraft() {
-        String id = noteStep();
+        String id = orphanNoteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
         viewModel.dispatch(TodayAction.editStep(id));
         worker.runAll(); // Main-thread delivery is still queued.
         viewModel.setStepDialogsAvailable(false);
-        viewModel.dispatch(TodayAction.editStepNote("missing"));
+        viewModel.dispatch(TodayAction.editStep("missing"));
         viewModel.setStepDialogsAvailable(true);
         ShadowLooper.idleMainLooper();
         worker.runAll();
@@ -271,39 +259,39 @@ public final class PresentationStateRobolectricTest {
         assertNull(value().stepDialog);
         assertNull(value().firstRequest());
 
-        viewModel.dispatch(TodayAction.editStepNote(id));
+        viewModel.dispatch(TodayAction.editStep(id));
         worker.runAll();
         ShadowLooper.idleMainLooper();
         viewModel.changeStepNote("Ungespeichert");
         viewModel.setStepDialogsAvailable(false);
         viewModel.setStepDialogsAvailable(true);
-        assertEquals("Ungespeichert", value().stepNoteDraft().text);
+        assertEquals("Ungespeichert", noteDraft().text);
     }
 
     @Test public void clearedSaveCommitsOnceWithoutChangingTheRestoredDraft() {
-        String id = noteStep();
+        String id = orphanNoteStep();
         SavedStateHandle handle = new SavedStateHandle();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(handle, worker);
-        viewModel.dispatch(TodayAction.editStepNote(id));
+        viewModel.dispatch(TodayAction.editStep(id));
         worker.runAll();
         ShadowLooper.idleMainLooper();
         viewModel.changeStepNote("42 kg");
-        viewModel.saveStepNote();
+        viewModel.saveStepDialog();
         assertEquals(1, worker.pendingCount());
-        viewModel.saveStepNote();
+        viewModel.saveStepDialog();
         assertEquals(1, worker.pendingCount());
-        StepNoteDraft saving = value().stepNoteDraft();
+        StepNoteDraft saving = noteDraft();
         assertTrue(saving.saving);
         viewModel.onCleared();
         worker.runAll(); // Accepted database write finishes after clearing its owner.
         ShadowLooper.idleMainLooper();
-        assertSame(saving, value().stepNoteDraft());
+        assertSame(saving, noteDraft());
         assertEquals("42 kg", tasks.today.editStepNote.load(id).note);
 
         invalidationSource.close();
         viewModel = newViewModel(handle, new DirectExecutor());
-        StepNoteDraft restored = value().stepNoteDraft();
+        StepNoteDraft restored = noteDraft();
         assertEquals("42 kg", restored.text);
         assertFalse(restored.saving);
     }
@@ -315,10 +303,10 @@ public final class PresentationStateRobolectricTest {
         viewModel.dispatch(TodayAction.editStep(id));
         worker.runAll();
         ShadowLooper.idleMainLooper();
-        viewModel.changeStepEdit(value().stepEditDraft().step.withText("Entwurf"));
+        viewModel.changeStepEdit(stepDraft().step.withText("Entwurf"));
         database.steps().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
-        viewModel.saveStepEdit();
-        StepEditDraft saving = value().stepEditDraft();
+        viewModel.saveStepDialog();
+        StepEditDraft saving = stepDraft();
         assertTrue(saving.saving);
         viewModel.onCleared();
         worker.runAll();
@@ -333,111 +321,40 @@ public final class PresentationStateRobolectricTest {
         return new SavedStateHandle(Collections.singletonMap("today.stepDialog", slot));
     }
 
+    private static SavedStateHandle legacyNoteDialog(String id, String text, String error) {
+        Bundle note = new Bundle();
+        note.putString("id", id);
+        note.putString("text", text);
+        note.putString("error", error);
+        return restoredDialog("note", note);
+    }
+
     @Test public void fullEditorRestoresItsErrorAndStaysClosedAfterCancel() {
         String id = noteStep();
         StepEditDraft full = StepEditDraft.from(tasks.today.editStep.load(id));
         SavedStateHandle handle = restoredDialog("step",
                 full.change(full.step.withText("")).status("Fehler", true).saved());
         viewModel = newViewModel(handle, new DirectExecutor());
-        StepEditDraft restored = value().stepEditDraft();
+        StepEditDraft restored = stepDraft();
         assertEquals(full.original, restored.original);
         assertEquals("", restored.step.text);
         assertTrue(restored.validated);
         assertEquals("Fehler", restored.error);
         assertFalse(restored.saving);
-        assertNull(value().stepNoteDraft());
-        viewModel.cancelStepEdit();
+        assertNull(noteDraft());
+        viewModel.cancelStepDialog();
         viewModel.onCleared();
         invalidationSource.close();
         viewModel = newViewModel(handle, new DirectExecutor());
         assertNull(value().stepDialog);
     }
 
-    @Test public void hostRetainsNoteAcrossNavigationAndPresentsQueuedRequestAfterDismissal() {
-        SavedStateHandle saved = restoredDialog("note", new StepNoteDraft("step", "Entwurf", "", false).saved());
-        viewModel = newViewModel(saved, new DirectExecutor());
-        try (ActivityController<MainActivity> host = Robolectric.buildActivity(MainActivity.class)) {
-            MainActivity activity = host.get();
-            mountTodayHost(host);
-            AlertDialog firstNote = ShadowAlertDialog.getLatestAlertDialog();
-            assertNotNull(firstNote.findViewById(R.id.step_note_input));
-
-            AppShellViewModel shell = new ViewModelProvider(activity).get(AppShellViewModel.class);
-            shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.OPTIONS));
-            ShadowLooper.idleMainLooper();
-            assertFalse(firstNote.isShowing());
-            viewModel.dispatch(TodayAction.requestClose("other", "Andere Aufgabe"));
-            ShadowLooper.idleMainLooper();
-            AlertDialog outsideToday = ShadowAlertDialog.getLatestAlertDialog();
-            assertTrue(outsideToday.isShowing());
-            assertNull(outsideToday.findViewById(R.id.step_note_input));
-            outsideToday.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
-            ShadowLooper.idleMainLooper();
-            assertNull(value().firstRequest());
-
-            shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.TODAY));
-            ShadowLooper.idleMainLooper();
-            AlertDialog returnedNote = ShadowAlertDialog.getLatestAlertDialog();
-            assertTrue(returnedNote.isShowing());
-            assertEquals("Entwurf", ((android.widget.EditText) returnedNote
-                    .findViewById(R.id.step_note_input)).getText().toString());
-
-            viewModel.dispatch(TodayAction.requestClose("task", "Aufgabe"));
-            ShadowLooper.idleMainLooper();
-            assertSame(returnedNote, ShadowAlertDialog.getLatestAlertDialog());
-            returnedNote.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
-            ShadowLooper.idleMainLooper();
-            AlertDialog confirmation = ShadowAlertDialog.getLatestAlertDialog();
-            assertFalse(returnedNote.isShowing());
-            assertTrue(confirmation.isShowing());
-            assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, value().firstRequest().kind);
-            confirmation.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
-            ShadowLooper.idleMainLooper();
-            assertNull(value().firstRequest());
-        }
-    }
-
-    @Test public void recreationKeepsVisibleConfirmationInFrontOfLateNoteDraft() {
-        String id = noteStep();
-        ManualExecutor worker = new ManualExecutor();
-        viewModel = newViewModel(new SavedStateHandle(), worker);
-        try (ActivityController<MainActivity> host = Robolectric.buildActivity(MainActivity.class)) {
-            mountTodayHost(host);
-            viewModel.dispatch(TodayAction.editStepNote(id));
-            viewModel.dispatch(TodayAction.requestClose("task", "Aufgabe"));
-            ShadowLooper.idleMainLooper();
-            AlertDialog original = ShadowAlertDialog.getLatestAlertDialog();
-            assertTrue(original.isShowing());
-            assertNull(original.findViewById(R.id.step_note_input));
-
-            worker.runAll();
-            ShadowLooper.idleMainLooper();
-            assertEquals(id, value().stepNoteDraft().id);
-            assertSame(original, ShadowAlertDialog.getLatestAlertDialog());
-
-            host.recreate();
-            ShadowLooper.idleMainLooper();
-            AlertDialog recreated = ShadowAlertDialog.getLatestAlertDialog();
-            assertTrue(recreated.isShowing());
-            assertFalse(original == recreated);
-            assertNull(recreated.findViewById(R.id.step_note_input));
-            assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, value().firstRequest().kind);
-            recreated.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
-            ShadowLooper.idleMainLooper();
-            assertNull(value().firstRequest());
-            AlertDialog note = ShadowAlertDialog.getLatestAlertDialog();
-            assertTrue(note.isShowing());
-            assertEquals("40 kg", ((android.widget.EditText) note
-                    .findViewById(R.id.step_note_input)).getText().toString());
-        }
-    }
-
     @Test public void cancelInvalidatesAnOpenStillQueuedOnMain() throws Exception {
         String id = noteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
-        postNoteOpenFromWorker(id);
-        viewModel.cancelStepNote();
+        postStepOpenFromWorker(id);
+        viewModel.cancelStepDialog();
         ShadowLooper.idleMainLooper();
         worker.runAll();
         ShadowLooper.idleMainLooper();
@@ -445,11 +362,26 @@ public final class PresentationStateRobolectricTest {
         assertNull(value().firstRequest());
     }
 
+    @Test public void cancelDiscardsALoadedDraftStillWaitingForMainThreadDelivery() {
+        String id = orphanNoteStep();
+        ManualExecutor worker = new ManualExecutor();
+        viewModel = newViewModel(new SavedStateHandle(), worker);
+        viewModel.dispatch(TodayAction.editStep(id));
+        worker.runAll();
+
+        viewModel.cancelStepDialog();
+        ShadowLooper.idleMainLooper();
+
+        assertNull(value().stepDialog);
+        assertNull(value().firstRequest());
+        assertEquals("40 kg", tasks.today.editStepNote.load(id).note);
+    }
+
     @Test public void returnToTodayInvalidatesAnOpenStillQueuedOnMain() throws Exception {
         String id = noteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
-        postNoteOpenFromWorker(id);
+        postStepOpenFromWorker(id);
         viewModel.setStepDialogsAvailable(false);
         viewModel.setStepDialogsAvailable(true);
         ShadowLooper.idleMainLooper();
@@ -459,22 +391,11 @@ public final class PresentationStateRobolectricTest {
         assertNull(value().firstRequest());
     }
 
-    private void postNoteOpenFromWorker(String id) throws Exception {
+    private void postStepOpenFromWorker(String id) throws Exception {
         java.util.concurrent.FutureTask<Void> dispatch = new java.util.concurrent.FutureTask<>(
-                () -> viewModel.dispatch(TodayAction.editStepNote(id)), null);
+                () -> viewModel.dispatch(TodayAction.editStep(id)), null);
         new Thread(dispatch).start();
         dispatch.get(5, TimeUnit.SECONDS);
-    }
-
-    private void mountTodayHost(ActivityController<MainActivity> host) {
-        // Supply the controlled Today owner before the production host obtains it in onCreate.
-        new ViewModelProvider(host.get(), new ViewModelProvider.Factory() {
-            @Override public <T extends ViewModel> T create(Class<T> type) {
-                return type.cast(viewModel);
-            }
-        }).get(TodayViewModel.class);
-        host.setup();
-        ShadowLooper.idleMainLooper();
     }
 
     private String noteStep() {
@@ -485,6 +406,12 @@ public final class PresentationStateRobolectricTest {
                                 "Rudern", 0, de.thonktank.autosecretary.domain.model.StepAmount.setsReps(3, 12), "40 kg"))));
         tasks.today.materializeDue.execute();
         return repository.steps.occurrenceSteps(repository.today.openOccurrences().get(0).id).get(0).id;
+    }
+
+    private String orphanNoteStep() {
+        String id = noteStep();
+        database.steps().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
+        return id;
     }
 
     @Test public void composerMergesCalendarAndTasksOutsideTheActivity() {
@@ -1480,6 +1407,16 @@ public final class PresentationStateRobolectricTest {
 
     private void refreshDatabase() {
         database.getInvalidationTracker().refreshVersionsSync();
+    }
+
+    private StepEditDraft stepDraft() {
+        return viewModel.state().getValue().stepDialog instanceof StepEditDraft
+                ? (StepEditDraft) viewModel.state().getValue().stepDialog : null;
+    }
+
+    private StepNoteDraft noteDraft() {
+        return viewModel.state().getValue().stepDialog instanceof StepNoteDraft
+                ? (StepNoteDraft) viewModel.state().getValue().stepDialog : null;
     }
 
     private TodayScreenState value() {

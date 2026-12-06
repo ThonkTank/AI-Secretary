@@ -24,7 +24,6 @@ import java.util.function.Function;
 public final class TodayDialogHost {
     private static final String VISIBLE_TODAY_REQUEST = "main.visibleTodayRequest";
     private final Activity activity;
-    private final StepNoteDialog stepNoteDialog;
     private final StepEditorComposeHostView stepEditor;
     private final TodayViewModel todayViewModel;
     private final TaskManagementActionSink taskManagementActions;
@@ -46,7 +45,6 @@ public final class TodayDialogHost {
         this.taskHeader = taskHeader;
         this.rejectPendingDrop = rejectPendingDrop;
         this.requestTimerPermissions = requestTimerPermissions;
-        stepNoteDialog = new StepNoteDialog(activity, todayViewModel);
         if (savedState != null) handledRequestId = savedState.getString(VISIBLE_TODAY_REQUEST);
     }
 
@@ -62,8 +60,7 @@ public final class TodayDialogHost {
             }
         }
         boolean showDraft = available && current.stepDialog != null && handledRequestId == null;
-        stepNoteDialog.bind(showDraft ? current.stepNoteDraft() : null);
-        stepEditor.bind(showDraft ? current.stepEditDraft() : null, palette, todayViewModel);
+        stepEditor.bind(showDraft ? current.stepDialog : null, palette, todayViewModel);
         if (!showDraft) handleTodayRequest(first, current);
     }
 
@@ -191,7 +188,6 @@ public final class TodayDialogHost {
     }
 
     public void dismiss() {
-        stepNoteDialog.dismiss();
         if (todayRequestWindow != null) todayRequestWindow.dismiss();
     }
 }

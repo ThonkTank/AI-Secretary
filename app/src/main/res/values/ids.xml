@@ -4,8 +4,6 @@
     <item name="action_swipe_right" type="id" />
     <item name="task_list_filter" type="id" />
     <item name="set_bars" type="id" />
-    <item name="step_note_input" type="id" />
-    <item name="step_note_error" type="id" />
     <item name="dashboard_screen" type="id" />
     <item name="dashboard_scroll" type="id" />
     <item name="dashboard_content" type="id" />

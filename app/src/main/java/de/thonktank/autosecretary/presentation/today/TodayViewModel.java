@@ -224,8 +224,7 @@ public final class TodayViewModel extends ViewModel {
                 if (result != de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED)
                     throw new IllegalArgumentException(texts.text(R.string.error_step_remove));
             });
-            case EDIT_STEP -> stepDialogs.open(TodayStepDialogs.Kind.STEP, action.id);
-            case EDIT_STEP_NOTE -> stepDialogs.open(TodayStepDialogs.Kind.NOTE, action.id);
+            case EDIT_STEP -> stepDialogs.open(action.id);
             case ADD_TASK -> navigator.navigate(AppDestination.newTask());
             case OPEN_TASK_MENU -> enqueue(TodayRequest.task(nextRequestId(),
                     TodayRequest.Kind.TASK_MENU, action.target));
@@ -302,10 +301,8 @@ public final class TodayViewModel extends ViewModel {
     @MainThread public void setStepDialogsAvailable(boolean available) { stepDialogs.setAvailable(available); }
     @MainThread public void changeStepEdit(EditorStepState value) { stepDialogs.changeStep(value); }
     @MainThread public void changeStepNote(String text) { stepDialogs.changeNote(text); }
-    @MainThread public void cancelStepEdit() { stepDialogs.cancel(TodayStepDialogs.Kind.STEP); }
-    @MainThread public void cancelStepNote() { stepDialogs.cancel(TodayStepDialogs.Kind.NOTE); }
-    @MainThread public void saveStepEdit() { stepDialogs.save(TodayStepDialogs.Kind.STEP); }
-    @MainThread public void saveStepNote() { stepDialogs.save(TodayStepDialogs.Kind.NOTE); }
+    @MainThread public void cancelStepDialog() { stepDialogs.cancel(); }
+    @MainThread public void saveStepDialog() { stepDialogs.save(); }
 
     private void enqueue(TodayRequest request) {
         synchronized (stateLock) { publish(current.enqueue(request)); }

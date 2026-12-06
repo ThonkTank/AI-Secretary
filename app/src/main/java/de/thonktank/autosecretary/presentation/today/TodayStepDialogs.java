@@ -24,8 +24,6 @@ import java.util.function.Supplier;
 
 /** Owns Today's single step dialog on the main thread. Domain calls run on the worker. */
 final class TodayStepDialogs {
-    enum Kind { NOTE, STEP }
-
     private static final String SAVED = "today.stepDialog";
 
     private final TodayUseCases today;
@@ -36,9 +34,10 @@ final class TodayStepDialogs {
     private final Consumer<StepDialogDraft> publish;
     private final BiConsumer<TodayRequest.Kind, String> feedback;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final Object pendingOpens = new Object();
 
     @Nullable private StepDialogDraft draft;
-    @Nullable private Kind loading;
+    private boolean loading;
     private long generation;
     private boolean available = true;
     private boolean closed;
@@ -62,38 +61,35 @@ final class TodayStepDialogs {
 
     @Nullable StepDialogDraft draft() { return draft; }
 
-    @AnyThread void open(Kind kind, String stepId) {
+    @AnyThread void open(String stepId) {
         // Today actions can also be dispatched outside the UI thread.
         if (Looper.myLooper() != main.getLooper()) {
-            main.postAtTime(() -> open(kind, stepId), kind, SystemClock.uptimeMillis());
+            main.postAtTime(() -> open(stepId), pendingOpens, SystemClock.uptimeMillis());
             return;
         }
-        if (closed || !available || draft != null || loading == Kind.STEP) return;
-        loading = kind;
+        if (closed || !available || draft != null || loading) return;
+        loading = true;
         generation++;
-        submit("load " + kind, () -> {
-            if (kind == Kind.STEP) {
-                var step = today.editStep.loadIfAvailable(stepId);
-                if (step != null) return StepEditDraft.from(step);
-                // An existing execution can outlive its source and still keep editable notes.
-            }
+        submit("load step", () -> {
+            var step = today.editStep.loadIfAvailable(stepId);
+            if (step != null) return StepEditDraft.from(step);
+            // An existing execution can outlive its source and still keep editable notes.
             StepNote note = today.editStepNote.load(stepId);
             if (note == null) throw new IllegalArgumentException("Der Schritt ist nicht mehr vorhanden.");
             return new StepNoteDraft(note.id, note.note, "", false);
         }, this::setDraft, error -> {
-            loading = null;
-            feedback.accept(TodayRequest.Kind.ERROR, message(kind, error));
+            loading = false;
+            feedback.accept(TodayRequest.Kind.ERROR, message(error));
         });
     }
 
     void setAvailable(boolean value) {
         if (available == value) return;
         // Discard unprocessed opens from the previous destination, including time spent hidden.
-        main.removeCallbacksAndMessages(Kind.NOTE);
-        main.removeCallbacksAndMessages(Kind.STEP);
+        main.removeCallbacksAndMessages(pendingOpens);
         available = value;
-        if (!value && loading != null) {
-            loading = null;
+        if (!value && loading) {
+            loading = false;
             generation++;
         }
     }
@@ -109,24 +105,24 @@ final class TodayStepDialogs {
         if (step.step.id.equals(value.id)) setDraft(step.change(value));
     }
 
-    void cancel(Kind kind) {
-        main.removeCallbacksAndMessages(kind);
+    void cancel() {
+        main.removeCallbacksAndMessages(pendingOpens);
         if (closed || (draft != null && draft.saving)) return;
-        if (loading != kind && !editing(kind)) return;
+        if (!loading && draft == null) return;
         generation++;
         setDraft(null);
     }
 
-    void save(Kind kind) {
-        if (closed || !editing(kind) || draft.saving) return;
-        if (kind == Kind.NOTE) {
+    void save() {
+        if (closed || draft == null || draft.saving) return;
+        if (draft instanceof StepNoteDraft) {
             StepNoteDraft note = (StepNoteDraft) draft;
             setDraft(new StepNoteDraft(note.id, note.text, "", true));
             submit("save note", () -> {
                 today.editStepNote.save(note.id, note.text);
                 return false;
             }, this::savedSuccessfully, error ->
-                    setDraft(new StepNoteDraft(note.id, note.text, message(kind, error), false)));
+                    setDraft(new StepNoteDraft(note.id, note.text, texts.text(R.string.error_change_save), false)));
         } else {
             StepEditDraft step = (StepEditDraft) draft;
             if (!StepEditorValidator.issues(step.step, step.showCadence()).isEmpty()) {
@@ -136,12 +132,8 @@ final class TodayStepDialogs {
             setDraft(step.status("", true));
             submit("save step", () -> today.editStep.save(step.id,
                     step.original.definition(0, step.once), step.step.definition(0, step.once)),
-                    this::savedSuccessfully, error -> setDraft(step.status(message(kind, error), false)));
+                    this::savedSuccessfully, error -> setDraft(step.status(message(error), false)));
         }
-    }
-
-    private boolean editing(Kind kind) {
-        return kind == Kind.STEP ? draft instanceof StepEditDraft : draft instanceof StepNoteDraft;
     }
 
     private void savedSuccessfully(boolean deferred) {
@@ -149,8 +141,8 @@ final class TodayStepDialogs {
         if (deferred) feedback.accept(TodayRequest.Kind.INFO, texts.text(R.string.step_edit_deferred));
     }
 
-    private String message(Kind kind, RuntimeException error) {
-        if (kind == Kind.STEP && error instanceof IllegalArgumentException && error.getMessage() != null)
+    private String message(RuntimeException error) {
+        if (error instanceof IllegalArgumentException && error.getMessage() != null)
             return error.getMessage();
         return texts.text(R.string.error_change_save);
     }
@@ -176,7 +168,7 @@ final class TodayStepDialogs {
     }
 
     private void setDraft(@Nullable StepDialogDraft value) {
-        loading = null;
+        loading = false;
         draft = value;
         persist();
         publish.accept(value);
