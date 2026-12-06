@@ -137,8 +137,9 @@ hat SHA-256 `681677fd8d1e99e78eae7d62dc3688f85fde5658bb67a738387e56b392fd5144`.
 Die Analyse verwendet `perfetto==0.59.1`, den nativen Processor `v59.1` und den
 Frame-Zuordnungsvertrag von AndroidX `benchmark-macro 1.5.0`. Alle 6.571 ursprünglichen
 Frame-Samples wurden einschließlich ihrer gepaarten CPU-/Overrun-Werte nanosekundengenau
-wiedergefunden. Vierzehn zusätzliche Kandidaten des neueren Processors wurden ausdrücklich
-ausgeschlossen. In keinem der 20 Traces wurden nichtnullige Perfetto-Fehlerstatistiken
+wiedergefunden. Dazu wird auch der binäre Frame-ID-Lookup von AndroidX unverändert
+nachgebildet; die Zuordnung benötigt keinen nachträglichen Ausschluss zusätzlicher Samples.
+In keinem der 20 Traces wurden nichtnullige Perfetto-Fehlerstatistiken
 gefunden. Die Auswertung trennt tatsächlich geplante CPU-Zeit (`Running`), Wartezeiten
 und die Wandzeit benannter Abschnitte.
 
