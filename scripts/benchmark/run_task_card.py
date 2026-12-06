@@ -149,8 +149,7 @@ def main():
         return 0
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         if created:
-            if metadata["status"] != "complete":
-                metadata["status"] = "failed"
+            metadata["status"] = "failed"
             metadata["error"] = str(error)
             save_metadata(destination, metadata)
         print(f"Benchmark not completed: {error}", file=sys.stderr)

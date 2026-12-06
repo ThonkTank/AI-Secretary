@@ -141,6 +141,12 @@ class ComparisonTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exploratory marker"):
             compare(self.directory)
 
+    def test_complete_manifest_with_recorded_error_is_rejected(self):
+        self.metadata["error"] = "Comparison output could not be written"
+        self.write_metadata()
+        with self.assertRaisesRegex(ValueError, "recorded error"):
+            compare(self.directory)
+
     def test_wrong_device_or_order_are_rejected(self):
         self.change_report(lambda data: data["context"]["build"].update(fingerprint="other-device"))
         with self.assertRaisesRegex(ValueError, "recorded device"):

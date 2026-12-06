@@ -1,10 +1,12 @@
 package de.thonktank.autosecretary
 
 import android.Manifest
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.animation.ValueAnimator
 import android.os.Build
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -150,19 +152,54 @@ class TaskCardPrototypeInstrumentationTest {
     }
 
     @Test fun addStepOnlyCommitsAfterTheSharedDraftIsValidAndSaved() {
-        val beforeCount = steps().size
-        compose.runOnUiThread { compose.activity.scroll.fullScroll(View.FOCUS_DOWN) }
-        compose.onNodeWithTag("prototype:task:add-step").performTouchInput { click() }
-        compose.waitUntil { state().stepDialog is StepCreateDraft }
-        compose.onNodeWithTag("step-editor:save").performClick()
-        compose.waitUntil { (state().stepDialog as? StepCreateDraft)?.validated == true }
-        assertEquals(beforeCount, steps().size)
-        val draft = state().stepDialog as StepCreateDraft
-        compose.onNodeWithTag("step:${draft.step.id}:title").performTextReplacement("Mobilität")
-        compose.onNodeWithTag("step-editor:save").performClick()
-        compose.waitUntil(10_000) { state().stepDialog == null && steps().size == beforeCount + 1 }
-        assertEquals(1, steps().count { it.title == "Mobilität" })
-        assertEquals(1, records().count { it.kind == TodayAction.Kind.CREATE_STEP })
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val device = UiDevice.getInstance(instrumentation)
+        val keyboardSetting = device.executeShellCommand("settings get secure show_ime_with_hard_keyboard").trim()
+        val keyboardPackage = device.executeShellCommand("settings get secure default_input_method")
+            .trim().substringBefore('/')
+        val accessibilityFlags = instrumentation.uiAutomation.serviceInfo.flags
+        try {
+            device.executeShellCommand("settings put secure show_ime_with_hard_keyboard 1")
+            val info = instrumentation.uiAutomation.serviceInfo
+            info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            instrumentation.uiAutomation.serviceInfo = info
+
+            val beforeCount = steps().size
+            compose.runOnUiThread { compose.activity.scroll.fullScroll(View.FOCUS_DOWN) }
+            compose.onNodeWithTag("prototype:task:add-step").performTouchInput { click() }
+            compose.waitUntil { state().stepDialog is StepCreateDraft }
+            val titleTag = "step:${(state().stepDialog as StepCreateDraft).step.id}:title"
+            assertTrue("The shared dialog must be visible before interacting",
+                device.wait(Until.hasObject(By.res("step-editor:dialog")), 5_000))
+            assertTrue("The title input must have focus before interacting",
+                device.wait(Until.hasObject(By.res(titleTag).focused(true)), 5_000))
+            assertTrue("The editor keyboard must be visible before interacting",
+                device.wait(Until.hasObject(By.pkg(keyboardPackage)), 5_000))
+            assertTrue("An input-method window must be present",
+                instrumentation.uiAutomation.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD })
+            // performClick is a real Android touch. Wait for the native dialog/IME transition,
+            // whose changing button coordinates are not governed by the Compose test clock.
+            device.waitForIdle()
+            compose.onNodeWithTag("step-editor:save").performClick()
+            compose.waitUntil { (state().stepDialog as? StepCreateDraft)?.validated == true }
+            assertEquals(beforeCount, steps().size)
+            val draft = state().stepDialog as StepCreateDraft
+            compose.onNodeWithTag("step:${draft.step.id}:title").performTextReplacement("Mobilität")
+            compose.onNodeWithTag("step-editor:save").performClick()
+            compose.waitUntil(10_000) { state().stepDialog == null && steps().size == beforeCount + 1 }
+            assertEquals(1, steps().count { it.title == "Mobilität" })
+            assertEquals(1, records().count { it.kind == TodayAction.Kind.CREATE_STEP })
+        } finally {
+            try {
+                device.executeShellCommand(if (keyboardSetting == "null")
+                    "settings delete secure show_ime_with_hard_keyboard"
+                else "settings put secure show_ime_with_hard_keyboard $keyboardSetting")
+            } finally {
+                val info = instrumentation.uiAutomation.serviceInfo
+                info.flags = accessibilityFlags
+                instrumentation.uiAutomation.serviceInfo = info
+            }
+        }
     }
 
     @Test fun repetitionTapAndSwipeKeepCorrectionAndNextSetSeparate() {
