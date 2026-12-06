@@ -30,7 +30,72 @@ Fortschritt: Die Vorlage erhält die neuen Vorgaben und die begonnene Ausführun
 
 `./scripts/ci/check-changes.sh` wählt das Profil für die Arbeitskopie. `./scripts/ci/check-fast.sh` startet die schnelle Vertragssuite, `./scripts/ci/check-goldens.sh` die visuelle Suite. `./scripts/ci/check-all.sh` führt die vollständige lokale Quality-Prüfung mit Lint und Paketbau aus. Native Instrumentierung und signierte Upgrades haben eigene CI-Jobs. Ein Gerätetest verwendet die isolierte App-ID `de.thonktank.autosecretary.test`.
 
+Für `editor-ui` ruft `check-changes.sh` die vollständige
+[`check-host.sh`](../../scripts/ci/check-host.sh)-Suite auf: Python-Verträge sowie
+`:core-domain:test`, `:today-core:test` und `:app:testInstrumentationUnitTest` einschließlich
+Goldens. Daraus folgt kein lokaler APK- oder Gerätetestnachweis. Die enge Positivliste aus
+Richtlinienversion 2 umfasst nur die bereinigten `TaskEditorComposePrimitives.kt` und drei
+benannte Golden-Testdateien; ihre genaue Grenze steht in
+[ADR-037](adr-037-risikobasierte-verifikation-und-aktuelles-upgrade.md#editor-darstellung-ab-richtlinienversion-2).
+Fokus, IME und Lifecycle liegen in `TaskEditorComposeInputs.kt` und benötigen weiterhin
+`full`. Der Architekturtest prüft direkte verbotene Abhängigkeiten der Primitives; er ersetzt
+keine semantische Prüfung beliebiger Hilfsfunktionen.
+
+In CI führt `editor-ui` die vollständigen Contracts-, Golden- und Build-Jobs sowie die
+animationsaktiven Instrumentierungsläufe auf API 26, 35 und 37.0 aus. Die normale
+Instrumentierungsmatrix läuft nur bei `full`. Die Klassen- und Methodenauswahl je API stammt
+aus [`change_scope.py`](../../scripts/ci/change_scope.py), die Ausführung aus
+[`verify.yml`](../../.github/workflows/verify.yml). Einführungsänderungen an dieser Prüfkette
+fallen selbst unter `full`; die signierte Releaseprüfung bleibt auch für spätere
+`editor-ui`-Änderungen erforderlich.
+
 Messverfahren und Historie des Renderers stehen im [Wood-Grain-Benchmark](wood-grain-benchmark.md). Für geräteabhängige Aussagen den getesteten Build, die Plattform und das beobachtete Ergebnis angeben.
+
+## Native Testergebnisse auswerten
+
+[`run-instrumentation.sh`](../../scripts/ci/run-instrumentation.sh) bindet
+[`instrumentation_results.py`](../../scripts/ci/instrumentation_results.py) vor und nach
+dem Gradle-Aufruf ein. Die Vorbereitung entfernt ausschließlich generierte JUnit-XML-Dateien
+im verbundenen Instrumentierungs-Ergebnisverzeichnis. Gerätelogs und andere Diagnose bleiben
+erhalten. `connectedInstrumentationAndroidTest --rerun` erzwingt die tatsächliche Ausführung
+dieses Testtasks; seine Kompilierungs- und Paketierungsabhängigkeiten bleiben inkrementell.
+Damit können auch aus einem Build-Cache restaurierte XML-Dateien keinen Geräteerfolg ersetzen.
+Ohne neu erzeugte XML-Dateien scheitert der Lauf.
+
+Nach einem erfolgreichen Gradle-Aufruf verlangt der Prüfer mindestens einen tatsächlich
+ausgeführten Test, gültige und eindeutige Testidentitäten, widerspruchsfreie angegebene
+JUnit-Zähler und keine Fehler. Zusätzlich muss jeder für diese API gewählte Selektor
+nachgewiesen sein: Bei einer Klasse genügt mindestens eine bestandene Methode dieser Klasse;
+bei `Klasse#Methode` muss genau diese Methode bestanden sein. Fehlende Pflichtklassen,
+vollständig übersprungene Pflichtklassen und übersprungene ausgewählte Methoden werden
+abgewiesen. Weitere SDK-bedingt übersprungene Methoden innerhalb einer gewählten Klasse sind
+zulässig. Ohne ausdrückliche Auswahl gilt weiterhin der Nachweis, dass der gesamte Lauf
+mindestens einen Test ausgeführt hat und keine Fehler enthält.
+
+Die übersprungenen Tests werden aus den einzelnen `testcase`-Einträgen ermittelt. Beim
+äußeren `testsuites`-Zähler darf die Skip-Zahl geringer sein: Der Android-Writer in ddmlib 32.2
+zählt dort nur ignorierte Tests, in den inneren Suiten hingegen zusätzlich nicht erfüllte
+Annahmen. Die inneren Suite-Zähler bleiben strikt geprüft; beide Arten von `skipped` zählen
+niemals als Ausführung eines Pflichttests. Test-, Fehler- und Fehlerereigniszähler behalten
+ihre vollständige Konsistenzprüfung.
+
+Bei erfolgreicher Prüfung entsteht
+`build/reports/instrumentation/api-<API>/attempt-<Versuch>/test-results.json`. Der Bericht
+enthält `api_level`, die erforderlichen Selektoren (`required`), die Anzahl ausgeführter und
+übersprungener Tests (`executed`, `skipped`), die bestandenen Klassen-/Methodenidentitäten
+(`tests`) und SHA-256-Prüfsummen der zugrunde liegenden XML-Dateien (`sources`). Die Konsole
+gibt API, Testzahlen und Zahl der erforderlichen Selektoren aus. Ein Fehler der Auswertung
+lässt den Instrumentierungslauf scheitern und schreibt die Begründung in
+`test-results-error.txt`; eine alte Erfolgsdatei wird vor dem Lauf entfernt. Eine feste
+Gesamtzahl von Tests ist kein Ersatz für die Nachweise der tatsächlich gewählten Einstiegspfade.
+Die CI bewahrt Erfolgsbericht und zugehörige XML-Dateien je normalem und animiertem Gerätelauf
+14 Tage als Artefakt auf; Fehler behalten die bestehende zusätzliche Gerätediagnose.
+
+Ein zusätzlicher Fall im vorhandenen Gradle-/JUnit-Integrationstest prüft den echten Runner
+gegen eine kleine JVM-Testaufgabe: erst einen Cachetreffer nachweisen, anschließend die
+erneute Testausführung erzwingen, einen tatsächlichen Assertion-Fehler bis zum PR-Gate
+weitergeben und nach Wiederherstellung wieder bestehen. Diese Probe benötigt keinen Emulator;
+die Android-spezifische Ausführung wird durch die obligatorischen nativen CI-Läufe belegt.
 
 ## Bildabweichungen prüfen und einzeln übernehmen
 

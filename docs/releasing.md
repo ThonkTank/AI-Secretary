@@ -1,10 +1,12 @@
 # Auto Secretary – Builds und Updates veröffentlichen
 
-Der Workflow verwendet die vier Profile aus
+Der Workflow verwendet die fünf Profile aus
 [ADR-037](architecture/adr-037-risikobasierte-verifikation-und-aktuelles-upgrade.md).
 Dokumentation und Hosttests erzeugen keinen Release. Das enge Today-Profil benötigt Contracts,
-Build/Lint/Identität/Größe und einen nativen API-35-Animationslauf. Vollständige Änderungen behalten
-alle sechs Android-Lanes. CI-/Freigabeänderungen sind selbst vollständig und releasewirksam.
+Build/Lint/Identität/Größe und einen nativen API-35-Animationslauf. Das enge Editor-UI-Profil
+behält vollständige Contracts, Goldens und Paketprüfungen sowie die drei Animationsläufe auf
+API 26/35/37.0. Vollständige Änderungen behalten alle sechs Android-Lanes.
+CI-/Freigabeänderungen sind selbst vollständig und releasewirksam.
 Main kann ausschließlich identische, profil-/policygleiche und vollständig grüne PR-Nachweise
 übernehmen. Jeder Produktrelease prüft das signierte In-place-Upgrade von 0.2.226 und vom letzten
 veröffentlichten Offline-Release. Sind beide Quellen identisch, genügt ein Lauf.
@@ -41,8 +43,8 @@ Die zwei automatisiert belegbaren Zustände werden bewusst getrennt gemeldet:
   diesen Commit. Produktionsupgrade, Packaging, Signatur-, Hash-, Paket-, Versions- und
   Trust-Prüfungen wurden auf genau diesem Artefakt ausgeführt.
 
-Für UI-relevante Änderungen gehören normale und animationsaktive Instrumentierung, Goldens,
-Accessibility-, Interaktions-, Upgrade- und Updater-Verträge zur automatisierten Matrix. Es gibt
+Für UI-relevante Änderungen gelten die im Prüfprofil festgelegten Instrumentierungs-, Golden-,
+Accessibility- und Interaktionsnachweise; Upgrade- und Updater-Verträge bleiben erhalten. Es gibt
 keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen Veröffentlichung.
 
 ## Automatischer Ablauf

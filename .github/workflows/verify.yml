@@ -244,6 +244,7 @@ jobs:
         run: python3 scripts/ci/verification_gate.py quality
 
   instrumentation:
+    name: instrumentation (${{ matrix.api-level }}, ${{ matrix.target }}, ${{ matrix.arch }}, ${{ matrix.channel }})
     if: >-
       needs.release_scope.outputs.normal_instrumentation_required == 'true' &&
       needs.release_scope.outputs.reuse_pr_verification != 'true'
@@ -291,6 +292,15 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           pre-emulator-launch-script: adb start-server
           script: ./scripts/ci/run-instrumentation.sh
+      - name: Retain native test execution evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: native-test-evidence-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            build/reports/instrumentation/api-${{ matrix.api-level }}/attempt-1/test-results.json
+            app/build/outputs/androidTest-results/connected/**/*.xml
+          if-no-files-found: error
+          retention-days: 14
       - name: Retain diagnostic lifecycle evidence
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
@@ -310,6 +320,7 @@ jobs:
           retention-days: 14
 
   animation-instrumentation:
+    name: animation-instrumentation (${{ matrix.api-level }}, ${{ matrix.target }}, ${{ matrix.arch }}, ${{ matrix.channel }})
     if: >-
       needs.release_scope.outputs.instrumentation_required == 'true' &&
       needs.release_scope.outputs.reuse_pr_verification != 'true'
@@ -319,7 +330,7 @@ jobs:
       INSTRUMENTATION_API_LEVEL: ${{ matrix.api-level }}
       INSTRUMENTATION_ANIMATION_SCALE: "1.0"
       INSTRUMENTATION_PREPARE_INTERACTION_DEVICE: "true"
-      INSTRUMENTATION_TEST_CLASS: ${{ needs.release_scope.outputs.verification_profile == 'today' && 'de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest' || 'de.thonktank.autosecretary.TaskEditorComposeInstrumentationTest,de.thonktank.autosecretary.TaskEditorComposeApi37InstrumentationTest,de.thonktank.autosecretary.TaskManagementComposeInstrumentationTest,de.thonktank.autosecretary.TaskManagementComposeApi37InstrumentationTest,de.thonktank.autosecretary.FlowTileEditorInstrumentationTest,de.thonktank.autosecretary.FlowTileEditorAccessibleInstrumentationTest,de.thonktank.autosecretary.FlowProductEditorInstrumentationTest,de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest,de.thonktank.autosecretary.ui.today.StepQuickEditInstrumentationTest,de.thonktank.autosecretary.ui.today.StepNoteDialogInstrumentationTest' }}
+      INSTRUMENTATION_TEST_CLASS: ${{ matrix.test-classes }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.release_scope.outputs.native_matrix) }}
@@ -358,6 +369,15 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           pre-emulator-launch-script: adb start-server
           script: ./scripts/ci/run-instrumentation.sh
+      - name: Retain animation test execution evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: animation-test-evidence-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            build/reports/instrumentation/api-${{ matrix.api-level }}/attempt-1/test-results.json
+            app/build/outputs/androidTest-results/connected/**/*.xml
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload animation instrumentation failure diagnostics
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
