@@ -39,8 +39,6 @@ jobs:
     needs: [release_scope]
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    env:
-      PROBE_CANDIDATE_DIR: ${{ runner.temp }}/release-rerun-candidate
     outputs:
       candidate_artifact_id: ${{ steps.upload.outputs.artifact-id }}
       candidate_run_id: ${{ steps.prepare.outputs.candidate_run_id }}
@@ -59,7 +57,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: rerun-probe-candidate-${{ github.sha }}-${{ github.run_attempt }}
-          path: ${{ env.PROBE_CANDIDATE_DIR }}/
+          path: ${{ runner.temp }}/release-rerun-candidate/
           if-no-files-found: error
           compression-level: 0
           retention-days: 2
@@ -80,7 +78,6 @@ jobs:
         source: ${{ fromJSON(needs.package.outputs.upgrade_sources) }}
     env:
       VERIFICATION_NEEDS: ${{ toJSON(needs) }}
-      PROBE_CANDIDATE_DIR: ${{ runner.temp }}/release-rerun-candidate
       UPGRADE_SOURCE: ${{ matrix.source }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -90,7 +87,7 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
           artifact-ids: ${{ needs.package.outputs.candidate_artifact_id }}
-          path: ${{ env.PROBE_CANDIDATE_DIR }}
+          path: ${{ runner.temp }}/release-rerun-candidate
       - name: Consume verified payload with one controlled first-attempt failure
         run: python3 scripts/ci/release_rerun_probe.py consume
 
@@ -103,7 +100,6 @@ jobs:
     timeout-minutes: 5
     env:
       VERIFICATION_NEEDS: ${{ toJSON(needs) }}
-      PROBE_CANDIDATE_DIR: ${{ runner.temp }}/release-rerun-candidate
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Require actual selected-source results and candidate binding
@@ -112,6 +108,6 @@ jobs:
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         with:
           artifact-ids: ${{ needs.package.outputs.candidate_artifact_id }}
-          path: ${{ env.PROBE_CANDIDATE_DIR }}
+          path: ${{ runner.temp }}/release-rerun-candidate
       - name: Validate exact bytes before the isolated publish marker
         run: python3 scripts/ci/release_rerun_probe.py publish

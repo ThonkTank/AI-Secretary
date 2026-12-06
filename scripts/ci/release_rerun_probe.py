@@ -69,6 +69,10 @@ def candidate_outputs() -> dict[str, str]:
     return needs()["package"]["outputs"]
 
 
+def candidate_dir() -> Path:
+    return Path(os.environ["RUNNER_TEMP"]) / "release-rerun-candidate"
+
+
 def identity() -> dict[str, str]:
     producer = candidate_outputs()
     return {
@@ -84,7 +88,7 @@ def identity() -> dict[str, str]:
 
 
 def validate_payload() -> None:
-    folder = Path(os.environ["PROBE_CANDIDATE_DIR"])
+    folder = candidate_dir()
     plan = load_json(folder / "release-plan.json")
     metadata = load_json(folder / plan["metadataAsset"])
     validate_metadata(
@@ -109,7 +113,7 @@ def scope() -> None:
 
 
 def prepare() -> None:
-    folder = Path(os.environ["PROBE_CANDIDATE_DIR"])
+    folder = candidate_dir()
     folder.mkdir(parents=True, exist_ok=True)
     contract = read_properties(ROOT / "release" / "release.properties")
     contract.update(
