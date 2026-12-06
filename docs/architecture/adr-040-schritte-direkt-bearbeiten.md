@@ -4,7 +4,9 @@ Status: implementiert; Verifikation siehe PR.
 
 ## Bedienung und Zustandsbesitz
 
-Das Drei-Punkte-Menü bietet zusätzlich zu „Notiz bearbeiten“ den Dialog „Schritt bearbeiten“.
+Das Drei-Punkte-Menü bietet „Schritt bearbeiten“ einschließlich Notiz. Der separate
+Notiz-Menüpunkt entfällt; bei offenen normalen Schritten steht stattdessen „Schritt entfernen“
+zur Verfügung (siehe [Today-Aktionen](../implementation/today-placement-actions.md)).
 Er verwendet die Schritt-Eingaben und die gemeinsame Schrittvalidierung des Task Wizards,
 öffnet aber keine Task-Seiten. Name, Rhythmus, Menge/Dauer, Satzpause und Notiz lassen sich
 mit Speichern dauerhaft übernehmen oder mit Abbrechen/Zurück verwerfen. Bei einmaligen

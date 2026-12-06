@@ -217,6 +217,13 @@ public final class TodayViewModel extends ViewModel {
                 if (!today.addTodayStep.execute(action.id, action.text))
                     throw new IllegalArgumentException(texts.text(R.string.error_step_add));
             });
+            case REMOVE_TODAY_STEP -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> {
+                var result = today.removeTodayStep.execute(action.id);
+                if (result == de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.PROTECTED)
+                    throw new IllegalArgumentException(texts.text(R.string.error_step_remove_protected));
+                if (result != de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED)
+                    throw new IllegalArgumentException(texts.text(R.string.error_step_remove));
+            });
             case SORT_TODAY_STEPS -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> {
                 TodayStepMoveResult result = today.moveTodayStep.reorder(action.id, action.order);
                 if (!result.moved() && result.status != TodayStepMoveResult.Status.NO_CHANGE)

@@ -269,6 +269,10 @@ public final class TodayActionIntegrationRobolectricTest {
         mount();
         title("Aufgabe");
         String occurrence = viewModel.state().getValue().today().focus.itemId();
+        View addButton = find(content, view -> view.getId() == R.id.today_add_step);
+        assertNotNull(addButton);
+        assertEquals("+ Schritt", ((TextView) addButton).getText().toString());
+        assertNull(find(content, view -> view.getId() == R.id.today_edit_steps));
         for (String title : Arrays.asList("Erster", "Zweiter", "Dritter")) {
             viewModel.dispatch(TodayAction.addTodayStep(occurrence, title));
             render();
@@ -286,6 +290,48 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(Arrays.asList("Erster", "Zweiter", "Dritter"),
                 repository.steps.templates(task).stream()
                         .map(step -> step.text).collect(java.util.stream.Collectors.toList()));
+    }
+
+    @Test public void removingUntouchedStepDeletesTemplateAndSelectedExecutionOnly() {
+        TaskId task = add("Aufgabe", TaskSlot.MORNING);
+        mount();
+        title("Aufgabe");
+        String occurrence = viewModel.state().getValue().today().focus.itemId();
+        viewModel.dispatch(TodayAction.addTodayStep(occurrence, "Entfernen"));
+        viewModel.dispatch(TodayAction.addTodayStep(occurrence, "Behalten"));
+        render();
+        var rows = repository.steps.occurrenceSteps(occurrence);
+        String removed = rows.get(0).id;
+        String retained = rows.get(1).id;
+        viewModel.dispatch(TodayAction.removeTodayStep(removed));
+        render();
+        reopen();
+        assertNull(repository.steps.findOccurrenceStep(removed));
+        assertEquals(retained, repository.steps.occurrenceSteps(occurrence).get(0).id);
+        assertEquals(1, repository.steps.templates(task).size());
+        assertEquals("Behalten", repository.steps.templates(task).get(0).text);
+        assertEquals(de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.UNAVAILABLE,
+                useCases.today.removeTodayStep.execute(removed));
+    }
+
+    @Test public void removingStartedStepPreservesResultsAndTemplate() {
+        var step = StepTestFixtures.definition(null, 0, "Training", 0, 0,
+                StepAmount.none(), "", StepActivationKind.SCHEDULED);
+        var other = StepTestFixtures.definition(null, 1, "Nächster", 0, 0,
+                StepAmount.none(), "", StepActivationKind.SCHEDULED);
+        var task = useCases.catalog.create.execute(definition("Routine", TaskSlot.MORNING, List.of(step, other)));
+        mount();
+        title("Routine");
+        String occurrence = viewModel.state().getValue().today().focus.itemId();
+        String id = repository.steps.occurrenceSteps(occurrence).get(0).id;
+        viewModel.dispatch(TodayAction.toggleStep(id));
+        render();
+        var before = repository.steps.findOccurrenceStep(id);
+        assertTrue(before.done);
+        assertEquals(de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.PROTECTED,
+                useCases.today.removeTodayStep.execute(id));
+        assertTrue(repository.steps.findOccurrenceStep(id).done);
+        assertEquals(2, repository.steps.templates(task).size());
     }
 
     @Test public void confirmedDayEndRemainsInHistoryAfterDatabaseReopen() {

@@ -270,8 +270,8 @@ public final class TodayOverviewView extends LinearLayout {
             inlineCard.setInline(true);
         }
         controls.placeMenu(row.header);
-        attach(row.body, controls.tools());
         attach(row.body, inlineCard);
+        attach(row.body, controls.tools());
         inlineCard.bind(model, actions, () -> {});
         inlineCard.registerRewardAnchors(rewardAnchors, model.task);
         row.bindGrain(inlineCard, controls);

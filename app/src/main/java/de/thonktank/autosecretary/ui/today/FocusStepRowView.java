@@ -426,10 +426,11 @@ public final class FocusStepRowView extends LinearLayout {
         if (step.repetitionProgress != null && !step.isDone())
             popup.getMenu().add(0, finishId, finishOrder + 1, R.string.action_finish_today);
         int stepEditId = 3;
-        int noteId = 2;
+        int removeId = 2;
         if (step.activeAction.kind != StepExecutionUiAction.Kind.COLLECT_FLOW) {
             popup.getMenu().add(0, stepEditId, 0, R.string.action_edit_step);
-            popup.getMenu().add(0, noteId, 0, R.string.action_edit_step_note);
+            if (!step.activeAction.isFlowExecution() && !step.isDone())
+                popup.getMenu().add(0, removeId, 1, R.string.action_remove_step);
         }
         popup.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 4 || item.getItemId() == 5) {
@@ -441,8 +442,14 @@ public final class FocusStepRowView extends LinearLayout {
                 events.emit(TodayAction.editStep(step.noteTargetId));
                 return true;
             }
-            if (item.getItemId() == noteId) {
-                events.emit(TodayAction.editStepNote(step.noteTargetId));
+            if (item.getItemId() == removeId) {
+                new android.app.AlertDialog.Builder(getContext())
+                        .setTitle(R.string.action_remove_step)
+                        .setMessage(getContext().getString(R.string.today_remove_step_message, step.title))
+                        .setNegativeButton(R.string.today_cancel, null)
+                        .setPositiveButton(R.string.today_remove_step_confirm,
+                                (dialog, which) -> events.emit(TodayAction.removeTodayStep(step.id)))
+                        .show();
                 return true;
             }
             if (item.getItemId() >= editBase) {

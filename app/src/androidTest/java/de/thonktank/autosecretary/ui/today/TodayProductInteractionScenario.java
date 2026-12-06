@@ -78,27 +78,30 @@ final class TodayProductInteractionScenario {
                 root = activity.getWindow().getDecorView();
                 awaitFocus(root, secondTitle);
                 for (String step : List.of("Messer holen", "Gemüse schneiden", "Reis aufsetzen")) {
-                    View add = awaitView(root, view -> view.getId() == R.id.today_edit_steps);
+                    View add = awaitView(root, view -> view.getId() == R.id.today_add_step);
                     reveal(activity, add);
                     instrumentation.runOnMainSync(add::performClick);
-                    object(device, By.text(context.getString(R.string.step_add))).click();
                     object(device, By.res(context.getPackageName(), "today_step_name_field")).setText(step);
                     device.waitForIdle();
                     object(device, By.text(context.getString(R.string.today_step_submit))).click();
                     awaitView(root, view -> view instanceof TextView
                             && step.contentEquals(((TextView) view).getText()));
                 }
-                View sort = awaitView(root, view -> view.getId() == R.id.today_edit_steps);
-                reveal(activity, sort);
-                instrumentation.runOnMainSync(sort::performClick);
-                object(device, By.text(context.getString(R.string.today_sort_step_title))).click();
-                object(device, By.desc(context.getString(R.string.today_sort_step_up, "Gemüse schneiden"))).click();
-                Rect from = object(device, By.desc(context.getString(R.string.today_drag_step, "Reis aufsetzen")))
-                        .getVisibleBounds();
-                Rect to = object(device, By.desc(context.getString(R.string.today_drag_step, "Messer holen")))
-                        .getVisibleBounds();
-                assertTrue(device.swipe(from.centerX(), from.centerY(), to.centerX(), to.top + to.height() / 4, 25));
-                object(device, By.text(context.getString(R.string.today_finish_sort))).click();
+                // The in-card accessibility reorder shares the same commit path as long-press drag.
+                View riceRow = awaitView(root, view -> context.getString(R.string.a11y_today_step_row,
+                        "Reis aufsetzen").contentEquals(view.getContentDescription() == null ? "" : view.getContentDescription()));
+                reveal(activity, riceRow);
+                instrumentation.runOnMainSync(() -> assertTrue(riceRow.performAccessibilityAction(
+                        R.id.action_today_step_front, null)));
+                PresentationAwaiter.await(instrumentation, "Rice did not move to front",
+                        () -> container.database.steps().occurrenceSteps(b.id).get(0).text.equals("Reis aufsetzen"), root);
+                View vegetableRow = awaitView(root, view -> context.getString(R.string.a11y_today_step_row,
+                        "Gemüse schneiden").contentEquals(view.getContentDescription() == null ? "" : view.getContentDescription()));
+                reveal(activity, vegetableRow);
+                instrumentation.runOnMainSync(() -> assertTrue(vegetableRow.performAccessibilityAction(
+                        R.id.action_today_step_front, null)));
+                PresentationAwaiter.await(instrumentation, "Vegetables did not move to front",
+                        () -> container.database.steps().occurrenceSteps(b.id).get(0).text.equals("Gemüse schneiden"), root);
                 View sortedRoot = root;
                 PresentationAwaiter.await(instrumentation, "Step order not displayed", () -> {
                     View rice = find(sortedRoot, view -> view instanceof TextView

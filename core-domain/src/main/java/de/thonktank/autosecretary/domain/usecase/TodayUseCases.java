@@ -3,6 +3,7 @@ package de.thonktank.autosecretary.domain.usecase;
 /** Focused application commands and queries for today's execution. */
 public final class TodayUseCases {
     public final AddTodayStep addTodayStep;
+    public final RemoveTodayStep removeTodayStep;
     public final EditStep editStep;
     public final EditStepNote editStepNote;
     public final MoveTodayItem moveItem;
@@ -58,7 +59,30 @@ public final class TodayUseCases {
                          MaterializeDueOccurrences materializeDue,
                          LoadDashboard loadDashboard, MoveTodayItem moveItem, EditStepNote editStepNote,
                          EditStep editStep, AddTodayStep addTodayStep) {
+        this(toggleStep, advanceTodayStep, moveTodayStep, recordRepetitionResult,
+                correctRepetitionResult, recordSetResult, correctSetResult, finishStepForToday,
+                complete, completeRemainingSteps, harvest, undoOccurrence, applyComboDecay,
+                settlePreviousPartialOccurrences, closeOngoing, materializeDue, loadDashboard,
+                moveItem, editStepNote, editStep, addTodayStep, null);
+    }
+
+    public TodayUseCases(ToggleStep toggleStep,
+                         AdvanceTodayStep advanceTodayStep, MoveTodayStep moveTodayStep,
+                         RecordRepetitionResult recordRepetitionResult,
+                         CorrectRepetitionResult correctRepetitionResult,
+                         RecordSetResult recordSetResult,
+                         CorrectSetResult correctSetResult,
+                         FinishStepForToday finishStepForToday, CompleteOccurrence complete,
+                         CompleteRemainingSteps completeRemainingSteps,
+                         HarvestOccurrence harvest, UndoOccurrence undoOccurrence,
+                         ApplyComboDecay applyComboDecay,
+                         SettlePreviousPartialOccurrences settlePreviousPartialOccurrences,
+                         CloseOngoingTask closeOngoing,
+                         MaterializeDueOccurrences materializeDue,
+                         LoadDashboard loadDashboard, MoveTodayItem moveItem, EditStepNote editStepNote,
+                         EditStep editStep, AddTodayStep addTodayStep, RemoveTodayStep removeTodayStep) {
         this.addTodayStep = addTodayStep;
+        this.removeTodayStep = removeTodayStep;
         this.editStep = editStep;
         this.editStepNote = editStepNote;
         this.moveItem = moveItem;
