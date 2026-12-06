@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,27 +49,18 @@ import androidx.compose.ui.unit.Dp
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.EditorUiState
 import de.thonktank.autosecretary.R
-import de.thonktank.autosecretary.TaskEditorValidator
-import de.thonktank.autosecretary.ValidationIssue
+import de.thonktank.autosecretary.TaskEditorAction
 import de.thonktank.autosecretary.editor.TaskEditorStateReducer
 import de.thonktank.autosecretary.presentation.TaskEditorTextFormatter
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider
 import java.time.LocalDate
-
-@Immutable
-data class TaskEditorComposeCallbacks(
-    val onDraftChanged: (EditorUiState) -> Unit,
-    val onSave: (EditorUiState) -> Unit,
-    val onDelete: (String) -> Unit,
-    val onDismiss: () -> Unit,
-)
 
 @Composable
 fun TaskEditorComposeScreen(
     state: EditorUiState,
     palette: DayPalette,
     today: LocalDate,
-    callbacks: TaskEditorComposeCallbacks,
+    onAction: (TaskEditorAction) -> Unit,
     modifier: Modifier = Modifier,
     contentTopInset: Dp = 0.dp,
     contentBottomInset: Dp = 0.dp,
@@ -83,15 +73,11 @@ fun TaskEditorComposeScreen(
     val layout = remember(windowWidthDp, density.fontScale) {
         EditorLayout.from(windowWidthDp, density.fontScale)
     }
-    val validator = remember { TaskEditorValidator() }
     val formatter = remember(context) {
         TaskEditorTextFormatter(AndroidUiTextProvider(context))
     }
-    val dispatcher = remember(state, today, callbacks, validator) {
-        TaskEditorComposeDispatcher(state, today, callbacks, validator)
-    }
     if (state.conflict != null) {
-        TaskEditorConflictScreen(state, palette, formatter, callbacks,
+        TaskEditorConflictScreen(state, palette, formatter, onAction,
             modifier.padding(top = contentTopInset, bottom = contentBottomInset))
         return
     }
@@ -109,20 +95,20 @@ fun TaskEditorComposeScreen(
                 .padding(top = contentTopInset, bottom = contentBottomInset)
                 .then(hiddenByPrompt),
         ) {
-            EditorHeader(state, palette, layout, dispatcher)
+            EditorHeader(state, palette, layout, onAction)
             EditorPageViewport(
                 state = state,
                 palette = palette,
                 today = today,
                 layout = layout,
                 formatter = formatter,
-                dispatcher = dispatcher,
+                onAction = onAction,
                 modifier = Modifier.weight(1f),
             )
-            EditorFooter(state, palette, layout, dispatcher)
+            EditorFooter(state, palette, layout, onAction)
         }
         if (state.feedback.prompt != EditorUiState.Prompt.NONE) {
-            EditorPrompt(state, palette, layout, dispatcher)
+            EditorPrompt(state, palette, layout, onAction)
         }
     }
 }
@@ -132,7 +118,7 @@ private fun EditorHeader(
     state: EditorUiState,
     palette: DayPalette,
     layout: EditorLayout,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
 ) {
     val detail = state.navigation.expandedStepId != null
     Row(
@@ -152,8 +138,8 @@ private fun EditorHeader(
             palette = palette,
             onClick = {
                 when {
-                    detail -> dispatcher.closeStep()
-                    else -> dispatcher.requestClose()
+                    detail -> onAction(TaskEditorAction.expandStep(null))
+                    else -> onAction(TaskEditorAction.requestClose())
                 }
             },
             contentDescription = stringResource(
@@ -166,7 +152,7 @@ private fun EditorHeader(
         Spacer(Modifier.weight(1f))
         EditorText(
             text = if (detail) {
-                stringResource(R.string.step_marker, dispatcher.expandedIndex() + 1)
+                stringResource(R.string.step_marker, state.draft.steps.indexOfFirst { it.id == state.navigation.expandedStepId } + 1)
             } else {
                 stringResource(if (state.taskId == null) R.string.editor_ctx_new else R.string.editor_ctx_edit)
             },
@@ -185,7 +171,7 @@ private fun EditorPageViewport(
     today: LocalDate,
     layout: EditorLayout,
     formatter: TaskEditorTextFormatter,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
     modifier: Modifier,
 ) {
     val pageKey = state.navigation.page.name + ':' + (state.navigation.expandedStepId ?: "list")
@@ -240,7 +226,7 @@ private fun EditorPageViewport(
                     today,
                     layout,
                     formatter,
-                    dispatcher,
+                    onAction,
                     pageModifier,
                 )
             } else {
@@ -261,7 +247,7 @@ private fun EditorPageViewport(
                         today,
                         layout,
                         formatter,
-                        dispatcher,
+                        onAction,
                         Modifier.fillMaxWidth(),
                     )
                 }
@@ -285,7 +271,7 @@ private fun EditorFooter(
     state: EditorUiState,
     palette: DayPalette,
     layout: EditorLayout,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
 ) {
     val detail = state.navigation.expandedStepId != null
     val primaryText = stringResource(
@@ -302,9 +288,9 @@ private fun EditorFooter(
             palette = palette,
             onClick = {
                 when {
-                    detail -> dispatcher.applyStepDetail()
-                    state.navigation.page == EditorUiState.Page.SUMMARY -> dispatcher.save()
-                    else -> dispatcher.advance()
+                    detail -> onAction(TaskEditorAction.applyStepDetail())
+                    state.navigation.page == EditorUiState.Page.SUMMARY -> onAction(TaskEditorAction.save())
+                    else -> onAction(TaskEditorAction.advance())
                 }
             },
             enabled = !state.saving && !TaskEditorStateReducer.hasVisibleBlockingIssue(state, detail),
@@ -321,8 +307,8 @@ private fun EditorFooter(
                 ),
                 palette = palette,
                 onClick = {
-                    if (state.navigation.page == EditorUiState.Page.SUMMARY) dispatcher.requestClose()
-                    else dispatcher.previous()
+                    if (state.navigation.page == EditorUiState.Page.SUMMARY) onAction(TaskEditorAction.requestClose())
+                    else onAction(TaskEditorAction.previous())
                 },
             )
         }
@@ -332,13 +318,13 @@ private fun EditorFooter(
             detail -> EditorButton(
                 text = stringResource(R.string.step_remove),
                 palette = palette,
-                onClick = dispatcher::removeExpandedStep,
+                onClick = { state.navigation.expandedStepId?.let { onAction(TaskEditorAction.removeStep(it)) } },
                 destructive = true,
             )
             state.navigation.page == EditorUiState.Page.SUMMARY && state.taskId != null -> EditorButton(
                 text = stringResource(R.string.action_delete),
                 palette = palette,
-                onClick = dispatcher::showDeletePrompt,
+                onClick = { onAction(TaskEditorAction.requestDelete()) },
                 destructive = true,
             )
         }
@@ -414,7 +400,7 @@ private fun EditorPrompt(
     state: EditorUiState,
     palette: DayPalette,
     layout: EditorLayout,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
 ) {
     val deleting = state.feedback.prompt == EditorUiState.Prompt.DELETE
     val promptPaneTitle = stringResource(
@@ -472,9 +458,7 @@ private fun EditorPrompt(
                                 else R.string.ask_discard_confirm,
                             ),
                             palette = palette,
-                            onClick = {
-                                if (deleting) dispatcher.delete() else dispatcher.dismiss()
-                            },
+                            onClick = { onAction(TaskEditorAction.confirmPrompt(state.feedback.prompt)) },
                             primary = true,
                             destructive = deleting,
                             enabled = !state.saving,
@@ -484,83 +468,10 @@ private fun EditorPrompt(
                         EditorButton(
                             text = stringResource(if (deleting) R.string.ask_delete_keep else R.string.ask_discard_keep),
                             palette = palette,
-                            onClick = dispatcher::closePrompt,
+                            onClick = { onAction(TaskEditorAction.cancelPrompt()) },
                         )
                     }
             }
         }
     }
-}
-
-internal class TaskEditorComposeDispatcher(
-    val state: EditorUiState,
-    private val today: LocalDate,
-    private val callbacks: TaskEditorComposeCallbacks,
-    private val validator: TaskEditorValidator,
-) {
-    fun emit(next: EditorUiState) {
-        val visible = TaskEditorStateReducer.liveValidation(next, validator.issues(next, today))
-        callbacks.onDraftChanged(visible)
-    }
-
-    fun advance() = emit(TaskEditorStateReducer.advance(state, validator.issues(state, today)))
-
-    fun applyStepDetail() = emit(
-        TaskEditorStateReducer.applyStepDetail(state, validator.issues(state, today)),
-    )
-
-    fun save() {
-        val issues = validator.issues(state, today)
-        if (issues.isEmpty()) callbacks.onSave(state)
-        else emit(TaskEditorStateReducer.routeValidationFailure(state, issues))
-    }
-
-    fun requestClose() {
-        if (state.dirty) showPrompt(EditorUiState.Prompt.DISCARD) else callbacks.onDismiss()
-    }
-
-    fun back() {
-        when {
-            state.conflict != null -> callbacks.onDraftChanged(state.withConflict(null))
-            state.feedback.prompt != EditorUiState.Prompt.NONE -> closePrompt()
-            state.navigation.expandedStepId != null -> closeStep()
-            state.navigation.returnToSummary -> navigate(EditorUiState.Page.SUMMARY, false)
-            state.navigation.page == EditorUiState.Page.TITLE -> requestClose()
-            state.navigation.page == EditorUiState.Page.SUMMARY && state.taskId != null -> requestClose()
-            else -> previous()
-        }
-    }
-
-    fun previous() {
-        val target = when (state.navigation.page) {
-            EditorUiState.Page.TITLE -> EditorUiState.Page.TITLE
-            EditorUiState.Page.SCHEDULE -> EditorUiState.Page.TITLE
-            EditorUiState.Page.STEPS -> EditorUiState.Page.SCHEDULE
-            EditorUiState.Page.SUMMARY -> EditorUiState.Page.STEPS
-        }
-        navigate(if (state.navigation.returnToSummary) EditorUiState.Page.SUMMARY else target, false)
-    }
-
-    fun navigate(page: EditorUiState.Page, returnToSummary: Boolean) =
-        emit(TaskEditorStateReducer.navigate(state, page, returnToSummary))
-
-    fun closeStep() = emit(TaskEditorStateReducer.expandStep(state, null))
-
-    fun removeExpandedStep() {
-        val index = expandedIndex()
-        if (index >= 0) emit(TaskEditorStateReducer.removeStep(state, index))
-    }
-
-    fun expandedIndex(): Int = state.draft.steps.indexOfFirst { it.id == state.navigation.expandedStepId }
-
-    fun showDeletePrompt() = showPrompt(EditorUiState.Prompt.DELETE)
-
-    fun showPrompt(prompt: EditorUiState.Prompt) {
-        if (prompt == EditorUiState.Prompt.DELETE && state.taskId == null) return
-        emit(TaskEditorStateReducer.feedback(state, state.feedback.issues, prompt, state.feedback.storageError))
-    }
-
-    fun closePrompt() = showPrompt(EditorUiState.Prompt.NONE)
-    fun delete() = state.taskId?.let(callbacks.onDelete)
-    fun dismiss() = callbacks.onDismiss()
 }

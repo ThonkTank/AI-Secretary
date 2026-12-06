@@ -10,7 +10,6 @@ import de.thonktank.autosecretary.presentation.management.TaskManagementScreenSt
 import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
 import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
 import de.thonktank.autosecretary.presentation.legacy.LegacyStateFlowBinder;
-import de.thonktank.autosecretary.presentation.editor.TaskEditorComposeHostView;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
 import de.thonktank.autosecretary.presentation.navigation.TaskEditorNavigator;
 import de.thonktank.autosecretary.presentation.options.OptionsAction;
@@ -144,22 +143,7 @@ public class MainActivity extends ComponentActivity {
                 todayViewModel, taskManagementViewModel::dispatch, renderer::taskHeader,
                 renderer::rejectPendingDrop, this::requestTimerPermissions, savedInstanceState);
         editorState = editorViewModel.state().getValue();
-        editorCoordinator = new TaskEditorCoordinator(this, root, dashboardScreen,
-                new TaskEditorComposeHostView.Listener() {
-                    @Override public void onDraftChanged(EditorUiState draft) {
-                        editorViewModel.dispatch(TaskEditorAction.draftChanged(draft));
-                    }
-                    @Override public void onSave(EditorUiState draft) {
-                        editorViewModel.dispatch(TaskEditorAction.save(draft));
-                    }
-                    @Override public void onDelete(String taskId) {
-                        editorViewModel.dispatch(TaskEditorAction.delete(taskId));
-                    }
-
-                    @Override public void onDismiss() {
-                        editorViewModel.dispatch(TaskEditorAction.dismiss());
-                    }
-                });
+        editorCoordinator = new TaskEditorCoordinator(this, root, dashboardScreen, editorViewModel::dispatch);
         UpdateDialogs updateDialogs = new AndroidUpdateDialogs(this);
         UpdatePlatform updatePlatform = new AndroidUpdatePlatform(this, installPermission,
                 container.updateInstaller, container.logger,

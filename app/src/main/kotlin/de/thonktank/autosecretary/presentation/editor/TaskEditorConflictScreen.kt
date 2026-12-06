@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.EditorUiState
+import de.thonktank.autosecretary.TaskEditorAction
 import de.thonktank.autosecretary.R
 import de.thonktank.autosecretary.domain.model.TaskEditConflict.Field
 import de.thonktank.autosecretary.presentation.TaskEditorTextFormatter
@@ -26,7 +27,7 @@ internal fun TaskEditorConflictScreen(
     state: EditorUiState,
     palette: DayPalette,
     formatter: TaskEditorTextFormatter,
-    callbacks: TaskEditorComposeCallbacks,
+    onAction: (TaskEditorAction) -> Unit,
     modifier: Modifier,
 ) {
     val conflict = state.conflict ?: return
@@ -53,15 +54,15 @@ internal fun TaskEditorConflictScreen(
                     if (mine) R.string.editor_conflict_mine else R.string.editor_conflict_stored,
                     conflict.choices[field] == mine, palette,
                     Modifier.testTag("task-editor:conflict:${field.name}:$mine"),
-                ) { callbacks.onDraftChanged(state.withConflict(conflict.choose(field, mine))) }
+                ) { onAction(TaskEditorAction.chooseConflict(field, mine)) }
                 EditorText(formatter.conflictValue(field, if (mine) conflict.mine else conflict.stored),
                     Color(palette.ink), 16)
             }
         }
         if (state.feedback.storageError.isNotEmpty()) EditorText(state.feedback.storageError, Color(palette.bad), 16)
-        EditorButton(stringResource(R.string.action_save), palette, { callbacks.onSave(state) },
+        EditorButton(stringResource(R.string.action_save), palette, { onAction(TaskEditorAction.save()) },
             enabled = conflict.complete(), primary = true)
         EditorButton(stringResource(R.string.ask_discard_keep), palette,
-            { callbacks.onDraftChanged(state.withConflict(null)) })
+            { onAction(TaskEditorAction.closeConflict()) })
     }
 }

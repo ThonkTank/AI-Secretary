@@ -21,6 +21,7 @@ import de.thonktank.autosecretary.data.local.*;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.usecase.*;
+import de.thonktank.autosecretary.editor.EditorStepChange;
 import de.thonktank.autosecretary.presentation.today.StepEditDraft;
 import java.time.*;
 import java.util.*;
@@ -344,22 +345,94 @@ public final class StepQuickEditRobolectricTest {
         model.dispatch(TodayAction.editStep(execution)); idle();
         StepEditDraft draft = stepDraft();
         assertNotNull(draft);
-        model.changeStepEdit(draft.step.withText(""));
+        changeStep(draft, EditorStepChange.title(""));
         model.saveStepDialog(); idle();
         assertTrue(stepDraft().validated);
         assertFalse(stepDraft().saving);
         assertEquals("Rudern", repository.steps.findTemplate(source).text);
-        model.changeStepEdit(draft.step.withText("Owner gespeichert"));
+        changeStep(draft, EditorStepChange.title("Owner gespeichert"));
         model.saveStepDialog(); idle();
         assertNull(stepDraft());
         assertEquals("Owner gespeichert", repository.steps.findTemplate(source).text);
         assertEquals("Owner gespeichert", repository.steps.findOccurrenceStep(execution).text);
     }
 
+    @Test public void fieldEventsFromOneRenderedDraftComposeBeforeSavingTheCurrentOwnerState() {
+        seed(); mount(new SavedStateHandle());
+        model.dispatch(TodayAction.editStep(execution)); idle();
+        StepEditDraft rendered = stepDraft();
+        List<String> before = snapshot("task_steps", "occurrence_steps");
+
+        // Every callback retains the same rendered identities. No new render is needed to merge fields.
+        changeStep(rendered, EditorStepChange.title("Vier Sätze"), EditorStepChange.note("Neue Notiz"),
+                EditorStepChange.sets(4), EditorStepChange.setRepetitions(8),
+                EditorStepChange.restMode(RestTimerPolicy.Mode.CUSTOM),
+                EditorStepChange.restMinutes(2), EditorStepChange.restSeconds(15),
+                EditorStepChange.cadence(StepCadenceMode.WEEKDAYS),
+                EditorStepChange.toggleWeekday(2), EditorStepChange.toggleWeekday(4));
+
+        assertEquals(rendered.original, stepDraft().original);
+        assertEquals(before, snapshot("task_steps", "occurrence_steps"));
+        model.saveStepDialog(); idle();
+
+        assertNull(stepDraft());
+        TaskStepTemplate saved = repository.steps.findTemplate(source);
+        assertEquals("Vier Sätze", saved.text);
+        assertEquals("Neue Notiz", saved.note);
+        assertEquals(StepAmount.setsReps(4, 8), saved.prescription.amount);
+        assertEquals(RestTimerPolicy.custom(135), saved.prescription.rest);
+        assertEquals(7, saved.weekdayMask);
+        OccurrenceStep snapshot = repository.steps.findOccurrenceStep(execution);
+        assertEquals(saved.text, snapshot.text);
+        assertEquals(saved.note, snapshot.note);
+        assertEquals(saved.prescription, snapshot.prescription);
+    }
+
+    @Test public void oldDialogFieldEventCannotChangeAnotherExecutionOfTheSameSource() {
+        seed();
+        OccurrenceStep first = repository.steps.findOccurrenceStep(execution);
+        repository.steps.insertOccurrenceSteps(List.of(OccurrenceStep.rehydrate("other", first.occurrenceId,
+                1, "Andere Ausführung", false, first.prescription, "Andere Notiz", List.of(), source,
+                "other-combo", null, CarryForwardReason.NONE)));
+        mount(new SavedStateHandle());
+        model.dispatch(TodayAction.editStep(execution)); idle();
+        StepEditDraft old = stepDraft();
+        model.cancelStepDialog();
+        model.dispatch(TodayAction.editStep("other")); idle();
+        StepEditDraft current = stepDraft();
+        assertEquals(old.step.id, current.step.id);
+        assertNotEquals(old.id, current.id);
+
+        changeStep(old, EditorStepChange.title("Veraltete Eingabe"), EditorStepChange.note("Falsch"));
+
+        assertSame(current, stepDraft());
+        assertEquals("Andere Ausführung", stepDraft().step.text);
+        assertEquals("Andere Notiz", stepDraft().step.note);
+        assertEquals("Rudern", repository.steps.findTemplate(source).text);
+    }
+
+    @Test public void oldAmountFieldEventsDoNotUndoTheCurrentSelectionOrOtherDraftFields() {
+        seed(); mount(new SavedStateHandle());
+        model.dispatch(TodayAction.editStep(execution)); idle();
+        StepEditDraft rendered = stepDraft();
+
+        changeStep(rendered, EditorStepChange.note("Behalten"),
+                EditorStepChange.amountKind(StepAmountKind.DURATION),
+                EditorStepChange.durationMinutes(2), EditorStepChange.durationSeconds(10),
+                EditorStepChange.sets(99), EditorStepChange.restMode(RestTimerPolicy.Mode.CUSTOM),
+                EditorStepChange.restSeconds(45));
+        model.saveStepDialog(); idle();
+
+        TaskStepTemplate saved = repository.steps.findTemplate(source);
+        assertEquals("Behalten", saved.note);
+        assertEquals(StepAmount.duration(130), saved.prescription.amount);
+        assertEquals(RestTimerPolicy.off(), saved.prescription.rest);
+    }
+
     @Test public void restoredOwnerKeepsUnsavedDraftAndCancelWritesNothing() {
         seed(); SavedStateHandle handle = new SavedStateHandle(); mount(handle);
         model.dispatch(TodayAction.editStep(execution)); idle();
-        model.changeStepEdit(stepDraft().step.withText("Entwurf"));
+        changeStep(stepDraft(), EditorStepChange.title("Entwurf"));
         Map<String, Object> persisted = new HashMap<>();
         for (String key : handle.keys()) persisted.put(key, handle.get(key));
         model.onCleared(); invalidations.close();
@@ -373,7 +446,7 @@ public final class StepQuickEditRobolectricTest {
     @Test public void failedSaveLeavesEditableDraftOpen() {
         seed(); mount(new SavedStateHandle());
         model.dispatch(TodayAction.editStep(execution)); idle();
-        model.changeStepEdit(stepDraft().step.withText("Noch offen").withNote("Auch ungespeichert"));
+        changeStep(stepDraft(), EditorStepChange.title("Noch offen"), EditorStepChange.note("Auch ungespeichert"));
         db.steps().deleteTemplate(source);
         model.saveStepDialog(); idle();
         StepEditDraft draft = stepDraft();
@@ -406,8 +479,9 @@ public final class StepQuickEditRobolectricTest {
         assertTrue(opened.showCadence());
         assertEquals(before, snapshot("task_steps", "occurrence_steps", "task_write_receipts"));
 
-        model.changeStepEdit(opened.step.withText(" ").withIntervalDays(null)
-                .withAmount(StepAmount.setsReps(0, 12)));
+        changeStep(opened, EditorStepChange.title(" "), EditorStepChange.cadence(StepCadenceMode.INTERVAL),
+                EditorStepChange.intervalDays(null), EditorStepChange.amountKind(StepAmountKind.SETS_REPS),
+                EditorStepChange.sets(0));
         model.saveStepDialog(); idle();
         StepCreateDraft invalid = createDraft();
         assertTrue(invalid.validated);
@@ -419,7 +493,10 @@ public final class StepQuickEditRobolectricTest {
         EditorStepState desired = opened.step.withText(title).withIntervalDays(3)
                 .withAmount(StepAmount.setsReps(4, 9)).withRestTimerPolicy(RestTimerPolicy.custom(90))
                 .withNote("Mehrzeilige\nNotiz");
-        model.changeStepEdit(desired);
+        changeStep(opened, EditorStepChange.title(title), EditorStepChange.intervalDays(3),
+                EditorStepChange.sets(4), EditorStepChange.setRepetitions(9),
+                EditorStepChange.restMode(RestTimerPolicy.Mode.CUSTOM), EditorStepChange.restSeconds(30),
+                EditorStepChange.note("Mehrzeilige\nNotiz"));
         model.saveStepDialog();
         model.saveStepDialog(); idle();
         assertNull(model.state().getValue().stepDialog);
@@ -444,14 +521,14 @@ public final class StepQuickEditRobolectricTest {
         List<String> before = snapshot("task_steps", "occurrence_steps", "task_write_receipts");
         model.dispatch(TodayAction.createStep(occurrence)); idle();
         StepCreateDraft opened = createDraft();
-        model.changeStepEdit(opened.step.withText("Verworfen").withNote("Nicht speichern"));
+        changeStep(opened, EditorStepChange.title("Verworfen"), EditorStepChange.note("Nicht speichern"));
         model.cancelStepDialog(); idle();
         assertNull(model.state().getValue().stepDialog);
         assertEquals(before, snapshot("task_steps", "occurrence_steps", "task_write_receipts"));
         model.dispatch(TodayAction.createStep(occurrence)); idle();
         assertNotEquals(opened.requestId, createDraft().requestId);
         assertNotEquals(opened.step.id, createDraft().step.id);
-        model.changeStepEdit(opened.step.withText("Verspätete Eingabe aus dem verworfenen Dialog"));
+        changeStep(opened, EditorStepChange.title("Verspätete Eingabe aus dem verworfenen Dialog"));
         assertEquals("", createDraft().step.text);
     }
 
@@ -463,7 +540,9 @@ public final class StepQuickEditRobolectricTest {
         StepCreateDraft opened = createDraft();
         EditorStepState desired = opened.step.withText("Erneut versuchen").withNote("Entwurf behalten")
                 .withAmount(StepAmount.duration(75));
-        model.changeStepEdit(desired);
+        changeStep(opened, EditorStepChange.title("Erneut versuchen"), EditorStepChange.note("Entwurf behalten"),
+                EditorStepChange.amountKind(StepAmountKind.DURATION),
+                EditorStepChange.durationMinutes(1), EditorStepChange.durationSeconds(15));
         db.getOpenHelper().getWritableDatabase().execSQL(
                 "CREATE TRIGGER reject_create BEFORE INSERT ON occurrence_steps "
                         + "BEGIN SELECT RAISE(ABORT,'injected'); END");
@@ -489,7 +568,7 @@ public final class StepQuickEditRobolectricTest {
         String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
         mount(new SavedStateHandle());
         model.dispatch(TodayAction.createStep(occurrence)); idle();
-        model.changeStepEdit(createDraft().step.withText("Noch nicht speichern"));
+        changeStep(createDraft(), EditorStepChange.title("Noch nicht speichern"));
         cases.today.complete.execute(occurrence);
         List<String> before = snapshot("task_steps", "occurrence_steps", "occurrences", "task_write_receipts");
         model.saveStepDialog(); idle();
@@ -517,7 +596,7 @@ public final class StepQuickEditRobolectricTest {
         model.dispatch(TodayAction.selectTask(firstTarget));
         assertEquals(firstOccurrence, model.state().getValue().today().focus.itemId());
         model.dispatch(TodayAction.createStep(firstOccurrence)); idle();
-        model.changeStepEdit(createDraft().step.withText("Bleibt bei der ersten Aufgabe"));
+        changeStep(createDraft(), EditorStepChange.title("Bleibt bei der ersten Aufgabe"));
 
         model.dispatch(TodayAction.selectTask(secondTarget));
         assertEquals(secondTarget.item.id, model.state().getValue().today().focus.itemId());
@@ -546,7 +625,7 @@ public final class StepQuickEditRobolectricTest {
         assertFalse(restored.saving);
         assertTrue(restored.reconciling);
         assertFalse(restored.editable());
-        model.changeStepEdit(restored.step.withText("Zu früh"));
+        changeStep(restored, EditorStepChange.title("Zu früh"));
         model.saveStepDialog();
         assertEquals(draft.step, createDraft().step);
         worker.runAll(); idle();
@@ -571,7 +650,7 @@ public final class StepQuickEditRobolectricTest {
 
         ManualExecutor worker = new ManualExecutor();
         mount(savedCreate(draft), worker);
-        model.changeStepEdit(createDraft().step.withText("Darf nicht verworfen oder erneut erstellt werden"));
+        changeStep(createDraft(), EditorStepChange.title("Darf nicht verworfen oder erneut erstellt werden"));
         model.saveStepDialog();
         assertEquals("Schon gespeichert", createDraft().step.text);
         worker.runAll(); idle();
@@ -590,7 +669,7 @@ public final class StepQuickEditRobolectricTest {
         worker.runAll(); idle();
         model.dispatch(TodayAction.createStep(occurrence));
         worker.runAll(); idle();
-        model.changeStepEdit(createDraft().step.withText("Einmal anlegen"));
+        changeStep(createDraft(), EditorStepChange.title("Einmal anlegen"));
         model.saveStepDialog();
         StepCreateDraft saving = createDraft();
         assertTrue(saving.saving);
@@ -624,7 +703,7 @@ public final class StepQuickEditRobolectricTest {
         oldWorker.runAll(); idle();
         model.dispatch(TodayAction.createStep(occurrence));
         oldWorker.runAll(); idle();
-        model.changeStepEdit(createDraft().step.withText("Alte Eingabe"));
+        changeStep(createDraft(), EditorStepChange.title("Alte Eingabe"));
         model.saveStepDialog();
         String requestId = createDraft().requestId;
         assertEquals(1, oldWorker.pending.size());
@@ -636,7 +715,7 @@ public final class StepQuickEditRobolectricTest {
         newWorker.runAll(); idle(); // The new receipt check runs before the old queued write.
         assertTrue(createDraft().editable());
         assertEquals(requestId, createDraft().requestId);
-        model.changeStepEdit(createDraft().step.withText("Neue Eingabe nach Wiederherstellung"));
+        changeStep(createDraft(), EditorStepChange.title("Neue Eingabe nach Wiederherstellung"));
         oldWorker.runAll(); idle();
         assertEquals("Neue Eingabe nach Wiederherstellung", createDraft().step.text);
         assertFalse(cases.today.addTodayStep.wasApplied(requestId));
@@ -665,7 +744,7 @@ public final class StepQuickEditRobolectricTest {
         assertFalse(createDraft().busy());
         assertFalse(createDraft().editable());
         assertFalse(createDraft().error.isEmpty());
-        model.changeStepEdit(createDraft().step.withText("Nicht zulassen"));
+        changeStep(createDraft(), EditorStepChange.title("Nicht zulassen"));
         assertEquals("Entwurf", createDraft().step.text);
         db.getOpenHelper().getWritableDatabase().execSQL(
                 "DELETE FROM task_write_receipts WHERE scope=? AND requestId=?",
@@ -703,7 +782,7 @@ public final class StepQuickEditRobolectricTest {
         assertNotNull(opened);
         model.dispatch(TodayAction.editStep(execution));
         assertSame(opened, createDraft());
-        model.changeStepEdit(opened.step.withText("Bleibt bei Navigation"));
+        changeStep(opened, EditorStepChange.title("Bleibt bei Navigation"));
         model.setStepDialogsAvailable(false);
         model.setStepDialogsAvailable(true);
         assertEquals("Bleibt bei Navigation", createDraft().step.text);
@@ -716,6 +795,12 @@ public final class StepQuickEditRobolectricTest {
         worker.runAll(); idle();
         assertNull(model.state().getValue().stepDialog);
         assertNull(model.state().getValue().firstRequest());
+    }
+
+    private void changeStep(StepDialogDraft rendered, EditorStepChange... changes) {
+        String stepId = rendered instanceof StepEditDraft
+                ? ((StepEditDraft) rendered).step.id : ((StepCreateDraft) rendered).step.id;
+        for (EditorStepChange change : changes) model.changeStepEdit(rendered.id, stepId, change);
     }
 
     private StepCreateDraft createDraft() {

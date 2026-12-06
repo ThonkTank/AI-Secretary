@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import de.thonktank.autosecretary.editor.TaskEditorStateReducer
 import de.thonktank.autosecretary.presentation.editor.TaskEditorComposeHostView
 import java.time.LocalDate
 import java.time.LocalTime
@@ -17,6 +18,7 @@ class TaskEditorComposeHarnessActivity : ComponentActivity(), TaskEditorComposeH
         private set
     var state: EditorUiState = EditorUiState.create()
         private set
+    private var inputGeneration = 0L
     var palette: DayPalette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.LIGHT)
         private set
     var today: LocalDate = LocalDate.of(2026, 8, 23)
@@ -73,38 +75,42 @@ class TaskEditorComposeHarnessActivity : ComponentActivity(), TaskEditorComposeH
         palette: DayPalette = this.palette,
         today: LocalDate = this.today,
     ) {
+        inputGeneration++
         state = value
         this.palette = palette
         this.today = today
         bind()
     }
 
-    override fun onDraftChanged(draft: EditorUiState) {
-        state = draft
-        bind()
-    }
-
-    override fun onSave(draft: EditorUiState) {
-        saveCount++
-        state = de.thonktank.autosecretary.editor.TaskEditorStateReducer.saving(draft, true)
-        bind()
-    }
-
-    override fun onDelete(taskId: String) {
-        deleteCount++
-        state = de.thonktank.autosecretary.editor.TaskEditorStateReducer.saving(state, true)
-        bind()
-    }
-
-
-
-    override fun onDismiss() {
-        dismissCount++
-        state = EditorUiState.closed()
+    override fun onAction(action: TaskEditorAction) {
+        if (action !is TaskEditorAction.Input || action.generation != inputGeneration) return
+        val transition = TaskEditorStateReducer.reduce(state, action.event, today)
+        state = transition.state
+        when (transition.effect) {
+            TaskEditorStateReducer.Effect.NONE -> Unit
+            TaskEditorStateReducer.Effect.SAVE -> {
+                saveCount++
+                state = TaskEditorStateReducer.saving(state, true)
+            }
+            TaskEditorStateReducer.Effect.DELETE -> {
+                deleteCount++
+                state = TaskEditorStateReducer.saving(state, true)
+            }
+            TaskEditorStateReducer.Effect.DISMISS -> {
+                dismissCount++
+                inputGeneration++
+                state = EditorUiState.closed()
+            }
+        }
         bind()
     }
 
     private fun bind() {
-        editor.bind(state, palette, today, this)
+        editor.bind(TaskEditorScreenState(state, emptyList(), inputGeneration), palette, today, this)
+    }
+
+    override fun onDestroy() {
+        editor.dispose()
+        super.onDestroy()
     }
 }

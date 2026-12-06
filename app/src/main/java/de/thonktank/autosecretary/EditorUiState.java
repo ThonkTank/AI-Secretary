@@ -147,7 +147,7 @@ public final class EditorUiState {
                 TaskEditorFeedback.empty(), baseline, value);
     }
 
-    EditorUiState resolvedConflict() {
+    public EditorUiState resolvedConflict() {
         return new EditorUiState(open, false, false, taskId, TaskEditorDraft.from(conflict.resolve()),
                 new TaskEditorNavigation(Page.SUMMARY, false, null), TaskEditorFeedback.empty(),
                 conflict.current.snapshot());

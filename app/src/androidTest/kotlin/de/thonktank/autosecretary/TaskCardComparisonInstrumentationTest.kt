@@ -10,6 +10,7 @@ import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import de.thonktank.autosecretary.editor.EditorStepChange
 import de.thonktank.autosecretary.presentation.today.StepEditDraft
 import de.thonktank.autosecretary.presentation.today.TodayAction
 import de.thonktank.autosecretary.ui.leaf.WoodGrainRenderPipeline
@@ -73,7 +74,7 @@ class TaskCardComparisonInstrumentationTest {
             }
             scenario.onActivity {
                 val draft = it.currentState().stepDialog as StepEditDraft
-                it.session.today.changeStepEdit(draft.step.withText("Nur ein Entwurf"))
+                it.session.today.changeStepEdit(draft.id, draft.step.id, EditorStepChange.title("Nur ein Entwurf"))
             }
             scenario.recreate()
             activity = activity(scenario)

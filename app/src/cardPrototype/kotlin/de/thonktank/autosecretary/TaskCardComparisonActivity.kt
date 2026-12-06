@@ -33,7 +33,6 @@ import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView
-import de.thonktank.autosecretary.presentation.editor.TaskEditorComposeHostView
 import de.thonktank.autosecretary.presentation.editor.TaskEditorRequestHost
 import de.thonktank.autosecretary.presentation.legacy.LifecycleFlowBinder
 import de.thonktank.autosecretary.presentation.management.TaskManagementRequestHost
@@ -118,12 +117,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
         dialogs = TodayDialogHost(this, stepEditor, session.today,
             session.management::dispatch, ::taskHeader, { native?.rejectPendingDrop() },
             ::requestTimerPermission, savedInstanceState)
-        taskEditor = TaskEditorCoordinator(this, root, screen, object : TaskEditorComposeHostView.Listener {
-            override fun onDraftChanged(draft: EditorUiState) = session.editor.dispatch(TaskEditorAction.draftChanged(draft))
-            override fun onSave(draft: EditorUiState) = session.editor.dispatch(TaskEditorAction.save(draft))
-            override fun onDelete(taskId: String) = session.editor.dispatch(TaskEditorAction.delete(taskId))
-            override fun onDismiss() = session.editor.dispatch(TaskEditorAction.dismiss())
-        })
+        taskEditor = TaskEditorCoordinator(this, root, screen, session.editor::dispatch)
         val editorRequests = TaskEditorRequestHost(this) { id ->
             session.editor.dispatch(TaskEditorAction.acknowledgeRequest(id))
         }

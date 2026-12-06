@@ -426,7 +426,8 @@ public final class TodayActionIntegrationRobolectricTest {
         assertNotNull(draft);
         assertEquals(occurrence, draft.occurrenceId);
         assertFalse(draft.showCadence());
-        viewModel.changeStepEdit(draft.step.withText(title));
+        viewModel.changeStepEdit(draft.id, draft.step.id,
+                de.thonktank.autosecretary.editor.EditorStepChange.title(title));
         viewModel.saveStepDialog();
         ShadowLooper.idleMainLooper();
         assertNull(viewModel.state().getValue().stepDialog);
