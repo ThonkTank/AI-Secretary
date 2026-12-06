@@ -78,9 +78,10 @@ class FlowTileEditorGoldenRobolectricTest {
             }
             val vm = FlowEditorViewModel(ApplicationProvider.getApplicationContext(), draft, SavedStateHandle())
             if (form) vm.openStep(ids.first())
+            val snapshot = vm.state.value
             val palette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.LIGHT)
             val root = ComposeView(activity).apply {
-                setContent { FlowTileEditorScreen(vm.state.value, palette, vm, {}, {}) }
+                setContent { FlowTileEditorScreen(snapshot, palette, vm, {}, {}) }
             }
             composition = root
             activity.setContentView(root)
