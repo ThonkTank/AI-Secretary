@@ -168,6 +168,8 @@ class TaskCardPrototypeInstrumentationTest {
             compose.runOnUiThread { compose.activity.scroll.fullScroll(View.FOCUS_DOWN) }
             compose.onNodeWithTag("prototype:task:add-step").performTouchInput { click() }
             compose.waitUntil { state().stepDialog is StepCreateDraft }
+            // Finish mounting the Compose dialog before handing readiness checks to UIAutomator.
+            compose.waitForIdle()
             val titleTag = "step:${(state().stepDialog as StepCreateDraft).step.id}:title"
             assertTrue("The shared dialog must be visible before interacting",
                 device.wait(Until.hasObject(By.res("step-editor:dialog")), 5_000))
