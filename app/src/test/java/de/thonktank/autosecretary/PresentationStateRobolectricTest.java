@@ -40,6 +40,8 @@ import static org.junit.Assert.fail;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.Configuration;
+import android.view.View;
 
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule;
 import androidx.lifecycle.SavedStateHandle;
@@ -100,8 +102,10 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowChoreographer;
 import org.robolectric.shadows.ShadowLooper;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayDeque;
@@ -131,6 +135,7 @@ public final class PresentationStateRobolectricTest {
     private final RecordingLogger logger = new RecordingLogger();
     private final AtomicInteger ids = new AtomicInteger();
     private TodayViewModel viewModel;
+    private MainActivity dialogHostActivity;
     private TaskEditorViewModel editorViewModel;
     private PresentationInvalidationSource invalidationSource;
     private CalendarInvalidationSource calendarInvalidations;
@@ -357,10 +362,11 @@ public final class PresentationStateRobolectricTest {
         assertNull(value().stepDialog);
     }
 
-    @Test public void hostRetainsNoteAcrossNavigationAndPresentsQueuedRequestAfterDismissal() {
+    @Test public void hostRetainsNoteAcrossNavigationAndPresentsQueuedRequestAfterDismissal() throws Exception {
         SavedStateHandle saved = legacyNoteDialog("step", "Entwurf", "");
         viewModel = newViewModel(saved, new DirectExecutor());
-        try (ActivityController<MainActivity> host = Robolectric.buildActivity(MainActivity.class)) {
+        try (AutoCloseable windows = visibleTestWindows();
+                ActivityController<MainActivity> host = Robolectric.buildActivity(MainActivity.class)) {
             MainActivity activity = host.get();
             mountTodayHost(host);
             Dialog firstNote = awaitStepEditorWindow();
@@ -394,12 +400,13 @@ public final class PresentationStateRobolectricTest {
         }
     }
 
-    @Test public void recreationKeepsVisibleConfirmationInFrontOfLateNoteDraft() {
+    @Test public void recreationKeepsVisibleConfirmationInFrontOfLateNoteDraft() throws Exception {
         String id = orphanNoteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
         Dialog noteWindow;
-        try (ActivityController<MainActivity> host = Robolectric.buildActivity(MainActivity.class)) {
+        try (AutoCloseable windows = visibleTestWindows();
+                ActivityController<MainActivity> host = Robolectric.buildActivity(MainActivity.class)) {
             mountTodayHost(host);
             viewModel.dispatch(TodayAction.editStep(id));
             viewModel.dispatch(TodayAction.requestClose("task", "Aufgabe"));
@@ -407,12 +414,22 @@ public final class PresentationStateRobolectricTest {
             assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, value().firstRequest().kind);
 
             worker.runAll();
-            ShadowLooper.idleMainLooper();
+            awaitDialogState(() -> noteDraft() != null,
+                    "Loaded note must arrive behind the visible confirmation");
             assertEquals(id, noteDraft().id);
             assertSame(original, ShadowDialog.getLatestDialog());
             assertTrue(original.isShowing());
 
-            host.recreate();
+            MainActivity previousActivity = host.get();
+            Configuration rotated = new Configuration(previousActivity.getResources().getConfiguration());
+            rotated.orientation = rotated.orientation == Configuration.ORIENTATION_LANDSCAPE
+                    ? Configuration.ORIENTATION_PORTRAIT : Configuration.ORIENTATION_LANDSCAPE;
+            // Separate recreation from focus delivery so the paused frame can attach the new root.
+            host.configurationChange(rotated).visible();
+            assertFalse(previousActivity == host.get());
+            assertVisibleTodayHost(host);
+            host.windowFocusChanged(true);
+            assertFalse(original.isShowing());
             AlertDialog recreated = awaitConfirmationWindow();
             assertFalse(original == recreated);
             assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, value().firstRequest().kind);
@@ -483,7 +500,39 @@ public final class PresentationStateRobolectricTest {
             }
         }).get(TodayViewModel.class);
         host.setup();
-        ShadowLooper.idleMainLooper();
+        assertVisibleTodayHost(host);
+    }
+
+    private static AutoCloseable visibleTestWindows() {
+        // Legacy Robolectric graphics omits the app-visible window flag even after setup/recreate.
+        // Model foreground windows with explicit frames so recurring animations cannot stall idle().
+        String key = "robolectric.areWindowsMarkedVisible";
+        String previous = System.getProperty(key);
+        boolean previouslyPaused = ShadowChoreographer.isPaused();
+        Duration previousFrameDelay = ShadowChoreographer.getFrameDelay();
+        ShadowChoreographer.setPaused(true);
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
+        System.setProperty(key, "true");
+        return () -> {
+            try {
+                // Drain host disposal before Robolectric clears the shared frame callback queue.
+                ShadowLooper.shadowMainLooper().idleFor(Duration.ofMillis(16));
+            } finally {
+                if (previous == null) System.clearProperty(key);
+                else System.setProperty(key, previous);
+                ShadowChoreographer.setFrameDelay(previousFrameDelay);
+                ShadowChoreographer.setPaused(previouslyPaused);
+            }
+        };
+    }
+
+    private void assertVisibleTodayHost(ActivityController<MainActivity> host) {
+        dialogHostActivity = host.get();
+        ShadowLooper.shadowMainLooper().idleFor(Duration.ofMillis(16));
+        View editorHost = dialogHostActivity.findViewById(R.id.step_quick_editor_host);
+        assertEquals(Lifecycle.State.RESUMED, dialogHostActivity.getLifecycle().getCurrentState());
+        assertTrue(editorHost.isAttachedToWindow());
+        assertEquals(View.VISIBLE, editorHost.getWindowVisibility());
     }
 
     private Dialog awaitStepEditorWindow() {
@@ -505,15 +554,24 @@ public final class PresentationStateRobolectricTest {
     private void awaitDialogState(java.util.function.BooleanSupplier expected, String message) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         while (!expected.getAsBoolean() && System.nanoTime() < deadline) {
-            ShadowLooper.shadowMainLooper().idleFor(java.time.Duration.ofMillis(16));
+            ShadowLooper.shadowMainLooper().idleFor(Duration.ofMillis(16));
             Thread.yield();
         }
         if (!expected.getAsBoolean()) {
             Dialog latest = ShadowDialog.getLatestDialog();
             fail(message + "; latest=" + (latest == null ? "none"
                     : latest.getClass().getName() + ", showing=" + latest.isShowing())
-                    + "; draft=" + value().stepDialog + "\n" + PresentationTrace.describe());
+                    + "; draft=" + value().stepDialog + "; " + describeDialogHost()
+                    + "\n" + PresentationTrace.describe());
         }
+    }
+
+    private String describeDialogHost() {
+        if (dialogHostActivity == null) return "no activity";
+        View host = dialogHostActivity.findViewById(R.id.step_quick_editor_host);
+        return "hostLifecycle=" + dialogHostActivity.getLifecycle().getCurrentState()
+                + ", attached=" + host.isAttachedToWindow()
+                + ", windowVisibility=" + host.getWindowVisibility();
     }
 
     private String noteStep() {
