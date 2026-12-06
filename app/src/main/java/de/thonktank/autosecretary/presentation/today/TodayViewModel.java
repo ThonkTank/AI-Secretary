@@ -224,11 +224,6 @@ public final class TodayViewModel extends ViewModel {
                 if (result != de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED)
                     throw new IllegalArgumentException(texts.text(R.string.error_step_remove));
             });
-            case SORT_TODAY_STEPS -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> {
-                TodayStepMoveResult result = today.moveTodayStep.reorder(action.id, action.order);
-                if (!result.moved() && result.status != TodayStepMoveResult.Status.NO_CHANGE)
-                    throw new IllegalArgumentException(texts.text(R.string.error_step_order_invalid));
-            });
             case EDIT_STEP -> stepDialogs.open(TodayStepDialogs.Kind.STEP, action.id);
             case EDIT_STEP_NOTE -> stepDialogs.open(TodayStepDialogs.Kind.NOTE, action.id);
             case ADD_TASK -> navigator.navigate(AppDestination.newTask());
@@ -294,7 +289,7 @@ public final class TodayViewModel extends ViewModel {
             case OBSERVE_TIMER -> {
                 if (timers != null) timers.observeCompletion(action.id);
             }
-            case SELECT_STEP, BEGIN_REORDER, PREVIEW_REORDER, CANCEL_REORDER, DROP_REORDER, MOVE_STEP ->
+            case SELECT_STEP, BEGIN_REORDER, PREVIEW_REORDER, CANCEL_REORDER, DROP_REORDER ->
                     todayCoordinator.applyStepAction(action);
             default -> throw new AssertionError("Unhandled Today action " + action.kind);
         }

@@ -15,8 +15,6 @@
     <string name="task_priority">Priorität</string>
     <string name="task_manage">Aufgaben verwalten</string>
     <string name="task_list_filter">Filter</string>
-    <string name="today_steps_label">Schritte</string>
-    <string name="today_edit_steps">Bearbeiten</string>
     <string name="today_add_step">+ Schritt</string>
     <string name="action_remove_step">Schritt entfernen</string>
     <string name="today_remove_step_message">„%1$s“ aus dieser und künftigen Ausführungen entfernen? Bereits erfasster Fortschritt bleibt geschützt.</string>
@@ -530,11 +528,6 @@
     <string name="today_hidden_feedback">„%1$s“ für heute ausgeblendet</string>
     <string name="today_hidden_group">Heute ausgeblendet (%1$d)</string>
     <string name="today_no_open_work">Gerade ist keine Aufgabe offen.</string>
-    <string name="today_sort_step_title">Reihenfolge ändern</string>
-    <string name="today_drag_step">Schritt „%1$s“ ziehen</string>
-    <string name="today_sort_step_up">„%1$s“ nach oben</string>
-    <string name="today_sort_step_down">„%1$s“ nach unten</string>
-    <string name="today_finish_sort">Fertig</string>
     <string name="today_step_name">Name des Schritts</string>
     <string name="today_step_submit">Hinzufügen</string>
     <string name="today_step_done_group">Erledigt (%1$d)</string>
