@@ -58,7 +58,7 @@ jobs:
     if: github.event_name == 'pull_request' || inputs.run_emulator
     needs: [card-prototype-build]
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -73,7 +73,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Measure both renderer orders on API 35 (exploratory only)
-        timeout-minutes: 40
+        timeout-minutes: 60
         uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
         with:
           api-level: 35
