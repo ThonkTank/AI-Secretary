@@ -1,0 +1,117 @@
+name: Release candidate selective rerun probe
+
+on:
+  push:
+    branches: [probe/release-candidate-rerun]
+
+# Temporary branch only. No signing secrets, installation or release mutations.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-rerun-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release_scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      verification_tree: ${{ steps.scope.outputs.verification_tree }}
+      verification_profile: ${{ steps.scope.outputs.verification_profile }}
+      verification_policy: ${{ steps.scope.outputs.verification_policy }}
+      verification_reasons: ${{ steps.scope.outputs.verification_reasons }}
+      build_required: ${{ steps.scope.outputs.build_required }}
+      goldens_required: ${{ steps.scope.outputs.goldens_required }}
+      normal_instrumentation_required: ${{ steps.scope.outputs.normal_instrumentation_required }}
+      native_matrix: ${{ steps.scope.outputs.native_matrix }}
+      quality_required: ${{ steps.scope.outputs.quality_required }}
+      instrumentation_required: ${{ steps.scope.outputs.instrumentation_required }}
+      release_required: ${{ steps.scope.outputs.release_required }}
+      reuse_pr_verification: ${{ steps.scope.outputs.reuse_pr_verification }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Produce the real policy outputs for this test fixture
+        id: scope
+        run: python3 scripts/ci/release_rerun_probe.py scope
+
+  package:
+    needs: [release_scope]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PROBE_CANDIDATE_DIR: ${{ runner.temp }}/release-rerun-candidate
+    outputs:
+      candidate_artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      candidate_run_id: ${{ steps.prepare.outputs.candidate_run_id }}
+      candidate_run_attempt: ${{ steps.prepare.outputs.candidate_run_attempt }}
+      candidate_commit_sha: ${{ steps.prepare.outputs.candidate_commit_sha }}
+      candidate_apk_sha256: ${{ steps.prepare.outputs.candidate_apk_sha256 }}
+      already_published: ${{ steps.prepare.outputs.already_published }}
+      upgrade_sources: ${{ steps.prepare.outputs.upgrade_sources }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Prepare tiny payload with the real release metadata implementation
+        id: prepare
+        run: python3 scripts/ci/release_rerun_probe.py prepare
+      - name: Upload one immutable candidate
+        id: upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: rerun-probe-candidate-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ env.PROBE_CANDIDATE_DIR }}/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Record the immutable identity
+        env:
+          PROBE_ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          PROBE_APK_SHA256: ${{ steps.prepare.outputs.candidate_apk_sha256 }}
+        run: python3 scripts/ci/release_rerun_probe.py record-package
+
+  current-upgrade:
+    name: current-upgrade (${{ matrix.source }})
+    needs: [package, release_scope]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        source: ${{ fromJSON(needs.package.outputs.upgrade_sources) }}
+    env:
+      VERIFICATION_NEEDS: ${{ toJSON(needs) }}
+      PROBE_CANDIDATE_DIR: ${{ runner.temp }}/release-rerun-candidate
+      UPGRADE_SOURCE: ${{ matrix.source }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Validate the binding before artifact selection
+        run: python3 scripts/ci/release_rerun_probe.py gate --stage candidate
+      - name: Download the package output ID
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          artifact-ids: ${{ needs.package.outputs.candidate_artifact_id }}
+          path: ${{ env.PROBE_CANDIDATE_DIR }}
+      - name: Consume verified payload with one controlled first-attempt failure
+        run: python3 scripts/ci/release_rerun_probe.py consume
+
+  publish:
+    # Run even after the intentional consumer failure: the real aggregate gate
+    # must reject those actual needs results, rather than hiding behind a skip.
+    if: always()
+    needs: [package, current-upgrade, release_scope]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERIFICATION_NEEDS: ${{ toJSON(needs) }}
+      PROBE_CANDIDATE_DIR: ${{ runner.temp }}/release-rerun-candidate
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Require actual selected-source results and candidate binding
+        run: python3 scripts/ci/release_rerun_probe.py gate --stage publish
+      - name: Download the same package output ID
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          artifact-ids: ${{ needs.package.outputs.candidate_artifact_id }}
+          path: ${{ env.PROBE_CANDIDATE_DIR }}
+      - name: Validate exact bytes before the isolated publish marker
+        run: python3 scripts/ci/release_rerun_probe.py publish
