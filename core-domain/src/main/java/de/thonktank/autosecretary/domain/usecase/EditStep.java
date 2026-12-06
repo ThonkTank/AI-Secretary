@@ -17,6 +17,11 @@ public final class EditStep {
         return transactions.inTransaction(() -> required(id));
     }
 
+    /** Missing targets/sources return null; storage failures remain errors. */
+    public EditableStep loadIfAvailable(String id) {
+        return transactions.inTransaction(() -> steps.findEditable(id));
+    }
+
     /** Returns whether changed prescription values were deferred to future executions. */
     public boolean save(String id, TaskStepDefinition original, TaskStepDefinition desired) {
         return transactions.inTransaction(() -> {

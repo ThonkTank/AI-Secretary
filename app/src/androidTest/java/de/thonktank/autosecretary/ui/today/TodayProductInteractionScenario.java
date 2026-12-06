@@ -8,6 +8,7 @@ import android.graphics.Rect;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.BySelector;
@@ -18,6 +19,8 @@ import de.thonktank.autosecretary.*;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
+import de.thonktank.autosecretary.presentation.today.TodayFeatureState;
+import de.thonktank.autosecretary.presentation.today.TodayViewModel;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
@@ -94,7 +97,19 @@ final class TodayProductInteractionScenario {
                 instrumentation.runOnMainSync(() -> assertTrue(riceRow.performAccessibilityAction(
                         R.id.action_today_step_front, null)));
                 View sortedRoot = root;
-                PresentationAwaiter.await(instrumentation, "Step order not displayed", () -> {
+                MainActivity sortedActivity = activity;
+                AtomicReference<TodayViewModel> today = new AtomicReference<>();
+                instrumentation.runOnMainSync(() -> today.set(
+                        new ViewModelProvider(sortedActivity).get(TodayViewModel.class)));
+                List<String> expectedStepOrder = List.of("Reis aufsetzen", "Messer holen", "Gemüse schneiden");
+                PresentationAwaiter.await(instrumentation, "Committed step order not displayed", () -> {
+                    // The drag preview is visible before the Room worker commits.
+                    // Await its acknowledged canonical state before checking storage.
+                    var state = today.get().state().getValue();
+                    if (state.feature.reorder.phase != TodayFeatureState.Reorder.Phase.IDLE
+                            || state.today().focus == null
+                            || !expectedStepOrder.equals(state.today().focus.steps.stream()
+                            .map(step -> step.title).collect(java.util.stream.Collectors.toList()))) return false;
                     View rice = find(sortedRoot, view -> view instanceof TextView
                             && "Reis aufsetzen".contentEquals(((TextView) view).getText()));
                     View knife = find(sortedRoot, view -> view instanceof TextView
@@ -108,7 +123,7 @@ final class TodayProductInteractionScenario {
                 }, sortedRoot);
                 List<de.thonktank.autosecretary.data.local.OccurrenceStepEntity> sorted =
                         container.database.steps().occurrenceSteps(b.id);
-                assertEquals(List.of("Reis aufsetzen", "Messer holen", "Gemüse schneiden"),
+                assertEquals(expectedStepOrder,
                         sorted.stream().map(step -> step.text).collect(java.util.stream.Collectors.toList()));
 
                 assertTrue(device.pressBack());
