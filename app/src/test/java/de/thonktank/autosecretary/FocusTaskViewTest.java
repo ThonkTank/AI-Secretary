@@ -206,32 +206,43 @@ public final class FocusTaskViewTest {
         android.widget.PopupMenu popup = ShadowPopupMenu.getLatestPopupMenu();
         assertTrue(popup != null);
         assertEquals("Schritt bearbeiten", popup.getMenu().getItem(0).getTitle().toString());
-        assertEquals("Notiz bearbeiten", popup.getMenu().findItem(2).getTitle().toString());
+        assertEquals("Schritt entfernen", popup.getMenu().findItem(2).getTitle().toString());
         assertEquals("Für heute abschließen", popup.getMenu().findItem(1).getTitle().toString());
         assertTrue(((ShadowPopupMenu) Shadow.extract(popup)).getOnMenuItemClickListener()
                 .onMenuItemClick(popup.getMenu().findItem(1)));
         assertEquals("step-1", events.lastToday(TodayAction.Kind.FINISH_STEP).id);
     }
 
-    @Test public void ordinaryStepMenuEditsItsNoteWithoutCompletingTheStep() {
-        Context context = ApplicationProvider.getApplicationContext();
-        FocusStepUiModel step = FocusTaskFixtures.step("plain", "Duschen").build();
-        TodayActionRecorder events = new TodayActionRecorder();
-        FocusStepRowView row = new FocusStepRowView(context);
-        row.bind(FocusStepRowUiModel.expanded(step), DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO),
-                RepetitionInputState.idle(), TimerManager.Snapshot.empty(), events);
-        findByContentDescription(row, context.getString(R.string.content_step_actions, "Duschen")).performClick();
-        android.widget.PopupMenu popup = ShadowPopupMenu.getLatestPopupMenu();
-        assertEquals(2, popup.getMenu().size());
-        assertEquals("Schritt bearbeiten", popup.getMenu().getItem(0).getTitle().toString());
-        assertEquals("Notiz bearbeiten", popup.getMenu().findItem(2).getTitle().toString());
-        ((ShadowPopupMenu) Shadow.extract(popup)).getOnMenuItemClickListener()
-                .onMenuItemClick(popup.getMenu().findItem(2));
-        assertEquals("plain", events.lastToday(TodayAction.Kind.EDIT_STEP_NOTE).id);
-        ((ShadowPopupMenu) Shadow.extract(popup)).getOnMenuItemClickListener()
-                .onMenuItemClick(popup.getMenu().findItem(3));
-        assertEquals("plain", events.lastToday(TodayAction.Kind.EDIT_STEP).id);
-        assertNull(events.lastToday(TodayAction.Kind.TOGGLE_STEP));
+    @Test public void ordinaryStepMenuEditsOrConfirmsRemovalWithoutCompletingTheStep() {
+        try (var controller = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup()) {
+            Context context = controller.get();
+            FocusStepUiModel step = FocusTaskFixtures.step("plain", "Duschen").build();
+            TodayActionRecorder events = new TodayActionRecorder();
+            FocusStepRowView row = new FocusStepRowView(context);
+            row.bind(FocusStepRowUiModel.expanded(step), DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO),
+                    RepetitionInputState.idle(), TimerManager.Snapshot.empty(), events);
+            findByContentDescription(row, context.getString(R.string.content_step_actions, "Duschen")).performClick();
+            android.widget.PopupMenu popup = ShadowPopupMenu.getLatestPopupMenu();
+            assertEquals(2, popup.getMenu().size());
+            assertEquals("Schritt bearbeiten", popup.getMenu().getItem(0).getTitle().toString());
+            assertEquals("Schritt entfernen", popup.getMenu().findItem(2).getTitle().toString());
+            var listener = ((ShadowPopupMenu) Shadow.extract(popup)).getOnMenuItemClickListener();
+            listener.onMenuItemClick(popup.getMenu().findItem(2));
+            assertNull(events.lastToday(TodayAction.Kind.REMOVE_TODAY_STEP));
+            android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertNotNull(dialog);
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+            assertNull(events.lastToday(TodayAction.Kind.REMOVE_TODAY_STEP));
+            listener.onMenuItemClick(popup.getMenu().findItem(2));
+            dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            org.robolectric.shadows.ShadowLooper.shadowMainLooper().idle();
+            assertEquals("plain", events.lastToday(TodayAction.Kind.REMOVE_TODAY_STEP).id);
+            listener.onMenuItemClick(popup.getMenu().findItem(3));
+            assertEquals("plain", events.lastToday(TodayAction.Kind.EDIT_STEP).id);
+            assertNull(events.lastToday(TodayAction.Kind.EDIT_STEP_NOTE));
+            assertNull(events.lastToday(TodayAction.Kind.TOGGLE_STEP));
+        }
     }
 
     @Test public void singleRepetitionsConfirmOnceWhileDurationCompletesDirectly() {

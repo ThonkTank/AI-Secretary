@@ -34,6 +34,7 @@
     <item name="today_choose_task" type="id" />
     <item name="today_step_name_field" type="id" />
     <item type="id" name="today_edit_steps"/>
+    <item type="id" name="today_add_step"/>
     <item type="id" name="navigation_assistant"/>
     <item type="id" name="secretary_host"/>
     <item type="id" name="task_filter_query"/>

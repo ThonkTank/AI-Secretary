@@ -170,12 +170,90 @@ public final class StepQuickEditRobolectricTest {
         assertEquals(before, runtimeState());
     }
 
-    @Test public void missingSourceIsNotRecreatedAndNoteShortcutStillWorks() {
-        seed(); db.steps().deleteTemplate(source);
+    @Test public void editActionFallsBackForCompletedOrphanAndSavesOnlyItsNote() {
+        seed();
+        cases.today.recordSetResult.execute(execution, new SetResult(10));
+        cases.today.finishStepForToday.execute(execution);
+        db.steps().deleteTemplate(source);
         assertThrows(IllegalArgumentException.class, () -> cases.today.editStep.load(execution));
-        cases.today.editStepNote.save(execution, "Nur Notiz");
+        OccurrenceStep before = repository.steps.findOccurrenceStep(execution);
+        mount(new SavedStateHandle()); idle();
+        List<String> history = snapshot("repetition_results", "reward_bookings", "reward_assignments",
+                "stats", "combo_progress", "timer_sessions");
+        model.dispatch(TodayAction.editStep(execution)); idle();
+        assertNull(model.state().getValue().stepEditDraft());
+        StepNoteDraft note = model.state().getValue().stepNoteDraft();
+        assertNotNull(note); assertEquals(before.note, note.text);
+        model.changeStepNote("Nur Notiz\nErledigt mit 40 kg");
+        model.saveStepNote(); idle();
+        assertNull(model.state().getValue().stepDialog);
         assertEquals(0, count("task_steps"));
-        assertEquals("Nur Notiz", repository.steps.findOccurrenceStep(execution).note);
+        OccurrenceStep after = repository.steps.findOccurrenceStep(execution);
+        assertEquals("Nur Notiz\nErledigt mit 40 kg", after.note);
+        assertEquals(before.done, after.done);
+        assertEquals(before.prescription, after.prescription);
+        assertEquals(history, snapshot("repetition_results", "reward_bookings", "reward_assignments",
+                "stats", "combo_progress", "timer_sessions"));
+    }
+
+    @Test public void orphanNoteFallbackRestoresDraftAndCancelKeepsStoredNote() {
+        seed(); db.steps().deleteTemplate(source);
+        SavedStateHandle handle = new SavedStateHandle(); mount(handle);
+        model.dispatch(TodayAction.editStep(execution)); idle();
+        assertNotNull(model.state().getValue().stepNoteDraft());
+        model.changeStepNote("Ungespeicherte Notiz");
+        Map<String, Object> persisted = new HashMap<>();
+        for (String key : handle.keys()) persisted.put(key, handle.get(key));
+        model.onCleared(); invalidations.close();
+        mount(new SavedStateHandle(persisted));
+        assertEquals("Ungespeicherte Notiz", model.state().getValue().stepNoteDraft().text);
+        model.cancelStepNote();
+        assertNull(model.state().getValue().stepDialog);
+        assertEquals("40 kg", repository.steps.findOccurrenceStep(execution).note);
+        assertEquals(0, count("task_steps"));
+    }
+
+    @Test public void missingStepActionReportsErrorWithoutOpeningNote() {
+        seed(); mount(new SavedStateHandle());
+        model.dispatch(TodayAction.editStep("missing")); idle();
+        assertNull(model.state().getValue().stepDialog);
+        TodayRequest error = model.state().getValue().firstRequest();
+        assertNotNull(error); assertEquals(TodayRequest.Kind.ERROR, error.kind);
+        assertEquals("Der Schritt ist nicht mehr vorhanden.", error.message);
+    }
+
+    @Test public void invalidStoredStepIsAnErrorRatherThanAnOrphanFallback() {
+        seed(); mount(new SavedStateHandle());
+        db.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE task_steps SET amountKind='BROKEN' WHERE id=?", new Object[]{source});
+        // The note lookup still works: a catch-all fallback would incorrectly open it.
+        assertEquals("40 kg", cases.today.editStepNote.load(execution).note);
+        List<String> before = snapshot("task_steps", "occurrence_steps");
+        model.dispatch(TodayAction.editStep(execution)); idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertTrue(model.state().getValue().requests.stream().anyMatch(request ->
+                request.kind == TodayRequest.Kind.ERROR
+                        && request.message.contains("Unsupported step amount: BROKEN")));
+        assertEquals(before, snapshot("task_steps", "occurrence_steps"));
+    }
+
+    @Test public void orphanNoteStorageFailureKeepsDraftAndCanBeRetried() {
+        seed(); db.steps().deleteTemplate(source); mount(new SavedStateHandle());
+        model.dispatch(TodayAction.editStep(execution)); idle();
+        model.changeStepNote("Noch offen");
+        db.getOpenHelper().getWritableDatabase().execSQL(
+                "CREATE TRIGGER reject_orphan_note BEFORE UPDATE OF note ON occurrence_steps "
+                        + "BEGIN SELECT RAISE(ABORT,'injected'); END");
+        model.saveStepNote(); idle();
+        StepNoteDraft failed = model.state().getValue().stepNoteDraft();
+        assertNotNull(failed); assertFalse(failed.saving);
+        assertFalse(failed.error.isEmpty()); assertEquals("Noch offen", failed.text);
+        assertEquals("40 kg", repository.steps.findOccurrenceStep(execution).note);
+        db.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_orphan_note");
+        model.saveStepNote(); idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertEquals("Noch offen", repository.steps.findOccurrenceStep(execution).note);
+        assertEquals(0, count("task_steps"));
     }
 
     @Test public void disappearedTargetFailsWithoutChangingItsSource() {

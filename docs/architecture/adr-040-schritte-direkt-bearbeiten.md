@@ -4,7 +4,9 @@ Status: implementiert; Verifikation siehe PR.
 
 ## Bedienung und Zustandsbesitz
 
-Das Drei-Punkte-Menü bietet zusätzlich zu „Notiz bearbeiten“ den Dialog „Schritt bearbeiten“.
+Das Drei-Punkte-Menü bietet „Schritt bearbeiten“ einschließlich Notiz. Der separate
+Notiz-Menüpunkt entfällt; bei offenen normalen Schritten steht stattdessen „Schritt entfernen“
+zur Verfügung (siehe [Today-Aktionen](../implementation/today-placement-actions.md)).
 Er verwendet die Schritt-Eingaben und die gemeinsame Schrittvalidierung des Task Wizards,
 öffnet aber keine Task-Seiten. Name, Rhythmus, Menge/Dauer, Satzpause und Notiz lassen sich
 mit Speichern dauerhaft übernehmen oder mit Abbrechen/Zurück verwerfen. Bei einmaligen
@@ -38,7 +40,11 @@ Ausführung. Rhythmusänderungen gelten nur für künftige Ausführungen.
 
 Andere materialisierte Ausführungen bleiben unverändert. Ein Startkandidat bearbeitet nur
 seine Vorlage und startet keinen Lauf. Fehlende Vorlagen oder Ziele werden nicht rekonstruiert;
-der bestehende Notizdialog kann weiterhin verwaiste Ausführungen bearbeiten.
+bei einer verwaisten Ausführung öffnet derselbe Menüpunkt „Schritt bearbeiten“ den bestehenden
+Notizdialog. Dazu liefert `EditStep.loadIfAvailable` bei fehlendem Ziel oder fehlender Quelle
+explizit keinen vollständigen Editor; anschließend wird geprüft, ob noch ein Notizziel besteht.
+Fehlt auch dieses, erscheint ein Fehler. Speicher- und Lesefehler lösen keinen solchen
+Wechsel aus. Gespeicherte Notizentwürfe behalten ihren bisherigen Wiederherstellungspfad.
 
 Room aktualisiert Ausführungsdetails mit partiellen Updates, die Zustände, Ergebnisse,
 Timer, Identitäten, Zeitpunkte und Rewards nicht schreiben. Die vorhandenen Invalidierungen

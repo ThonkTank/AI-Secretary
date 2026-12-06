@@ -17,8 +17,11 @@ Eine persönliche, deutschsprachige ADHS-Task-App. Die Aufgabenliste öffnet ein
   stehen als Freitext in der Schrittnotiz. Die bestehenden Gewichtsvorgaben wurden bei der
   [Entfernung des Trainingsassistenten](architecture/adr-039-schrittnotizen-ohne-trainingsassistent.md)
   in die Notizen übernommen.
-- Das Schrittmenü in Heute bietet „Notiz bearbeiten“ und „Schritt bearbeiten“. Name und Notiz
-  gelten nach dem Speichern sofort. Bei begonnenen Schritten schützen die
+- Das Schrittmenü in Heute bietet „Schritt bearbeiten“ (einschließlich Notiz) und bei normalen
+  offenen Schritten „Schritt entfernen“. Entfernen löscht nach Bestätigung die unbegonnene
+  gewählte Ausführung und ihre Vorlage; andere gespeicherte Ausführungen und Fortschritte bleiben
+  erhalten. Begonnene Schritte mit Ergebnissen oder Timern sind geschützt. „+ Schritt“ unten rechts
+  öffnet direkt die Eingabe, ohne Zwischenauswahl. Name und Notiz gelten nach dem Speichern sofort. Bei begonnenen Schritten schützen die
   [Speicherregeln](architecture/adr-040-schritte-direkt-bearbeiten.md#speichervertrag) vorhandene
   Ergebnisse und Laufvorgaben. Rhythmusänderungen gelten für künftige Ausführungen.
 - Offene Schritte lassen sich im Fokusblatt per langem Druck für das heutige Vorkommen umsortieren. Diese Ausführungsreihenfolge verändert weder die Schrittdefinition noch spätere Vorkommen.

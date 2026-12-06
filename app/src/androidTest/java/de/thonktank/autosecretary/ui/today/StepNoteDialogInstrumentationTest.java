@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.BySelector;
+import androidx.test.uiautomator.Direction;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
@@ -24,7 +25,7 @@ import java.util.*;
 import org.junit.*;
 import org.junit.runner.RunWith;
 
-/** Real product windows, input, ViewModel, worker and Room. Only setup and readback bypass UI. */
+/** Notes through the shared step editor and orphan fallback, using real product windows and Room. */
 @RunWith(AndroidJUnit4.class)
 public final class StepNoteDialogInstrumentationTest {
     private static final long TIMEOUT = 10_000;
@@ -135,6 +136,31 @@ public final class StepNoteDialogInstrumentationTest {
         assertEquals(0, occurrenceIds().size());
     }
 
+    @Test public void orphanExecutionMenuStillEditsItsNoteWithoutRecreatingTemplate() {
+        seed(false);
+        container.database.steps().deleteTemplate(templateId);
+        session.recreate();
+
+        openStepMenu();
+        UiObject2 note = object(By.res(context.getPackageName(), "step_note_input"));
+        assertEquals(ORIGINAL, note.getText());
+        assertKeyboardVisible();
+        note.setText("45 kg\nOhne Vorlage");
+        object(By.res("android", "button1").text(context.getString(R.string.action_save))).click();
+        assertTrue("Save must close the orphan note dialog", device.wait(
+                Until.gone(By.res(context.getPackageName(), "step_note_input")), TIMEOUT));
+
+        assertNull("Editing an orphan must not recreate its deleted template",
+                container.database.steps().template(templateId));
+        assertExecutionStored("45 kg\nOhne Vorlage");
+        session.recreate();
+        openStepMenu();
+        assertEquals("45 kg\nOhne Vorlage",
+                object(By.res(context.getPackageName(), "step_note_input")).getText());
+        object(By.res("android", "button2")).click();
+        assertTrue(device.wait(Until.gone(By.res(context.getPackageName(), "step_note_input")), TIMEOUT));
+    }
+
     private TaskId seed(boolean flow) {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         stepTitle = "Rudern " + suffix;
@@ -176,12 +202,28 @@ public final class StepNoteDialogInstrumentationTest {
     }
 
     private void openNote() {
-        object(By.desc(context.getString(R.string.content_step_actions, stepTitle))).click();
-        object(By.text(context.getString(R.string.action_edit_step_note))).click();
-        input();
+        openStepMenu();
+        object(By.res("step-editor:dialog"));
+        assertKeyboardVisible();
+        input().click();
         assertKeyboardVisible();
     }
-    private UiObject2 input() { return object(By.res(context.getPackageName(), "step_note_input")); }
+    private void openStepMenu() {
+        object(By.desc(context.getString(R.string.content_step_actions, stepTitle))).click();
+        object(By.text(context.getString(R.string.action_edit_step))).click();
+    }
+    private UiObject2 input() {
+        BySelector selector = By.res("step:" + templateId + ":note");
+        UiObject2 found = device.findObject(selector);
+        for (int scroll = 0; found == null && scroll < 6; scroll++) {
+            // Compose scrolling does not always emit TYPE_VIEW_SCROLLED; wait for
+            // the actual note field instead of relying on scroll()'s event result.
+            object(By.res("step-editor:fields")).scroll(Direction.DOWN, .7f);
+            device.waitForIdle();
+            found = device.findObject(selector);
+        }
+        return object(selector);
+    }
     private UiObject2 object(BySelector selector) {
         UiObject2 result = device.wait(Until.findObject(selector), TIMEOUT);
         assertNotNull("Missing product control: " + selector, result);
@@ -192,29 +234,19 @@ public final class StepNoteDialogInstrumentationTest {
         assertEditorText(text);
     }
     private void assertEditorText(String expected) {
-        if (!expected.isEmpty()) {
-            assertEquals(expected, input().getText());
-            return;
-        }
-        // Android exposes an empty EditText's hint as accessibility text. The hint flag
-        // distinguishes an empty value from a user actually entering the hint string.
-        var root = instrumentation.getUiAutomation().getRootInActiveWindow();
-        assertNotNull(root);
-        var nodes = root.findAccessibilityNodeInfosByViewId(context.getPackageName() + ":id/step_note_input");
-        assertEquals(1, nodes.size());
-        assertTrue("Empty input must expose its hint, not entered text", nodes.get(0).isShowingHintText());
-        assertEquals(context.getString(R.string.step_note_hint), nodes.get(0).getHintText().toString());
+        // Compose exposes the editable value separately from its visual placeholder.
+        assertEquals(expected, Objects.toString(input().getText(), ""));
     }
     private void save() {
         assertKeyboardVisible();
-        object(By.res("android", "button1").text(context.getString(R.string.action_save))).click();
+        object(By.res("step-editor:save")).click();
         assertTrue("Save must close the dialog", device.wait(
-                Until.gone(By.res(context.getPackageName(), "step_note_input")), TIMEOUT));
+                Until.gone(By.res("step-editor:dialog")), TIMEOUT));
     }
     private void cancel() {
-        object(By.res("android", "button2")).click();
+        object(By.res("step-editor:cancel")).click();
         assertTrue("Cancel must close the dialog", device.wait(
-                Until.gone(By.res(context.getPackageName(), "step_note_input")), TIMEOUT));
+                Until.gone(By.res("step-editor:dialog")), TIMEOUT));
     }
     private void assertKeyboardVisible() {
         assertTrue("Soft keyboard must be visible while editing",
@@ -225,6 +257,10 @@ public final class StepNoteDialogInstrumentationTest {
 
     private void assertStored(String expected) {
         assertEquals(expected, container.database.steps().template(templateId).note);
+        assertExecutionStored(expected);
+    }
+
+    private void assertExecutionStored(String expected) {
         if (occurrenceStepId == null) return;
         assertEquals(expected, container.database.steps().occurrenceStep(occurrenceStepId).note);
         assertFalse(container.database.steps().occurrenceStep(occurrenceStepId).done);

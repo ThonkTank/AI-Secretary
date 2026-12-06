@@ -72,9 +72,13 @@ final class TodayStepDialogs {
         loading = kind;
         generation++;
         submit("load " + kind, () -> {
-            if (kind == Kind.STEP) return StepEditDraft.from(today.editStep.load(stepId));
+            if (kind == Kind.STEP) {
+                var step = today.editStep.loadIfAvailable(stepId);
+                if (step != null) return StepEditDraft.from(step);
+                // An existing execution can outlive its source and still keep editable notes.
+            }
             StepNote note = today.editStepNote.load(stepId);
-            if (note == null) throw new IllegalArgumentException("Step no longer exists");
+            if (note == null) throw new IllegalArgumentException("Der Schritt ist nicht mehr vorhanden.");
             return new StepNoteDraft(note.id, note.note, "", false);
         }, this::setDraft, error -> {
             loading = null;

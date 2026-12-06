@@ -20,8 +20,14 @@ focus shows its current section, so advancing through empty sections has visible
 `TodayViewModel.dispatch` serializes Today actions. The ViewModel routes placement, flow,
 reward and timer actions directly. `TodayCoordinator` owns step selection and the in-card
 reorder preview. Dropping a step emits one `ReorderWrite` whose ID correlates success or
-failure with that drag. The detail sort dialog commits its full list of open step IDs on
-confirmation.
+failure with that drag. Open normal steps can be reordered directly by long-press drag
+or the existing accessibility move actions; there is no separate sort mode or dialog.
+The order still belongs to the selected execution, not the reusable template.
+The footer's + Schritt button opens the existing add dialog directly.
+RemoveTodayStep deletes the selected untouched execution and its reusable template in the
+same transaction after confirmation; a fresh check rejects completed steps, recorded results,
+timers and non-normal tasks. Other materialized executions, reward bookings and history are
+not changed. A repeated removal of the same identity returns UNAVAILABLE without another write.
 
 The `today_placements` table is keyed by item kind and ID. It stores the visibility date,
 presentation section and queue position. `Integer.MAX_VALUE` represents returning at the
