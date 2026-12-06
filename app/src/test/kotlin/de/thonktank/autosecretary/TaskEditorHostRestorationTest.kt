@@ -4,8 +4,7 @@ import android.os.Bundle
 import android.os.Parcel
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModelProvider
-import de.thonktank.autosecretary.domain.model.Recurrence
-import de.thonktank.autosecretary.domain.model.TaskSlot
+import de.thonktank.autosecretary.editor.EditorStepChange
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -24,12 +23,17 @@ class TaskEditorHostRestorationTest {
         val previous = editor(firstHost.get())
         previous.dispatch(TaskEditorAction.openNew())
         val steps = List(480) { index -> "Schritt $index — " + "Ü".repeat(1400) }
-        val populated = TaskEditorTestFixtures.withLabels(previous.state().value.content,
-            "Titel   ", TaskSlot.MIDDAY, Recurrence.DAILY, 2, 0, steps,
-        )
-        val draft = populated.withPage(EditorUiState.Page.STEPS, true)
-            .withExpandedStep(populated.draft.steps[7].id)
-        previous.dispatch(TaskEditorAction.draftChanged(draft))
+        val generation = previous.state().value.inputGeneration
+        fun input(action: TaskEditorAction) = previous.dispatch(TaskEditorAction.input(generation, action))
+        input(TaskEditorAction.title("Titel   "))
+        steps.forEach { label ->
+            input(TaskEditorAction.addStep())
+            val id = checkNotNull(previous.state().value.content.navigation.expandedStepId)
+            input(TaskEditorAction.changeStep(id, EditorStepChange.title(label)))
+        }
+        input(TaskEditorAction.navigate(EditorUiState.Page.STEPS, true))
+        input(TaskEditorAction.expandStep(previous.state().value.content.draft.steps[7].id))
+        val draft = previous.state().value.content
         val saved = Bundle()
         try {
             firstHost.pause().saveInstanceState(saved).stop()
@@ -63,7 +67,8 @@ class TaskEditorHostRestorationTest {
             assertTrue(content.dirty)
             assertEquals(draft.navigation.page, content.navigation.page)
             assertEquals(draft.navigation.expandedStepId, content.navigation.expandedStepId)
-            current.dispatch(TaskEditorAction.dismiss())
+            current.dispatch(TaskEditorAction.input(screen.inputGeneration, TaskEditorAction.requestClose()))
+            current.dispatch(TaskEditorAction.input(screen.inputGeneration, TaskEditorAction.confirmPrompt(EditorUiState.Prompt.DISCARD)))
         } finally {
             secondHost.pause().stop().destroy()
         }

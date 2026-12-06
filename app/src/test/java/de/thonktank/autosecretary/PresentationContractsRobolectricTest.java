@@ -116,11 +116,7 @@ public final class PresentationContractsRobolectricTest {
         activity.setContentView(root);
         TaskEditorCoordinator coordinator = new TaskEditorCoordinator(activity, root, dashboard,
                 new TaskEditorComposeHostView.Listener() {
-                    @Override public void onDraftChanged(EditorUiState draft) { }
-                    @Override public void onSave(EditorUiState draft) { }
-                    @Override public void onDelete(String taskId) { }
-
-                    @Override public void onDismiss() { }
+                    @Override public void onAction(TaskEditorAction action) { }
                 });
         DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO);
 
@@ -153,11 +149,7 @@ public final class PresentationContractsRobolectricTest {
         activity.setContentView(root);
         TaskEditorCoordinator coordinator = new TaskEditorCoordinator(activity, root, dashboard,
                 new TaskEditorComposeHostView.Listener() {
-                    @Override public void onDraftChanged(EditorUiState draft) { }
-                    @Override public void onSave(EditorUiState draft) { }
-                    @Override public void onDelete(String taskId) { }
-
-                    @Override public void onDismiss() { }
+                    @Override public void onAction(TaskEditorAction action) { }
                 });
         DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO);
 

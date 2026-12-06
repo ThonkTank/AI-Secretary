@@ -3,7 +3,7 @@ package de.thonktank.autosecretary.presentation.today;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner;
 import de.thonktank.autosecretary.AppContainer;
 import de.thonktank.autosecretary.Clock;
-import de.thonktank.autosecretary.EditorStepState;
+import de.thonktank.autosecretary.editor.EditorStepChange;
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.RepetitionInputReducer;
 import de.thonktank.autosecretary.RepetitionInputState;
@@ -297,7 +297,9 @@ public final class TodayViewModel extends ViewModel {
     }
 
     @MainThread public void setStepDialogsAvailable(boolean available) { stepDialogs.setAvailable(available); }
-    @MainThread public void changeStepEdit(EditorStepState value) { stepDialogs.changeStep(value); }
+    @MainThread public void changeStepEdit(String dialogId, String stepId, EditorStepChange change) {
+        stepDialogs.changeStep(dialogId, stepId, change);
+    }
     @MainThread public void changeStepNote(String text) { stepDialogs.changeNote(text); }
     @MainThread public void cancelStepDialog() { stepDialogs.cancel(); }
     @MainThread public void saveStepDialog() { stepDialogs.save(); }

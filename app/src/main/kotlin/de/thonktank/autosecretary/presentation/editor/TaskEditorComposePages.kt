@@ -40,7 +40,7 @@ import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode
 import de.thonktank.autosecretary.domain.model.Recurrence
 import de.thonktank.autosecretary.domain.model.TaskBoundKind
 import de.thonktank.autosecretary.domain.model.TimeOfDay
-import de.thonktank.autosecretary.editor.TaskEditorStateReducer
+import de.thonktank.autosecretary.TaskEditorAction
 import de.thonktank.autosecretary.presentation.TaskEditorTextFormatter
 import java.time.LocalDate
 import java.time.ZoneId
@@ -52,7 +52,7 @@ internal fun EditorPageContent(
     today: LocalDate,
     layout: EditorLayout,
     formatter: TaskEditorTextFormatter,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
     modifier: Modifier,
 ) {
     Column(modifier) {
@@ -61,12 +61,12 @@ internal fun EditorPageContent(
                 state,
                 palette,
                 layout,
-                dispatcher,
+                onAction,
             )
-            state.navigation.page == EditorUiState.Page.TITLE -> EditorTitlePage(state, palette, today, dispatcher)
-            state.navigation.page == EditorUiState.Page.SCHEDULE -> EditorSchedulePage(state, palette, layout, dispatcher)
-            state.navigation.page == EditorUiState.Page.STEPS -> EditorStepsPage(state, palette, layout, formatter, dispatcher)
-            else -> EditorSummaryPage(state, palette, formatter, dispatcher)
+            state.navigation.page == EditorUiState.Page.TITLE -> EditorTitlePage(state, palette, today, onAction)
+            state.navigation.page == EditorUiState.Page.SCHEDULE -> EditorSchedulePage(state, palette, layout, onAction)
+            state.navigation.page == EditorUiState.Page.STEPS -> EditorStepsPage(state, palette, layout, formatter, onAction)
+            else -> EditorSummaryPage(state, palette, formatter, onAction)
         }
     }
 }
@@ -76,7 +76,7 @@ private fun EditorTitlePage(
     state: EditorUiState,
     palette: DayPalette,
     today: LocalDate,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
 ) {
     val titleError = state.hasIssue(ValidationIssue.Field.TITLE)
     val titleFocus = remember { FocusRequester() }
@@ -84,7 +84,7 @@ private fun EditorTitlePage(
     Question(R.string.editor_frage_titel, palette)
     EditorInput(
         value = state.draft.title,
-        onValueChange = { dispatcher.emit(TaskEditorStateReducer.updateTitle(state, it.take(120))) },
+        onValueChange = { onAction(TaskEditorAction.title(it.take(120))) },
         palette = palette,
         modifier = Modifier.fillMaxWidth().padding(top = 20.dp).height(52.dp),
         hint = stringResource(R.string.field_title_hint),
@@ -103,14 +103,14 @@ private fun EditorTitlePage(
     Label(R.string.field_note_label, palette, Modifier.padding(top = 26.dp, bottom = 4.dp))
     EditorInput(
         value = state.draft.note,
-        onValueChange = { dispatcher.emit(TaskEditorStateReducer.updateNote(state, it)) },
+        onValueChange = { onAction(TaskEditorAction.note(it)) },
         palette = palette,
         modifier = Modifier.fillMaxWidth(),
         hint = stringResource(R.string.field_note_hint),
         multiline = true,
         tag = "task:note",
     )
-    BoundOrDeadline(state, palette, today, dispatcher)
+    BoundOrDeadline(state, palette, today, onAction)
 }
 
 @Composable
@@ -118,7 +118,7 @@ private fun BoundOrDeadline(
     state: EditorUiState,
     palette: DayPalette,
     today: LocalDate,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
 ) {
     val context = LocalContext.current
     Label(
@@ -130,33 +130,33 @@ private fun BoundOrDeadline(
     ChipFlow {
         if (state.draft.recurrence == Recurrence.ONCE) {
             EditorChip(R.string.deadline_none, state.draft.deadlineOn == null, palette) {
-                dispatcher.emit(TaskEditorStateReducer.updateDeadline(state, null))
+                onAction(TaskEditorAction.deadline(null))
             }
             EditorChip(R.string.deadline_today, state.draft.deadlineOn == today, palette) {
-                dispatcher.emit(TaskEditorStateReducer.updateDeadline(state, today))
+                onAction(TaskEditorAction.deadline(today))
             }
             EditorChip(R.string.deadline_tomorrow, state.draft.deadlineOn == today.plusDays(1), palette) {
-                dispatcher.emit(TaskEditorStateReducer.updateDeadline(state, today.plusDays(1)))
+                onAction(TaskEditorAction.deadline(today.plusDays(1)))
             }
             val custom = state.draft.deadlineOn != null && state.draft.deadlineOn != today &&
                     state.draft.deadlineOn != today.plusDays(1)
             EditorChip(R.string.deadline_date, custom, palette) {
                 pickDate(context, state.draft.deadlineOn ?: today, today) {
-                    dispatcher.emit(TaskEditorStateReducer.updateDeadline(state, it))
+                    onAction(TaskEditorAction.deadline(it))
                 }
             }
         } else {
             EditorChip(R.string.bound_forever, state.draft.boundKind == TaskBoundKind.FOREVER, palette) {
-                dispatcher.emit(TaskEditorStateReducer.updateBoundKind(state, TaskBoundKind.FOREVER, today))
+                onAction(TaskEditorAction.boundKind(TaskBoundKind.FOREVER))
             }
             EditorChip(R.string.bound_until, state.draft.boundKind == TaskBoundKind.UNTIL_DATE, palette) {
-                dispatcher.emit(TaskEditorStateReducer.updateBoundKind(state, TaskBoundKind.UNTIL_DATE, today))
+                onAction(TaskEditorAction.boundKind(TaskBoundKind.UNTIL_DATE))
             }
             EditorChip(R.string.bound_weeks, state.draft.boundKind == TaskBoundKind.FOR_WEEKS, palette) {
-                dispatcher.emit(TaskEditorStateReducer.updateBoundKind(state, TaskBoundKind.FOR_WEEKS, today))
+                onAction(TaskEditorAction.boundKind(TaskBoundKind.FOR_WEEKS))
             }
             EditorChip(R.string.bound_times, state.draft.boundKind == TaskBoundKind.N_TIMES, palette) {
-                dispatcher.emit(TaskEditorStateReducer.updateBoundKind(state, TaskBoundKind.N_TIMES, today))
+                onAction(TaskEditorAction.boundKind(TaskBoundKind.N_TIMES))
             }
         }
     }
@@ -166,14 +166,14 @@ private fun BoundOrDeadline(
             palette,
         ) {
             pickDate(context, state.draft.deadlineOn, today) {
-                dispatcher.emit(TaskEditorStateReducer.updateDeadline(state, it))
+                onAction(TaskEditorAction.deadline(it))
             }
         }
         state.draft.boundKind == TaskBoundKind.UNTIL_DATE && state.draft.recurrence != Recurrence.ONCE -> {
             val value = state.draft.boundUntilOn ?: today
             ValueLeaf(stringResource(R.string.bound_until_value, value.formatGerman()), palette) {
                 pickDate(context, value, today) {
-                    dispatcher.emit(TaskEditorStateReducer.updateBound(state, it, null, null))
+                    onAction(TaskEditorAction.boundDate(it))
                 }
             }
         }
@@ -184,7 +184,7 @@ private fun BoundOrDeadline(
                 palette,
             ) {
                 pickNumber(context, weeks) {
-                    dispatcher.emit(TaskEditorStateReducer.updateBound(state, today.plusWeeks(it.toLong()), it, null))
+                    onAction(TaskEditorAction.boundWeeks(it))
                 }
             }
         }
@@ -192,7 +192,7 @@ private fun BoundOrDeadline(
             val count = state.draft.remainingCount ?: 1
             ValueLeaf(stringResource(R.string.bound_times_value, count), palette) {
                 pickNumber(context, count.coerceAtLeast(1)) {
-                    dispatcher.emit(TaskEditorStateReducer.updateBound(state, null, null, it))
+                    onAction(TaskEditorAction.boundCount(it))
                 }
             }
         }
@@ -223,13 +223,13 @@ private fun EditorSchedulePage(
     state: EditorUiState,
     palette: DayPalette,
     layout: EditorLayout,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
 ) {
     Question(R.string.editor_frage_rhythmus, palette)
     ChipFlow(Modifier.padding(top = 24.dp)) {
         recurrenceChoices.forEach { (label, value) ->
             EditorChip(label, state.draft.recurrence == value, palette) {
-                dispatcher.emit(TaskEditorStateReducer.updateRecurrence(state, value))
+                onAction(TaskEditorAction.recurrence(value))
             }
         }
     }
@@ -241,7 +241,7 @@ private fun EditorSchedulePage(
                 palette = palette,
                 modifier = Modifier.padding(top = 14.dp),
             ) {
-                dispatcher.emit(TaskEditorStateReducer.updateWeekdays(state, it))
+                onAction(TaskEditorAction.toggleWeekday(it))
             }
             if (state.hasIssue(ValidationIssue.Field.WEEKDAYS)) ErrorText(R.string.err_weekdays_empty, palette)
         }
@@ -253,7 +253,7 @@ private fun EditorSchedulePage(
                 EditorInput(
                     value = state.draft.intervalDays.toString(),
                     onValueChange = {
-                        dispatcher.emit(TaskEditorStateReducer.updateInterval(state, it.toIntOrNull() ?: 0))
+                        onAction(TaskEditorAction.interval(it.toIntOrNull() ?: 0))
                     },
                     palette = palette,
                     modifier = Modifier.width(96.dp),
@@ -272,7 +272,7 @@ private fun EditorSchedulePage(
         ChipFlow {
             timeChoices.forEach { (label, value) ->
                 EditorChip(label, state.draft.timeOfDayMask and value.bit != 0, palette) {
-                    dispatcher.emit(TaskEditorStateReducer.toggleTime(state, value))
+                    onAction(TaskEditorAction.toggleTime(value))
                 }
             }
         }
@@ -284,14 +284,14 @@ private fun EditorSchedulePage(
                 state.draft.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE,
                 palette,
             ) {
-                dispatcher.emit(TaskEditorStateReducer.updateMissedOccurrenceMode(state, MissedOccurrenceMode.COLLAPSE))
+                onAction(TaskEditorAction.missedOccurrences(MissedOccurrenceMode.COLLAPSE))
             }
             EditorChip(
                 R.string.backlog_accumulate,
                 state.draft.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE,
                 palette,
             ) {
-                dispatcher.emit(TaskEditorStateReducer.updateMissedOccurrenceMode(state, MissedOccurrenceMode.ACCUMULATE))
+                onAction(TaskEditorAction.missedOccurrences(MissedOccurrenceMode.ACCUMULATE))
             }
         }
         EditorText(
@@ -302,14 +302,14 @@ private fun EditorSchedulePage(
             serif = false,
         )
     }
-    DurationPicker(state, palette, dispatcher)
+    DurationPicker(state, palette, onAction)
 }
 
 @Composable
 private fun DurationPicker(
     state: EditorUiState,
     palette: DayPalette,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
 ) {
     Label(R.string.field_duration_label, palette, Modifier.padding(top = 24.dp, bottom = 10.dp))
     val fixed = listOf(15 to R.string.duration_15, 30 to R.string.duration_30,
@@ -323,11 +323,11 @@ private fun DurationPicker(
     ChipFlow {
         fixed.forEach { (minutes, label) ->
             EditorChip(label, state.draft.estimatedMinutes == minutes, palette) {
-                dispatcher.emit(TaskEditorStateReducer.updateDuration(state, minutes))
+                onAction(TaskEditorAction.duration(minutes))
             }
         }
         EditorChip(R.string.duration_custom, custom, palette) {
-            dispatcher.emit(TaskEditorStateReducer.updateDuration(state, state.draft.estimatedMinutes ?: 20))
+            onAction(TaskEditorAction.customDuration())
         }
     }
     if (custom) {
@@ -335,7 +335,7 @@ private fun DurationPicker(
             value = state.draft.estimatedMinutes,
             unit = R.string.duration_custom_unit,
             palette = palette,
-            onValueChange = { dispatcher.emit(TaskEditorStateReducer.updateDuration(state, it)) },
+            onValueChange = { onAction(TaskEditorAction.duration(it)) },
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             tag = "task:duration",
             focusRequester = durationFocus,
@@ -349,7 +349,7 @@ private fun EditorSummaryPage(
     state: EditorUiState,
     palette: DayPalette,
     formatter: TaskEditorTextFormatter,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
 ) {
     val titleDescription = stringResource(
         R.string.a11y_editor_summary_row,
@@ -362,7 +362,7 @@ private fun EditorSummaryPage(
         modifier = Modifier.fillMaxWidth().padding(bottom = 9.dp),
         rotation = -.7f,
         clickableLabel = titleDescription,
-        onClick = { dispatcher.navigate(EditorUiState.Page.TITLE, true) },
+        onClick = { onAction(TaskEditorAction.navigate(EditorUiState.Page.TITLE, true)) },
         padding = PaddingValues(horizontal = 26.dp, vertical = 24.dp),
     ) {
         Column {
@@ -393,7 +393,7 @@ private fun EditorSummaryPage(
         EditorUiState.Page.TITLE,
     )
     rows.forEachIndexed { index, item ->
-        SummaryRow(item, index, palette) { dispatcher.navigate(item.page, true) }
+        SummaryRow(item, index, palette) { onAction(TaskEditorAction.navigate(item.page, true)) }
     }
 }
 
@@ -436,7 +436,7 @@ internal fun WeekdayPicker(
     columns: Int,
     palette: DayPalette,
     modifier: Modifier = Modifier,
-    onChange: (Int) -> Unit,
+    onToggle: (Int) -> Unit,
 ) {
     val labels = listOf(
         R.string.day_mon, R.string.day_tue, R.string.day_wed, R.string.day_thu,
@@ -451,7 +451,7 @@ internal fun WeekdayPicker(
                         label = label,
                         selected = mask and (1 shl index) != 0,
                         palette = palette,
-                        onClick = { onChange(mask xor (1 shl index)) },
+                        onClick = { onToggle(1 shl index) },
                         modifier = Modifier.weight(1f),
                     )
                 }

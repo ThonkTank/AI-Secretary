@@ -134,7 +134,7 @@ public final class TaskEditorViewModel extends ViewModel {
                     }
                     session = committed ? null : recovered;
                     creationRequest = receipt;
-                    current = current.withContent(editor);
+                    current = current.withContent(editor, openGeneration);
                     rememberReference();
                     state.setValue(current);
                 }
@@ -145,7 +145,7 @@ public final class TaskEditorViewModel extends ViewModel {
             synchronized (lock) {
                 if (generation != openGeneration) return;
                 // Keep the original reference for another recovery attempt.
-                current = current.withContent(EditorUiState.closed());
+                current = current.withContent(EditorUiState.closed(), openGeneration);
                 enqueueLocked(new TaskEditorRequest(nextRequestIdLocked(), texts.text(R.string.error_editor_session_restore)));
                 state.setValue(current);
             }
@@ -165,17 +165,27 @@ public final class TaskEditorViewModel extends ViewModel {
         if (action instanceof TaskEditorAction.Open) {
             TaskEditorAction.Open open = (TaskEditorAction.Open) action;
             open(open.taskId, open.stepId, open.addStep);
-        } else if (action instanceof TaskEditorAction.DraftChanged)
-            changeDraft(((TaskEditorAction.DraftChanged) action).draft);
-        else if (action instanceof TaskEditorAction.Save)
-            save(((TaskEditorAction.Save) action).draft);
-        else if (action instanceof TaskEditorAction.Delete)
-            delete(((TaskEditorAction.Delete) action).taskId);
-        else if (action instanceof TaskEditorAction.Dismiss)
-            dismiss();
+        } else if (action instanceof TaskEditorAction.Input)
+            input((TaskEditorAction.Input) action);
         else if (action instanceof TaskEditorAction.RequestAcknowledged)
             acknowledgeRequest(((TaskEditorAction.RequestAcknowledged) action).requestId);
-        else throw new IllegalArgumentException("Unsupported editor action " + action.getClass());
+        else throw new IllegalArgumentException("Editor input requires its opening generation");
+    }
+
+    private void input(TaskEditorAction.Input input) {
+        synchronized (lock) {
+            if (input.generation != openGeneration) return;
+            TaskEditorStateReducer.Transition next =
+                    TaskEditorStateReducer.reduce(current.content, input.event, clock.today());
+            switch (next.effect) {
+                case SAVE -> persistDraft(next.state);
+                case DELETE -> delete(next.state.taskId);
+                case DISMISS -> dismiss();
+                case NONE -> {
+                    if (next.state != current.content) setContent(next.state);
+                }
+            }
+        }
     }
 
     private void open(String taskId, String stepId, boolean addStep) {
@@ -209,7 +219,7 @@ public final class TaskEditorViewModel extends ViewModel {
                     finish(key);
                     synchronized (lock) {
                         if (generation != openGeneration) return;
-                        current = current.withContent(EditorUiState.closed());
+                        current = current.withContent(EditorUiState.closed(), openGeneration);
                         persistContent();
                         enqueueLocked(new TaskEditorRequest(nextRequestIdLocked(), "Ablauf bearbeiten", taskId));
                     }
@@ -232,28 +242,10 @@ public final class TaskEditorViewModel extends ViewModel {
         setContent(EditorUiState.closed());
     }
 
-    private void changeDraft(EditorUiState draft) {
-        if (draft.open && !draft.loading) setContent(draft);
-    }
-
-    private void save(EditorUiState draft) {
-        if (draft.conflict == null) {
-            persistDraft(draft);
-            return;
-        }
-        if (!draft.conflict.complete()) return;
-        try {
-            persistDraft(draft.resolvedConflict());
-        } catch (IllegalArgumentException incompatibleChoices) {
-            setContent(draft.withFeedback(draft.feedback.issues, EditorUiState.Prompt.NONE,
-                    incompatibleChoices.getMessage()));
-        }
-    }
-
     private void persistDraft(EditorUiState draft) {
         Set<ValidationIssue> issues = new TaskEditorValidator().issues(draft, clock.today());
         if (!issues.isEmpty()) {
-            setContent(TaskEditorStateReducer.allValidationAttempted(draft, issues));
+            setContent(TaskEditorStateReducer.routeValidationFailure(draft, issues));
             return;
         }
         UiCommand key = new UiCommand(draft.taskId == null ? UiCommand.Kind.CREATE
@@ -337,7 +329,7 @@ public final class TaskEditorViewModel extends ViewModel {
         logger.error("TaskEditorViewModel", "Editor load failed", error);
         synchronized (lock) {
             if (generation != openGeneration) return;
-            current = current.withContent(EditorUiState.closed());
+            current = current.withContent(EditorUiState.closed(), openGeneration);
             persistContent();
             enqueueLocked(new TaskEditorRequest(nextRequestIdLocked(), message));
         }
@@ -346,7 +338,7 @@ public final class TaskEditorViewModel extends ViewModel {
     private void publishIfCurrent(long generation, EditorUiState value) {
         synchronized (lock) {
             if (generation != openGeneration) return;
-            current = current.withContent(value);
+            current = current.withContent(value, openGeneration);
             persistContent();
             state.setValue(current);
         }
@@ -354,7 +346,7 @@ public final class TaskEditorViewModel extends ViewModel {
 
     private void setContent(EditorUiState value) {
         synchronized (lock) {
-            current = current.withContent(value);
+            current = current.withContent(value, openGeneration);
             persistContent();
             state.setValue(current);
         }

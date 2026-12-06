@@ -26,6 +26,14 @@ verwenden denselben Compose-Dialograhmen und gemeinsame Speichern-/Abbrechen-Akt
 Der Besitzer bestimmt anhand des aktiven Entwurfs die fachliche Operation; der Host besitzt
 keinen zweiten Notizdialog. Das Notizfeld ist auch mit dem Wizard geteilt.
 
+Die vollständigen Schrittfelder liefern einzelne `EditorStepChange`-Aktionen. Der Besitzer
+prüft Dialog- und Schrittidentität und verarbeitet die Änderung am aktuellen Schritt.
+Satzanzahl/Wiederholungen, Minuten/Sekunden und Wochentage können deshalb nacheinander aus
+derselben dargestellten Ansicht geändert werden, ohne ihre jeweiligen anderen Werte
+zurückzusetzen. Eingaben aus einer inzwischen abgewählten Mengen-, Pausen- oder Rhythmusart
+ändern den neuen Modus nicht. Der ursprüngliche Schritt bleibt als Speicherbasis erhalten;
+der reine Notizmodus behält seinen bisherigen Eingabe- und Speichervertrag.
+
 `SavedStateHandle` bewahrt die bestehenden `step`-/`note`-Formate unter `today.stepDialog`;
 Erstellungsentwürfe verwenden den eigenen `create`-Zweig.
 Alte Notizentwürfe behalten ihren Text und Fehlerzustand auch dann, wenn noch eine Vorlage
@@ -110,7 +118,11 @@ Abbruch, asynchrone Antworten und den Belegabgleich vor der erneuten Bearbeitbar
 
 `StepQuickEditRobolectricTest` prüft produktive Use Cases, TodayViewModel und Room auf API 26/35,
 einschließlich Transaktionsabbruch, konkurrierendem Fortschritt, unveränderten Ergebnissen und
-Timern, Ablaufkandidaten sowie Entwurfswiederherstellung. Historische Notiz-Bundles werden
+Timern, Ablaufkandidaten sowie Entwurfswiederherstellung. Mehrere Feldaktionen vor einer
+erneuten Darstellung werden gemeinsam gespeichert; eine andere Ausführung derselben Vorlage
+weist die alte Dialogidentität ab. `EditorStepChangeTest` prüft zusätzlich aktuelle
+Geschwisterwerte, Zeitbestandteile, Moduswechsel und unvollständige Eingaben.
+Historische Notiz-Bundles werden
 ausdrücklich für verknüpfte und verwaiste Ziele eingelesen. `PresentationStateRobolectricTest`
 prüft zusätzlich ausstehende Ladeaufträge und Abbruchregeln. `StepEditorHostRobolectricTest`
 prüft mit der Compose-Testlaufzeit die echten Fenster bei Navigation, die Anfragefolge und

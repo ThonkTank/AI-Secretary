@@ -227,9 +227,8 @@ public final class UiComponentRobolectricTest {
             TaskEditorViewModel editor = new ViewModelProvider(activity,
                     new TaskEditorViewModel.Factory(container)).get(TaskEditorViewModel.class);
             editor.dispatch(TaskEditorAction.openNew());
-            editor.dispatch(TaskEditorAction.draftChanged(
-                    de.thonktank.autosecretary.editor.TaskEditorStateReducer.updateTitle(
-                            editor.state().getValue().content, "Erhaltener Entwurf")));
+            editor.dispatch(TaskEditorAction.input(editor.state().getValue().inputGeneration,
+                    TaskEditorAction.title("Erhaltener Entwurf")));
             activity.getIntent().putExtra(MainActivity.OPEN_EDITOR, true);
 
             activity = controller.recreate().get();

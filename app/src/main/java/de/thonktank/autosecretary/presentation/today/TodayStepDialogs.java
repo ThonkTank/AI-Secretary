@@ -12,6 +12,7 @@ import androidx.lifecycle.SavedStateHandle;
 import de.thonktank.autosecretary.EditorStepState;
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.StepEditorValidator;
+import de.thonktank.autosecretary.editor.EditorStepChange;
 import de.thonktank.autosecretary.domain.model.StepNote;
 import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
@@ -117,14 +118,18 @@ final class TodayStepDialogs {
             setDraft(new StepNoteDraft(draft.id, text, "", false));
     }
 
-    void changeStep(EditorStepState value) {
-        if (draft == null || !draft.editable() || closed) return;
+    void changeStep(String dialogId, String stepId, EditorStepChange change) {
+        if (draft == null || !draft.id.equals(dialogId) || !draft.editable() || closed) return;
         if (draft instanceof StepEditDraft) {
             StepEditDraft step = (StepEditDraft) draft;
-            if (step.step.id.equals(value.id)) setDraft(step.change(value));
+            if (!step.step.id.equals(stepId)) return;
+            EditorStepState changed = change.apply(step.step);
+            if (changed != step.step) setDraft(step.change(changed));
         } else if (draft instanceof StepCreateDraft) {
             StepCreateDraft step = (StepCreateDraft) draft;
-            if (step.step.id.equals(value.id)) setDraft(step.change(value));
+            if (!step.step.id.equals(stepId)) return;
+            EditorStepState changed = change.apply(step.step);
+            if (changed != step.step) setDraft(step.change(changed));
         }
     }
 

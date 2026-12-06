@@ -14,7 +14,8 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.LocalDensity
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.EditorUiState
-import de.thonktank.autosecretary.TaskEditorValidator
+import de.thonktank.autosecretary.TaskEditorAction
+import de.thonktank.autosecretary.TaskEditorScreenState
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -28,14 +29,11 @@ class TaskEditorComposeHostView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
 ) : AbstractComposeView(context, attrs) {
-    interface Listener {
-        fun onDraftChanged(draft: EditorUiState)
-        fun onSave(draft: EditorUiState)
-        fun onDelete(taskId: String)
-        fun onDismiss()
+    fun interface Listener {
+        fun onAction(action: TaskEditorAction)
     }
 
-    private var editorState by mutableStateOf(EditorUiState.closed())
+    private var screen by mutableStateOf(TaskEditorScreenState(EditorUiState.closed(), emptyList()))
     private var palette by mutableStateOf(DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO))
     private var today by mutableStateOf(LocalDate.now())
     private var listener: Listener? = null
@@ -47,25 +45,20 @@ class TaskEditorComposeHostView @JvmOverloads constructor(
     }
 
     fun bind(
-        state: EditorUiState,
+        state: TaskEditorScreenState,
         palette: DayPalette,
         today: LocalDate,
         listener: Listener,
     ) {
         this.listener = listener
-        this.editorState = state
+        this.screen = state
         this.palette = palette
         this.today = today
     }
 
     fun handleBack(): Boolean {
-        if (!editorState.open) return false
-        TaskEditorComposeDispatcher(
-            editorState,
-            today,
-            callbacks(),
-            TaskEditorValidator(),
-        ).back()
+        if (!screen.content.open) return false
+        actions(screen.inputGeneration)(TaskEditorAction.back())
         return true
     }
 
@@ -83,22 +76,22 @@ class TaskEditorComposeHostView @JvmOverloads constructor(
     override fun Content() {
         val density = LocalDensity.current
         val focusedInputTag = rememberSaveable { mutableStateOf<String?>(null) }
+        val generation = screen.inputGeneration
+        val onAction = remember(generation) { actions(generation) }
         CompositionLocalProvider(LocalEditorFocusedInputTag provides focusedInputTag) {
             TaskEditorComposeScreen(
-                editorState,
+                screen.content,
                 palette,
                 today,
-                remember(listener) { callbacks() },
+                onAction,
                 contentTopInset = with(density) { topInsetPx.toDp() },
                 contentBottomInset = with(density) { bottomInsetPx.toDp() },
             )
         }
     }
 
-    private fun callbacks() = TaskEditorComposeCallbacks(
-        onDraftChanged = { listener?.onDraftChanged(it) },
-        onSave = { listener?.onSave(it) },
-        onDelete = { listener?.onDelete(it) },
-        onDismiss = { listener?.onDismiss() },
-    )
+    /** A native picker retains this generation even after a later editor has been bound. */
+    private fun actions(generation: Long): (TaskEditorAction) -> Unit = { action ->
+        listener?.onAction(TaskEditorAction.input(generation, action))
+    }
 }
