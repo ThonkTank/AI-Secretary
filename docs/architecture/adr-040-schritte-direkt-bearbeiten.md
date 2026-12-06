@@ -71,7 +71,9 @@ aktualisieren App und Widget. Das Datenbankschema bleibt unverändert.
 einschließlich Transaktionsabbruch, konkurrierendem Fortschritt, unveränderten Ergebnissen und
 Timern, Ablaufkandidaten sowie Entwurfswiederherstellung. Historische Notiz-Bundles werden
 ausdrücklich für verknüpfte und verwaiste Ziele eingelesen. `PresentationStateRobolectricTest`
-prüft zusätzlich ausstehende Ladeaufträge, Bildschirmwechsel und die Anfragefolge des Hosts.
+prüft zusätzlich ausstehende Ladeaufträge und Abbruchregeln. `StepEditorHostRobolectricTest`
+prüft mit der Compose-Testlaufzeit die echten Fenster bei Navigation, die Anfragefolge und
+die Wiederherstellung des Hosts.
 Bestehende Wizard-Goldens sichern die extrahierten Eingaben ab.
 `StepQuickEditorGoldenRobolectricTest` sichert vollständige und reine Notizdialoge jeweils
 hell, dunkel und mit 160 % Schriftgröße im Golden-Profil ab.

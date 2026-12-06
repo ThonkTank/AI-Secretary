@@ -37,17 +37,11 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import android.app.AlertDialog;
-import android.app.Dialog;
 import android.content.Context;
-import android.content.res.Configuration;
-import android.view.View;
 
 import androidx.arch.core.executor.testing.InstantTaskExecutorRule;
 import androidx.lifecycle.SavedStateHandle;
 import androidx.lifecycle.Lifecycle;
-import androidx.lifecycle.ViewModel;
-import androidx.lifecycle.ViewModelProvider;
 import androidx.lifecycle.LifecycleOwner;
 import androidx.lifecycle.LifecycleRegistry;
 import androidx.room.Room;
@@ -96,16 +90,10 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TestRule;
 import org.junit.runner.RunWith;
-import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.android.controller.ActivityController;
-import org.robolectric.shadows.ShadowAlertDialog;
-import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.annotation.Config;
-import org.robolectric.shadows.ShadowChoreographer;
 import org.robolectric.shadows.ShadowLooper;
 
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayDeque;
@@ -135,7 +123,6 @@ public final class PresentationStateRobolectricTest {
     private final RecordingLogger logger = new RecordingLogger();
     private final AtomicInteger ids = new AtomicInteger();
     private TodayViewModel viewModel;
-    private MainActivity dialogHostActivity;
     private TaskEditorViewModel editorViewModel;
     private PresentationInvalidationSource invalidationSource;
     private CalendarInvalidationSource calendarInvalidations;
@@ -362,87 +349,6 @@ public final class PresentationStateRobolectricTest {
         assertNull(value().stepDialog);
     }
 
-    @Test public void hostRetainsNoteAcrossNavigationAndPresentsQueuedRequestAfterDismissal() throws Exception {
-        SavedStateHandle saved = legacyNoteDialog("step", "Entwurf", "");
-        viewModel = newViewModel(saved, new DirectExecutor());
-        try (AutoCloseable windows = visibleTestWindows();
-                ActivityController<MainActivity> host = Robolectric.buildActivity(MainActivity.class)) {
-            MainActivity activity = host.get();
-            mountTodayHost(host);
-            Dialog firstNote = awaitStepEditorWindow();
-
-            AppShellViewModel shell = new ViewModelProvider(activity).get(AppShellViewModel.class);
-            shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.OPTIONS));
-            awaitDialogState(() -> !firstNote.isShowing(), "Note window must close outside Today");
-            viewModel.dispatch(TodayAction.requestClose("other", "Andere Aufgabe"));
-            AlertDialog outsideToday = awaitConfirmationWindow();
-            assertEquals("Entwurf", noteDraft().text);
-            outsideToday.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
-            awaitDialogState(() -> !outsideToday.isShowing() && value().firstRequest() == null,
-                    "Dismissed outside-Today confirmation must be acknowledged");
-
-            shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.TODAY));
-            Dialog returnedNote = awaitStepEditorWindow();
-            assertEquals("Entwurf", noteDraft().text);
-
-            viewModel.dispatch(TodayAction.requestClose("task", "Aufgabe"));
-            ShadowLooper.idleMainLooper();
-            assertSame(returnedNote, ShadowDialog.getLatestDialog());
-            assertTrue(returnedNote.isShowing());
-            viewModel.cancelStepDialog();
-            AlertDialog confirmation = awaitConfirmationWindow();
-            awaitDialogState(() -> !returnedNote.isShowing(),
-                    "Dismissed draft must release its Compose window");
-            assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, value().firstRequest().kind);
-            confirmation.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
-            awaitDialogState(() -> !confirmation.isShowing() && value().firstRequest() == null,
-                    "Queued confirmation must be acknowledged after draft dismissal");
-        }
-    }
-
-    @Test public void recreationKeepsVisibleConfirmationInFrontOfLateNoteDraft() throws Exception {
-        String id = orphanNoteStep();
-        ManualExecutor worker = new ManualExecutor();
-        viewModel = newViewModel(new SavedStateHandle(), worker);
-        Dialog noteWindow;
-        try (AutoCloseable windows = visibleTestWindows();
-                ActivityController<MainActivity> host = Robolectric.buildActivity(MainActivity.class)) {
-            mountTodayHost(host);
-            viewModel.dispatch(TodayAction.editStep(id));
-            viewModel.dispatch(TodayAction.requestClose("task", "Aufgabe"));
-            AlertDialog original = awaitConfirmationWindow();
-            assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, value().firstRequest().kind);
-
-            worker.runAll();
-            awaitDialogState(() -> noteDraft() != null,
-                    "Loaded note must arrive behind the visible confirmation");
-            assertEquals(id, noteDraft().id);
-            assertSame(original, ShadowDialog.getLatestDialog());
-            assertTrue(original.isShowing());
-
-            MainActivity previousActivity = host.get();
-            Configuration rotated = new Configuration(previousActivity.getResources().getConfiguration());
-            rotated.orientation = rotated.orientation == Configuration.ORIENTATION_LANDSCAPE
-                    ? Configuration.ORIENTATION_PORTRAIT : Configuration.ORIENTATION_LANDSCAPE;
-            // Separate recreation from focus delivery so the paused frame can attach the new root.
-            host.configurationChange(rotated).visible();
-            assertFalse(previousActivity == host.get());
-            assertVisibleTodayHost(host);
-            host.windowFocusChanged(true);
-            assertFalse(original.isShowing());
-            AlertDialog recreated = awaitConfirmationWindow();
-            assertFalse(original == recreated);
-            assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, value().firstRequest().kind);
-            recreated.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
-            awaitDialogState(() -> !recreated.isShowing() && value().firstRequest() == null,
-                    "Recreated confirmation must be acknowledged before showing the draft");
-            noteWindow = awaitStepEditorWindow();
-            assertEquals("40 kg", noteDraft().text);
-        }
-        awaitDialogState(() -> !noteWindow.isShowing(),
-                "Destroying the host must dismiss its Compose window");
-    }
-
     @Test public void cancelInvalidatesAnOpenStillQueuedOnMain() throws Exception {
         String id = noteStep();
         ManualExecutor worker = new ManualExecutor();
@@ -490,88 +396,6 @@ public final class PresentationStateRobolectricTest {
                 () -> viewModel.dispatch(TodayAction.editStep(id)), null);
         new Thread(dispatch).start();
         dispatch.get(5, TimeUnit.SECONDS);
-    }
-
-    private void mountTodayHost(ActivityController<MainActivity> host) {
-        // Supply the controlled Today owner before the production host obtains it in onCreate.
-        new ViewModelProvider(host.get(), new ViewModelProvider.Factory() {
-            @Override public <T extends ViewModel> T create(Class<T> type) {
-                return type.cast(viewModel);
-            }
-        }).get(TodayViewModel.class);
-        host.setup();
-        assertVisibleTodayHost(host);
-    }
-
-    private static AutoCloseable visibleTestWindows() {
-        // Legacy Robolectric graphics omits the app-visible window flag even after setup/recreate.
-        // Model foreground windows with explicit frames so recurring animations cannot stall idle().
-        String key = "robolectric.areWindowsMarkedVisible";
-        String previous = System.getProperty(key);
-        boolean previouslyPaused = ShadowChoreographer.isPaused();
-        Duration previousFrameDelay = ShadowChoreographer.getFrameDelay();
-        ShadowChoreographer.setPaused(true);
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
-        System.setProperty(key, "true");
-        return () -> {
-            try {
-                // Drain host disposal before Robolectric clears the shared frame callback queue.
-                ShadowLooper.shadowMainLooper().idleFor(Duration.ofMillis(16));
-            } finally {
-                if (previous == null) System.clearProperty(key);
-                else System.setProperty(key, previous);
-                ShadowChoreographer.setFrameDelay(previousFrameDelay);
-                ShadowChoreographer.setPaused(previouslyPaused);
-            }
-        };
-    }
-
-    private void assertVisibleTodayHost(ActivityController<MainActivity> host) {
-        dialogHostActivity = host.get();
-        ShadowLooper.shadowMainLooper().idleFor(Duration.ofMillis(16));
-        View editorHost = dialogHostActivity.findViewById(R.id.step_quick_editor_host);
-        assertEquals(Lifecycle.State.RESUMED, dialogHostActivity.getLifecycle().getCurrentState());
-        assertTrue(editorHost.isAttachedToWindow());
-        assertEquals(View.VISIBLE, editorHost.getWindowVisibility());
-    }
-
-    private Dialog awaitStepEditorWindow() {
-        awaitDialogState(() -> {
-            Dialog latest = ShadowDialog.getLatestDialog();
-            return latest != null && latest.isShowing() && !(latest instanceof AlertDialog);
-        }, "Expected a visible Compose step editor");
-        return ShadowDialog.getLatestDialog();
-    }
-
-    private AlertDialog awaitConfirmationWindow() {
-        awaitDialogState(() -> {
-            Dialog latest = ShadowDialog.getLatestDialog();
-            return latest instanceof AlertDialog && latest.isShowing();
-        }, "Expected a visible confirmation in front of the retained draft");
-        return (AlertDialog) ShadowDialog.getLatestDialog();
-    }
-
-    private void awaitDialogState(java.util.function.BooleanSupplier expected, String message) {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (!expected.getAsBoolean() && System.nanoTime() < deadline) {
-            ShadowLooper.shadowMainLooper().idleFor(Duration.ofMillis(16));
-            Thread.yield();
-        }
-        if (!expected.getAsBoolean()) {
-            Dialog latest = ShadowDialog.getLatestDialog();
-            fail(message + "; latest=" + (latest == null ? "none"
-                    : latest.getClass().getName() + ", showing=" + latest.isShowing())
-                    + "; draft=" + value().stepDialog + "; " + describeDialogHost()
-                    + "\n" + PresentationTrace.describe());
-        }
-    }
-
-    private String describeDialogHost() {
-        if (dialogHostActivity == null) return "no activity";
-        View host = dialogHostActivity.findViewById(R.id.step_quick_editor_host);
-        return "hostLifecycle=" + dialogHostActivity.getLifecycle().getCurrentState()
-                + ", attached=" + host.isAttachedToWindow()
-                + ", windowVisibility=" + host.getWindowVisibility();
     }
 
     private String noteStep() {
