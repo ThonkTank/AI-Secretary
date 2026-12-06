@@ -114,7 +114,7 @@ class FlowTileEditorGoldenRobolectricTest {
                 assertTrue(file.length() > 1000)
                 GoldenAssertions.compare(FlowTileEditorGoldenRobolectricTest::class.java,
                     "/golden/flow-tiles/$name.png", File("src/test/resources/golden/flow-tiles", "$name.png"),
-                    File("build/reports/goldens/flow-tiles", name), bitmap, 0, 0.0, "UPDATE_FLOW_TILE_GOLDENS")
+                    File("build/reports/goldens/flow-tiles", name), bitmap, 0, 0.0)
             } finally { bitmap.recycle() }
         } finally {
             composition?.disposeComposition()

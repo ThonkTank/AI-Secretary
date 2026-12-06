@@ -94,7 +94,7 @@ public final class SetBarsGoldenRobolectricTest {
                 "/golden/focus-task/" + name + ".png",
                 new File("src/test/resources/golden/focus-task", name + ".png"),
                 new File("build/reports/goldens/focus-task", name), actual,
-                0, 0d, "UPDATE_FOCUS_TASK_GOLDENS");
+                0, 0d);
         actual.recycle();
     }
 }

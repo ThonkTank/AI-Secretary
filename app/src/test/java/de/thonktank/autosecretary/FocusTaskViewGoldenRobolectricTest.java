@@ -102,7 +102,7 @@ public final class FocusTaskViewGoldenRobolectricTest {
                 "/golden/focus-task/hidden-following-rings.png",
                 new File("src/test/resources/golden/focus-task/hidden-following-rings.png"),
                 new File("build/reports/goldens/focus-task/hidden-following-rings"),
-                actual, 0, 0d, "UPDATE_FOCUS_TASK_GOLDENS");
+                actual, 0, 0d);
         actual.recycle();
     }
 
@@ -134,7 +134,7 @@ public final class FocusTaskViewGoldenRobolectricTest {
                 "/golden/focus-task/" + name + ".png",
                 new File("src/test/resources/golden/focus-task", name + ".png"),
                 new File("build/reports/goldens/focus-task", name), actual,
-                0, 0d, "UPDATE_FOCUS_TASK_GOLDENS");
+                0, 0d);
         actual.recycle();
     }
 
