@@ -264,7 +264,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 && ((TextView) view).getText().toString().endsWith("Schritt 1")));
     }
 
-    @Test public void quickAddAndSortKeepTemplateAndExecutionOrderIndependent() {
+    @Test public void quickAddAndReorderKeepTemplateAndExecutionOrderIndependent() {
         TaskId task = add("Aufgabe", TaskSlot.MORNING);
         mount();
         title("Aufgabe");
@@ -272,7 +272,6 @@ public final class TodayActionIntegrationRobolectricTest {
         View addButton = find(content, view -> view.getId() == R.id.today_add_step);
         assertNotNull(addButton);
         assertEquals("+ Schritt", ((TextView) addButton).getText().toString());
-        assertNull(find(content, view -> view.getId() == R.id.today_edit_steps));
         for (String title : Arrays.asList("Erster", "Zweiter", "Dritter")) {
             viewModel.dispatch(TodayAction.addTodayStep(occurrence, title));
             render();
@@ -280,8 +279,13 @@ public final class TodayActionIntegrationRobolectricTest {
         var steps = repository.steps.occurrenceSteps(occurrence);
         assertEquals(Arrays.asList("Erster", "Zweiter", "Dritter"),
                 steps.stream().map(step -> step.text).collect(java.util.stream.Collectors.toList()));
-        viewModel.dispatch(TodayAction.sortTodaySteps(occurrence,
-                Arrays.asList(steps.get(2).id, steps.get(0).id, steps.get(1).id)));
+        List<String> canonical = steps.stream().map(step -> step.id)
+                .collect(java.util.stream.Collectors.toList());
+        String moving = steps.get(2).id;
+        viewModel.dispatch(TodayAction.beginReorder(moving, canonical));
+        viewModel.dispatch(TodayAction.previewReorder(moving,
+                Arrays.asList(moving, steps.get(0).id, steps.get(1).id)));
+        viewModel.dispatch(TodayAction.dropReorder(moving, steps.get(0).id));
         render();
         reopen();
         assertEquals(Arrays.asList("Dritter", "Erster", "Zweiter"),

@@ -20,12 +20,16 @@ import de.thonktank.autosecretary.presentation.today.TodayCoordinator;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 
 public final class TodayCoordinatorTest {
-    @Test public void immediateMoveProducesExactlyOnePersistenceCommand() {
+    @Test public void dragDropProducesExactlyOnePersistenceCommand() {
         List<ReorderWrite> commands = new ArrayList<>();
         TodayCoordinator coordinator = new TodayCoordinator(today(), commands::add, state -> { });
 
-        coordinator.applyStepAction(TodayAction.moveStep("a", null));
-        coordinator.applyStepAction(TodayAction.moveStep("a", null));
+        coordinator.applyStepAction(TodayAction.beginReorder("a", Arrays.asList("a", "b", "c")));
+        coordinator.applyStepAction(TodayAction.previewReorder("a", Arrays.asList("b", "c", "a")));
+        assertTrue("Dragging must not persist before a drop", commands.isEmpty());
+        coordinator.applyStepAction(TodayAction.dropReorder("a", null));
+        assertEquals(TodayFeatureState.Reorder.Phase.PERSISTING, coordinator.state().reorder.phase);
+        coordinator.applyStepAction(TodayAction.dropReorder("a", null));
 
         assertEquals(1, commands.size());
         assertEquals(coordinator.state().reorder.commandId, commands.get(0).commandId);
