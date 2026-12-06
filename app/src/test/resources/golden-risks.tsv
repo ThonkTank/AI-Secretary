@@ -84,6 +84,9 @@ WG-03	wood-grain/wide-dew-stress.png	Viele benachbarte Kreise und breite Tauform
 SQE-01	step-editor/compact-light.png	Der kompakte Schritteditor zeigt direkte Eingaben und den Hinweis für begonnene Schritte ohne Wizard-Navigation.
 SQE-02	step-editor/compact-dark.png	Dunkle Schrittbearbeitung erhält kontrastreiche Eingaben und eindeutige Speicheraktionen.
 SQE-03	step-editor/compact-large-text.png	Große Schrift lässt die Dialogaktionen erreichbar und den Formularinhalt scrollbar.
+SQE-04	step-editor/note-only-light.png	Reine Notizentwürfe zeigen mehrzeiligen Text und gemeinsame Dialogaktionen ohne erfundene Vorlagenfelder.
+SQE-05	step-editor/note-only-dark.png	Der dunkle Notizmodus hält Eingabetext, Feldmarkierung und Speicheraktion klar erkennbar.
+SQE-06	step-editor/note-only-large-text.png	Der Notizdialog hält bei 160 Prozent Schriftgröße alle Notizzeilen und beide Aktionen sichtbar.
 FT-13	focus-task/hidden-following-rings.png	Ausgeblendete Folgeschritte hinterlassen bei begrenzter Kartenhöhe keine verwaisten Jahresringe neben dem Fertig-Zähler.
 HS-20	homescreen/overview.png	Versetzte, leicht gedrehte Aufgabenblätter zeigen Termine und Tau-Gefäße.
 HS-21	homescreen/overview-320.png	Aufgabentitel, Fortschritt und Tau-Gefäße bleiben in der gefalteten Liste bei 320 dp sichtbar.

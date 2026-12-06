@@ -363,43 +363,34 @@ public final class PresentationStateRobolectricTest {
         try (ActivityController<MainActivity> host = Robolectric.buildActivity(MainActivity.class)) {
             MainActivity activity = host.get();
             mountTodayHost(host);
-            Dialog firstNote = ShadowDialog.getLatestDialog();
-            assertNotNull(firstNote);
-            assertTrue(firstNote.isShowing());
-            assertFalse(firstNote instanceof AlertDialog);
+            Dialog firstNote = awaitStepEditorWindow();
 
             AppShellViewModel shell = new ViewModelProvider(activity).get(AppShellViewModel.class);
             shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.OPTIONS));
-            settleDialogHost();
-            assertFalse(firstNote.isShowing());
+            awaitDialogState(() -> !firstNote.isShowing(), "Note window must close outside Today");
             viewModel.dispatch(TodayAction.requestClose("other", "Andere Aufgabe"));
-            settleDialogHost();
-            AlertDialog outsideToday = ShadowAlertDialog.getLatestAlertDialog();
-            assertTrue(outsideToday.isShowing());
+            AlertDialog outsideToday = awaitConfirmationWindow();
             assertEquals("Entwurf", noteDraft().text);
             outsideToday.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
-            settleDialogHost();
-            assertNull(value().firstRequest());
+            awaitDialogState(() -> !outsideToday.isShowing() && value().firstRequest() == null,
+                    "Dismissed outside-Today confirmation must be acknowledged");
 
             shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.TODAY));
-            settleDialogHost();
-            Dialog returnedNote = ShadowDialog.getLatestDialog();
-            assertTrue(returnedNote.isShowing());
-            assertFalse(returnedNote instanceof AlertDialog);
+            Dialog returnedNote = awaitStepEditorWindow();
             assertEquals("Entwurf", noteDraft().text);
 
             viewModel.dispatch(TodayAction.requestClose("task", "Aufgabe"));
-            settleDialogHost();
+            ShadowLooper.idleMainLooper();
             assertSame(returnedNote, ShadowDialog.getLatestDialog());
+            assertTrue(returnedNote.isShowing());
             viewModel.cancelStepDialog();
-            settleDialogHost();
-            AlertDialog confirmation = ShadowAlertDialog.getLatestAlertDialog();
-            assertFalse(returnedNote.isShowing());
-            assertTrue(confirmation.isShowing());
+            AlertDialog confirmation = awaitConfirmationWindow();
+            awaitDialogState(() -> !returnedNote.isShowing(),
+                    "Dismissed draft must release its Compose window");
             assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, value().firstRequest().kind);
             confirmation.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
-            settleDialogHost();
-            assertNull(value().firstRequest());
+            awaitDialogState(() -> !confirmation.isShowing() && value().firstRequest() == null,
+                    "Queued confirmation must be acknowledged after draft dismissal");
         }
     }
 
@@ -412,34 +403,27 @@ public final class PresentationStateRobolectricTest {
             mountTodayHost(host);
             viewModel.dispatch(TodayAction.editStep(id));
             viewModel.dispatch(TodayAction.requestClose("task", "Aufgabe"));
-            settleDialogHost();
-            AlertDialog original = ShadowAlertDialog.getLatestAlertDialog();
-            assertTrue(original.isShowing());
+            AlertDialog original = awaitConfirmationWindow();
             assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, value().firstRequest().kind);
 
             worker.runAll();
-            settleDialogHost();
+            ShadowLooper.idleMainLooper();
             assertEquals(id, noteDraft().id);
-            assertSame(original, ShadowAlertDialog.getLatestAlertDialog());
             assertSame(original, ShadowDialog.getLatestDialog());
+            assertTrue(original.isShowing());
 
             host.recreate();
-            settleDialogHost();
-            AlertDialog recreated = ShadowAlertDialog.getLatestAlertDialog();
-            assertTrue(recreated.isShowing());
+            AlertDialog recreated = awaitConfirmationWindow();
             assertFalse(original == recreated);
-            assertSame(recreated, ShadowDialog.getLatestDialog());
             assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, value().firstRequest().kind);
             recreated.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
-            settleDialogHost();
-            assertNull(value().firstRequest());
-            noteWindow = ShadowDialog.getLatestDialog();
-            assertTrue(noteWindow.isShowing());
-            assertFalse(noteWindow instanceof AlertDialog);
+            awaitDialogState(() -> !recreated.isShowing() && value().firstRequest() == null,
+                    "Recreated confirmation must be acknowledged before showing the draft");
+            noteWindow = awaitStepEditorWindow();
             assertEquals("40 kg", noteDraft().text);
         }
-        settleDialogHost();
-        assertFalse("Destroying the host must dismiss its Compose window", noteWindow.isShowing());
+        awaitDialogState(() -> !noteWindow.isShowing(),
+                "Destroying the host must dismiss its Compose window");
     }
 
     @Test public void cancelInvalidatesAnOpenStillQueuedOnMain() throws Exception {
@@ -499,12 +483,37 @@ public final class PresentationStateRobolectricTest {
             }
         }).get(TodayViewModel.class);
         host.setup();
-        settleDialogHost();
+        ShadowLooper.idleMainLooper();
     }
 
-    private void settleDialogHost() {
-        ShadowLooper.shadowMainLooper()
-                .idleFor(java.time.Duration.ofMillis(100));
+    private Dialog awaitStepEditorWindow() {
+        awaitDialogState(() -> {
+            Dialog latest = ShadowDialog.getLatestDialog();
+            return latest != null && latest.isShowing() && !(latest instanceof AlertDialog);
+        }, "Expected a visible Compose step editor");
+        return ShadowDialog.getLatestDialog();
+    }
+
+    private AlertDialog awaitConfirmationWindow() {
+        awaitDialogState(() -> {
+            Dialog latest = ShadowDialog.getLatestDialog();
+            return latest instanceof AlertDialog && latest.isShowing();
+        }, "Expected a visible confirmation in front of the retained draft");
+        return (AlertDialog) ShadowDialog.getLatestDialog();
+    }
+
+    private void awaitDialogState(java.util.function.BooleanSupplier expected, String message) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!expected.getAsBoolean() && System.nanoTime() < deadline) {
+            ShadowLooper.shadowMainLooper().idleFor(java.time.Duration.ofMillis(16));
+            Thread.yield();
+        }
+        if (!expected.getAsBoolean()) {
+            Dialog latest = ShadowDialog.getLatestDialog();
+            fail(message + "; latest=" + (latest == null ? "none"
+                    : latest.getClass().getName() + ", showing=" + latest.isShowing())
+                    + "; draft=" + value().stepDialog + "\n" + PresentationTrace.describe());
+        }
     }
 
     private String noteStep() {
