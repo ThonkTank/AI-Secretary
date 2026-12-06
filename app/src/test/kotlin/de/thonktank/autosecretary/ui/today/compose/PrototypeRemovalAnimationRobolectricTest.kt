@@ -1,0 +1,121 @@
+package de.thonktank.autosecretary.ui.today.compose
+
+import android.animation.ValueAnimator
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import de.thonktank.autosecretary.PresentationTrace
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
+
+/** Pixel proof: an exit must survive AndroidView's detached RenderNode/display-list cleanup. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w320dp-h700dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PrototypeRemovalAnimationRobolectricTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun frozenExitRetainsNativeGraphicPixelsAfterTheAndroidViewIsDisposed() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+        val present = mutableStateOf(true)
+        lateinit var entry: PrototypeRemovalAnimations.Entry
+        lateinit var native: View
+        val host = ComposeView(activity).apply {
+            setContent {
+                val owner = rememberPrototypeRemovalAnimations("pixel-test",
+                    if (present.value) listOf("row") else emptyList())
+                // Relax the activity's exact root constraints for the 120 x 80 dp fixture.
+                Box {
+                    if (present.value) {
+                        val row = rememberPrototypeRemovalEntry(owner, "row")
+                        SideEffect { entry = row }
+                        Box(Modifier.size(120.dp, 80.dp).onGloballyPositioned(row::position)
+                            .recordForRemoval(row).background(Color(SHEET))) {
+                            AndroidView(factory = { context ->
+                                View(context).apply { setBackgroundColor(NATIVE); native = this }
+                            }, modifier = Modifier.offset(24.dp, 16.dp).size(32.dp))
+                        }
+                    }
+                }
+            }
+        }
+        var exit: ExitDrawable? = null
+        val trace = PresentationTrace.subscribe { event ->
+            if (event.owner == "prototype-removal" && event.kind == "exit-start"
+                && event.detail == "row") exit = entry.exit
+        }
+        try {
+            activity.setContentView(host)
+            compose.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.runOnIdle {
+                assertTrue("The regression needs the real native child attached", native.isAttachedToWindow)
+                assertTrue("The exit contract is tested with animations enabled", ValueAnimator.areAnimatorsEnabled())
+                // Force the actual composited draw, including AndroidView, before accepting a swipe.
+                val live = Bitmap.createBitmap(host.width, host.height, Bitmap.Config.ARGB_8888)
+                host.draw(Canvas(live))
+                live.recycle()
+                assertTrue(entry.recorded)
+                entry.acceptedSwipe(1)
+                val frozen = requireNotNull(entry.frozenBitmapForTest())
+                assertEquals(120, frozen.width)
+                assertEquals(80, frozen.height)
+                assertEquals("Compose sheet pixels are captured", SHEET, frozen.getPixel(100, 60))
+                assertEquals("AndroidView pixels are captured before detach", NATIVE, frozen.getPixel(40, 32))
+                present.value = false
+            }
+            compose.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.runOnIdle {
+                assertFalse("The native graphic must actually be detached", native.isAttachedToWindow)
+                val drawable = requireNotNull(exit) { "Authoritative removal must create the exit overlay" }
+                // Keep the emitted drawable even if its short animation has already completed.
+                drawable.move(0f)
+                val bitmap = Bitmap.createBitmap(activity.window.decorView.width,
+                    activity.window.decorView.height, Bitmap.Config.ARGB_8888)
+                try {
+                    drawable.draw(Canvas(bitmap))
+                    val x = drawable.visible.left.roundToInt()
+                    val y = drawable.visible.top.roundToInt()
+                    assertEquals("Compose pixels survive removal", SHEET, bitmap.getPixel(x + 100, y + 60))
+                    assertEquals("Detached AndroidView pixels remain in the exit", NATIVE,
+                        bitmap.getPixel(x + 40, y + 32))
+                } finally { bitmap.recycle() }
+            }
+        } finally {
+            trace.close()
+            host.disposeComposition()
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    private companion object {
+        val SHEET = 0xff2444aa.toInt()
+        val NATIVE = 0xff17ba62.toInt()
+    }
+}

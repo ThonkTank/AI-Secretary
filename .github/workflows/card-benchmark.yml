@@ -25,7 +25,8 @@ permissions:
 
 concurrency:
   group: card-benchmark-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer PR revision supersedes its older comparison; preserve explicit manual runs.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   card-prototype-build:

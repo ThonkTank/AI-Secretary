@@ -3,11 +3,14 @@ package de.thonktank.autosecretary.ui.today.compose
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.ColorFilter
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect as AndroidRect
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.core.animate
@@ -46,11 +49,15 @@ import de.thonktank.autosecretary.PresentationTrace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Keeps only a last drawn display list after an acknowledged swipe removal. No old composable,
- * action, timer or draft survives the removal. The root overlay has no input/accessibility tree.
+ * Freezes a visible frame while an accepted swipe's AndroidViews are still attached. Only a
+ * subsequent authoritative removal starts its exit. The overlay has no input/accessibility tree.
  */
 @Stable
 internal class PrototypeRemovalAnimations(
@@ -77,6 +84,8 @@ internal class PrototypeRemovalAnimations(
         private var parentY: Float? = null
         private var releasedAt = 0L
         private var releasedDirection = 0
+        private var frozen: FrozenExit? = null
+        private val expire = Runnable { frozen = null; releasedDirection = 0 }
         private var placement: Job? = null
         internal var nextPosition = false
         internal var attached = true
@@ -84,10 +93,63 @@ internal class PrototypeRemovalAnimations(
         internal var exit: ExitDrawable? = null
         internal var animator: ValueAnimator? = null
 
-        fun newGesture() { releasedDirection = 0 }
+        internal fun frozenBitmapForTest(): Bitmap? = frozen?.bitmap
+
+        fun newGesture() {
+            view.removeCallbacks(expire)
+            frozen = null
+            releasedDirection = 0
+        }
         fun acceptedSwipe(direction: Int) {
+            newGesture()
             releasedAt = SystemClock.uptimeMillis()
             releasedDirection = direction
+            if (ValueAnimator.areAnimatorsEnabled()) frozen = try {
+                capture()
+            } catch (failure: RuntimeException) {
+                // A failed decorative capture must not discard the accepted Today operation.
+                Log.e("CardPrototype", "Could not capture swipe exit", failure)
+                trace("capture-failed", identity)
+                null
+            }
+            view.postDelayed(expire, 2_000)
+        }
+
+        private fun viewportInWindow(): Rect? {
+            val visibleOnScreen = AndroidRect()
+            if (!view.getGlobalVisibleRect(visibleOnScreen)) return null
+            val screen = IntArray(2)
+            val window = IntArray(2)
+            view.getLocationOnScreen(screen)
+            view.getLocationInWindow(window)
+            return Rect(
+                (visibleOnScreen.left - screen[0] + window[0]).toFloat(),
+                (visibleOnScreen.top - screen[1] + window[1]).toFloat(),
+                (visibleOnScreen.right - screen[0] + window[0]).toFloat(),
+                (visibleOnScreen.bottom - screen[1] + window[1]).toFloat(),
+            )
+        }
+
+        private fun capture(): FrozenExit? {
+            if (!recorded || !attached || !view.isAttachedToWindow) return null
+            val full = windowBounds ?: return null
+            val viewport = viewportInWindow() ?: return null
+            // Capture the at-rest horizontal extent, so the existing 90ms settle delay can return
+            // a rejected/non-removing swipe without clipping a later, acknowledged exit.
+            val left = max(0, floor(viewport.left - full.left).toInt())
+            val top = max(0, floor(viewport.top - full.top - placementY - liftY).toInt())
+            val right = min(full.width.roundToInt(), ceil(viewport.right - full.left).toInt())
+            val bottom = min(full.height.roundToInt(), ceil(viewport.bottom - full.top - placementY - liftY).toInt())
+            if (right <= left || bottom <= top) return null
+            val bitmap = Bitmap.createBitmap(right - left, bottom - top, Bitmap.Config.ARGB_8888)
+            val canvas = AndroidCanvas(bitmap)
+            canvas.translate(-left.toFloat(), -top.toFloat())
+            // GraphicsLayer's software path replays drawing commands. DrawScope.record below
+            // binds the original draw node, and this occurs BEFORE any AndroidView detaches.
+            CanvasDrawScope().draw(density, direction, Canvas(canvas), Size(full.width, full.height)) {
+                drawLayer(layer)
+            }
+            return FrozenExit(bitmap, Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()))
         }
 
         fun position(coordinates: LayoutCoordinates) {
@@ -111,30 +173,22 @@ internal class PrototypeRemovalAnimations(
         }
 
         internal fun startExit(): Boolean {
-            if (!recorded || releasedDirection == 0 || SystemClock.uptimeMillis() - releasedAt >= 2_000
+            if (releasedDirection == 0 || SystemClock.uptimeMillis() - releasedAt >= 2_000
                 || !ValueAnimator.areAnimatorsEnabled() || !view.isAttachedToWindow) return false
+            val image = frozen ?: return false
             val full = windowBounds?.translate(Offset(swipeX, placementY + liftY)) ?: return false
-            val visibleOnScreen = AndroidRect()
-            if (!view.getGlobalVisibleRect(visibleOnScreen)) return false
-            val screen = IntArray(2)
-            val window = IntArray(2)
-            view.getLocationOnScreen(screen)
-            view.getLocationInWindow(window)
-            val viewport = Rect(
-                (visibleOnScreen.left - screen[0] + window[0]).toFloat(),
-                (visibleOnScreen.top - screen[1] + window[1]).toFloat(),
-                (visibleOnScreen.right - screen[0] + window[0]).toFloat(),
-                (visibleOnScreen.bottom - screen[1] + window[1]).toFloat(),
-            )
-            val visible = full.intersect(viewport)
+            val viewport = viewportInWindow() ?: return false
+            val imageBounds = image.localBounds.translate(full.topLeft)
+            val visible = imageBounds.intersect(viewport)
             if (visible.isEmpty) return false
             val root = view.rootView
             val origin = IntArray(2)
             root.getLocationInWindow(origin)
             val rootOffset = Offset(-origin[0].toFloat(), -origin[1].toFloat())
-            val drawable = ExitDrawable(layer, full.translate(rootOffset), visible.translate(rootOffset),
-                density, direction)
+            val drawable = ExitDrawable(image.bitmap, imageBounds.translate(rootOffset), visible.translate(rootOffset))
             exit = drawable
+            view.removeCallbacks(expire)
+            frozen = null
             root.overlay.add(drawable)
             val distance = if (releasedDirection < 0) -drawable.visible.right
                 else root.width - drawable.visible.left
@@ -152,6 +206,8 @@ internal class PrototypeRemovalAnimations(
         }
 
         internal fun disposeLayer() {
+            view.removeCallbacks(expire)
+            frozen = null
             placement?.cancel()
             placement = null
             graphics.releaseGraphicsLayer(layer)
@@ -240,22 +296,23 @@ internal fun rememberPrototypeRemovalEntry(owner: PrototypeRemovalAnimations, id
 }
 
 internal fun Modifier.recordForRemoval(entry: PrototypeRemovalAnimations.Entry): Modifier = drawWithContent {
-    entry.layer.record(this, layoutDirection, IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+    // Use DrawScope's extension: it restores the draw node when a software snapshot replays it.
+    entry.layer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
         this@drawWithContent.drawContent()
     }
     entry.recorded = true
     drawLayer(entry.layer)
 }
 
-/** Clips the retained display list once to its original visible viewport, like native SwipeExit. */
+private data class FrozenExit(val bitmap: Bitmap, val localBounds: Rect)
+
+/** Detached AndroidViews may discard their RenderNodes; the frozen pixels are independent. */
 internal class ExitDrawable(
-    private val layer: GraphicsLayer,
+    private val bitmap: Bitmap,
     private val full: Rect,
     val visible: Rect,
-    private val density: Density,
-    private val direction: LayoutDirection,
 ) : Drawable() {
-    private val scope = CanvasDrawScope()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private var distance = 0f
     init { move(0f) }
     fun move(value: Float) {
@@ -268,8 +325,7 @@ internal class ExitDrawable(
         val saved = canvas.save()
         canvas.translate(distance, 0f)
         canvas.clipRect(visible.left, visible.top, visible.right, visible.bottom)
-        canvas.translate(full.left, full.top)
-        scope.draw(density, direction, Canvas(canvas), Size(full.width, full.height)) { drawLayer(layer) }
+        canvas.drawBitmap(bitmap, full.left, full.top, paint)
         canvas.restoreToCount(saved)
     }
     override fun setAlpha(alpha: Int) = Unit

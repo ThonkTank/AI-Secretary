@@ -182,7 +182,9 @@ class ComposeGrainBridgeRobolectricTest {
     private fun mount(content: @Composable () -> Unit) {
         activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val host = requireNotNull(activity).get()
-        composition = ComposeView(host).apply { setContent(content) }
+        // The activity gives its root exact screen constraints. A neutral Box relaxes child
+        // minimums so each fixture's 240 x 160 dp surface really owns that geometry.
+        composition = ComposeView(host).apply { setContent { Box { content() } } }
         host.setContentView(composition)
         settle()
     }

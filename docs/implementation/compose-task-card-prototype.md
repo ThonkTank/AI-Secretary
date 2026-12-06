@@ -51,6 +51,12 @@ Kartenkoordinaten. Abgeschnittene und entfernte Inhalte verlassen diese Registri
 Geometrie wird erst mit den endgültigen Abmessungen an den bestehenden Renderer übergeben.
 Masken-, Farb- oder Timertext-Änderungen sollen keine neue Jahresringgeometrie aufbauen.
 
+Eine akzeptierte Wischgeste sichert den sichtbaren Kartenausschnitt, solange die eingebetteten
+Android-Grafiken noch am Bildschirm hängen. Erst das tatsächliche Entfernen aus der vorhandenen
+Projektion startet den 145-ms-Exit; verbleibende Zeilen rücken über 160 ms nach. Die Animation
+behält ausschließlich Pixel und keinen zweiten bedienbaren Komponentenbaum. Ein gezielter
+Pixeltest prüft, dass auch die nativen Grafikanteile nach dem Entfernen erhalten bleiben.
+
 ## Vergleich starten
 
 ```bash

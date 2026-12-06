@@ -113,7 +113,7 @@ internal fun ComposeGrainScope.StepRowPrototype(
         (timer.state == TimerSession.State.RUNNING || timer.state == TimerSession.State.PAUSED)
     val canExecute = row.action.kind != StepExecutionUiAction.Kind.NONE && !restBlocks
     val right = if (!canExecute) null else PrototypeSwipeAction(
-        context.getString(when {
+        stringResource(when {
             progress?.kind == RepetitionProgressUiModel.Kind.SINGLE -> R.string.swipe_record_reps
             progress == null && row.action.kind == StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> R.string.action_complete
             row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION ||
@@ -169,7 +169,7 @@ internal fun ComposeGrainScope.StepRowPrototype(
                 Spacer(Modifier.fillMaxWidth().padding(start = 38.dp).height(1.dp)
                     .background(Color(palette.dot).copy(alpha = .45f)))
             Row(headerGesture.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                val rewardDescription = rewardDescription(context, row, input)
+                val rewardDescription = rewardDescription(row, input)
                 Box(Modifier.size(48.dp)
                     .then(anchorModifier("step:${step.id}:reward", step.grainLevel,
                         if (step.reward.resultXp >= 100) 42f else 26f, 26f))
@@ -370,7 +370,6 @@ private fun ComposeGrainScope.StepMenu(
     left: PrototypeSwipeAction,
 ) {
     val step = row.step
-    val context = LocalContext.current
     var open by remember(step.id) { mutableStateOf(false) }
     var confirmingRemoval by remember(step.id) { mutableStateOf(false) }
     val description = stringResource(R.string.content_step_actions, step.title)
@@ -397,7 +396,7 @@ private fun ComposeGrainScope.StepMenu(
                 }
                 step.repetitionProgress?.let { progress ->
                     progress.repetitions.indices.forEach { index ->
-                        MenuItem(context.getString(R.string.content_edit_set, index + 1), palette) {
+                        MenuItem(stringResource(R.string.content_edit_set, index + 1), palette) {
                             choose { actions.emit(TodayAction.editRepetition(step.id, index)) }
                         }
                     }
@@ -438,7 +437,8 @@ private fun DialogText(value: String, color: Int, size: Int) {
         platformStyle = PlatformTextStyle(includeFontPadding = false)))
 }
 
-private fun rewardDescription(context: Context, row: FocusStepRowUiModel, input: RepetitionInputState): String {
+@Composable
+private fun rewardDescription(row: FocusStepRowUiModel, input: RepetitionInputState): String {
     val step = row.step
     val progress = step.repetitionProgress
     return when (row.action.kind) {
@@ -446,19 +446,19 @@ private fun rewardDescription(context: Context, row: FocusStepRowUiModel, input:
             val current = input.valueFor(step)
             val index = input.editingIndexFor(step)
             if (progress?.kind == RepetitionProgressUiModel.Kind.SINGLE)
-                context.getString(R.string.content_confirm_repetitions, current)
-            else context.getString(if (index >= 0) R.string.content_update_set else R.string.content_confirm_set,
+                stringResource(R.string.content_confirm_repetitions, current)
+            else stringResource(if (index >= 0) R.string.content_update_set else R.string.content_confirm_set,
                 if (index >= 0) index + 1 else progress!!.nextSlotNumber(), current)
         }
-        StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> buildList {
-            add(step.title)
-            if (step.amountLabel.isNotEmpty()) add(step.amountLabel)
-            if (step.note.isNotEmpty()) add(step.note)
-            add(if (progress != null) context.getString(R.string.content_advance_planned_repetitions,
+        StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> listOfNotNull(
+            step.title,
+            step.amountLabel.takeIf { it.isNotEmpty() },
+            step.note.takeIf { it.isNotEmpty() },
+            if (progress != null) stringResource(R.string.content_advance_planned_repetitions,
                 progress.plannedRepetitions, step.reward.resultXp)
-            else "${step.reward.resultXp} XP, " + context.getString(R.string.action_complete))
-        }.joinToString(", ")
-        else -> context.getString(R.string.content_complete_step, step.title, step.reward.resultXp)
+            else "${step.reward.resultXp} XP, " + stringResource(R.string.action_complete),
+        ).joinToString(", ")
+        else -> stringResource(R.string.content_complete_step, step.title, step.reward.resultXp)
     }
 }
 

@@ -34,9 +34,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -97,19 +97,18 @@ fun TaskCardPrototype(
         "The card experiment supports normal occurrences only"
     }
     require(detail == null || detail.task.itemId() == row.itemId)
-    val context = LocalContext.current
     val right = when {
-        row.terminalCondition -> PrototypeSwipeAction(context.getString(R.string.condition_met)) {
+        row.terminalCondition -> PrototypeSwipeAction(stringResource(R.string.condition_met)) {
             actions.emit(TodayAction.requestClose(row.taskId, row.title))
         }
-        row.steps.all { it.done } -> PrototypeSwipeAction(context.getString(R.string.action_complete)) {
+        row.steps.all { it.done } -> PrototypeSwipeAction(stringResource(R.string.action_complete)) {
             actions.emit(TodayAction.collectReady(row.itemId))
         }
-        else -> PrototypeSwipeAction(context.getString(R.string.today_end_day)) {
+        else -> PrototypeSwipeAction(stringResource(R.string.today_end_day)) {
             actions.emit(TodayAction.requestEndDay(row.actionTarget))
         }
     }
-    val left = PrototypeSwipeAction(context.getString(R.string.swipe_tomorrow)) {
+    val left = PrototypeSwipeAction(stringResource(R.string.swipe_tomorrow)) {
         actions.emit(TodayAction.tomorrow(row.actionTarget, null))
     }
     key(row.actionTarget.item.key()) {
@@ -145,19 +144,18 @@ private fun ComposeGrainScope.TaskHeader(
     swipe: Modifier,
     registry: RewardAnchorRegistry?,
 ) {
-    val context = LocalContext.current
     val narrow = LocalConfiguration.current.screenWidthDp < 365
     val done = row.steps.count { it.done }
     val hasSteps = row.steps.isNotEmpty()
     val ready = hasSteps && done == row.steps.size
-    val status = buildList {
-        if (row.overdue) add(context.getString(R.string.marker_overdue))
-        if (hasSteps) add(context.getString(R.string.today_progress, done, row.steps.size))
+    val status = listOfNotNull(
+        if (row.overdue) stringResource(R.string.marker_overdue) else null,
+        if (hasSteps) stringResource(R.string.today_progress, done, row.steps.size) else null,
         if ((detail?.backlogCount ?: 0) > 0)
-            add(context.getString(R.string.today_backlog_count, detail!!.backlogCount))
-    }.joinToString(" · ")
+            stringResource(R.string.today_backlog_count, detail!!.backlogCount) else null,
+    ).joinToString(" · ")
     val showStatus = expanded || row.overdue || (detail?.backlogCount ?: 0) > 0
-    val headerDescription = context.getString(if (expanded) R.string.today_collapse_task
+    val headerDescription = stringResource(if (expanded) R.string.today_collapse_task
         else R.string.today_open_task, row.title) + if (status.isEmpty()) "" else ", $status"
     Row(swipe.fillMaxWidth().heightIn(min = if (expanded) 73.dp else 48.dp)
         .padding(start = if (expanded && narrow) 12.dp else if (expanded) 18.dp else 15.dp,
@@ -182,8 +180,8 @@ private fun ComposeGrainScope.TaskHeader(
             XpVesselUiModel.of(row.reward, 0, row.steps.size, false, RewardTextFormatter(Locale.GERMANY))
         }
         val summary = if (expanded) null else if (hasSteps)
-            context.getString(R.string.journal_fraction, done, row.steps.size)
-        else context.getString(R.string.journal_tau, row.reward.resultXp)
+            stringResource(R.string.journal_fraction, done, row.steps.size)
+        else stringResource(R.string.journal_tau, row.reward.resultXp)
         val canEnd = !row.terminalCondition && !ready
         val tap = {
             actions.emit(when {
@@ -192,11 +190,11 @@ private fun ComposeGrainScope.TaskHeader(
                 else -> TodayAction.endDayHint(row.itemId)
             })
         }
-        val description = if (!hasSteps) context.getString(R.string.content_complete_task, row.title, row.reward.resultXp)
+        val description = if (!hasSteps) stringResource(R.string.content_complete_task, row.title, row.reward.resultXp)
         else row.title + ", " + if (vessel.ready)
-            context.getString(R.string.vessel_ready_breakdown, vessel.reward.resultXp,
+            stringResource(R.string.vessel_ready_breakdown, vessel.reward.resultXp,
                 vessel.reward.baseXp, vessel.multiplierLabel)
-        else context.getString(R.string.vessel_progress_breakdown, vessel.done, vessel.total,
+        else stringResource(R.string.vessel_progress_breakdown, vessel.done, vessel.total,
             vessel.reward.resultXp, vessel.reward.baseXp, vessel.multiplierLabel)
         val endLabel = stringResource(R.string.today_end_day)
         Box(Modifier.then(if (expanded) Modifier.size(48.dp) else Modifier.widthIn(min = 48.dp).height(48.dp))
@@ -241,7 +239,6 @@ private fun ComposeGrainScope.TaskSteps(
     scrollHost: EdgeAutoScroller.ScrollHost?,
     registry: RewardAnchorRegistry?,
 ) {
-    val context = LocalContext.current
     val itemId = detail.task.itemId()
     var expandedDone by rememberSaveable(itemId) { mutableStateOf(false) }
     var expandedAll by rememberSaveable(itemId) { mutableStateOf(false) }
@@ -265,7 +262,7 @@ private fun ComposeGrainScope.TaskSteps(
         }
         val hidden = rows.size - shownCount
         if (hidden > 0) {
-            val more = context.resources.getQuantityString(R.plurals.focus_steps_more, hidden, hidden)
+            val more = pluralStringResource(R.plurals.focus_steps_more, hidden, hidden)
             PrototypeButton("steps:more", more, palette, Modifier.padding(start = 52.dp),
                 onClick = { expandedAll = true })
         }
