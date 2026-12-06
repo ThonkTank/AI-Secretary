@@ -25,12 +25,14 @@ import androidx.compose.ui.window.DialogWindowProvider
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.R
 import de.thonktank.autosecretary.StepEditorValidator
+import de.thonktank.autosecretary.presentation.today.StepDialogDraft
 import de.thonktank.autosecretary.presentation.today.StepEditDraft
+import de.thonktank.autosecretary.presentation.today.StepNoteDraft
 import de.thonktank.autosecretary.presentation.today.TodayViewModel
 
 /** Mount boundary for a single-step modal, independent of the task wizard. */
 class StepEditorComposeHostView(context: Context) : AbstractComposeView(context) {
-    private var draft by mutableStateOf<StepEditDraft?>(null)
+    private var draft by mutableStateOf<StepDialogDraft?>(null)
     private var palette by mutableStateOf(DayPalette.at(java.time.LocalTime.NOON, DayPalette.Mode.AUTO))
     private var model: TodayViewModel? = null
 
@@ -38,7 +40,7 @@ class StepEditorComposeHostView(context: Context) : AbstractComposeView(context)
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
     }
 
-    fun bind(draft: StepEditDraft?, palette: DayPalette, model: TodayViewModel) {
+    fun bind(draft: StepDialogDraft?, palette: DayPalette, model: TodayViewModel) {
         this.model = model
         this.palette = palette
         this.draft = draft
@@ -48,17 +50,19 @@ class StepEditorComposeHostView(context: Context) : AbstractComposeView(context)
     override fun Content() {
         val value = draft ?: return
         StepEditorDialog(value, palette,
-            onChange = { model?.changeStepEdit(it) },
-            onSave = { model?.saveStepEdit() },
-            onDismiss = { model?.cancelStepEdit() })
+            onChangeStep = { model?.changeStepEdit(it) },
+            onChangeNote = { model?.changeStepNote(it) },
+            onSave = { model?.saveStepDialog() },
+            onDismiss = { model?.cancelStepDialog() })
     }
 }
 
 @Composable
 internal fun StepEditorDialog(
-    draft: StepEditDraft,
+    draft: StepDialogDraft,
     palette: DayPalette,
-    onChange: (de.thonktank.autosecretary.EditorStepState) -> Unit,
+    onChangeStep: (de.thonktank.autosecretary.EditorStepState) -> Unit,
+    onChangeNote: (String) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -82,7 +86,8 @@ internal fun StepEditorDialog(
             onDispose { }
         }
         val focus = rememberSaveable(draft.id) { mutableStateOf<String?>(null) }
-        val issues = if (draft.validated) StepEditorValidator.issues(draft.step, draft.showCadence()) else emptySet()
+        val issues = if (draft is StepEditDraft && draft.validated)
+            StepEditorValidator.issues(draft.step, draft.showCadence()) else emptySet()
         CompositionLocalProvider(LocalEditorFocusedInputTag provides focus) {
             BoxWithConstraints(Modifier.fillMaxWidth(.94f).systemBarsPadding().imePadding()) {
                 val layout = EditorLayout.from(maxWidth.value.toInt(), LocalDensity.current.fontScale)
@@ -92,14 +97,25 @@ internal fun StepEditorDialog(
                     EditorText(stringResource(R.string.action_edit_step), Color.argb(palette.ink), 24)
                     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
                         .testTag("step-editor:fields")) {
-                        if (draft.prescriptionProtected) {
-                            EditorText(stringResource(R.string.step_edit_deferred), Color.argb(palette.muted), 14,
-                                Modifier.padding(top = 8.dp))
+                        when (draft) {
+                            is StepEditDraft -> {
+                                if (draft.prescriptionProtected) {
+                                    EditorText(stringResource(R.string.step_edit_deferred), Color.argb(palette.muted), 14,
+                                        Modifier.padding(top = 8.dp))
+                                }
+                                EditorStepFields(draft.step, draft.showCadence(), palette, layout, issues,
+                                    requestInitialFocus = true, multilineNote = true, showQuestion = false) {
+                                    if (!draft.saving) onChangeStep(it)
+                                }
+                                EditorText(stringResource(R.string.step_edit_future_hint), Color.argb(palette.muted), 14,
+                                    Modifier.padding(top = 16.dp))
+                            }
+                            is StepNoteDraft -> EditorStepNoteField(draft.id, draft.text, palette,
+                                multiline = true, requestInitialFocus = true) {
+                                if (!draft.saving) onChangeNote(it)
+                            }
+                            else -> error("Unsupported step dialog draft")
                         }
-                        EditorStepFields(draft.step, draft.showCadence(), palette, layout, issues,
-                            requestInitialFocus = true, multilineNote = true, showQuestion = false) { if (!draft.saving) onChange(it) }
-                        EditorText(stringResource(R.string.step_edit_future_hint), Color.argb(palette.muted), 14,
-                            Modifier.padding(top = 16.dp))
                     }
                     if (draft.error.isNotEmpty()) {
                         EditorText(draft.error, Color.argb(palette.bad), 16,

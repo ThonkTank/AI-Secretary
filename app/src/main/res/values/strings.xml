@@ -24,8 +24,6 @@
     <string name="task_tomorrow">Morgen</string>
     <string name="task_next_due">Nächster Termin · %1$s</string>
     <string-array name="task_priorities"><item>Hoch</item><item>Normal</item><item>Niedrig</item></string-array>
-    <string name="action_edit_step_note">Notiz bearbeiten</string>
-    <string name="step_note_hint">Notiz, z. B. 40 kg</string>
     <string name="app_name">Auto Secretary</string>
     <string name="widget_name">Auto Secretary – Aufgaben</string>
     <string name="nav_today">heute</string>

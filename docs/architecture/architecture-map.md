@@ -92,15 +92,17 @@ Schreibzugriffen auf Schrittvorlagen und Zeitplatzierungen.
 
 ## Dialogzustand in Heute
 
-Das Today-ViewModel delegiert beide Bearbeitungsdialoge an `TodayStepDialogs`. Der Besitzer
+Das Today-ViewModel delegiert die direkte Schrittbearbeitung an `TodayStepDialogs`. Der Besitzer
 lädt den gewählten Schritt auf dem Worker und veröffentlicht genau einen typisierten Entwurf
 im Screen State. Auf dem Hauptthread übernimmt er Lade- und Speicherergebnisse, solange sie
 zur aktiven Sitzung gehören. Das Verlassen von Heute verwirft einen ausstehenden Ladevorgang.
-Ein bereits offener Entwurf bleibt für die Rückkehr erhalten. Der [TodayDialogHost](../../app/src/main/java/de/thonktank/autosecretary/ui/today/TodayDialogHost.java) bindet das Fenster an den aktuellen Entwurf und zeigt danach die nächste bestätigbare Anfrage. [Dialogbesitzer](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayStepDialogs.java) · [Screen State](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayScreenState.java) · [Activity](../../app/src/main/java/de/thonktank/autosecretary/MainActivity.java)
+Ein bereits offener Entwurf bleibt für die Rückkehr erhalten. Der [TodayDialogHost](../../app/src/main/java/de/thonktank/autosecretary/ui/today/TodayDialogHost.java) bindet den gemeinsamen Compose-Dialog an den aktuellen Entwurf und zeigt danach die nächste bestätigbare Anfrage. `StepEditDraft` liefert das vollständige Formular, `StepNoteDraft` dasselbe Notizfeld ohne erforderliche Vorlagendaten. Speichern und Abbrechen verwenden jeweils einen Einstieg. [Dialogbesitzer](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayStepDialogs.java) · [Screen State](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayScreenState.java) · [Activity](../../app/src/main/java/de/thonktank/autosecretary/MainActivity.java)
 
 `SavedStateHandle` speichert den Entwurf unter `today.stepDialog`. Ein unterbrochener
 Speicherversuch hinterlässt nach der Wiederherstellung einen editierbaren Entwurf, dessen
-Speichern erneut bestätigt werden muss. `EditStepNote` und `EditStep` regeln Vorlagenbezug
+Speichern erneut bestätigt werden muss. Frühere `note`-Entwürfe bleiben auch bei vorhandener
+Vorlage reine Notizentwürfe; die bestehenden gespeicherten Formate bleiben lesbar.
+`EditStepNote` und `EditStep` regeln Vorlagenbezug
 und Fortschrittsschutz. [Notizvertrag](adr-039-schrittnotizen-ohne-trainingsassistent.md) · [Schrittbearbeitung](adr-040-schritte-direkt-bearbeiten.md)
 
 ## Featurepfade

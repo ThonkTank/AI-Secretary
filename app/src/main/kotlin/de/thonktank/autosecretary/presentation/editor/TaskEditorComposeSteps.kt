@@ -268,15 +268,45 @@ internal fun EditorStepFields(
     if (issues.contains(ValidationIssue.step(ValidationIssue.Field.STEP_AMOUNT, step.id))) {
         ErrorText(R.string.err_amount_zero, palette)
     }
+    EditorStepNoteField(step.id, step.note, palette, multilineNote) {
+        onChange(step.withNote(it))
+    }
+}
+
+/** Shared note input, including a note-only draft with no source template. */
+@Composable
+internal fun EditorStepNoteField(
+    stepId: String,
+    note: String,
+    palette: DayPalette,
+    multiline: Boolean,
+    requestInitialFocus: Boolean = false,
+    onChange: (String) -> Unit,
+) {
+    val noteFocus = remember(stepId) { FocusRequester() }
+    val focusedInput = LocalEditorFocusedInputTag.current
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val keyboard = LocalSoftwareKeyboardController.current
+    var initialFocusPending by remember(stepId) {
+        mutableStateOf(requestInitialFocus && focusedInput.value == null)
+    }
+    LaunchedEffect(stepId, windowFocused) {
+        if (windowFocused && initialFocusPending) {
+            noteFocus.requestFocus()
+            keyboard?.show()
+            initialFocusPending = false
+        }
+    }
     Label(R.string.step_note_label, palette, Modifier.padding(top = 24.dp, bottom = 4.dp))
     EditorInput(
-        value = step.note,
-        onValueChange = { onChange(step.withNote(it)) },
+        value = note,
+        onValueChange = onChange,
         palette = palette,
-        modifier = Modifier.fillMaxWidth().then(if (multilineNote) Modifier else Modifier.height(48.dp)),
-        multiline = multilineNote,
+        modifier = Modifier.fillMaxWidth().then(if (multiline) Modifier else Modifier.height(48.dp)),
+        multiline = multiline,
         hint = stringResource(R.string.field_note_hint),
-        tag = focusTag("note", step.id),
+        focusRequester = noteFocus,
+        tag = focusTag("note", stepId),
     )
 }
 

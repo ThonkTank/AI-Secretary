@@ -25,7 +25,7 @@ import java.util.*;
 import org.junit.*;
 import org.junit.runner.RunWith;
 
-/** Notes through the shared step editor and orphan fallback, using real product windows and Room. */
+/** Full and note-only modes of the shared step editor, using real product windows and Room. */
 @RunWith(AndroidJUnit4.class)
 public final class StepNoteDialogInstrumentationTest {
     private static final long TIMEOUT = 10_000;
@@ -38,7 +38,7 @@ public final class StepNoteDialogInstrumentationTest {
     private ProductActivitySession session;
     private String keyboardSetting, keyboardPackage;
     private int accessibilityFlags;
-    private String stepTitle, templateId, occurrenceStepId;
+    private String stepTitle, templateId, occurrenceStepId, noteTargetId;
 
     @Before public void setUp() throws Exception {
         context = instrumentation.getTargetContext();
@@ -138,27 +138,46 @@ public final class StepNoteDialogInstrumentationTest {
 
     @Test public void orphanExecutionMenuStillEditsItsNoteWithoutRecreatingTemplate() {
         seed(false);
-        container.database.steps().deleteTemplate(templateId);
-        session.recreate();
+        removeTemplate();
 
-        openStepMenu();
-        UiObject2 note = object(By.res(context.getPackageName(), "step_note_input"));
-        assertEquals(ORIGINAL, note.getText());
-        assertKeyboardVisible();
-        note.setText("45 kg\nOhne Vorlage");
-        object(By.res("android", "button1").text(context.getString(R.string.action_save))).click();
-        assertTrue("Save must close the orphan note dialog", device.wait(
-                Until.gone(By.res(context.getPackageName(), "step_note_input")), TIMEOUT));
+        openNote();
+        assertEquals(ORIGINAL, input().getText());
+        assertFalse("Note-only mode must not invent editable source fields",
+                device.hasObject(By.text(context.getString(R.string.step_amount_label))));
+        enter("45 kg\nOhne Vorlage");
+        save();
 
         assertNull("Editing an orphan must not recreate its deleted template",
                 container.database.steps().template(templateId));
         assertExecutionStored("45 kg\nOhne Vorlage");
         session.recreate();
-        openStepMenu();
-        assertEquals("45 kg\nOhne Vorlage",
-                object(By.res(context.getPackageName(), "step_note_input")).getText());
-        object(By.res("android", "button2")).click();
-        assertTrue(device.wait(Until.gone(By.res(context.getPackageName(), "step_note_input")), TIMEOUT));
+        openNote();
+        assertEquals("45 kg\nOhne Vorlage", input().getText());
+        enter("Nicht speichern");
+        cancel();
+        assertExecutionStored("45 kg\nOhne Vorlage");
+    }
+
+    @Test public void noteOnlyRecreationRetainsDraftAndKeyboardUntilExplicitSave() {
+        seed(false);
+        removeTemplate();
+        openNote();
+        enter("47 kg\nNach Neustart speichern");
+        session.recreate();
+
+        assertEquals("47 kg\nNach Neustart speichern", input().getText());
+        assertKeyboardVisible();
+        assertExecutionStored(ORIGINAL);
+        assertNull(container.database.steps().template(templateId));
+        save();
+        assertExecutionStored("47 kg\nNach Neustart speichern");
+        assertNull(container.database.steps().template(templateId));
+    }
+
+    private void removeTemplate() {
+        container.database.steps().deleteTemplate(templateId);
+        noteTargetId = occurrenceStepId;
+        session.recreate();
     }
 
     private TaskId seed(boolean flow) {
@@ -174,6 +193,7 @@ public final class StepNoteDialogInstrumentationTest {
                 null, null, null, null, "", List.of(step)));
         created.add(task);
         templateId = container.database.steps().templates(task.value).get(0).id;
+        noteTargetId = templateId;
         container.today.materializeDue.execute();
         if (!flow) {
             List<String> ids = occurrenceIds();
@@ -213,7 +233,7 @@ public final class StepNoteDialogInstrumentationTest {
         object(By.text(context.getString(R.string.action_edit_step))).click();
     }
     private UiObject2 input() {
-        BySelector selector = By.res("step:" + templateId + ":note");
+        BySelector selector = By.res("step:" + noteTargetId + ":note");
         UiObject2 found = device.findObject(selector);
         for (int scroll = 0; found == null && scroll < 6; scroll++) {
             // Compose scrolling does not always emit TYPE_VIEW_SCROLLED; wait for

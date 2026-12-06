@@ -181,11 +181,11 @@ public final class StepQuickEditRobolectricTest {
         List<String> history = snapshot("repetition_results", "reward_bookings", "reward_assignments",
                 "stats", "combo_progress", "timer_sessions");
         model.dispatch(TodayAction.editStep(execution)); idle();
-        assertNull(model.state().getValue().stepEditDraft());
-        StepNoteDraft note = model.state().getValue().stepNoteDraft();
+        assertNull(stepDraft());
+        StepNoteDraft note = noteDraft();
         assertNotNull(note); assertEquals(before.note, note.text);
         model.changeStepNote("Nur Notiz\nErledigt mit 40 kg");
-        model.saveStepNote(); idle();
+        model.saveStepDialog(); idle();
         assertNull(model.state().getValue().stepDialog);
         assertEquals(0, count("task_steps"));
         OccurrenceStep after = repository.steps.findOccurrenceStep(execution);
@@ -200,17 +200,59 @@ public final class StepQuickEditRobolectricTest {
         seed(); db.steps().deleteTemplate(source);
         SavedStateHandle handle = new SavedStateHandle(); mount(handle);
         model.dispatch(TodayAction.editStep(execution)); idle();
-        assertNotNull(model.state().getValue().stepNoteDraft());
+        assertNotNull(noteDraft());
         model.changeStepNote("Ungespeicherte Notiz");
         Map<String, Object> persisted = new HashMap<>();
         for (String key : handle.keys()) persisted.put(key, handle.get(key));
         model.onCleared(); invalidations.close();
         mount(new SavedStateHandle(persisted));
-        assertEquals("Ungespeicherte Notiz", model.state().getValue().stepNoteDraft().text);
-        model.cancelStepNote();
+        assertEquals("Ungespeicherte Notiz", noteDraft().text);
+        model.cancelStepDialog();
         assertNull(model.state().getValue().stepDialog);
         assertEquals("40 kg", repository.steps.findOccurrenceStep(execution).note);
         assertEquals(0, count("task_steps"));
+    }
+
+    @Test public void legacyNoteBundleForLinkedStepRestoresWithoutUpgradingOrWriting() {
+        assertLegacyNoteRestoration(false);
+    }
+
+    @Test public void legacyNoteBundleForOrphanRestoresWithoutCreatingItsSourceOrWriting() {
+        assertLegacyNoteRestoration(true);
+    }
+
+    private void assertLegacyNoteRestoration(boolean orphan) {
+        seed();
+        if (orphan) db.steps().deleteTemplate(source);
+        List<String> before = snapshot("tasks", "task_steps", "occurrence_steps", "repetition_results",
+                "reward_bookings", "reward_assignments", "stats", "combo_progress", "timer_sessions");
+        // This is the old on-device payload, not a round trip through today's serializer.
+        Bundle note = new Bundle();
+        note.putString("id", execution);
+        note.putString("text", "Ungespeichert\n42 kg");
+        note.putString("error", "Vorheriger Schreibfehler");
+        note.putBoolean("saving", true);
+        Bundle dialog = new Bundle();
+        dialog.putBundle("note", note);
+        SavedStateHandle handle = new SavedStateHandle(Map.of("today.stepDialog", dialog));
+
+        mount(handle); idle();
+
+        StepNoteDraft restored = noteDraft();
+        assertNotNull(restored);
+        assertNull(stepDraft());
+        assertEquals(execution, restored.id);
+        assertEquals("Ungespeichert\n42 kg", restored.text);
+        assertEquals("Vorheriger Schreibfehler", restored.error);
+        assertFalse(restored.saving);
+        assertEquals(before, snapshot("tasks", "task_steps", "occurrence_steps", "repetition_results",
+                "reward_bookings", "reward_assignments", "stats", "combo_progress", "timer_sessions"));
+
+        model.cancelStepDialog();
+        assertNull(model.state().getValue().stepDialog);
+        assertNull(handle.get("today.stepDialog"));
+        assertEquals(before, snapshot("tasks", "task_steps", "occurrence_steps", "repetition_results",
+                "reward_bookings", "reward_assignments", "stats", "combo_progress", "timer_sessions"));
     }
 
     @Test public void missingStepActionReportsErrorWithoutOpeningNote() {
@@ -244,13 +286,13 @@ public final class StepQuickEditRobolectricTest {
         db.getOpenHelper().getWritableDatabase().execSQL(
                 "CREATE TRIGGER reject_orphan_note BEFORE UPDATE OF note ON occurrence_steps "
                         + "BEGIN SELECT RAISE(ABORT,'injected'); END");
-        model.saveStepNote(); idle();
-        StepNoteDraft failed = model.state().getValue().stepNoteDraft();
+        model.saveStepDialog(); idle();
+        StepNoteDraft failed = noteDraft();
         assertNotNull(failed); assertFalse(failed.saving);
         assertFalse(failed.error.isEmpty()); assertEquals("Noch offen", failed.text);
         assertEquals("40 kg", repository.steps.findOccurrenceStep(execution).note);
         db.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_orphan_note");
-        model.saveStepNote(); idle();
+        model.saveStepDialog(); idle();
         assertNull(model.state().getValue().stepDialog);
         assertEquals("Noch offen", repository.steps.findOccurrenceStep(execution).note);
         assertEquals(0, count("task_steps"));
@@ -300,16 +342,16 @@ public final class StepQuickEditRobolectricTest {
     @Test public void todayOwnerValidatesSavesAndKeepsDraftAcrossOtherScreenUpdates() {
         seed(); mount(new SavedStateHandle());
         model.dispatch(TodayAction.editStep(execution)); idle();
-        StepEditDraft draft = model.state().getValue().stepEditDraft();
+        StepEditDraft draft = stepDraft();
         assertNotNull(draft);
         model.changeStepEdit(draft.step.withText(""));
-        model.saveStepEdit(); idle();
-        assertTrue(model.state().getValue().stepEditDraft().validated);
-        assertFalse(model.state().getValue().stepEditDraft().saving);
+        model.saveStepDialog(); idle();
+        assertTrue(stepDraft().validated);
+        assertFalse(stepDraft().saving);
         assertEquals("Rudern", repository.steps.findTemplate(source).text);
         model.changeStepEdit(draft.step.withText("Owner gespeichert"));
-        model.saveStepEdit(); idle();
-        assertNull(model.state().getValue().stepEditDraft());
+        model.saveStepDialog(); idle();
+        assertNull(stepDraft());
         assertEquals("Owner gespeichert", repository.steps.findTemplate(source).text);
         assertEquals("Owner gespeichert", repository.steps.findOccurrenceStep(execution).text);
     }
@@ -317,27 +359,30 @@ public final class StepQuickEditRobolectricTest {
     @Test public void restoredOwnerKeepsUnsavedDraftAndCancelWritesNothing() {
         seed(); SavedStateHandle handle = new SavedStateHandle(); mount(handle);
         model.dispatch(TodayAction.editStep(execution)); idle();
-        model.changeStepEdit(model.state().getValue().stepEditDraft().step.withText("Entwurf"));
+        model.changeStepEdit(stepDraft().step.withText("Entwurf"));
         Map<String, Object> persisted = new HashMap<>();
         for (String key : handle.keys()) persisted.put(key, handle.get(key));
         model.onCleared(); invalidations.close();
         mount(new SavedStateHandle(persisted));
-        assertEquals("Entwurf", model.state().getValue().stepEditDraft().step.text);
-        model.cancelStepEdit();
-        assertNull(model.state().getValue().stepEditDraft());
+        assertEquals("Entwurf", stepDraft().step.text);
+        model.cancelStepDialog();
+        assertNull(stepDraft());
         assertEquals("Rudern", repository.steps.findTemplate(source).text);
     }
 
     @Test public void failedSaveLeavesEditableDraftOpen() {
         seed(); mount(new SavedStateHandle());
         model.dispatch(TodayAction.editStep(execution)); idle();
-        model.changeStepEdit(model.state().getValue().stepEditDraft().step.withText("Noch offen"));
+        model.changeStepEdit(stepDraft().step.withText("Noch offen").withNote("Auch ungespeichert"));
         db.steps().deleteTemplate(source);
-        model.saveStepEdit(); idle();
-        StepEditDraft draft = model.state().getValue().stepEditDraft();
+        model.saveStepDialog(); idle();
+        StepEditDraft draft = stepDraft();
         assertNotNull(draft); assertFalse(draft.saving);
         assertFalse(draft.error.isEmpty()); assertEquals("Noch offen", draft.step.text);
-        model.cancelStepEdit();
+        assertEquals("Auch ungespeichert", draft.step.note);
+        assertEquals("40 kg", repository.steps.findOccurrenceStep(execution).note);
+        assertNull(noteDraft());
+        model.cancelStepDialog();
     }
 
     @Test public void invalidDraftCannotCrossTheDomainSaveBoundary() {
@@ -347,6 +392,16 @@ public final class StepQuickEditRobolectricTest {
         assertThrows(IllegalArgumentException.class, () -> new TaskStepDefinition(source, 0, "Invalid", 0, 0,
                 invalid.prescription, "", StepActivationKind.SCHEDULED));
         assertEquals(invalid, EditorStepState.fromBundle(invalid.toBundle()));
+    }
+
+    private StepEditDraft stepDraft() {
+        return model.state().getValue().stepDialog instanceof StepEditDraft
+                ? (StepEditDraft) model.state().getValue().stepDialog : null;
+    }
+
+    private StepNoteDraft noteDraft() {
+        return model.state().getValue().stepDialog instanceof StepNoteDraft
+                ? (StepNoteDraft) model.state().getValue().stepDialog : null;
     }
 
     private void mount(SavedStateHandle handle) {
