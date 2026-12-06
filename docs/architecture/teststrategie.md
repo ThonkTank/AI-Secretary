@@ -31,3 +31,80 @@ Fortschritt: Die Vorlage erhält die neuen Vorgaben und die begonnene Ausführun
 `./scripts/ci/check-changes.sh` wählt das Profil für die Arbeitskopie. `./scripts/ci/check-fast.sh` startet die schnelle Vertragssuite, `./scripts/ci/check-goldens.sh` die visuelle Suite. `./scripts/ci/check-all.sh` führt die vollständige lokale Quality-Prüfung mit Lint und Paketbau aus. Native Instrumentierung und signierte Upgrades haben eigene CI-Jobs. Ein Gerätetest verwendet die isolierte App-ID `de.thonktank.autosecretary.test`.
 
 Messverfahren und Historie des Renderers stehen im [Wood-Grain-Benchmark](wood-grain-benchmark.md). Für geräteabhängige Aussagen den getesteten Build, die Plattform und das beobachtete Ergebnis angeben.
+
+## Bildabweichungen prüfen und einzeln übernehmen
+
+Jede tatsächliche Ausführung von `:app:testInstrumentationUnitTest` beginnt einen neuen
+Bildvergleichslauf. Das gilt auch für `--tests`, `check-host.sh`, `check-all.sh` und
+`check-goldens.sh`. Der Einstieg liegt einmalig in
+[`golden-review.gradle.kts`](../../scripts/ci/golden-review.gradle.kts). Er sichert den
+Quellstand und leert ausschließlich `app/build/reports/goldens/`. Die Tests verändern
+keine Sollbilder; Toleranzen und die Reihenfolge der Bildprüfungen bleiben erhalten.
+
+Der Gradle-Abschlusstask erstellt auch nach einem fehlgeschlagenen Test diese Dateien:
+
+- `app/build/reports/goldens/review/index.html`: lokale Übersicht mit Vorher-, Nachher-
+  und Differenzbild, Bildmaßen, Pixelabweichung, Testklasse und Risiko aus dem Register.
+- `app/build/reports/goldens/review/manifest.json`: dieselben Vergleiche mit Laufkennung,
+  Quellfingerabdruck, Prüfsummen, JUnit-Ergebnis und Übernahmeregeln.
+- `app/build/reports/goldens/review/run.json`: Herkunft und Beginn des tatsächlichen Laufs.
+
+Eine erfolgreiche Berichtserstellung macht einen fehlgeschlagenen Test nicht erfolgreich.
+`UP-TO-DATE` und `FROM-CACHE` beginnen keinen neuen Vergleich; der Bericht kennzeichnet sie
+als `skipped` und lässt daraus keine Referenzübernahme zu. Ein erfolgreich abgeschlossener
+gezielter Test ohne Bilder heißt `no-goldens`, nicht „Bildprüfung bestanden“. Fehlende
+aktuelle Testdaten ergeben `incomplete`, widersprüchliche Metadaten `invalid`. Scheitert
+bereits eine Kompilierungsabhängigkeit, kann Gradle den Test samt Abschlusstask auslassen:
+Es entsteht dann kein neuer Vergleichslauf, und der Build bleibt fehlgeschlagen. Ein
+vorhandener Bericht behält seine bisherige Laufkennung und Herkunft.
+
+Der übliche Ablauf ist:
+
+```bash
+./scripts/ci/check-goldens.sh
+# app/build/reports/goldens/review/index.html öffnen und die Abweichungen prüfen.
+
+# Nur ausdrücklich geprüfte, schreibbare Kandidaten auswählen:
+python3 scripts/ci/golden_review.py apply \
+  --manifest app/build/reports/goldens/review/manifest.json \
+  --accept flow-runs/graph-parallel-320.png
+
+# Die übernommenen Referenzen anschließend wieder regulär vergleichen:
+./scripts/ci/check-goldens.sh
+```
+
+`--accept` lässt sich für mehrere einzeln geprüfte Pfade wiederholen. Es gibt keinen
+„alles übernehmen“-Schalter. Vor der ersten Änderung prüft das Werkzeug die vollständige
+Auswahl: aktuelle Quellen, ursprüngliche Sollbild-Prüfsummen, Kandidaten und
+Vergleichsmetadaten müssen noch genau zum Bericht passen. Unbekannte oder nicht im
+Golden-Register enthaltene Pfade, manipulierte Daten, unvollständige Läufe und eine
+Übernahme innerhalb der CI werden abgewiesen. Aus einem Fehlerbericht dürfen geprüfte
+Bildkandidaten übernommen werden; andere Testfehler bleiben davon unberührt und müssen
+weiterhin behoben werden.
+
+`task-editor/`, `all-tasks/` und `step-editor/` bleiben auch in diesem Werkzeug
+schreibgeschützte Bildverträge. Änderungen der Wizard- und adaptiven Editorreferenzen
+erfordern nach dem [bestehenden Referenzvertrag](../reference/task-editor/README.md)
+weiterhin einen gesonderten, menschlich geprüften Design-Handoff. Die automatisierten
+Goldens und die Prüfung durch Codex ersetzen diese Freigabe nicht. Für die anderen
+schreibgeschützten Bildverträge bleiben ihre bisherigen gezielten visuellen Prüfungen
+maßgeblich. Die früheren pauschalen Schreibschalter der Golden-Tests sind kein
+Aktualisierungsweg mehr.
+
+Die Quellenbindung erfasst Git-Stand und aktuelle Arbeitskopie einschließlich neuer
+Quelldateien. Generierte Build-Verzeichnisse und die separat über Prüfsummen geschützten
+Sollbilder gehören nicht zum Quellfingerabdruck. Deshalb kann eine geprüfte Bildauswahl
+übernommen werden, ohne den Bericht durch diese Bildübernahme selbst ungültig zu machen.
+Andere Änderungen nach dem Test verlangen einen neuen Lauf. Bei einem aus CI heruntergeladenen
+Diagnoseverzeichnis kann `apply --reports <Verzeichnis>` dessen unveränderte Daten verwenden;
+der lokale Quellstand muss weiterhin exakt passen.
+
+Die CI lädt die Bilddiagnose bei Fehlern sowohl aus `quality-goldens` als auch aus
+`quality-contracts` hoch. Der zweite Weg deckt insbesondere das Host-Profil ab. Die
+Quality-, Instrumentierungs- und PR-Gates behalten ihre bisherigen Anforderungen.
+Ein kleiner echter Gradle-/JUnit-Test prüft zusätzlich die gemeinsame Einbindung:
+Testfehler erreichen trotz Berichtserstellung die Quality- und PR-Gates; übersprungene,
+gecachte und vorzeitig abgebrochene Läufe erhalten keinen frischen Erfolg. Dieser Test
+ist in `quality-contracts` verbindlich aktiviert. Lokal lässt er sich mit
+`GOLDEN_REVIEW_GRADLE_TESTS=true python3 -m unittest discover -s scripts/ci -p 'test_golden_review_gradle.py' -v`
+starten; ohne diese Auswahl lädt die Python-Vertragssuite keine Gradle-Laufzeit nach.

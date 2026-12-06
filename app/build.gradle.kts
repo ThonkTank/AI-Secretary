@@ -186,6 +186,8 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+apply(from = rootProject.file("scripts/ci/golden-review.gradle.kts"))
+
 tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.add("-Xlint:deprecation")
 }

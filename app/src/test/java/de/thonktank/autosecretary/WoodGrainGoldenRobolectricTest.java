@@ -109,7 +109,7 @@ public final class WoodGrainGoldenRobolectricTest {
                 "/golden/wood-grain/" + name + ".png",
                 new File("src/test/resources/golden/wood-grain", name + ".png"),
                 new File("build/reports/goldens/wood-grain", name), actual,
-                0, 0d, "UPDATE_WOOD_GRAIN_GOLDENS");
+                0, 0d);
         actual.recycle();
     }
 }

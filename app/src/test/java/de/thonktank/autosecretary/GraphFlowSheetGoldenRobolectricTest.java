@@ -94,8 +94,7 @@ public final class GraphFlowSheetGoldenRobolectricTest {
                         : scale == 1f ? "laundry-320" : "laundry-320-large";
                 GoldenAssertions.compare(getClass(), "/golden/graph-flow-sheet/" + name + ".png",
                         new File("src/test/resources/golden/graph-flow-sheet", name + ".png"),
-                        new File("build/reports/goldens/graph-flow-sheet", name), bitmap, 0, 0,
-                        "UPDATE_GRAPH_FLOW_SHEET_GOLDENS");
+                        new File("build/reports/goldens/graph-flow-sheet", name), bitmap, 0, 0);
             } finally { bitmap.recycle(); }
         } finally {
             activity.getResources().updateConfiguration(original, activity.getResources().getDisplayMetrics());

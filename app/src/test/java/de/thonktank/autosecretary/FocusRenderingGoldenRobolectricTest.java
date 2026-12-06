@@ -130,7 +130,7 @@ public final class FocusRenderingGoldenRobolectricTest {
                 "/golden/focus-rendering/" + name + ".png",
                 new File("src/test/resources/golden/focus-rendering", name + ".png"),
                 new File("build/reports/goldens/focus-rendering", name), actual,
-                0, 0d, "UPDATE_FOCUS_RENDERING_GOLDENS");
+                0, 0d);
         actual.recycle();
     }
 }
