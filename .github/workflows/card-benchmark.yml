@@ -1,0 +1,100 @@
+name: Task-card prototype benchmark
+
+on:
+  pull_request:
+    paths:
+      - "card-benchmark/**"
+      - "scripts/benchmark/**"
+      - "app/src/cardPrototype/**"
+      - "app/src/cardBenchmark/**"
+      - "app/build.gradle.kts"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle/**"
+      - "gradle.properties"
+      - ".github/workflows/card-benchmark.yml"
+  workflow_dispatch:
+    inputs:
+      run_emulator:
+        description: "Run exploratory A/B measurements on API 35 (not a physical-device migration gate)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: card-benchmark-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  card-prototype-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
+      - name: Check benchmark evidence parsing
+        run: python3 -m unittest discover -s scripts/benchmark -p 'test_*.py' -v
+      - name: Compile isolated target and benchmark driver
+        run: ./gradlew :app:assembleCardBenchmark :card-benchmark:assembleCardBenchmark
+      - name: Retain the compiled experimental APKs
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: card-prototype-apks-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/apk/cardBenchmark/
+            app/build/outputs/mapping/cardBenchmark/
+            card-benchmark/build/outputs/apk/cardBenchmark/
+          if-no-files-found: error
+          retention-days: 14
+
+  card-prototype-exploratory:
+    if: github.event_name == 'pull_request' || inputs.run_emulator
+    needs: [card-prototype-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Measure both renderer orders on API 35 (exploratory only)
+        timeout-minutes: 40
+        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disk-size: 6G
+          channel: stable
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          pre-emulator-launch-script: adb start-server
+          script: python3 scripts/benchmark/run_task_card.py --emulator-exploration --output build/reports/card-benchmark/ci
+      - name: Summarize observed measurements
+        if: success()
+        run: cat build/reports/card-benchmark/ci/comparison.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain source, APKs, raw traces, reports and failure evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: card-prototype-exploratory-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            build/reports/card-benchmark/ci/
+            card-benchmark/build/outputs/connected_android_test_additional_output/
+            card-benchmark/build/outputs/androidTest-results/connected/
+          if-no-files-found: error
+          retention-days: 14

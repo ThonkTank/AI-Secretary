@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="card_prototype_toggle" type="id" />
+    <item name="card_prototype_advance" type="id" />
+    <item name="card_prototype_timer_probe" type="id" />
+    <item name="card_prototype_scroll" type="id" />
+    <item name="card_prototype_state" type="id" />
+    <item name="card_prototype_renderer" type="id" />
+    <item name="card_prototype_surface" type="id" />
+</resources>

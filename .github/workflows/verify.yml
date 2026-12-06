@@ -289,6 +289,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           pre-emulator-launch-script: adb start-server
           script: ./scripts/ci/run-instrumentation.sh
+      - name: Retain paired card comparison images
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: card-comparison-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: app/build/outputs/connected_android_test_additional_output/**/card-comparison/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Retain diagnostic lifecycle evidence
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
@@ -317,7 +325,7 @@ jobs:
       INSTRUMENTATION_API_LEVEL: ${{ matrix.api-level }}
       INSTRUMENTATION_ANIMATION_SCALE: "1.0"
       INSTRUMENTATION_PREPARE_INTERACTION_DEVICE: "true"
-      INSTRUMENTATION_TEST_CLASS: ${{ needs.release_scope.outputs.verification_profile == 'today' && 'de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest' || 'de.thonktank.autosecretary.TaskEditorComposeInstrumentationTest,de.thonktank.autosecretary.TaskEditorComposeApi37InstrumentationTest,de.thonktank.autosecretary.TaskManagementComposeInstrumentationTest,de.thonktank.autosecretary.TaskManagementComposeApi37InstrumentationTest,de.thonktank.autosecretary.FlowTileEditorInstrumentationTest,de.thonktank.autosecretary.FlowTileEditorAccessibleInstrumentationTest,de.thonktank.autosecretary.FlowProductEditorInstrumentationTest,de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest,de.thonktank.autosecretary.ui.today.StepQuickEditInstrumentationTest,de.thonktank.autosecretary.ui.today.StepNoteDialogInstrumentationTest' }}
+      INSTRUMENTATION_TEST_CLASS: ${{ needs.release_scope.outputs.verification_profile == 'today' && 'de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest' || 'de.thonktank.autosecretary.TaskEditorComposeInstrumentationTest,de.thonktank.autosecretary.TaskEditorComposeApi37InstrumentationTest,de.thonktank.autosecretary.TaskManagementComposeInstrumentationTest,de.thonktank.autosecretary.TaskManagementComposeApi37InstrumentationTest,de.thonktank.autosecretary.FlowTileEditorInstrumentationTest,de.thonktank.autosecretary.FlowTileEditorAccessibleInstrumentationTest,de.thonktank.autosecretary.FlowProductEditorInstrumentationTest,de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest,de.thonktank.autosecretary.ui.today.StepQuickEditInstrumentationTest,de.thonktank.autosecretary.ui.today.StepNoteDialogInstrumentationTest,de.thonktank.autosecretary.TaskCardPrototypeInstrumentationTest,de.thonktank.autosecretary.TaskCardPrototypeApi37InstrumentationTest,de.thonktank.autosecretary.TaskCardComparisonInstrumentationTest' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.release_scope.outputs.native_matrix) }}
@@ -356,6 +364,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           pre-emulator-launch-script: adb start-server
           script: ./scripts/ci/run-instrumentation.sh
+      - name: Retain animation-on card comparison images
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: card-comparison-animation-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: app/build/outputs/connected_android_test_additional_output/**/card-comparison/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload animation instrumentation failure diagnostics
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7

@@ -134,6 +134,16 @@ android {
                 "proguard-release.pro",
             )
         }
+        create("cardBenchmark") {
+            // Both renderers run in the same optimized, non-debuggable target. This isolated
+            // experiment uses a separate package and never ships in the release source set.
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            applicationIdSuffix = ".benchmark"
+            manifestPlaceholders["appLabel"] = "Auto Secretary Card Comparison"
+            matchingFallbacks += "release"
+        }
     }
 
     testBuildType = "instrumentation"
@@ -150,6 +160,11 @@ android {
     sourceSets {
         // The test target uses the product renderer plus debug-only harnesses without shrinking.
         getByName("instrumentation").setRoot("src/debug")
+        listOf("debug", "instrumentation", "cardBenchmark").forEach { name ->
+            getByName(name).java.srcDir("src/cardPrototype/kotlin")
+            getByName(name).res.srcDir("src/cardPrototype/res")
+        }
+        getByName("cardBenchmark").java.srcDir("src/release/java")
         if (useUpgradeProbeRunner) {
             getByName("androidTest").manifest.srcFile("src/androidTest/AndroidManifest-upgrade.xml")
         }
@@ -212,6 +227,7 @@ dependencies {
     implementation("androidx.compose.animation:animation")
     implementation("androidx.activity:activity:1.13.0")
     implementation("androidx.activity:activity-compose:1.13.0")
+    add("cardBenchmarkImplementation", "androidx.profileinstaller:profileinstaller:1.4.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation(testFixtures(project(":today-core")))
     testImplementation(testFixtures(project(":core-domain")))
