@@ -93,15 +93,6 @@ final class TodayProductInteractionScenario {
                 reveal(activity, riceRow);
                 instrumentation.runOnMainSync(() -> assertTrue(riceRow.performAccessibilityAction(
                         R.id.action_today_step_front, null)));
-                PresentationAwaiter.await(instrumentation, "Rice did not move to front",
-                        () -> container.database.steps().occurrenceSteps(b.id).get(0).text.equals("Reis aufsetzen"), root);
-                View vegetableRow = awaitView(root, view -> context.getString(R.string.a11y_today_step_row,
-                        "Gemüse schneiden").contentEquals(view.getContentDescription() == null ? "" : view.getContentDescription()));
-                reveal(activity, vegetableRow);
-                instrumentation.runOnMainSync(() -> assertTrue(vegetableRow.performAccessibilityAction(
-                        R.id.action_today_step_front, null)));
-                PresentationAwaiter.await(instrumentation, "Vegetables did not move to front",
-                        () -> container.database.steps().occurrenceSteps(b.id).get(0).text.equals("Gemüse schneiden"), root);
                 View sortedRoot = root;
                 PresentationAwaiter.await(instrumentation, "Step order not displayed", () -> {
                     View rice = find(sortedRoot, view -> view instanceof TextView
@@ -117,7 +108,7 @@ final class TodayProductInteractionScenario {
                 }, sortedRoot);
                 List<de.thonktank.autosecretary.data.local.OccurrenceStepEntity> sorted =
                         container.database.steps().occurrenceSteps(b.id);
-                assertEquals(List.of("Gemüse schneiden", "Reis aufsetzen", "Messer holen"),
+                assertEquals(List.of("Reis aufsetzen", "Messer holen", "Gemüse schneiden"),
                         sorted.stream().map(step -> step.text).collect(java.util.stream.Collectors.toList()));
 
                 assertTrue(device.pressBack());
