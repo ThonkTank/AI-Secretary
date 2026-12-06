@@ -264,7 +264,11 @@ class TaskCardComparisonActivity : ComponentActivity() {
         }
     }
 
-    private fun render(state: TodayScreenState) {
+    private fun render(state: TodayScreenState) = cardPrototypeTrace("card.harness.render") {
+        renderContent(state)
+    }
+
+    private fun renderContent(state: TodayScreenState) {
         val dashboard = state.today()
         val selected = dashboard.openTasks.firstOrNull { it.row.taskId == session.taskId.value }
             ?: dashboard.openTasks.firstOrNull()

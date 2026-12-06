@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.UiStyle
+import de.thonktank.autosecretary.cardPrototypeTrace
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -166,7 +167,10 @@ internal class ComposeGrainRegistry {
         if (bounds[key] === source) { bounds.remove(key); changed() }
     }
 
-    private fun resolve(width: Int, height: Int, density: Float): ResolvedComposeGrain? {
+    private fun resolve(width: Int, height: Int, density: Float): ResolvedComposeGrain? =
+        cardPrototypeTrace("card.grain.resolve") { resolveGeometry(width, height, density) }
+
+    private fun resolveGeometry(width: Int, height: Int, density: Float): ResolvedComposeGrain? {
         val parent = root
         if (parent == null || !parent.isAttached || width <= 0 || height <= 0)
             return null // First placement has not published coordinates yet; do not build a blank frame.
@@ -290,8 +294,10 @@ internal class ComposeGrainBridgeView(context: Context) : FrameLayout(context) {
         lastGeometry = geometry
         lastInk = colors.light
         grain.setInk(colors.light)
-        grain.bind(colors, geometry.anchors.map { WoodGrainView.Anchor(it.bounds.android(), it.level) },
-            geometry.masks.map { it.android() })
+        cardPrototypeTrace("card.grain.bind") {
+            grain.bind(colors, geometry.anchors.map { WoodGrainView.Anchor(it.bounds.android(), it.level) },
+                geometry.masks.map { it.android() })
+        }
     }
 
     fun release() { removeCallbacks(publish); queued = false; resolve = null }

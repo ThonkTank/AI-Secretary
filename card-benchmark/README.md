@@ -82,6 +82,13 @@ The comparison is printed in the job log as well as the workflow summary. Metada
 before long commands, so an interrupted run remains explicitly incomplete. Regenerating the full
 identity-checked comparison below still requires the complete bundle.
 
+For frame investigations, `card-prototype-traces-native-first-*` and
+`card-prototype-traces-compose-first-*` retain each order's original Perfetto traces and AndroidX
+JSON reports alongside `run.json` and the comparison. These smaller artifacts exclude APKs and
+the source archive; they are review copies, not substitutes for the full bundle's APK/source
+identity verification. The recorded status and source commit still identify incomplete runs and
+the exact measured candidate.
+
 To regenerate a summary from a complete retained bundle:
 
 ```bash

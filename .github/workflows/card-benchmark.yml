@@ -105,6 +105,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Retain source, APKs, raw traces, reports and failure evidence
+        # Keep the complete identity-checked bundle, and expose traces separately below so
+        # frame investigations do not need to download the bundled language-model APK.
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
@@ -113,5 +115,33 @@ jobs:
             build/reports/card-benchmark/ci/
             card-benchmark/build/outputs/connected_android_test_additional_output/
             card-benchmark/build/outputs/androidTest-results/connected/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain native-first traces without APKs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: card-prototype-traces-native-first-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            build/reports/card-benchmark/ci/run.json
+            build/reports/card-benchmark/ci/comparison.json
+            build/reports/card-benchmark/ci/comparison.md
+            build/reports/card-benchmark/ci/native-first/metrics/**/*.perfetto-trace
+            build/reports/card-benchmark/ci/native-first/metrics/**/*benchmarkData.json
+          compression-level: 9
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain compose-first traces without APKs
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: card-prototype-traces-compose-first-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            build/reports/card-benchmark/ci/run.json
+            build/reports/card-benchmark/ci/comparison.json
+            build/reports/card-benchmark/ci/comparison.md
+            build/reports/card-benchmark/ci/compose-first/metrics/**/*.perfetto-trace
+            build/reports/card-benchmark/ci/compose-first/metrics/**/*benchmarkData.json
+          compression-level: 9
           if-no-files-found: error
           retention-days: 14
