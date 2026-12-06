@@ -1,0 +1,77 @@
+name: Historical task-card trace review
+
+# Temporary extraction for the performance investigation; removed before its final merge.
+on:
+  pull_request:
+    paths: [".github/workflows/card-trace-review.yml"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  routine-traces:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Read the original complete evidence artifact
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          artifact-ids: "16008919384"
+          run-id: 47697293825
+          github-token: ${{ github.token }}
+          path: historical
+      - name: Extract all routine warm traces with original metadata
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+          import shutil
+
+          source = Path('historical')
+          metadata = list(source.rglob('run.json'))
+          assert len(metadata) == 1, metadata
+          root = metadata[0].parent
+          run = json.loads(metadata[0].read_text())
+          assert run['sourceCommit'] == 'c33c0952890ddbe428a41b7930bff10bb04c9f6c'
+          assert run['status'] == 'complete'
+          output = Path('routine-trace-review')
+          manifest = []
+
+          def retain(path):
+              relative = path.relative_to(root)
+              target = output / relative
+              target.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(path, target)
+              with path.open('rb') as stream:
+                  digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+              manifest.append({'path': str(relative), 'bytes': path.stat().st_size, 'sha256': digest})
+
+          for name in ('run.json', 'comparison.json', 'comparison.md'):
+              retain(root / name)
+          for order in ('native-first', 'compose-first'):
+              metrics = root / order / 'metrics'
+              for report in metrics.rglob('*benchmarkData.json'):
+                  retain(report)
+              for renderer in ('native', 'compose'):
+                  pattern = f'*warmInteraction_scenario_routine_renderer_{renderer}_order_{order}__iter*.perfetto-trace'
+                  traces = sorted(metrics.rglob(pattern))
+                  assert len(traces) == 5, (order, renderer, traces)
+                  for trace in traces:
+                      retain(trace)
+          (output / 'trace-manifest.json').write_text(json.dumps({
+              'sourceRun': 47697293825, 'sourceArtifact': 16008919384,
+              'sourceCommit': run['sourceCommit'], 'files': manifest,
+          }, indent=2) + '\n')
+          print(f"Retained {len(manifest)} files, {sum(x['bytes'] for x in manifest)} bytes")
+          PY
+      - name: Retain the reviewable routine traces
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: routine-traces-c33c095
+          path: routine-trace-review/
+          compression-level: 9
+          if-no-files-found: error
+          retention-days: 14
