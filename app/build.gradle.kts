@@ -161,7 +161,8 @@ android {
         // The test target uses the product renderer plus debug-only harnesses without shrinking.
         getByName("instrumentation").setRoot("src/debug")
         listOf("debug", "instrumentation", "cardBenchmark").forEach { name ->
-            getByName(name).java.srcDir("src/cardPrototype/kotlin")
+            // AGP's built-in Kotlin compiler does not consume extra java source directories.
+            getByName(name).kotlin.directories.add("src/cardPrototype/kotlin")
             getByName(name).res.srcDir("src/cardPrototype/res")
         }
         getByName("cardBenchmark").java.srcDir("src/release/java")

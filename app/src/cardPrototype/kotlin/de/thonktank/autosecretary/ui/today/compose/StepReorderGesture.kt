@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary.ui.today.compose
 
 import android.graphics.Rect as AndroidRect
+import android.animation.ValueAnimator
 import android.os.SystemClock
 import android.view.View
 import androidx.compose.animation.core.animate
@@ -50,6 +51,7 @@ import de.thonktank.autosecretary.presentation.today.TodayActionSink
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState
 import de.thonktank.autosecretary.ui.today.EdgeAutoScroller
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.min
@@ -243,6 +245,7 @@ internal fun PrototypeSwipeSurface(
     modifier: Modifier = Modifier,
     liftedBy: Float = 0f,
     reordering: Boolean = false,
+    removalAnimations: PrototypeRemovalAnimations? = null,
     content: @Composable (Modifier) -> Unit,
 ) {
     val currentRight by rememberUpdatedState(right)
@@ -254,12 +257,18 @@ internal fun PrototypeSwipeSurface(
     var width by remember(identity) { mutableFloatStateOf(1f) }
     var settling by remember(identity) { mutableStateOf<Job?>(null) }
     var headerCoordinates by remember(identity) { mutableStateOf<LayoutCoordinates?>(null) }
+    val removal = removalAnimations?.let { rememberPrototypeRemovalEntry(it, identity) }
     val threshold = min(96 * density, width * .32f)
-    val settle: () -> Unit = {
+    val settle: (Boolean) -> Unit = { accepted ->
         settling?.cancel()
-        settling = scope.launch { animate(offset, 0f, animationSpec = tween(170)) { value, _ -> offset = value } }
+        if (!ValueAnimator.areAnimatorsEnabled()) offset = 0f
+        else settling = scope.launch {
+            if (accepted) delay(90)
+            animate(offset, 0f, animationSpec = tween(170)) { value, _ -> offset = value }
+        }
     }
-    Box(modifier.onSizeChanged { width = it.width.toFloat() }) {
+    Box(modifier.onSizeChanged { width = it.width.toFloat() }
+        .onGloballyPositioned { removal?.position(it) }) {
         val reveal = if (offset >= 0) currentRight else currentLeft
         if (offset != 0f && reveal != null) {
             val armed = abs(offset) >= threshold
@@ -276,16 +285,20 @@ internal fun PrototypeSwipeSurface(
         }
         Box(Modifier.graphicsLayer {
             translationX = offset
-            translationY = liftedBy
+            translationY = liftedBy + (removal?.placementY ?: 0f)
             shadowElevation = if (reordering) 6 * density else 0f
-        }) {
+            removal?.swipeX = offset
+            removal?.liftY = liftedBy
+        }.then(if (removal == null) Modifier else Modifier.recordForRemoval(removal))) {
             val headerGesture = Modifier.onGloballyPositioned { headerCoordinates = it }.pointerInput(identity) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val origin = headerCoordinates?.localToWindow(down.position) ?: down.position
+                    removal?.newGesture()
                     settling?.cancel()
                     offset = 0f
                     var dragging = false
+                    var accepted = false
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
@@ -306,12 +319,16 @@ internal fun PrototypeSwipeSurface(
                                 val action = if (dx >= 0) currentRight else currentLeft
                                 offset = if (action == null) 0f else sign(dx) * min(abs(dx), width)
                                 if (!change.pressed) {
-                                    if (abs(dx) >= min(96 * density, width * .32f)) action?.perform?.invoke()
+                                    if (action != null && abs(dx) >= min(96 * density, width * .32f)) {
+                                        accepted = true
+                                        removal?.acceptedSwipe(if (dx > 0) 1 else -1)
+                                        action.perform()
+                                    }
                                     break
                                 }
                             } else if (!change.pressed) break
                         }
-                    } finally { settle() }
+                    } finally { settle(accepted) }
                 }
             }
             content(headerGesture)

@@ -10,7 +10,10 @@ The three scenarios are `training`, `routine` and `stress`. Each scenario runs w
 `compose`, using five repetitions for each of two separate measurements:
 
 - **Cold startup:** `StartupTimingMetric` records the first displayed frame and `reportFullyDrawn`
-  after the first ready fixture has been laid out. Room fixture setup is part of startup.
+  after final layout and a subsequent pre-draw with the latest requested contours applied to every
+  visible native `WoodGrainView`. The read-only readiness signal checks publication into the view,
+  not merely an empty background queue. A missing result remains a visible startup failure. Room
+  fixture setup is part of startup. Later warm updates keep their regular first-render marker.
 - **Warm interactions:** after a fresh fixture launch, the driver starts a real duration timer,
   acknowledges the existing capability notice and resets the timer. It verifies that the committed
   task/step fingerprint is unchanged. After this unmeasured preparation and a collapse/expand/scroll

@@ -89,6 +89,12 @@ Rendererreihenfolge trennen Reihenfolgeeffekte von der Darstellungsänderung. AP
 Quellstand, Gerätebedingungen, Rohdaten und Traces gehören zum Ergebnis. Der Auswerter
 erteilt keine automatische Migrationsfreigabe.
 
+Der vollständige erste Frame wartet auf die tatsächliche Übernahme der aktuellen Konturdaten
+in die sichtbaren `WoodGrainView`-Instanzen. Dafür besitzt der bestehende Renderer ausschließlich
+ein lesendes Bereitschaftssignal; seine Berechnung und Cachelogik bleiben gleich. Ein Timeout
+erzeugt keinen erfolgreichen Ready-Marker. Warme Zustandswechsel behalten ihren normalen
+Renderzeitpunkt.
+
 **Entscheidung:** Die produktive Ablösung bleibt offen, bis visuelle und funktionale
 Gleichwertigkeit sowie Messungen auf einem repräsentativen physischen Gerät vorliegen.
 Emulatorwerte sind explorative Vergleichsdaten und tragen keine Aussage über die

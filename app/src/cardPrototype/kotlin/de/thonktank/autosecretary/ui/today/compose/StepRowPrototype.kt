@@ -104,6 +104,7 @@ internal fun ComposeGrainScope.StepRowPrototype(
     index: Int,
     count: Int,
     registry: RewardAnchorRegistry?,
+    removals: PrototypeRemovalAnimations,
 ) {
     val context = LocalContext.current
     val step = row.step
@@ -161,7 +162,8 @@ internal fun ComposeGrainScope.StepRowPrototype(
                         add(CustomAccessibilityAction(back) { reorder.accessibleMove(step.id, count - 1) })
                     }
                 }
-            }, liftedBy = reorder.lift(step.id), reordering = reorder.movingId == step.id) { headerGesture ->
+            }, liftedBy = reorder.lift(step.id), reordering = reorder.movingId == step.id,
+        removalAnimations = removals) { headerGesture ->
         Column(Modifier.fillMaxWidth().graphicsLayer { scaleX = scale.value; scaleY = scale.value }) {
             if (index > 0)
                 Spacer(Modifier.fillMaxWidth().padding(start = 38.dp).height(1.dp)

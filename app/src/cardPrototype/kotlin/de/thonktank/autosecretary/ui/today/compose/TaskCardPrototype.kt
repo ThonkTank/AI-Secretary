@@ -81,7 +81,7 @@ import kotlin.math.min
 /** Experimental presentation of a normal execution. The caller owns all Today state and writes. */
 @Composable
 fun TaskCardPrototype(
-    row: TimelineTaskUiModel,
+    row: TimelineTaskUiModel?,
     detail: FocusCardUiModel?,
     palette: DayPalette,
     actions: TodayActionSink,
@@ -90,6 +90,9 @@ fun TaskCardPrototype(
     rewardAnchors: RewardAnchorRegistry? = null,
     headerDetail: FocusTaskUiModel? = detail?.task,
 ) {
+    val removals = rememberPrototypeRemovalAnimations("prototype:task",
+        listOfNotNull(row?.actionTarget?.item?.key()))
+    if (row == null) return
     require(row.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE) {
         "The card experiment supports normal occurrences only"
     }
@@ -112,7 +115,7 @@ fun TaskCardPrototype(
     key(row.actionTarget.item.key()) {
         PrototypeSwipeSurface(row.actionTarget.item.key(), palette, right, left,
             modifier.fillMaxWidth().testTag("prototype:task:${row.itemId}")
-                .semantics { testTagsAsResourceId = true }) { swipeHeader ->
+                .semantics { testTagsAsResourceId = true }, removalAnimations = removals) { swipeHeader ->
             ComposeGrainSurface(palette, detail != null, Modifier.fillMaxWidth().graphicsLayer {
                 rotationZ = if (detail == null) .5f else 0f
             }, shape = if (detail != null) LeafShape(6f, 28f, 6f, 22f) else LeafShape(20f, 6f, 22f, 5f)) {
@@ -244,6 +247,8 @@ private fun ComposeGrainScope.TaskSteps(
     var expandedAll by rememberSaveable(itemId) { mutableStateOf(false) }
     val rows = detail.steps.rows
     val reorder = rememberStepReorderGesture(itemId, rows.map { it.id() }, detail.reorder, actions, scrollHost)
+    val removals = rememberPrototypeRemovalAnimations(itemId,
+        rows.map { detail.task.actionTarget.item.key() + ":" + it.id() })
     val dragging = detail.reorder.phase != TodayFeatureState.Reorder.Phase.IDLE
     val shownCount = if (dragging || expandedAll || detail.stepLimit.automatic()) rows.size
         else min(rows.size, detail.stepLimit.maximumFollowingSteps + 1)
@@ -255,7 +260,7 @@ private fun ComposeGrainScope.TaskSteps(
             key(itemId, row.id()) {
                 StepRowPrototype(row, detail.task.actionTarget, palette, detail.repetitionInput,
                     detail.timers.forStep(row.id()), if (detail.timers.forStep(row.id()) == null) 0L else detail.timers.elapsedRealtime,
-                    actions, reorder, index, rows.size, registry)
+                    actions, reorder, index, rows.size, registry, removals)
             }
         }
         val hidden = rows.size - shownCount

@@ -8,6 +8,8 @@ import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -50,6 +52,7 @@ import de.thonktank.autosecretary.ui.today.TodayDetailControls
 import de.thonktank.autosecretary.ui.today.TodayDialogHost
 import de.thonktank.autosecretary.ui.today.TodayOverviewView
 import de.thonktank.autosecretary.ui.today.compose.TaskCardPrototype
+import de.thonktank.autosecretary.ui.leaf.WoodGrainView
 import java.time.LocalTime
 
 /** Isolated A/B host. Both renderers consume the same real Today owner and Room transactions. */
@@ -83,6 +86,9 @@ class TaskCardComparisonActivity : ComponentActivity() {
     private var selectionApplied = false
     private var generation = 0L
     private var reportedDrawn = false
+    private var initialGraphics: ViewTreeObserver.OnPreDrawListener? = null
+    private var graphicsTimeout: Runnable? = null
+    private var graphicsWaitSerial = 0L
     private var activeReward: String? = null
     private var topInset = 0
     private var restoredScroll = 0
@@ -235,6 +241,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
     }
 
     private fun mountRenderer() {
+        clearGraphicsWait()
         compose?.disposeComposition()
         surface.removeAllViews()
         anchors.clearDynamic()
@@ -254,11 +261,9 @@ class TaskCardComparisonActivity : ComponentActivity() {
                 host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 host.setContent {
                     val value = card
-                    if (value != null) {
-                        TaskCardPrototype(value.row, value.detail, palette, session.actions,
-                            Modifier.fillMaxWidth(), scrollHost, anchors, headerDetail = value.headerDetail)
-                        SideEffect { publishAfterDraw(value) }
-                    }
+                    TaskCardPrototype(value?.row, value?.detail, palette, session.actions,
+                        Modifier.fillMaxWidth(), scrollHost, anchors, headerDetail = value?.headerDetail)
+                    if (value != null) SideEffect { publishAfterDraw(value) }
                 }
                 surface.addView(host, FrameLayout.LayoutParams(-1, -2))
             }
@@ -320,21 +325,72 @@ class TaskCardComparisonActivity : ComponentActivity() {
     private fun publishAfterDraw(value: Card) {
         surface.doOnPreDraw {
             if (value.generation != card?.generation) return@doOnPreDraw
-            status.text = value.fingerprint
-            status.contentDescription = "card-prototype:$renderer:${session.scenario}:" +
-                if (value.detail == null) "closed" else "open"
-            if (PresentationTrace.enabled()) PresentationTrace.emit("card-prototype", "rendered",
-                status.contentDescription.toString())
-            if (restoredScroll != 0) {
-                scroll.scrollTo(0, restoredScroll)
-                restoredScroll = 0
-            }
-            if (!reportedDrawn) {
-                reportedDrawn = true
-                reportFullyDrawn()
-            }
+            if (reportedDrawn) publishReady(value) else awaitInitialGraphics(value)
         }
         surface.invalidate()
+    }
+
+    private fun publishReady(value: Card) {
+        status.text = value.fingerprint
+        status.contentDescription = "card-prototype:$renderer:${session.scenario}:" +
+            if (value.detail == null) "closed" else "open"
+        if (PresentationTrace.enabled()) PresentationTrace.emit("card-prototype", "rendered",
+            status.contentDescription.toString())
+        if (restoredScroll != 0) {
+            scroll.scrollTo(0, restoredScroll)
+            restoredScroll = 0
+        }
+    }
+
+    /** First layout posts final grain binds; a later frame must see their applied current data. */
+    private fun awaitInitialGraphics(value: Card) {
+        clearGraphicsWait()
+        val expectedRenderer = renderer
+        val serial = graphicsWaitSerial
+        // Run after Compose/native final-layout publications already queued by the first frame.
+        surface.post {
+            if (serial != graphicsWaitSerial || isDestroyed || reportedDrawn ||
+                card?.generation != value.generation || renderer != expectedRenderer)
+                return@post
+            val listener = ViewTreeObserver.OnPreDrawListener {
+                if (serial != graphicsWaitSerial) {
+                    // A newer publication already owns the listener and timeout.
+                } else if (isDestroyed || card?.generation != value.generation || renderer != expectedRenderer) {
+                    clearGraphicsWait()
+                } else if (!surface.isLayoutRequested && graphicsReady(root)) {
+                    clearGraphicsWait()
+                    publishReady(value)
+                    reportedDrawn = true
+                    reportFullyDrawn()
+                }
+                true
+            }
+            initialGraphics = listener
+            surface.viewTreeObserver.addOnPreDrawListener(listener)
+            graphicsTimeout = Runnable {
+                if (serial == graphicsWaitSerial) {
+                    clearGraphicsWait()
+                    status.text = "Die Grafikdaten sind noch nicht vollständig angekommen."
+                    status.contentDescription = "card-prototype:graphics-timeout"
+                    PresentationTrace.emit("card-prototype", "graphics-timeout", expectedRenderer)
+                }
+            }.also { surface.postDelayed(it, 10_000) }
+            surface.invalidate()
+        }
+    }
+
+    private fun graphicsReady(view: View): Boolean {
+        if (!view.isShown || view.width == 0 || view.height == 0) return true
+        if (view is WoodGrainView && !view.isGeometryReady) return false
+        return view !is ViewGroup || (0 until view.childCount).all { graphicsReady(view.getChildAt(it)) }
+    }
+
+    private fun clearGraphicsWait() {
+        graphicsWaitSerial++
+        initialGraphics?.let { if (surface.viewTreeObserver.isAlive) surface.viewTreeObserver.removeOnPreDrawListener(it) }
+        initialGraphics = null
+        graphicsTimeout?.let(surface::removeCallbacks)
+        graphicsTimeout = null
     }
 
     private fun taskHeader(key: String): SwipeHeader? {
@@ -381,6 +437,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        clearGraphicsWait()
         dialogs.dismiss()
         rewardAnimator.dispose()
         taskEditor.dispose()

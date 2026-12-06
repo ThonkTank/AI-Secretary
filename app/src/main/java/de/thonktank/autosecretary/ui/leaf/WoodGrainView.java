@@ -62,6 +62,9 @@ public final class WoodGrainView extends View {
 
     void setShape(LeafShape shape) { leafShape = shape; }
 
+    /** Read on the UI thread: the latest requested contours have reached this view. */
+    public boolean isGeometryReady() { return renderData != null; }
+
     private Integer ink;
 
     void setInk(int color) {

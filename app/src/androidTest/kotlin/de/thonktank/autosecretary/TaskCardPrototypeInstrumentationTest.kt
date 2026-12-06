@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.os.Build
 import android.view.View
 import android.view.ViewConfiguration
@@ -218,6 +219,43 @@ class TaskCardPrototypeInstrumentationTest {
         assertEquals(listOf(TodayAction.Kind.PAUSE_TIMER, TodayAction.Kind.RESUME_TIMER, TodayAction.Kind.RESET_TIMER),
             records().filter { it.id == timerId }.map { it.kind })
         assertEquals(1, records().count { it.kind == TodayAction.Kind.START_DURATION_TIMER && it.id == duration.id })
+    }
+
+    @Test fun swipeRemovalOnlyAnimatesAfterTheRealStepCommit() {
+        val target = step("Dehnen")
+        val title = compose.onNodeWithTag("prototype:step:${target.id}:title")
+        val top = title.fetchSemanticsNode().boundsInRoot.top
+        compose.runOnUiThread {
+            compose.activity.scroll.scrollTo(0,
+                (top - 120 * compose.activity.resources.displayMetrics.density).toInt().coerceAtLeast(0))
+        }
+        PresentationTrace.clear()
+        val before = TaskCardComparisonActivity.fingerprint(state())
+        title.performTouchInput {
+            down(Offset(1f, height / 2f))
+            moveTo(Offset(width + 150f, height / 2f), 150)
+            cancel()
+        }
+        compose.waitForIdle()
+        assertEquals(before, TaskCardComparisonActivity.fingerprint(state()))
+        assertFalse(PresentationTrace.describe().contains("prototype-removal/exit-start"))
+
+        title.performTouchInput {
+            down(Offset(1f, height / 2f))
+            moveTo(Offset(width + 150f, height / 2f), 150)
+            up()
+        }
+        compose.waitUntil(10_000) { steps().single { it.id == target.id }.done }
+        compose.onNodeWithTag("prototype:step:${target.id}").assertDoesNotExist()
+        assertEquals(1, records().count { it.kind == TodayAction.Kind.ADVANCE_STEP && it.id == target.id })
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            compose.waitUntil(5_000) { PresentationTrace.describe().contains("prototype-removal/exit-end") }
+            val trace = PresentationTrace.describe()
+            assertTrue(trace, trace.contains("prototype-removal/exit-start"))
+            assertTrue(trace, trace.contains("prototype-removal/shift"))
+        } else {
+            assertFalse(PresentationTrace.describe().contains("prototype-removal/exit-start"))
+        }
     }
 
     private fun dragToNextRow(moving: String, target: String, cancelDrag: Boolean) {
