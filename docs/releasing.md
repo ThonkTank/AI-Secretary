@@ -101,12 +101,39 @@ automatischen Retries.
 
 Ein Fehler vor der abschließenden Prüfung veröffentlicht nichts. Ein Wiederanlauf verwendet einen
 vorhandenen Draft, Tag und Assets desselben Commits weiter. Ein bereits veröffentlichter Commit
-erzeugt kein Duplikat. Das interne Artefakt trägt zusätzlich die Workflow-Versuchsnummer, damit
-auch ein GitHub-Rerun nicht mit einem unveränderlichen Artefakt des vorigen Versuchs kollidiert.
-Bricht die Emulator-Einrichtung vor dem Upgrade ab, starte den Wiederanlauf beim Job
-`package`. Er erzeugt den Kandidaten für die neue Versuchsnummer und stößt alle zugehörigen
-Upgradeprüfungen erneut an. Ein einzeln wiederholter Upgradejob findet unter der neuen
-Versuchsnummer kein Paket.
+erzeugt kein Duplikat.
+
+### Einen fehlgeschlagenen Releasejob wiederholen
+
+`package` veröffentlicht die unveränderliche Artefakt-ID zusammen mit erzeugendem Lauf,
+Paketierungsversuch, Commit und APK-Hash als Joboutputs. `current-upgrade` und `publish`
+verwenden ausschließlich diese ID innerhalb desselben Workflow-Laufs. Vor dem Download
+verlangt das Gate genau eine gültige ID, den erwarteten Lauf und Commit sowie einen gültigen
+erzeugenden Versuch. Nach dem Download muss die APK zum übergebenen Hash passen; die
+bisherigen Paket-, Signatur-, Versions-, Quellen- und Inhaltsprüfungen bleiben erforderlich.
+
+- Scheitert ein Upgradejob, beispielsweise beim Emulatorstart, wiederhole diesen Job über
+  **Re-run jobs** oder `gh run rerun --job JOB_ID`. GitHub wiederholt auch seine abhängigen
+  Jobs. Erfolgreiche, nicht erneut gestartete Jobs behalten ihre Outputs. Der Verbraucher
+  darf deshalb einen Kandidaten aus einem früheren Versuch desselben Laufs verwenden.
+- Scheitert ausschließlich `publish`, wiederhole diesen Job. Die erfolgreiche Paketierung
+  und die zu genau diesem Kandidaten gehörenden Upgradeergebnisse bleiben verwendbar.
+- Wird `package` selbst erneut gestartet, entstehen eine neue Artefakt-ID und neue
+  Kandidatenoutputs. Alle davon abhängigen Upgradejobs und die Veröffentlichung müssen
+  erneut laufen. Der Uploadname enthält weiterhin die Versuchsnummer, um Namenskollisionen
+  zwischen unveränderlichen Artefakten zu vermeiden.
+- Kandidaten werden **zwei Tage** aufbewahrt. Fehlt das Artefakt oder ist es abgelaufen,
+  muss ab `package` neu gestartet werden. Ein Verbraucher-Wiederanlauf verlängert die
+  Aufbewahrung nicht. Es gibt keine Suche nach einem Ersatzkandidaten, keine Auswahl nur
+  anhand des Commits und keine Wiederverwendung aus einem anderen Workflow-Lauf.
+
+Der aktuelle Releaseplan wird vor der Veröffentlichung weiterhin erneut geprüft. Passt er
+inzwischen nicht mehr zum Kandidaten, muss neu paketiert und geprüft werden. Ein Wiederanlauf
+verwendet den ursprünglichen Workflow- und Quellstand; ältere Läufe mit der früheren
+namensbasierten Übergabe benötigen daher weiterhin den Neustart ab `package`.
+
+Die [GitHub-Regeln für Wiederanläufe](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
+beschreiben den Erhalt der Joboutputs und das erneute Ausführen abhängiger Jobs.
 
 Das Schemaexport-Verzeichnis beginnt bei Schema 36. Eine neue Schemaänderung benötigt einen
 expliziten, datenerhaltenden Room-Migrationspfad ab dieser Basis. Die Release-Basis bleibt
