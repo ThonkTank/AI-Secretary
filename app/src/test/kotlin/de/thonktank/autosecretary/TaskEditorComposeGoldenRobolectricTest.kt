@@ -82,7 +82,7 @@ class TaskEditorComposeGoldenRobolectricTest {
         editor.setContentInsets(dp(activity, 28), 0)
         root.addView(editor, FrameLayout.LayoutParams(-1, -1))
         activity.setContentView(root)
-        editor.bind(scenario.state(), palette, TaskEditorGoldenScenario.TODAY, NoopListener)
+        editor.bind(TaskEditorScreenState(scenario.state(), emptyList()), palette, TaskEditorGoldenScenario.TODAY, NoopListener)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         root.measure(
             View.MeasureSpec.makeMeasureSpec(824, View.MeasureSpec.EXACTLY),
@@ -118,7 +118,7 @@ class TaskEditorComposeGoldenRobolectricTest {
         editor.setContentInsets(dp(activity, 28), 0)
         root.addView(editor, FrameLayout.LayoutParams(-1, -1))
         activity.setContentView(root)
-        editor.bind(scenario.state(), palette, TaskEditorGoldenScenario.TODAY, NoopListener)
+        editor.bind(TaskEditorScreenState(scenario.state(), emptyList()), palette, TaskEditorGoldenScenario.TODAY, NoopListener)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         val width = dp(activity, scenario.widthDp)
         val height = dp(activity, scenario.heightDp)
@@ -140,9 +140,6 @@ class TaskEditorComposeGoldenRobolectricTest {
         (value * activity.resources.displayMetrics.density).toInt()
 
     private object NoopListener : TaskEditorComposeHostView.Listener {
-        override fun onDraftChanged(draft: EditorUiState) = Unit
-        override fun onSave(draft: EditorUiState) = Unit
-        override fun onDelete(taskId: String) = Unit
-        override fun onDismiss() = Unit
+        override fun onAction(action: TaskEditorAction) = Unit
     }
 }

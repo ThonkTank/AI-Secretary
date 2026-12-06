@@ -25,6 +25,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.R
 import de.thonktank.autosecretary.StepEditorValidator
+import de.thonktank.autosecretary.editor.EditorStepChange
 import de.thonktank.autosecretary.presentation.today.StepCreateDraft
 import de.thonktank.autosecretary.presentation.today.StepDialogDraft
 import de.thonktank.autosecretary.presentation.today.StepEditDraft
@@ -50,8 +51,13 @@ class StepEditorComposeHostView(context: Context) : AbstractComposeView(context)
     @Composable
     override fun Content() {
         val value = draft ?: return
+        val stepId = when (value) {
+            is StepEditDraft -> value.step.id
+            is StepCreateDraft -> value.step.id
+            else -> null
+        }
         StepEditorDialog(value, palette,
-            onChangeStep = { model?.changeStepEdit(it) },
+            onChangeStep = { if (stepId != null) model?.changeStepEdit(value.id, stepId, it) },
             onChangeNote = { model?.changeStepNote(it) },
             onSave = { model?.saveStepDialog() },
             onDismiss = { model?.cancelStepDialog() })
@@ -62,7 +68,7 @@ class StepEditorComposeHostView(context: Context) : AbstractComposeView(context)
 internal fun StepEditorDialog(
     draft: StepDialogDraft,
     palette: DayPalette,
-    onChangeStep: (de.thonktank.autosecretary.EditorStepState) -> Unit,
+    onChangeStep: (EditorStepChange) -> Unit,
     onChangeNote: (String) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,

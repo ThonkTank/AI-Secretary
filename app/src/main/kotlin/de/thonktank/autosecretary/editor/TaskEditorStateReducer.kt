@@ -2,6 +2,8 @@ package de.thonktank.autosecretary.editor
 
 import de.thonktank.autosecretary.EditorStepState
 import de.thonktank.autosecretary.EditorUiState
+import de.thonktank.autosecretary.TaskEditorAction
+import de.thonktank.autosecretary.TaskEditorValidator
 import de.thonktank.autosecretary.ValidationIssue
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode
 import de.thonktank.autosecretary.domain.model.Recurrence
@@ -12,6 +14,148 @@ import java.util.Collections
 
 /** Pure transitions for the complete editor, independent from Android views and callbacks. */
 object TaskEditorStateReducer {
+    enum class Effect { NONE, SAVE, DELETE, DISMISS }
+
+    class Transition(
+        @JvmField val state: EditorUiState,
+        @JvmField val effect: Effect = Effect.NONE,
+    )
+
+    /** The owner supplies its current state; actions carry no rendered state or list indices. */
+    @JvmStatic
+    fun reduce(state: EditorUiState, action: TaskEditorAction, today: LocalDate): Transition {
+        val intent = (action as? TaskEditorAction.Command)?.intent
+        if (!state.open || state.saving) return Transition(state)
+        if (state.loading) return Transition(state,
+            if (intent == TaskEditorAction.Intent.BACK || intent == TaskEditorAction.Intent.REQUEST_CLOSE)
+                Effect.DISMISS else Effect.NONE)
+
+        val conflict = state.conflict
+        if (conflict != null) {
+            return when {
+                action is TaskEditorAction.ConflictChoice && conflict.fields.contains(action.field) ->
+                    Transition(state.withConflict(conflict.choose(action.field, action.mine)))
+                intent == TaskEditorAction.Intent.BACK || intent == TaskEditorAction.Intent.CLOSE_CONFLICT ->
+                    Transition(state.withConflict(null))
+                intent == TaskEditorAction.Intent.SAVE && conflict.complete() -> try {
+                    validatedSave(state.resolvedConflict(), today)
+                } catch (error: IllegalArgumentException) {
+                    Transition(state.withFeedback(state.feedback.issues, EditorUiState.Prompt.NONE, error.message))
+                }
+                else -> Transition(state)
+            }
+        }
+
+        if (state.feedback.prompt != EditorUiState.Prompt.NONE) {
+            return when {
+                intent == TaskEditorAction.Intent.BACK || intent == TaskEditorAction.Intent.CANCEL_PROMPT ->
+                    emitted(showPrompt(state, EditorUiState.Prompt.NONE), today)
+                action is TaskEditorAction.Confirmation && action.expected == state.feedback.prompt -> Transition(state, when (state.feedback.prompt) {
+                    EditorUiState.Prompt.DISCARD -> Effect.DISMISS
+                    EditorUiState.Prompt.DELETE -> if (state.taskId != null) Effect.DELETE else Effect.NONE
+                    else -> Effect.NONE
+                })
+                else -> Transition(state)
+            }
+        }
+
+        val draft = state.draft
+        val next = when (action) {
+            is TaskEditorAction.Title -> updateTitle(state, action.value)
+            is TaskEditorAction.Note -> updateNote(state, action.value)
+            is TaskEditorAction.Duration -> updateDuration(state, action.value)
+            is TaskEditorAction.RecurrenceSelected -> updateRecurrence(state, action.value)
+            is TaskEditorAction.WeekdayToggled -> if (draft.recurrence == Recurrence.WEEKDAYS)
+                updateWeekdays(state, draft.weekdayMask xor action.bit) else state
+            is TaskEditorAction.IntervalChanged -> if (draft.recurrence == Recurrence.INTERVAL)
+                updateInterval(state, action.value) else state
+            is TaskEditorAction.TimeToggled -> if (draft.recurrence != Recurrence.ONCE)
+                toggleTime(state, action.value) else state
+            is TaskEditorAction.DeadlineSelected -> if (draft.recurrence == Recurrence.ONCE)
+                updateDeadline(state, action.value) else state
+            is TaskEditorAction.BoundKindSelected -> if (draft.recurrence != Recurrence.ONCE)
+                updateBoundKind(state, action.value, today) else state
+            is TaskEditorAction.BoundDateChanged -> if (draft.boundKind == TaskBoundKind.UNTIL_DATE)
+                updateBound(state, action.value, null, null) else state
+            is TaskEditorAction.BoundWeeksChanged -> if (draft.boundKind == TaskBoundKind.FOR_WEEKS)
+                updateBound(state, action.value?.let { today.plusWeeks(it.toLong()) }, action.value, null) else state
+            is TaskEditorAction.BoundCountChanged -> if (draft.boundKind == TaskBoundKind.N_TIMES)
+                updateBound(state, null, null, action.value) else state
+            is TaskEditorAction.MissedOccurrencesChanged -> updateMissedOccurrenceMode(state, action.value)
+            is TaskEditorAction.StepChanged -> {
+                val index = draft.steps.indexOfFirst { it.id == action.stepId }
+                if (index < 0) state else {
+                    val previous = draft.steps[index]
+                    val updated = action.change.apply(previous)
+                    if (updated == previous) state else updateStep(state, index, updated)
+                }
+            }
+            is TaskEditorAction.StepMoved -> moveStepById(state, action)
+            is TaskEditorAction.StepExpanded -> if (action.stepId == null || draft.steps.any { it.id == action.stepId })
+                expandStep(state, action.stepId) else state
+            is TaskEditorAction.StepRemoved -> removeStep(state, draft.steps.indexOfFirst { it.id == action.stepId })
+            is TaskEditorAction.Navigate -> navigate(state, action.page, action.returnToSummary)
+            is TaskEditorAction.ConflictChoice, is TaskEditorAction.Confirmation -> state
+            is TaskEditorAction.Command -> when (action.intent) {
+                TaskEditorAction.Intent.CUSTOM_DURATION -> updateDuration(state, draft.estimatedMinutes ?: 20)
+                TaskEditorAction.Intent.ADD_STEP -> addStep(state)
+                TaskEditorAction.Intent.ADVANCE -> advance(state, TaskEditorValidator().issues(state, today))
+                TaskEditorAction.Intent.APPLY_STEP_DETAIL -> applyStepDetail(state, TaskEditorValidator().issues(state, today))
+                TaskEditorAction.Intent.PREVIOUS -> previous(state)
+                TaskEditorAction.Intent.BACK -> return back(state, today)
+                TaskEditorAction.Intent.REQUEST_CLOSE -> return requestClose(state, today)
+                TaskEditorAction.Intent.REQUEST_DELETE -> if (state.taskId != null)
+                    showPrompt(state, EditorUiState.Prompt.DELETE) else state
+                TaskEditorAction.Intent.SAVE -> return validatedSave(state, today)
+                TaskEditorAction.Intent.CANCEL_PROMPT,
+                TaskEditorAction.Intent.CLOSE_CONFLICT -> state
+            }
+            else -> throw IllegalArgumentException("Not an editor interaction: " + action.javaClass.name)
+        }
+        return if (next === state) Transition(state) else emitted(next, today)
+    }
+
+    private fun emitted(state: EditorUiState, today: LocalDate): Transition =
+        Transition(liveValidation(state, TaskEditorValidator().issues(state, today)))
+
+    private fun validatedSave(state: EditorUiState, today: LocalDate): Transition {
+        val issues = TaskEditorValidator().issues(state, today)
+        return if (issues.isEmpty()) Transition(state, Effect.SAVE)
+            else emitted(routeValidationFailure(state, issues), today)
+    }
+
+    private fun requestClose(state: EditorUiState, today: LocalDate): Transition =
+        if (state.dirty) emitted(showPrompt(state, EditorUiState.Prompt.DISCARD), today)
+        else Transition(state, Effect.DISMISS)
+
+    private fun showPrompt(state: EditorUiState, prompt: EditorUiState.Prompt): EditorUiState =
+        feedback(state, state.feedback.issues, prompt, state.feedback.storageError)
+
+    private fun back(state: EditorUiState, today: LocalDate): Transition = when {
+        state.navigation.expandedStepId != null -> emitted(expandStep(state, null), today)
+        state.navigation.returnToSummary -> emitted(navigate(state, EditorUiState.Page.SUMMARY, false), today)
+        state.navigation.page == EditorUiState.Page.TITLE -> requestClose(state, today)
+        state.navigation.page == EditorUiState.Page.SUMMARY && state.taskId != null -> requestClose(state, today)
+        else -> emitted(previous(state), today)
+    }
+
+    private fun previous(state: EditorUiState): EditorUiState {
+        val target = when (state.navigation.page) {
+            EditorUiState.Page.TITLE, EditorUiState.Page.SCHEDULE -> EditorUiState.Page.TITLE
+            EditorUiState.Page.STEPS -> EditorUiState.Page.SCHEDULE
+            EditorUiState.Page.SUMMARY -> EditorUiState.Page.STEPS
+        }
+        return navigate(state, if (state.navigation.returnToSummary) EditorUiState.Page.SUMMARY else target, false)
+    }
+
+    private fun moveStepById(state: EditorUiState, action: TaskEditorAction.StepMoved): EditorUiState {
+        val from = state.draft.steps.indexOfFirst { it.id == action.stepId }
+        val anchor = state.draft.steps.indexOfFirst { it.id == action.anchorId }
+        if (from < 0 || anchor < 0 || from == anchor) return state
+        val destination = anchor + (if (action.after) 1 else 0) - (if (from < anchor) 1 else 0)
+        return moveStep(state, from, destination)
+    }
+
     @JvmStatic
     fun updateMissedOccurrenceMode(state: EditorUiState, value: MissedOccurrenceMode?): EditorUiState =
         state.withMissedOccurrenceMode(value)

@@ -63,6 +63,7 @@ import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskEditConflict.Field;
 import de.thonktank.autosecretary.editor.TaskEditorStateReducer;
+import de.thonktank.autosecretary.editor.EditorStepChange;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
@@ -179,7 +180,7 @@ public final class PresentationStateRobolectricTest {
         viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor());
         viewModel.dispatch(TodayAction.editStep(stepId));
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
-        viewModel.changeStepEdit(stepDraft().step.withNote("42 kg")); viewModel.saveStepDialog();
+        viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.note("42 kg")); viewModel.saveStepDialog();
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
         assertNull(value().stepDialog);
         assertEquals("42 kg", tasks.today.editStepNote.load(stepId).note);
@@ -187,7 +188,7 @@ public final class PresentationStateRobolectricTest {
         assertEquals("42 kg", repository.steps.findTemplate(templateId).note);
         viewModel.dispatch(TodayAction.editStep(stepId));
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
-        viewModel.changeStepEdit(stepDraft().step.withNote("")); viewModel.saveStepDialog();
+        viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.note("")); viewModel.saveStepDialog();
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
         assertEquals("", repository.steps.findTemplate(templateId).note);
     }
@@ -303,7 +304,7 @@ public final class PresentationStateRobolectricTest {
         viewModel.dispatch(TodayAction.editStep(id));
         worker.runAll();
         ShadowLooper.idleMainLooper();
-        viewModel.changeStepEdit(stepDraft().step.withText("Entwurf"));
+        viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.title("Entwurf"));
         database.steps().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
         viewModel.saveStepDialog();
         StepEditDraft saving = stepDraft();
@@ -530,14 +531,158 @@ public final class PresentationStateRobolectricTest {
         ManualExecutor worker = new ManualExecutor();
         editorViewModel = newEditorViewModel(new SavedStateHandle(), worker);
 
-        EditorUiState draft = TaskEditorTestFixtures.withLabels(EditorUiState.create(), "Einmal", TaskSlot.MORNING,
-                Recurrence.ONCE, 1, 0, Collections.emptyList());
-        editorViewModel.dispatch(TaskEditorAction.save(draft));
-        editorViewModel.dispatch(TaskEditorAction.save(draft));
+        createEditorDraft("Einmal");
+        editorInput(TaskEditorAction.recurrence(Recurrence.ONCE));
+        java.util.function.Consumer<TaskEditorAction> input = editorCallback();
+        input.accept(TaskEditorAction.save());
+        input.accept(TaskEditorAction.save());
 
         worker.runAll();
         assertFalse(editorValue().saving);
         assertEquals(1, repository.catalog.allTasks().size());
+    }
+
+    @Test public void oneRenderedCallbackCombinesFieldChangesAndSavesTheCurrentOwner() {
+        ManualExecutor worker = new ManualExecutor();
+        editorViewModel = newEditorViewModel(new SavedStateHandle(), worker);
+        editorViewModel.dispatch(TaskEditorAction.openNew());
+        java.util.function.Consumer<TaskEditorAction> input = editorCallback();
+
+        // The visible view has not rebound between these inputs and the Save click.
+        input.accept(TaskEditorAction.title("Aktueller Titel"));
+        input.accept(TaskEditorAction.note("Aktuelle Notiz"));
+        input.accept(TaskEditorAction.save());
+        input.accept(TaskEditorAction.title("Zu spät während des Speicherns"));
+        input.accept(TaskEditorAction.save());
+        worker.runAll();
+
+        assertEquals(1, repository.catalog.allTasks().size());
+        Task stored = repository.catalog.allTasks().get(0);
+        assertEquals("Aktueller Titel", stored.title);
+        assertEquals("Aktuelle Notiz", stored.note);
+        assertFalse(editorValue().open);
+    }
+
+    @Test public void oldPickerCallbackCannotReopenOrOverwriteAnotherNewTaskSession() {
+        editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
+        createEditorDraft("Erster Entwurf");
+        java.util.function.Consumer<TaskEditorAction> oldPicker = editorCallback();
+        assertNull(editorValue().taskId);
+        editorInput(TaskEditorAction.requestClose());
+        editorInput(TaskEditorAction.confirmPrompt(EditorUiState.Prompt.DISCARD));
+        oldPicker.accept(TaskEditorAction.title("Verspätet nach Schließen"));
+        assertFalse(editorValue().open);
+
+        createEditorDraft("Zweiter Entwurf");
+        editorInput(TaskEditorAction.recurrence(Recurrence.ONCE));
+        EditorUiState current = editorValue();
+        assertNull(current.taskId);
+        oldPicker.accept(TaskEditorAction.deadline(TODAY.plusDays(2)));
+        oldPicker.accept(TaskEditorAction.title("Verspätete Eingabe"));
+        oldPicker.accept(TaskEditorAction.requestClose());
+        oldPicker.accept(TaskEditorAction.confirmPrompt(EditorUiState.Prompt.DISCARD));
+        oldPicker.accept(TaskEditorAction.save());
+
+        assertSame(current, editorValue());
+        assertTrue(repository.catalog.allTasks().isEmpty());
+    }
+
+    @Test public void retainedDiscardConfirmationCannotConfirmTheCurrentDeletePrompt() {
+        TaskId id = tasks.catalog.create.execute(TaskDefinition.basic("Behalten", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Schritt")));
+        ManualExecutor worker = new ManualExecutor();
+        editorViewModel = newEditorViewModel(new SavedStateHandle(), worker);
+        editorViewModel.dispatch(TaskEditorAction.open(id.value));
+        worker.runAll();
+        java.util.function.Consumer<TaskEditorAction> input = editorCallback();
+        input.accept(TaskEditorAction.title("Geänderter Entwurf"));
+        input.accept(TaskEditorAction.requestClose());
+        assertEquals(EditorUiState.Prompt.DISCARD, editorValue().feedback.prompt);
+        TaskEditorAction retainedDiscard = TaskEditorAction.confirmPrompt(editorValue().feedback.prompt);
+
+        input.accept(TaskEditorAction.cancelPrompt());
+        input.accept(TaskEditorAction.requestDelete());
+        EditorUiState deletingPrompt = editorValue();
+        assertEquals(EditorUiState.Prompt.DELETE, deletingPrompt.feedback.prompt);
+        input.accept(retainedDiscard);
+
+        assertSame(deletingPrompt, editorValue());
+        assertNotNull(repository.catalog.findTask(id));
+        assertEquals("Behalten", repository.catalog.findTask(id).title);
+
+        TaskEditorAction confirmDelete = TaskEditorAction.confirmPrompt(EditorUiState.Prompt.DELETE);
+        input.accept(confirmDelete);
+        assertTrue(editorValue().saving);
+        int pendingDelete = worker.pendingCount();
+        assertTrue(pendingDelete > 0);
+        input.accept(confirmDelete);
+        assertEquals(pendingDelete, worker.pendingCount());
+        worker.runAll();
+
+        assertNull(repository.catalog.findTask(id));
+        assertFalse(editorValue().open);
+        assertNull(editorViewModel.state().getValue().firstRequest());
+    }
+
+    @Test public void stepCallbacksKeepTheirStableTargetAfterReorderAndIgnoreRemovedSteps() {
+        TaskId taskId = tasks.catalog.create.execute(TaskDefinition.basic("Reihenfolge", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("A", "B", "C")));
+        editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
+        editorViewModel.dispatch(TaskEditorAction.open(taskId.value));
+        String a = editorValue().draft.steps.get(0).id;
+        String b = editorValue().draft.steps.get(1).id;
+        String c = editorValue().draft.steps.get(2).id;
+        java.util.function.Consumer<TaskEditorAction> input = editorCallback();
+        TaskEditorAction renameB = TaskEditorAction.changeStep(b, EditorStepChange.title("B geändert"));
+        TaskEditorAction noteB = TaskEditorAction.changeStep(b, EditorStepChange.note("Nur B"));
+
+        input.accept(TaskEditorAction.moveStep(b, a, false));
+        input.accept(renameB);
+        input.accept(noteB);
+        assertEquals(List.of(b, a, c), editorValue().draft.steps.stream().map(step -> step.id).toList());
+        assertEquals("B geändert", editorValue().draft.steps.get(0).text);
+        assertEquals("Nur B", editorValue().draft.steps.get(0).note);
+        assertEquals("A", editorValue().draft.steps.get(1).text);
+        input.accept(TaskEditorAction.removeStep(b));
+        EditorUiState withoutB = editorValue();
+        input.accept(renameB);
+        input.accept(TaskEditorAction.removeStep(b));
+        input.accept(TaskEditorAction.moveStep(c, b, true));
+        assertSame(withoutB, editorValue());
+        input.accept(TaskEditorAction.save());
+
+        assertEquals(List.of(a, c), repository.steps.templates(taskId).stream().map(step -> step.id).toList());
+        assertEquals(List.of("A", "C"), repository.steps.templates(taskId).stream().map(step -> step.text).toList());
+    }
+
+    @Test public void conflictChoicesFromOneRenderedCallbackAccumulateBeforeSave() {
+        TaskId id = tasks.catalog.create.execute(TaskDefinition.basic("Original", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Schritt")));
+        editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
+        editorViewModel.dispatch(TaskEditorAction.open(id.value));
+        EditorUiState base = editorValue();
+        editorInput(TaskEditorAction.title("Mein Titel"));
+        editorInput(TaskEditorAction.note("Meine Notiz"));
+        EditorUiState stored = TaskEditorStateReducer.updateTitle(base, "Vorhandener Titel");
+        stored = TaskEditorStateReducer.updateNote(stored, "Vorhandene Notiz");
+        tasks.catalog.update.execute(id, stored.definition());
+        editorInput(TaskEditorAction.save());
+        assertEquals(Set.of(Field.TITLE, Field.NOTE), editorValue().conflict.fields);
+        java.util.function.Consumer<TaskEditorAction> input = editorCallback();
+
+        input.accept(TaskEditorAction.chooseConflict(Field.TITLE, false));
+        input.accept(TaskEditorAction.save());
+        assertTrue(editorValue().open);
+        assertEquals("Vorhandene Notiz", repository.catalog.findTask(id).note);
+        input.accept(TaskEditorAction.chooseConflict(Field.NOTE, true));
+        assertTrue(editorValue().conflict.complete());
+        assertEquals(Boolean.FALSE, editorValue().conflict.choices.get(Field.TITLE));
+        assertEquals(Boolean.TRUE, editorValue().conflict.choices.get(Field.NOTE));
+        input.accept(TaskEditorAction.save());
+
+        assertFalse(editorValue().open);
+        assertEquals("Vorhandener Titel", repository.catalog.findTask(id).title);
+        assertEquals("Meine Notiz", repository.catalog.findTask(id).note);
     }
 
     @Test public void refreshCompletesForTheRecreatedLifecycleOwnerWithoutDuplicateWork() {
@@ -574,7 +719,8 @@ public final class PresentationStateRobolectricTest {
     @Test public void editorValidationErrorsStayInTypedEditorState() throws Exception {
         editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
 
-        editorViewModel.dispatch(TaskEditorAction.save(EditorUiState.create()));
+        editorViewModel.dispatch(TaskEditorAction.openNew());
+        editorInput(TaskEditorAction.save());
 
         assertFalse(editorValue().feedback.issues.isEmpty());
         assertFalse(editorValue().saving);
@@ -606,7 +752,7 @@ public final class PresentationStateRobolectricTest {
 
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
         assertTrue(editorValue().loading);
-        editorViewModel.dispatch(TaskEditorAction.dismiss());
+        editorInput(TaskEditorAction.requestClose());
         worker.runAll();
 
         assertFalse(editorValue().open);
@@ -620,10 +766,9 @@ public final class PresentationStateRobolectricTest {
                 .execute(definition);
         editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
-        var draft = TaskEditorTestFixtures.withLabels(editorValue(), "Neuer Titel", TaskSlot.MORNING, Recurrence.ONCE,
-                1, 0, Collections.emptyList());
+        editorInput(TaskEditorAction.title("Neuer Titel"));
         repository.catalog.deleteTask(id);
-        editorViewModel.dispatch(TaskEditorAction.save(draft));
+        editorInput(TaskEditorAction.save());
         assertTrue(editorValue().open);
         assertFalse(editorValue().saving);
         assertEquals("Neuer Titel", editorValue().draft.title);
@@ -634,10 +779,9 @@ public final class PresentationStateRobolectricTest {
     @Test public void completedSaveCannotCloseANewerEditorGeneration() {
         ManualExecutor worker = new ManualExecutor();
         editorViewModel = newEditorViewModel(new SavedStateHandle(), worker);
-        EditorUiState draft = TaskEditorTestFixtures.withLabels(EditorUiState.create(), "Gespeichert",
-                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, Collections.emptyList());
+        createEditorDraft("Gespeichert");
 
-        editorViewModel.dispatch(TaskEditorAction.save(draft));
+        editorInput(TaskEditorAction.save());
         editorViewModel.dispatch(TaskEditorAction.openNew());
         EditorUiState newer = editorValue();
         worker.runAll();
@@ -651,10 +795,9 @@ public final class PresentationStateRobolectricTest {
         SavedStateHandle handle = new SavedStateHandle();
         ManualExecutor interruptedWorker = new ManualExecutor();
         editorViewModel = newEditorViewModel(handle, interruptedWorker);
-        EditorUiState draft = TaskEditorTestFixtures.withLabels(EditorUiState.create(), "Nicht verloren",
-                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, Collections.emptyList());
+        createEditorDraft("Nicht verloren");
 
-        editorViewModel.dispatch(TaskEditorAction.save(draft));
+        editorInput(TaskEditorAction.save());
         assertTrue(editorValue().saving);
         editorViewModel.onCleared();
 
@@ -664,7 +807,7 @@ public final class PresentationStateRobolectricTest {
         assertFalse(editorValue().saving);
         assertEquals("Nicht verloren", editorValue().draft.title);
         assertFalse(editorValue().feedback.storageError.isEmpty());
-        editorViewModel.dispatch(TaskEditorAction.save(editorValue()));
+        editorInput(TaskEditorAction.save());
         assertEquals(1, repository.catalog.allTasks().size());
     }
 
@@ -672,10 +815,8 @@ public final class PresentationStateRobolectricTest {
         SavedStateHandle original = new SavedStateHandle();
         ManualExecutor worker = new ManualExecutor();
         editorViewModel = newEditorViewModel(original, worker);
-        editorViewModel.dispatch(TaskEditorAction.openNew());
-        EditorUiState draft = TaskEditorTestFixtures.withLabels(EditorUiState.create(), "Nur einmal",
-                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, Collections.emptyList());
-        editorViewModel.dispatch(TaskEditorAction.save(draft));
+        createEditorDraft("Nur einmal");
+        editorInput(TaskEditorAction.save());
         Bundle beforeCommit = new Bundle(original.<Bundle>get("editor"));
         worker.runAll();
         TaskId created = repository.catalog.allTasks().get(0).id;
@@ -697,16 +838,15 @@ public final class PresentationStateRobolectricTest {
         editorViewModel = newEditorViewModel(handle, new DirectExecutor());
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
         EditorUiState base = editorValue();
-        EditorUiState mine = TaskEditorStateReducer.updateTitle(base, "Mein Titel");
-        mine = TaskEditorStateReducer.updateNote(mine, "Meine Notiz");
+        editorInput(TaskEditorAction.title("Mein Titel"));
+        editorInput(TaskEditorAction.note("Meine Notiz"));
         EditorUiState other = TaskEditorStateReducer.updateTitle(base, "Titel aus der Verwaltung");
         other = TaskEditorStateReducer.updateNote(other, "Vorhandene Notiz");
         other = TaskEditorStateReducer.updateDuration(other, 25);
         tasks.catalog.update.execute(id, other.definition());
-        editorViewModel.dispatch(TaskEditorAction.save(mine));
+        editorInput(TaskEditorAction.save());
         assertEquals(Set.of(Field.TITLE, Field.NOTE), editorValue().conflict.fields);
-        editorViewModel.dispatch(TaskEditorAction.draftChanged(editorValue().withConflict(
-                editorValue().conflict.choose(Field.TITLE, false))));
+        editorInput(TaskEditorAction.chooseConflict(Field.TITLE, false));
         Bundle reference = new Bundle(handle.<Bundle>get("editor"));
         assertEquals(Set.of("session_id"), reference.keySet());
         editorViewModel.onCleared();
@@ -715,16 +855,16 @@ public final class PresentationStateRobolectricTest {
         editorViewModel = newEditorViewModel(restored, new DirectExecutor());
         assertEquals(Boolean.FALSE, editorValue().conflict.choices.get(Field.TITLE));
         assertFalse(editorValue().conflict.complete());
-        editorViewModel.dispatch(TaskEditorAction.save(editorValue()));
+        editorInput(TaskEditorAction.save());
         assertEquals("Vorhandene Notiz", repository.catalog.findTask(id).note);
         tasks.catalog.update.execute(id, TaskEditorStateReducer.updateNote(other, "Noch neuer").definition());
-        editorViewModel.dispatch(TaskEditorAction.save(editorValue().withConflict(
-                editorValue().conflict.choose(Field.NOTE, true))));
+        editorInput(TaskEditorAction.chooseConflict(Field.NOTE, true));
+        editorInput(TaskEditorAction.save());
         assertEquals(Set.of(Field.NOTE), editorValue().conflict.fields);
         assertEquals("Noch neuer", editorValue().conflict.stored.note);
         assertEquals("Meine Notiz", editorValue().conflict.mine.note);
-        editorViewModel.dispatch(TaskEditorAction.save(editorValue().withConflict(
-                editorValue().conflict.choose(Field.NOTE, true))));
+        editorInput(TaskEditorAction.chooseConflict(Field.NOTE, true));
+        editorInput(TaskEditorAction.save());
         Task stored = repository.catalog.findTask(id);
         assertEquals("Titel aus der Verwaltung", stored.title);
         assertEquals("Meine Notiz", stored.note);
@@ -741,7 +881,8 @@ public final class PresentationStateRobolectricTest {
         editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
         assertEquals(Integer.valueOf(0), editorValue().draft.remainingCount);
-        editorViewModel.dispatch(TaskEditorAction.save(TaskEditorStateReducer.updateTitle(editorValue(), "Umbenannt")));
+        editorInput(TaskEditorAction.title("Umbenannt"));
+        editorInput(TaskEditorAction.save());
         assertFalse(editorValue().open);
         Task stored = repository.catalog.findTask(id);
         assertEquals("Umbenannt", stored.title);
@@ -756,9 +897,10 @@ public final class PresentationStateRobolectricTest {
         editorViewModel = newEditorViewModel(originalHandle, worker);
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
         worker.runAll();
-        EditorUiState first = TaskEditorTestFixtures.withLabels(editorValue(), "Erste Fassung", TaskSlot.MORNING,
-                Recurrence.DAILY, 1, 0, List.of("A", "B"));
-        editorViewModel.dispatch(TaskEditorAction.save(first));
+        editorInput(TaskEditorAction.title("Erste Fassung"));
+        addEditorStep("B");
+        EditorUiState first = editorValue();
+        editorInput(TaskEditorAction.save());
         Bundle beforeCommit = new Bundle(originalHandle.<Bundle>get("editor"));
         String session = beforeCommit.getString("session_id");
         worker.runAll();
@@ -773,8 +915,13 @@ public final class PresentationStateRobolectricTest {
         editorViewModel = newEditorViewModel(freshHandle, new DirectExecutor());
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
         assertFalse(session.equals(freshHandle.<Bundle>get("editor").getString("session_id")));
-        editorViewModel.dispatch(TaskEditorAction.save(TaskEditorTestFixtures.withLabels(editorValue(), "Neue Fassung",
-                TaskSlot.EVENING, Recurrence.ONCE, 1, 0, List.of("A!", "B", "C"))));
+        editorInput(TaskEditorAction.title("Neue Fassung"));
+        editorInput(TaskEditorAction.toggleTime(TimeOfDay.EVENING));
+        editorInput(TaskEditorAction.toggleTime(TimeOfDay.MORNING));
+        editorInput(TaskEditorAction.recurrence(Recurrence.ONCE));
+        editorInput(TaskEditorAction.changeStep(editorValue().draft.steps.get(0).id, EditorStepChange.title("A!")));
+        addEditorStep("C");
+        editorInput(TaskEditorAction.save());
         EditorUiState newer = EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id));
         assertEquals("Neue Fassung", newer.draft.title);
         assertEquals(TaskSlot.EVENING, newer.draft.slot);
@@ -816,7 +963,7 @@ public final class PresentationStateRobolectricTest {
         assertTrue(file.isFile());
         editorViewModel = newEditorViewModel(handle, new DirectExecutor());
         assertTrue(editorValue().dirty);
-        editorViewModel.dispatch(TaskEditorAction.save(editorValue()));
+        editorInput(TaskEditorAction.save());
         assertTrue(tasks.catalog.saveTaskConfiguration.alreadyCreated("legacy-request"));
         assertFalse(file.exists());
     }
@@ -848,15 +995,15 @@ public final class PresentationStateRobolectricTest {
         java.io.File root = java.io.File.createTempFile("editor-storage", ".tmp", context.getCacheDir());
         editorViewModel = new TaskEditorViewModel(tasks.catalog, tasks.flows, tasks.today, clock, logger,
                 new AndroidUiTextProvider(context), new SavedStateHandle(), new DirectExecutor(), null, root);
-        EditorUiState draft = TaskEditorTestFixtures.withLabels(EditorUiState.create(), "Speicherfehler", TaskSlot.MORNING,
-                Recurrence.DAILY, 1, 0, List.of("Schritt"));
+        createEditorDraft("Speicherfehler");
+        addEditorStep("Schritt");
 
-        editorViewModel.dispatch(TaskEditorAction.save(draft));
+        editorInput(TaskEditorAction.save());
         assertTrue(repository.catalog.allTasks().isEmpty());
-        assertEquals(draft.draft.title, editorValue().draft.title);
+        assertEquals("Speicherfehler", editorValue().draft.title);
         assertFalse(editorValue().feedback.storageError.isEmpty());
         assertTrue(root.delete());
-        editorViewModel.dispatch(TaskEditorAction.save(editorValue()));
+        editorInput(TaskEditorAction.save());
 
         assertFalse(editorValue().open);
         assertEquals(1, repository.catalog.allTasks().size());
@@ -1425,6 +1572,29 @@ public final class PresentationStateRobolectricTest {
 
     private EditorUiState editorValue() {
         return editorViewModel.state().getValue().content;
+    }
+
+    private void editorInput(TaskEditorAction action) {
+        editorCallback().accept(action);
+    }
+
+    /** Captures the same owner/session once, like an already rendered view callback. */
+    private java.util.function.Consumer<TaskEditorAction> editorCallback() {
+        TaskEditorViewModel owner = editorViewModel;
+        long generation = owner.state().getValue().inputGeneration;
+        return action -> owner.dispatch(TaskEditorAction.input(generation, action));
+    }
+
+    private void createEditorDraft(String title) {
+        editorViewModel.dispatch(TaskEditorAction.openNew());
+        editorInput(TaskEditorAction.title(title));
+    }
+
+    private String addEditorStep(String title) {
+        editorInput(TaskEditorAction.addStep());
+        String id = editorValue().navigation.expandedStepId;
+        editorInput(TaskEditorAction.changeStep(id, EditorStepChange.title(title)));
+        return id;
     }
 
     private static class DirectExecutor extends AbstractExecutorService {

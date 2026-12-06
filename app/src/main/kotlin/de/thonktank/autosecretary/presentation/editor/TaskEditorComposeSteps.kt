@@ -41,12 +41,13 @@ import de.thonktank.autosecretary.EditorStepState
 import de.thonktank.autosecretary.EditorUiState
 import de.thonktank.autosecretary.R
 import de.thonktank.autosecretary.StepCadenceMode
+import de.thonktank.autosecretary.TaskEditorAction
 import de.thonktank.autosecretary.ValidationIssue
 import de.thonktank.autosecretary.domain.model.Recurrence
 import de.thonktank.autosecretary.domain.model.RestTimerPolicy
 import de.thonktank.autosecretary.domain.model.StepAmount
 import de.thonktank.autosecretary.domain.model.StepAmountKind
-import de.thonktank.autosecretary.editor.TaskEditorStateReducer
+import de.thonktank.autosecretary.editor.EditorStepChange
 import de.thonktank.autosecretary.presentation.TaskEditorTextFormatter
 
 @Composable
@@ -55,11 +56,11 @@ internal fun EditorStepsPage(
     palette: DayPalette,
     layout: EditorLayout,
     formatter: TaskEditorTextFormatter,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
 ) {
     Question(R.string.editor_frage_schritte, palette)
     state.draft.steps.forEachIndexed { index, step ->
-        CollapsedStep(state, step, index, palette, formatter, dispatcher)
+        CollapsedStep(state, step, index, palette, formatter, onAction)
     }
     val addLabel = stringResource(R.string.step_add)
     val addShape = leafShape(10, 64, 10, 64)
@@ -81,7 +82,7 @@ internal fun EditorStepsPage(
                 )
             }
             .clickable(role = Role.Button) {
-                dispatcher.emit(TaskEditorStateReducer.addStep(state))
+                onAction(TaskEditorAction.addStep())
             }
             .semantics {
                 role = Role.Button
@@ -107,7 +108,7 @@ private fun CollapsedStep(
     index: Int,
     palette: DayPalette,
     formatter: TaskEditorTextFormatter,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
 ) {
     val title = step.text.ifEmpty { stringResource(R.string.step_name_hint) }
     val meta = formatter.stepMeta(step)
@@ -127,7 +128,7 @@ private fun CollapsedStep(
         bottomEnd = if (even) 56 else 8,
         bottomStart = if (even) 8 else 56,
         clickableLabel = description,
-        onClick = { dispatcher.emit(TaskEditorStateReducer.expandStep(state, step.id)) },
+        onClick = { onAction(TaskEditorAction.expandStep(step.id)) },
         padding = PaddingValues(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 12.dp),
         fillOverride = if (error) Color.argb(palette.bad).copy(alpha = .10f) else null,
         edgeOverride = if (error) Color.argb(palette.bad) else null,
@@ -137,11 +138,11 @@ private fun CollapsedStep(
             modifier = Modifier.fillMaxWidth().semantics {
                 customActions = listOf(
                     CustomAccessibilityAction(up) {
-                        moveStep(state, index, index - 1, dispatcher)
+                        moveStep(state, index, index - 1, onAction)
                         true
                     },
                     CustomAccessibilityAction(down) {
-                        moveStep(state, index, index + 1, dispatcher)
+                        moveStep(state, index, index + 1, onAction)
                         true
                     },
                 )
@@ -161,10 +162,10 @@ private fun CollapsedStep(
                 }
             }
             MoveButton(R.string.editor_move_up_symbol, up, palette) {
-                moveStep(state, index, index - 1, dispatcher)
+                moveStep(state, index, index - 1, onAction)
             }
             MoveButton(R.string.editor_move_down_symbol, down, palette) {
-                moveStep(state, index, index + 1, dispatcher)
+                moveStep(state, index, index + 1, onAction)
             }
         }
     }
@@ -197,15 +198,13 @@ internal fun EditorStepDetailPage(
     state: EditorUiState,
     palette: DayPalette,
     layout: EditorLayout,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
 ) {
-    val index = dispatcher.expandedIndex()
-    if (index < 0) return
-    val step = state.draft.steps[index]
+    val step = state.draft.steps.firstOrNull { it.id == state.navigation.expandedStepId } ?: return
     EditorStepFields(step,
         state.draft.recurrence != Recurrence.ONCE,
         palette, layout, state.feedback.issues) { update ->
-        dispatcher.emit(TaskEditorStateReducer.updateStep(state, index, update))
+        onAction(TaskEditorAction.changeStep(step.id, update))
     }
 }
 
@@ -219,7 +218,7 @@ internal fun EditorStepFields(
     requestInitialFocus: Boolean = false,
     multilineNote: Boolean = false,
     showQuestion: Boolean = true,
-    onChange: (EditorStepState) -> Unit,
+    onChange: (EditorStepChange) -> Unit,
 ) {
     val titleError = issues.contains(ValidationIssue.step(ValidationIssue.Field.STEP_TITLE, step.id))
     val titleFocus = remember(step.id) { FocusRequester() }
@@ -239,7 +238,7 @@ internal fun EditorStepFields(
     if (showQuestion) Question(R.string.editor_frage_schritt, palette)
     EditorInput(
         value = step.text,
-        onValueChange = { onChange(step.withText(it)) },
+        onValueChange = { onChange(EditorStepChange.title(it)) },
         palette = palette,
         modifier = Modifier.fillMaxWidth().padding(top = if (showQuestion) 22.dp else 8.dp).height(48.dp),
         hint = stringResource(R.string.step_name_hint),
@@ -257,7 +256,7 @@ internal fun EditorStepFields(
     ChipFlow {
         amountChoices.forEach { (label, kind) ->
             EditorChip(label, step.prescription.amount.kind() == kind, palette) {
-                onChange(step.withAmount(selectedAmount(kind, step.prescription.amount)))
+                onChange(EditorStepChange.amountKind(kind))
             }
         }
     }
@@ -269,7 +268,7 @@ internal fun EditorStepFields(
         ErrorText(R.string.err_amount_zero, palette)
     }
     EditorStepNoteField(step.id, step.note, palette, multilineNote) {
-        onChange(step.withNote(it))
+        onChange(EditorStepChange.note(it))
     }
 }
 
@@ -316,13 +315,13 @@ private fun StepCadence(
     palette: DayPalette,
     layout: EditorLayout,
     issues: Set<ValidationIssue>,
-    onChange: (EditorStepState) -> Unit,
+    onChange: (EditorStepChange) -> Unit,
 ) {
     Label(R.string.editor_label_tage_frage, palette, Modifier.padding(top = 24.dp, bottom = 10.dp))
     ChipFlow {
         cadenceChoices.forEach { (label, cadence) ->
             EditorChip(label, step.cadenceMode == cadence, palette) {
-                onChange(step.withCadenceMode(cadence))
+                onChange(EditorStepChange.cadence(cadence))
             }
         }
     }
@@ -333,7 +332,7 @@ private fun StepCadence(
             palette = palette,
             modifier = Modifier.padding(top = 14.dp),
         ) {
-            if (it != 0) onChange(step.withWeekdayMask(it))
+            onChange(EditorStepChange.toggleWeekday(it))
         }
         StepCadenceMode.INTERVAL -> {
             Row(
@@ -343,7 +342,7 @@ private fun StepCadence(
                 EditorInput(
                     value = step.intervalDays?.toString().orEmpty(),
                     onValueChange = {
-                        onChange(step.withIntervalDays(it.toIntOrNull()))
+                        onChange(EditorStepChange.intervalDays(it.toIntOrNull()))
                     },
                     palette = palette,
                     modifier = Modifier.width(96.dp),
@@ -365,7 +364,7 @@ private fun StepCadence(
 private fun AmountInputs(
     step: EditorStepState,
     palette: DayPalette,
-    onChange: (EditorStepState) -> Unit,
+    onChange: (EditorStepChange) -> Unit,
 ) {
     when (val amount = step.prescription.amount) {
         is StepAmount.None -> Unit
@@ -378,9 +377,7 @@ private fun AmountInputs(
                 R.string.amount_sets_unit,
                 palette,
                 { value ->
-                    onChange(
-                        step.withAmount(StepAmount.setsReps(value ?: 0, amount.repetitions)),
-                    )
+                    onChange(EditorStepChange.sets(value))
                 },
                 Modifier.weight(1f),
                 focusTag("sets", step.id),
@@ -396,9 +393,7 @@ private fun AmountInputs(
                 R.string.amount_reps_unit,
                 palette,
                 { value ->
-                    onChange(
-                        step.withAmount(StepAmount.setsReps(amount.sets, value ?: 0)),
-                    )
+                    onChange(EditorStepChange.setRepetitions(value))
                 },
                 Modifier.weight(1f),
                 focusTag("repetitions", step.id),
@@ -408,7 +403,7 @@ private fun AmountInputs(
             amount.repetitions,
             R.string.amount_reps_unit,
             palette,
-            { value -> onChange(step.withAmount(StepAmount.repetitions(value ?: 0))) },
+            { value -> onChange(EditorStepChange.repetitions(value)) },
             Modifier.fillMaxWidth().padding(top = 12.dp),
             focusTag("repetitions", step.id),
         )
@@ -418,9 +413,9 @@ private fun AmountInputs(
             palette = palette,
             minuteTag = focusTag("duration-minutes", step.id),
             secondTag = focusTag("duration-seconds", step.id),
-        ) { minutes, seconds ->
-            onChange(step.withAmount(StepAmount.duration(minutes * 60 + seconds)))
-        }
+            onMinutesChange = { onChange(EditorStepChange.durationMinutes(it)) },
+            onSecondsChange = { onChange(EditorStepChange.durationSeconds(it)) },
+        )
     }
 }
 
@@ -428,18 +423,18 @@ private fun AmountInputs(
 private fun RestTimerInputs(
     step: EditorStepState,
     palette: DayPalette,
-    onChange: (EditorStepState) -> Unit,
+    onChange: (EditorStepChange) -> Unit,
 ) {
     Label(R.string.step_rest_timer_label, palette, Modifier.padding(top = 20.dp, bottom = 10.dp))
     ChipFlow {
         EditorChip(R.string.rest_timer_inherit, step.prescription.rest.mode == RestTimerPolicy.Mode.INHERIT, palette) {
-            onChange(step.withRestTimerPolicy(RestTimerPolicy.inherit()))
+            onChange(EditorStepChange.restMode(RestTimerPolicy.Mode.INHERIT))
         }
         EditorChip(R.string.rest_timer_custom, step.prescription.rest.mode == RestTimerPolicy.Mode.CUSTOM, palette) {
-            onChange(step.withRestTimerPolicy(RestTimerPolicy.custom(60)))
+            onChange(EditorStepChange.restMode(RestTimerPolicy.Mode.CUSTOM))
         }
         EditorChip(R.string.rest_timer_off, step.prescription.rest.mode == RestTimerPolicy.Mode.OFF, palette) {
-            onChange(step.withRestTimerPolicy(RestTimerPolicy.off()))
+            onChange(EditorStepChange.restMode(RestTimerPolicy.Mode.OFF))
         }
     }
     if (step.prescription.rest.mode == RestTimerPolicy.Mode.CUSTOM) {
@@ -450,10 +445,9 @@ private fun RestTimerInputs(
             palette = palette,
             minuteTag = focusTag("rest-minutes", step.id),
             secondTag = focusTag("rest-seconds", step.id),
-        ) { minutes, seconds ->
-            val value = (minutes * 60 + seconds).coerceAtLeast(1)
-            onChange(step.withRestTimerPolicy(RestTimerPolicy.custom(value)))
-        }
+            onMinutesChange = { onChange(EditorStepChange.restMinutes(it)) },
+            onSecondsChange = { onChange(EditorStepChange.restSeconds(it)) },
+        )
     }
 }
 
@@ -464,7 +458,8 @@ private fun DurationInputs(
     palette: DayPalette,
     minuteTag: String,
     secondTag: String,
-    onChange: (Int, Int) -> Unit,
+    onMinutesChange: (Int?) -> Unit,
+    onSecondsChange: (Int?) -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -475,7 +470,7 @@ private fun DurationInputs(
             minutes,
             R.string.amount_minutes_unit,
             palette,
-            { onChange((it ?: 0).coerceAtLeast(0), seconds) },
+            onMinutesChange,
             Modifier.weight(1f),
             minuteTag,
         )
@@ -483,7 +478,7 @@ private fun DurationInputs(
             seconds,
             R.string.amount_seconds_unit,
             palette,
-            { onChange(minutes, (it ?: 0).coerceIn(0, 59)) },
+            onSecondsChange,
             Modifier.weight(1f),
             secondTag,
         )
@@ -494,11 +489,13 @@ private fun moveStep(
     state: EditorUiState,
     from: Int,
     to: Int,
-    dispatcher: TaskEditorComposeDispatcher,
+    onAction: (TaskEditorAction) -> Unit,
 ) {
     val bounded = to.coerceIn(0, state.draft.steps.lastIndex)
-    val next = TaskEditorStateReducer.moveStep(state, from, bounded)
-    if (next !== state) dispatcher.emit(next)
+    if (from == bounded) return
+    val step = state.draft.steps[from]
+    val anchor = state.draft.steps[bounded]
+    onAction(TaskEditorAction.moveStep(step.id, anchor.id, bounded > from))
 }
 
 private fun stepHasAnyIssue(state: EditorUiState, stepId: String): Boolean =
@@ -510,13 +507,6 @@ private fun EditorUiState.hasStepIssue(field: ValidationIssue.Field, stepId: Str
     feedback.issues.contains(ValidationIssue.step(field, stepId))
 
 private fun focusTag(field: String, stepId: String): String = "step:$stepId:$field"
-
-private fun selectedAmount(kind: StepAmountKind, previous: StepAmount): StepAmount = when (kind) {
-    StepAmountKind.SETS_REPS -> if (previous is StepAmount.SetsReps) previous else StepAmount.setsReps(3, 12)
-    StepAmountKind.REPS -> if (previous is StepAmount.Repetitions) previous else StepAmount.repetitions(12)
-    StepAmountKind.DURATION -> if (previous is StepAmount.Duration) previous else StepAmount.duration(45)
-    StepAmountKind.NONE -> StepAmount.none()
-}
 
 private val amountChoices = listOf(
     R.string.amount_none to StepAmountKind.NONE,

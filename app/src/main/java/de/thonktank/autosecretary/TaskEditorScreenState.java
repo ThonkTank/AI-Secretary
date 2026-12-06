@@ -4,26 +4,36 @@ import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 
 /** Atomic editor state: the complete draft/navigation model and ordered host work. */
 public final class TaskEditorScreenState {
     public final EditorUiState content;
     public final List<TaskEditorRequest> requests;
+    /** Transient input identity, independent from the persisted Bundle format. */
+    public final long inputGeneration;
 
     public TaskEditorScreenState(EditorUiState content,
                                  List<TaskEditorRequest> requests) {
+        this(content, requests, 0L);
+    }
+
+    public TaskEditorScreenState(EditorUiState content,
+                                 List<TaskEditorRequest> requests, long inputGeneration) {
         if (content == null || requests == null)
             throw new IllegalArgumentException("Complete editor screen state is required");
         this.content = content;
         this.requests = Collections.unmodifiableList(new ArrayList<>(requests));
+        this.inputGeneration = inputGeneration;
     }
 
     TaskEditorScreenState withContent(EditorUiState value) {
-        return new TaskEditorScreenState(value, requests);
+        return new TaskEditorScreenState(value, requests, inputGeneration);
+    }
+
+    TaskEditorScreenState withContent(EditorUiState value, long generation) {
+        return new TaskEditorScreenState(value, requests, generation);
     }
 
 
@@ -32,14 +42,14 @@ public final class TaskEditorScreenState {
         for (TaskEditorRequest request : requests) if (request.sameWorkAs(value)) return this;
         ArrayList<TaskEditorRequest> next = new ArrayList<>(requests);
         next.add(value);
-        return new TaskEditorScreenState(content, next);
+        return new TaskEditorScreenState(content, next, inputGeneration);
     }
 
     TaskEditorScreenState acknowledge(String id) {
         ArrayList<TaskEditorRequest> next = new ArrayList<>(requests.size());
         for (TaskEditorRequest request : requests) if (!request.id.equals(id)) next.add(request);
         return next.size() == requests.size() ? this
-                : new TaskEditorScreenState(content, next);
+                : new TaskEditorScreenState(content, next, inputGeneration);
     }
 
     @Nullable public TaskEditorRequest firstRequest() {

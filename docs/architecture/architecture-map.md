@@ -82,6 +82,24 @@ kopiert und unveränderbar. Der Reducer erhält die bisherigen Rücksetzregeln f
 Navigation und Konflikte. Das gespeicherte Bundleformat 4 und der semantische Ausgangsvergleich
 über `TaskDraftSnapshot` bleiben erhalten.
 
+Die Oberfläche sendet einzelne `TaskEditorAction`-Eingaben an den Besitzer. Der gemeinsame
+`TaskEditorStateReducer` bestimmt Entwurfsänderungen, Validierung, logische Navigation,
+Rückfragen und bestätigte Speicher-/Löschabsichten. Der Besitzer verarbeitet sie atomar am
+aktuellen Zustand; Speichern erhält keinen Bildschirm-Snapshot als Eingabe.
+`TaskEditorScreenState.inputGeneration` bindet die Eingaben an eine Öffnung des Editors.
+Sie bleibt bei weiteren Eingaben und Renderings stabil. Nach erneutem Öffnen darf auch eine
+noch ausstehende native Datumsauswahl die neue Sitzung nicht verändern. Diese transiente
+Kennung verändert das gespeicherte Bundleformat nicht. Fokus, Scrollposition, Fenster und
+Animationen gehören weiter zur Darstellung.
+
+Schrittfelder melden `EditorStepChange` mit der tatsächlich geänderten Eigenschaft. Mengen,
+Pausen und Wochentage werden aus dem aktuellen Schritt zusammengesetzt; verspätete Eingaben
+einer abgewählten Mengenart wirken nicht. Aufgaben-Schrittaktionen adressieren stabile IDs
+einschließlich des Nachbarschritts beim Verschieben. [Eingabe- und Speicherfälle](../../app/src/test/java/de/thonktank/autosecretary/PresentationStateRobolectricTest.java)
+prüfen mehrere Eingaben ohne erneutes Binden, alte Sitzungen und entfernte Schritte.
+[Host und nativer Picker](../../app/src/test/kotlin/de/thonktank/autosecretary/TaskEditorHostActionsRobolectricTest.kt)
+prüfen zusätzlich die tatsächlich gebundene Rückmeldung.
+
 Der normale Aufgabeneditor speichert den beim Öffnen gelesenen Ausgangsstand zusammen mit dem
 Entwurf in seiner privaten Sitzungsdatei. Beim Speichern vergleicht `SaveTaskConfiguration`
 Ausgangsstand, Entwurf und aktuelle Aufgabe innerhalb der Schreibtransaktion. Ein neuer Titel
@@ -110,6 +128,12 @@ Auftrags-ID. „+ Schritt“ öffnet diesen Entwurf über denselben Host; die Ka
 verwaltet kein eigenes Eingabefenster. `AddTodayStep.executeOnce` schreibt Vorlage,
 ausgewählten Snapshot und Wiederholungsbeleg gemeinsam. Der Wizard verwendet dieselben
 Felder innerhalb seines atomar gespeicherten Aufgabenentwurfs.
+
+Beide Editoren verwenden dieselben `EditorStepChange`-Feldaktionen. `TodayStepDialogs` prüft
+Dialog- und Schrittidentität und wendet sie auf seinen aktuellen Erstellungs- oder
+Bearbeitungsentwurf an. Der Ausgangsstand für den späteren fachlichen Vergleich bleibt
+erhalten. Die geteilten Eingaben ändern weder den Speicherzeitpunkt noch den unterschiedlichen
+Speicherumfang des Aufgabenentwurfs und der direkten Schrittbearbeitung.
 
 `SavedStateHandle` speichert den Entwurf unter `today.stepDialog`. Bei einem Erstellungsentwurf
 wird vor erneuten Eingaben der dauerhafte Beleg abgeglichen. Ein bereits ausgeführter Auftrag
