@@ -89,6 +89,17 @@ Klappzustände gepaarte PNGs in `card-comparison` unter dem Android-Test-Ausgabe
 Die CI veröffentlicht sie als Artefakte. Es werden keine bestehenden Referenzbilder
 automatisch ersetzt und keine visuellen Toleranzen herabgesetzt.
 
+Ein offener visueller Punkt aus den ersten Bildpaaren ist die kräftigere Textrasterung auf
+API 26. Die angeforderten Schriftfamilien und Gewichte stimmen überein; auf API 35 liegen die
+verglichenen Schriftpixel bereits sehr nahe beieinander. Native Texte mit Halo verwenden
+ausdrücklich Software-Layer, während Compose den Hardwarepfad verwendet. Der damalige
+[AOSP-Hardware-Renderer](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-8.0.0_r1/libs/hwui/GammaFontRenderer.cpp)
+wendet eine Gammakorrektur auf Glyphenmasken an; dies ist eine mögliche Erklärung, noch kein
+Nachweis der konkreten Emulatorursache. Ein eigener Pixelvergleich prüft halbtransparente
+Flächen und Text mit bzw. ohne Halo ohne, mit einfachem und mit verschachteltem
+Removal-Recording. So wird ein versehentlicher Mehrfachauftrag separat geprüft. Die sichtbare
+API-26-Abweichung bleibt Bestandteil der ausstehenden visuellen Migrationsabnahme.
+
 Das separate [Benchmark-Modul](../../card-benchmark/README.md) misst Kaltstart,
 Frame-Zeiten und Speicher im gleichen optimierten Target. Zwei Läufe mit umgekehrter
 Rendererreihenfolge trennen Reihenfolgeeffekte von der Darstellungsänderung. APK-Hashes,

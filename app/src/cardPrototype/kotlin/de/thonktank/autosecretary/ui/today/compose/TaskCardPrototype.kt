@@ -113,7 +113,8 @@ fun TaskCardPrototype(
     }
     key(row.actionTarget.item.key()) {
         PrototypeSwipeSurface(row.actionTarget.item.key(), palette, right, left,
-            modifier.fillMaxWidth().testTag("prototype:task:${row.itemId}")
+            modifier.fillMaxWidth().padding(start = if (detail == null) 8.dp else 0.dp,
+                end = if (detail == null) 3.dp else 0.dp).testTag("prototype:task:${row.itemId}")
                 .semantics { testTagsAsResourceId = true }, removalAnimations = removals) { swipeHeader ->
             ComposeGrainSurface(palette, detail != null, Modifier.fillMaxWidth().graphicsLayer {
                 rotationZ = if (detail == null) .5f else 0f

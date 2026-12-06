@@ -115,7 +115,9 @@ class TaskCardPrototypeInstrumentationTest {
         assertEquals(1, changes.count { it.kind == TodayAction.Kind.DROP_REORDER })
         assertEquals(0, changes.count { it.kind == TodayAction.Kind.CANCEL_REORDER })
         assertEquals(finalPreview, order())
-        assertTrue(order().indexOf(moving) > before.indexOf(moving))
+        assertTrue("Dragging $moving downward must move it after $target; previews=" +
+            changes.filter { it.kind == TodayAction.Kind.PREVIEW_REORDER }.map { it.order },
+            order().indexOf(moving) > before.indexOf(moving))
     }
 
     @Test fun stepMenuUsesSharedEditorAndRemovalRequiresItsExplicitConfirmation() {

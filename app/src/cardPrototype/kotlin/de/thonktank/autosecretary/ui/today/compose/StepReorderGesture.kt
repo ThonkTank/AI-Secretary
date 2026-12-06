@@ -103,9 +103,11 @@ internal class StepReorderGesture(
         view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
     }
 
-    fun drag(deltaY: Float) {
+    fun drag(windowY: Float) {
         if (movingId == null) return
-        pointerY += deltaY
+        // The dragged row is re-laid out after every preview. Local deltas can include that
+        // movement; keep the pointer in the same window space as the row bounds instead.
+        pointerY = windowY
         preview()
         val visible = AndroidRect()
         if (view.getGlobalVisibleRect(visible)) {
@@ -227,10 +229,14 @@ internal fun Modifier.stepReorderHandle(identity: String, state: StepReorderGest
             onDragStart = { point -> coordinates?.takeIf { it.isAttached }?.let {
                 state.begin(identity, it.localToWindow(point).y)
             } },
-            onDrag = { change, amount ->
+            onDrag = { change, _ ->
                 if (state.movingId == identity) {
-                    change.consume()
-                    state.drag(amount.y)
+                    val position = coordinates?.takeIf { it.isAttached }?.localToWindow(change.position)
+                    if (position == null) state.cancel()
+                    else {
+                        change.consume()
+                        state.drag(position.y)
+                    }
                 }
             },
             onDragEnd = { state.drop() },
@@ -309,12 +315,15 @@ internal fun PrototypeSwipeSurface(
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            // Compose represents ACTION_CANCEL as an already-consumed release.
+                            // Check even after the swipe has locked, before consuming it ourselves.
+                            if (change.isConsumed) break
                             if (event.changes.count { it.pressed } > 1 || currentReordering) break
                             val point = headerCoordinates?.localToWindow(change.position) ?: change.position
                             val dx = point.x - origin.x
                             val dy = abs(point.y - origin.y)
                             if (!dragging) {
-                                if (change.isConsumed || (dy > viewConfiguration.touchSlop && dy >= abs(dx))) break
+                                if (dy > viewConfiguration.touchSlop && dy >= abs(dx)) break
                                 if (abs(dx) > viewConfiguration.touchSlop && abs(dx) > 1.4f * dy) {
                                     if (change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) break
                                     dragging = true

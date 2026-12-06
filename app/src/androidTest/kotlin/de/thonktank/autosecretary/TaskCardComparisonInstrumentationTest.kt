@@ -27,6 +27,9 @@ import org.junit.runner.RunWith
 class TaskCardComparisonInstrumentationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
+    @Test fun recordingLayersPreserveHardwarePixels() =
+        de.thonktank.autosecretary.ui.today.compose.PrototypeRecordingPixelProbe.verify(instrumentation)
+
     @Test fun changingRendererRetainsCommittedDataAndTheSingleActionOwner() {
         launch("native", "routine").use { scenario ->
             var activity = activity(scenario)

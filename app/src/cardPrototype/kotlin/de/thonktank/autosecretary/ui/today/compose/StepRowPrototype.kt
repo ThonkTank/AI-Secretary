@@ -47,6 +47,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -200,7 +201,14 @@ internal fun ComposeGrainScope.StepRowPrototype(
             }
             if (step.note.isNotEmpty())
                 CardText("step:${step.id}:note", step.note, palette.hint, 15, palette,
-                    Modifier.fillMaxWidth().padding(start = 52.dp, bottom = 2.dp)
+                    Modifier.fillMaxWidth().padding(start = 52.dp).layout { measurable, constraints ->
+                        // FocusStepRowView gives notes a -4dp top margin, including in row height.
+                        val placeable = measurable.measure(constraints)
+                        val overlap = 4.dp.roundToPx()
+                        layout(placeable.width, (placeable.height - overlap).coerceAtLeast(0)) {
+                            placeable.placeRelative(0, -overlap)
+                        }
+                    }
                         .stepReorderHandle(step.id, reorder), font = Alegreya, maxLines = 2)
             if (row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION && !restBlocks && progress != null)
                 RepetitionControls(step, input, palette, actions)

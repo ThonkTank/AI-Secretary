@@ -8,6 +8,7 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.SideEffect
@@ -37,6 +38,62 @@ import kotlin.math.roundToInt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PrototypeRemovalAnimationRobolectricTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test
+    @Config(sdk = [26, 35])
+    fun liveNestedRecordingCompositesTranslucentPixelsExactlyOnce() {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+        lateinit var single: PrototypeRemovalAnimations.Entry
+        lateinit var task: PrototypeRemovalAnimations.Entry
+        lateinit var row: PrototypeRemovalAnimations.Entry
+        val host = ComposeView(activity).apply {
+            setContent {
+                val owner = rememberPrototypeRemovalAnimations("alpha-test",
+                    listOf("single", "task", "row"))
+                val singleEntry = rememberPrototypeRemovalEntry(owner, "single")
+                val taskEntry = rememberPrototypeRemovalEntry(owner, "task")
+                val rowEntry = rememberPrototypeRemovalEntry(owner, "row")
+                SideEffect { single = singleEntry; task = taskEntry; row = rowEntry }
+                // White is outside every recorded layer, so a second translucent draw is visible.
+                Box {
+                    Row(Modifier.size(120.dp, 40.dp).background(Color.White)) {
+                        Box(Modifier.size(40.dp).background(Color(HALF_BLACK)))
+                        Box(Modifier.size(40.dp).recordForRemoval(singleEntry)
+                            .background(Color(HALF_BLACK)))
+                        Box(Modifier.size(40.dp).recordForRemoval(taskEntry)) {
+                            Box(Modifier.size(40.dp).recordForRemoval(rowEntry)
+                                .background(Color(HALF_BLACK)))
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            activity.setContentView(host)
+            compose.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.runOnIdle {
+                // Draw the live hierarchy; an opaque-only fixture would hide duplicate drawing.
+                val live = Bitmap.createBitmap(host.width, host.height, Bitmap.Config.ARGB_8888)
+                try {
+                    host.draw(Canvas(live))
+                    assertTrue("The single layer was really recorded", single.recorded)
+                    assertTrue("The task layer was really recorded", task.recorded)
+                    assertTrue("The nested row layer was really recorded", row.recorded)
+                    val reference = live.getPixel(20, 20)
+                    assertEquals("Alpha128 black on white is drawn once", HALF_BLACK_ON_WHITE, reference)
+                    assertEquals("One recording layer preserves live alpha", reference, live.getPixel(60, 20))
+                    assertEquals("Nested task and row layers preserve live alpha", reference,
+                        live.getPixel(100, 20))
+                } finally { live.recycle() }
+            }
+        } finally {
+            host.disposeComposition()
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
 
     @Test fun frozenExitRetainsNativeGraphicPixelsAfterTheAndroidViewIsDisposed() {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
@@ -115,6 +172,8 @@ class PrototypeRemovalAnimationRobolectricTest {
     }
 
     private companion object {
+        val HALF_BLACK = 0x80000000.toInt()
+        val HALF_BLACK_ON_WHITE = 0xff7f7f7f.toInt()
         val SHEET = 0xff2444aa.toInt()
         val NATIVE = 0xff17ba62.toInt()
     }
