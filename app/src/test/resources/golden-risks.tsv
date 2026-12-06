@@ -87,6 +87,9 @@ SQE-03	step-editor/compact-large-text.png	Große Schrift lässt die Dialogaktion
 SQE-04	step-editor/note-only-light.png	Reine Notizentwürfe zeigen mehrzeiligen Text und gemeinsame Dialogaktionen ohne erfundene Vorlagenfelder.
 SQE-05	step-editor/note-only-dark.png	Der dunkle Notizmodus hält Eingabetext, Feldmarkierung und Speicheraktion klar erkennbar.
 SQE-06	step-editor/note-only-large-text.png	Der Notizdialog hält bei 160 Prozent Schriftgröße alle Notizzeilen und beide Aktionen sichtbar.
+SQE-07	step-editor/create-light.png	Neue Schritte zeigen im gemeinsamen Editor den Namen, optionale Vorgaben und die ausdrückliche Hinzufügen-Aktion.
+SQE-08	step-editor/create-dark.png	Der dunkle Hinzufügen-Dialog erhält kontrastreiche Eingaben und eine klare Primäraktion.
+SQE-09	step-editor/create-large-text.png	Bei 160 Prozent Schriftgröße bleibt Hinzufügen erreichbar und der neue Schrittentwurf scrollbar.
 FT-13	focus-task/hidden-following-rings.png	Ausgeblendete Folgeschritte hinterlassen bei begrenzter Kartenhöhe keine verwaisten Jahresringe neben dem Fertig-Zähler.
 HS-20	homescreen/overview.png	Versetzte, leicht gedrehte Aufgabenblätter zeigen Termine und Tau-Gefäße.
 HS-21	homescreen/overview-320.png	Aufgabentitel, Fortschritt und Tau-Gefäße bleiben in der gefalteten Liste bei 320 dp sichtbar.

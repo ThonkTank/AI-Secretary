@@ -22,6 +22,7 @@ import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
 import java.util.*;
+import java.util.regex.Pattern;
 import org.junit.*;
 import org.junit.runner.RunWith;
 
@@ -134,6 +135,98 @@ public final class StepQuickEditInstrumentationTest {
         assertTrue(occurrenceIds().isEmpty());
     }
 
+    @Test public void addingNameOnlyValidatesAndKeepsLongTitleUntilExplicitSave() {
+        TaskId task = seed(false);
+        String occurrence = container.database.steps().occurrenceStep(occurrenceStepId).occurrenceId;
+        openCreate();
+        assertStepCounts(task, occurrence, 1);
+        object(By.res("step-editor:save")).click();
+        object(By.text(context.getString(R.string.err_step_empty)));
+        assertStepCounts(task, occurrence, 1);
+        String title = "Ein zusätzlicher Schritt mit einem längeren Namen bleibt vollständig erhalten und wird ausdrücklich hinzugefügt";
+        assertTrue("Exercise the former add-only 80-character restriction", title.length() > 80);
+        field("title").setText(title);
+        assertStepCounts(task, occurrence, 1);
+        assertKeyboardVisible();
+        saveQuick();
+        assertStepCounts(task, occurrence, 2);
+        var added = container.database.steps().templates(task.value).get(1);
+        assertEquals(title, added.text);
+        assertEquals("NONE", added.amountKind);
+        assertEquals("", added.note);
+        var snapshot = container.database.steps().occurrenceSteps(occurrence).get(1);
+        assertEquals(added.id, snapshot.sourceTemplateId);
+        assertEquals(title, snapshot.text);
+        assertEquals("NONE", snapshot.amountKind);
+        assertStored(ORIGINAL);
+    }
+
+    @Test public void addingAmountAndNoteWritesTheSharedFormToTemplateAndExecution() {
+        TaskId task = seed(false);
+        String occurrence = container.database.steps().occurrenceStep(occurrenceStepId).occurrenceId;
+        openCreate();
+        field("title").setText("Zusätzliche Übung");
+        object(By.text(context.getString(R.string.amount_sets_reps))).click();
+        field("sets").setText("4");
+        field("repetitions").setText("15");
+        field("note").setText("Leicht beginnen\nLangsam absenken");
+        assertKeyboardVisible();
+        assertStepCounts(task, occurrence, 1);
+        saveQuick();
+        assertStepCounts(task, occurrence, 2);
+        var added = container.database.steps().templates(task.value).get(1);
+        var snapshot = container.database.steps().occurrenceSteps(occurrence).get(1);
+        assertEquals("Zusätzliche Übung", added.text);
+        assertEquals("SETS_REPS", added.amountKind);
+        assertEquals(Integer.valueOf(4), added.plannedSets);
+        assertEquals(Integer.valueOf(15), added.plannedReps);
+        assertEquals("Leicht beginnen\nLangsam absenken", added.note);
+        assertEquals(added.id, snapshot.sourceTemplateId);
+        assertEquals(added.text, snapshot.text);
+        assertEquals(added.amountKind, snapshot.amountKind);
+        assertEquals(added.plannedSets, snapshot.plannedSets);
+        assertEquals(added.plannedReps, snapshot.plannedReps);
+        assertEquals(added.note, snapshot.note);
+        assertFalse(snapshot.done);
+        assertStored(ORIGINAL);
+    }
+
+    @Test public void addingDraftSurvivesRecreationAndCancelWritesNothing() {
+        TaskId task = seed(false);
+        String occurrence = container.database.steps().occurrenceStep(occurrenceStepId).occurrenceId;
+        openCreate();
+        String titleTag = field("title").getResourceName();
+        field("title").setText("Noch nicht speichern");
+        field("note").setText("Dieser Entwurf bleibt offen");
+        session.recreate();
+        object(By.res("step-editor:dialog"));
+        assertEquals("Dieser Entwurf bleibt offen", field("note").getText());
+        assertEquals(titleTag, field("title").getResourceName());
+        assertEquals("Noch nicht speichern", field("title").getText());
+        assertKeyboardVisible();
+        assertStepCounts(task, occurrence, 1);
+        cancelQuick();
+        assertStepCounts(task, occurrence, 1);
+        assertStored(ORIGINAL);
+        openCreate();
+        assertEquals("", Objects.toString(field("title").getText(), ""));
+        cancelQuick();
+        assertFalse(device.hasObject(By.res("task-editor:save")));
+    }
+
+    private void assertStepCounts(TaskId task, String occurrence, int expected) {
+        assertEquals(expected, container.database.steps().templates(task.value).size());
+        assertEquals(expected, container.database.steps().occurrenceSteps(occurrence).size());
+    }
+
+    private void openCreate() {
+        object(By.res(context.getPackageName(), "today_add_step")).click();
+        object(By.res("step-editor:dialog"));
+        object(By.text(context.getString(R.string.step_add)));
+        field("title");
+        assertKeyboardVisible();
+    }
+
     private void openQuick() {
         object(By.desc(context.getString(R.string.content_step_actions, stepTitle))).click();
         object(By.text(context.getString(R.string.action_edit_step))).click();
@@ -142,16 +235,18 @@ public final class StepQuickEditInstrumentationTest {
         assertKeyboardVisible();
     }
     private UiObject2 field(String name) {
-        BySelector selector = By.res("step:" + templateId + ":" + name);
+        BySelector selector = By.res(Pattern.compile("^step:.*:" + Pattern.quote(name) + "$"));
         UiObject2 found = device.findObject(selector);
-        for (int scroll = 0; found == null && scroll < 6; scroll++) {
-            UiObject2 form = object(By.res("step-editor:fields"));
-            // Compose can move without emitting TYPE_VIEW_SCROLLED. The native log
-            // showed a newly visible input despite scroll() returning false. Stop on
-            // the actual target, rather than treating a missing event as the end.
-            form.scroll(Direction.DOWN, .7f);
-            device.waitForIdle();
-            found = device.findObject(selector);
+        for (Direction direction : List.of(Direction.DOWN, Direction.UP)) {
+            for (int scroll = 0; found == null && scroll < 6; scroll++) {
+                UiObject2 form = object(By.res("step-editor:fields"));
+                // Compose can move without emitting TYPE_VIEW_SCROLLED. The native log
+                // showed a newly visible input despite scroll() returning false. Stop on
+                // the actual target, rather than treating a missing event as the end.
+                form.scroll(direction, .7f);
+                device.waitForIdle();
+                found = device.findObject(selector);
+            }
         }
         return object(selector);
     }

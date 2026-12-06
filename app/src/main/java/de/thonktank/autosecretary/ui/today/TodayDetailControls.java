@@ -1,13 +1,8 @@
 package de.thonktank.autosecretary.ui.today;
 
-import android.app.AlertDialog;
 import android.content.Context;
-import android.text.InputFilter;
 import android.view.Gravity;
 import android.view.View;
-import android.view.WindowManager;
-import android.view.inputmethod.EditorInfo;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -24,7 +19,7 @@ import de.thonktank.autosecretary.ui.leaf.GrainOcclusion;
 
 import java.util.List;
 
-/** Step tools for the expanded leaf and their editors. */
+/** Step actions for the expanded leaf. Drafts and windows belong to the Today editor. */
 public final class TodayDetailControls {
     private final Context context;
     private final UiStyle style;
@@ -33,7 +28,6 @@ public final class TodayDetailControls {
     private final TextView add;
     private boolean bound;
     private final TextView menu;
-    private AlertDialog openDialog;
 
     public TodayDetailControls(Context context, TodayActionSink actions) {
         this.context = context;
@@ -74,7 +68,6 @@ public final class TodayDetailControls {
     public void hide() {
         bound = false;
         tools.setVisibility(View.GONE);
-        if (openDialog != null) openDialog.dismiss();
     }
 
     public void bind(TodayUiModel dashboard, DayPalette palette) {
@@ -87,7 +80,7 @@ public final class TodayDetailControls {
         boolean occurrence = selected.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE;
         add.setVisibility(occurrence ? View.VISIBLE : View.GONE);
         add.setTextColor(palette.ink2);
-        add.setOnClickListener(occurrence ? view -> showAddStep(selected.itemId()) : null);
+        add.setOnClickListener(occurrence ? view -> actions.emit(TodayAction.createStep(selected.itemId())) : null);
         updateToolsVisibility();
         menu.setTextColor(palette.ink2);
         menu.setOnClickListener(view -> actions.emit(TodayAction.openTaskMenu(selected.actionTarget)));
@@ -113,48 +106,5 @@ public final class TodayDetailControls {
         view.setGravity(Gravity.CENTER);
         AccessibilityRoles.button(view);
         return view;
-    }
-
-    private void showAddStep(String occurrenceId) {
-        LinearLayout fieldBox = new LinearLayout(context);
-        fieldBox.setPadding(style.dp(24), style.dp(4), style.dp(24), 0);
-        EditText field = new EditText(context);
-        field.setId(R.id.today_step_name_field);
-        field.setSingleLine(true);
-        field.setHint(R.string.today_step_name);
-        field.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(80)});
-        fieldBox.addView(field, new LinearLayout.LayoutParams(-1, -2));
-        AlertDialog dialog = new AlertDialog.Builder(context).setTitle(R.string.step_add)
-                .setView(fieldBox).setNegativeButton(R.string.today_cancel, null)
-                .setPositiveButton(R.string.today_step_submit, null).create();
-        field.requestFocus();
-        show(dialog);
-        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
-                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        Runnable submit = () -> {
-            String title = field.getText().toString().trim();
-            if (title.isEmpty()) {
-                field.setError(context.getString(R.string.today_step_name));
-            } else {
-                dialog.dismiss();
-                actions.emit(TodayAction.addTodayStep(occurrenceId, title));
-            }
-        };
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> submit.run());
-        field.setOnEditorActionListener((view, actionId, event) -> {
-            if (actionId != EditorInfo.IME_ACTION_DONE) return false;
-            submit.run();
-            return true;
-        });
-    }
-
-    private void show(AlertDialog dialog) {
-        if (openDialog != null) openDialog.dismiss();
-        openDialog = dialog;
-        dialog.setOnDismissListener(closed -> {
-            if (openDialog == dialog) openDialog = null;
-        });
-        dialog.show();
     }
 }

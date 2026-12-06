@@ -394,6 +394,341 @@ public final class StepQuickEditRobolectricTest {
         assertEquals(invalid, EditorStepState.fromBundle(invalid.toBundle()));
     }
 
+    @Test public void createOwnerSharesValidationAndSavesTheCompleteStepOnlyOnConfirmation() {
+        TaskId task = seed();
+        String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
+        mount(new SavedStateHandle());
+        List<String> before = snapshot("task_steps", "occurrence_steps", "task_write_receipts");
+        model.dispatch(TodayAction.createStep(occurrence)); idle();
+        StepCreateDraft opened = createDraft();
+        assertNotNull(opened);
+        assertTrue(opened.step.isDraftIdentity());
+        assertTrue(opened.showCadence());
+        assertEquals(before, snapshot("task_steps", "occurrence_steps", "task_write_receipts"));
+
+        model.changeStepEdit(opened.step.withText(" ").withIntervalDays(null)
+                .withAmount(StepAmount.setsReps(0, 12)));
+        model.saveStepDialog(); idle();
+        StepCreateDraft invalid = createDraft();
+        assertTrue(invalid.validated);
+        assertFalse(invalid.saving);
+        assertEquals(3, StepEditorValidator.issues(invalid.step, invalid.showCadence()).size());
+        assertEquals(before, snapshot("task_steps", "occurrence_steps", "task_write_receipts"));
+
+        String title = "Ein langer neuer Schritt mit denselben Feldregeln wie im Aufgabeneditor, vollständig erhalten";
+        EditorStepState desired = opened.step.withText(title).withIntervalDays(3)
+                .withAmount(StepAmount.setsReps(4, 9)).withRestTimerPolicy(RestTimerPolicy.custom(90))
+                .withNote("Mehrzeilige\nNotiz");
+        model.changeStepEdit(desired);
+        model.saveStepDialog();
+        model.saveStepDialog(); idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertEquals(2, repository.steps.templates(task).size());
+        assertEquals(2, repository.steps.occurrenceSteps(occurrence).size());
+        TaskStepTemplate added = repository.steps.templates(task).get(1);
+        OccurrenceStep snapshot = repository.steps.occurrenceSteps(occurrence).get(1);
+        assertEquals(title, added.text);
+        assertEquals(desired.note, added.note);
+        assertEquals(desired.prescription, added.prescription);
+        assertEquals(3, added.intervalDays);
+        assertEquals(added.id, snapshot.sourceTemplateId);
+        assertEquals(desired.prescription, snapshot.prescription);
+        assertEquals(desired.note, snapshot.note);
+        assertTrue(cases.today.addTodayStep.wasApplied(opened.requestId));
+    }
+
+    @Test public void cancelingCreationWritesNothingAndAnotherCreationGetsANewRequest() {
+        seed();
+        String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
+        mount(new SavedStateHandle());
+        List<String> before = snapshot("task_steps", "occurrence_steps", "task_write_receipts");
+        model.dispatch(TodayAction.createStep(occurrence)); idle();
+        StepCreateDraft opened = createDraft();
+        model.changeStepEdit(opened.step.withText("Verworfen").withNote("Nicht speichern"));
+        model.cancelStepDialog(); idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertEquals(before, snapshot("task_steps", "occurrence_steps", "task_write_receipts"));
+        model.dispatch(TodayAction.createStep(occurrence)); idle();
+        assertNotEquals(opened.requestId, createDraft().requestId);
+        assertNotEquals(opened.step.id, createDraft().step.id);
+        model.changeStepEdit(opened.step.withText("Verspätete Eingabe aus dem verworfenen Dialog"));
+        assertEquals("", createDraft().step.text);
+    }
+
+    @Test public void createStorageFailureKeepsTheWholeDraftAndRetryCommitsItOnce() {
+        TaskId task = seed();
+        String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
+        mount(new SavedStateHandle());
+        model.dispatch(TodayAction.createStep(occurrence)); idle();
+        StepCreateDraft opened = createDraft();
+        EditorStepState desired = opened.step.withText("Erneut versuchen").withNote("Entwurf behalten")
+                .withAmount(StepAmount.duration(75));
+        model.changeStepEdit(desired);
+        db.getOpenHelper().getWritableDatabase().execSQL(
+                "CREATE TRIGGER reject_create BEFORE INSERT ON occurrence_steps "
+                        + "BEGIN SELECT RAISE(ABORT,'injected'); END");
+        model.saveStepDialog(); idle();
+        StepCreateDraft failed = createDraft();
+        assertEquals(desired, failed.step);
+        assertEquals(opened.requestId, failed.requestId);
+        assertTrue(failed.editable());
+        assertFalse(failed.error.isEmpty());
+        assertEquals(1, repository.steps.templates(task).size());
+        assertFalse(cases.today.addTodayStep.wasApplied(opened.requestId));
+
+        db.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_create");
+        model.saveStepDialog(); idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertEquals(2, repository.steps.templates(task).size());
+        assertEquals(desired.prescription, repository.steps.occurrenceSteps(occurrence).get(1).prescription);
+        assertTrue(cases.today.addTodayStep.wasApplied(opened.requestId));
+    }
+
+    @Test public void closingTheTargetDuringCreationKeepsTheDraftWithoutRecreatingAnExecution() {
+        TaskId task = seed();
+        String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
+        mount(new SavedStateHandle());
+        model.dispatch(TodayAction.createStep(occurrence)); idle();
+        model.changeStepEdit(createDraft().step.withText("Noch nicht speichern"));
+        cases.today.complete.execute(occurrence);
+        List<String> before = snapshot("task_steps", "occurrence_steps", "occurrences", "task_write_receipts");
+        model.saveStepDialog(); idle();
+        assertEquals("Noch nicht speichern", createDraft().step.text);
+        assertTrue(createDraft().editable());
+        assertFalse(createDraft().error.isEmpty());
+        assertEquals(1, repository.steps.templates(task).size());
+        assertEquals(before, snapshot("task_steps", "occurrence_steps", "occurrences", "task_write_receipts"));
+    }
+
+    @Test public void creatingAfterFocusChangesStillWritesOnlyToTheOriginallySelectedOccurrence() {
+        TaskId first = seed();
+        String firstOccurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
+        TaskId second = cases.catalog.create.execute(new TaskDefinition("Andere Aufgabe", null,
+                TaskSlot.MIDDAY, Recurrence.ONCE, 1, 0, 0, TaskBoundKind.FOREVER,
+                null, null, null, null, "", List.of()));
+        cases.today.materializeDue.execute();
+        mount(new SavedStateHandle());
+        TaskActionTarget firstTarget = model.state().getValue().today().openTasks.stream()
+                .filter(item -> item.row.actionTarget.taskId.equals(first.value))
+                .findFirst().orElseThrow().row.actionTarget;
+        TaskActionTarget secondTarget = model.state().getValue().today().openTasks.stream()
+                .filter(item -> item.row.actionTarget.taskId.equals(second.value))
+                .findFirst().orElseThrow().row.actionTarget;
+        model.dispatch(TodayAction.selectTask(firstTarget));
+        assertEquals(firstOccurrence, model.state().getValue().today().focus.itemId());
+        model.dispatch(TodayAction.createStep(firstOccurrence)); idle();
+        model.changeStepEdit(createDraft().step.withText("Bleibt bei der ersten Aufgabe"));
+
+        model.dispatch(TodayAction.selectTask(secondTarget));
+        assertEquals(secondTarget.item.id, model.state().getValue().today().focus.itemId());
+        assertEquals(firstOccurrence, createDraft().occurrenceId);
+        model.saveStepDialog(); idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertEquals(2, repository.steps.templates(first).size());
+        assertEquals("Bleibt bei der ersten Aufgabe",
+                repository.steps.occurrenceSteps(firstOccurrence).get(1).text);
+        assertTrue(repository.steps.templates(second).isEmpty());
+        assertTrue(repository.steps.occurrenceSteps(secondTarget.item.id).isEmpty());
+    }
+
+    @Test public void restoredCreationChecksItsReceiptBeforeEditingAndNeverAutomaticallySaves() {
+        seed();
+        String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
+        StepCreateDraft draft = StepCreateDraft.start(occurrence, false);
+        draft = draft.change(draft.step.withText("Ungespeichert").withIntervalDays(null)
+                .withAmount(StepAmount.duration(0))).status("Alter Fehler", true);
+        List<String> before = snapshot("task_steps", "occurrence_steps", "task_write_receipts");
+        ManualExecutor worker = new ManualExecutor();
+        mount(savedCreate(draft), worker);
+        StepCreateDraft restored = createDraft();
+        assertEquals(draft.requestId, restored.requestId);
+        assertEquals(draft.step, restored.step);
+        assertFalse(restored.saving);
+        assertTrue(restored.reconciling);
+        assertFalse(restored.editable());
+        model.changeStepEdit(restored.step.withText("Zu früh"));
+        model.saveStepDialog();
+        assertEquals(draft.step, createDraft().step);
+        worker.runAll(); idle();
+        assertTrue(createDraft().editable());
+        assertTrue(createDraft().validated);
+        assertEquals("Alter Fehler", createDraft().error);
+        assertEquals(draft.step, createDraft().step);
+        assertEquals(before, snapshot("task_steps", "occurrence_steps", "task_write_receipts"));
+        model.cancelStepDialog();
+        assertNull(model.state().getValue().stepDialog);
+    }
+
+    @Test public void restoredCommittedCreationIsDismissedWithoutAllowingChangesOrRecreatingDeletedData() {
+        TaskId task = seed();
+        String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
+        StepCreateDraft draft = StepCreateDraft.start(occurrence, false);
+        draft = draft.change(draft.step.withText("Schon gespeichert"));
+        assertTrue(cases.today.addTodayStep.executeOnce(draft.requestId, occurrence, draft.step.definition(0, false)));
+        String added = repository.steps.occurrenceSteps(occurrence).get(1).id;
+        assertEquals(RemoveTodayStep.Result.REMOVED, cases.today.removeTodayStep.execute(added));
+        List<String> before = snapshot("task_steps", "occurrence_steps", "task_write_receipts");
+
+        ManualExecutor worker = new ManualExecutor();
+        mount(savedCreate(draft), worker);
+        model.changeStepEdit(createDraft().step.withText("Darf nicht verworfen oder erneut erstellt werden"));
+        model.saveStepDialog();
+        assertEquals("Schon gespeichert", createDraft().step.text);
+        worker.runAll(); idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertEquals(1, repository.steps.templates(task).size());
+        assertNull(repository.steps.findOccurrenceStep(added));
+        assertEquals(before, snapshot("task_steps", "occurrence_steps", "task_write_receipts"));
+    }
+
+    @Test public void committedCreationWithoutItsAcknowledgmentIsConsumedOnRestoreWithoutAnotherWrite() {
+        TaskId task = seed();
+        String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
+        SavedStateHandle handle = new SavedStateHandle();
+        ManualExecutor worker = new ManualExecutor();
+        mount(handle, worker);
+        worker.runAll(); idle();
+        model.dispatch(TodayAction.createStep(occurrence));
+        worker.runAll(); idle();
+        model.changeStepEdit(createDraft().step.withText("Einmal anlegen"));
+        model.saveStepDialog();
+        StepCreateDraft saving = createDraft();
+        assertTrue(saving.saving);
+        model.saveStepDialog();
+        assertEquals(1, worker.pending.size());
+        worker.runAll(); // Commit finished, but its main-thread acknowledgment has not run.
+        model.onCleared();
+        idle();
+        assertSame(saving, createDraft());
+        assertEquals(2, repository.steps.templates(task).size());
+        assertTrue(cases.today.addTodayStep.wasApplied(saving.requestId));
+        List<String> committed = snapshot("task_steps", "occurrence_steps", "task_write_receipts");
+
+        invalidations.close();
+        worker = new ManualExecutor();
+        mount(handle, worker);
+        assertFalse(createDraft().saving);
+        assertFalse(createDraft().editable());
+        worker.runAll(); idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertFalse(handle.contains("today.stepDialog"));
+        assertEquals(committed, snapshot("task_steps", "occurrence_steps", "task_write_receipts"));
+    }
+
+    @Test public void oldQueuedCreationCannotCommitAfterTheRestoredOwnerAcceptsNewInput() {
+        TaskId task = seed();
+        String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
+        SavedStateHandle handle = new SavedStateHandle();
+        ManualExecutor oldWorker = new ManualExecutor();
+        mount(handle, oldWorker);
+        oldWorker.runAll(); idle();
+        model.dispatch(TodayAction.createStep(occurrence));
+        oldWorker.runAll(); idle();
+        model.changeStepEdit(createDraft().step.withText("Alte Eingabe"));
+        model.saveStepDialog();
+        String requestId = createDraft().requestId;
+        assertEquals(1, oldWorker.pending.size());
+        model.onCleared();
+        invalidations.close();
+
+        ManualExecutor newWorker = new ManualExecutor();
+        mount(handle, newWorker);
+        newWorker.runAll(); idle(); // The new receipt check runs before the old queued write.
+        assertTrue(createDraft().editable());
+        assertEquals(requestId, createDraft().requestId);
+        model.changeStepEdit(createDraft().step.withText("Neue Eingabe nach Wiederherstellung"));
+        oldWorker.runAll(); idle();
+        assertEquals("Neue Eingabe nach Wiederherstellung", createDraft().step.text);
+        assertFalse(cases.today.addTodayStep.wasApplied(requestId));
+        assertEquals(1, repository.steps.templates(task).size());
+
+        model.saveStepDialog();
+        newWorker.runAll(); idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertEquals(2, repository.steps.templates(task).size());
+        assertEquals(2, repository.steps.occurrenceSteps(occurrence).size());
+        assertEquals("Neue Eingabe nach Wiederherstellung", repository.steps.templates(task).get(1).text);
+        assertEquals("Neue Eingabe nach Wiederherstellung",
+                repository.steps.occurrenceSteps(occurrence).get(1).text);
+        assertTrue(cases.today.addTodayStep.wasApplied(requestId));
+    }
+
+    @Test public void failedReceiptReadKeepsCreationLockedAndRetryOnlyRestoresTheDraft() {
+        seed();
+        String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
+        StepCreateDraft draft = StepCreateDraft.start(occurrence, false);
+        draft = draft.change(draft.step.withText("Entwurf"));
+        db.catalog().insertReceipt(new TaskWriteReceiptEntity("TODAY_STEP_ADD", draft.requestId, "not-json"));
+        mount(savedCreate(draft)); idle();
+        assertTrue(createDraft().receiptCheckRequired);
+        assertFalse(createDraft().reconciling);
+        assertFalse(createDraft().busy());
+        assertFalse(createDraft().editable());
+        assertFalse(createDraft().error.isEmpty());
+        model.changeStepEdit(createDraft().step.withText("Nicht zulassen"));
+        assertEquals("Entwurf", createDraft().step.text);
+        db.getOpenHelper().getWritableDatabase().execSQL(
+                "DELETE FROM task_write_receipts WHERE scope=? AND requestId=?",
+                new Object[]{"TODAY_STEP_ADD", draft.requestId});
+
+        model.saveStepDialog(); idle();
+        assertTrue(createDraft().editable());
+        assertEquals("Entwurf", createDraft().step.text);
+        assertEquals("", createDraft().error);
+        assertFalse(cases.today.addTodayStep.wasApplied(draft.requestId));
+        assertEquals(1, repository.steps.occurrenceSteps(occurrence).size());
+        model.saveStepDialog(); idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertEquals(2, repository.steps.occurrenceSteps(occurrence).size());
+    }
+
+    @Test public void pendingCreationAndReceiptResultsCannotReopenCanceledOrHiddenDialogs() {
+        seed();
+        String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
+        ManualExecutor worker = new ManualExecutor();
+        mount(new SavedStateHandle(), worker);
+        worker.runAll(); idle();
+        model.dispatch(TodayAction.createStep(occurrence));
+        model.dispatch(TodayAction.editStep(execution));
+        worker.runAll();
+        model.setStepDialogsAvailable(false);
+        model.setStepDialogsAvailable(true);
+        idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertNull(model.state().getValue().firstRequest());
+
+        model.dispatch(TodayAction.createStep(occurrence));
+        worker.runAll(); idle();
+        StepCreateDraft opened = createDraft();
+        assertNotNull(opened);
+        model.dispatch(TodayAction.editStep(execution));
+        assertSame(opened, createDraft());
+        model.changeStepEdit(opened.step.withText("Bleibt bei Navigation"));
+        model.setStepDialogsAvailable(false);
+        model.setStepDialogsAvailable(true);
+        assertEquals("Bleibt bei Navigation", createDraft().step.text);
+
+        StepCreateDraft restoring = createDraft();
+        model.onCleared(); invalidations.close();
+        worker = new ManualExecutor();
+        mount(savedCreate(restoring), worker);
+        model.cancelStepDialog();
+        worker.runAll(); idle();
+        assertNull(model.state().getValue().stepDialog);
+        assertNull(model.state().getValue().firstRequest());
+    }
+
+    private StepCreateDraft createDraft() {
+        return model.state().getValue().stepDialog instanceof StepCreateDraft
+                ? (StepCreateDraft) model.state().getValue().stepDialog : null;
+    }
+
+    private SavedStateHandle savedCreate(StepCreateDraft draft) {
+        Bundle value = new Bundle();
+        value.putBundle("create", draft.saved());
+        return new SavedStateHandle(Map.of("today.stepDialog", value));
+    }
+
     private StepEditDraft stepDraft() {
         return model.state().getValue().stepDialog instanceof StepEditDraft
                 ? (StepEditDraft) model.state().getValue().stepDialog : null;
@@ -405,6 +740,10 @@ public final class StepQuickEditRobolectricTest {
     }
 
     private void mount(SavedStateHandle handle) {
+        mount(handle, new DirectExecutor());
+    }
+
+    private void mount(SavedStateHandle handle, ExecutorService worker) {
         Context context = ApplicationProvider.getApplicationContext();
         AppLogger logger = new AppLogger() {
             public void info(String tag, String message) { }
@@ -422,10 +761,10 @@ public final class StepQuickEditRobolectricTest {
         DashboardPresenter presenter = new DashboardPresenter(clock, cases.today.loadDashboard,
                 cases.today.materializeDue, new DashboardUiMapper(texts));
         model = new TodayViewModel(cases.today, cases.catalog, presenter, calendar, preferences, clock,
-                logger, texts, invalidations, handle, new DirectExecutor(), Runnable::run);
+                logger, texts, invalidations, handle, worker, Runnable::run);
     }
     private void idle() { ShadowLooper.idleMainLooper(); }
-    private static final class DirectExecutor extends AbstractExecutorService {
+    private static class DirectExecutor extends AbstractExecutorService {
         private boolean stopped;
         public void shutdown() { stopped = true; }
         public List<Runnable> shutdownNow() { stopped = true; return List.of(); }
@@ -433,6 +772,16 @@ public final class StepQuickEditRobolectricTest {
         public boolean isTerminated() { return stopped; }
         public boolean awaitTermination(long timeout, TimeUnit unit) { return stopped; }
         public void execute(Runnable task) { task.run(); }
+    }
+
+    private static final class ManualExecutor extends DirectExecutor {
+        private final ArrayDeque<Runnable> pending = new ArrayDeque<>();
+        @Override public void execute(Runnable task) { pending.add(task); }
+        void runAll() {
+            int remaining = 100;
+            while (!pending.isEmpty() && remaining-- > 0) pending.remove().run();
+            assertTrue("Worker did not become idle", pending.isEmpty());
+        }
     }
 
     private TaskId seed() {

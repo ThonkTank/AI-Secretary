@@ -92,15 +92,22 @@ Schreibzugriffen auf Schrittvorlagen und Zeitplatzierungen.
 
 ## Dialogzustand in Heute
 
-Das Today-ViewModel delegiert die direkte Schrittbearbeitung an `TodayStepDialogs`. Der Besitzer
+Das Today-ViewModel delegiert Hinzufügen und direkte Schrittbearbeitung an `TodayStepDialogs`. Der Besitzer
 lädt den gewählten Schritt auf dem Worker und veröffentlicht genau einen typisierten Entwurf
 im Screen State. Auf dem Hauptthread übernimmt er Lade- und Speicherergebnisse, solange sie
 zur aktiven Sitzung gehören. Das Verlassen von Heute verwirft einen ausstehenden Ladevorgang.
 Ein bereits offener Entwurf bleibt für die Rückkehr erhalten. Der [TodayDialogHost](../../app/src/main/java/de/thonktank/autosecretary/ui/today/TodayDialogHost.java) bindet den gemeinsamen Compose-Dialog an den aktuellen Entwurf und zeigt danach die nächste bestätigbare Anfrage. `StepEditDraft` liefert das vollständige Formular, `StepNoteDraft` dasselbe Notizfeld ohne erforderliche Vorlagendaten. Speichern und Abbrechen verwenden jeweils einen Einstieg. [Dialogbesitzer](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayStepDialogs.java) · [Screen State](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayScreenState.java) · [Activity](../../app/src/main/java/de/thonktank/autosecretary/MainActivity.java)
 
-`SavedStateHandle` speichert den Entwurf unter `today.stepDialog`. Ein unterbrochener
-Speicherversuch hinterlässt nach der Wiederherstellung einen editierbaren Entwurf, dessen
-Speichern erneut bestätigt werden muss. Frühere `note`-Entwürfe bleiben auch bei vorhandener
+`StepCreateDraft` ergänzt die vollständigen Eingaben um eine feste Zielausführung und
+Auftrags-ID. „+ Schritt“ öffnet diesen Entwurf über denselben Host; die Kartensteuerung
+verwaltet kein eigenes Eingabefenster. `AddTodayStep.executeOnce` schreibt Vorlage,
+ausgewählten Snapshot und Wiederholungsbeleg gemeinsam. Der Wizard verwendet dieselben
+Felder innerhalb seines atomar gespeicherten Aufgabenentwurfs.
+
+`SavedStateHandle` speichert den Entwurf unter `today.stepDialog`. Bei einem Erstellungsentwurf
+wird vor erneuten Eingaben der dauerhafte Beleg abgeglichen. Ein bereits ausgeführter Auftrag
+schließt den Entwurf; ein noch nicht gespeicherter Auftrag muss ausdrücklich bestätigt werden.
+Die Wiederherstellung schreibt nichts. Frühere `note`-Entwürfe bleiben auch bei vorhandener
 Vorlage reine Notizentwürfe; die bestehenden gespeicherten Formate bleiben lesbar.
 `EditStepNote` und `EditStep` regeln Vorlagenbezug
 und Fortschrittsschutz. [Notizvertrag](adr-039-schrittnotizen-ohne-trainingsassistent.md) · [Schrittbearbeitung](adr-040-schritte-direkt-bearbeiten.md)
@@ -152,7 +159,7 @@ Die native Monitorprobe öffnet den Ablaufmonitor über die Verwaltung. Sie bric
 | Today-Fokus, Tagesfolge und Historie | `TodayUiModel` als Projektion |
 | Laufender Today-Reorder | `TodayCoordinator`; bestätigte Positionsänderungen werden transaktional gespeichert |
 | Wiederholungsentwurf, Timer, Rewards und Hostanfragen in Heute | `TodayScreenState` im `TodayViewModel` |
-| Notiz- oder Schrittentwurf in Heute | `TodayStepDialogs` besitzt die Sitzung und veröffentlicht den Entwurf im `TodayScreenState` |
+| Erstellungs-, Notiz- oder Schrittentwurf in Heute | `TodayStepDialogs` besitzt die Sitzung und veröffentlicht den Entwurf im `TodayScreenState` |
 | Navigation auf oberster Ebene und veröffentlichter Shell-Zustand | `AppShellViewModel` |
 | Gemeinsame Palette für die Shell, den Ablaufeditor und den Ablaufmonitor | `AppAppearance` berechnet die Palette aus Anzeigeeinstellungen und Uhr. Die Shell, `FlowSetupActivity` und `FlowRunsActivity` beziehen sie aus dieser Quelle. |
 | Listenansicht „Heute“ oder „Alle“, Filter, Sortierung und ausgewählte Ausführung | [TaskListStateOwner](../../app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListStateOwner.java) |

@@ -192,6 +192,7 @@ public final class TodayViewModel extends ViewModel {
                     collectionExecutor, this::loadAppearance, this::publishAppearance,
                     this::appearanceReadFailed);
         }
+        stepDialogs.reconcileRestoredDraft();
     }
 
     public StateFlow<TodayScreenState> state() { return state; }
@@ -213,10 +214,7 @@ public final class TodayViewModel extends ViewModel {
             case REORDER_TASK -> run(command(UiCommand.Kind.MOVE, action.id),
                     () -> today.moveItem.drop(action.id, action.relatedId, action.value != 0));
             case DEFER -> moveTodayItem(action.target.item, MoveTodayItem.Action.LATER);
-            case ADD_TODAY_STEP -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> {
-                if (!today.addTodayStep.execute(action.id, action.text))
-                    throw new IllegalArgumentException(texts.text(R.string.error_step_add));
-            });
+            case CREATE_STEP -> stepDialogs.create(action.id);
             case REMOVE_TODAY_STEP -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> {
                 var result = today.removeTodayStep.execute(action.id);
                 if (result == de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.PROTECTED)

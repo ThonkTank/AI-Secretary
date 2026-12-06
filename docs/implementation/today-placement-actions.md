@@ -23,7 +23,15 @@ reorder preview. Dropping a step emits one `ReorderWrite` whose ID correlates su
 failure with that drag. Open normal steps can be reordered directly by long-press drag
 or the existing accessibility move actions; there is no separate sort mode or dialog.
 The order still belongs to the selected execution, not the reusable template.
-The footer's + Schritt button opens the existing add dialog directly.
+The footer's + Schritt button opens a complete creation draft in the shared Compose step
+editor. `TodayStepDialogs` owns its fixed execution target, fields, errors and request ID.
+`AddTodayStep.executeOnce` appends the template, selected execution snapshot and durable
+`TODAY_STEP_ADD` receipt atomically. Each order gets its own append position. Cadence applies
+to future executions; the explicit addition appears in the selected execution immediately.
+Opening, cancellation and draft restoration create no rows. Restored creation drafts reconcile
+their receipt before accepting edits, and repeated committed requests never recreate a step.
+The common field editor and validator also serve editing and the task wizard. There is no
+separate native title dialog or immediate UI submit write path.
 RemoveTodayStep deletes the selected untouched execution and its reusable template in the
 same transaction after confirmation; a fresh check rejects completed steps, recorded results,
 timers and non-normal tasks. Other materialized executions, reward bookings and history are

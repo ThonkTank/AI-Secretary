@@ -14,5 +14,9 @@ public abstract class StepDialogDraft {
         this.saving = saving;
     }
 
+    public boolean busy() { return saving; }
+
+    public boolean editable() { return !busy(); }
+
     public abstract Bundle saved();
 }
