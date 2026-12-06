@@ -9,7 +9,8 @@ import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 
 public final class TaskEditorValidator {
-    public Set<ValidationIssue> issues(EditorUiState draft, LocalDate today) {
+    public Set<ValidationIssue> issues(EditorUiState state, LocalDate today) {
+        TaskEditorDraft draft = state.draft;
         Set<ValidationIssue> issues = new LinkedHashSet<>();
         String title = draft.title == null ? "" : draft.title.trim();
         if (title.isEmpty() || title.length() > 120)
@@ -32,12 +33,12 @@ public final class TaskEditorValidator {
                 issues.add(ValidationIssue.task(ValidationIssue.Field.BOUND));
             if (draft.boundKind == TaskBoundKind.N_TIMES
                     && (draft.remainingCount == null || draft.remainingCount < 0
-                    || (draft.remainingCount == 0 && (draft.taskId == null || !draft.baseline.hasExhaustedCount()))))
+                    || (draft.remainingCount == 0 && (state.taskId == null || !state.baseline.hasExhaustedCount()))))
                 issues.add(ValidationIssue.task(ValidationIssue.Field.BOUND));
         } else if (draft.deadlineOn != null && draft.deadlineOn.isBefore(today)) {
             issues.add(ValidationIssue.task(ValidationIssue.Field.BOUND));
         }
-        for (EditorStepState step : draft.stepStates) {
+        for (EditorStepState step : draft.steps) {
             issues.addAll(StepEditorValidator.issues(step,
                     draft.recurrence != Recurrence.ONCE));
         }

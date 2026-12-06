@@ -245,7 +245,7 @@ public final class TaskEditorViewModel extends ViewModel {
         try {
             persistDraft(draft.resolvedConflict());
         } catch (IllegalArgumentException incompatibleChoices) {
-            setContent(draft.withFeedback(draft.issues, EditorUiState.Prompt.NONE,
+            setContent(draft.withFeedback(draft.feedback.issues, EditorUiState.Prompt.NONE,
                     incompatibleChoices.getMessage()));
         }
     }

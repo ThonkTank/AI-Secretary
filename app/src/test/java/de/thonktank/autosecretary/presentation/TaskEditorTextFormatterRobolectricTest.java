@@ -17,6 +17,7 @@ import java.util.Collections;
 
 import de.thonktank.autosecretary.EditorStepState;
 import de.thonktank.autosecretary.EditorUiState;
+import de.thonktank.autosecretary.TaskEditorDraft;
 import de.thonktank.autosecretary.StepCadenceMode;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.StepAmount;
@@ -38,10 +39,10 @@ public final class TaskEditorTextFormatterRobolectricTest {
                 StepAmount.none());
         EditorStepState second = step("2", "Laufen", StepCadenceMode.ALWAYS, 0, null,
                 StepAmount.none());
-        EditorUiState state = EditorUiState.create().draft("Training", TaskSlot.MORNING, 30,
+        EditorUiState state = EditorUiState.create().withDraft(new TaskEditorDraft("Training", TaskSlot.MORNING, 30,
                 Recurrence.WEEKDAYS, 1, 31, TimeOfDay.MORNING.bit,
-                TaskBoundKind.FOR_WEEKS, LocalDate.of(2026, 9, 6), 2, null, null, "",
-                Arrays.asList(first, second), null, 1);
+                TaskBoundKind.FOR_WEEKS, LocalDate.of(2026, 9, 6), 2, null, null,
+                "", Arrays.asList(first, second), 1));
 
         assertEquals("Mo–Fr morgens · etwa 30 Minuten · 2 Schritte",
                 formatter.summaryLine(state));
@@ -60,9 +61,10 @@ public final class TaskEditorTextFormatterRobolectricTest {
         assertEquals("Mo · Mi · 3 × 12 Wdh. · Pause: App-Standard",
                 formatter.stepMeta(weekdays));
         assertEquals("alle 4 Tage", formatter.stepMeta(interval));
-        assertEquals("—", formatter.steps(EditorUiState.create().draft("", TaskSlot.MORNING,
-                null, Recurrence.ONCE, 1, 0, 0, TaskBoundKind.FOREVER, null, null,
-                null, null, "", Collections.emptyList(), null, 1)));
+        assertEquals("—", formatter.steps(EditorUiState.create().withDraft(new TaskEditorDraft("", TaskSlot.MORNING, null,
+                Recurrence.ONCE, 1, 0, 0,
+                TaskBoundKind.FOREVER, null, null, null, null,
+                "", Collections.emptyList(), 1))));
     }
 
     private static EditorStepState step(String id, String text, StepCadenceMode cadence,

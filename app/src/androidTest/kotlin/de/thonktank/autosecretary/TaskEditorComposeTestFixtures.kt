@@ -1,44 +1,23 @@
 package de.thonktank.autosecretary
 
-import de.thonktank.autosecretary.domain.model.Recurrence
 import de.thonktank.autosecretary.domain.model.StepAmount
 import de.thonktank.autosecretary.domain.model.StepActivationKind
 import de.thonktank.autosecretary.domain.model.StepPrescription
-import de.thonktank.autosecretary.domain.model.TaskBoundKind
-import de.thonktank.autosecretary.domain.model.TaskSlot
-import de.thonktank.autosecretary.domain.model.TimeOfDay
-import de.thonktank.autosecretary.domain.model.RestTimerPolicy
-import de.thonktank.autosecretary.domain.model.Task
-import de.thonktank.autosecretary.domain.model.TaskDetails
-import de.thonktank.autosecretary.domain.model.TaskId
-import de.thonktank.autosecretary.domain.model.TaskSchedule
-import de.thonktank.autosecretary.domain.model.TaskScheduleEntry
-import de.thonktank.autosecretary.domain.model.TaskStepTemplate
-import java.time.LocalDate
 
 internal fun taskEditorComposeReferenceState(): EditorUiState {
     val steps = listOf(
         editorStep("step-1", "Dehnen"),
         editorStep("step-2", "Atmen"),
     )
-    return EditorUiState.create().draft(
-        "Morgenroutine",
-        TaskSlot.MORNING,
-        30,
-        Recurrence.DAILY,
-        1,
-        0,
-        TimeOfDay.MORNING.bit,
-        TaskBoundKind.FOREVER,
-        null,
-        null,
-        null,
-        null,
-        "ruhig beginnen",
-        steps,
-        null,
-        3,
-    )
+    val state = EditorUiState.create()
+    return state.withDraft(state.draft.copy(
+        title = "Morgenroutine",
+        estimatedMinutes = 30,
+        intervalDays = 1,
+        note = "ruhig beginnen",
+        steps = steps,
+        nextDraftIdentity = 3,
+    ))
 }
 
 private fun editorStep(id: String, text: String) = EditorStepState(

@@ -58,7 +58,7 @@ internal fun EditorStepsPage(
     dispatcher: TaskEditorComposeDispatcher,
 ) {
     Question(R.string.editor_frage_schritte, palette)
-    state.stepStates.forEachIndexed { index, step ->
+    state.draft.steps.forEachIndexed { index, step ->
         CollapsedStep(state, step, index, palette, formatter, dispatcher)
     }
     val addLabel = stringResource(R.string.step_add)
@@ -201,10 +201,10 @@ internal fun EditorStepDetailPage(
 ) {
     val index = dispatcher.expandedIndex()
     if (index < 0) return
-    val step = state.stepStates[index]
+    val step = state.draft.steps[index]
     EditorStepFields(step,
-        state.recurrence != Recurrence.ONCE,
-        palette, layout, state.issues) { update ->
+        state.draft.recurrence != Recurrence.ONCE,
+        palette, layout, state.feedback.issues) { update ->
         dispatcher.emit(TaskEditorStateReducer.updateStep(state, index, update))
     }
 }
@@ -496,7 +496,7 @@ private fun moveStep(
     to: Int,
     dispatcher: TaskEditorComposeDispatcher,
 ) {
-    val bounded = to.coerceIn(0, state.stepStates.lastIndex)
+    val bounded = to.coerceIn(0, state.draft.steps.lastIndex)
     val next = TaskEditorStateReducer.moveStep(state, from, bounded)
     if (next !== state) dispatcher.emit(next)
 }
@@ -507,7 +507,7 @@ private fun stepHasAnyIssue(state: EditorUiState, stepId: String): Boolean =
             state.hasStepIssue(ValidationIssue.Field.STEP_INTERVAL, stepId)
 
 private fun EditorUiState.hasStepIssue(field: ValidationIssue.Field, stepId: String): Boolean =
-    issues.contains(ValidationIssue.step(field, stepId))
+    feedback.issues.contains(ValidationIssue.step(field, stepId))
 
 private fun focusTag(field: String, stepId: String): String = "step:$stepId:$field"
 

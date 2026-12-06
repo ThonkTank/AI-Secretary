@@ -22,21 +22,21 @@ public final class TaskEditorStateReducerTest {
         EditorUiState first = TaskEditorStateReducer.addStep(original);
         EditorUiState second = TaskEditorStateReducer.addStep(first);
 
-        assertEquals("draft:1", first.stepStates.get(0).id);
-        assertEquals("draft:2", second.stepStates.get(1).id);
-        assertEquals("draft:2", second.expandedStepId);
-        assertEquals(3, second.nextDraftIdentity);
+        assertEquals("draft:1", first.draft.steps.get(0).id);
+        assertEquals("draft:2", second.draft.steps.get(1).id);
+        assertEquals("draft:2", second.navigation.expandedStepId);
+        assertEquals(3, second.draft.nextDraftIdentity);
 
         EditorUiState named = TaskEditorStateReducer.updateStep(second, 1,
-                second.stepStates.get(1).withText("Rudern"));
+                second.draft.steps.get(1).withText("Rudern"));
         EditorUiState moved = TaskEditorStateReducer.moveStep(named, 1, 0);
-        assertEquals("Rudern", moved.stepStates.get(0).text);
-        assertEquals("draft:2", moved.expandedStepId);
+        assertEquals("Rudern", moved.draft.steps.get(0).text);
+        assertEquals("draft:2", moved.navigation.expandedStepId);
 
         EditorUiState removed = TaskEditorStateReducer.removeStep(moved, 0);
-        assertEquals(1, removed.stepStates.size());
-        assertNull(removed.expandedStepId);
-        assertEquals(3, removed.nextDraftIdentity);
+        assertEquals(1, removed.draft.steps.size());
+        assertNull(removed.navigation.expandedStepId);
+        assertEquals(3, removed.draft.nextDraftIdentity);
     }
 
     @Test public void invalidMoveIsANoOp() {
@@ -48,8 +48,8 @@ public final class TaskEditorStateReducerTest {
         EditorUiState original = EditorUiState.create();
         EditorUiState navigated = original.withPage(EditorUiState.Page.SCHEDULE, true);
 
-        assertEquals(EditorUiState.Page.SCHEDULE, navigated.page);
-        assertEquals(true, navigated.returnToSummary);
+        assertEquals(EditorUiState.Page.SCHEDULE, navigated.navigation.page);
+        assertEquals(true, navigated.navigation.returnToSummary);
         assertEquals(false, navigated.dirty);
     }
 
@@ -61,15 +61,15 @@ public final class TaskEditorStateReducerTest {
                 null, Collections.singleton(issue));
 
         assertFalse(attempted.dirty);
-        assertTrue(attempted.attemptedPages.contains(EditorUiState.Page.TITLE));
-        assertTrue(attempted.issues.contains(issue));
+        assertTrue(attempted.feedback.attemptedPages.contains(EditorUiState.Page.TITLE));
+        assertTrue(attempted.feedback.issues.contains(issue));
     }
 
     @Test public void everyTaskFieldTransitionIsPureAndDirtyCanReturnToBaseline() {
         EditorUiState original = EditorUiState.create();
         EditorUiState titled = TaskEditorStateReducer.updateTitle(original, "Lesen");
-        assertEquals("", original.title);
-        assertEquals("Lesen", titled.title);
+        assertEquals("", original.draft.title);
+        assertEquals("Lesen", titled.draft.title);
         assertTrue(titled.dirty);
 
         EditorUiState reverted = TaskEditorStateReducer.updateTitle(titled, "  ");
@@ -80,11 +80,11 @@ public final class TaskEditorStateReducerTest {
         changed = TaskEditorStateReducer.updateInterval(changed, 4);
         changed = TaskEditorStateReducer.updateWeekdays(changed, 5);
         changed = TaskEditorStateReducer.updateDeadline(changed, LocalDate.of(2026, 8, 24));
-        assertEquals("Notiz", changed.note);
-        assertEquals(Integer.valueOf(45), changed.estimatedMinutes);
-        assertEquals(4, changed.intervalDays);
-        assertEquals(5, changed.weekdayMask);
-        assertEquals(LocalDate.of(2026, 8, 24), changed.deadlineOn);
+        assertEquals("Notiz", changed.draft.note);
+        assertEquals(Integer.valueOf(45), changed.draft.estimatedMinutes);
+        assertEquals(4, changed.draft.intervalDays);
+        assertEquals(5, changed.draft.weekdayMask);
+        assertEquals(LocalDate.of(2026, 8, 24), changed.draft.deadlineOn);
         assertFalse(original.dirty);
     }
 
@@ -92,21 +92,21 @@ public final class TaskEditorStateReducerTest {
         LocalDate today = LocalDate.of(2026, 8, 23);
         EditorUiState state = TaskEditorStateReducer.updateRecurrence(
                 EditorUiState.create(), Recurrence.WEEKDAYS);
-        assertEquals(1, state.weekdayMask);
+        assertEquals(1, state.draft.weekdayMask);
 
         state = TaskEditorStateReducer.toggleTime(state, TimeOfDay.EVENING);
-        assertTrue((state.timeOfDayMask & TimeOfDay.EVENING.bit) != 0);
+        assertTrue((state.draft.timeOfDayMask & TimeOfDay.EVENING.bit) != 0);
         EditorUiState unchanged = TaskEditorStateReducer.toggleTime(
                 TaskEditorStateReducer.toggleTime(state, TimeOfDay.MORNING),
                 TimeOfDay.EVENING);
-        assertEquals(TimeOfDay.EVENING.bit, unchanged.timeOfDayMask);
+        assertEquals(TimeOfDay.EVENING.bit, unchanged.draft.timeOfDayMask);
 
         state = TaskEditorStateReducer.updateBoundKind(state, TaskBoundKind.FOR_WEEKS, today);
-        assertEquals(Integer.valueOf(1), state.boundWeeks);
-        assertEquals(today.plusWeeks(1), state.boundUntilOn);
+        assertEquals(Integer.valueOf(1), state.draft.boundWeeks);
+        assertEquals(today.plusWeeks(1), state.draft.boundUntilOn);
         state = TaskEditorStateReducer.updateBound(state, today.plusWeeks(3), 3, null);
-        assertEquals(Integer.valueOf(3), state.boundWeeks);
-        assertEquals(today.plusWeeks(3), state.boundUntilOn);
+        assertEquals(Integer.valueOf(3), state.draft.boundWeeks);
+        assertEquals(today.plusWeeks(3), state.draft.boundUntilOn);
     }
 
     @Test public void navigationFeedbackAndSaveRoutingNeverChangeTheDraftSnapshot() {
@@ -117,17 +117,17 @@ public final class TaskEditorStateReducerTest {
         EditorUiState attempted = TaskEditorStateReducer.validationAttempt(navigated,
                 EditorUiState.Page.STEPS, "draft:1", Collections.singleton(issue));
         EditorUiState prompted = TaskEditorStateReducer.feedback(attempted,
-                attempted.issues, EditorUiState.Prompt.DISCARD, "");
+                attempted.feedback.issues, EditorUiState.Prompt.DISCARD, "");
         EditorUiState routed = TaskEditorStateReducer.routeValidationFailure(prompted,
                 Collections.singleton(issue), EditorUiState.Page.STEPS, "draft:1");
         EditorUiState saving = TaskEditorStateReducer.saving(routed, true);
 
         assertFalse(saving.dirty);
-        assertEquals(EditorUiState.Page.STEPS, saving.page);
-        assertEquals("draft:1", saving.expandedStepId);
+        assertEquals(EditorUiState.Page.STEPS, saving.navigation.page);
+        assertEquals("draft:1", saving.navigation.expandedStepId);
         assertTrue(saving.saving);
-        assertEquals(EditorUiState.Prompt.DISCARD, saving.prompt);
-        assertTrue(saving.attemptedPages.contains(EditorUiState.Page.STEPS));
+        assertEquals(EditorUiState.Prompt.DISCARD, saving.feedback.prompt);
+        assertTrue(saving.feedback.attemptedPages.contains(EditorUiState.Page.STEPS));
     }
 
     @Test public void validationEventsRouteAndRefreshWithoutViewLogic() {
@@ -136,26 +136,26 @@ public final class TaskEditorStateReducerTest {
 
         EditorUiState blocked = TaskEditorStateReducer.advance(original,
                 Collections.singleton(title));
-        assertEquals(EditorUiState.Page.TITLE, blocked.page);
-        assertTrue(blocked.attemptedPages.contains(EditorUiState.Page.TITLE));
-        assertTrue(blocked.issues.contains(title));
+        assertEquals(EditorUiState.Page.TITLE, blocked.navigation.page);
+        assertTrue(blocked.feedback.attemptedPages.contains(EditorUiState.Page.TITLE));
+        assertTrue(blocked.feedback.issues.contains(title));
 
         EditorUiState corrected = TaskEditorStateReducer.updateTitle(blocked, "Lesen");
         corrected = TaskEditorStateReducer.liveValidation(corrected, Collections.emptySet());
-        assertTrue(corrected.issues.isEmpty());
+        assertTrue(corrected.feedback.issues.isEmpty());
         EditorUiState advanced = TaskEditorStateReducer.advance(corrected,
                 Collections.emptySet());
-        assertEquals(EditorUiState.Page.SCHEDULE, advanced.page);
+        assertEquals(EditorUiState.Page.SCHEDULE, advanced.navigation.page);
 
         EditorUiState withStep = TaskEditorStateReducer.addStep(advanced);
         ValidationIssue step = ValidationIssue.step(ValidationIssue.Field.STEP_TITLE,
-                withStep.expandedStepId);
+                withStep.navigation.expandedStepId);
         EditorUiState invalidDetail = TaskEditorStateReducer.applyStepDetail(withStep,
                 Collections.singleton(step));
-        assertEquals(withStep.expandedStepId, invalidDetail.expandedStepId);
-        assertTrue(invalidDetail.attemptedStepIds.contains(withStep.expandedStepId));
+        assertEquals(withStep.navigation.expandedStepId, invalidDetail.navigation.expandedStepId);
+        assertTrue(invalidDetail.feedback.attemptedStepIds.contains(withStep.navigation.expandedStepId));
         EditorUiState closedDetail = TaskEditorStateReducer.applyStepDetail(invalidDetail,
                 Collections.emptySet());
-        assertNull(closedDetail.expandedStepId);
+        assertNull(closedDetail.navigation.expandedStepId);
     }
 }

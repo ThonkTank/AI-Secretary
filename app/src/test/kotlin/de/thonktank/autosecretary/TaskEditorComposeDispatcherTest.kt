@@ -1,15 +1,10 @@
 package de.thonktank.autosecretary
 
-import de.thonktank.autosecretary.domain.model.Recurrence
-import de.thonktank.autosecretary.domain.model.TaskBoundKind
-import de.thonktank.autosecretary.domain.model.TaskSlot
-import de.thonktank.autosecretary.domain.model.TimeOfDay
 import de.thonktank.autosecretary.presentation.editor.TaskEditorComposeCallbacks
 import de.thonktank.autosecretary.presentation.editor.TaskEditorComposeDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -19,15 +14,15 @@ class TaskEditorComposeDispatcherTest {
         val harness = Harness(valid(EditorUiState.Page.TITLE))
 
         harness.dispatcher().advance()
-        assertEquals(EditorUiState.Page.SCHEDULE, harness.state.page)
+        assertEquals(EditorUiState.Page.SCHEDULE, harness.state.navigation.page)
         harness.dispatcher().advance()
-        assertEquals(EditorUiState.Page.STEPS, harness.state.page)
+        assertEquals(EditorUiState.Page.STEPS, harness.state.navigation.page)
         harness.dispatcher().advance()
-        assertEquals(EditorUiState.Page.SUMMARY, harness.state.page)
+        assertEquals(EditorUiState.Page.SUMMARY, harness.state.navigation.page)
         harness.dispatcher().save()
 
         assertEquals(1, harness.saveCount)
-        assertEquals("Morgenroutine", harness.saved?.title)
+        assertEquals("Morgenroutine", harness.saved?.draft?.title)
     }
 
     @Test
@@ -35,26 +30,26 @@ class TaskEditorComposeDispatcherTest {
         val harness = Harness(valid(EditorUiState.Page.SCHEDULE))
 
         harness.dispatcher().back()
-        assertEquals(EditorUiState.Page.TITLE, harness.state.page)
+        assertEquals(EditorUiState.Page.TITLE, harness.state.navigation.page)
         harness.state = harness.state.withPage(EditorUiState.Page.STEPS, false)
         harness.dispatcher().back()
-        assertEquals(EditorUiState.Page.SCHEDULE, harness.state.page)
+        assertEquals(EditorUiState.Page.SCHEDULE, harness.state.navigation.page)
         harness.state = harness.state.withPage(EditorUiState.Page.SUMMARY, false)
         harness.dispatcher().back()
-        assertEquals(EditorUiState.Page.STEPS, harness.state.page)
+        assertEquals(EditorUiState.Page.STEPS, harness.state.navigation.page)
 
         harness.state = harness.state.withPage(EditorUiState.Page.TITLE, true)
         harness.dispatcher().back()
-        assertEquals(EditorUiState.Page.SUMMARY, harness.state.page)
-        assertFalse(harness.state.returnToSummary)
+        assertEquals(EditorUiState.Page.SUMMARY, harness.state.navigation.page)
+        assertFalse(harness.state.navigation.returnToSummary)
 
         harness.state = harness.state.withFeedback(
-            harness.state.issues,
+            harness.state.feedback.issues,
             EditorUiState.Prompt.DISCARD,
             "",
         )
         harness.dispatcher().back()
-        assertEquals(EditorUiState.Prompt.NONE, harness.state.prompt)
+        assertEquals(EditorUiState.Prompt.NONE, harness.state.feedback.prompt)
         assertEquals(0, harness.dismissCount)
     }
 
@@ -62,14 +57,14 @@ class TaskEditorComposeDispatcherTest {
     fun closeAndDeleteRequireExplicitConfirmationAndEmitOnlyOnce() {
         val unchanged = Harness(EditorUiState.create())
         unchanged.dispatcher().requestClose()
-        assertEquals(EditorUiState.Prompt.NONE, unchanged.state.prompt)
+        assertEquals(EditorUiState.Prompt.NONE, unchanged.state.feedback.prompt)
         assertEquals(1, unchanged.dismissCount)
 
         val create = Harness(valid(EditorUiState.Page.TITLE))
         create.dispatcher().requestClose()
-        assertEquals(EditorUiState.Prompt.DISCARD, create.state.prompt)
+        assertEquals(EditorUiState.Prompt.DISCARD, create.state.feedback.prompt)
         create.dispatcher().closePrompt()
-        assertEquals(EditorUiState.Prompt.NONE, create.state.prompt)
+        assertEquals(EditorUiState.Prompt.NONE, create.state.feedback.prompt)
         create.dispatcher().requestClose()
         create.dispatcher().dismiss()
         assertEquals(1, create.dismissCount)
@@ -88,7 +83,7 @@ class TaskEditorComposeDispatcherTest {
         }
         val edit = Harness(editState)
         edit.dispatcher().showDeletePrompt()
-        assertEquals(EditorUiState.Prompt.DELETE, edit.state.prompt)
+        assertEquals(EditorUiState.Prompt.DELETE, edit.state.feedback.prompt)
         assertNull(edit.deletedTaskId)
         edit.dispatcher().delete()
         assertEquals("task-1", edit.deletedTaskId)
@@ -119,23 +114,13 @@ class TaskEditorComposeDispatcherTest {
     private companion object {
         val TODAY: LocalDate = LocalDate.of(2026, 8, 23)
 
-        fun valid(page: EditorUiState.Page): EditorUiState = EditorUiState.create().draft(
-            "Morgenroutine",
-            TaskSlot.MORNING,
-            30,
-            Recurrence.DAILY,
-            1,
-            0,
-            TimeOfDay.MORNING.bit,
-            TaskBoundKind.FOREVER,
-            null,
-            null,
-            null,
-            null,
-            "",
-            emptyList(),
-            null,
-            1,
-        ).withPage(page, false)
+        fun valid(page: EditorUiState.Page): EditorUiState {
+            val state = EditorUiState.create()
+            return state.withDraft(state.draft.copy(
+                title = "Morgenroutine",
+                estimatedMinutes = 30,
+                intervalDays = 1,
+            )).withPage(page, false)
+        }
     }
 }

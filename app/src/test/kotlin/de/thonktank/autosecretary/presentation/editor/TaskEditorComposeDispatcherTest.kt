@@ -4,13 +4,9 @@ import de.thonktank.autosecretary.EditorStepState
 import de.thonktank.autosecretary.EditorUiState
 import de.thonktank.autosecretary.StepCadenceMode
 import de.thonktank.autosecretary.TaskEditorValidator
-import de.thonktank.autosecretary.domain.model.Recurrence
 import de.thonktank.autosecretary.domain.model.StepAmount
 import de.thonktank.autosecretary.domain.model.StepActivationKind
 import de.thonktank.autosecretary.domain.model.StepPrescription
-import de.thonktank.autosecretary.domain.model.TaskBoundKind
-import de.thonktank.autosecretary.domain.model.TaskSlot
-import de.thonktank.autosecretary.domain.model.TimeOfDay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -25,25 +21,23 @@ class TaskEditorComposeDispatcherTest {
         val recorder = Recorder()
         dispatcher(state, recorder).advance()
 
-        assertEquals(EditorUiState.Page.SCHEDULE, recorder.draft?.page)
+        assertEquals(EditorUiState.Page.SCHEDULE, recorder.draft?.navigation?.page)
         assertNull(recorder.saved)
         assertEquals(0, recorder.dismisses)
     }
 
     @Test
     fun invalidSaveRoutesToTheFirstFieldWithoutCallingSave() {
-        val invalid = validState().draft(
-            "", TaskSlot.MORNING, 30, Recurrence.DAILY, 1, 0,
-            TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null,
-            "", validState().stepStates, null, 2,
-        ).withPage(EditorUiState.Page.SUMMARY, false)
+        val state = validState()
+        val invalid = state.withDraft(state.draft.copy(title = "", note = ""))
+            .withPage(EditorUiState.Page.SUMMARY, false)
         val recorder = Recorder()
 
         dispatcher(invalid, recorder).save()
 
         assertNull(recorder.saved)
-        assertEquals(EditorUiState.Page.TITLE, recorder.draft?.page)
-        assertEquals(true, recorder.draft?.returnToSummary)
+        assertEquals(EditorUiState.Page.TITLE, recorder.draft?.navigation?.page)
+        assertEquals(true, recorder.draft?.navigation?.returnToSummary)
     }
 
     @Test
@@ -51,42 +45,35 @@ class TaskEditorComposeDispatcherTest {
         val dirty = validState()
         val recorder = Recorder()
         dispatcher(dirty, recorder).requestClose()
-        assertEquals(EditorUiState.Prompt.DISCARD, recorder.draft?.prompt)
+        assertEquals(EditorUiState.Prompt.DISCARD, recorder.draft?.feedback?.prompt)
 
         val detail = dirty.withExpandedStep("step-1").withFeedback(
-            dirty.issues,
+            dirty.feedback.issues,
             EditorUiState.Prompt.NONE,
-            dirty.storageError,
+            dirty.feedback.storageError,
         )
         recorder.draft = null
         dispatcher(detail, recorder).back()
-        assertNull(recorder.draft?.expandedStepId)
+        assertNull(recorder.draft?.navigation?.expandedStepId)
     }
 
     private fun dispatcher(state: EditorUiState, recorder: Recorder) =
         TaskEditorComposeDispatcher(state, today, recorder.callbacks(), TaskEditorValidator())
 
-    private fun validState(): EditorUiState = EditorUiState.create().draft(
-        "Morgenroutine",
-        TaskSlot.MORNING,
-        30,
-        Recurrence.DAILY,
-        1,
-        0,
-        TimeOfDay.MORNING.bit,
-        TaskBoundKind.FOREVER,
-        null,
-        null,
-        null,
-        null,
-        "ruhig beginnen",
-        listOf(EditorStepState(
-            "step-1", "Dehnen", StepCadenceMode.ALWAYS, 0, null,
-            StepPrescription.forAmount(StepAmount.none()), "",
-            StepActivationKind.SCHEDULED)),
-        null,
-        2,
-    )
+    private fun validState(): EditorUiState {
+        val state = EditorUiState.create()
+        return state.withDraft(state.draft.copy(
+            title = "Morgenroutine",
+            estimatedMinutes = 30,
+            intervalDays = 1,
+            note = "ruhig beginnen",
+            steps = listOf(EditorStepState(
+                "step-1", "Dehnen", StepCadenceMode.ALWAYS, 0, null,
+                StepPrescription.forAmount(StepAmount.none()), "",
+                StepActivationKind.SCHEDULED)),
+            nextDraftIdentity = 2,
+        ))
+    }
 
     private class Recorder {
         var draft: EditorUiState? = null

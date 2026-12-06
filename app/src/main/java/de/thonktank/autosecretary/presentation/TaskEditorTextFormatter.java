@@ -33,13 +33,13 @@ public final class TaskEditorTextFormatter {
     public String summaryLine(EditorUiState state) {
         List<String> values = new ArrayList<>();
         String rhythm = rhythm(state);
-        if (state.recurrence == Recurrence.WEEKDAYS && state.weekdayMask == 31)
+        if (state.draft.recurrence == Recurrence.WEEKDAYS && state.draft.weekdayMask == 31)
             rhythm = texts.text(R.string.editor_weekdays_workweek);
-        values.add(state.recurrence == Recurrence.ONCE ? rhythm
+        values.add(state.draft.recurrence == Recurrence.ONCE ? rhythm
                 : texts.text(R.string.editor_summary_rhythm_time, rhythm, time(state)));
-        if (state.estimatedMinutes != null)
-            values.add(texts.text(R.string.editor_summary_duration, state.estimatedMinutes));
-        values.add(texts.text(R.string.editor_summary_steps, state.stepStates.size()));
+        if (state.draft.estimatedMinutes != null)
+            values.add(texts.text(R.string.editor_summary_duration, state.draft.estimatedMinutes));
+        values.add(texts.text(R.string.editor_summary_steps, state.draft.steps.size()));
         return join(values);
     }
 
@@ -120,9 +120,9 @@ public final class TaskEditorTextFormatter {
     }
 
     public String steps(EditorUiState state) {
-        if (state.stepStates.isEmpty()) return empty();
+        if (state.draft.steps.isEmpty()) return empty();
         List<String> values = new ArrayList<>();
-        for (EditorStepState step : state.stepStates) values.add(step.text);
+        for (EditorStepState step : state.draft.steps) values.add(step.text);
         return join(values);
     }
 

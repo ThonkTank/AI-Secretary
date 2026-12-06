@@ -58,7 +58,7 @@ internal fun TaskEditorConflictScreen(
                     Color(palette.ink), 16)
             }
         }
-        if (state.storageError.isNotEmpty()) EditorText(state.storageError, Color(palette.bad), 16)
+        if (state.feedback.storageError.isNotEmpty()) EditorText(state.feedback.storageError, Color(palette.bad), 16)
         EditorButton(stringResource(R.string.action_save), palette, { callbacks.onSave(state) },
             enabled = conflict.complete(), primary = true)
         EditorButton(stringResource(R.string.ask_discard_keep), palette,

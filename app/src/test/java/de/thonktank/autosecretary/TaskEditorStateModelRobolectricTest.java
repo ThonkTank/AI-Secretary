@@ -47,9 +47,10 @@ public final class TaskEditorStateModelRobolectricTest {
                 StepPrescription.forAmount(StepAmount.duration(600)), "locker",
                 StepActivationKind.SCHEDULED);
         ValidationIssue issue = ValidationIssue.step(ValidationIssue.Field.STEP_AMOUNT, step.id);
-        EditorUiState state = EditorUiState.create().draft("Training", TaskSlot.EVENING, 40,
-                Recurrence.INTERVAL, 4, 0, TimeOfDay.EVENING.bit, TaskBoundKind.N_TIMES,
-                null, null, 8, null, "Plan", Collections.singletonList(step), step.id, 2)
+        EditorUiState state = EditorUiState.create().withDraft(new TaskEditorDraft("Training", TaskSlot.EVENING, 40,
+                Recurrence.INTERVAL, 4, 0, TimeOfDay.EVENING.bit,
+                TaskBoundKind.N_TIMES, null, null, 8, null,
+                "Plan", Collections.singletonList(step), 2), step.id)
                 .withPage(EditorUiState.Page.STEPS, true)
                 .withValidationAttempt(EditorUiState.Page.STEPS, step.id,
                         Collections.singleton(issue))
