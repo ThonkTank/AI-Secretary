@@ -4,20 +4,11 @@ import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.animation.ValueAnimator
 import android.os.Build
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityWindowInfo
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.click
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performTouchInput
-import androidx.test.filters.SdkSuppress
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -37,9 +28,10 @@ import org.junit.Rule
 import org.junit.Test
 
 /** Real Room/use-case/Today owner; only the presentation is experimental. */
-@SdkSuppress(maxSdkVersion = 36)
 class TaskCardPrototypeInstrumentationTest {
-    @get:Rule val compose = createAndroidComposeRule<TaskCardComparisonActivity>()
+    @get:Rule val activityRule = ActivityScenarioRule(TaskCardComparisonActivity::class.java)
+    private val ui by lazy { NativeScreen(activityRule.scenario) }
+    private val scrollView = By.clazz("android.widget.ScrollView")
 
     @Before fun openComposeCard() {
         if (Build.VERSION.SDK_INT >= 33) {
@@ -48,19 +40,19 @@ class TaskCardPrototypeInstrumentationTest {
                 "pm grant ${instrumentation.targetContext.packageName} ${Manifest.permission.POST_NOTIFICATIONS}",
             ).close()
         }
-        compose.waitUntil(10_000) { !state().loading && state().today().focus != null }
-        compose.runOnUiThread { compose.activity.switchRenderer("compose") }
-        compose.onNodeWithTag("prototype:task-header").assertExists()
+        await(10_000) { !state().loading && state().today().focus != null }
+        ui.onActivity { it.switchRenderer("compose") }
+        findTag("prototype:task-header")
     }
 
     @Test fun headerClickKeepsTheSameExecutionWhenClosingAndOpening() {
         val before = TaskCardComparisonActivity.fingerprint(state())
         val mark = records().size
-        compose.onNodeWithTag("prototype:task-header").performTouchInput { click() }
-        compose.waitUntil { state().today().focus == null }
-        compose.onNodeWithTag("prototype:steps").assertDoesNotExist()
-        compose.onNodeWithTag("prototype:task-header").performTouchInput { click() }
-        compose.waitUntil { state().today().focus != null }
+        clickTag("prototype:task-header")
+        await { state().today().focus == null }
+        ui.gone(By.res("prototype:steps"))
+        clickTag("prototype:task-header")
+        await { state().today().focus != null }
         assertEquals(before, TaskCardComparisonActivity.fingerprint(state()))
         assertEquals(listOf(TodayAction.Kind.SELECT_TASK, TodayAction.Kind.SELECT_TASK),
             records().drop(mark).map { it.kind })
@@ -69,15 +61,16 @@ class TaskCardPrototypeInstrumentationTest {
     @Test fun accessibilityReorderCommitsExactlyOneMoveThroughToday() {
         val before = order()
         val moving = before[1]
-        val row = compose.onNodeWithTag("prototype:step:$moving").fetchSemanticsNode()
-        val label = compose.activity.getString(R.string.a11y_today_step_back)
-        val move = row.config[SemanticsActions.CustomActions].single { it.label == label }
+        val tag = "prototype:step:$moving"
+        findTag(tag)
+        val label = text(R.string.a11y_today_step_back)
+        assertTrue(ui.actionLabels(tag).contains(label))
         val mark = records().size
 
-        compose.runOnUiThread { assertTrue(move.action()) }
+        ui.customAction(tag, label)
 
         val expected = before.filterNot { it == moving } + moving
-        compose.waitUntil(10_000) {
+        await(10_000) {
             state().feature.reorder.phase == TodayFeatureState.Reorder.Phase.IDLE && order() == expected
         }
         val changes = records().drop(mark).filter { it.kind in reorderKinds }
@@ -87,9 +80,8 @@ class TaskCardPrototypeInstrumentationTest {
         assertEquals(expected, changes[1].order)
         assertEquals(moving, changes[2].id)
         assertEquals(null, changes[2].relatedId)
-        val finalActions = compose.onNodeWithTag("prototype:step:$moving").fetchSemanticsNode()
-            .config[SemanticsActions.CustomActions]
-        assertFalse(finalActions.any { it.label == label })
+        findTag(tag)
+        assertFalse(ui.actionLabels(tag).contains(label))
     }
 
     @Test fun longPressDragCancellationRestoresOrderAndDropPersistsOnlyItsPreview() {
@@ -100,7 +92,7 @@ class TaskCardPrototypeInstrumentationTest {
 
         dragToNextRow(moving, target, cancelDrag = true)
 
-        compose.waitUntil { state().feature.reorder.phase == TodayFeatureState.Reorder.Phase.IDLE }
+        await { state().feature.reorder.phase == TodayFeatureState.Reorder.Phase.IDLE }
         assertEquals(before, order())
         var changes = records().drop(mark).filter { it.kind in reorderKinds }
         assertEquals(1, changes.count { it.kind == TodayAction.Kind.BEGIN_REORDER })
@@ -110,7 +102,7 @@ class TaskCardPrototypeInstrumentationTest {
 
         mark = records().size
         dragToNextRow(moving, target, cancelDrag = false)
-        compose.waitUntil(10_000) { state().feature.reorder.phase == TodayFeatureState.Reorder.Phase.IDLE }
+        await(10_000) { state().feature.reorder.phase == TodayFeatureState.Reorder.Phase.IDLE }
         changes = records().drop(mark).filter { it.kind in reorderKinds }
         val finalPreview = changes.last { it.kind == TodayAction.Kind.PREVIEW_REORDER }.order
         assertEquals(1, changes.count { it.kind == TodayAction.Kind.DROP_REORDER })
@@ -124,29 +116,29 @@ class TaskCardPrototypeInstrumentationTest {
     @Test fun stepMenuUsesSharedEditorAndRemovalRequiresItsExplicitConfirmation() {
         val step = step("Liegestütze")
         val beforeCount = steps().size
-        compose.onNodeWithTag("prototype:step:${step.id}:menu").performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.action_edit_step)).performClick()
-        compose.waitUntil(5_000) { state().stepDialog is StepEditDraft }
+        clickTag("prototype:step:${step.id}:menu")
+        clickText(R.string.action_edit_step)
+        await(5_000) { state().stepDialog is StepEditDraft }
         val draft = state().stepDialog as StepEditDraft
-        compose.onNodeWithTag("step:${draft.step.id}:title").performTextReplacement("Liegestütze angepasst")
-        compose.onNodeWithTag("step-editor:save").performClick()
-        compose.waitUntil(10_000) {
+        ui.replaceText(By.res("step:${draft.step.id}:title"), "Liegestütze angepasst", scrollView)
+        clickTag("step-editor:save")
+        await(10_000) {
             state().stepDialog == null && steps().any { it.id == step.id && it.title == "Liegestütze angepasst" }
         }
         assertEquals(beforeCount, steps().size)
         assertEquals(1, records().count { it.kind == TodayAction.Kind.EDIT_STEP && it.id == step.noteTargetId })
 
-        compose.onNodeWithTag("prototype:step:${step.id}:menu").performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.action_remove_step)).performClick()
-        compose.onNodeWithTag("prototype:remove-confirmation").assertExists()
-        compose.onNodeWithText(compose.activity.getString(R.string.today_cancel)).performClick()
+        clickTag("prototype:step:${step.id}:menu")
+        clickText(R.string.action_remove_step)
+        findTag("prototype:remove-confirmation")
+        clickText(R.string.today_cancel)
         assertTrue(steps().any { it.id == step.id })
         assertEquals(0, records().count { it.kind == TodayAction.Kind.REMOVE_TODAY_STEP })
 
-        compose.onNodeWithTag("prototype:step:${step.id}:menu").performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.action_remove_step)).performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.today_remove_step_confirm)).performClick()
-        compose.waitUntil(10_000) { steps().none { it.id == step.id } }
+        clickTag("prototype:step:${step.id}:menu")
+        clickText(R.string.action_remove_step)
+        clickText(R.string.today_remove_step_confirm)
+        await(10_000) { steps().none { it.id == step.id } }
         assertEquals(beforeCount - 1, steps().size)
         assertEquals(1, records().count { it.kind == TodayAction.Kind.REMOVE_TODAY_STEP && it.id == step.id })
     }
@@ -165,11 +157,11 @@ class TaskCardPrototypeInstrumentationTest {
             instrumentation.uiAutomation.serviceInfo = info
 
             val beforeCount = steps().size
-            compose.runOnUiThread { compose.activity.scroll.fullScroll(View.FOCUS_DOWN) }
-            compose.onNodeWithTag("prototype:task:add-step").performTouchInput { click() }
-            compose.waitUntil { state().stepDialog is StepCreateDraft }
+            ui.onActivity { it.scroll.fullScroll(View.FOCUS_DOWN) }
+            clickTag("prototype:task:add-step")
+            await { state().stepDialog is StepCreateDraft }
             // Finish mounting the Compose dialog before handing readiness checks to UIAutomator.
-            compose.waitForIdle()
+            ui.instrumentation.waitForIdleSync()
             val titleTag = "step:${(state().stepDialog as StepCreateDraft).step.id}:title"
             assertTrue("The shared dialog must be visible before interacting",
                 device.wait(Until.hasObject(By.res("step-editor:dialog")), 5_000))
@@ -182,13 +174,13 @@ class TaskCardPrototypeInstrumentationTest {
             // performClick is a real Android touch. Wait for the native dialog/IME transition,
             // whose changing button coordinates are not governed by the Compose test clock.
             device.waitForIdle()
-            compose.onNodeWithTag("step-editor:save").performClick()
-            compose.waitUntil { (state().stepDialog as? StepCreateDraft)?.validated == true }
+            clickTag("step-editor:save")
+            await { (state().stepDialog as? StepCreateDraft)?.validated == true }
             assertEquals(beforeCount, steps().size)
             val draft = state().stepDialog as StepCreateDraft
-            compose.onNodeWithTag("step:${draft.step.id}:title").performTextReplacement("Mobilität")
-            compose.onNodeWithTag("step-editor:save").performClick()
-            compose.waitUntil(10_000) { state().stepDialog == null && steps().size == beforeCount + 1 }
+            ui.replaceText(By.res("step:${draft.step.id}:title"), "Mobilität", scrollView)
+            clickTag("step-editor:save")
+            await(10_000) { state().stepDialog == null && steps().size == beforeCount + 1 }
             assertEquals(1, steps().count { it.title == "Mobilität" })
             assertEquals(1, records().count { it.kind == TodayAction.Kind.CREATE_STEP })
         } finally {
@@ -207,54 +199,49 @@ class TaskCardPrototypeInstrumentationTest {
     @Test fun repetitionTapAndSwipeKeepCorrectionAndNextSetSeparate() {
         val rowing = step("Rudern")
         if (state().timers.forStep(rowing.id) != null) {
-            compose.onNodeWithTag("prototype:step:${rowing.id}:reward").assertIsNotEnabled()
-            compose.onNodeWithTag("prototype:step:${rowing.id}:timer-reset").performClick()
-            compose.waitUntil { state().timers.forStep(rowing.id) == null }
+            assertFalse(findTag("prototype:step:${rowing.id}:reward").isEnabled)
+            clickTag("prototype:step:${rowing.id}:timer-reset")
+            await { state().timers.forStep(rowing.id) == null }
         }
         val before = state().repetitionInput.valueFor(step("Rudern"))
         val mark = records().size
-        compose.onNodeWithTag("prototype:step:${rowing.id}:plus").performTouchInput { click() }
-        compose.waitUntil { state().repetitionInput.valueFor(step("Rudern")) == before + 1 }
+        clickTag("prototype:step:${rowing.id}:plus")
+        await { state().repetitionInput.valueFor(step("Rudern")) == before + 1 }
         assertEquals(1, records().drop(mark).count { it.kind == TodayAction.Kind.ADJUST_REPETITION })
 
-        compose.onNodeWithTag("prototype:step:${rowing.id}:menu").performClick()
-        compose.onNodeWithText(compose.activity.getString(R.string.content_edit_set, 1)).performClick()
-        compose.waitUntil { state().repetitionInput.editingIndexFor(step("Rudern")) == 0 }
+        clickTag("prototype:step:${rowing.id}:menu")
+        clickText(R.string.content_edit_set, 1)
+        await { state().repetitionInput.editingIndexFor(step("Rudern")) == 0 }
         val setCount = step("Rudern").repetitionProgress!!.repetitions.size
         val value = state().repetitionInput.valueFor(step("Rudern"))
-        compose.onNodeWithTag("prototype:step:${rowing.id}:plus").performClick()
-        compose.waitUntil { state().repetitionInput.valueFor(step("Rudern")) == value + 1 }
-        compose.onNodeWithTag("prototype:step:${rowing.id}:reward").performClick()
-        compose.waitUntil(10_000) { step("Rudern").repetitionProgress!!.repetitions.first() == value + 1 }
+        clickTag("prototype:step:${rowing.id}:plus")
+        await { state().repetitionInput.valueFor(step("Rudern")) == value + 1 }
+        clickTag("prototype:step:${rowing.id}:reward")
+        await(10_000) { step("Rudern").repetitionProgress!!.repetitions.first() == value + 1 }
         assertEquals(setCount, step("Rudern").repetitionProgress!!.repetitions.size)
         assertEquals(1, records().count { it.kind == TodayAction.Kind.SUBMIT_REPETITION })
 
         // A right swipe records the next set even when an existing set was selected before it.
-        val header = compose.onNodeWithTag("prototype:step:${rowing.id}:title")
-        header.performTouchInput {
-            down(Offset(1f, height / 2f))
-            moveTo(Offset(width + 150f, height / 2f), 150)
-            up()
-        }
-        compose.waitUntil(10_000) { step("Rudern").repetitionProgress!!.repetitions.size == setCount + 1 }
+        swipeTitle("prototype:step:${rowing.id}:title", cancel = false)
+        await(10_000) { step("Rudern").repetitionProgress!!.repetitions.size == setCount + 1 }
         assertEquals(1, records().count { it.kind == TodayAction.Kind.SUBMIT_NEXT_REPETITION })
         dismissTimerNotice()
-        compose.onNodeWithTag("prototype:step:${rowing.id}:reward").assertIsNotEnabled()
+        assertFalse(findTag("prototype:step:${rowing.id}:reward").isEnabled)
     }
 
     @Test fun durationTimerControlsAddressOneSessionAndDoNotCompleteTheStep() {
         val duration = step("Planke")
         val before = TaskCardComparisonActivity.fingerprint(state())
-        compose.onNodeWithTag("prototype:step:${duration.id}:timer-start").performClick()
-        compose.waitUntil(5_000) { state().timers.forStep(duration.id)?.state == TimerSession.State.RUNNING }
+        clickTag("prototype:step:${duration.id}:timer-start")
+        await(5_000) { state().timers.forStep(duration.id)?.state == TimerSession.State.RUNNING }
         dismissTimerNotice()
         val timerId = state().timers.forStep(duration.id)!!.id
-        compose.onNodeWithTag("prototype:step:${duration.id}:timer-toggle").performClick()
-        compose.waitUntil { state().timers.forStep(duration.id)?.state == TimerSession.State.PAUSED }
-        compose.onNodeWithTag("prototype:step:${duration.id}:timer-toggle").performClick()
-        compose.waitUntil { state().timers.forStep(duration.id)?.state == TimerSession.State.RUNNING }
-        compose.onNodeWithTag("prototype:step:${duration.id}:timer-reset").performClick()
-        compose.waitUntil { state().timers.forStep(duration.id) == null }
+        clickTag("prototype:step:${duration.id}:timer-toggle")
+        await { state().timers.forStep(duration.id)?.state == TimerSession.State.PAUSED }
+        clickTag("prototype:step:${duration.id}:timer-toggle")
+        await { state().timers.forStep(duration.id)?.state == TimerSession.State.RUNNING }
+        clickTag("prototype:step:${duration.id}:timer-reset")
+        await { state().timers.forStep(duration.id) == null }
         assertEquals(before, TaskCardComparisonActivity.fingerprint(state()))
         assertEquals(listOf(TodayAction.Kind.PAUSE_TIMER, TodayAction.Kind.RESUME_TIMER, TodayAction.Kind.RESET_TIMER),
             records().filter { it.id == timerId }.map { it.kind })
@@ -263,33 +250,21 @@ class TaskCardPrototypeInstrumentationTest {
 
     @Test fun swipeRemovalOnlyAnimatesAfterTheRealStepCommit() {
         val target = step("Dehnen")
-        val title = compose.onNodeWithTag("prototype:step:${target.id}:title")
-        val top = title.fetchSemanticsNode().boundsInRoot.top
-        compose.runOnUiThread {
-            compose.activity.scroll.scrollTo(0,
-                (top - 120 * compose.activity.resources.displayMetrics.density).toInt().coerceAtLeast(0))
-        }
+        val titleTag = "prototype:step:${target.id}:title"
+        findTag(titleTag)
         PresentationTrace.clear()
         val before = TaskCardComparisonActivity.fingerprint(state())
-        title.performTouchInput {
-            down(Offset(1f, height / 2f))
-            moveTo(Offset(width + 150f, height / 2f), 150)
-            cancel()
-        }
-        compose.waitForIdle()
+        swipeTitle(titleTag, cancel = true)
+        ui.instrumentation.waitForIdleSync()
         assertEquals(before, TaskCardComparisonActivity.fingerprint(state()))
         assertFalse(PresentationTrace.describe().contains("prototype-removal/exit-start"))
 
-        title.performTouchInput {
-            down(Offset(1f, height / 2f))
-            moveTo(Offset(width + 150f, height / 2f), 150)
-            up()
-        }
-        compose.waitUntil(10_000) { steps().single { it.id == target.id }.done }
-        compose.onNodeWithTag("prototype:step:${target.id}").assertDoesNotExist()
+        swipeTitle(titleTag, cancel = false)
+        await(10_000) { steps().single { it.id == target.id }.done }
+        ui.gone(By.res("prototype:step:${target.id}"))
         assertEquals(1, records().count { it.kind == TodayAction.Kind.ADVANCE_STEP && it.id == target.id })
         if (ValueAnimator.areAnimatorsEnabled()) {
-            compose.waitUntil(5_000) { PresentationTrace.describe().contains("prototype-removal/exit-end") }
+            await(5_000) { PresentationTrace.describe().contains("prototype-removal/exit-end") }
             val trace = PresentationTrace.describe()
             assertTrue(trace, trace.contains("prototype-removal/exit-start"))
             assertTrue(trace, trace.contains("prototype-removal/shift"))
@@ -299,30 +274,54 @@ class TaskCardPrototypeInstrumentationTest {
     }
 
     private fun dragToNextRow(moving: String, target: String, cancelDrag: Boolean) {
-        val handle = compose.onNodeWithTag("prototype:step:$moving:title")
-        handle.performTouchInput { down(center) }
-        compose.mainClock.advanceTimeBy(ViewConfiguration.getLongPressTimeout().toLong() + 150L)
-        compose.waitUntil { state().feature.reorder.phase == TodayFeatureState.Reorder.Phase.DRAGGING }
-        val origin = handle.fetchSemanticsNode().boundsInRoot
-        val destination = compose.onNodeWithTag("prototype:step:$target").fetchSemanticsNode().boundsInRoot
-        handle.performTouchInput {
-            moveTo(Offset(origin.width / 2f, destination.bottom - origin.top - 2f), 200)
-        }
-        compose.waitUntil { state().feature.reorder.previewOrder != state().feature.reorder.canonicalOrder }
-        handle.performTouchInput { if (cancelDrag) cancel() else up() }
+        findTag("prototype:step:$target")
+        val origin = findTag("prototype:step:$moving:title").visibleBounds
+        ui.pointer(origin.exactCenterX(), origin.exactCenterY(),
+            destination = {
+                val destination = ui.find(By.res("prototype:step:$target")).visibleBounds
+                origin.exactCenterX() to (destination.bottom - 2f)
+            },
+            holdMillis = ViewConfiguration.getLongPressTimeout().toLong() + 150L,
+            moveMillis = 200, cancel = cancelDrag,
+            afterHold = { await { state().feature.reorder.phase == TodayFeatureState.Reorder.Phase.DRAGGING } },
+            afterMove = { await { state().feature.reorder.previewOrder != state().feature.reorder.canonicalOrder } })
     }
 
-    private fun state() = compose.activity.currentState()
+    private fun findTag(tag: String) = ui.find(By.res(tag), scrollView)
+    private fun clickTag(tag: String) = ui.click(By.res(tag), scrollView)
+    private fun text(id: Int, vararg args: Any) = ui.read { it.getString(id, *args) }
+    private fun clickText(id: Int, vararg args: Any) = ui.click(By.text(text(id, *args)), scrollView)
+
+    private fun swipeTitle(tag: String, cancel: Boolean) {
+        val bounds = findTag(tag).visibleBounds
+        val endX = minOf(ui.device.displayWidth - 2f, bounds.right + ui.read {
+            150f * it.resources.displayMetrics.density
+        })
+        ui.pointer(bounds.left + 2f, bounds.exactCenterY(),
+            destination = { endX to bounds.exactCenterY() },
+            moveMillis = 150, cancel = cancel)
+    }
+
+    private fun await(timeout: Long = 5_000, predicate: () -> Boolean) {
+        val deadline = SystemClock.uptimeMillis() + timeout
+        do {
+            if (predicate()) return
+            SystemClock.sleep(40)
+        } while (SystemClock.uptimeMillis() < deadline)
+        throw AssertionError("Card state did not settle: " + PresentationTrace.describe())
+    }
+
+    private fun state() = ui.read { it.currentState() }
 
     private fun dismissTimerNotice() {
-        compose.waitUntil(5_000) { state().requests.any { it.kind == TodayRequest.Kind.REQUEST_TIMER_PERMISSIONS } }
+        await(5_000) { state().requests.any { it.kind == TodayRequest.Kind.REQUEST_TIMER_PERMISSIONS } }
         val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        assertTrue(device.wait(Until.hasObject(By.text(compose.activity.getString(R.string.timer_permission_title))), 5_000))
+        assertTrue(device.wait(Until.hasObject(By.text(text(R.string.timer_permission_title))), 5_000))
         device.findObject(By.res("android:id/button2")).click()
-        compose.waitUntil { state().requests.none { it.kind == TodayRequest.Kind.REQUEST_TIMER_PERMISSIONS } }
+        await { state().requests.none { it.kind == TodayRequest.Kind.REQUEST_TIMER_PERMISSIONS } }
     }
 
-    private fun records() = compose.activity.session.records
+    private fun records() = ui.read { it.session.records.toList() }
     private fun steps(): List<FocusStepUiModel> = state().today().openTasks.single().detail.steps
     private fun step(title: String) = steps().single { it.title == title }
     private fun order(): List<String> = state().feature.reorder.canonicalOrder
