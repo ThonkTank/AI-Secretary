@@ -510,8 +510,11 @@ class WorkflowContractTest(unittest.TestCase):
             with self.subTest(diagnostic=diagnostic):
                 self.assertIn(diagnostic, INSTRUMENTATION_RUNNER)
 
-    def test_manual_soak_runs_five_clean_today_gesture_suites_per_api(self):
+    def test_targeted_soak_runs_five_clean_today_gesture_suites(self):
         self.assertIn("workflow_dispatch:", SOAK_WORKFLOW)
+        self.assertIn("pull_request:\n    paths:", SOAK_WORKFLOW)
+        self.assertIn("'app/src/androidTest/java/de/thonktank/autosecretary/ui/today/TouchGestureDriver.java'", SOAK_WORKFLOW)
+        self.assertIn("'scripts/ci/run-instrumentation-soak.sh'", SOAK_WORKFLOW)
         self.assertIn("api-level: '37.0'", SOAK_WORKFLOW)
         self.assertNotIn("api-level: 26", SOAK_WORKFLOW)
         self.assertNotIn("api-level: 35", SOAK_WORKFLOW)

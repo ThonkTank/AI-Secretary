@@ -19,9 +19,9 @@ Ein gemeinsamer check-changes.sh-Einstieg ersetzt die fünf separaten Quality-Wr
 
 Die native JUnit-Suite verlangt die exakte aus den Quellen abgeleitete Methodenmenge ohne
 unerwartete Skips, fehlende oder zusätzliche Ergebnisse. Diagnose-Lifecycle und Fehlerartefakte
-bleiben aktiv. Policy-2-Nachweise dürfen nicht wiederverwendet werden. Die optional fünfmal
-wiederholte Gestensuite läuft auf derselben Ziel-API; für geänderte Touch-Treiber ist ihr
-Nachweis gemäß Release-Anleitung erforderlich.
+bleiben aktiv. Policy-2-Nachweise dürfen nicht wiederverwendet werden. Die fünfmal wiederholte Gestensuite läuft auf derselben Ziel-API und startet nur bei Änderungen
+am Touch-Treiber oder dem Soak-Runner automatisch im PR; ansonsten bleibt sie optional manuell.
+Für geänderte Touch-Treiber ist ihr Nachweis gemäß Release-Anleitung erforderlich.
 
 Die signierte Upgrade-Prüfung prüft weiterhin beide unterschiedlichen unterstützten
 Quellinstallationen, den exakten signierten Kandidaten, die gebündelte Inferenz, Diagnose,

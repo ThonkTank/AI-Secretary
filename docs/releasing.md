@@ -93,8 +93,9 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
    dem getesteten Kandidaten und veröffentlicht erst danach. Der höchste Build wird als „Latest“
    markiert.
 
-Änderungen am testinternen `TouchGestureDriver` erfordern zusätzlich einen manuell gestarteten,
-grünen Lauf von `Today gesture instrumentation soak`. Dieser führt die isolierte Gestensuite nach
+Änderungen am testinternen `TouchGestureDriver` erfordern zusätzlich einen grünen Lauf von
+`Today gesture instrumentation soak`. Dieser startet bei Änderungen am Treiber oder seinem
+Soak-Runner automatisch im PR; der manuelle Diagnoseaufruf bleibt verfügbar. Dieser führt die isolierte Gestensuite nach
 jeweils sauberer Deinstallation fünfmal auf API 37 mit Animationen aus und verwendet keine
 automatischen Retries.
 
