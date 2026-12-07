@@ -101,30 +101,28 @@ public final class StepFlowRuntimeRobolectricTest {
         assertEquals(1, consumingUnits("dry"));
     }
 
-    @Test public void oneWasherHidesAndAtomicallyRejectsASecondConcurrentStart() {
-        start("colors", TWO_HOURS);
+    @Test public void washerAndDryingCapacityRejectCompetingStartsWithoutLosingCandidates() {
+        FlowGraphRun first = start("colors", TWO_HOURS);
         assertTrue(useCases.today.loadDashboard.execute(TODAY).flowTaskSheets.isEmpty());
 
         FlowCandidate whites = candidate("whites");
-        StartFlowCandidateResult rejected = useCases.flows.startFlowCandidate.execute(
+        StartFlowCandidateResult washerRejected = useCases.flows.startFlowCandidate.execute(
                 whites.id, TWO_HOURS);
-
-        assertEquals(StartFlowCandidateResult.Status.CAPACITY_CHANGED, rejected.status);
+        assertEquals(StartFlowCandidateResult.Status.CAPACITY_CHANGED, washerRejected.status);
         assertNotNull(repository.flows.findFlowCandidate(whites.id));
         assertEquals(1, activeRuns().size());
         assertEquals(1, consumingUnits("washer"));
-    }
 
-    @Test public void oneWasherAndThreeDryingPlacesRejectFourthStart() {
-        for (String seed : Arrays.asList("colors", "whites", "sheets")) startAndHang(seed);
+        hang(first);
+        for (String seed : Arrays.asList("whites", "sheets")) startAndHang(seed);
         assertEquals(3, consumingUnits("dry"));
         assertEquals(0, consumingUnits("washer"));
         Dashboard dashboard = useCases.today.loadDashboard.execute(TODAY);
         assertTrue(dashboard.flowTaskSheets.isEmpty());
         FlowCandidate towels = candidate("towels");
-        StartFlowCandidateResult rejected = useCases.flows.startFlowCandidate.execute(
+        StartFlowCandidateResult dryingRejected = useCases.flows.startFlowCandidate.execute(
                 towels.id, TWO_HOURS);
-        assertEquals(StartFlowCandidateResult.Status.CAPACITY_CHANGED, rejected.status);
+        assertEquals(StartFlowCandidateResult.Status.CAPACITY_CHANGED, dryingRejected.status);
         assertNotNull(repository.flows.findFlowCandidate(towels.id));
         assertEquals(3, activeRuns().size());
     }
@@ -250,7 +248,10 @@ public final class StepFlowRuntimeRobolectricTest {
     }
 
     private FlowGraphRun startAndHang(String seed) {
-        FlowGraphRun run = start(seed, TWO_HOURS);
+        return hang(start(seed, TWO_HOURS));
+    }
+
+    private FlowGraphRun hang(FlowGraphRun run) {
         moments.advance(TWO_HOURS);
         useCases.flows.activateReadyFlows.execute();
         run = run(run.id);
