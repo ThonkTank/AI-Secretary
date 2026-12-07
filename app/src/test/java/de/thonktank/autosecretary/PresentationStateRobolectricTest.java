@@ -123,6 +123,7 @@ public final class PresentationStateRobolectricTest {
     private final FixedClock clock = new FixedClock();
     private final RecordingLogger logger = new RecordingLogger();
     private final AtomicInteger ids = new AtomicInteger();
+    private RuntimeException nextRewardFailure;
     private TodayViewModel viewModel;
     private TaskEditorViewModel editorViewModel;
     private PresentationInvalidationSource invalidationSource;
@@ -144,7 +145,12 @@ public final class PresentationStateRobolectricTest {
         IdGenerator idGenerator = () -> "presentation-" + ids.incrementAndGet();
         tasks = new ApplicationUseCaseComposition(database, clock,
                 idGenerator,
-                de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());
+                () -> {
+                    RuntimeException failure = nextRewardFailure;
+                    nextRewardFailure = null;
+                    if (failure != null) throw failure;
+                    return de.thonktank.autosecretary.domain.model.ComboPolicy.defaults();
+                });
         presenter = new DashboardPresenter(clock, tasks.today.loadDashboard, tasks.today.materializeDue,
                 new DashboardUiMapper(new AndroidUiTextProvider(context)));
         preferences = new UiPreferences(context, logger);
@@ -1051,6 +1057,114 @@ public final class PresentationStateRobolectricTest {
         assertNull(value().repetitionInput.stepId);
         assertEquals(Collections.singletonList(14),
                 repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+    }
+
+    @Test public void todayCommandsDeduplicateByKindAndTargetUntilTheWorkerFinishes() {
+        TaskId task = tasks.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("A", "B", "C")));
+        ManualExecutor worker = new ManualExecutor();
+        viewModel = newViewModel(new SavedStateHandle(), worker);
+        worker.runAll();
+        String occurrence = repository.today.openOccurrence(task).id;
+        var steps = repository.steps.occurrenceSteps(occurrence);
+        String first = steps.get(0).id;
+        String second = steps.get(1).id;
+        UiCommand toggleFirst = new UiCommand(UiCommand.Kind.TOGGLE_STEP, first);
+        UiCommand advanceFirst = new UiCommand(UiCommand.Kind.ADVANCE_TODAY_STEP, first);
+        UiCommand toggleSecond = new UiCommand(UiCommand.Kind.TOGGLE_STEP, second);
+
+        viewModel.dispatch(TodayAction.toggleStep(first));
+        int pending = worker.pendingCount();
+        assertEquals(1, pending);
+        viewModel.dispatch(TodayAction.toggleStep(first));
+        assertEquals(pending, worker.pendingCount());
+        viewModel.dispatch(TodayAction.advanceStep(first));
+        viewModel.dispatch(TodayAction.toggleStep(second));
+
+        assertEquals(Set.of(toggleFirst, advanceFirst, toggleSecond), value().runningActions);
+        assertEquals(3, worker.pendingCount());
+        assertFalse(repository.steps.findOccurrenceStep(first).done);
+        assertTrue(value().rewards.pending.isEmpty());
+
+        worker.runNext();
+        assertEquals(Set.of(advanceFirst, toggleSecond), value().runningActions);
+        assertTrue(repository.steps.findOccurrenceStep(first).done);
+        assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, first),
+                value().rewards.first().source);
+
+        worker.runAll();
+        assertTrue(value().runningActions.isEmpty());
+        assertFalse(value().loading);
+        assertTrue(value().requests.isEmpty());
+        assertTrue(repository.steps.findOccurrenceStep(first).done);
+        assertTrue(repository.steps.findOccurrenceStep(second).done);
+        assertFalse(repository.steps.findOccurrenceStep(steps.get(2).id).done);
+        assertEquals(2, value().rewards.pending.size());
+        assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, second),
+                value().rewards.pending.get(1).source);
+        assertEquals(2, repository.today.rewardBookings(occurrence).size());
+    }
+
+    @Test public void todayCommandFailuresRetainTheirFeedbackPolicyAndAllowRetry() {
+        TaskId task = tasks.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("A", "B", "C")));
+        viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor());
+        String occurrence = repository.today.openOccurrence(task).id;
+        var steps = repository.steps.occurrenceSteps(occurrence);
+        String first = steps.get(0).id;
+        String second = steps.get(1).id;
+        String generic = context.getString(R.string.error_change_save);
+
+        viewModel.dispatch(TodayAction.removeTodayStep("missing-step"));
+        acknowledgeTodayCommandError(context.getString(R.string.error_step_remove));
+
+        nextRewardFailure = new IllegalArgumentException("Invalid reward input");
+        viewModel.dispatch(TodayAction.toggleStep(first));
+        assertNull(nextRewardFailure);
+        acknowledgeTodayCommandError("Invalid reward input");
+
+        nextRewardFailure = new IllegalArgumentException(" ");
+        viewModel.dispatch(TodayAction.toggleStep(first));
+        assertNull(nextRewardFailure);
+        acknowledgeTodayCommandError(generic);
+
+        nextRewardFailure = new IllegalStateException("Internal reward failure");
+        viewModel.dispatch(TodayAction.toggleStep(first));
+        assertNull(nextRewardFailure);
+        acknowledgeTodayCommandError(generic);
+
+        nextRewardFailure = new IllegalArgumentException("Advance must not expose this detail");
+        viewModel.dispatch(TodayAction.advanceStep(second));
+        assertNull(nextRewardFailure);
+        acknowledgeTodayCommandError(generic);
+
+        assertFalse(repository.steps.findOccurrenceStep(first).done);
+        assertFalse(repository.steps.findOccurrenceStep(second).done);
+        assertTrue(repository.today.rewardBookings(occurrence).isEmpty());
+
+        viewModel.dispatch(TodayAction.toggleStep(first));
+        viewModel.dispatch(TodayAction.advanceStep(second));
+
+        assertTrue(repository.steps.findOccurrenceStep(first).done);
+        assertTrue(repository.steps.findOccurrenceStep(second).done);
+        assertTrue(value().runningActions.isEmpty());
+        assertTrue(value().requests.isEmpty());
+        assertEquals(2, value().rewards.pending.size());
+        assertEquals(2, repository.today.rewardBookings(occurrence).size());
+        assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, second),
+                value().rewards.pending.get(1).source);
+    }
+
+    private void acknowledgeTodayCommandError(String message) {
+        assertTrue(value().runningActions.isEmpty());
+        assertFalse(value().loading);
+        assertTrue(value().rewards.pending.isEmpty());
+        assertEquals(1, value().requests.size());
+        TodayRequest error = value().firstRequest();
+        assertEquals(TodayRequest.Kind.ERROR, error.kind);
+        assertEquals(message, error.message);
+        viewModel.dispatch(TodayAction.acknowledgeRequest(error.id));
+        assertTrue(value().requests.isEmpty());
     }
 
     @Test public void todayMenuRequestRestoresAndTransitionsAtomically() {
