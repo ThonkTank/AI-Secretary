@@ -528,7 +528,8 @@ class WorkflowContractTest(unittest.TestCase):
         )[0]
         package = WORKFLOW.split("\n  package:", 1)[1].split("\n  current-upgrade:", 1)[0]
 
-        self.assertIn("./scripts/ci/run-instrumentation.sh", instrumentation)
+        self.assertIn("script: python3 scripts/ci/native_instrumentation_clock.py", instrumentation)
+        self.assertIn("-timezone Etc/UTC", instrumentation)
         self.assertIn("name: instrumentation-gate", instrumentation_gate)
         self.assertIn("fromJSON(needs.release_scope.outputs.native_matrix)", animation_instrumentation)
         self.assertEqual([26, 35, "37.0"], [lane["api-level"] for lane in
@@ -614,7 +615,8 @@ class WorkflowContractTest(unittest.TestCase):
                                 self.assertLessEqual(api, int(maximum.group(1)))
                         if method:
                             self.assertRegex(source, r"\b(?:fun|void)\s+" + re.escape(method) + r"\s*\(")
-        self.assertIn("script: ./scripts/ci/run-instrumentation.sh", animation)
+        self.assertIn("script: python3 scripts/ci/native_instrumentation_clock.py", animation)
+        self.assertIn("-timezone Etc/UTC", animation)
         self.assertIn('"-Pandroid.testInstrumentationRunnerArguments.class=$test_class"',
                       INSTRUMENTATION_RUNNER)
         regular = WORKFLOW.split("\n  instrumentation:", 1)[1].split("\n  animation-instrumentation:", 1)[0]
