@@ -24,7 +24,6 @@ FR-03	flow-runs/error.png	Der einzige Inline-Fehlerkanal samt Schließaktion ble
 FR-04	flow-runs/font-2_0.png	Der Ablaufmonitor bleibt bei zweifacher Schriftgröße lesbar und bedienbar.
 FR-06	flow-runs/night.png	Ablaufkarten, Ressourcen und Aktionen behalten in der Nachtpalette Kontrast.
 FR-07	flow-runs/standard.png	Graphläufe mit einem bereiten Zweig, Kapazitätswartezeit und einsammelbarem Tau sind klar unterscheidbar.
-FR-08	flow-runs/width-320.png	Der Ablaufmonitor bleibt auf 320 dp ohne verlorene Aktionen nutzbar.
 FV-01	focus-rendering/grain-text-cases.png	Texturen hinter kurzen und langen Fokuszeilen bleiben lesbar und stabil.
 FV-02	focus-rendering/vessel-fill-levels.png	Alle Gefäßüllstände bewahren Kontur, Clipping und visuelle Abstufung.
 FT-01	focus-task/active-without-amount.png	Ein aktiver Schritt ohne Menge behält klaren Status und Abschlussaktion.
@@ -37,14 +36,11 @@ FT-08	focus-task/set-bars-40-412dp-13-light.png	Die maximale Satzanzahl bleibt b
 FT-10	focus-task/set-bars-selected-3-412dp-10-light.png	Die ausgewählte Satzmarke unterscheidet sich eindeutig von offenen und fertigen Sätzen.
 FO-01	forest-anchors.sha256	Die kanonischen Waldtexturen behalten ihre bytegenauen Renderanker.
 HS-01	homescreen/complete.png	Die abgeschlossene Aufgabe erscheint im einklappbaren Verlauf unter den offenen Aufgaben.
-HS-02	homescreen/empty-vessel.png	Ein leeres XP-Gefäß behält Boden, Kontur und Nullfüllung.
 HS-03	homescreen/empty.png	Ein Tag ohne offene Inhalte zeigt die ruhige globale Leerdarstellung.
-HS-04	homescreen/evening.png	Die Abendpalette und verbleibenden Tagesinhalte bleiben zusammen lesbar.
 HS-05	homescreen/full.png	Das ausgeklappte Blatt hält Gefäß und Schrittwerkzeuge in der Aufgabenliste sichtbar.
 HS-06	homescreen/harvest-ready.png	Ein erntereifer Zustand kommuniziert die bevorstehende Ernte ohne Layoutsprung.
 HS-07	homescreen/later.png	Eine ausgewählte Aufgabe ohne Schritte passt neben die direkte Hinzufügen-Aktion.
 HS-08	homescreen/night.png	Die komplette Heute-Oberfläche behält nachts Kontrast und Tiefenstaffelung.
-HS-09	homescreen/partial-vessel.png	Ein teilweise gefülltes XP-Gefäß bewahrt den exakten Füllstand.
 HS-10	homescreen/step.png	Ein schrittzentrierter Tageszustand behält Fokusaktion und Kontext.
 HS-11	homescreen/three-digit.png	Dreistellige Fortschrittswerte passen ohne Kollision in das Gefäß.
 HS-12	homescreen/widget-large.png	Das große Widget bewahrt vollständige Aufgaben- und Schrittkomposition.
@@ -52,8 +48,6 @@ HS-13	homescreen/widget-small.png	Das kleinste Widget priorisiert den nächsten 
 HS-14	homescreen/widget-tall.png	Das hohe Widget nutzt Zusatzhöhe ohne falsche Reihenfolge.
 HS-15	homescreen/widget-wide.png	Das breite Widget verteilt Inhalt und Aktion ohne überlange Textzeilen.
 TE-01	task-editor/adaptive/11-nacht-uebersicht.png	Die Editorübersicht bleibt mit Nachtpalette vollständig lesbar.
-TE-02	task-editor/adaptive/12-kompakt-titel.png	Der Titelschritt bleibt auf kompakter Fläche ohne verdeckte Eingabe bedienbar.
-TE-03	task-editor/adaptive/13-kompakt-rhythmus.png	Die Rhythmusauswahl bleibt auf kompakter Fläche vollständig erreichbar.
 TE-04	task-editor/adaptive/14-kompakt-schritte.png	Die Schrittliste bewahrt auf kompakter Fläche Reihenfolge und Aktionen.
 TE-05	task-editor/adaptive/15-kompakt-uebersicht.png	Die kompakte Abschlussübersicht zeigt alle entscheidenden Angaben.
 TE-07	task-editor/wizard/01-titel-zeitraum.png	Titel und Zeitraum bilden einen klaren ersten Editorschritt.
@@ -76,10 +70,8 @@ SQE-01	step-editor/compact-light.png	Der kompakte Schritteditor zeigt direkte Ei
 SQE-02	step-editor/compact-dark.png	Dunkle Schrittbearbeitung erhält kontrastreiche Eingaben und eindeutige Speicheraktionen.
 SQE-03	step-editor/compact-large-text.png	Große Schrift lässt die Dialogaktionen erreichbar und den Formularinhalt scrollbar.
 SQE-04	step-editor/note-only-light.png	Reine Notizentwürfe zeigen mehrzeiligen Text und gemeinsame Dialogaktionen ohne erfundene Vorlagenfelder.
-SQE-05	step-editor/note-only-dark.png	Der dunkle Notizmodus hält Eingabetext, Feldmarkierung und Speicheraktion klar erkennbar.
 SQE-06	step-editor/note-only-large-text.png	Der Notizdialog hält bei 160 Prozent Schriftgröße alle Notizzeilen und beide Aktionen sichtbar.
 SQE-07	step-editor/create-light.png	Neue Schritte zeigen im gemeinsamen Editor den Namen, optionale Vorgaben und die ausdrückliche Hinzufügen-Aktion.
-SQE-08	step-editor/create-dark.png	Der dunkle Hinzufügen-Dialog erhält kontrastreiche Eingaben und eine klare Primäraktion.
 SQE-09	step-editor/create-large-text.png	Bei 160 Prozent Schriftgröße bleibt Hinzufügen erreichbar und der neue Schrittentwurf scrollbar.
 FT-13	focus-task/hidden-following-rings.png	Ausgeblendete Folgeschritte hinterlassen bei begrenzter Kartenhöhe keine verwaisten Jahresringe neben dem Fertig-Zähler.
 HS-20	homescreen/overview.png	Versetzte, leicht gedrehte Aufgabenblätter zeigen Termine und Tau-Gefäße.

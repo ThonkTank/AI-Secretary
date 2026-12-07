@@ -78,8 +78,10 @@ sind keine verpflichtenden Testplattformen.
 
 Deterministische Zustände für Layout Inspector und Preview-Werkzeuge liegen im Debug-Build
 unter `DebugPreviewFixtures`. Für den normalen Aufgabeneditor prüft Robolectric zehn Wizard-
-und fünf Nacht- oder Kompaktansichten. Für den Today-Screen decken Phone-Goldens unter anderem leere,
-teilgefüllte, erntereife und abgeschlossene Gefäße sowie Tag, Abend und Nacht ab. Die reguläre Geräteprüfung verwendet API 37.0 mit aktivierten Animationen.
+und drei Nacht- oder Kompaktansichten; kompakte Titel- und Rhythmusbedienung werden strukturell
+geprüft. Für Today sichern repräsentative Phone-Goldens die Gestaltung; leere und teilgefüllte
+XP-Gefäße sowie verbleibende Abendinhalte werden zusätzlich am tatsächlichen Host geprüft.
+Die reguläre Geräteprüfung verwendet API 37.0 mit aktivierten Animationen.
 
 Releasewirksame Änderungen werden nach ihrem grünen Main- und signierten Upgrade-Gate
 automatisch als installierbarer Build veröffentlicht. Beim

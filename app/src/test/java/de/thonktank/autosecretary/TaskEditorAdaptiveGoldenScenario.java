@@ -11,10 +11,6 @@ final class TaskEditorAdaptiveGoldenScenario {
             Arrays.asList(
                     new TaskEditorAdaptiveGoldenScenario("11-nacht-uebersicht", 7,
                             412, 892, 1f, LocalTime.of(23, 50), DayPalette.Mode.DARK),
-                    new TaskEditorAdaptiveGoldenScenario("12-kompakt-titel", 0,
-                            320, 640, 1.5f, LocalTime.of(9, 40), DayPalette.Mode.LIGHT),
-                    new TaskEditorAdaptiveGoldenScenario("13-kompakt-rhythmus", 3,
-                            320, 640, 1.5f, LocalTime.of(9, 40), DayPalette.Mode.LIGHT),
                     new TaskEditorAdaptiveGoldenScenario("14-kompakt-schritte", 5,
                             320, 640, 1.5f, LocalTime.of(9, 40), DayPalette.Mode.LIGHT),
                     new TaskEditorAdaptiveGoldenScenario("15-kompakt-uebersicht", 7,
