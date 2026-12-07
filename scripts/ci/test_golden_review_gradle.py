@@ -44,7 +44,20 @@ class GoldenReviewGradleTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="golden-gradle-")
         self.addCleanup(temporary.cleanup)
         self.repo = Path(temporary.name)
-        (self.repo / "scripts/ci").mkdir(parents=True)
+        for suite in ("ci", "release"):
+            (self.repo / "scripts" / suite).mkdir(parents=True)
+            # The real quality runner requires nonempty, successful Python discovery.
+            self.write(f"scripts/{suite}/test_fixture_contract.py", """
+                import os
+                from pathlib import Path
+                import unittest
+
+                class FixtureRepositoryContractTest(unittest.TestCase):
+                    def test_gradle_entry_point_is_executable(self):
+                        wrapper = Path(__file__).resolve().parents[2] / "gradlew"
+                        self.assertTrue(wrapper.is_file())
+                        self.assertTrue(os.access(wrapper, os.X_OK))
+            """)
         (self.repo / "app/src/test/java").mkdir(parents=True)
         shutil.copy2(ROOT / "scripts/ci/golden-review.gradle.kts", self.repo / "scripts/ci")
         shutil.copy2(ROOT / "scripts/ci/check-goldens.sh", self.repo / "scripts/ci")
@@ -229,7 +242,6 @@ class GoldenReviewGradleTest(unittest.TestCase):
         self.write("gradle.properties", "org.gradle.caching=true\n")
         settings = self.repo / "settings.gradle.kts"
         settings.write_text(settings.read_text() + '\ninclude(":core-domain", ":today-core")\n')
-        (self.repo / "scripts/release").mkdir()
         for script in ("check-host.sh", "check-docs.sh"):
             shutil.copy2(ROOT / "scripts/ci" / script, self.repo / "scripts/ci")
         modules = ("core-domain", "today-core")
