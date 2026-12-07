@@ -24,15 +24,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.domain.model.FlowRunSummary
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun TaskManagementComposeScreen(
     state: TaskManagementUiState,
@@ -100,7 +104,7 @@ internal fun TaskManagementComposeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(color(palette.background).copy(alpha = .96f))
-            .testTag("all-tasks:compose"),
+            .testTag("all-tasks:compose").semantics { testTagsAsResourceId = true },
     ) {
         Column(
             Modifier.fillMaxSize().padding(start = 16.dp, top = 14.dp, end = 16.dp),

@@ -225,8 +225,11 @@ class TaskEditorComposeInstrumentationTest {
         ui.click(By.text("weiter"))
         ui.await("wizard page $target") { it.state.navigation.page == target }
     }
-    private fun scroll(): BySelector = By.res("task-editor:scroll:${state().navigation.page}" +
-        (state().navigation.expandedStepId?.let { ":$it" } ?: ":list"))
+    private fun scroll(): BySelector {
+        val state = state()
+        return if (state.conflict != null) By.res("task-editor:conflict")
+        else By.res("task-editor:scroll:${state.navigation.page}:${state.navigation.expandedStepId ?: "list"}")
+    }
     private fun hideKeyboard() {
         ui.onActivity {
             ViewCompat.getWindowInsetsController(it.window.decorView)?.hide(WindowInsetsCompat.Type.ime())

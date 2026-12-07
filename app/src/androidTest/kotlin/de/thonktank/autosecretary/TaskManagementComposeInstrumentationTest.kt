@@ -4,8 +4,6 @@ import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.UiScrollable
-import androidx.test.uiautomator.UiSelector
 import de.thonktank.autosecretary.domain.model.TaskSlot
 import de.thonktank.autosecretary.presentation.management.TaskManagementComposeFixture
 import de.thonktank.autosecretary.presentation.management.TaskManagementUiState
@@ -103,10 +101,7 @@ class TaskManagementComposeInstrumentationTest {
         ui.find(By.text("Aufgabe 0"), list)
         ui.gone(By.text("Aufgabe 199"))
 
-        val scrollable = UiScrollable(UiSelector().scrollable(true)).setMaxSearchSwipes(100)
-        assertTrue("The last task must be reachable through the real scroll surface",
-            scrollable.scrollTextIntoView("Aufgabe 199"))
-        ui.find(By.text("Aufgabe 199"))
+        ui.find(By.text("Aufgabe 199"), list, maxScrolls = 100)
         ui.gone(By.text("Aufgabe 0"))
     }
 
@@ -133,12 +128,10 @@ class TaskManagementComposeInstrumentationTest {
         val target = "all-tasks:row:step:morning|MORNING:morning-step-1"
         ui.find(By.res(target), list)
         val start = ui.find(By.res(source), list).visibleBounds
+        val end = ui.find(By.res(target)).visibleBounds
         PresentationTrace.clear()
         ui.pointer(start.exactCenterX(), start.exactCenterY(),
-            destination = {
-                val end = ui.find(By.res(target)).visibleBounds
-                end.exactCenterX() to end.exactCenterY()
-            },
+            destination = { end.exactCenterX() to end.exactCenterY() },
             holdMillis = longPressDurationMillis(), moveMillis = 300,
             afterHold = {
                 ui.await("drag started") { PresentationTrace.describe().contains("all-tasks-drag/start") }

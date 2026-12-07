@@ -12,6 +12,7 @@ import de.thonktank.autosecretary.presentation.flowruns.FlowRunsComposeFixture
 import de.thonktank.autosecretary.presentation.flowruns.FlowRunsSemantics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -33,10 +34,8 @@ class FlowRunsComposeInstrumentationTest {
             findVisible(By.text("Trockene Wäsche wegräumen · Bereit"))
             findVisible(By.text("Belegt · 2 × Wäscheständer"))
             assertFalse(device.hasObject(By.textContains("Schrank schließen")))
-            assertEquals("Wartezeit für Buntwäsche aufhängen ändern",
-                findVisible(By.res(FlowRunsSemantics.adjustWait(FIRST_WAIT))).contentDescription)
-            assertEquals("Wartezeit für Feinwäsche auslüften ändern",
-                findVisible(By.res(FlowRunsSemantics.adjustWait(SECOND_WAIT))).contentDescription)
+            assertWaitLabel(FIRST_WAIT, "Wartezeit für Buntwäsche aufhängen ändern")
+            assertWaitLabel(SECOND_WAIT, "Wartezeit für Feinwäsche auslüften ändern")
             clickAction(FlowRunsSemantics.adjustWait(FIRST_WAIT),
                 "adjust:$PARALLEL_RUN:$FIRST_WAIT:$FIRST_READY_AT")
             clickAction(FlowRunsSemantics.adjustWait(SECOND_WAIT),
@@ -69,6 +68,14 @@ class FlowRunsComposeInstrumentationTest {
     private fun render(state: FlowRunsScreenState) {
         activityRule.scenario.onActivity { it.render(state) }
         instrumentation.waitForIdleSync()
+    }
+
+    private fun assertWaitLabel(waitId: String, label: String) {
+        val tag = FlowRunsSemantics.adjustWait(waitId)
+        val bounds = findVisible(By.res(tag)).visibleBounds
+        val labelled = findVisible(By.desc(label)).visibleBounds
+        assertTrue("Wait label must belong to $tag",
+            android.graphics.Rect.intersects(bounds, labelled))
     }
 
     private fun clickAction(tag: String, expectedAction: String) {

@@ -13,7 +13,7 @@ import android.view.ViewConfiguration;
 import java.util.Locale;
 
 /** Owns the system-level finger metadata and timing used by Today gesture tests. */
-final class TouchGestureDriver {
+public final class TouchGestureDriver {
     private static final int MOVE_STEPS = 12;
     private static final long MOVE_DELAY_MILLIS = 24L;
     private static final int EDGE_HOLD_STEPS = 8;
@@ -29,7 +29,7 @@ final class TouchGestureDriver {
     private int lastY;
     private boolean active;
 
-    TouchGestureDriver(Instrumentation instrumentation, View target) {
+    public TouchGestureDriver(Instrumentation instrumentation, View target) {
         if (instrumentation == null || target == null)
             throw new IllegalArgumentException("Instrumentation and a target view are required");
         this.instrumentation = instrumentation;
@@ -39,7 +39,7 @@ final class TouchGestureDriver {
         displayId = display == null ? Display.DEFAULT_DISPLAY : display.getDisplayId();
     }
 
-    void down(int[] location) {
+    public void down(int[] location) {
         if (active) throw new IllegalStateException("A pointer gesture is already active");
         downTime = SystemClock.uptimeMillis();
         startX = location[0];
@@ -70,7 +70,16 @@ final class TouchGestureDriver {
         SystemClock.sleep(ViewConfiguration.getLongPressTimeout() + 100L);
     }
 
+    public void holdFor(long millis) {
+        requireActive();
+        SystemClock.sleep(millis);
+    }
+
     void moveTo(int[] target) {
+        moveTo(target, MOVE_DELAY_MILLIS * MOVE_STEPS);
+    }
+
+    public void moveTo(int[] target, long durationMillis) {
         requireActive();
         int fromX = lastX;
         int fromY = lastY;
@@ -79,7 +88,7 @@ final class TouchGestureDriver {
             int x = Math.round(fromX + (target[0] - fromX) * progress);
             int y = Math.round(fromY + (target[1] - fromY) * progress);
             send(MotionEvent.ACTION_MOVE, x, y);
-            SystemClock.sleep(MOVE_DELAY_MILLIS);
+            SystemClock.sleep(Math.max(1L, durationMillis / MOVE_STEPS));
         }
     }
 
@@ -91,13 +100,13 @@ final class TouchGestureDriver {
         }
     }
 
-    void up() {
+    public void up() {
         if (!active) return;
         send(MotionEvent.ACTION_UP, lastX, lastY);
         active = false;
     }
 
-    void cancel() {
+    public void cancel() {
         if (!active) return;
         send(MotionEvent.ACTION_CANCEL, lastX, lastY);
         active = false;

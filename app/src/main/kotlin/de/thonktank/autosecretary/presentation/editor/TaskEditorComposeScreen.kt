@@ -35,11 +35,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +57,7 @@ import de.thonktank.autosecretary.presentation.TaskEditorTextFormatter
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider
 import java.time.LocalDate
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun TaskEditorComposeScreen(
     state: EditorUiState,
@@ -85,7 +88,7 @@ fun TaskEditorComposeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Transparent)
-            .testTag("task-editor:compose"),
+            .testTag("task-editor:compose").semantics { testTagsAsResourceId = true },
     ) {
         val hiddenByPrompt = if (state.feedback.prompt == EditorUiState.Prompt.NONE) Modifier
         else Modifier.clearAndSetSemantics { }
