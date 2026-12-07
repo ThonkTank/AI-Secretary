@@ -1,242 +1,210 @@
 package de.thonktank.autosecretary
 
-import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog
 import android.view.ViewConfiguration
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performTouchInput
-import androidx.test.filters.SdkSuppress
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiScrollable
+import androidx.test.uiautomator.UiSelector
 import de.thonktank.autosecretary.domain.model.TaskSlot
 import de.thonktank.autosecretary.presentation.management.TaskManagementComposeFixture
 import de.thonktank.autosecretary.presentation.management.TaskManagementUiState
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog
+import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-@SdkSuppress(maxSdkVersion = 36)
 class TaskManagementComposeInstrumentationTest {
     @get:Rule
-    val compose = createAndroidComposeRule<TaskManagementComposeHarnessActivity>()
+    val activityRule = ActivityScenarioRule(TaskManagementComposeHarnessActivity::class.java)
+    private val ui by lazy { NativeScreen(activityRule.scenario) }
+    private val list = By.res("all-tasks:list")
+    private val search = By.res("all-tasks:search")
 
     @Test
     fun searchFilterAndModeActionsReturnThroughTheAuthoritativeState() {
-        compose.onNodeWithTag("all-tasks:search").performTextReplacement("Statistik")
-        compose.waitUntil { compose.activity.state.query == "Statistik" }
-        compose.onNodeWithText("Abgabe Statistik-Übung").assertExists()
-        compose.onNodeWithText("Morgenroutine").assertDoesNotExist()
+        ui.replaceText(search, "Statistik")
+        ui.await("title search") { it.state.query == "Statistik" }
+        ui.find(By.text("Abgabe Statistik-Übung"), list)
+        ui.gone(By.text("Morgenroutine"))
 
-        compose.onNodeWithTag("all-tasks:search").performTextReplacement("")
-        compose.onNodeWithTag("all-tasks:filters-button").performClick()
-        compose.onNodeWithTag("all-tasks:filter-sheet").assertExists()
-        compose.onNodeWithTag("all-tasks:filter:slot:EVENING").performClick()
-        compose.waitUntil { compose.activity.state.slots == setOf(TaskSlot.EVENING) }
-        compose.onNodeWithText("Bett machen").assertDoesNotExist()
-        compose.onNodeWithTag("all-tasks:filter-sheet:done").performClick()
+        ui.replaceText(search, "")
+        ui.click(By.res("all-tasks:filters-button"))
+        ui.find(By.res("all-tasks:filter-sheet"))
+        ui.click(By.res("all-tasks:filter:slot:EVENING"))
+        ui.await("evening filter") { it.state.slots == setOf(TaskSlot.EVENING) }
+        ui.click(By.res("all-tasks:filter-sheet:done"))
+        ui.gone(By.text("Bett machen"))
 
-        compose.onNodeWithTag("all-tasks:mode").performClick()
-        compose.waitUntil { compose.activity.state.mode == TaskManagementUiState.Mode.SORT }
-        compose.onNodeWithText("Fertig").assertExists()
+        ui.click(By.res("all-tasks:mode"))
+        ui.await("sort mode") { it.state.mode == TaskManagementUiState.Mode.SORT }
+        ui.find(By.text("Fertig"))
+    }
+
+    @Test
+    fun emptySearchFilterAndStatusRemainDistinctAndRecoverable() {
+        ui.replaceText(search, "Aufgabenblatt")
+        ui.await("step search") { it.state.query == "Aufgabenblatt" }
+        ui.find(By.text("Abgabe Statistik-Übung"), list)
+        ui.find(By.textContains("Aufgabenblatt"), list)
+
+        ui.replaceText(search, "nicht vorhanden")
+        ui.await("empty search") { it.state.query == "nicht vorhanden" }
+        message(R.string.all_empty_search_title, R.string.all_empty_search_subtitle)
+        ui.find(By.res("all-tasks:filters-button"))
+        ui.replaceText(search, "")
+        ui.await("reset search") { it.state.query.isEmpty() }
+        ui.find(By.text("Morgenroutine"), list)
+
+        ui.click(By.res("all-tasks:filters-button"))
+        ui.click(By.res("all-tasks:filter:slot:LATER"))
+        ui.await("later filter") { it.state.slots == setOf(TaskSlot.LATER) }
+        ui.click(By.res("all-tasks:filter-sheet:done"))
+        message(R.string.all_empty_filter_title, R.string.all_empty_filter_subtitle)
+        ui.click(By.res("all-tasks:filters-button"))
+        ui.click(By.res("all-tasks:filter:slot:LATER"))
+        ui.await("reset slot filter") { it.state.slots.isEmpty() }
+        ui.click(By.res("all-tasks:filter-sheet:done"))
+        ui.find(By.text("Morgenroutine"), list)
+
+        ui.onActivity {
+            it.render(TaskManagementComposeFixture.state(false).withStatus(TaskListFilter.Status.ARCHIVED))
+        }
+        message(R.string.all_empty_status_title, R.string.all_empty_status_subtitle)
+        ui.find(By.res("all-tasks:filters-button"))
+        ui.onActivity { it.render(TaskManagementComposeFixture.state()) }
+        ui.find(By.text("Morgenroutine"), list)
     }
 
     @Test
     fun expansionAndFiltersSurviveActivityRecreation() {
-        compose.onAllNodesWithContentDescription("Schritte anzeigen")[0].performClick()
-        compose.waitUntil { compose.activity.state.expandedCardKeys.isNotEmpty() }
-        val expanded = compose.activity.state.expandedCardKeys.single()
-        compose.onNodeWithTag("all-tasks:search").performTextReplacement("Routine")
-        compose.waitUntil { compose.activity.state.query == "Routine" }
+        ui.click(By.desc("Schritte anzeigen"), list)
+        ui.await("expanded card") { it.state.expandedCardKeys.isNotEmpty() }
+        val expanded = ui.read { it.state.expandedCardKeys.single() }
+        ui.replaceText(search, "Routine")
+        ui.await("routine search") { it.state.query == "Routine" }
+        activityRule.scenario.recreate()
 
-        compose.activityRule.scenario.recreate()
-        compose.waitForIdle()
-
-        assertEquals("Routine", compose.activity.state.query)
-        assertTrue(compose.activity.state.expandedCardKeys.contains(expanded))
-        assertEquals(
-            2,
-            compose.onAllNodesWithText("Morgenroutine").fetchSemanticsNodes().size,
-        )
+        ui.find(By.text("Morgenroutine"), list)
+        assertEquals("Routine", ui.read { it.state.query })
+        assertTrue(ui.read { it.state.expandedCardKeys.contains(expanded) })
+        assertEquals(2, ui.device.findObjects(By.text("Morgenroutine")).size)
     }
 
     @Test
     fun lazyListVirtualizesADeepCatalogAndKeepsStableRowsAddressable() {
-        compose.runOnUiThread { compose.activity.render(TaskManagementComposeFixture.longState(200)) }
-        compose.waitForIdle()
-        compose.onNodeWithText("Aufgabe 0").assertExists()
-        compose.onNodeWithText("Aufgabe 199").assertDoesNotExist()
+        ui.onActivity { it.render(TaskManagementComposeFixture.longState(200)) }
+        ui.find(By.text("Aufgabe 0"), list)
+        ui.gone(By.text("Aufgabe 199"))
 
-        compose.onNodeWithTag("all-tasks:list").performScrollToIndex(199)
-
-        compose.onNodeWithText("Aufgabe 199").assertExists()
-        compose.onNodeWithText("Aufgabe 0").assertDoesNotExist()
+        val scrollable = UiScrollable(UiSelector().scrollable(true)).setMaxSearchSwipes(100)
+        assertTrue("The last task must be reachable through the real scroll surface",
+            scrollable.scrollTextIntoView("Aufgabe 199"))
+        ui.find(By.text("Aufgabe 199"))
+        ui.gone(By.text("Aufgabe 0"))
     }
 
     @Test
     fun compactDragPresentationKeepsStableDropMappingWithoutPermanentTargetRows() {
-        val expanded = TaskManagementComposeFixture.state()
-            .toggleExpanded(TaskListCatalog.cardKey("morning", TaskSlot.MORNING))
-            .toggleExpanded(TaskListCatalog.cardKey("bed", TaskSlot.MORNING))
-        compose.runOnUiThread {
-            compose.activity.render(expanded)
-            compose.activity.taskManagement.setDragSourceForTest(
-                "step:morning|MORNING:morning-step-0",
-            )
+        val expanded = expandedFixture()
+        ui.onActivity {
+            it.render(expanded)
+            it.taskManagement.setDragSourceForTest("step:morning|MORNING:morning-step-0")
         }
-        compose.waitForIdle()
-        assertTrue(compose.onAllNodesWithText("Schritt hier einfügen")
-            .fetchSemanticsNodes().isEmpty())
-
-        var handled = false
-        compose.runOnUiThread {
-            handled = compose.activity.taskManagement.dispatchDropForTest(
-                "step:morning|MORNING:morning-step-0",
-                "STEP_TARGET:bed|MORNING:end",
-            )
+        ui.find(By.res("all-tasks:row:step:morning|MORNING:morning-step-0"), list)
+        ui.gone(By.text("Schritt hier einfügen"))
+        ui.onActivity {
+            assertTrue(it.taskManagement.dispatchDropForTest(
+                "step:morning|MORNING:morning-step-0", "STEP_TARGET:bed|MORNING:end"))
+            assertEquals("step:morning-step-0:bed:null", it.lastMove)
         }
-        assertTrue(handled)
-        assertEquals("step:morning-step-0:bed:null", compose.activity.lastMove)
     }
 
     @Test
     fun longPressPointerDragUsesTheSameStableDropBoundary() {
-        val expanded = TaskManagementComposeFixture.state()
-            .toggleExpanded(TaskListCatalog.cardKey("morning", TaskSlot.MORNING))
-            .toggleExpanded(TaskListCatalog.cardKey("bed", TaskSlot.MORNING))
-        compose.runOnUiThread { compose.activity.render(expanded) }
-        compose.waitForIdle()
-
-        val source = compose.onNodeWithTag(
-            "all-tasks:row:step:morning|MORNING:morning-step-0",
-        )
-
+        ui.onActivity { it.render(expandedFixture()) }
+        val source = "all-tasks:row:step:morning|MORNING:morning-step-0"
+        val target = "all-tasks:row:step:morning|MORNING:morning-step-1"
+        ui.find(By.res(target), list)
+        val start = ui.find(By.res(source), list).visibleBounds
         PresentationTrace.clear()
-        source.performTouchInput { down(center) }
-        compose.mainClock.advanceTimeBy(longPressDurationMillis())
-        compose.waitForIdle()
-        assertTrue(compose.onAllNodesWithText("Schritt hier einfügen")
-            .fetchSemanticsNodes().isEmpty())
-        val sourceBounds = source.fetchSemanticsNode().boundsInRoot
-        val targetCenter = compose.onNodeWithTag(
-            "all-tasks:row:step:morning|MORNING:morning-step-1",
-        ).fetchSemanticsNode().boundsInRoot.center
-        source.performTouchInput {
-            moveTo(Offset(
-                targetCenter.x - sourceBounds.left,
-                targetCenter.y - sourceBounds.top,
-            ), 300)
-            up()
-        }
-
-        compose.waitUntil(5_000) { compose.activity.lastMove != null }
+        ui.pointer(start.exactCenterX(), start.exactCenterY(),
+            destination = {
+                val end = ui.find(By.res(target)).visibleBounds
+                end.exactCenterX() to end.exactCenterY()
+            },
+            holdMillis = longPressDurationMillis(), moveMillis = 300,
+            afterHold = {
+                ui.await("drag started") { PresentationTrace.describe().contains("all-tasks-drag/start") }
+                assertFalse(ui.device.hasObject(By.text("Schritt hier einfügen")))
+            })
+        ui.await("drop emitted") { it.lastMove != null }
         val trace = PresentationTrace.describe()
         assertTrue(trace, trace.contains("all-tasks-drag/start"))
         assertTrue(trace, trace.contains("all-tasks-drag/drop"))
-        assertEquals("swap:morning-step-0:morning-step-1", compose.activity.lastMove)
+        assertEquals("swap:morning-step-0:morning-step-1", ui.read { it.lastMove })
     }
 
     @Test
     fun activeLongPressDragScrollsAtTheLazyListEdgeAndStopsAfterRelease() {
-        compose.runOnUiThread { compose.activity.render(TaskManagementComposeFixture.longDragState(60)) }
-        compose.waitForIdle()
-        val source = compose.onNodeWithTag(
-            "all-tasks:row:step:drag-source|MORNING:drag-source-step-0",
-        )
-        val list = compose.onNodeWithTag("all-tasks:list")
-        val sourceBounds = source.fetchSemanticsNode().boundsInRoot
-        val listBounds = list.fetchSemanticsNode().boundsInRoot
-        val start = Offset(
-            sourceBounds.center.x - listBounds.left,
-            sourceBounds.center.y - listBounds.top,
-        )
+        ui.onActivity { it.render(TaskManagementComposeFixture.longDragState(60)) }
+        val start = ui.find(By.res("all-tasks:row:step:drag-source|MORNING:drag-source-step-0"), list).visibleBounds
+        val bounds = ui.find(list).visibleBounds
         PresentationTrace.clear()
-        list.performTouchInput { down(start) }
-        try {
-            compose.mainClock.advanceTimeBy(longPressDurationMillis())
-            compose.waitForIdle()
-            val edge = Offset(
-                start.x,
-                listBounds.height - 2,
-            )
-            compose.mainClock.autoAdvance = false
-            list.performTouchInput { moveTo(edge, 100) }
-            repeat(120) { compose.mainClock.advanceTimeByFrame() }
-        } finally {
-            list.performTouchInput { up() }
-            compose.mainClock.autoAdvance = true
-        }
-        compose.waitForIdle()
-
-        val settled = compose.onNodeWithTag("all-tasks:list").fetchSemanticsNode()
-            .config[SemanticsProperties.VerticalScrollAxisRange].value()
+        ui.pointer(start.exactCenterX(), start.exactCenterY(),
+            destination = { start.exactCenterX() to (bounds.bottom - 2f) },
+            holdMillis = longPressDurationMillis(), moveMillis = 100, holdAtEndMillis = 2_000)
         val trace = PresentationTrace.describe()
         assertTrue(trace, trace.contains("all-tasks-drag/start"))
         assertTrue(trace, trace.contains("all-tasks-drag/edge direction=1"))
-        assertTrue(trace, settled > 0f)
+        assertTrue("The real list must have scrolled",
+            ui.accessibilityNode("all-tasks:list").actionList.any {
+                it.id == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD ||
+                    it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id
+            })
     }
 
     @Test
     fun accessibilityExposesOnlyValidOrganizationActions() {
-        val expanded = TaskManagementComposeFixture.state().toggleExpanded(
-            TaskListCatalog.cardKey("morning", TaskSlot.MORNING),
-        )
-        compose.runOnUiThread { compose.activity.render(expanded) }
-        compose.waitForIdle()
-        val row = compose.onNodeWithTag(
-            "all-tasks:row:step:morning|MORNING:morning-step-0",
-        ).fetchSemanticsNode()
-        val actions = row.config[SemanticsActions.CustomActions]
-        val labels = actions.map { it.label }
+        ui.onActivity { it.render(TaskManagementComposeFixture.state().toggleExpanded(
+            TaskListCatalog.cardKey("morning", TaskSlot.MORNING))) }
+        val row = "all-tasks:row:step:morning|MORNING:morning-step-0"
+        ui.find(By.res(row), list)
+        val labels = ui.actionLabels(row)
         assertFalse(labels.contains("Schritt nach oben verschieben"))
         assertTrue(labels.contains("Schritt nach unten verschieben"))
         assertTrue(labels.contains("Schritt zur nächsten Aufgabe verschieben"))
-
-        val down = actions.first { it.label == "Schritt nach unten verschieben" }
-        compose.runOnUiThread { assertTrue(down.action()) }
-        assertEquals(
-            "step:morning-step-0:morning:morning-step-2",
-            compose.activity.lastMove,
-        )
-
-        val select = actions.first { it.label == "Schritt zum Tauschen auswählen" }
-        compose.runOnUiThread { assertTrue(select.action()) }
-        compose.waitForIdle()
-        compose.onNodeWithContentDescription(
-            "Schritt zum Tauschen ausgewählt.",
-            substring = true,
-        ).assertExists()
-        compose.onNodeWithTag("all-tasks:filters-button").performClick()
-        compose.onNodeWithTag("all-tasks:filter-sheet").assertExists()
-
-        compose.activityRule.scenario.recreate()
-        compose.waitForIdle()
-
-        compose.onNodeWithTag("all-tasks:filter-sheet").assertDoesNotExist()
-        compose.onNodeWithContentDescription(
-            "Schritt zum Tauschen ausgewählt.",
-            substring = true,
-        ).assertDoesNotExist()
-        val restoredActions = compose.onNodeWithTag(
-            "all-tasks:row:step:morning|MORNING:morning-step-1",
-        ).fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        assertFalse(restoredActions.any { it.label == "Mit ausgewähltem Schritt tauschen" })
+        ui.customAction(row, "Schritt nach unten verschieben")
+        assertEquals("step:morning-step-0:morning:morning-step-2", ui.read { it.lastMove })
+        ui.customAction(row, "Schritt zum Tauschen auswählen")
+        ui.find(By.descContains("Schritt zum Tauschen ausgewählt."), list)
+        ui.click(By.res("all-tasks:filters-button"))
+        ui.find(By.res("all-tasks:filter-sheet"))
+        activityRule.scenario.recreate()
+        ui.find(list)
+        ui.gone(By.res("all-tasks:filter-sheet"))
+        ui.gone(By.descContains("Schritt zum Tauschen ausgewählt."))
+        val restored = "all-tasks:row:step:morning|MORNING:morning-step-1"
+        ui.find(By.res(restored), list)
+        assertFalse(ui.actionLabels(restored).contains("Mit ausgewähltem Schritt tauschen"))
     }
 
     @Test
     fun directEditActionOpensTheExistingTaskEditorBoundary() {
-        compose.onNodeWithTag("all-tasks:edit:morning|MORNING").performClick()
+        ui.click(By.res("all-tasks:edit:morning|MORNING"), list)
+        ui.await("direct edit") { it.lastMove == "edit-task:morning" }
+    }
 
-        compose.waitUntil { compose.activity.lastMove == "edit-task:morning" }
+    private fun expandedFixture() = TaskManagementComposeFixture.state()
+        .toggleExpanded(TaskListCatalog.cardKey("morning", TaskSlot.MORNING))
+        .toggleExpanded(TaskListCatalog.cardKey("bed", TaskSlot.MORNING))
+
+    private fun message(title: Int, subtitle: Int) {
+        ui.find(By.text(ui.read { it.getString(title) }), list)
+        ui.find(By.text(ui.read { it.getString(subtitle) }), list)
     }
 
     private fun longPressDurationMillis(): Long =

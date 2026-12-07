@@ -226,7 +226,7 @@ class TaskEditorComposeInstrumentationTest {
         ui.await("wizard page $target") { it.state.navigation.page == target }
     }
     private fun scroll(): BySelector = By.res("task-editor:scroll:${state().navigation.page}" +
-        (state().navigation.expandedStepId?.let { ":$it" } ?: ""))
+        (state().navigation.expandedStepId?.let { ":$it" } ?: ":list"))
     private fun hideKeyboard() {
         ui.onActivity {
             ViewCompat.getWindowInsetsController(it.window.decorView)?.hide(WindowInsetsCompat.Type.ime())

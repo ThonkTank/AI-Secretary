@@ -2,6 +2,8 @@ package de.thonktank.autosecretary
 
 import android.app.Activity
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -94,6 +96,55 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
         val action = node.actionList.singleOrNull { it.label?.toString() == label }
             ?: throw AssertionError("Accessibility action not found: $tag / $label")
         assertTrue("Accessibility action rejected: $label", node.performAction(action.id))
+        instrumentation.waitForIdleSync()
+    }
+
+    /** Hold and move a real touchscreen pointer; always end or cancel it on failure. */
+    fun pointer(
+        x: Float,
+        y: Float,
+        destination: () -> Pair<Float, Float>,
+        holdMillis: Long = 0,
+        moveMillis: Long = 200,
+        holdAtEndMillis: Long = 0,
+        cancel: Boolean = false,
+        afterHold: () -> Unit = {},
+        afterMove: () -> Unit = {},
+    ) {
+        val down = SystemClock.uptimeMillis()
+        var lastX = x
+        var lastY = y
+        fun send(action: Int, px: Float, py: Float) {
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, px, py, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try {
+                assertTrue("Native pointer injection failed: $action", instrumentation.uiAutomation.injectInputEvent(event, true))
+            } finally { event.recycle() }
+            lastX = px
+            lastY = py
+        }
+        var ended = false
+        send(MotionEvent.ACTION_DOWN, x, y)
+        try {
+            val holdUntil = SystemClock.uptimeMillis() + holdMillis
+            while (SystemClock.uptimeMillis() < holdUntil) {
+                SystemClock.sleep(40)
+                send(MotionEvent.ACTION_MOVE, x, y)
+            }
+            afterHold()
+            val (targetX, targetY) = destination()
+            for (step in 1..12) {
+                SystemClock.sleep((moveMillis / 12).coerceAtLeast(1L))
+                send(MotionEvent.ACTION_MOVE, x + (targetX - x) * step / 12,
+                    y + (targetY - y) * step / 12)
+            }
+            if (holdAtEndMillis > 0) SystemClock.sleep(holdAtEndMillis)
+            afterMove()
+            send(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, targetX, targetY)
+            ended = true
+        } finally {
+            if (!ended) send(MotionEvent.ACTION_CANCEL, lastX, lastY)
+        }
         instrumentation.waitForIdleSync()
     }
 
