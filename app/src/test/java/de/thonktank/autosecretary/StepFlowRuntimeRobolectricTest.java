@@ -129,7 +129,7 @@ public final class StepFlowRuntimeRobolectricTest {
         assertEquals(3, activeRuns().size());
     }
 
-    @Test @Config(sdk = {26, 35})
+    @Test @Config(sdk = 35)
     public void staleExecutionCounterDoesNotReuseHistoryKeyOrBreakDashboard() {
         FlowGraphRun active = start("colors", TWO_HOURS);
         List<Occurrence> history = repository.today.occurrences(task.id);

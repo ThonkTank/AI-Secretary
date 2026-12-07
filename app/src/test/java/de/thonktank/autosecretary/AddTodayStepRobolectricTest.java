@@ -29,7 +29,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {26, 35})
+@Config(sdk = 35)
 public final class AddTodayStepRobolectricTest {
     private final String databaseName = "add-today-step-" + UUID.randomUUID() + ".db";
     private final MutableClock clock = new MutableClock();

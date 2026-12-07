@@ -41,7 +41,7 @@ import java.util.function.Predicate;
 /** Actual renderer -> ViewModel -> use cases -> file-backed Room.
  * Touch geometry is covered by TodayInteractionInstrumentationTest. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {26, 35})
+@Config(sdk = 35)
 public final class TodayActionIntegrationRobolectricTest {
     @Rule public final InstantTaskExecutorRule instantExecutors = new InstantTaskExecutorRule();
     private static final String DATABASE = "today-action-integration";

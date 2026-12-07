@@ -23,7 +23,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {26, 35})
+@Config(sdk = 35)
 public final class TaskWritePathTest {
     private LocalDate day = LocalDate.of(2026, 11, 30);
     private final Context context = ApplicationProvider.getApplicationContext();

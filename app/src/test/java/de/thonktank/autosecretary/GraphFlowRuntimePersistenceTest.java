@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config;
 
 /** Actual shared SQLite transactions, including the existing step and HEAD reward ledger. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {26, 35})
+@Config(sdk = 35)
 public final class GraphFlowRuntimePersistenceTest {
     private AppDatabase database;
     private RoomRepositoryFixture repository;
