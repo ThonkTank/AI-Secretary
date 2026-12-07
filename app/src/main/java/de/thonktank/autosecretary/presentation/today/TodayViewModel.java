@@ -484,10 +484,10 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private void run(UiCommand key, Runnable action) {
-        runTodayReward(key, () -> {
+        runCommand(key, () -> {
             action.run();
             return null;
-        });
+        }, true);
     }
 
     private void runTodayReward(UiCommand key, Supplier<RewardReceipt> action) {
