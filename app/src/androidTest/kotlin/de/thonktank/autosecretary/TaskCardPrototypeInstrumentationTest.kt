@@ -289,15 +289,26 @@ class TaskCardPrototypeInstrumentationTest {
     private fun dragToNextRow(moving: String, target: String, cancelDrag: Boolean) {
         findTag("prototype:step:$target")
         val origin = findTag("prototype:step:$moving:title").visibleBounds
+        val movingBounds = ui.find(By.res("prototype:step:$moving")).visibleBounds
+        val targetBounds = ui.find(By.res("prototype:step:$target")).visibleBounds
+        val viewport = ui.find(scrollView).visibleBounds
+        val endY = (targetBounds.exactCenterY() +
+            (origin.exactCenterY() - movingBounds.exactCenterY()) + targetBounds.height() * .25f)
+            .coerceIn(viewport.top + 2f, viewport.bottom - 2f)
+        assertTrue("The pointer must cross the next row boundary", endY > origin.exactCenterY())
+        PresentationTrace.clear()
         ui.pointer(origin.exactCenterX(), origin.exactCenterY(),
-            destination = {
-                val destination = ui.find(By.res("prototype:step:$target")).visibleBounds
-                origin.exactCenterX() to (destination.bottom - 2f)
-            },
+            destination = { origin.exactCenterX() to endY },
             holdMillis = ViewConfiguration.getLongPressTimeout().toLong() + 150L,
-            moveMillis = 200, cancel = cancelDrag,
-            afterHold = { await { state().feature.reorder.phase == TodayFeatureState.Reorder.Phase.DRAGGING } },
-            afterMove = { await { state().feature.reorder.previewOrder != state().feature.reorder.canonicalOrder } })
+            moveMillis = 300, cancel = cancelDrag,
+            afterHold = { ui.await("card long press") {
+                it.currentState().feature.reorder.phase == TodayFeatureState.Reorder.Phase.DRAGGING
+            } },
+            afterMove = { ui.await("card preview crosses next row") {
+                val reorder = it.currentState().feature.reorder
+                reorder.phase == TodayFeatureState.Reorder.Phase.DRAGGING &&
+                    reorder.previewOrder != reorder.canonicalOrder
+            } })
     }
 
     private fun findTag(tag: String) = ui.find(By.res(tag), scrollView)

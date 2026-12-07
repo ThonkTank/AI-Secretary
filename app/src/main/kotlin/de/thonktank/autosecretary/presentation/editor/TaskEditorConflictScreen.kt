@@ -61,6 +61,7 @@ internal fun TaskEditorConflictScreen(
         }
         if (state.feedback.storageError.isNotEmpty()) EditorText(state.feedback.storageError, Color(palette.bad), 16)
         EditorButton(stringResource(R.string.action_save), palette, { onAction(TaskEditorAction.save()) },
+            modifier = Modifier.testTag("task-editor:conflict-save"),
             enabled = conflict.complete(), primary = true)
         EditorButton(stringResource(R.string.ask_discard_keep), palette,
             { onAction(TaskEditorAction.closeConflict()) })

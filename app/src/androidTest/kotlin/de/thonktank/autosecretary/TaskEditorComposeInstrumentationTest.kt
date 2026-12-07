@@ -55,9 +55,10 @@ class TaskEditorComposeInstrumentationTest {
         render(mine.withConflict(TaskEditorConflict.from(error)))
         ui.find(By.text("Eigener Titel"), scroll())
         ui.find(By.text("Geänderter Titel"), scroll())
-        assertFalse(ui.find(By.text("Speichern"), scroll()).isEnabled)
+        assertDisabled("task-editor:conflict-save", "Speichern", scroll())
+        assertEquals(0, ui.read { it.saveCount })
         ui.click(By.res("task-editor:conflict:TITLE:true"), scroll())
-        ui.click(By.text("Speichern"), scroll())
+        ui.click(By.res("task-editor:conflict-save"), scroll())
         ui.await("conflict resolved and save requested") { it.saveCount == 1 }
     }
 
@@ -69,7 +70,8 @@ class TaskEditorComposeInstrumentationTest {
         ui.click(By.text("Speichern"))
         ui.await("one save") { it.saveCount == 1 && it.state.saving }
         assertEquals("Morgenroutine", state().draft.title)
-        assertFalse(ui.find(By.text("Bitte kurz warten …")).isEnabled)
+        assertDisabled("task-editor:primary", "Bitte kurz warten …")
+        assertEquals(1, ui.read { it.saveCount })
     }
 
     @Test
@@ -85,7 +87,13 @@ class TaskEditorComposeInstrumentationTest {
             "Notiz" to EditorUiState.Page.TITLE,
         )
         for ((label, target) in targets) {
+            val previous = state()
             render(summary)
+            // The outgoing page is still composed during AnimatedContent's transition.
+            if (previous.navigation.page != EditorUiState.Page.SUMMARY) {
+                ui.gone(By.res(pageTag(previous)))
+            }
+            ui.find(By.res(pageTag(summary)))
             ui.click(By.descContains(label), scroll())
             ui.await("summary return target $label") {
                 it.state.navigation.page == target && it.state.navigation.returnToSummary
@@ -192,13 +200,15 @@ class TaskEditorComposeInstrumentationTest {
         render(taskEditorComposeReferenceState().withPage(EditorUiState.Page.SUMMARY, false))
         ui.click(By.text("Speichern"))
         ui.await("save") { it.saveCount == 1 && it.state.saving }
-        assertFalse(ui.find(By.text("Bitte kurz warten …")).isEnabled)
+        assertDisabled("task-editor:primary", "Bitte kurz warten …")
+        assertEquals(1, ui.read { it.saveCount })
         render(taskEditorComposeEditReferenceState().withPage(EditorUiState.Page.SUMMARY, false))
         ui.click(By.text("Löschen"))
         ui.find(By.res("task-editor:prompt"))
         ui.click(By.text("Löschen"))
         ui.await("delete") { it.deleteCount == 1 && it.state.saving }
-        assertFalse(ui.find(By.text("Bitte kurz warten …")).isEnabled)
+        assertDisabled("task-editor:primary", "Bitte kurz warten …")
+        assertEquals(1, ui.read { it.deleteCount })
         render(taskEditorComposeReferenceState())
         ui.click(By.desc("abbrechen"))
         activityRule.scenario.recreate()
@@ -219,6 +229,18 @@ class TaskEditorComposeInstrumentationTest {
         ui.find(By.desc("Dehnen nach unten verschieben"), scroll())
     }
 
+    private fun assertDisabled(tag: String, label: String, viewport: BySelector? = null) {
+        // Text children can be enabled although the real button is disabled.
+        ui.find(By.text(label), viewport)
+        val button = ui.find(By.res(tag).enabled(false), viewport)
+        assertFalse("The actual button must be disabled: $tag", button.isEnabled)
+        // Also prove an attempted repeat press cannot cross the host boundary.
+        ui.click(By.res(tag).enabled(false), viewport)
+    }
+
+    private fun pageTag(state: EditorUiState): String =
+        "task-editor:scroll:${state.navigation.page}:${state.navigation.expandedStepId ?: "list"}"
+
     private fun render(state: EditorUiState) = ui.onActivity { it.render(state) }
     private fun state() = ui.read { it.state }
     private fun next(target: EditorUiState.Page) {
@@ -228,7 +250,7 @@ class TaskEditorComposeInstrumentationTest {
     private fun scroll(): BySelector {
         val state = state()
         return if (state.conflict != null) By.res("task-editor:conflict")
-        else By.res("task-editor:scroll:${state.navigation.page}:${state.navigation.expandedStepId ?: "list"}")
+        else By.res(pageTag(state))
     }
     private fun hideKeyboard() {
         ui.onActivity {

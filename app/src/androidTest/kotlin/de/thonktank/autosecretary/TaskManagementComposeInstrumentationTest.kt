@@ -1,7 +1,6 @@
 package de.thonktank.autosecretary
 
 import android.view.ViewConfiguration
-import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.uiautomator.By
 import de.thonktank.autosecretary.domain.model.TaskSlot
@@ -101,7 +100,7 @@ class TaskManagementComposeInstrumentationTest {
         ui.find(By.text("Aufgabe 0"), list)
         ui.gone(By.text("Aufgabe 199"))
 
-        ui.find(By.text("Aufgabe 199"), list, maxScrolls = 100)
+        ui.scrollListTo("all-tasks:list", By.text("Aufgabe 199"))
         ui.gone(By.text("Aufgabe 0"))
     }
 
@@ -149,18 +148,29 @@ class TaskManagementComposeInstrumentationTest {
         ui.onActivity { it.render(TaskManagementComposeFixture.longDragState(60)) }
         val start = ui.find(By.res("all-tasks:row:step:drag-source|MORNING:drag-source-step-0"), list).visibleBounds
         val bounds = ui.find(list).visibleBounds
+        val rowPrefix = "all-tasks:row:task:drag-target-"
+        val before = ui.visibleRows(rowPrefix)
+        assertTrue("The starting viewport must contain target rows", before.isNotEmpty())
+        fun firstIndex(rows: Map<String, android.graphics.Rect>): Int =
+            rows.keys.minOf { it.removePrefix(rowPrefix).substringBefore('|').toInt() }
         PresentationTrace.clear()
         ui.pointer(start.exactCenterX(), start.exactCenterY(),
             destination = { start.exactCenterX() to (bounds.bottom - 2f) },
-            holdMillis = longPressDurationMillis(), moveMillis = 100, holdAtEndMillis = 2_000)
+            holdMillis = longPressDurationMillis(), moveMillis = 100, holdAtEndMillis = 2_000,
+            afterMove = {
+                // Capture geometry BEFORE drop: a reordered row must not masquerade as scrolling.
+                val during = ui.visibleRows(rowPrefix)
+                assertTrue("The scrolled viewport must contain target rows", during.isNotEmpty())
+                val moved = firstIndex(during) > firstIndex(before) ||
+                    before.any { (tag, old) -> during[tag]?.let { it.top < old.top - 4 } == true }
+                assertTrue("Held pointer did not move the real viewport: $before -> $during", moved)
+            })
+        ui.await("edge auto-scroll stopped") {
+            PresentationTrace.describe().contains("all-tasks-drag/edge direction=0")
+        }
         val trace = PresentationTrace.describe()
         assertTrue(trace, trace.contains("all-tasks-drag/start"))
         assertTrue(trace, trace.contains("all-tasks-drag/edge direction=1"))
-        assertTrue("The real list must have scrolled",
-            ui.accessibilityNode("all-tasks:list").actionList.any {
-                it.id == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD ||
-                    it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id
-            })
     }
 
     @Test

@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary
 
 import android.app.Activity
+import android.graphics.Rect
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
@@ -8,6 +9,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -56,8 +58,53 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
     }
 
     fun click(selector: BySelector, scroll: BySelector? = null) {
-        find(selector, scroll).click()
+        // AnimatedContent can replace a node between discovery and the tap.
+        // Retry only discovery/bounds, never a click that may already have fired.
+        val bounds = try {
+            find(selector, scroll).visibleBounds
+        } catch (_: StaleObjectException) {
+            find(selector, scroll).visibleBounds
+        }
+        assertTrue("Empty click bounds for $selector", !bounds.isEmpty)
+        assertTrue("Native tap failed for $selector", device.click(bounds.centerX(), bounds.centerY()))
         instrumentation.waitForIdleSync()
+    }
+
+    /** Scroll the actual tagged native viewport; a missing scroll-finished event is not an end-of-list proof. */
+    fun scrollListTo(tag: String, selector: BySelector, maxPages: Int = 100): UiObject2 {
+        repeat(maxPages) {
+            device.wait(Until.findObject(selector), 300)?.let { return it }
+            val node = accessibilityNode(tag)
+            val action = node.actionList.firstOrNull {
+                it.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD ||
+                    it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_DOWN.id
+            }
+            if (action == null || !node.performAction(action.id)) {
+                val bounds = find(By.res(tag)).visibleBounds
+                val inset = (bounds.height() / 8).coerceAtLeast(1)
+                assertTrue("Native list swipe failed for $tag",
+                    device.swipe(bounds.centerX(), bounds.bottom - inset,
+                        bounds.centerX(), bounds.top + inset, 24))
+            }
+            device.wait(Until.findObject(selector), 650)?.let { return it }
+        }
+        throw AssertionError("Native element not reachable after $maxPages pages in $tag: $selector")
+    }
+
+    /** Snapshot actual visible row geometry, including while a pointer is still held. */
+    fun visibleRows(prefix: String): Map<String, Rect> {
+        val result = linkedMapOf<String, Rect>()
+        fun walk(node: AccessibilityNodeInfo) {
+            val tag = node.viewIdResourceName
+            if (node.isVisibleToUser && tag != null && tag.startsWith(prefix)) {
+                val bounds = Rect()
+                node.getBoundsInScreen(bounds)
+                if (!bounds.isEmpty) result[tag] = bounds
+            }
+            for (index in 0 until node.childCount) node.getChild(index)?.let(::walk)
+        }
+        instrumentation.uiAutomation.rootInActiveWindow?.let(::walk)
+        return result
     }
 
     fun replaceText(selector: BySelector, text: String, scroll: BySelector? = null) {

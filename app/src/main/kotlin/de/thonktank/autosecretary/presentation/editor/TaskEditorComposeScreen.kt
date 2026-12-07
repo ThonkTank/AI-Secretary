@@ -298,7 +298,7 @@ private fun EditorFooter(
             },
             enabled = !state.saving && !TaskEditorStateReducer.hasVisibleBlockingIssue(state, detail),
             primary = true,
-            modifier = Modifier.height(52.dp),
+            modifier = Modifier.height(52.dp).testTag("task-editor:primary"),
         )
     }
     val secondary: @Composable () -> Unit = {
