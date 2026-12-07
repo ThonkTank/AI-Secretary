@@ -51,6 +51,23 @@ fallen selbst unter `full`; die signierte Releaseprüfung bleibt auch für spät
 
 Messverfahren und Historie des Renderers stehen im [Wood-Grain-Benchmark](wood-grain-benchmark.md). Für geräteabhängige Aussagen den getesteten Build, die Plattform und das beobachtete Ergebnis angeben.
 
+### Entscheidung zum Gradle-Build-Cache
+
+Der [begrenzte Versuch vom 7. Dezember 2026](https://github.com/ThonkTank/AI-Secretary/actions/runs/47723716655/job/146317033371)
+am Produktstand [`9009b27a`](https://github.com/ThonkTank/AI-Secretary/commit/9009b27a29ceb0f6745045480ea228aa89b3352a)
+führte zu keiner globalen Aktivierung. Ein unsignierter, paketähnlicher Producer mit echten
+Versions- und Upgrade-Eingaben befüllte einen lokalen Cache für die normalen
+Instrumentierungs-APKs. Drei Paare mit frischen Quellverzeichnissen, warmen Abhängigkeiten
+und unverändertem, schreibgeschütztem Cache sparten lokal 3,31 bis 5,89 Sekunden,
+im Median 4,73 Sekunden. Beide APKs waren in jedem Vergleichspaar bytegleich.
+
+Die zentrale App- und Testkompilierung lief weiterhin. Der vollständige Cachebestand
+umfasste 618,29 MiB; 582,44 MiB davon entfielen auf `:app:compressReleaseAssets`, dessen
+Ergebnis diese Verbraucher nicht verwendeten. Der belegte Nutzen dieses Übergabepfads
+ist für eine ungefilterte globale Aktivierung zu gering. Deshalb endet der Versuch ohne
+Übernahme. Tatsächlicher Actions-Netztransfer, zusätzliche Cache-Schreibzeit des Paketjobs
+und eine Nettoänderung der vollständigen CI-Laufzeit wurden nicht gemessen.
+
 ## Native Testergebnisse auswerten
 
 Die beiden nativen CI-Matrizen starten über
