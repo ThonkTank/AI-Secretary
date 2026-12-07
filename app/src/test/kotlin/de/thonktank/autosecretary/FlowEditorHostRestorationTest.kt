@@ -42,7 +42,9 @@ class FlowEditorHostRestorationTest {
         }
         original.openStep(editedId)
         original.field("name", "Buntwäsche")
-        original.field("duration", "0,")
+        original.changeWaitAmount("0,")
+        original.changeWaitUnit(FlowWaitUnit.HOURS)
+        original.changeAskOnStart(true)
         val saved = Bundle()
         try { first.pause().saveInstanceState(saved).stop() } finally { first.destroy() }
         val references = editorReferences(saved)
@@ -74,7 +76,7 @@ class FlowEditorHostRestorationTest {
             val form = requireNotNull(editor.state.value.form)
             assertEquals(editedId, form.id)
             assertEquals("Buntwäsche", form.fields["name"])
-            assertEquals("0,", form.fields["duration"])
+            assertEquals(FlowWaitInput("0,", FlowWaitUnit.HOURS, true), form.waitInput)
             editor.closeForm()
             assertEquals("Schritt 104", editor.state.value.draft.step(editedId).text)
             for (index in 103 downTo 4) {

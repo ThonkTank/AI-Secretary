@@ -7,6 +7,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.*
+import de.thonktank.autosecretary.domain.model.FlowDelayPolicy
 import de.thonktank.autosecretary.domain.model.FlowTileGraph
 import org.junit.Assert.*
 import org.junit.Before
@@ -165,8 +166,12 @@ class FlowTileEditorInstrumentationTest {
         assertNotNull(button("Name"))
         assertNotNull(button("Wartezeit danach"))
         assertNotNull(button("Beim Start nachfragen"))
+        assertNotNull(button("Start alle … Tage"))
         activityRule.scenario.onActivity {
-            assertEquals(setOf("name", "duration", "unit", "ask", "days"), it.editor.state.value.form!!.fields.keys)
+            val form = requireNotNull(it.editor.state.value.form)
+            assertEquals(ids.first(), form.id)
+            assertEquals("1", form.fields["days"])
+            assertEquals(FlowWaitInput("0", FlowWaitUnit.MINUTES, false), form.waitInput)
         }
         assertFalse(device.hasObject(By.textContains("Zeitoptionen")))
         assertFalse(device.hasObject(By.textContains("Nach Ablauf bestätigen")))
@@ -264,16 +269,53 @@ class FlowTileEditorInstrumentationTest {
         val input = nameInput()
         input.text = "Buntwäsche"
         awaitFormName("Buntwäsche")
+        durationInput().click()
+        durationInput().text = "0,"
+        awaitWaitInput(FlowWaitInput("0,", FlowWaitUnit.MINUTES, false))
+        device.pressBack()
+        clickAccessibleTag("flow-editor:unit")
+        clickAccessibleLabel("Stunden")
+        clickAccessibleLabel("Beim Start nachfragen")
+        val unfinishedWait = FlowWaitInput("0,", FlowWaitUnit.HOURS, true)
+        awaitWaitInput(unfinishedWait)
         activityRule.scenario.recreate()
         awaitFormName("Buntwäsche")
+        awaitWaitInput(unfinishedWait)
+        repeat(5) { scrollAccessible(forward = false) }
         assertEquals("Buntwäsche", nameInput().text)
+        assertEquals("0,", durationInput().text)
         assertNotNull(button("Beim Start nachfragen"))
         activityRule.scenario.onActivity { assertEquals("Buntwäsche", it.editor.state.value.form!!.fields["name"]) }
+
+        durationInput().click()
+        durationInput().text = "1,5"
+        awaitWaitInput(FlowWaitInput("1,5", FlowWaitUnit.HOURS, true))
+        device.pressBack()
+        tapButton("Speichern")
+        assertTrue(device.wait(Until.gone(By.res("flow-editor:form")), 5_000))
+        activityRule.scenario.onActivity {
+            val state = it.editor.state.value
+            assertEquals("Buntwäsche", state.draft.step(ids.first()).text)
+            assertEquals(FlowDelayPolicy.rememberLast(5_400_000L), state.draft.waits.getValue(ids.first()))
+            assertTrue(state.canUndo)
+        }
+        tapButton("Rückgängig")
+        assertTrue(device.wait(Until.hasObject(By.desc("Waschen")), 5_000))
+        activityRule.scenario.onActivity {
+            val state = it.editor.state.value
+            assertEquals("Waschen", state.draft.step(ids.first()).text)
+            assertEquals(FlowDelayPolicy.fixed(0), state.draft.waits.getValue(ids.first()))
+            assertFalse(state.canUndo)
+        }
     }
 
     private fun nameInput(): UiObject2 = requireNotNull(device.wait(
         Until.findObject(By.res("flow-editor:name").clazz("android.widget.EditText")), 5_000
     )) { "Missing editable name field" }
+
+    private fun durationInput(): UiObject2 = requireNotNull(device.wait(
+        Until.findObject(By.res("flow-editor:duration").clazz("android.widget.EditText")), 5_000
+    )) { "Missing editable wait field" }
 
     private fun stableRoot(): AccessibilityNodeInfo {
         // From API 30, waitForStable dereferences getWindow().displayId. Older Android
@@ -396,6 +438,18 @@ class FlowTileEditorInstrumentationTest {
             SystemClock.sleep(20)
         } while (SystemClock.uptimeMillis() < deadline)
         assertEquals("Step input did not reach the editor state", expected, actual)
+    }
+
+    private fun awaitWaitInput(expected: FlowWaitInput) {
+        val deadline = SystemClock.uptimeMillis() + 5_000
+        var actual: FlowWaitInput? = null
+        do {
+            instrumentation.waitForIdleSync()
+            activityRule.scenario.onActivity { actual = it.editor.state.value.form?.waitInput }
+            if (actual == expected) return
+            SystemClock.sleep(20)
+        } while (SystemClock.uptimeMillis() < deadline)
+        assertEquals("Wait input did not reach the editor state", expected, actual)
     }
 
     private fun assertGraph(predicate: (FlowTileGraph) -> Boolean) {

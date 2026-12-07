@@ -39,13 +39,16 @@ class FlowEditorViewModelTest {
     @Test fun firstStepFormSavesCadenceAndWaitTogether() {
         val vm = FlowEditorViewModel(ApplicationProvider.getApplicationContext(), FlowEditorDraft.empty(), SavedStateHandle())
         vm.openStep(null)
-        assertEquals(setOf("name", "duration", "unit", "ask", "days"), vm.state.value.form!!.fields.keys)
-        vm.field("name", "Waschen"); vm.field("duration", "2"); vm.field("unit", "3600000")
-        vm.field("ask", "true"); vm.field("days", "5"); vm.submitForm()
+        val form = requireNotNull(vm.state.value.form)
+        assertEquals("", form.fields["name"])
+        assertEquals("1", form.fields["days"])
+        assertEquals(FlowWaitInput("0", FlowWaitUnit.MINUTES, false), form.waitInput)
+        vm.field("name", "Waschen"); vm.changeWaitAmount("2"); vm.changeWaitUnit(FlowWaitUnit.HOURS)
+        vm.changeAskOnStart(true); vm.field("days", "5"); vm.submitForm()
         val draft = vm.state.value.draft
         assertNull(vm.state.value.form)
         assertEquals(5, draft.steps.single().intervalDays)
-        assertEquals(7_200_000, draft.waits.getValue(draft.steps.single().id).defaultDelayMillis)
+        assertEquals(7_200_000L, draft.waits.getValue(draft.steps.single().id).defaultDelayMillis)
         assertEquals(FlowDelayPolicy.Mode.REMEMBER_LAST, draft.waits.getValue(draft.steps.single().id).mode)
         vm.undo(); assertTrue(vm.state.value.draft.steps.isEmpty())
     }
@@ -57,23 +60,39 @@ class FlowEditorViewModelTest {
         val (source, target) = draft.graph.stepIds
         vm.openStep(source)
         vm.field("name", "Start")
+        vm.changeWaitAmount("2")
+        vm.changeWaitUnit(FlowWaitUnit.HOURS)
+        vm.changeAskOnStart(true)
         vm.field("days", "0")
         vm.stageStepPosition("JOIN", "B als gemeinsamen Folgeschritt", target)
         vm.submitForm()
         assertNotNull(vm.state.value.error)
         assertSame(draft, vm.state.value.draft)
+        assertFalse(vm.state.value.canUndo)
         vm.closeForm()
+        assertSame(draft, vm.state.value.draft)
         assertFalse(vm.state.value.canUndo)
         vm.openStep(source)
+        assertEquals("A", vm.state.value.form!!.fields["name"])
+        assertEquals(FlowWaitInput("0", FlowWaitUnit.MINUTES, false), vm.state.value.form!!.waitInput)
+        vm.field("name", "Start")
+        vm.changeWaitAmount("2")
+        vm.changeWaitUnit(FlowWaitUnit.HOURS)
+        vm.changeAskOnStart(true)
         vm.field("days", "5")
         vm.stageStepPosition("JOIN", "B als gemeinsamen Folgeschritt", target)
+        assertSame(draft, vm.state.value.draft)
+        assertFalse(vm.state.value.canUndo)
         vm.submitForm()
+        assertEquals("Start", vm.state.value.draft.step(source).text)
+        assertEquals(FlowDelayPolicy.rememberLast(7_200_000L), vm.state.value.draft.waits.getValue(source))
         assertEquals(listOf(source), vm.state.value.draft.graph.predecessors(target))
         assertEquals(5, vm.state.value.draft.step(source).intervalDays)
         vm.openStep(target)
         assertFalse("days" in vm.state.value.form!!.fields)
         vm.undo()
         assertSame(draft, vm.state.value.draft)
+        assertFalse(vm.state.value.canUndo)
     }
 
     @Test fun formHistoryAndCapacityDraftSurviveActualParcelRoundTrip() {
@@ -104,9 +123,39 @@ class FlowEditorViewModelTest {
         val vm = FlowEditorViewModel(ApplicationProvider.getApplicationContext(), initial, SavedStateHandle())
         vm.openStep(initial.steps.single().id); vm.submitForm()
         assertEquals(1234L, vm.state.value.draft.waits.values.single().defaultDelayMillis)
-        vm.openStep(initial.steps.single().id); vm.field("duration", "-1"); vm.submitForm()
+        vm.undo()
+        assertSame(initial, vm.state.value.draft)
+        assertFalse(vm.state.value.canUndo)
+        vm.openStep(initial.steps.single().id)
+        vm.field("name", "Geändert")
+        vm.field("days", "5")
+        vm.changeWaitAmount("-1")
+        vm.submitForm()
         assertNotNull(vm.state.value.error); assertNotNull(vm.state.value.form)
-        assertEquals(1234L, vm.state.value.draft.waits.values.single().defaultDelayMillis)
+        assertEquals("-1", vm.state.value.form!!.waitInput!!.amountText)
+        assertSame(initial, vm.state.value.draft)
+        assertFalse(vm.state.value.canUndo)
+        vm.closeForm()
+        assertSame(initial, vm.state.value.draft)
+        assertFalse(vm.state.value.canUndo)
+    }
+
+    @Test fun waitActionsIgnoreClosedAndNonStepForms() {
+        val initial = FlowEditorDraft.empty().addStep("Waschen", FlowDelayPolicy.fixed(60_000L))
+        val vm = FlowEditorViewModel(ApplicationProvider.getApplicationContext(), initial, SavedStateHandle())
+        val closed = vm.state.value
+        vm.changeWaitAmount("2"); vm.changeWaitUnit(FlowWaitUnit.HOURS); vm.changeAskOnStart(true)
+        assertSame(closed, vm.state.value)
+
+        vm.openResource(null)
+        vm.field("name", "Maschine")
+        val resource = vm.state.value
+        vm.changeWaitAmount("2"); vm.changeWaitUnit(FlowWaitUnit.HOURS); vm.changeAskOnStart(true)
+        assertSame(resource, vm.state.value)
+        assertNull(vm.state.value.form!!.waitInput)
+        assertEquals("Maschine", vm.state.value.form!!.fields["name"])
+        assertSame(initial, vm.state.value.draft)
+        assertFalse(vm.state.value.canUndo)
     }
 
     @Test fun capacitiesCanBeAcquiredAndReleasedAtTheSameStepAfterItsWait() {
@@ -134,8 +183,12 @@ class FlowEditorViewModelTest {
         val initial = FlowEditorDraft.empty().addStep("Waschen", wait)
         val vm = FlowEditorViewModel(ApplicationProvider.getApplicationContext(), initial, SavedStateHandle())
         vm.openStep(initial.steps.single().id)
+        assertEquals(FlowWaitInput("2", FlowWaitUnit.MINUTES, true), vm.state.value.form!!.waitInput)
         vm.field("name", "Buntwäsche"); vm.submitForm()
-        assertEquals(wait, vm.state.value.draft.waits.values.single())
+        val preserved = vm.state.value.draft.waits.values.single()
+        assertEquals(wait, preserved)
+        assertEquals(60_000L, preserved.defaultDelayMillis)
+        assertEquals(120_000L, requireNotNull(preserved.lastUsedDelayMillis))
     }
 
     @Test fun saveReopensBrokenCapacityBindingAfterTileWasMoved() {

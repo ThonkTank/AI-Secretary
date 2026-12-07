@@ -36,11 +36,12 @@ class FlowEditorSessionStoreTest {
         val revision = File(directory(), "${current.id}.draft")
         assertTrue(revision.setLastModified(1_600_000_000_000L))
         val text = " roh 🪴, ".repeat(9000) + '\uD83D'
-        val fields = mutableMapOf("duration" to text)
+        val fields = mutableMapOf("name" to "Entwurf 🪴")
+        val waitInput = FlowWaitInput(text, FlowWaitUnit.DAYS, true)
         val renamed = current.copy(draft = structure.rename("  Titel 🪴  "))
         store.schedule(FlowSessionSnapshot(renamed, listOf(before), page = 2,
-            form = FlowEditorForm("step", stepId, fields), error = "Eingabe prüfen", loadId = "existing"))
-        fields["duration"] = "changed after enqueue"
+            form = FlowEditorForm("step", stepId, fields, waitInput), error = "Eingabe prüfen", loadId = "existing"))
+        fields["name"] = "changed after enqueue"
         store.close()
 
         val reopened = store()
@@ -48,7 +49,8 @@ class FlowEditorSessionStoreTest {
         assertEquals(1_600_000_000_000L, revision.lastModified())
         assertEquals(2, directory().listFiles()!!.count { it.extension == "draft" })
         assertEquals("  Titel 🪴  ", recovered.current.draft.name)
-        assertEquals(text, recovered.form!!.fields["duration"])
+        assertEquals(waitInput, recovered.form!!.waitInput)
+        assertEquals(mapOf("name" to "Entwurf 🪴"), recovered.form!!.fields)
         assertEquals("Anfang", recovered.history.single().draft.name)
         assertEquals(2, recovered.page)
         assertEquals("existing", recovered.loadId)
@@ -66,6 +68,72 @@ class FlowEditorSessionStoreTest {
         assertEquals("  Titel 🪴  ", replay.pending.draft.name)
         reopened.discard()
         assertFalse(directory().exists())
+    }
+
+    @Test fun versionOneStepFormPreservesRawInputUndoAndFrozenSave() {
+        val recovered = restoreVersionOneHead("step-raw")
+        val form = requireNotNull(recovered.form)
+        assertEquals("step", form.kind)
+        assertEquals("draft:1", form.id)
+        assertEquals(FlowWaitInput("0,", FlowWaitUnit.HOURS, false), form.waitInput)
+        assertEquals(mapOf("name" to "Geändert 🪴", "days" to "5"), form.fields)
+        assertEquals("  Titel 🪴  ", recovered.current.draft.name)
+        assertEquals("Anfang", recovered.history.single().draft.name)
+        assertEquals("legacy-request", recovered.pendingKey)
+        assertEquals(recovered.current.id, recovered.pending!!.id)
+        assertEquals("Eingefroren", recovered.pending!!.draft.name)
+        assertEquals("Eingabe prüfen", recovered.error)
+    }
+
+    @Test fun versionOnePartialStepKeepsRawUtf16AndFillsOnlyMissingWaitFields() {
+        val form = requireNotNull(restoreVersionOneHead("step-partial").form)
+        assertEquals(FlowWaitInput(" roh 🪴, ".repeat(9000) + '\uD83D', FlowWaitUnit.HOURS, true), form.waitInput)
+        assertTrue(form.fields.isEmpty())
+    }
+
+    @Test fun versionOneCadenceFormUsesTheRememberedWaitAndKeepsItsOwnFields() {
+        val form = requireNotNull(restoreVersionOneHead("cadence-defaults").form)
+        assertEquals("cadence", form.kind)
+        assertEquals(FlowWaitInput("2", FlowWaitUnit.HOURS, true), form.waitInput)
+        assertEquals(mapOf("days" to "5"), form.fields)
+    }
+
+    @Test fun versionOnePositionedStepDoesNotRegainRemovedCadenceFields() {
+        val form = requireNotNull(restoreVersionOneHead("step-positioned").form)
+        assertEquals(FlowWaitInput("1,5", FlowWaitUnit.MINUTES, true), form.waitInput)
+        assertEquals(mapOf("name" to "Geändert", "position.action" to "AFTER",
+            "position.target" to "draft:2", "position.label" to "Nach Trocknen"), form.fields)
+    }
+
+    @Test fun versionOneNewStepDefaultsToZeroMinutesWithoutAsking() {
+        val form = requireNotNull(restoreVersionOneHead("new-step-defaults").form)
+        assertNull(form.id)
+        assertEquals(FlowWaitInput("0", FlowWaitUnit.MINUTES, false), form.waitInput)
+        assertEquals(mapOf("name" to "Neu"), form.fields)
+    }
+
+    @Test fun versionOneUnknownUnitIsRejectedInsteadOfChangingTheInput() {
+        assertThrows(IOException::class.java) { restoreVersionOneHead("step-unknown-unit") }
+    }
+
+    /**
+     * Fixed binary heads follow the v1 layout at 9f5dfae3. They were generated independently
+     * with Python big-endian primitives/UTF-16/CRC32, not by either version of this Kotlin codec.
+     * Only the unchanged structural draft files are written here; the form bytes stay frozen.
+     */
+    private fun restoreVersionOneHead(name: String): FlowSessionSnapshot {
+        val currentId = "11111111-1111-4111-8111-111111111111"
+        val previousId = "22222222-2222-4222-8222-222222222222"
+        val current = FlowEditorDraft.empty()
+            .appendStep("Waschen", FlowDelayPolicy.rememberLast(86_400_000L).remember(7_200_000L))
+            .appendStep("Trocknen", FlowDelayPolicy.fixed(0))
+        assertTrue(directory().mkdirs() || directory().isDirectory)
+        File(directory(), "$currentId.draft").writeBytes(FlowSessionCodec.encodeDraft(current))
+        File(directory(), "$previousId.draft").writeBytes(FlowSessionCodec.encodeDraft(FlowEditorDraft.empty()))
+        requireNotNull(javaClass.getResourceAsStream("/flow-session-v1/$name.head")).use {
+            File(directory(), "head").writeBytes(it.readBytes())
+        }
+        return store().restore()
     }
 
     @Test fun failedWritePreservesPreviousHeadAndCanBeRetried() {
