@@ -37,15 +37,10 @@ def selectors(selection: str) -> tuple[str, ...]:
     return values
 
 
-# The two install phases belong to the independently signed upgrade gate. During
-# the transition, the old Compose-only join proof is superseded by the existing
-# nativeAccessibilityCanJoinAndUndoWithoutDraggingATile proof.
-TRANSITION_EXCLUSIONS = {
+# The two install phases belong to the independently signed upgrade gate.
+SIGNED_UPGRADE_EXCLUSIONS = {
     "de.thonktank.autosecretary.UpgradePersistenceTest": {
         "seedPreviousVersion", "currentVersionStartsAndReadsPreviousData",
-    },
-    "de.thonktank.autosecretary.FlowTileEditorAccessibleInstrumentationTest": {
-        "explicitJoinIsAvailableWithoutDraggingAndIsNotAppliedBeforeConfirmation",
     },
 }
 TEST_ANNOTATION = re.compile(r"(?m)^[ \t]*@Test\b")
@@ -63,7 +58,6 @@ def inventory(root: Path) -> tuple[str, ...]:
     omitting them. The real execution must match the complete selected inventory.
     """
     identities = []
-    observed_exclusions = set()
     for path in sorted(root.rglob("*")):
         if path.suffix not in {".java", ".kt"} or not path.is_file():
             continue
@@ -80,11 +74,10 @@ def inventory(root: Path) -> tuple[str, ...]:
         if package is None or re.search(r"\bclass\s+" + re.escape(path.stem) + r"\b", source) is None:
             raise ValueError(f"Cannot bind native test class: {path}")
         name = f"{package.group(1)}.{path.stem}"
-        excluded = TRANSITION_EXCLUSIONS.get(name)
+        excluded = SIGNED_UPGRADE_EXCLUSIONS.get(name)
         if excluded is not None:
             if set(methods) != excluded:
                 raise ValueError(f"An excluded test class changed: {name}")
-            observed_exclusions.add(name)
             continue
         identities.extend(f"{name}#{method}" for method in methods)
     if not identities or len(set(identities)) != len(identities):
