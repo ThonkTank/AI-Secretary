@@ -210,7 +210,7 @@ class FlowProductEditorInstrumentationTest {
             ActivityScenario.launch<FlowSetupActivity>(Intent(context, FlowSetupActivity::class.java)
                 .putExtra(FlowSetupActivity.TASK_ID, task.value)).use {
                 assertEquals(title, input("title").text)
-                button("Weiter").click()
+                flowButton("Weiter").click()
                 for ((name, total) in listOf(reserveName to "3", machineName to "7")) {
                     flowButton("+ Kapazität").click()
                     flowInput("name").text = name
