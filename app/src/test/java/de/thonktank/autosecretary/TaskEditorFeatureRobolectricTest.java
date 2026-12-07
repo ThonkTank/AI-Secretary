@@ -45,7 +45,6 @@ import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.CorrectRepetitionResult;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
-import de.thonktank.autosecretary.domain.usecase.ToggleStep;
 import de.thonktank.autosecretary.domain.usecase.UpdateTask;
 
 @RunWith(RobolectricTestRunner.class)
@@ -325,29 +324,6 @@ public final class TaskEditorFeatureRobolectricTest {
         OccurrenceStep next = repository.steps.occurrenceSteps(repository.today.openOccurrences().get(0).id).get(0);
         assertTrue(next.repetitionProgress.repetitions().isEmpty());
         assertFalse(next.done);
-    }
-
-    @Test public void explicitZeroPersistsAndCompletesWithoutRewardOrCombo() {
-        TaskStepDefinition exercise = de.thonktank.autosecretary.testing.StepTestFixtures.definition(null, 0, "Liegestütze", 0,
-                StepAmount.repetitions(12), "auf Fäusten");
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(definition(
-                "Training", Recurrence.DAILY, 0, TaskBoundKind.FOREVER, null,
-                Collections.singletonList(exercise)));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
-        OccurrenceStep step = repository.steps.occurrenceSteps(
-                repository.today.openOccurrences().get(0).id).get(0);
-
-        assertEquals(0, new RecordRepetitionResult(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(step.id, 0).xp);
-
-        OccurrenceStep restored = new RoomRepositoryFixture(database).steps.findOccurrenceStep(step.id);
-        assertTrue(restored.done);
-        assertEquals(Collections.singletonList(0), restored.repetitionProgress.repetitions());
-        assertEquals(0, repository.today.combo(step.comboOwnerId).points);
-        assertEquals(0, new RecordRepetitionResult(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(step.id, 1).xp);
-
-        assertEquals(0, new ToggleStep(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(step.id).xp);
-        assertTrue(repository.steps.findOccurrenceStep(step.id).done);
-        assertTrue(repository.today.rewardBookings(step.occurrenceId).isEmpty());
     }
 
     private static TaskDefinition definition(String title, Recurrence recurrence, int weekdays,

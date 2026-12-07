@@ -335,6 +335,16 @@ public final class XpComboRobolectricTest {
                 occurrence.slot, occurrence.id, today).size());
         assertEquals(1, repository.today.resolvedComboObligations(ComboProgress.taskOwner(occurrence.taskId),
                 occurrence.slot, occurrence.id, today).size());
+
+        OccurrenceStep restored = new RoomRepositoryFixture(database).steps.findOccurrenceStep(step.id);
+        assertTrue(restored.done);
+        assertEquals(Collections.singletonList(0), restored.repetitionProgress.repetitions());
+        assertEquals(0, new RecordRepetitionResult(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock).execute(step.id, 1).xp);
+        assertEquals(0, new ToggleStep(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock).execute(step.id).xp);
+        assertTrue(repository.steps.findOccurrenceStep(step.id).done);
+        assertTrue(repository.today.rewardBookings(occurrence.id).isEmpty());
     }
 
     @Test public void finishForTodayPreservesPartialActualsAndRestFillsOnlyMissingSlots() {

@@ -33,6 +33,7 @@ public final class TodayReducerTest {
 
         TodayReducer.Result preview = reducer.preview(begun.state, "a",
                 Arrays.asList("b", "a", "c"));
+        assertSame(state.today, preview.state.today);
         assertEquals(Arrays.asList("b", "a", "c"), preview.state.reorder.previewOrder);
         assertEquals(canonical, openIds(preview.state.today));
         assertEquals(Arrays.asList("b", "a", "c"), projectedIds(preview.state));
