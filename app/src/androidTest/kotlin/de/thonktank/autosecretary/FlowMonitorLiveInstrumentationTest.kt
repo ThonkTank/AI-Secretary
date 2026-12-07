@@ -20,7 +20,7 @@ import org.junit.Test
 import java.time.LocalTime
 import java.util.UUID
 
-@SdkSuppress(minSdkVersion = 35, maxSdkVersion = 35)
+@SdkSuppress(minSdkVersion = 35)
 class FlowMonitorLiveInstrumentationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val device = UiDevice.getInstance(instrumentation)

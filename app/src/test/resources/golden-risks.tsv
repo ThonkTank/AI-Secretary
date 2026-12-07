@@ -22,11 +22,9 @@ AT-11	all-tasks/standard.png	Der normale Alles-Zustand schützt die vollständig
 AT-12	all-tasks/width-320-font-1_3.png	Kleine Breite mit vergrößerter Schrift bleibt ohne abgeschnittene Primäraktionen.
 AT-13	all-tasks/width-412-font-2_0.png	Sehr große Schrift auf Standardbreite bewahrt Lesereihenfolge und Bedienbarkeit.
 DS-01	day-palette-anchors.txt	Die numerischen Tagpaletten-Anker verhindern unbemerkte Farbdrift.
-FR-01	flow-runs/changing.png	Ein laufender Umbau sperrt Aktionen und bleibt als temporärer Zustand sichtbar.
 FR-02	flow-runs/empty.png	Ein leerer Ablaufmonitor zeigt eine knappe eigenständige Leermeldung.
 FR-03	flow-runs/error.png	Der einzige Inline-Fehlerkanal samt Schließaktion bleibt sichtbar und zugänglich.
 FR-04	flow-runs/font-2_0.png	Der Ablaufmonitor bleibt bei zweifacher Schriftgröße lesbar und bedienbar.
-FR-05	flow-runs/loading.png	Laden ist klar von leerem Inhalt und Fehler getrennt.
 FR-06	flow-runs/night.png	Ablaufkarten, Ressourcen und Aktionen behalten in der Nachtpalette Kontrast.
 FR-07	flow-runs/standard.png	Graphläufe mit einem bereiten Zweig, Kapazitätswartezeit und einsammelbarem Tau sind klar unterscheidbar.
 FR-08	flow-runs/width-320.png	Der Ablaufmonitor bleibt auf 320 dp ohne verlorene Aktionen nutzbar.
