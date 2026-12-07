@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.OneShotPreDrawListener
 import androidx.core.view.doOnPreDraw
 import de.thonktank.autosecretary.PresentationTrace
+import de.thonktank.autosecretary.cardPrototypeTrace
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -297,8 +298,10 @@ internal fun rememberPrototypeRemovalEntry(owner: PrototypeRemovalAnimations, id
 
 internal fun Modifier.recordForRemoval(entry: PrototypeRemovalAnimations.Entry): Modifier = drawWithContent {
     // Use DrawScope's extension: it restores the draw node when a software snapshot replays it.
-    entry.layer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
-        this@drawWithContent.drawContent()
+    cardPrototypeTrace("card.removal.record") {
+        entry.layer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+            this@drawWithContent.drawContent()
+        }
     }
     entry.recorded = true
     drawLayer(entry.layer)

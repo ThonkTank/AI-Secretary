@@ -117,3 +117,75 @@ Gleichwertigkeit sowie Messungen auf einem repräsentativen physischen Gerät vo
 Emulatorwerte sind explorative Vergleichsdaten und tragen keine Aussage über die
 Performance auf dem Zielgerät. Eine später freigegebene Migration muss die ersetzte
 Legacy-Kartenimplementierung im selben abgeschlossenen Schritt entfernen.
+
+## Routine: Untersuchung der zusätzlichen Kosten
+
+Die historische Messung am Quellstand `c33c0952890ddbe428a41b7930bff10bb04c9f6c`
+([Lauf 47697293825](https://github.com/ThonkTank/AI-Secretary/actions/runs/47697293825))
+zeigte für Routine 22,73 ms nativ gegenüber 28,07 ms mit Compose beim Median der
+Frame-P95-Werte. Der anonyme RSS-Spitzenwert lag im Median um 6,76 MiB höher. Die Richtung
+dieser beiden Unterschiede blieb in beiden Reihenfolgeblöcken erhalten. Dies sind
+Emulatorbeobachtungen; `frameDurationCpuMs` misst die verstrichene Zeit vom Beginn des
+UI-Frames bis zum Ende des RenderThread-Frames, nicht die tatsächliche CPU-Belegung.
+
+Für die Zuordnung wurden alle 20 Routine-Warmtraces ausgewertet: fünf Wiederholungen pro
+Renderer und Reihenfolgeblock. Die Rohdaten wurden unverändert aus Artefakt `16008919384`
+extrahiert und über Größe und SHA-256 geprüft. Das kleinere Tracepaket `16011296296`
+aus [Lauf 47705674786](https://github.com/ThonkTank/AI-Secretary/actions/runs/47705674786)
+hat SHA-256 `681677fd8d1e99e78eae7d62dc3688f85fde5658bb67a738387e56b392fd5144`.
+
+Die Analyse verwendet `perfetto==0.59.1`, den nativen Processor `v59.1` und den
+Frame-Zuordnungsvertrag von AndroidX `benchmark-macro 1.5.0`. Alle 6.571 ursprünglichen
+Frame-Samples wurden einschließlich ihrer gepaarten CPU-/Overrun-Werte nanosekundengenau
+wiedergefunden. Dazu wird auch der binäre Frame-ID-Lookup von AndroidX unverändert
+nachgebildet; die Zuordnung benötigt keinen nachträglichen Ausschluss zusätzlicher Samples.
+In keinem der 20 Traces wurden nichtnullige Perfetto-Fehlerstatistiken
+gefunden. Die Auswertung trennt tatsächlich geplante CPU-Zeit (`Running`), Wartezeiten
+und die Wandzeit benannter Abschnitte.
+
+### Historischer Befund
+
+Die folgende Tabelle zeigt tatsächliche CPU-Millisekunden über den gesamten etwa
+12,5–12,7 Sekunden langen warmen Bedienablauf, jeweils als Median der fünf Wiederholungen.
+Es sind keine Zeiten pro Frame.
+
+| Thread | Native-first: nativ / Compose | Compose-first: nativ / Compose |
+| --- | ---: | ---: |
+| Main | 345,72 / 472,73 | 342,33 / 508,55 |
+| RenderThread | 4.747,11 / 4.763,32 | 4.583,87 / 4.896,80 |
+| Grain-Worker zusammen | 46,41 / 88,76 | 45,21 / 90,72 |
+| HeapTaskDaemon | 32,11 / 70,31 | 37,65 / 72,70 |
+
+Zusätzliche Arbeit in der Compose-Variante ist damit belegt. Ihre Ursache ist aus diesen
+Traces allein nicht auf eine bestimmte Quellstelle zurückzuführen. Insbesondere belegt die
+höhere Grain-Worker-Zeit noch keine doppelten Konturberechnungen.
+
+Bei den 336 Frames auf oder oberhalb des ursprünglichen P95 der jeweiligen Wiederholung
+liegt die typische tatsächliche UI-CPU-Zeit unter 0,6 ms; ein großer Teil ihrer Wandzeit
+liegt in `postAndWait` und der anschließenden Renderverarbeitung. Der Median der
+Recomposition-Zeit in diesen Frames ist null. GL-Abschnitte enthalten dabei Emulatorarbeit
+und Synchronisation; ihre Wandzeit beweist weder ausschließliches Warten noch Kosten einer
+physischen GPU. Verschachtelte Abschnitte und parallel laufende Threads werden nicht zu
+einem vermeintlichen Gesamtaufwand addiert. Frame-Beobachtungen werden zuerst je Wiederholung
+zusammengefasst; einzelne Frames gelten nicht als unabhängige Messwiederholungen.
+
+### Gezielte Diagnose
+
+Vier konstante Trace-Namen machen die verdächtigen Pfade im experimentellen Source-Set
+sichtbar. Sie enthalten keine Aufgabentexte oder IDs. Die Bereiche verändern weder den
+Bedienablauf noch die Berechnungen und sind im normalen Release nicht enthalten.
+
+| Trace-Abschnitt | Erfasste Arbeit und Grenze |
+| --- | --- |
+| `card.harness.render` | Synchroner Activity-Aufruf. Native Bindings laufen darin; spätere Compose-Komposition gehört nicht dazu. Kein direkter Vergleich der gesamten Rendererzeit. |
+| `card.grain.resolve` | Auflösung von Koordinaten und Textmasken, auch bei früher Rückgabe oder später unverändert verworfener Geometrie. |
+| `card.grain.bind` | UI-seitiger Bind und Anforderung an den Grafikrenderer; die anschließende Worker-Berechnung liegt außerhalb. |
+| `card.removal.record` | Recording einschließlich verschachtelter Kindrecordings. Die Zeit wird durch Intervallvereinigung bestimmt, nicht durch Addition aller Dauern. |
+
+Die zusätzlichen Trace-Aufrufe haben selbst einen Aufwand. Ein instrumentierter Diagnoselauf
+ist deshalb gesondert auszuweisen; sein Vergleich mit dem historischen Lauf belegt keine
+Performanceverbesserung. Eine Änderung am Renderer folgt erst aus einem belastbaren Befund,
+nicht allein aus der höheren Gesamtsumme oder einer vermuteten Cache-Möglichkeit.
+
+Der zugehörige [Untersuchungs-PR #478](https://github.com/ThonkTank/AI-Secretary/pull/478)
+hält den Auswertungsstand, die Messidentitäten und die Sicherung der relevanten Rohdaten fest.

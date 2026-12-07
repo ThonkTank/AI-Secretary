@@ -53,6 +53,26 @@ Messverfahren und Historie des Renderers stehen im [Wood-Grain-Benchmark](wood-g
 
 ## Native Testergebnisse auswerten
 
+Die beiden nativen CI-Matrizen starten über
+[`native_instrumentation_clock.py`](../../scripts/ci/native_instrumentation_clock.py).
+Der Wrapper prüft Emulatoridentität und ausgewählte API, deaktiviert die automatische
+Zeitübernahme und beginnt am aktuellen Gerätetag um 12:00 UTC. Die Uhr läuft während der
+Tests normal weiter; der erwartete Tagesbereich wird vor und nach dem Runner geprüft.
+Damit hängt ein Editor-Test mit bereits erfasster Teilarbeit nicht davon ab, ob der
+CI-Lauf zufällig Mitternacht überschreitet und die fachlich vorgesehene Tagesabrechnung
+den Schritt abschließt. Notiz-, Fortschritts- und Erledigt-Assertions bleiben erhalten.
+
+Die gemeinsame [Emulator-Zeit-Fixture](../../scripts/ci/emulator_clock.py) stellt beim
+Verlassen auch nach Fehlern die ursprüngliche Uhrzeit zuzüglich der verstrichenen Dauer,
+die Einstellungen zur automatischen Zeit und den anfänglichen Root-Zustand wieder her.
+Vorbereitungs-, Zeitprüfungs- oder Wiederherstellungsfehler lassen den Job scheitern;
+ein fehlgeschlagener Testrunner wird nicht erfolgreich umgedeutet. Der direkte lokale
+Aufruf von `run-instrumentation.sh` und die Performance-Benchmarks ändern ihre Uhr nicht.
+Die signierte Upgrade-Fixture bleibt ausdrücklich auf API 35 und ihren vorgegebenen
+Testtag beschränkt; ihre separaten Prüfungen für den Folgetag bleiben bestehen. Die
+Tagesabrechnung selbst wird weiterhin mit kontrolliert fortgeschalteter Fachuhr geprüft,
+unter anderem in `XpComboRobolectricTest.nextDayAutoHarvestsPositivePartialWorkExactlyOnce`.
+
 [`run-instrumentation.sh`](../../scripts/ci/run-instrumentation.sh) bindet
 [`instrumentation_results.py`](../../scripts/ci/instrumentation_results.py) vor und nach
 dem Gradle-Aufruf ein. Die Vorbereitung entfernt ausschließlich generierte JUnit-XML-Dateien

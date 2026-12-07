@@ -106,6 +106,7 @@ def compare(directory):
     metadata = json.loads((directory / "run.json").read_text())
     require(metadata.get("schemaVersion") == 1, "Unsupported run metadata")
     require(metadata.get("status") == "complete", "Measurement run is incomplete or failed")
+    require("error" not in metadata, "Measurement run has a recorded error")
     require(metadata.get("orders") == list(ORDERS), "Both opposite renderer orders are required")
     require(re.fullmatch(r"[0-9a-f]{40}", metadata.get("sourceCommit", "")) is not None,
             "Missing source commit")
