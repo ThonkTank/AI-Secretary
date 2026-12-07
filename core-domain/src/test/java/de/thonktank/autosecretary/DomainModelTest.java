@@ -10,6 +10,9 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TaskDefinition;
+import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
+import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.model.StepAmount;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 
@@ -17,6 +20,7 @@ import org.junit.Test;
 
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 public final class DomainModelTest {
@@ -103,5 +107,19 @@ public final class DomainModelTest {
                 StepAmount.setsReps(2, 12), "", Arrays.asList(1_200));
 
         assertEquals(Arrays.asList(1_200), legacy.repetitionProgress.repetitions());
+    }
+
+    @Test public void definitionRejectsInvalidTypedAmounts() {
+        assertThrows(IllegalArgumentException.class, () -> new TaskDefinition("", null, TaskSlot.MORNING,
+                Recurrence.ONCE, 2, 0, 0, TaskBoundKind.FOREVER,
+                null, null, null, null, "", Collections.emptyList()));
+        assertThrows(IllegalArgumentException.class, () -> new TaskDefinition("Routine", null, TaskSlot.MORNING,
+                Recurrence.WEEKDAYS, 2, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
+                null, null, null, null, "", Collections.emptyList()));
+        TaskStepDefinition none = de.thonktank.autosecretary.testing.StepTestFixtures.definition(null, 0, "Schritt", 0,
+                StepAmount.none(), "Notiz");
+        assertEquals(StepAmount.none(), none.prescription.amount);
+        assertThrows(IllegalArgumentException.class, () -> de.thonktank.autosecretary.testing.StepTestFixtures.definition(
+                null, 0, "Schritt", 0, StepAmount.setsReps(0, 12), ""));
     }
 }

@@ -12,6 +12,7 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
+import java.time.LocalDate;
 import java.util.Collections;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
@@ -76,4 +77,38 @@ public final class TaskEditorStateModelRobolectricTest {
         assertTrue(restored.dirty);
     }
 
+    @Test public void editorBundleKeepsDirtyExpandedStepsAndErrors() {
+        EditorUiState initial = EditorUiState.create();
+        EditorStepState step = EditorStepState.blank(1).withText("Bad putzen");
+        EditorUiState draft = initial.withDraft(new TaskEditorDraft("Wohnung", TaskSlot.MORNING, 30,
+                Recurrence.WEEKDAYS, 1, 1 | 8, TimeOfDay.MORNING.bit,
+                TaskBoundKind.FOR_WEEKS, LocalDate.of(2026, 8, 17).plusWeeks(2), 2, null, null,
+                "Notiz", Collections.singletonList(step), 2), step.id)
+                .withFeedback(Collections.singleton(ValidationIssue.step(
+                                ValidationIssue.Field.STEP_AMOUNT, step.id)),
+                        EditorUiState.Prompt.DISCARD, "");
+        draft = draft.withPage(EditorUiState.Page.SCHEDULE, true);
+        draft = draft.withValidationAttempt(EditorUiState.Page.STEPS, step.id, draft.feedback.issues);
+        draft = draft.withValidationAttempt(EditorUiState.Page.SCHEDULE, null, draft.feedback.issues);
+        EditorUiState restored = EditorUiState.fromBundle(draft.toBundle());
+        assertTrue(restored.dirty);
+        assertEquals(step.id, restored.navigation.expandedStepId);
+        assertEquals(EditorUiState.Prompt.DISCARD, restored.feedback.prompt);
+        assertTrue(restored.feedback.issues.contains(ValidationIssue.step(
+                ValidationIssue.Field.STEP_AMOUNT, step.id)));
+        assertTrue(restored.feedback.attemptedStepIds.contains(step.id));
+        assertTrue(restored.feedback.attemptedPages.contains(EditorUiState.Page.SCHEDULE));
+        assertEquals(EditorUiState.Page.SCHEDULE, restored.navigation.page);
+        assertTrue(restored.navigation.returnToSummary);
+    }
+
+    @Test public void stepCadenceBundleKeepsSelectedEmptyInterval() {
+        EditorStepState interval = new EditorStepState("step", "Gießen",
+                StepCadenceMode.INTERVAL, 0, null,
+                StepPrescription.forAmount(StepAmount.none()), "",
+                StepActivationKind.SCHEDULED);
+        EditorStepState restored = EditorStepState.fromBundle(interval.toBundle());
+        assertEquals(StepCadenceMode.INTERVAL, restored.cadenceMode);
+        assertEquals(null, restored.intervalDays);
+    }
 }
