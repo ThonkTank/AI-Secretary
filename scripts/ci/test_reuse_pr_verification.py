@@ -63,21 +63,16 @@ class ReusePrVerificationTest(unittest.TestCase):
             decision(),
         )
 
-    def test_editor_proof_requires_matching_tree_policy_and_all_three_animation_lanes(self):
-        options = dict(profile="editor-ui", jobs_by_run={RUN: jobs(profile="editor-ui")})
-        self.assertTrue(decision(**options).reuse)
-        self.assertFalse(decision(**options, head_trees={HEAD: "2" * 40}).reuse)
-        self.assertFalse(decision(**options, policy_version="1").reuse)
-        self.assertFalse(decision(**options, release_required=False).reuse)
-        self.assertFalse(decision(**options, runs=[run(conclusion="failure")]).reuse)
-        for name in (
-            "animation-instrumentation (26, default, x86_64, stable)",
-            "animation-instrumentation (35, google_apis, x86_64, stable)",
-            "animation-instrumentation (37.0, google_apis, x86_64, canary)",
-        ):
-            missing = [job for job in jobs(profile="editor-ui") if job["name"] != name]
-            with self.subTest(missing_lane=name):
-                self.assertFalse(decision(profile="editor-ui", jobs_by_run={RUN: missing}).reuse)
+    def test_full_proof_requires_matching_tree_policy_and_target_job(self):
+        self.assertTrue(decision().reuse)
+        self.assertFalse(decision(head_trees={HEAD: "2" * 40}).reuse)
+        self.assertFalse(decision(policy_version="2").reuse)
+        self.assertFalse(decision(runs=[run(conclusion="failure")]).reuse)
+        missing = [job for job in jobs() if job["name"] != "quality-android"]
+        self.assertFalse(decision(jobs_by_run={RUN: missing}).reuse)
+        obsolete = [dict(job, name="verification-policy (2, full)")
+                    if job["name"] == policy_job("full") else job for job in jobs()]
+        self.assertFalse(decision(jobs_by_run={RUN: obsolete}).reuse)
 
     def test_non_main_and_manual_runs_never_reuse(self):
         self.assertEqual("not_main_push", decision(event_name="pull_request").reason)
@@ -95,7 +90,7 @@ class ReusePrVerificationTest(unittest.TestCase):
         self.assertFalse(decision(policy_version="old").reuse)
         self.assertFalse(decision(profile="host").reuse)
         self.assertFalse(decision(jobs_by_run={RUN: jobs() + [
-            {"name": policy_job("today"), "status": "completed", "conclusion": "success"}
+            {"name": policy_job("host"), "status": "completed", "conclusion": "success"}
         ]}).reuse)
 
     def test_merge_pr_must_be_unique_and_target_main(self):
@@ -146,7 +141,7 @@ class ReusePrVerificationTest(unittest.TestCase):
         )
 
     def test_missing_duplicate_incomplete_or_red_individual_jobs_are_rejected(self):
-        for profile in ("docs", "host", "today", "editor-ui", "full"):
+        for profile in ("docs", "host", "full"):
             for name in required_jobs(profile):
                 good = jobs(profile=profile)
                 matched = next(j for j in good if j["name"] == name)
@@ -162,7 +157,7 @@ class ReusePrVerificationTest(unittest.TestCase):
                 for evidence in variants:
                     with self.subTest(profile=profile, job=name, evidence=evidence):
                         self.assertFalse(decision(profile=profile,
-                            release_required=profile in {"today", "editor-ui", "full"},
+                            release_required=profile == "full",
                             jobs_by_run={RUN: evidence}).reuse)
 
     def test_tested_merge_tree_must_match_even_when_pr_head_matches_main(self):

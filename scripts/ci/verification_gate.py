@@ -83,14 +83,12 @@ def validate(stage: str, needs: dict, *, event: str, ref: str,
     if stage == "quality":
         if not scope.quality_required:
             raise ValueError("Quality aggregate must be skipped for docs")
-        selected("quality-contracts", True)
-        selected("quality-goldens", scope.goldens_required)
-        selected("quality-build", scope.build_required)
+        selected("quality-host", True)
+        selected("quality-android", scope.instrumentation_required)
     elif stage in {"android", "pr"}:
         result("quality", "success" if scope.quality_required else "skipped")
         if stage == "android":
-            selected("instrumentation", scope.normal_instrumentation_required)
-            selected("animation-instrumentation", scope.instrumentation_required)
+            selected("quality-android", scope.instrumentation_required)
         else:
             if event != "pull_request":
                 raise ValueError("PR gate requires a pull_request event")

@@ -98,6 +98,7 @@ class CurrentUpgradeClockTest(EmulatorClockFixture, unittest.TestCase):
 
     def setUp(self):
         super().setUp()
+        self.sdk = "37"
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.fixture = Path(temporary.name) / "current-production.json"
@@ -137,9 +138,9 @@ class CurrentUpgradeClockTest(EmulatorClockFixture, unittest.TestCase):
         self.runner.assert_not_called()
         self.assert_clock_restored(elapsed=0)
 
-    def test_upgrade_api35_boundary_remains_before_any_mutation(self):
-        self.sdk = "26"
-        with self.assertRaisesRegex(ValueError, "API 35"):
+    def test_upgrade_api37_boundary_remains_before_any_mutation(self):
+        self.sdk = "35"
+        with self.assertRaisesRegex(ValueError, "API 37"):
             current_upgrade_clock.run_current_upgrade(self.day, self.runner_args)
         self.assert_no_device_mutation()
 

@@ -282,7 +282,7 @@ class InstrumentationRunnerTest(unittest.TestCase):
         self.assertEqual(["example.EditorTest#edit", "example.PaletteTest#live"], proof["tests"])
         self.assertEqual("35", proof["api_level"])
         self.assertEqual(64, len(proof["sources"][0]["sha256"]))
-        validate("android", evidence("editor-ui"), event="pull_request", ref="refs/pull/7/merge")
+        validate("android", evidence("full"), event="pull_request", ref="refs/pull/7/merge")
 
     def test_successful_gradle_with_incomplete_results_keeps_lane_and_gates_red(self):
         cases = {
@@ -307,8 +307,8 @@ class InstrumentationRunnerTest(unittest.TestCase):
                 self.assertFalse((report / "test-results.json").exists())
                 self.assertIn("Native evidence rejected", (report / "test-results-error.txt").read_text())
                 self.assertIn("gradle_exit_code=0", (report / "run-context.txt").read_text())
-                needs = evidence("editor-ui")
-                needs["animation-instrumentation"]["result"] = "failure"
+                needs = evidence("full")
+                needs["quality-android"]["result"] = "failure"
                 with self.assertRaises(ValueError):
                     validate("android", needs, event="pull_request", ref="refs/pull/7/merge")
                 needs["instrumentation-gate"]["result"] = "failure"

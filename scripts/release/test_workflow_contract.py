@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/ci"))
-from change_scope import ChangeScope
+from change_scope import ChangeScope, TARGET_API, required_jobs
 
 APP_BUILD = (ROOT / "app" / "build.gradle.kts").read_text(encoding="utf-8")
 JAVA_VERSION = (ROOT / ".java-version").read_text(encoding="utf-8").strip()
@@ -27,6 +27,7 @@ WORKFLOW = (ROOT / ".github" / "workflows" / "verify.yml").read_text(encoding="u
 SOAK_WORKFLOW = (ROOT / ".github" / "workflows" / "instrumentation-soak.yml").read_text(
     encoding="utf-8"
 )
+QUALITY_RUNNER = (ROOT / "scripts/ci/check-changes.sh").read_text(encoding="utf-8")
 INSTRUMENTATION_RUNNER = (ROOT / "scripts" / "ci" / "run-instrumentation.sh").read_text(
     encoding="utf-8"
 )
@@ -134,6 +135,12 @@ RELEASE_PRESENTATION_TRACE = (
 ).read_text(encoding="utf-8")
 
 
+def job(name):
+    start = WORKFLOW.index("\n  " + name + ":\n")
+    tail = WORKFLOW[start + len(name) + 5:]
+    return re.split(r"(?m)^  [\w-]+:\s*$", tail, maxsplit=1)[0]
+
+
 class WorkflowContractTest(unittest.TestCase):
     def test_product_activities_are_locked_to_portrait(self):
         android_namespace = "{http://schemas.android.com/apk/res/android}"
@@ -186,7 +193,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("-keep class de.thonktank.autosecretary.** { *; }", DEBUG_PROGUARD)
         self.assertIn("-keepattributes SourceFile,LineNumberTable", DEBUG_PROGUARD)
         self.assertNotIn("-keep class kotlin.** { *; }", RELEASE_PROGUARD)
-        self.assertIn("assembleInstrumentationAndroidTest", WORKFLOW)
+        self.assertIn("assembleInstrumentationAndroidTest", QUALITY_RUNNER)
         self.assertNotIn("assembleDebugAndroidTest", WORKFLOW)
         self.assertIn(
             "app/build/outputs/apk/androidTest/instrumentation/"
@@ -239,42 +246,28 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("OK (1 probe)", UPGRADE_INSTRUMENTATION)
 
     def test_phase_7_verification_is_split_bounded_and_test_app_isolated(self):
-        quality_contracts = WORKFLOW.split("\n  quality-contracts:", 1)[1].split(
-            "\n  quality-goldens:", 1
-        )[0]
-        quality_goldens = WORKFLOW.split("\n  quality-goldens:", 1)[1].split(
-            "\n  quality-build:", 1
-        )[0]
-        quality_build = WORKFLOW.split("\n  quality-build:", 1)[1].split(
-            "\n  quality:", 1
-        )[0]
-        instrumentation = WORKFLOW.split("\n  instrumentation:", 1)[1].split(
-            "\n  animation-instrumentation:", 1
-        )[0]
-        animation = WORKFLOW.split("\n  animation-instrumentation:", 1)[1].split(
-            "\n  instrumentation-gate:", 1
-        )[0]
-        upgrade = WORKFLOW.split("\n  current-upgrade:", 1)[1].split("\n  publish:", 1)[0]
-
-        self.assertIn("./scripts/ci/check-fast.sh", quality_contracts)
-        self.assertIn("./scripts/ci/check-goldens.sh", quality_goldens)
-        self.assertIn("lintDebug assembleDebug assembleInstrumentation", quality_build)
-        for lane in (quality_contracts, quality_goldens):
-            self.assertIn("timeout-minutes: 15", lane)
-            self.assertIn("timeout-minutes: 12", lane)
+        host, android, upgrade = job("quality-host"), job("quality-android"), job("current-upgrade")
+        self.assertIn("check-changes.sh --profile host", host)
+        self.assertIn("check-changes.sh --profile full --build-only", android)
+        self.assertIn(":core-domain:test :today-core:test :app:testInstrumentationUnitTest", QUALITY_RUNNER)
+        self.assertIn("lintDebug assembleDebug assembleInstrumentation", QUALITY_RUNNER)
+        self.assertNotIn("qualityContractsOnly", APP_BUILD)
+        self.assertIn("timeout-minutes: 30", host)
+        self.assertIn("timeout-minutes: 70", android)
+        self.assertIn("timeout-minutes: 40", android)
+        self.assertIn("timeout-minutes: 20", upgrade)
+        for lane in (host, android):
             self.assertIn("if: failure()", lane)
+            self.assertIn("needs: [release_scope]", lane)
             self.assertNotIn("retry", lane.lower())
-        self.assertIn("timeout-minutes: 30", quality_build)
-        self.assertIn("timeout-minutes: 25", quality_build)
-        self.assertIn("if: failure()", quality_build)
-        self.assertNotIn("retry", quality_build.lower())
-        for emulator_lane in (instrumentation, animation, upgrade):
-            self.assertIn("timeout-minutes: 20", emulator_lane)
-            self.assertNotIn("retry", emulator_lane.lower())
-
-        self.assertIn('providers.gradleProperty("qualityContractsOnly")', APP_BUILD)
-        self.assertIn('exclude("**/*Golden*")', APP_BUILD)
-        self.assertIn('exclude("**/DesignSystemTest.*")', APP_BUILD)
+        self.assertNotIn("assistant-runtime-${{ github.run_id }}", WORKFLOW)
+        self.assertNotIn("ORG_GRADLE_PROJECT_assistantRuntimeDirectory", android)
+        self.assertLess(android.index("check-changes.sh --profile full --build-only"),
+                        android.index("native_instrumentation_clock.py"))
+        self.assertLess(android.index("sha256sum app/build/outputs/apk/"),
+                        android.index("native_instrumentation_clock.py"))
+        self.assertGreater(android.index("sha256sum -c build/reports/instrumentation/apk-pair.sha256"),
+                           android.index("native_instrumentation_clock.py"))
         self.assertIn('if (!useUpgradeProbeRunner)', APP_BUILD)
         self.assertIn('applicationIdSuffix = ".test"', APP_BUILD)
         self.assertIn(
@@ -284,7 +277,7 @@ class WorkflowContractTest(unittest.TestCase):
             'manifestPlaceholders["appLabel"] = "Auto Secretary"', APP_BUILD
         )
         self.assertIn('android:label="${appLabel}"', MAIN_MANIFEST)
-        self.assertIn("./scripts/ci/verify-instrumentation-identity.sh", quality_build)
+        self.assertIn("./scripts/ci/verify-instrumentation-identity.sh", QUALITY_RUNNER)
         self.assertIn("de.thonktank.autosecretary.test.test", INSTRUMENTATION_IDENTITY)
         self.assertIn("Auto Secretary Test", INSTRUMENTATION_IDENTITY)
         self.assertIn("instrumentation_manifest.py --mode regular", INSTRUMENTATION_IDENTITY)
@@ -293,35 +286,21 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("instrumentation_manifest.py --mode upgrade", WORKFLOW)
 
     def test_phase_2c_sizes_api_37_and_release_install_paths_are_mandatory(self):
-        quality_build = WORKFLOW.split("\n  quality-build:", 1)[1].split(
-            "\n  quality:", 1
-        )[0]
-        instrumentation = WORKFLOW.split("\n  instrumentation:", 1)[1].split(
-            "\n  animation-instrumentation:", 1
-        )[0]
-        animation = WORKFLOW.split("\n  animation-instrumentation:", 1)[1].split(
-            "\n  instrumentation-gate:", 1
-        )[0]
-        upgrade = WORKFLOW.split("\n  current-upgrade:", 1)[1].split("\n  publish:", 1)[0]
-
+        android, upgrade = job("quality-android"), job("current-upgrade")
         self.assertIn(
             'python3 scripts/ci/check-assistant-apk.py app/build/outputs/apk/release/app-release-unsigned.apk 8',
-            quality_build,
-        )
+            QUALITY_RUNNER)
         self.assertIn(
             'test "$(du -cb app/src/main/res/font/*.ttf | tail -1 | cut -f1)" -lt 1677722',
-            quality_build,
-        )
+            QUALITY_RUNNER)
         self.assertIn("MAX_APK_BYTES = 768 * 1024 * 1024", RELEASE_TOOL)
-        for job in (instrumentation, animation):
-            with self.subTest(job=job[:40]):
-                self.assertIn("fromJSON(needs.release_scope.outputs.native_matrix)", job)
-                self.assertIn("if: matrix.channel != 'stable'", job)
-                self.assertIn("./scripts/ci/prepare-preview-sdk-tools.sh", job)
-                self.assertIn("channel: ${{ matrix.channel }}", job)
-                self.assertIn("pre-emulator-launch-script: adb start-server", job)
+        for lane in (android, upgrade):
+            self.assertIn("./scripts/ci/prepare-preview-sdk-tools.sh", lane)
+            self.assertIn("channel: canary", lane)
+            self.assertIn("pre-emulator-launch-script: adb start-server", lane)
+            self.assertIn("arch: x86_64", lane)
+        self.assertIn("api-level: '37.0'", upgrade)
         self.assertIn("fromJSON(needs.package.outputs.upgrade_sources)", upgrade)
-        self.assertIn("pre-emulator-launch-script: adb start-server", upgrade)
         self.assertNotIn('cmdline-tools;latest', WORKFLOW)
         self.assertIn('sdkmanager" --install "cmdline-tools;latest"', PREVIEW_SDK_RUNNER)
         self.assertIn('test -x "$new_tools/bin/avdmanager"', PREVIEW_SDK_RUNNER)
@@ -343,98 +322,35 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertNotIn('pm path "$package_name"', UPGRADE_RUNNER)
 
     def test_change_scope_separates_quality_instrumentation_and_release(self):
-        release_scope = WORKFLOW.split("\n  release_scope:", 1)[1].split(
-            "\n  quality-contracts:", 1
-        )[0]
-        quality_contracts = WORKFLOW.split("\n  quality-contracts:", 1)[1].split(
-            "\n  quality-goldens:", 1
-        )[0]
-        quality_goldens = WORKFLOW.split("\n  quality-goldens:", 1)[1].split(
-            "\n  quality-build:", 1
-        )[0]
-        quality_build = WORKFLOW.split("\n  quality-build:", 1)[1].split(
-            "\n  quality:", 1
-        )[0]
-        quality = WORKFLOW.split("\n  quality:", 1)[1].split(
-            "\n  instrumentation:", 1
-        )[0]
-        instrumentation = WORKFLOW.split("\n  instrumentation:", 1)[1].split(
-            "\n  instrumentation-gate:", 1
-        )[0]
-        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  current-upgrade:", 1)[0]
-
-        self.assertIn("quality_required:", release_scope)
-        self.assertIn("instrumentation_required:", release_scope)
-        self.assertIn("release_required:", release_scope)
-        self.assertIn("reuse_pr_verification:", release_scope)
+        release_scope = job("release_scope")
+        for field in ("quality_required", "instrumentation_required", "release_required",
+                      "native_api", "reuse_pr_verification"):
+            self.assertIn(field + ":", release_scope)
         self.assertIn("scripts/ci/reuse_pr_verification.py", release_scope)
         self.assertIn("python3 scripts/ci/change_scope.py", release_scope)
         self.assertNotIn("app_changed", WORKFLOW)
-        for quality_lane, flag in ((quality_contracts, "quality_required"),
-                                   (quality_goldens, "goldens_required"), (quality_build, "build_required")):
-            self.assertIn(f"outputs.{flag} == 'true'", quality_lane)
-        self.assertIn(
-            "needs: [release_scope, verification-policy, verification-content, quality-contracts, quality-goldens, quality-build]",
-            quality,
-        )
-        self.assertIn("outputs.instrumentation_required == 'true'", instrumentation)
-        self.assertIn(
-            'INSTRUMENTATION_PREPARE_INTERACTION_DEVICE: "true"', instrumentation
-        )
-        self.assertNotIn("github.event_name != 'pull_request'", instrumentation)
-        self.assertIn("outputs.release_required == 'true'", package)
+        self.assertIn("outputs.quality_required == 'true'", job("quality-host"))
+        self.assertIn("outputs.instrumentation_required == 'true'", job("quality-android"))
+        self.assertIn("needs: [release_scope, verification-policy, verification-content, quality-host, quality-android]",
+                      job("quality"))
+        self.assertIn("outputs.release_required == 'true'", job("package"))
 
     def test_main_reuses_only_content_identical_profile_matched_green_pr_verification(self):
-        release_scope = WORKFLOW.split("\n  release_scope:", 1)[1].split(
-            "\n  quality-contracts:", 1
-        )[0]
-        quality_contracts = WORKFLOW.split("\n  quality-contracts:", 1)[1].split(
-            "\n  quality-goldens:", 1
-        )[0]
-        quality_goldens = WORKFLOW.split("\n  quality-goldens:", 1)[1].split(
-            "\n  quality-build:", 1
-        )[0]
-        quality_build = WORKFLOW.split("\n  quality-build:", 1)[1].split(
-            "\n  quality:", 1
-        )[0]
-        quality = WORKFLOW.split("\n  quality:", 1)[1].split(
-            "\n  instrumentation:", 1
-        )[0]
-        instrumentation = WORKFLOW.split("\n  instrumentation:", 1)[1].split(
-            "\n  animation-instrumentation:", 1
-        )[0]
-        animation = WORKFLOW.split("\n  animation-instrumentation:", 1)[1].split(
-            "\n  instrumentation-gate:", 1
-        )[0]
-        gate = WORKFLOW.split("\n  instrumentation-gate:", 1)[1].split(
-            "\n  pr-gate:", 1
-        )[0]
-        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  current-upgrade:", 1)[0]
-        upgrade = WORKFLOW.split("\n  current-upgrade:", 1)[1].split("\n  publish:", 1)[0]
-        publish = WORKFLOW.split("\n  publish:", 1)[1]
-
+        release_scope, package, upgrade, publish = (job(name) for name in
+            ("release_scope", "package", "current-upgrade", "publish"))
         self.assertIn("actions: read", release_scope)
         self.assertIn("pull-requests: read", release_scope)
         self.assertIn("github.event_name == 'push'", release_scope)
         self.assertIn("github.ref == 'refs/heads/main'", release_scope)
         self.assertIn("--release-required", release_scope)
-        for job in (
-            quality_contracts,
-            quality_goldens,
-            quality_build,
-            instrumentation,
-            animation,
-        ):
-            self.assertIn(
-                "outputs.reuse_pr_verification != 'true'", job
-            )
-        self.assertIn("verification_gate.py quality", quality)
-        self.assertIn("verification_gate.py android", gate)
+        for name in ("quality-host", "quality-android"):
+            self.assertIn("outputs.reuse_pr_verification != 'true'", job(name))
+        self.assertIn("verification_gate.py quality", job("quality"))
+        self.assertIn("verification_gate.py android", job("instrumentation-gate"))
         self.assertIn("needs.quality.result == 'success'", package)
         self.assertIn("outputs.reuse_pr_verification == 'true'", package)
         self.assertIn("needs.instrumentation-gate.result == 'success'", package)
         self.assertIn("needs: [package, release_scope]", upgrade)
-        self.assertNotIn("needs: [instrumentation, package]", upgrade)
         self.assertIn("always()", upgrade)
         self.assertIn("needs.package.result == 'success'", upgrade)
         self.assertIn("always()", publish)
@@ -514,140 +430,66 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertNotIn("--key-pass env:KEYSTORE_PASSWORD", WORKFLOW)
 
     def test_pull_requests_have_one_stable_aggregate_check(self):
-        instrumentation = WORKFLOW.split("\n  instrumentation:", 1)[1].split(
-            "\n  instrumentation-gate:", 1
-        )[0]
-        animation_instrumentation = WORKFLOW.split(
-            "\n  animation-instrumentation:", 1
-        )[1].split("\n  instrumentation-gate:", 1)[0]
-        instrumentation_gate = WORKFLOW.split("\n  instrumentation-gate:", 1)[1].split(
-            "\n  pr-gate:", 1
-        )[0]
-        pull_request_gate = WORKFLOW.split("\n  pr-gate:", 1)[1].split(
-            "\n  package:", 1
-        )[0]
-        package = WORKFLOW.split("\n  package:", 1)[1].split("\n  current-upgrade:", 1)[0]
+        android, gate, pr = (job(name) for name in
+                            ("quality-android", "instrumentation-gate", "pr-gate"))
+        self.assertEqual("37.0", TARGET_API)
+        self.assertEqual(TARGET_API, ChangeScope("full", True).native_api)
+        self.assertIn("api-level: ${{ needs.release_scope.outputs.native_api }}", android)
+        self.assertIn("script: python3 scripts/ci/native_instrumentation_clock.py", android)
+        self.assertIn("-timezone Etc/UTC", android)
+        self.assertIn("disable-animations: false", android)
+        self.assertIn('INSTRUMENTATION_ANIMATION_SCALE: "1.0"', android)
+        self.assertIn('INSTRUMENTATION_FULL_SUITE: "true"', android)
+        self.assertIn('INSTRUMENTATION_PREPARE_INTERACTION_DEVICE: "true"', android)
+        self.assertIn('INSTRUMENTATION_DIAGNOSTIC_LIFECYCLE: "true"', android)
+        self.assertNotIn("matrix:", android)
+        self.assertNotIn("INSTRUMENTATION_TEST_CLASS", android)
+        self.assertNotIn("INSTRUMENTATION_RERUN_TASKS", android)
+        for obsolete in ("quality-contracts", "quality-goldens", "quality-build",
+                         "instrumentation", "animation-instrumentation"):
+            self.assertNotIn("\n  " + obsolete + ":", WORKFLOW)
+        self.assertIn("needs: [quality, release_scope, verification-policy, verification-content, quality-android]", gate)
+        self.assertIn("verification_gate.py android", gate)
+        self.assertIn("VERIFICATION_NEEDS: ${{ toJSON(needs) }}", gate)
+        self.assertIn("name: pull-request-gate", pr)
+        self.assertIn("needs: [quality, release_scope, verification-policy, verification-content, instrumentation-gate]", pr)
+        self.assertIn("verification_gate.py pr", pr)
+        self.assertIn("needs: [quality, instrumentation-gate, release_scope]", job("package"))
+        self.assertIn("quality-android", required_jobs("full"))
+        self.assertNotIn("quality-android", required_jobs("host"))
 
-        self.assertIn("script: python3 scripts/ci/native_instrumentation_clock.py", instrumentation)
-        self.assertIn("-timezone Etc/UTC", instrumentation)
-        self.assertIn("name: instrumentation-gate", instrumentation_gate)
-        self.assertIn("fromJSON(needs.release_scope.outputs.native_matrix)", animation_instrumentation)
-        self.assertEqual([26, 35, "37.0"], [lane["api-level"] for lane in
-                         ChangeScope("full", True).native_matrix["include"]])
-        # Both profiles retain the same device lanes; full additionally exercises the card prototype.
-        platform_lanes = lambda profile: [
-            {key: value for key, value in lane.items() if key != "test-classes"}
-            for lane in ChangeScope(profile, True).native_matrix["include"]
-        ]
-        self.assertEqual(platform_lanes("full"), platform_lanes("editor-ui"))
-        self.assertEqual([35], [lane["api-level"] for lane in
-                         ChangeScope("today", True).native_matrix["include"]])
-        self.assertIn(
-            "name: Update SDK tools for minor-versioned preview packages",
-            animation_instrumentation,
-        )
-        self.assertIn("if: matrix.channel != 'stable'", animation_instrumentation)
-        self.assertIn(
-            "run: ./scripts/ci/prepare-preview-sdk-tools.sh",
-            animation_instrumentation,
-        )
-        self.assertIn("pre-emulator-launch-script: adb start-server", animation_instrumentation)
-        self.assertIn("disable-animations: false", animation_instrumentation)
-        self.assertIn('INSTRUMENTATION_ANIMATION_SCALE: "1.0"', animation_instrumentation)
-        self.assertIn(
-            'INSTRUMENTATION_PREPARE_INTERACTION_DEVICE: "true"',
-            animation_instrumentation,
-        )
-        self.assertIn("INSTRUMENTATION_TEST_CLASS: ${{ matrix.test-classes }}", animation_instrumentation)
-        # Test selections are matrix metadata, not part of the stable required job identity.
-        suffix = "(${{ matrix.api-level }}, ${{ matrix.target }}, ${{ matrix.arch }}, ${{ matrix.channel }})"
-        self.assertIn("name: instrumentation " + suffix, instrumentation)
-        self.assertIn("name: animation-instrumentation " + suffix, animation_instrumentation)
-        self.assertNotIn("INSTRUMENTATION_RERUN_TASKS", animation_instrumentation)
-        self.assertIn(
-            "needs: [quality, release_scope, verification-policy, verification-content, instrumentation, animation-instrumentation]",
-            instrumentation_gate,
-        )
-        self.assertIn("verification_gate.py android", instrumentation_gate)
-        self.assertIn("VERIFICATION_NEEDS: ${{ toJSON(needs) }}", instrumentation_gate)
-        self.assertIn("name: pull-request-gate", pull_request_gate)
-        self.assertIn(
-            "needs: [quality, release_scope, verification-policy, verification-content, instrumentation-gate]", pull_request_gate
-        )
-        self.assertIn("verification_gate.py pr", pull_request_gate)
-        self.assertIn("needs: [quality, instrumentation-gate, release_scope]", package)
-
-    def test_animation_filters_execute_applicable_editor_paths_from_the_single_policy(self):
-        animation = WORKFLOW.split("\n  animation-instrumentation:", 1)[1].split(
-            "\n  instrumentation-gate:", 1
-        )[0]
-        filters = [line.split(":", 1)[1].strip() for line in animation.splitlines()
-                   if line.strip().startswith("INSTRUMENTATION_TEST_CLASS:")]
-        self.assertEqual(["${{ matrix.test-classes }}"], filters)
-        self.assertEqual(
-            "de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest",
-            ChangeScope("today", True).native_matrix["include"][0]["test-classes"],
-        )
-        for profile in ("editor-ui", "full"):
-            for lane in ChangeScope(profile, True).native_matrix["include"]:
-                api = int(str(lane["api-level"]).split(".")[0])
-                selected = lane["test-classes"].split(",")
-                self.assertEqual(len(selected), len(set(selected)))
-                for name in ("StepQuickEditInstrumentationTest", "StepNoteDialogInstrumentationTest"):
-                    self.assertIn(f"de.thonktank.autosecretary.ui.today.{name}", selected)
-                for selector in selected:
-                    qualified_name, _, method = selector.partition("#")
-                    short_name = qualified_name.rsplit(".", 1)[-1]
-                    relative = qualified_name.replace(".", "/")
-                    sources = [ROOT / f"app/src/androidTest/{language}/{relative}.{extension}"
-                               for language, extension in (("java", "java"), ("kotlin", "kt"))]
-                    existing = [source for source in sources if source.is_file()]
-                    with self.subTest(profile=profile, api=api, selector=selector):
-                        self.assertEqual(1, len(existing), "Every selected test must have one source")
-                        source = existing[0].read_text(encoding="utf-8")
-                        header = source.split("class " + short_name, 1)[0]
-                        for annotation in re.findall(r"@SdkSuppress\(([^)]*)\)", header):
-                            minimum = re.search(r"minSdkVersion\s*=\s*(\d+)", annotation)
-                            maximum = re.search(r"maxSdkVersion\s*=\s*(\d+)", annotation)
-                            if minimum:
-                                self.assertGreaterEqual(api, int(minimum.group(1)))
-                            if maximum:
-                                self.assertLessEqual(api, int(maximum.group(1)))
-                        if method:
-                            self.assertRegex(source, r"\b(?:fun|void)\s+" + re.escape(method) + r"\s*\(")
-        self.assertIn("script: python3 scripts/ci/native_instrumentation_clock.py", animation)
-        self.assertIn("-timezone Etc/UTC", animation)
-        self.assertIn('"-Pandroid.testInstrumentationRunnerArguments.class=$test_class"',
-                      INSTRUMENTATION_RUNNER)
-        regular = WORKFLOW.split("\n  instrumentation:", 1)[1].split("\n  animation-instrumentation:", 1)[0]
-        self.assertNotIn("INSTRUMENTATION_TEST_CLASS", regular)
-        self.assertIn("INSTRUMENTATION_FULL_SUITE: ${{ matrix.api-level == '37.0' }}", regular)
-        self.assertIn("INSTRUMENTATION_ANIMATION_SCALE: ${{ matrix.api-level == '37.0' && '1.0' || '' }}", regular)
+    def test_full_target_uses_source_derived_exact_native_method_evidence(self):
+        from instrumentation_results import inventory
+        selected = inventory(ROOT / "app/src/androidTest")
+        self.assertEqual(len(selected), len(set(selected)))
+        for family in ("TaskEditorComposeInstrumentationTest",
+                       "TaskManagementComposeInstrumentationTest", "TaskCardPrototypeInstrumentationTest",
+                       "FlowRunsComposeInstrumentationTest", "FlowTileEditorInstrumentationTest",
+                       "FlowProductEditorInstrumentationTest", "FlowMonitorLiveInstrumentationTest",
+                       "GraphFlowRunWaitInstrumentationTest", "BundledAssistantInstrumentationTest",
+                       "StepQuickEditInstrumentationTest", "StepNoteDialogInstrumentationTest",
+                       "TodayInteractionInstrumentationTest"):
+            self.assertTrue(any(f".{family}#" in name for name in selected), family)
+        self.assertFalse(any(".UpgradePersistenceTest#" in name for name in selected))
         self.assertIn("inventory", INSTRUMENTATION_RUNNER)
         self.assertIn("--exact", INSTRUMENTATION_RUNNER)
+        self.assertIn('"-Pandroid.testInstrumentationRunnerArguments.class=$test_class"',
+                      INSTRUMENTATION_RUNNER)
 
     def test_card_images_and_native_execution_evidence_are_both_retained(self):
-        for job, image_prefix, evidence_prefix in (
-            ("instrumentation", "card-comparison-", "native-test-evidence-"),
-            ("animation-instrumentation", "card-comparison-animation-", "animation-test-evidence-"),
-        ):
-            block = WORKFLOW.split(f"\n  {job}:", 1)[1].split("\n  instrumentation-gate:", 1)[0]
-            if job == "instrumentation":
-                block = block.split("\n  animation-instrumentation:", 1)[0]
-            with self.subTest(job=job):
-                suffix = "${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}"
-                self.assertIn("name: " + image_prefix + suffix, block)
-                self.assertIn("path: app/build/outputs/connected_android_test_additional_output/**/card-comparison/", block)
-                self.assertIn("name: " + evidence_prefix + suffix, block)
-                self.assertIn("build/reports/instrumentation/api-${{ matrix.api-level }}/attempt-1/test-results.json", block)
-                self.assertIn("app/build/outputs/androidTest-results/connected/**/*.xml", block)
+        android = job("quality-android")
+        self.assertIn("card-comparison-${{ needs.release_scope.outputs.native_api }}-", android)
+        self.assertIn("path: app/build/outputs/connected_android_test_additional_output/**/card-comparison/", android)
+        self.assertIn("native-test-evidence-${{ needs.release_scope.outputs.native_api }}-", android)
+        self.assertIn("build/reports/instrumentation/api-${{ needs.release_scope.outputs.native_api }}/attempt-1/test-results.json", android)
+        self.assertIn("build/reports/instrumentation/apk-pair.sha256", android)
+        self.assertIn("app/build/outputs/androidTest-results/connected/**/*.xml", android)
+        self.assertIn("diagnostic-lifecycle-", android)
+        self.assertIn("host-test-evidence-", job("quality-host"))
 
     def test_instrumentation_failures_are_captured_before_the_emulator_stops(self):
-        instrumentation = WORKFLOW.split("\n  instrumentation:", 1)[1].split(
-            "\n  instrumentation-gate:", 1
-        )[0]
-
-        self.assertIn("INSTRUMENTATION_API_LEVEL: ${{ matrix.api-level }}", instrumentation)
+        instrumentation = job("quality-android")
+        self.assertIn("INSTRUMENTATION_API_LEVEL: ${{ needs.release_scope.outputs.native_api }}", instrumentation)
         self.assertIn("if: failure()", instrumentation)
         self.assertIn("build/reports/instrumentation/", instrumentation)
         self.assertIn("androidTests/connected/", instrumentation)
@@ -670,8 +512,9 @@ class WorkflowContractTest(unittest.TestCase):
 
     def test_manual_soak_runs_five_clean_today_gesture_suites_per_api(self):
         self.assertIn("workflow_dispatch:", SOAK_WORKFLOW)
-        self.assertIn("api-level: 26", SOAK_WORKFLOW)
-        self.assertIn("api-level: 35", SOAK_WORKFLOW)
+        self.assertIn("api-level: '37.0'", SOAK_WORKFLOW)
+        self.assertNotIn("api-level: 26", SOAK_WORKFLOW)
+        self.assertNotIn("api-level: 35", SOAK_WORKFLOW)
         self.assertIn("SOAK_REPETITIONS: 5", SOAK_WORKFLOW)
         self.assertIn("./scripts/ci/run-instrumentation-soak.sh", SOAK_WORKFLOW)
         self.assertIn("if: failure()", SOAK_WORKFLOW)
@@ -686,7 +529,8 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertNotIn(
             "\n  adb uninstall de.thonktank.autosecretary ", SOAK_RUNNER
         )
-        self.assertIn("INSTRUMENTATION_RERUN_TASKS=true", SOAK_RUNNER)
+        self.assertNotIn("INSTRUMENTATION_RERUN_TASKS=true", SOAK_RUNNER)
+        self.assertIn("native_instrumentation_clock.py", SOAK_RUNNER)
 
     def test_today_gesture_failures_are_isolated_and_owned_by_one_driver(self):
         for method in (

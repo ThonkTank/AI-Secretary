@@ -1,15 +1,14 @@
 # Auto Secretary – Builds und Updates veröffentlichen
 
-Der Workflow verwendet die fünf Profile aus
-[ADR-037](architecture/adr-037-risikobasierte-verifikation-und-aktuelles-upgrade.md).
-Dokumentation und Hosttests erzeugen keinen Release. Das enge Today-Profil benötigt Contracts,
-Build/Lint/Identität/Größe und einen nativen API-35-Animationslauf. Das enge Editor-UI-Profil
-behält vollständige Contracts, Goldens und Paketprüfungen sowie die drei Animationsläufe auf
-API 26/35/37.0. Vollständige Änderungen behalten alle sechs Android-Lanes.
-CI-/Freigabeänderungen sind selbst vollständig und releasewirksam.
-Main kann ausschließlich identische, profil-/policygleiche und vollständig grüne PR-Nachweise
-übernehmen. Jeder Produktrelease prüft das signierte In-place-Upgrade von 0.2.226 und vom letzten
-veröffentlichten Offline-Release. Sind beide Quellen identisch, genügt ein Lauf.
+Der Workflow verwendet die drei Profile aus
+[ADR-042](architecture/adr-042-persoenliches-android-zielprofil.md).
+Dokumentation und reine Hosttests erzeugen keinen Release. Vollständige Änderungen benötigen
+Hostverträge einschließlich Goldens, Lint, Builds, Paketidentität/-größe und eine vollständige
+native Android-17-Suite mit Animationen. CI-/Freigabeänderungen sind selbst vollständig und
+releasewirksam. Main kann ausschließlich identische, profil-/policygleiche und vollständig
+grüne PR-Nachweise übernehmen. Jeder Produktrelease prüft das signierte In-place-Upgrade von
+0.2.226 und vom letzten veröffentlichten Offline-Release. Sind beide Quellen identisch,
+genügt ein Lauf.
 
 ## Dauerhafter Signaturschlüssel
 
@@ -72,11 +71,11 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
    Bei zwei unterschiedlichen Versionen bekommt jede Quelle eine eigene Fixture. Die Pipeline
    signiert die Kandidaten-APK einmal und archiviert sie mit Test-APK, Quellen und Releaseplan.
 6. Vor dem Upgrade vom jüngsten Produktrelease öffnet der signierte Helper den Chat der frisch
-   installierten Kandidaten-APK auf dem API-35-x86_64-Emulator. Ein Erstellauftrag muss die
+   installierten Kandidaten-APK auf dem API-37-x86_64-Emulator. Ein Erstellauftrag muss die
    passende Aufgabenkarte mit Bestätigung zeigen. Damit durchläuft der Test Modellextraktion,
    JNI und Inferenz im minifizierten Produkt. Die Prüfung aller vier ABI-Bibliotheken erfolgt
    am APK-Inhalt. Anschließend werden Helper und Kandidat vom Emulator entfernt.
-   Ein isolierter API-35-Emulator führt je Quelle ein signiertes In-place-Upgrade durch.
+   Ein isolierter API-37-Emulator führt je Quelle ein signiertes In-place-Upgrade durch.
    Der Test prüft Aufgaben, Today-Platzierung, Ablaufhistorie, Schritt- und Wiederholungswerte,
    Timer, Buchungen, Assistentenverlauf samt offenem Vorschlag, Schreibbelege, Einstellungen
    und bestehende Recovery-Einträge. Am Planungstag müssen eine auf morgen zurückgestellte
@@ -96,7 +95,7 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
 
 Änderungen am testinternen `TouchGestureDriver` erfordern zusätzlich einen manuell gestarteten,
 grünen Lauf von `Today gesture instrumentation soak`. Dieser führt die isolierte Gestensuite nach
-jeweils sauberer Deinstallation fünfmal auf API 26 und fünfmal auf API 35 aus und verwendet keine
+jeweils sauberer Deinstallation fünfmal auf API 37 mit Animationen aus und verwendet keine
 automatischen Retries.
 
 Ein Fehler vor der abschließenden Prüfung veröffentlicht nichts. Ein Wiederanlauf verwendet einen
@@ -184,7 +183,7 @@ Aufgaben bei allen folgenden Updates erhalten.
 Der lokale Quality-Gate bleibt:
 
 ```bash
-./scripts/ci/check-all.sh
+./scripts/ci/check-changes.sh --all
 ```
 
 Ein lokaler `assembleRelease` bleibt absichtlich unsigned. Ein signierter Build erfordert den

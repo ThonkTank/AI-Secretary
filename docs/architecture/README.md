@@ -5,7 +5,7 @@ Persistenz im Code. Die Karte und die verlinkten Einstiegstests beschreiben den 
 
 - [Schrittregeln für Mengen, XP und Tageswechsel](adr-025-mengenbasierte-schritt-rewards.md)
 - [Dialogzustand in Heute](architecture-map.md#dialogzustand-in-heute)
-- [Risikobasierte Prüfauswahl und signierte Upgradepflicht](adr-037-risikobasierte-verifikation-und-aktuelles-upgrade.md)
+- [Persönliches Android-Zielprofil und signierte Upgradepflicht](adr-042-persoenliches-android-zielprofil.md)
 
 ## Entscheidungen
 
@@ -41,11 +41,12 @@ Persistenz im Code. Die Karte und die verlinkten Einstiegstests beschreiben den 
 - [ADR-034: Mobile Aufgabenverwaltung und kompakter Ablaufmonitor](adr-034-mobile-aufgabenverwaltung-und-ablaufmonitor.md)
 - [ADR-035: Physische Migrationshistorie und frühere Upgrade-Fixtures](adr-035-physische-migrationshistorie-und-upgrade-fixtures.md)
 - [ADR-036: Kachel-Editor und parallele Abläufe](adr-036-kachel-editor-und-parallele-ablaeufe.md)
-- [ADR-037: Risikobasierte Verifikation und aktuelles signiertes Upgrade](adr-037-risikobasierte-verifikation-und-aktuelles-upgrade.md)
+- [ADR-037: Risikobasierte Verifikation und aktuelles signiertes Upgrade](adr-037-risikobasierte-verifikation-und-aktuelles-upgrade.md), Prüfauswahl durch ADR-042 ersetzt
 - [ADR-038: Früher Diagnosezugang und geschützte Android-Einstiege](adr-038-frueher-diagnose-bootstrap.md)
 - [ADR-039: Schrittnotizen ohne Trainingsassistent](adr-039-schrittnotizen-ohne-trainingsassistent.md)
 - [ADR-040: Schritte direkt in Heute bearbeiten](adr-040-schritte-direkt-bearbeiten.md)
 - [ADR-041: Dauer-Schritte und Satzpausen](adr-041-schritt-timer-und-satzpausen.md)
+- [ADR-042: Persönliches Android-Zielprofil und vereinfachte Verifikation](adr-042-persoenliches-android-zielprofil.md)
 
 ## Einstieg nach Leseanlass
 
