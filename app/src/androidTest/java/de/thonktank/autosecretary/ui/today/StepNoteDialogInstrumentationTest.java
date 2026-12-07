@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.BySelector;
+import androidx.test.uiautomator.Condition;
 import androidx.test.uiautomator.Direction;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
@@ -269,10 +270,13 @@ public final class StepNoteDialogInstrumentationTest {
                 Until.gone(By.res("step-editor:dialog")), TIMEOUT));
     }
     private void assertKeyboardVisible() {
-        assertTrue("Soft keyboard must be visible while editing",
-                device.wait(Until.hasObject(By.pkg(keyboardPackage)), TIMEOUT));
-        assertTrue("An input-method window must be present", instrumentation.getUiAutomation().getWindows()
-                .stream().anyMatch(window -> window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD));
+        // The keyboard node can appear before its IME window during an animation.
+        Condition<UiDevice, Boolean> keyboardVisible = current ->
+                current.hasObject(By.pkg(keyboardPackage))
+                        && instrumentation.getUiAutomation().getWindows().stream()
+                        .anyMatch(window -> window.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD);
+        assertTrue("Soft keyboard and an input-method window must be visible while editing",
+                device.wait(keyboardVisible, TIMEOUT));
     }
 
     private void assertStored(String expected) {

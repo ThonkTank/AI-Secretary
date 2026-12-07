@@ -289,9 +289,9 @@ jobs:
           disk-size: 6G
           channel: ${{ matrix.channel }}
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
           pre-emulator-launch-script: adb start-server
-          script: ./scripts/ci/run-instrumentation.sh
+          script: python3 scripts/ci/native_instrumentation_clock.py
       - name: Retain paired card comparison images
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -374,9 +374,9 @@ jobs:
           disk-size: 6G
           channel: ${{ matrix.channel }}
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
           pre-emulator-launch-script: adb start-server
-          script: ./scripts/ci/run-instrumentation.sh
+          script: python3 scripts/ci/native_instrumentation_clock.py
       - name: Retain animation-on card comparison images
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7

@@ -9,7 +9,6 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
-import sys
 import tempfile
 import textwrap
 import unittest
@@ -44,20 +43,7 @@ class GoldenReviewGradleTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory(prefix="golden-gradle-")
         self.addCleanup(temporary.cleanup)
         self.repo = Path(temporary.name)
-        for suite in ("ci", "release"):
-            (self.repo / "scripts" / suite).mkdir(parents=True)
-            # The real quality runner requires nonempty, successful Python discovery.
-            self.write(f"scripts/{suite}/test_fixture_contract.py", """
-                import os
-                from pathlib import Path
-                import unittest
-
-                class FixtureRepositoryContractTest(unittest.TestCase):
-                    def test_gradle_entry_point_is_executable(self):
-                        wrapper = Path(__file__).resolve().parents[2] / "gradlew"
-                        self.assertTrue(wrapper.is_file())
-                        self.assertTrue(os.access(wrapper, os.X_OK))
-            """)
+        (self.repo / "scripts/ci").mkdir(parents=True)
         (self.repo / "app/src/test/java").mkdir(parents=True)
         shutil.copy2(ROOT / "scripts/ci/golden-review.gradle.kts", self.repo / "scripts/ci")
         shutil.copy2(ROOT / "scripts/ci/check-goldens.sh", self.repo / "scripts/ci")
@@ -84,7 +70,6 @@ class GoldenReviewGradleTest(unittest.TestCase):
                 useJUnit()
                 filter { includeTestsMatching("FixtureGoldenTest") }
                 systemProperty("fixture.fail", providers.gradleProperty("fixtureTestFailure").orElse("false").get())
-                systemProperty("fixture.executions", layout.projectDirectory.file("golden-executions.txt").asFile.absolutePath)
             }
             // A real JUnit task supplies the native runner's XML contract without an emulator.
             tasks.register<Test>("connectedInstrumentationAndroidTest") {
@@ -101,14 +86,11 @@ class GoldenReviewGradleTest(unittest.TestCase):
         self.write("app/src/test/java/FixtureGoldenTest.java", """
             import java.nio.file.Files;
             import java.nio.file.Path;
-            import java.nio.file.StandardOpenOption;
             import org.junit.Test;
             import static org.junit.Assert.*;
 
             public class FixtureGoldenTest {
                 @Test public void actualJUnitOutcome() throws Exception {
-                    Files.writeString(Path.of(System.getProperty("fixture.executions")), "executed\\n",
-                        StandardOpenOption.CREATE, StandardOpenOption.APPEND);
                     String run = System.getProperty("golden.review.runId");
                     String root = System.getProperty("golden.review.root");
                     assertNotNull("The actual test receives the new run identity", run);
@@ -237,115 +219,6 @@ class GoldenReviewGradleTest(unittest.TestCase):
         # In either case it cannot emit a newly bound successful review run.
         if self.events()[-1]["run_id"] is None:
             self.assertIn(self.events()[-1]["outcome"], {"skipped", "incomplete"})
-
-    def test_host_runner_reuses_compilation_but_executes_cached_tests_and_rejects_failure(self):
-        self.write("gradle.properties", "org.gradle.caching=true\n")
-        settings = self.repo / "settings.gradle.kts"
-        settings.write_text(settings.read_text() + '\ninclude(":core-domain", ":today-core")\n')
-        for script in ("check-host.sh", "check-docs.sh"):
-            shutil.copy2(ROOT / "scripts/ci" / script, self.repo / "scripts/ci")
-        modules = ("core-domain", "today-core")
-        for module in modules:
-            (self.repo / module / "src/test/java").mkdir(parents=True)
-            self.write(f"{module}/build.gradle.kts", """
-                plugins { java }
-                repositories { mavenCentral() }
-                dependencies { testImplementation("junit:junit:4.13.2") }
-                tasks.named<Test>("test") {
-                    useJUnit()
-                    systemProperty("fixture.executions", layout.projectDirectory.file("executions.txt").asFile.absolutePath)
-                    systemProperty("fixture.failureFile", layout.projectDirectory.file("force-assertion-failure").asFile.absolutePath)
-                }
-            """)
-            self.write(f"{module}/src/test/java/HostContractTest.java", """
-                import java.nio.file.Files;
-                import java.nio.file.Path;
-                import java.nio.file.StandardOpenOption;
-                import org.junit.Test;
-                import static org.junit.Assert.*;
-                public class HostContractTest {
-                    @Test public void actualHostContract() throws Exception {
-                        Files.writeString(Path.of(System.getProperty("fixture.executions")), "executed\\n",
-                            StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-                        assertFalse("Deliberate host fixture failure",
-                            Files.exists(Path.of(System.getProperty("fixture.failureFile"))));
-                    }
-                }
-            """)
-        tasks = (":core-domain:test", ":today-core:test", ":app:testInstrumentationUnitTest")
-        clean_tasks = tuple(f":{module}:clean" for module in (*modules, "app"))
-        markers = {module: self.repo / module / "executions.txt" for module in modules}
-        markers["app"] = self.repo / "app/golden-executions.txt"
-
-        def execution_counts():
-            return {module: len(path.read_text().splitlines()) for module, path in markers.items()}
-
-        def run_host():
-            return subprocess.run([self.repo / "scripts/ci/check-host.sh"], cwd=self.repo,
-                                  capture_output=True, text=True, timeout=180)
-
-        def run_gates(result):
-            needs = evidence("host")
-            needs["quality-contracts"]["result"] = "failure" if result.returncode else "success"
-            environment = {**os.environ, "GITHUB_EVENT_NAME": "pull_request",
-                           "GITHUB_REF": "refs/pull/7/merge"}
-
-            def gate(stage):
-                return subprocess.run([sys.executable, ROOT / "scripts/ci/verification_gate.py", stage],
-                                      env={**environment, "VERIFICATION_NEEDS": json.dumps(needs)},
-                                      capture_output=True, text=True, timeout=30)
-
-            quality = gate("quality")
-            needs["quality"]["result"] = "failure" if quality.returncode else "success"
-            return quality, gate("pr")
-
-        self.assert_result(self.gradle(*tasks), True)
-        self.assertEqual(dict.fromkeys(markers, 1), execution_counts())
-        first_run = self.events()[-1]["run_id"]
-        cached = self.gradle(*clean_tasks, *tasks)
-        self.assert_result(cached, True)
-        for task in tasks:
-            self.assertIn(f"> Task {task} FROM-CACHE", cached.stdout)
-        self.assertEqual(dict.fromkeys(markers, 1), execution_counts())
-        self.assertEqual("skipped", self.events()[-1]["outcome"])
-
-        self.assert_result(self.gradle(*clean_tasks), True)
-        passed = run_host()
-        self.assert_result(passed, True)
-        self.assertEqual(dict.fromkeys(markers, 2), execution_counts())
-        for module in markers:
-            self.assertIn(f"> Task :{module}:compileTestJava FROM-CACHE", passed.stdout)
-        for task in tasks:
-            self.assertNotIn(f"> Task {task} FROM-CACHE", passed.stdout)
-            self.assertNotIn(f"> Task {task} UP-TO-DATE", passed.stdout)
-        self.assertEqual("passed", self.events()[-1]["outcome"])
-        self.assertNotEqual(first_run, self.events()[-1]["run_id"])
-
-        # This fixture-only runtime condition deliberately leaves the successful
-        # test's cache key unchanged. A cached result would hide the real assertion.
-        failure = self.repo / "core-domain/force-assertion-failure"
-        failure.touch()
-        failed = run_host()
-        self.assert_result(failed, False)
-        self.assertIn("> Task :core-domain:test FAILED", failed.stdout)
-        self.assertEqual(3, execution_counts()["core-domain"])
-        failure_report = self.repo / "core-domain/build/test-results/test/TEST-HostContractTest.xml"
-        self.assertIn("java.lang.AssertionError", failure_report.read_text())
-        self.assertIn("Deliberate host fixture failure", failure_report.read_text())
-        quality, pr = run_gates(failed)
-        self.assert_result(quality, False)
-        self.assertIn("quality-contracts", quality.stderr)
-        self.assert_result(pr, False)
-        self.assertIn("quality", pr.stderr)
-
-        before_restoring = execution_counts()
-        failure.unlink()
-        restored = run_host()
-        self.assert_result(restored, True)
-        self.assertEqual({module: count + 1 for module, count in before_restoring.items()}, execution_counts())
-        self.assertEqual("passed", self.events()[-1]["outcome"])
-        for gate in run_gates(restored):
-            self.assert_result(gate, True)
 
     def test_native_runner_checks_real_junit_and_test_failure_reaches_final_gates(self):
         self.write("gradle.properties", "org.gradle.caching=true\n")

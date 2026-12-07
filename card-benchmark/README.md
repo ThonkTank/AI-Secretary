@@ -82,6 +82,15 @@ The comparison is printed in the job log as well as the workflow summary. Metada
 before long commands, so an interrupted run remains explicitly incomplete. Regenerating the full
 identity-checked comparison below still requires the complete bundle.
 
+For frame investigations, `card-prototype-traces-native-first-*` and
+`card-prototype-traces-compose-first-*` retain each order's original Perfetto traces and AndroidX
+JSON reports alongside `run.json` and the comparison. These smaller artifacts exclude APKs and
+the source archive; they are review copies, not substitutes for the full bundle's APK/source
+identity verification. The source commit identifies the exact measured candidate. Uploads also
+run after failures, so an artifact may contain only metadata: upload success does not prove that
+both trace sets are complete. Require a successful measurement and parser outcome, `status=complete`
+without an `error`, and the expected reports and traces before using the data as a full comparison.
+
 To regenerate a summary from a complete retained bundle:
 
 ```bash
@@ -90,7 +99,8 @@ python3 -m unittest discover -s scripts/benchmark -p 'test_*.py' -v
 ```
 
 The parser rejects missing scenarios/renderers, incomplete or unequal repeats, missing required
-metrics/traces, duplicate reports, wrong source/APK identity and unmatched device builds. ART heap
+metrics/traces, duplicate reports, a recorded run error (even with a legacy `complete` status),
+wrong source/APK identity and unmatched device builds. ART heap
 measurements remain unavailable in this primary workload. It never substitutes zero for missing
 measurements.
 

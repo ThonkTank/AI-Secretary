@@ -51,7 +51,44 @@ fallen selbst unter `full`; die signierte Releaseprüfung bleibt auch für spät
 
 Messverfahren und Historie des Renderers stehen im [Wood-Grain-Benchmark](wood-grain-benchmark.md). Für geräteabhängige Aussagen den getesteten Build, die Plattform und das beobachtete Ergebnis angeben.
 
+### Entscheidung zum Gradle-Build-Cache
+
+Der [begrenzte Versuch vom 7. Dezember 2026](https://github.com/ThonkTank/AI-Secretary/actions/runs/47723716655/job/146317033371)
+am Produktstand [`9009b27a`](https://github.com/ThonkTank/AI-Secretary/commit/9009b27a29ceb0f6745045480ea228aa89b3352a)
+führte zu keiner globalen Aktivierung. Ein unsignierter, paketähnlicher Producer mit echten
+Versions- und Upgrade-Eingaben befüllte einen lokalen Cache für die normalen
+Instrumentierungs-APKs. Drei Paare mit frischen Quellverzeichnissen, warmen Abhängigkeiten
+und unverändertem, schreibgeschütztem Cache sparten lokal 3,31 bis 5,89 Sekunden,
+im Median 4,73 Sekunden. Beide APKs waren in jedem Vergleichspaar bytegleich.
+
+Die zentrale App- und Testkompilierung lief weiterhin. Der vollständige Cachebestand
+umfasste 618,29 MiB; 582,44 MiB davon entfielen auf `:app:compressReleaseAssets`, dessen
+Ergebnis diese Verbraucher nicht verwendeten. Der belegte Nutzen dieses Übergabepfads
+ist für eine ungefilterte globale Aktivierung zu gering. Deshalb endet der Versuch ohne
+Übernahme. Tatsächlicher Actions-Netztransfer, zusätzliche Cache-Schreibzeit des Paketjobs
+und eine Nettoänderung der vollständigen CI-Laufzeit wurden nicht gemessen.
+
 ## Native Testergebnisse auswerten
+
+Die beiden nativen CI-Matrizen starten über
+[`native_instrumentation_clock.py`](../../scripts/ci/native_instrumentation_clock.py).
+Der Wrapper prüft Emulatoridentität und ausgewählte API, deaktiviert die automatische
+Zeitübernahme und beginnt am aktuellen Gerätetag um 12:00 UTC. Die Uhr läuft während der
+Tests normal weiter; der erwartete Tagesbereich wird vor und nach dem Runner geprüft.
+Damit hängt ein Editor-Test mit bereits erfasster Teilarbeit nicht davon ab, ob der
+CI-Lauf zufällig Mitternacht überschreitet und die fachlich vorgesehene Tagesabrechnung
+den Schritt abschließt. Notiz-, Fortschritts- und Erledigt-Assertions bleiben erhalten.
+
+Die gemeinsame [Emulator-Zeit-Fixture](../../scripts/ci/emulator_clock.py) stellt beim
+Verlassen auch nach Fehlern die ursprüngliche Uhrzeit zuzüglich der verstrichenen Dauer,
+die Einstellungen zur automatischen Zeit und den anfänglichen Root-Zustand wieder her.
+Vorbereitungs-, Zeitprüfungs- oder Wiederherstellungsfehler lassen den Job scheitern;
+ein fehlgeschlagener Testrunner wird nicht erfolgreich umgedeutet. Der direkte lokale
+Aufruf von `run-instrumentation.sh` und die Performance-Benchmarks ändern ihre Uhr nicht.
+Die signierte Upgrade-Fixture bleibt ausdrücklich auf API 35 und ihren vorgegebenen
+Testtag beschränkt; ihre separaten Prüfungen für den Folgetag bleiben bestehen. Die
+Tagesabrechnung selbst wird weiterhin mit kontrolliert fortgeschalteter Fachuhr geprüft,
+unter anderem in `XpComboRobolectricTest.nextDayAutoHarvestsPositivePartialWorkExactlyOnce`.
 
 [`run-instrumentation.sh`](../../scripts/ci/run-instrumentation.sh) bindet
 [`instrumentation_results.py`](../../scripts/ci/instrumentation_results.py) vor und nach
