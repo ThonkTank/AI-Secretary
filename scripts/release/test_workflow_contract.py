@@ -621,6 +621,10 @@ class WorkflowContractTest(unittest.TestCase):
                       INSTRUMENTATION_RUNNER)
         regular = WORKFLOW.split("\n  instrumentation:", 1)[1].split("\n  animation-instrumentation:", 1)[0]
         self.assertNotIn("INSTRUMENTATION_TEST_CLASS", regular)
+        self.assertIn("INSTRUMENTATION_FULL_SUITE: ${{ matrix.api-level == '37.0' }}", regular)
+        self.assertIn("INSTRUMENTATION_ANIMATION_SCALE: ${{ matrix.api-level == '37.0' && '1.0' || '' }}", regular)
+        self.assertIn("inventory", INSTRUMENTATION_RUNNER)
+        self.assertIn("--exact", INSTRUMENTATION_RUNNER)
 
     def test_card_images_and_native_execution_evidence_are_both_retained(self):
         for job, image_prefix, evidence_prefix in (

@@ -37,8 +37,65 @@ def selectors(selection: str) -> tuple[str, ...]:
     return values
 
 
-def verify(directory: Path, selection: str, api_level: str) -> dict:
+# The two install phases belong to the independently signed upgrade gate. During
+# the transition, the old Compose-only join proof is superseded by the existing
+# nativeAccessibilityCanJoinAndUndoWithoutDraggingATile proof.
+TRANSITION_EXCLUSIONS = {
+    "de.thonktank.autosecretary.UpgradePersistenceTest": {
+        "seedPreviousVersion", "currentVersionStartsAndReadsPreviousData",
+    },
+    "de.thonktank.autosecretary.FlowTileEditorAccessibleInstrumentationTest": {
+        "explicitJoinIsAvailableWithoutDraggingAndIsNotAppliedBeforeConfirmation",
+    },
+}
+TEST_ANNOTATION = re.compile(r"(?m)^[ \t]*@Test\b")
+TEST_METHOD = re.compile(
+    r"(?m)^[ \t]*@Test\b(?:\([^)]*\))?"
+    r"(?:\s+@[\w.]+(?:\([^)]*\))?)*\s+"
+    r"(?:(?:public|final|open|suspend)\s+)*(?:void|fun)\s+([A-Za-z_]\w*)\s*\("
+)
+
+
+def inventory(root: Path) -> tuple[str, ...]:
+    """Derive exact regular JUnit methods from the checked-out test sources.
+
+    No second class allowlist. Reject new declaration styles rather than silently
+    omitting them. The real execution must match the complete selected inventory.
+    """
+    identities = []
+    observed_exclusions = set()
+    for path in sorted(root.rglob("*")):
+        if path.suffix not in {".java", ".kt"} or not path.is_file():
+            continue
+        if path.is_symlink() or any(parent.is_symlink() for parent in path.parents):
+            raise ValueError(f"Symbolic link in native sources: {path}")
+        source = path.read_text(encoding="utf-8")
+        count = len(TEST_ANNOTATION.findall(source))
+        if not count:
+            continue
+        methods = TEST_METHOD.findall(source)
+        if len(methods) != count or len(set(methods)) != count:
+            raise ValueError(f"Unsupported or duplicate native test declaration: {path}")
+        package = re.search(r"(?m)^package\s+([\w.]+)\s*;?\s*$", source)
+        if package is None or re.search(r"\bclass\s+" + re.escape(path.stem) + r"\b", source) is None:
+            raise ValueError(f"Cannot bind native test class: {path}")
+        name = f"{package.group(1)}.{path.stem}"
+        excluded = TRANSITION_EXCLUSIONS.get(name)
+        if excluded is not None:
+            if set(methods) != excluded:
+                raise ValueError(f"An excluded test class changed: {name}")
+            observed_exclusions.add(name)
+            continue
+        identities.extend(f"{name}#{method}" for method in methods)
+    if not identities or len(set(identities)) != len(identities):
+        raise ValueError("Native inventory is empty or contains duplicate identities")
+    return tuple(sorted(identities))
+
+
+def verify(directory: Path, selection: str, api_level: str, *, exact: bool = False) -> dict:
     required = selectors(selection)
+    if exact and (not required or any("#" not in name for name in required)):
+        raise ValueError("Exact native evidence requires a nonempty method inventory")
     files = result_files(directory)
     if not files:
         raise ValueError("No fresh JUnit results were produced")
@@ -89,6 +146,12 @@ def verify(directory: Path, selection: str, api_level: str) -> dict:
         if not any(test_class == name and (not separator or test_method == method)
                    for test_class, test_method in executed):
             raise ValueError(f"Required native test was not executed: {selector}")
+    if exact:
+        actual = {f"{name}#{method}" for name, method in executed}
+        if skipped or actual != set(required):
+            missing = sorted(set(required) - actual)
+            extra = sorted(actual - set(required))
+            raise ValueError(f"Exact native evidence mismatch: skipped={skipped}, missing={missing}, extra={extra}")
     return {"status": "passed", "api_level": api_level, "required": list(required),
             "executed": len(executed), "skipped": skipped,
             "tests": [f"{name}#{method}" for name, method in sorted(executed)], "sources": sources}
@@ -96,17 +159,26 @@ def verify(directory: Path, selection: str, api_level: str) -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("prepare", "verify"))
-    parser.add_argument("--results", type=Path, required=True)
+    parser.add_argument("command", choices=("prepare", "verify", "inventory"))
+    parser.add_argument("--results", type=Path)
+    parser.add_argument("--source-root", type=Path)
+    parser.add_argument("--exact", action="store_true")
     parser.add_argument("--selection", default="")
     parser.add_argument("--api-level", default="unknown")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.command == "inventory":
+            if args.source_root is None:
+                raise ValueError("Native inventory requires a source root")
+            print(",".join(inventory(args.source_root)))
+            return 0
+        if args.results is None:
+            raise ValueError("Native evidence requires a results directory")
         if args.command == "prepare":
             prepare(args.results)
             return 0
-        report = verify(args.results, args.selection, args.api_level)
+        report = verify(args.results, args.selection, args.api_level, exact=args.exact)
         if args.report:
             args.report.parent.mkdir(parents=True, exist_ok=True)
             args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

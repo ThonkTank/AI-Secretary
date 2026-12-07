@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 import unittest
+import subprocess
 
 import native_instrumentation_clock
 from test_current_upgrade_clock import EmulatorClockFixture
@@ -56,6 +57,32 @@ class NativeInstrumentationClockTest(EmulatorClockFixture, unittest.TestCase):
         self.assertFalse([c for c in self.adb.call_args_list if c.args[1] in ("root", "unroot")])
         self.assertEqual(self.original_epoch + 16, self.epoch())
         self.assertEqual({"auto_time": "1", "auto_time_zone": "null"}, self.settings)
+
+    def test_root_transport_closure_is_accepted_only_after_reconnected_uid_proof(self):
+        self.sdk = "37"
+        def reconnect(serial, *arguments, **kwargs):
+            result = self.emulator_command(serial, *arguments, **kwargs)
+            if arguments == ("root",):
+                raise subprocess.CalledProcessError(1, ["adb", "root"], stderr="closed")
+            return result
+        self.adb.side_effect = reconnect
+        self.assertEqual(0, native_instrumentation_clock.run_native_instrumentation("37.0"))
+        self.assert_clock_restored()
+
+    def test_failed_root_without_uid_proof_never_mutates_clock_or_runs_tests(self):
+        self.sdk = "37"
+        def denied(serial, *arguments, **kwargs):
+            if arguments == ("root",):
+                raise subprocess.CalledProcessError(1, ["adb", "root"], stderr="closed")
+            return self.emulator_command(serial, *arguments, **kwargs)
+        self.adb.side_effect = denied
+        with self.assertRaisesRegex(ValueError, "does not allow setting the clock"):
+            native_instrumentation_clock.run_native_instrumentation("37.0")
+        self.runner.assert_not_called()
+        self.assertFalse(any(c.args[1:4] in (("shell", "settings", "put"), ("shell", "date", "-u"))
+                             and len(c.args) > 4 and c.args[-1].startswith("@")
+                             for c in self.adb.call_args_list))
+        self.assertFalse(self.rooted)
 
     def test_missing_selected_ci_lane_is_rejected_before_any_adb_call(self):
         with self.assertRaisesRegex(ValueError, "explicit selected CI API"):

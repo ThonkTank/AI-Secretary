@@ -11,7 +11,7 @@ import org.junit.runner.RunWith;
 
 @RunWith(AndroidJUnit4.class)
 public class BundledAssistantInstrumentationTest {
-    @Test @SdkSuppress(minSdkVersion = 35, maxSdkVersion = 35)
+    @Test @SdkSuppress(minSdkVersion = 35)
     public void installedWeightsAnswerGermanQuestionAndProposeNewTask() throws Exception {
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         AgentInference assistant = de.thonktank.autosecretary.AutoSecretaryApplication.from(context)

@@ -8,6 +8,16 @@ report_dir="$report_root/api-$api_level/attempt-$attempt"
 results_dir="${INSTRUMENTATION_RESULTS_DIR:-app/build/outputs/androidTest-results/connected}"
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 test_class="${INSTRUMENTATION_TEST_CLASS:-}"
+exact_evidence=()
+if [ "${INSTRUMENTATION_FULL_SUITE:-false}" = true ]; then
+  if [ -n "$test_class" ]; then
+    echo 'Full native suite cannot use a partial class selector' >&2
+    exit 45
+  fi
+  test_class=$(python3 "$script_dir/instrumentation_results.py" inventory \
+    --source-root "$script_dir/../../app/src/androidTest") || exit 45
+  exact_evidence=(--exact)
+fi
 gradle_executable="${INSTRUMENTATION_GRADLE_EXECUTABLE:-./gradlew}"
 animation_scale="${INSTRUMENTATION_ANIMATION_SCALE:-}"
 prepare_interaction_device="${INSTRUMENTATION_PREPARE_INTERACTION_DEVICE:-false}"
@@ -66,7 +76,7 @@ fi
 
 if [ "$status" -eq 0 ]; then
   python3 "$script_dir/instrumentation_results.py" verify --results "$results_dir" \
-    --selection "$test_class" --api-level "$api_level" --report "$report_dir/test-results.json" \
+    --selection "$test_class" --api-level "$api_level" --report "$report_dir/test-results.json" "${exact_evidence[@]}" \
     2> "$report_dir/test-results-error.txt" || status=45
   if [ "$status" -ne 0 ]; then
     cat "$report_dir/test-results-error.txt" >&2
