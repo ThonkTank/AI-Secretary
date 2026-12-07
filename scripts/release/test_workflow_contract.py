@@ -703,7 +703,13 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("scrollDistance=", TODAY_GESTURE_TEST)
 
     def test_critical_interaction_tests_use_signals_instead_of_polling(self):
-        self.assertIn("compose.waitUntil", EDITOR_INTERACTION_TEST)
+        native_screen = (ROOT / "app/src/androidTest/kotlin/de/thonktank/autosecretary/NativeScreen.kt").read_text(encoding="utf-8")
+        self.assertIn("ui.await", EDITOR_INTERACTION_TEST)
+        self.assertNotIn("createAndroidComposeRule", EDITOR_INTERACTION_TEST)
+        state_wait = native_screen.split("fun await(", 1)[1].split("fun find(", 1)[0]
+        self.assertIn("PresentationAwaiter.await", state_wait)
+        self.assertNotIn("SystemClock.sleep", state_wait)
+        self.assertIn("ActivityScenario", native_screen)
         self.assertNotIn("SystemClock.sleep", EDITOR_INTERACTION_TEST)
         self.assertNotIn("UI_POLL_MILLIS", EDITOR_INTERACTION_TEST)
         self.assertIn("PresentationAwaiter.await", TODAY_GESTURE_TEST)

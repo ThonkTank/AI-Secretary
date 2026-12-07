@@ -42,6 +42,9 @@ class TaskManagementComposeInstrumentationTest {
         ui.click(By.res("all-tasks:mode"))
         ui.await("sort mode") { it.state.mode == TaskManagementUiState.Mode.SORT }
         ui.find(By.text("Fertig"))
+        activityRule.scenario.recreate()
+        ui.find(By.text("Fertig"))
+        assertEquals(TaskManagementUiState.Mode.SORT, ui.read { it.state.mode })
     }
 
     @Test

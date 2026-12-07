@@ -33,12 +33,10 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
     }
 
     fun await(label: String, timeout: Long = 5_000, predicate: (A) -> Boolean) {
-        val deadline = SystemClock.uptimeMillis() + timeout
-        do {
-            if (read(predicate)) return
-            SystemClock.sleep(40)
-        } while (SystemClock.uptimeMillis() < deadline)
-        throw AssertionError("State did not settle: $label")
+        val activity = read { it }
+        val decor = read { it.window.decorView }
+        PresentationAwaiter.await(instrumentation, label, timeout,
+            { predicate(activity) }, decor)
     }
 
     fun find(selector: BySelector, scroll: BySelector? = null): UiObject2 {

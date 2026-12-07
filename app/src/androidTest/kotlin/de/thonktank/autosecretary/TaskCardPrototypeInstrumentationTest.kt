@@ -56,6 +56,19 @@ class TaskCardPrototypeInstrumentationTest {
         assertEquals(before, TaskCardComparisonActivity.fingerprint(state()))
         assertEquals(listOf(TodayAction.Kind.SELECT_TASK, TodayAction.Kind.SELECT_TASK),
             records().drop(mark).map { it.kind })
+
+        // Preserve the API37 canary's distinct canceled-edit contract.
+        val first = state().today().focus!!.steps.first()
+        val editMark = records().size
+        clickTag("prototype:step:${first.id}:menu")
+        clickText(R.string.action_edit_step)
+        await { state().stepDialog is StepEditDraft }
+        val draft = state().stepDialog as StepEditDraft
+        ui.replaceText(By.res("step:${draft.step.id}:title"), "Noch ungespeichert")
+        clickTag("step-editor:cancel")
+        await { state().stepDialog == null }
+        assertEquals(before, TaskCardComparisonActivity.fingerprint(state()))
+        assertEquals(1, records().drop(editMark).count { it.kind == TodayAction.Kind.EDIT_STEP })
     }
 
     @Test fun accessibilityReorderCommitsExactlyOneMoveThroughToday() {
