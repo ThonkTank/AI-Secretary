@@ -106,6 +106,69 @@ public final class TodayActionIntegrationRobolectricTest {
         assertNotNull(timers.snapshot().forStep(secondStep));
     }
 
+    @Test public void recordingStartsRestBeforeCommandCompletionButCorrectionAndAdvanceDoNot() {
+        List<String> scheduled = new ArrayList<>();
+        TimerScheduler scheduler = new TimerScheduler() {
+            @Override public boolean schedule(TimerSession session) {
+                assertTrue(viewModel.state().getValue().isRunning(
+                        new UiCommand(UiCommand.Kind.RECORD_REPETITION_RESULT, session.stepId)));
+                assertTrue(viewModel.state().getValue().rewards.pending.isEmpty());
+                assertEquals(List.of(13),
+                        repository.steps.findOccurrenceStep(session.stepId).repetitionProgress.repetitions());
+                scheduled.add(session.id);
+                return true;
+            }
+            @Override public void cancel(TimerSession session) { }
+            @Override public boolean exactAlarmsAvailable() { return true; }
+        };
+        var timers = new TimerManager(new RoomTimerSessionStore(database), scheduler,
+                new TimerNotificationPublisher(context), new AndroidTimerClock(), Runnable::run, logger);
+        useCases = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
+                () -> "integration-" + ++sequence, ComboPolicySource.defaults(), timers);
+        var step = StepTestFixtures.definition(null, 0, "Kniebeugen", 0, 0,
+                StepAmount.setsReps(3, 12), RestTimerPolicy.custom(30), "");
+        var task = useCases.catalog.create.execute(definition("Training", TaskSlot.MORNING, List.of(step)));
+        mount(timers);
+        title("Training");
+        String stepId = repository.steps.occurrenceSteps(repository.today.openOccurrence(task).id).get(0).id;
+
+        viewModel.dispatch(TodayAction.adjustRepetition(stepId, 1));
+        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+
+        TimerSession rest = timers.snapshot().forStep(stepId);
+        assertNotNull(rest);
+        assertEquals(TimerSession.Kind.REST, rest.kind);
+        assertEquals(30, rest.totalSeconds);
+        assertEquals(List.of(rest.id), scheduled);
+        assertTrue(viewModel.state().getValue().runningActions.isEmpty());
+        RewardEffect reward = viewModel.state().getValue().rewards.first();
+        assertNotNull(reward);
+        assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, stepId), reward.source);
+
+        try {
+            timers.reset(rest.id);
+            ShadowLooper.idleMainLooper();
+            database.getInvalidationTracker().refreshVersionsSync();
+            viewModel.dispatch(TodayAction.editRepetition(stepId, 0));
+            viewModel.dispatch(TodayAction.adjustRepetition(stepId, 1));
+            viewModel.dispatch(TodayAction.submitRepetition(stepId));
+            assertEquals(List.of(14),
+                    repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+            assertNull(timers.snapshot().forStep(stepId));
+
+            viewModel.dispatch(TodayAction.advanceStep(stepId));
+            assertEquals(List.of(14, 12),
+                    repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+            assertNull(timers.snapshot().forStep(stepId));
+            assertEquals(List.of(rest.id), scheduled);
+            assertTrue(viewModel.state().getValue().runningActions.isEmpty());
+        } finally {
+            TimerSession remaining = timers.snapshot().forStep(stepId);
+            if (remaining != null) timers.reset(remaining.id);
+            ShadowLooper.idleMainLooper();
+        }
+    }
+
     @Test public void openingDetailLeavesQueueIntactAcrossDatabaseReopen() {
         add("A", TaskSlot.MORNING);
         add("B", TaskSlot.MIDDAY);
