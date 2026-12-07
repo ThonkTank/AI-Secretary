@@ -12,13 +12,20 @@ import de.thonktank.autosecretary.domain.model.FlowTileGraph
 import de.thonktank.autosecretary.domain.model.FlowGraphEditProblem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-data class FlowEditorForm(val kind: String, val id: String?, val fields: Map<String, String>)
+data class FlowEditorForm(
+    val kind: String,
+    val id: String?,
+    val fields: Map<String, String>,
+    val waitInput: FlowWaitInput? = null,
+) {
+    init {
+        require((kind == "step" || kind == "cadence") == (waitInput != null))
+    }
+}
 data class FlowEditorState(
     val draft: FlowEditorDraft,
     val page: Int = 1,
@@ -127,26 +134,18 @@ class FlowEditorViewModel(
     private fun stepForm(id: String?): FlowEditorForm {
         val draft = revision.draft
         val wait = id?.let { draft.waits.getValue(it) } ?: FlowDelayPolicy.fixed(0)
-        val millis = wait.proposedDelayMillis()
-        val unit = when {
-            millis > 0 && millis % DAY == 0L -> DAY
-            millis > 0 && millis % HOUR == 0L -> HOUR
-            else -> MINUTE
-        }
         val fields = mutableMapOf(
             "name" to (id?.let { draft.step(it).text } ?: ""),
-            "duration" to BigDecimal.valueOf(millis).divide(BigDecimal.valueOf(unit), 9, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString(),
-            "unit" to unit.toString(), "ask" to (wait.mode == FlowDelayPolicy.Mode.REMEMBER_LAST).toString(),
         )
         if (id in draft.graph.roots() || id == null && draft.steps.isEmpty())
             fields["days"] = (id?.let { draft.step(it).intervalDays } ?: 1).toString()
-        return FlowEditorForm("step", id, fields)
+        return FlowEditorForm("step", id, fields, FlowWaitInput.fromPolicy(wait))
     }
 
     private fun restoreForm(form: FlowEditorForm?): FlowEditorForm? = when (form?.kind) {
         "step" -> if ("position.action" in form.fields) form
-            else stepForm(form.id).let { it.copy(fields = it.fields + form.fields) }
-        "cadence" -> stepForm(form.id).let { it.copy(fields = it.fields + form.fields) }
+            else stepForm(form.id).let { it.copy(fields = it.fields + form.fields, waitInput = form.waitInput) }
+        "cadence" -> stepForm(form.id).let { it.copy(fields = it.fields + form.fields, waitInput = form.waitInput) }
         else -> form
     }
 
@@ -195,6 +194,19 @@ class FlowEditorViewModel(
         publish(state.value.copy(form = form.copy(fields = form.fields + (key to value)), error = null))
     }
 
+    fun changeWaitAmount(value: String) = changeWait { it.copy(amountText = value) }
+
+    fun changeWaitUnit(value: FlowWaitUnit) = changeWait { it.copy(unit = value) }
+
+    fun changeAskOnStart(value: Boolean) = changeWait { it.copy(askOnStart = value) }
+
+    private fun changeWait(change: (FlowWaitInput) -> FlowWaitInput) {
+        if (!canEdit()) return
+        val form = state.value.form ?: return
+        val input = form.waitInput ?: return
+        publish(state.value.copy(form = form.copy(waitInput = change(input)), error = null))
+    }
+
     fun closeForm() { if (canEdit()) publish(state.value.copy(form = null, error = null)) }
 
     fun submitForm() = guarded {
@@ -225,13 +237,8 @@ class FlowEditorViewModel(
 
     private fun applyStepForm(draft: FlowEditorDraft, form: FlowEditorForm): FlowEditorDraft {
         val fields = form.fields
-        val duration = BigDecimal(fields.getValue("duration").replace(',', '.'))
-            .multiply(BigDecimal(fields.getValue("unit"))).setScale(0, RoundingMode.HALF_UP).longValueExact()
         val previous = form.id?.let { draft.waits.getValue(it) }
-        val ask = fields["ask"] == "true"
-        val wait = if (previous != null && previous.proposedDelayMillis() == duration &&
-            (previous.mode == FlowDelayPolicy.Mode.REMEMBER_LAST) == ask) previous
-            else if (ask) FlowDelayPolicy.rememberLast(duration) else FlowDelayPolicy.fixed(duration)
+        val wait = requireNotNull(form.waitInput).toPolicy(previous)
         val edited = if (form.id == null) draft.appendStep(fields.getValue("name"), wait)
             else draft.editStep(form.id, fields.getValue("name"), wait)
         val id = form.id ?: edited.steps.last().id
@@ -433,8 +440,5 @@ class FlowEditorViewModel(
 
     companion object {
         private const val KEY = "flow_tile_editor"
-        const val MINUTE = 60_000L
-        const val HOUR = 60 * MINUTE
-        const val DAY = 24 * HOUR
     }
 }

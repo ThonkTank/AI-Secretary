@@ -48,6 +48,7 @@ class FlowEditorSessionStore internal constructor(root: File, sessionId: String)
 
     /** Enqueues immutable state. Rapid input can replace a write that has not started yet. */
     fun schedule(snapshot: FlowSessionSnapshot) {
+        // FlowWaitInput is immutable; only the remaining generic fields need a defensive copy.
         val captured = snapshot.copy(history = snapshot.history.toList(),
             form = snapshot.form?.let { it.copy(fields = it.fields.toMap()) })
         writer.schedule(captured)

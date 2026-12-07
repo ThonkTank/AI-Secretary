@@ -26,6 +26,7 @@ import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.FlowEditorForm
 import de.thonktank.autosecretary.FlowEditorState
 import de.thonktank.autosecretary.FlowEditorViewModel
+import de.thonktank.autosecretary.FlowWaitUnit
 
 /** Dedicated flow surface; normal task-editor pages are deliberately not reused or changed. */
 @Composable
@@ -174,12 +175,13 @@ private fun FlowFormFields(form: FlowEditorForm, state: FlowEditorState, palette
             val large = LocalDensity.current.fontScale >= 1.3f
             if (large) {
                 FlowWaitAmount(form, palette, editor, Modifier.fillMaxWidth())
-                FlowWaitUnit(form, palette, editor, Modifier.fillMaxWidth())
+                FlowWaitUnitSelector(form, palette, editor, Modifier.fillMaxWidth())
             } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowWaitAmount(form, palette, editor, Modifier.weight(1f))
-                FlowWaitUnit(form, palette, editor, Modifier.weight(1f))
+                FlowWaitUnitSelector(form, palette, editor, Modifier.weight(1f))
             }
-            FlowCheck("Beim Start nachfragen", "ask", form, palette, editor)
+            FlowCheck("Beim Start nachfragen", requireNotNull(form.waitInput).askOnStart,
+                palette, editor::changeAskOnStart)
             if ("days" in form.fields)
                 FlowField("Start alle … Tage", "days", form, palette, editor, true)
             if (form.id != null && state.draft.steps.size > 1) {
@@ -193,24 +195,33 @@ private fun FlowFormFields(form: FlowEditorForm, state: FlowEditorState, palette
             FlowField("Gesamtmenge", "total", form, palette, editor, true)
         }
         "lease" -> {
-            FlowChoice("Kapazität", "resource", state.draft.capacities.resources.map { it.key to it.name }, form, palette, editor)
+            FlowChoice("Kapazität", "resource", state.draft.capacities.resources.map { it.key to it.name },
+                form, palette, form.fields["resource"], { editor.field("resource", it) })
             FlowField("Benötigte Menge", "quantity", form, palette, editor, true)
             val steps = state.draft.steps.map { it.id to it.text }
-            FlowChoice("Reservieren bei", "from", steps, form, palette, editor)
-            FlowChoice("Freigeben nach", "to", steps, form, palette, editor)
-            FlowCheck("Nach der Wartezeit freigeben", "afterWait", form, palette, editor)
+            FlowChoice("Reservieren bei", "from", steps, form, palette,
+                form.fields["from"], { editor.field("from", it) })
+            FlowChoice("Freigeben nach", "to", steps, form, palette,
+                form.fields["to"], { editor.field("to", it) })
+            FlowCheck("Nach der Wartezeit freigeben", form.fields["afterWait"] == "true", palette,
+                { editor.field("afterWait", it.toString()) })
         }
     }
 }
 
 @Composable private fun FlowWaitAmount(form: FlowEditorForm, palette: DayPalette, editor: FlowEditorViewModel, modifier: Modifier) {
-    EditorInput(form.fields["duration"].orEmpty(), { editor.field("duration", it) }, palette,
+    EditorInput(requireNotNull(form.waitInput).amountText, editor::changeWaitAmount, palette,
         number = true, modifier = modifier.semantics { contentDescription = "Wartezeit danach" }, tag = "flow-editor:duration")
 }
 
-@Composable private fun FlowWaitUnit(form: FlowEditorForm, palette: DayPalette, editor: FlowEditorViewModel, modifier: Modifier) {
-    FlowChoice("Einheit", "unit", listOf("60000" to "Minuten", "3600000" to "Stunden", "86400000" to "Tage"),
-        form, palette, editor, modifier)
+@Composable private fun FlowWaitUnitSelector(form: FlowEditorForm, palette: DayPalette, editor: FlowEditorViewModel, modifier: Modifier) {
+    val options = FlowWaitUnit.entries.map { unit -> unit to when (unit) {
+        FlowWaitUnit.MINUTES -> "Minuten"
+        FlowWaitUnit.HOURS -> "Stunden"
+        FlowWaitUnit.DAYS -> "Tage"
+    } }
+    FlowChoice("Einheit", "unit", options, form, palette,
+        requireNotNull(form.waitInput).unit, editor::changeWaitUnit, modifier)
 }
 
 @Composable private fun FlowField(label: String, field: String, form: FlowEditorForm, palette: DayPalette,
@@ -220,11 +231,10 @@ private fun FlowFormFields(form: FlowEditorForm, state: FlowEditorState, palette
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }, tag = "flow-editor:$field")
 }
 
-@Composable private fun FlowCheck(label: String, field: String, form: FlowEditorForm, palette: DayPalette,
-                                  editor: FlowEditorViewModel) {
-    val checked = form.fields[field] == "true"
+@Composable private fun FlowCheck(label: String, checked: Boolean, palette: DayPalette,
+                                  onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, role = Role.Checkbox,
-        onValueChange = { editor.field(field, it.toString()) }).padding(vertical = 8.dp),
+        onValueChange = onChange).padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         EditorText(if (checked) "☑" else "☐", Color.argb(palette.accent), 20,
             modifier = Modifier.clearAndSetSemantics { }, serif = false)
@@ -232,16 +242,16 @@ private fun FlowFormFields(form: FlowEditorForm, state: FlowEditorState, palette
     }
 }
 
-@Composable private fun FlowChoice(label: String, field: String, options: List<Pair<String, String>>,
-                                   form: FlowEditorForm, palette: DayPalette, editor: FlowEditorViewModel,
+@Composable private fun <T> FlowChoice(label: String, field: String, options: List<Pair<T, String>>,
+                                   form: FlowEditorForm, palette: DayPalette, selected: T?, onChange: (T) -> Unit,
                                    modifier: Modifier = Modifier) {
     var expanded by remember(form.kind, form.id, field) { mutableStateOf(false) }
     Column(modifier) {
-        EditorButton(options.find { it.first == form.fields[field] }?.second ?: label, palette,
+        EditorButton(options.find { it.first == selected }?.second ?: label, palette,
             { expanded = !expanded }, contentDescription = label,
             modifier = Modifier.fillMaxWidth().testTag("flow-editor:$field"))
         if (expanded) options.forEach { (value, text) ->
-            EditorButton(text, palette, { editor.field(field, value); expanded = false }, modifier = Modifier.fillMaxWidth())
+            EditorButton(text, palette, { onChange(value); expanded = false }, modifier = Modifier.fillMaxWidth())
         }
     }
 }
