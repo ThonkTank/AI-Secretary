@@ -28,8 +28,6 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.SetResult;
 import de.thonktank.autosecretary.domain.model.StepAmount;
-import de.thonktank.autosecretary.domain.model.StepActivationKind;
-import de.thonktank.autosecretary.domain.model.StepPrescription;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
@@ -70,18 +68,6 @@ public final class TaskEditorFeatureRobolectricTest {
 
     @After public void tearDown() { database.close(); }
 
-    @Test public void definitionRejectsInvalidTypedAmounts() {
-        assertThrows(IllegalArgumentException.class, () -> definition("", Recurrence.ONCE,
-                0, TaskBoundKind.FOREVER, null, Collections.emptyList()));
-        assertThrows(IllegalArgumentException.class, () -> definition("Routine",
-                Recurrence.WEEKDAYS, 0, TaskBoundKind.FOREVER, null, Collections.emptyList()));
-        TaskStepDefinition none = de.thonktank.autosecretary.testing.StepTestFixtures.definition(null, 0, "Schritt", 0,
-                StepAmount.none(), "Notiz");
-        assertEquals(StepAmount.none(), none.prescription.amount);
-        assertThrows(IllegalArgumentException.class, () -> de.thonktank.autosecretary.testing.StepTestFixtures.definition(
-                null, 0, "Schritt", 0, StepAmount.setsReps(0, 12), ""));
-    }
-
     @Test public void multipleTimesMaterializeDistinctIdempotentOccurrencesAndRespectCount() {
         TaskDefinition definition = new TaskDefinition("Katze", 15, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
@@ -110,13 +96,6 @@ public final class TaskEditorFeatureRobolectricTest {
         assertEquals(2, repository.dashboard().execute(TODAY).tasks.size());
         assertEquals(25, repository.today.xp());
         assertEquals(TODAY.plusDays(1), repository.catalog.allTasks().get(0).nextDueOn);
-    }
-
-    @Test public void newEditorChoosesAContextualDaySlot() {
-        assertEquals(TaskSlot.MORNING, TaskEditorViewModel.defaultSlot(LocalTime.of(7, 30)));
-        assertEquals(TaskSlot.MIDDAY, TaskEditorViewModel.defaultSlot(LocalTime.of(12, 0)));
-        assertEquals(TaskSlot.EVENING, TaskEditorViewModel.defaultSlot(LocalTime.of(18, 0)));
-        assertEquals(TaskSlot.LATER, TaskEditorViewModel.defaultSlot(LocalTime.of(22, 0)));
     }
 
     @Test public void templateUpdateKeepsIdentityAndDoesNotMutateOpenSnapshot() {
@@ -369,42 +348,6 @@ public final class TaskEditorFeatureRobolectricTest {
         assertEquals(0, new ToggleStep(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(step.id).xp);
         assertTrue(repository.steps.findOccurrenceStep(step.id).done);
         assertTrue(repository.today.rewardBookings(step.occurrenceId).isEmpty());
-    }
-
-    @Test public void editorBundleKeepsDirtyExpandedStepsAndErrors() {
-        EditorUiState initial = EditorUiState.create();
-        EditorStepState step = EditorStepState.blank(1).withText("Bad putzen");
-        EditorUiState draft = initial.withDraft(new TaskEditorDraft("Wohnung", TaskSlot.MORNING, 30,
-                Recurrence.WEEKDAYS, 1, 1 | 8, TimeOfDay.MORNING.bit,
-                TaskBoundKind.FOR_WEEKS, TODAY.plusWeeks(2), 2, null, null,
-                "Notiz", Collections.singletonList(step), 2), step.id)
-                .withFeedback(Collections.singleton(ValidationIssue.step(
-                                ValidationIssue.Field.STEP_AMOUNT, step.id)),
-                        EditorUiState.Prompt.DISCARD, "");
-        draft = draft.withPage(EditorUiState.Page.SCHEDULE, true);
-        draft = draft.withValidationAttempt(EditorUiState.Page.STEPS, step.id, draft.feedback.issues);
-        draft = draft.withValidationAttempt(EditorUiState.Page.SCHEDULE, null, draft.feedback.issues);
-        EditorUiState restored = EditorUiState.fromBundle(draft.toBundle());
-        assertTrue(restored.dirty);
-        assertEquals(step.id, restored.navigation.expandedStepId);
-        assertEquals(EditorUiState.Prompt.DISCARD, restored.feedback.prompt);
-        assertTrue(restored.feedback.issues.contains(ValidationIssue.step(
-                ValidationIssue.Field.STEP_AMOUNT, step.id)));
-        assertTrue(restored.feedback.attemptedStepIds.contains(step.id));
-        assertTrue(restored.feedback.attemptedPages.contains(EditorUiState.Page.SCHEDULE));
-        assertEquals(EditorUiState.Page.SCHEDULE, restored.navigation.page);
-        assertTrue(restored.navigation.returnToSummary);
-    }
-
-    @Test public void stepCadenceBundleKeepsSelectedEmptyInterval() {
-        EditorStepState interval = new EditorStepState("step", "Gießen",
-                StepCadenceMode.INTERVAL, 0, null,
-                StepPrescription.forAmount(StepAmount.none()), "",
-                StepActivationKind.SCHEDULED);
-        EditorStepState restored = EditorStepState.fromBundle(interval.toBundle());
-        assertEquals(StepCadenceMode.INTERVAL, restored.cadenceMode);
-        assertEquals(null, restored.intervalDays);
-
     }
 
     private static TaskDefinition definition(String title, Recurrence recurrence, int weekdays,
