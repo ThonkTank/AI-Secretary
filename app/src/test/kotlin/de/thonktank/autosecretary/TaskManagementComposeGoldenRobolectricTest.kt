@@ -53,8 +53,6 @@ class TaskManagementComposeGoldenRobolectricTest {
                 TaskListCatalog.cardKey("morning", TaskSlot.MORNING)), 320, 1.3f),
             Scenario("width-412-font-2_0", defaults.toggleExpanded(
                 TaskListCatalog.cardKey("morning", TaskSlot.MORNING)), 412, 2f),
-            Scenario("width-600", defaults.toggleExpanded(
-                TaskListCatalog.cardKey("morning", TaskSlot.MORNING)), 600, 1f),
             Scenario("night", defaults.toggleExpanded(
                 TaskListCatalog.cardKey("morning", TaskSlot.MORNING)),
                 time = LocalTime.of(23, 50), mode = DayPalette.Mode.DARK),

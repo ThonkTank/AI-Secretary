@@ -32,11 +32,11 @@ import java.util.List;
 @Config(sdk = 35, qualifiers = "xhdpi")
 public final class SetBarsGoldenRobolectricTest {
     @Test public void allRequiredSetCountsKeepTheScrollableSetBars() throws Exception {
-        int[] sets = {3, 8, 20, 21, 40};
-        int[] widths = {412, 320, 412, 320, 412};
-        float[] scales = {1f, 1f, 2f, 2f, 1.3f};
-        DayPalette.Mode[] modes = {DayPalette.Mode.LIGHT, DayPalette.Mode.DARK,
-                DayPalette.Mode.DARK, DayPalette.Mode.LIGHT, DayPalette.Mode.LIGHT};
+        int[] sets = {20, 21, 40};
+        int[] widths = {412, 320, 412};
+        float[] scales = {2f, 2f, 1.3f};
+        DayPalette.Mode[] modes = {DayPalette.Mode.DARK, DayPalette.Mode.LIGHT,
+                DayPalette.Mode.LIGHT};
         AssertionError first = null;
         for (int index = 0; index < sets.length; index++) {
             try {

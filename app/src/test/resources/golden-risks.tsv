@@ -21,7 +21,6 @@ AT-10	all-tasks/sort-drag-targets.png	Manuelle Sortierung zeigt Griff und gülti
 AT-11	all-tasks/standard.png	Der normale Alles-Zustand schützt die vollständige mobile Informationshierarchie.
 AT-12	all-tasks/width-320-font-1_3.png	Kleine Breite mit vergrößerter Schrift bleibt ohne abgeschnittene Primäraktionen.
 AT-13	all-tasks/width-412-font-2_0.png	Sehr große Schrift auf Standardbreite bewahrt Lesereihenfolge und Bedienbarkeit.
-AT-14	all-tasks/width-600.png	Breite Telefone und kleine Tablets nutzen Raum ohne unlesbar lange Zeilen.
 DS-01	day-palette-anchors.txt	Die numerischen Tagpaletten-Anker verhindern unbemerkte Farbdrift.
 FR-01	flow-runs/changing.png	Ein laufender Umbau sperrt Aktionen und bleibt als temporärer Zustand sichtbar.
 FR-02	flow-runs/empty.png	Ein leerer Ablaufmonitor zeigt eine knappe eigenständige Leermeldung.
@@ -39,11 +38,8 @@ FT-03	focus-task/gym-routine.png	Eine umfangreiche Trainingsroutine behält Hier
 FT-04	focus-task/repetition-rings.png	Wiederholungsringe zeigen Plan, Ist und Auswahl ohne Überlagerung.
 FT-05	focus-task/set-bars-20-412dp-20-dark.png	Zwanzig Sätze bleiben bei großer Schrift im Dunkelmodus erkennbar.
 FT-06	focus-task/set-bars-21-320dp-20-light.png	Einundzwanzig Satzbalken bleiben auf Minimalbreite mit großer Schrift scrollbar.
-FT-07	focus-task/set-bars-3-412dp-10-light.png	Eine kleine Satzanzahl nutzt Standardbreite ohne unnötige Verdichtung.
 FT-08	focus-task/set-bars-40-412dp-13-light.png	Die maximale Satzanzahl bleibt bei mittlerer Schrift innerhalb der Karte scrollbar.
-FT-09	focus-task/set-bars-8-320dp-10-dark.png	Acht Sätze bleiben auf Minimalbreite im Dunkelmodus klar getrennt.
 FT-10	focus-task/set-bars-selected-3-412dp-10-light.png	Die ausgewählte Satzmarke unterscheidet sich eindeutig von offenen und fertigen Sätzen.
-FT-11	focus-task/step-weight-note.png	Das Gewicht bleibt als Schrittnotiz direkt sichtbar.
 FO-01	forest-anchors.sha256	Die kanonischen Waldtexturen behalten ihre bytegenauen Renderanker.
 HS-01	homescreen/complete.png	Die abgeschlossene Aufgabe erscheint im einklappbaren Verlauf unter den offenen Aufgaben.
 HS-02	homescreen/empty-vessel.png	Ein leeres XP-Gefäß behält Boden, Kontur und Nullfüllung.

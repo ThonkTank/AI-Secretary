@@ -86,6 +86,18 @@ public final class FocusTaskViewTest {
 
         assertTrue(visibleTexts(view).contains("23 kg, Sitz 5"));
         assertTrue(visibleTexts(view).contains("12"));
+        int width = new UiStyle(context).dp(330);
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        view.layout(0, 0, width, view.getMeasuredHeight());
+        TextView note = firstText(view, "23 kg, Sitz 5");
+        assertNotNull(note);
+        assertNotNull(note.getLayout());
+        assertTrue(note.getWidth() > 0);
+        assertTrue(note.getLayout().getHeight() <= note.getHeight()
+                - note.getCompoundPaddingTop() - note.getCompoundPaddingBottom());
+        for (int line = 0; line < note.getLayout().getLineCount(); line++)
+            assertEquals(0, note.getLayout().getEllipsisCount(line));
     }
 
     @Test public void laundrySheetNeedsNoInstructionOrTrailingStatusCopy() {
