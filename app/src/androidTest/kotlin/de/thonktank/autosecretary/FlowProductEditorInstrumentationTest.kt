@@ -192,6 +192,85 @@ class FlowProductEditorInstrumentationTest {
         } finally { deleteTestTasks(title, renamed) }
     }
 
+    @Test fun capacityAndLeaseInputsSaveTheSelectedResourceAndBothStepEndpoints() {
+        val context = instrumentation.targetContext
+        val container = AutoSecretaryApplication.from(context).container()
+        val suffix = UUID.randomUUID().toString().take(8)
+        val title = "Kapazitätsprüfung $suffix"
+        val reserveName = "Reserve $suffix"
+        val machineName = "Maschine $suffix"
+        // Step creation has its own product test. Four steps make both selected lease
+        // endpoints differ from the new form's first/last defaults and from each other.
+        val draft = listOf("Start", "Reservieren", "Freigeben", "Ende")
+            .fold(FlowEditorDraft.empty().rename(title)) { current, name ->
+                current.appendStep(name, FlowDelayPolicy.fixed(0))
+            }
+        val task = container.flows.saveGraph.execute(draft.edit())
+        try {
+            ActivityScenario.launch<FlowSetupActivity>(Intent(context, FlowSetupActivity::class.java)
+                .putExtra(FlowSetupActivity.TASK_ID, task.value)).use {
+                assertEquals(title, input("title").text)
+                button("Weiter").click()
+                for ((name, total) in listOf(reserveName to "3", machineName to "7")) {
+                    flowButton("+ Kapazität").click()
+                    flowInput("name").text = name
+                    flowInput("total").text = total
+                    flowButton("Speichern").click()
+                    assertTrue(device.wait(Until.gone(By.res("flow-editor:form")), 5_000))
+                }
+                flowButton("+ Zuordnung").click()
+                flowButton("Kapazität").click()
+                flowButton(machineName).click()
+                flowInput("quantity").text = "5"
+                flowButton("Reservieren bei").click()
+                flowButton("Reservieren").click()
+                flowButton("Freigeben nach").click()
+                flowButton("Freigeben").click()
+                flowButton("Nach der Wartezeit freigeben").click()
+                flowButton("Speichern").click()
+                assertTrue(device.wait(Until.gone(By.res("flow-editor:form")), 5_000))
+                flowButton("Fertig").click()
+                assertTrue("Die Kapazitätszuordnung muss tatsächlich gespeichert werden",
+                    device.wait(Until.gone(By.res("flow-editor")), 10_000))
+            }
+            val saved = container.flows.loadGraph.execute(task)
+            assertEquals(3, saved.resources.single { it.name == reserveName }.capacity)
+            val machine = saved.resources.single { it.name == machineName }
+            assertEquals(7, machine.capacity)
+            val lease = saved.definition.leases.single()
+            assertEquals(machine.id, lease.resourceId)
+            assertEquals(5, lease.units)
+            assertEquals(saved.steps.single { it.text == "Reservieren" }.id, lease.acquireStepId)
+            assertEquals(saved.steps.single { it.text == "Freigeben" }.id, lease.releaseStepId)
+            assertTrue(lease.releaseAfterWait)
+        } finally {
+            container.catalog.delete.execute(task)
+            for (name in listOf(reserveName, machineName)) {
+                container.database.openHelper.writableDatabase.execSQL(
+                    "DELETE FROM capacity_resources WHERE name=?", arrayOf(name))
+            }
+        }
+    }
+
+    private fun flowInput(field: String): UiObject2 {
+        stage = "Kapazitätseingabe $field"
+        val tag = "flow-editor:$field"
+        if (!device.hasObject(By.res(tag).clazz("android.widget.EditText"))) {
+            UiScrollable(UiSelector().resourceId("flow-editor")).setMaxSearchSwipes(10)
+                .scrollIntoView(UiSelector().resourceId(tag).className("android.widget.EditText"))
+        }
+        return input(field)
+    }
+
+    private fun flowButton(label: String): UiObject2 {
+        stage = "Kapazitätsaktion $label"
+        if (!device.hasObject(By.desc(label).enabled(true)) && !device.hasObject(By.text(label).enabled(true))) {
+            val scroll = UiScrollable(UiSelector().resourceId("flow-editor")).setMaxSearchSwipes(10)
+            if (!scroll.scrollIntoView(UiSelector().description(label))) scroll.scrollTextIntoView(label)
+        }
+        return button(label)
+    }
+
     private fun chooseTaskType(type: String) {
         val context = instrumentation.targetContext
         click(By.desc(context.getString(R.string.content_add_task)), "Aufgabentyp wählen")
