@@ -29,7 +29,6 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.SetResult;
-import de.thonktank.autosecretary.domain.today.AdvanceTodayStepResult;
 import de.thonktank.autosecretary.domain.today.StepExecutionResult;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
 import de.thonktank.autosecretary.domain.usecase.CatalogUseCases;
@@ -484,60 +483,42 @@ public final class TodayViewModel extends ViewModel {
         return new UiCommand(kind, id);
     }
 
-    private void run(UiCommand key, Action action) {
-        if (!begin(key, false)) return;
-        worker.execute(() -> {
-            try {
-                action.run();
-                finishCommand(key);
-            } catch (IllegalArgumentException error) {
-                fail(key, error.getMessage(), error);
-            } catch (RuntimeException error) {
-                fail(key, texts.text(R.string.error_change_save), error);
-            }
+    private void run(UiCommand key, Runnable action) {
+        runTodayReward(key, () -> {
+            action.run();
+            return null;
         });
     }
 
-    private void runTodayReward(UiCommand key, RewardAction action) {
-        if (!begin(key, false)) return;
-        worker.execute(() -> {
-            try {
-                RewardReceipt receipt = action.run();
-                finishCommand(key);
-                enqueueReward(receipt, key);
-            } catch (IllegalArgumentException error) {
-                fail(key, error.getMessage(), error);
-            } catch (RuntimeException error) {
-                fail(key, texts.text(R.string.error_change_save), error);
-            }
-        });
+    private void runTodayReward(UiCommand key, Supplier<RewardReceipt> action) {
+        runCommand(key, action, true);
     }
 
     private void runTodayAdvance(UiCommand key, String stepId) {
-        if (!begin(key, false)) return;
-        worker.execute(() -> {
-            try {
-                AdvanceTodayStepResult result = today.advanceTodayStep.execute(stepId);
-                finishCommand(key);
-                enqueueReward(result.rewardReceipt, key);
-            } catch (RuntimeException error) {
-                fail(key, texts.text(R.string.error_change_save), error);
-            }
+        // Advance reports a general save error even for invalid input.
+        runCommand(key, () -> today.advanceTodayStep.execute(stepId).rewardReceipt, false);
+    }
+
+    private void runTodayStepResult(UiCommand key, Supplier<StepExecutionResult> action) {
+        runTodayReward(key, () -> {
+            StepExecutionResult result = action.get();
+            startRestTimerAfterRecordedSet(result);
+            return result.rewardReceipt;
         });
     }
 
-    private void runTodayStepResult(UiCommand key, StepResultAction action) {
-        if (!begin(key, false)) return;
+    /** Standard write lifecycle; an absent receipt needs no presentation effect. */
+    private void runCommand(UiCommand key, Supplier<RewardReceipt> action, boolean exposeValidationMessage) {
+        if (!begin(key)) return;
         worker.execute(() -> {
             try {
-                StepExecutionResult result = action.run();
-                startRestTimerAfterRecordedSet(result);
+                RewardReceipt receipt = action.get();
                 finishCommand(key);
-                enqueueReward(result.rewardReceipt, key);
-            } catch (IllegalArgumentException error) {
-                fail(key, error.getMessage(), error);
+                if (receipt != null) enqueueReward(receipt, key);
             } catch (RuntimeException error) {
-                fail(key, texts.text(R.string.error_change_save), error);
+                String message = exposeValidationMessage && error instanceof IllegalArgumentException
+                        ? error.getMessage() : texts.text(R.string.error_change_save);
+                fail(key, message, error);
             }
         });
     }
@@ -545,7 +526,7 @@ public final class TodayViewModel extends ViewModel {
     private void persistTodayReorder(TodayReducer.ReorderWrite write) {
         String commandId = write.commandId;
         UiCommand key = command(UiCommand.Kind.MOVE_TODAY_STEP, commandId);
-        if (!begin(key, false)) return;
+        if (!begin(key)) return;
         worker.execute(() -> {
             try {
                 TodayStepMoveResult result = today.moveTodayStep.execute(
@@ -593,14 +574,12 @@ public final class TodayViewModel extends ViewModel {
         synchronized (stateLock) { return loadedDate; }
     }
 
-    private boolean begin(UiCommand key, boolean loading) {
+    private boolean begin(UiCommand key) {
         synchronized (stateLock) {
             if (current.runningActions.contains(key)) return false;
             Set<UiCommand> actions = new LinkedHashSet<>(current.runningActions);
             actions.add(key);
-            TodayScreenState next = current.withRunningActions(actions);
-            if (loading) next = next.withLoading(true);
-            publish(next);
+            publish(current.withRunningActions(actions));
             return true;
         }
     }
@@ -698,10 +677,6 @@ public final class TodayViewModel extends ViewModel {
         if (timers != null) timers.removeListener(timerListener);
         worker.shutdown();
     }
-
-    interface Action { void run(); }
-    interface RewardAction { RewardReceipt run(); }
-    interface StepResultAction { StepExecutionResult run(); }
 
     public static final class Factory implements ViewModelProvider.Factory {
         private final AppContainer container;
