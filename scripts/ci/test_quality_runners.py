@@ -1,5 +1,4 @@
 """Exercise the repository's local quality entry points without launching Gradle."""
-from collections import Counter
 import os
 from pathlib import Path
 import shutil
@@ -13,6 +12,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 CORE_TASKS = [":core-domain:test", ":today-core:test"]
 APP_TEST = ":app:testInstrumentationUnitTest"
+FRESH_TESTS = [argument for task in CORE_TASKS + [APP_TEST] for argument in (task, "--rerun")]
 FULL_BUILDS = ["lintDebug", "assembleDebug", "assembleInstrumentation",
                "assembleInstrumentationAndroidTest", "assembleRelease"]
 
@@ -53,10 +53,10 @@ class QualityRunnerTest(unittest.TestCase):
 
     def test_selected_tasks_filters_and_identity_check(self):
         expectations = {
-            "fast": CORE_TASKS + [APP_TEST, "-PqualityContractsOnly=true"],
-            "host": CORE_TASKS + [APP_TEST],
-            "all": CORE_TASKS + [APP_TEST] + FULL_BUILDS,
-            "goldens": [APP_TEST, "--tests", "*Golden*", "--tests", "*DesignSystemTest"],
+            "fast": FRESH_TESTS + ["-PqualityContractsOnly=true"],
+            "host": FRESH_TESTS,
+            "all": FRESH_TESTS + FULL_BUILDS,
+            "goldens": [APP_TEST, "--rerun", "--tests", "*Golden*", "--tests", "*DesignSystemTest"],
         }
         for profile, expected in expectations.items():
             with self.subTest(profile=profile):
@@ -67,9 +67,8 @@ class QualityRunnerTest(unittest.TestCase):
                 result = self.run_profile(profile)
                 self.assertEqual(0, result.returncode, result.stderr)
                 args = log.read_text().splitlines()
-                # Gradle also accepts unqualified task selectors from the root project.
-                args = [APP_TEST if arg == "testInstrumentationUnitTest" else arg for arg in args]
-                self.assertEqual(Counter(expected), Counter(args))
+                # --rerun belongs to the preceding task; argument counts alone cannot prove freshness.
+                self.assertEqual(expected, args)
                 if profile == "goldens":
                     self.assertCountEqual([args[i + 1] for i, arg in enumerate(args) if arg == "--tests"],
                                           ["*Golden*", "*DesignSystemTest"])
@@ -100,5 +99,5 @@ class QualityRunnerTest(unittest.TestCase):
             with self.subTest(gradle_exit=exit_code):
                 self.assertEqual(exit_code, result.returncode, result.stderr)
                 self.assertIn("verification_profile=editor-ui", result.stdout)
-                self.assertEqual(CORE_TASKS + [APP_TEST], log.read_text().splitlines())
+                self.assertEqual(FRESH_TESTS, log.read_text().splitlines())
                 self.assertFalse((self.repo / "checked-identity").exists())

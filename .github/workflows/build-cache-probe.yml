@@ -1,0 +1,98 @@
+name: Bounded Gradle build-cache probe
+
+on:
+  push:
+    branches: [perf/ci-gradle-build-cache]
+    paths:
+      - .github/workflows/build-cache-probe.yml
+      - scripts/ci/probe_build_cache.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-cache-probe-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  freshness-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
+        with:
+          cache-read-only: true
+      - name: Prove fresh tests and actual failure propagation with populated caches
+        env:
+          GOLDEN_REVIEW_GRADLE_TESTS: "true"
+        run: python3 -m unittest discover -s scripts/ci -p 'test_golden_review_gradle.py' -v
+
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
+        with:
+          cache-read-only: true
+      - name: Pin real upgrade assets for the package-shaped producer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add' > "$RUNNER_TEMP/probe-releases.json"
+          python3 scripts/release/release_tool.py plan \
+            --properties release/release.properties --commit "$GITHUB_SHA" \
+            --releases "$RUNNER_TEMP/probe-releases.json" --output "$RUNNER_TEMP/probe-plan.json"
+          python3 scripts/release/current_upgrade_smoke.py \
+            --plan "$RUNNER_TEMP/probe-plan.json" --releases "$RUNNER_TEMP/probe-releases.json" \
+            --output-dir "$RUNNER_TEMP/probe-upgrade"
+          python3 - <<'PYTHON'
+          import json, os
+          from pathlib import Path
+          temporary = Path(os.environ["RUNNER_TEMP"])
+          asset = json.loads((temporary / "probe-plan.json").read_text())["apkAsset"]
+          for directory in (temporary / "probe-upgrade").iterdir():
+              if directory.is_dir():
+                  (directory / asset).unlink(missing_ok=True)
+          PYTHON
+      - name: Compare fresh build outputs with independent cache origins
+        run: |
+          set -euo pipefail
+          python3 scripts/ci/probe_build_cache.py \
+            --source . --source-ref 9009b27a29ceb0f6745045480ea228aa89b3352a \
+            --output "$RUNNER_TEMP/build-cache-probe" \
+            --smoke-assets "$RUNNER_TEMP/probe-upgrade/assets" \
+            --version-code "$(jq -r .versionCode "$RUNNER_TEMP/probe-plan.json")" \
+            --version-name "$(jq -r .versionName "$RUNNER_TEMP/probe-plan.json")" \
+            --pairs 3
+      - name: Summarize the observed result
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/build-cache-probe/summary.md" ]; then
+            cat "$RUNNER_TEMP/build-cache-probe/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Retain probe provenance, logs and Gradle profiles
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: build-cache-probe-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/build-cache-probe/evidence/
+            ${{ runner.temp }}/build-cache-probe/run.json
+            ${{ runner.temp }}/build-cache-probe/summary.md
+            ${{ runner.temp }}/probe-plan.json
+            ${{ runner.temp }}/probe-upgrade/assets/
+          if-no-files-found: error
+          retention-days: 30

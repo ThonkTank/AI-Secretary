@@ -10,7 +10,8 @@ python3 -m unittest discover -s scripts/release -p 'test_*.py' -v
 # Measure the same freshly packaged artifacts as the release build.
 rm -f app/build/outputs/apk/debug/app-debug.apk \
   app/build/outputs/apk/release/app-release-unsigned.apk
-./gradlew :core-domain:test :today-core:test :app:testInstrumentationUnitTest \
+./gradlew :core-domain:test --rerun :today-core:test --rerun \
+  :app:testInstrumentationUnitTest --rerun \
   lintDebug assembleDebug assembleInstrumentation \
   assembleInstrumentationAndroidTest assembleRelease
 ./scripts/ci/verify-instrumentation-identity.sh
