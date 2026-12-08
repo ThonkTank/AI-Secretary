@@ -25,8 +25,12 @@ Für geänderte Touch-Treiber ist ihr Nachweis gemäß Release-Anleitung erforde
 
 Die signierte Upgrade-Prüfung prüft weiterhin beide unterschiedlichen unterstützten
 Quellinstallationen, den exakten signierten Kandidaten, die gebündelte Inferenz, Diagnose,
-Persistenz und Folgetag-Recovery, jetzt auf API 37.0. Freigabegates und Produkt-ID bleiben
-unverändert. Kein Publish bei fehlendem Nachweis.
+Persistenz und Folgetag-Recovery auf API 37.0. Bis der signierte Zielpfad tatsächlich für
+alle ausgewählten Quellinstallationen erfolgreich nachgewiesen ist, bleibt der bewährte
+API-35-Pfad als befristete zusätzliche Releasepflicht erhalten. Beide APIs prüfen denselben
+Kandidaten mit demselben Runner; erst nach diesem Nachweis wird API 35 aus der Release-Matrix
+entfernt. Das betrifft nur den Releaseweg, nicht die reguläre PR-Geräteprüfung.
+Freigabegates und Produkt-ID bleiben unverändert. Kein Publish bei fehlendem Nachweis.
 
 ## Abnahme und Grenzen
 
@@ -34,6 +38,6 @@ Die Umstellung ist erst nach grüner vollständiger PR-Prüfung, aktuellem Main-
 erforderlicher Gesten-Soak-Abnahme und erfolgreichem signierten Releaseweg abgeschlossen.
 Die zwei CI-Jobs ersetzen neun bisherige schwere Prüfjobs; ihre Nettoersparnis wird anhand
 vergleichbarer abgeschlossener Läufe gemessen. Die API-37.0-Canary-Emulatorumgebung ist
-kein physischer Pixel-8-Nachweis. Die vorläufig noch vorhandenen API37-Canary-Klassen dürfen
-erst nach erfolgreichem Ersatz ihrer Verträge gelöscht werden. Keine Abschwächung der
-Persistenz- und Freigabeprüfungen.
+kein physischer Pixel-8-Nachweis. Die bisher getrennten API-37-Canary-Klassen sind nach
+erfolgreichem Nachweis ihrer Verträge durch die gemeinsamen nativen Suites abgelöst.
+Keine Abschwächung der Persistenz- und Freigabeprüfungen.
