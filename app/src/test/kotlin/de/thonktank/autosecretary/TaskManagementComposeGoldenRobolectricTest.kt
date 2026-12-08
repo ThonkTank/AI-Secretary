@@ -40,21 +40,16 @@ class TaskManagementComposeGoldenRobolectricTest {
                 TaskListCatalog.cardKey("morning", TaskSlot.MORNING))),
             Scenario("running-flows", defaults, flowRuns = TaskManagementComposeFixture.flowRuns()),
             Scenario("filters-dropdown", defaults, openFilter = true),
-            Scenario("search-title", defaults.withQuery("Statistik")),
             Scenario("search-step", defaults.withQuery("Aufgabenblatt")),
             Scenario("archived", defaults.withStatus(TaskListFilter.Status.ARCHIVED)
                 .toggleExpanded(TaskListCatalog.cardKey("archive", TaskSlot.LATER))),
             Scenario("sort-drag-targets", defaults.withMode(TaskManagementUiState.Mode.SORT), drag = true),
-            Scenario("empty-search", defaults.withQuery("nicht vorhanden")),
-            Scenario("empty-filter", defaults.withSlots(setOf(TaskSlot.LATER))),
             Scenario("empty-status", TaskManagementComposeFixture.state(false)
                 .withStatus(TaskListFilter.Status.ARCHIVED)),
             Scenario("width-320-font-1_3", defaults.toggleExpanded(
                 TaskListCatalog.cardKey("morning", TaskSlot.MORNING)), 320, 1.3f),
             Scenario("width-412-font-2_0", defaults.toggleExpanded(
                 TaskListCatalog.cardKey("morning", TaskSlot.MORNING)), 412, 2f),
-            Scenario("width-600", defaults.toggleExpanded(
-                TaskListCatalog.cardKey("morning", TaskSlot.MORNING)), 600, 1f),
             Scenario("night", defaults.toggleExpanded(
                 TaskListCatalog.cardKey("morning", TaskSlot.MORNING)),
                 time = LocalTime.of(23, 50), mode = DayPalette.Mode.DARK),

@@ -22,32 +22,26 @@ Fortschritt: Die Vorlage erhält die neuen Vorgaben und die begonnene Ausführun
 | Inkonsistente Daten oder Wachstum einer Abfrage | Room-Integration mit realen DAOs und Transaktionen. Tests variieren Datenmenge, prüfen gelesene Reihen, Rollback und das Wiederholen desselben Auftrags. |
 | Fehler im Bildschirmzustand | Robolectric prüft Aktion, Speichern, Fehler und Wiederherstellung über den öffentlichen Einstieg. Eine kompilierbare Modulgrenze schützt den Android-freien Kern. |
 | Abweichung in Layout oder Darstellung | Goldens prüfen die gerenderte Oberfläche. Die abgedeckten visuellen Risiken stehen im [Golden-Register](../../app/src/test/resources/golden-risks.tsv). Die Sollbilder sind versioniert. |
-| Unterschiede zwischen Android-Versionen | Native Tests prüfen Gesten, Fokus, Tastatur, Accessibility und Lifecycle im installierten Testpaket. Reguläre und animationsaktive Läufe verwenden im vollständigen Profil API 26, 35 und 37. |
-| Ausfall der gebündelten Inferenz im Release | Der signierte Releasekandidat muss über seine Chat-Oberfläche auf API 35 x86_64 einen bestätigbaren Erstellvorschlag ausgeben. Der APK-Inhalt wird für alle vier ABIs geprüft. |
+| Fehler auf dem persönlichen Zielgerät | Native Tests prüfen Gesten, Fokus, Tastatur, Accessibility und Lifecycle im installierten Testpaket. Die vollständige Gerätesuite läuft auf API 37.0 mit Animationen. |
+| Ausfall der gebündelten Inferenz im Release | Der signierte Releasekandidat muss über seine Chat-Oberfläche auf API 37 x86_64 einen bestätigbaren Erstellvorschlag ausgeben. Der APK-Inhalt wird für alle vier ABIs geprüft. |
 | Verlust bestehender Daten beim Update | Der [Releasevertrag](../releasing.md) bindet Quell-APK, Schema und Kandidat. Neuinstallation und Update prüfen verschiedene Einstiegspfade. |
 
 ## Lokal prüfen
 
-`./scripts/ci/check-changes.sh` wählt das Profil für die Arbeitskopie. `./scripts/ci/check-fast.sh` startet die schnelle Vertragssuite, `./scripts/ci/check-goldens.sh` die visuelle Suite. `./scripts/ci/check-all.sh` führt die vollständige lokale Quality-Prüfung mit Lint und Paketbau aus. Native Instrumentierung und signierte Upgrades haben eigene CI-Jobs. Ein Gerätetest verwendet die isolierte App-ID `de.thonktank.autosecretary.test`.
+Ein Einstieg wählt anhand des Git-Diffs die drei Profile: `./scripts/ci/check-changes.sh`
+(gegen origin/main), `--all` oder ausdrücklich `--profile docs|host|full`.
+Docs führt die Python-Verträge aus. Host ergänzt alle JVM-/Robolectric-Tasks inklusive
+Goldens. Full ergänzt Lint und APK-Build; der CI-Produktjob führt auf demselben Runner
+die vollständige native Gerätesuite aus. Lokale Vorabchecks allein sind kein Gerätetestnachweis.
+Gezielte JVM- oder Screenshot-Prüfungen bleiben über Gradle `--tests` erreichbar.
+Der CI-Buildteil verwendet `--profile full --build-only`, weil der parallele Hostjob
+die Hostverträge bereits vollständig ausführt.
 
-Für `editor-ui` ruft `check-changes.sh` die vollständige
-[`check-host.sh`](../../scripts/ci/check-host.sh)-Suite auf: Python-Verträge sowie
-`:core-domain:test`, `:today-core:test` und `:app:testInstrumentationUnitTest` einschließlich
-Goldens. Daraus folgt kein lokaler APK- oder Gerätetestnachweis. Die enge Positivliste aus
-Richtlinienversion 2 umfasst nur die bereinigten `TaskEditorComposePrimitives.kt` und drei
-benannte Golden-Testdateien; ihre genaue Grenze steht in
-[ADR-037](adr-037-risikobasierte-verifikation-und-aktuelles-upgrade.md#editor-darstellung-ab-richtlinienversion-2).
-Fokus, IME und Lifecycle liegen in `TaskEditorComposeInputs.kt` und benötigen weiterhin
-`full`. Der Architekturtest prüft direkte verbotene Abhängigkeiten der Primitives; er ersetzt
-keine semantische Prüfung beliebiger Hilfsfunktionen.
-
-In CI führt `editor-ui` die vollständigen Contracts-, Golden- und Build-Jobs sowie die
-animationsaktiven Instrumentierungsläufe auf API 26, 35 und 37.0 aus. Die normale
-Instrumentierungsmatrix läuft nur bei `full`. Die Klassen- und Methodenauswahl je API stammt
-aus [`change_scope.py`](../../scripts/ci/change_scope.py), die Ausführung aus
-[`verify.yml`](../../.github/workflows/verify.yml). Einführungsänderungen an dieser Prüfkette
-fallen selbst unter `full`; die signierte Releaseprüfung bleibt auch für spätere
-`editor-ui`-Änderungen erforderlich.
+Die Policy 3 und die Regeln für das einzelne Zielprofil stehen in
+[ADR-042](adr-042-persoenliches-android-zielprofil.md). Unbekannte oder gemischte
+Produktänderungen bleiben full, reine Hosttest-Änderungen einschließlich Rename/Löschung
+innerhalb der Host-Testgrenze bleiben host. Der Releasebedarf ist eine getrennte Entscheidung.
+Die native Suite benutzt die isolierte App-ID `de.thonktank.autosecretary.test`.
 
 Messverfahren und Historie des Renderers stehen im [Wood-Grain-Benchmark](wood-grain-benchmark.md). Für geräteabhängige Aussagen den getesteten Build, die Plattform und das beobachtete Ergebnis angeben.
 
@@ -70,7 +64,7 @@ und eine Nettoänderung der vollständigen CI-Laufzeit wurden nicht gemessen.
 
 ## Native Testergebnisse auswerten
 
-Die beiden nativen CI-Matrizen starten über
+Die native CI-Suite startet über
 [`native_instrumentation_clock.py`](../../scripts/ci/native_instrumentation_clock.py).
 Der Wrapper prüft Emulatoridentität und ausgewählte API, deaktiviert die automatische
 Zeitübernahme und beginnt am aktuellen Gerätetag um 12:00 UTC. Die Uhr läuft während der
@@ -85,8 +79,10 @@ die Einstellungen zur automatischen Zeit und den anfänglichen Root-Zustand wied
 Vorbereitungs-, Zeitprüfungs- oder Wiederherstellungsfehler lassen den Job scheitern;
 ein fehlgeschlagener Testrunner wird nicht erfolgreich umgedeutet. Der direkte lokale
 Aufruf von `run-instrumentation.sh` und die Performance-Benchmarks ändern ihre Uhr nicht.
-Die signierte Upgrade-Fixture bleibt ausdrücklich auf API 35 und ihren vorgegebenen
-Testtag beschränkt; ihre separaten Prüfungen für den Folgetag bleiben bestehen. Die
+Die signierte Upgrade-Fixture verlangt die ausdrücklich ausgewählte API und ihren
+vorgegebenen Testtag. Bis zur ersten erfolgreichen signierten Zielabnahme bleibt API 35
+neben API 37.0 als zusätzliche Releasepflicht bestehen. Die getrennten Prüfungen für
+den Folgetag bleiben auf beiden APIs bestehen. Die
 Tagesabrechnung selbst wird weiterhin mit kontrolliert fortgeschalteter Fachuhr geprüft,
 unter anderem in `XpComboRobolectricTest.nextDayAutoHarvestsPositivePartialWorkExactlyOnce`.
 
@@ -101,13 +97,11 @@ Ohne neu erzeugte XML-Dateien scheitert der Lauf.
 
 Nach einem erfolgreichen Gradle-Aufruf verlangt der Prüfer mindestens einen tatsächlich
 ausgeführten Test, gültige und eindeutige Testidentitäten, widerspruchsfreie angegebene
-JUnit-Zähler und keine Fehler. Zusätzlich muss jeder für diese API gewählte Selektor
-nachgewiesen sein: Bei einer Klasse genügt mindestens eine bestandene Methode dieser Klasse;
-bei `Klasse#Methode` muss genau diese Methode bestanden sein. Fehlende Pflichtklassen,
-vollständig übersprungene Pflichtklassen und übersprungene ausgewählte Methoden werden
-abgewiesen. Weitere SDK-bedingt übersprungene Methoden innerhalb einer gewählten Klasse sind
-zulässig. Ohne ausdrückliche Auswahl gilt weiterhin der Nachweis, dass der gesamte Lauf
-mindestens einen Test ausgeführt hat und keine Fehler enthält.
+JUnit-Zähler und keine Fehler. Die vollständige CI-Suite leitet ihre exakte Methodenmenge
+direkt aus den Android-Testquellen ab. Alle ausgewählten Methoden müssen bestanden sein;
+fehlende, zusätzliche oder übersprungene Methoden blockieren. Die eigenständige signierte
+Upgrade-Probe ist nicht Bestandteil dieses JUnit-Inventars. Für lokale Teilprüfungen können
+weiterhin Klassen und Methoden ausdrücklich gewählt werden.
 
 Die übersprungenen Tests werden aus den einzelnen `testcase`-Einträgen ermittelt. Beim
 äußeren `testsuites`-Zähler darf die Skip-Zahl geringer sein: Der Android-Writer in ddmlib 32.2
@@ -125,7 +119,7 @@ gibt API, Testzahlen und Zahl der erforderlichen Selektoren aus. Ein Fehler der 
 lässt den Instrumentierungslauf scheitern und schreibt die Begründung in
 `test-results-error.txt`; eine alte Erfolgsdatei wird vor dem Lauf entfernt. Eine feste
 Gesamtzahl von Tests ist kein Ersatz für die Nachweise der tatsächlich gewählten Einstiegspfade.
-Die CI bewahrt Erfolgsbericht und zugehörige XML-Dateien je normalem und animiertem Gerätelauf
+Die CI bewahrt Erfolgsbericht, APK-Paar-Hash und zugehörige XML-Dateien je vollständigem Gerätelauf
 14 Tage als Artefakt auf; Fehler behalten die bestehende zusätzliche Gerätediagnose.
 
 Ein zusätzlicher Fall im vorhandenen Gradle-/JUnit-Integrationstest prüft den echten Runner
@@ -137,8 +131,7 @@ die Android-spezifische Ausführung wird durch die obligatorischen nativen CI-L�
 ## Bildabweichungen prüfen und einzeln übernehmen
 
 Jede tatsächliche Ausführung von `:app:testInstrumentationUnitTest` beginnt einen neuen
-Bildvergleichslauf. Das gilt auch für `--tests`, `check-host.sh`, `check-all.sh` und
-`check-goldens.sh`. Der Einstieg liegt einmalig in
+Bildvergleichslauf. Das gilt für gezielte `--tests` und den gemeinsamen `check-changes.sh`-Einstieg. Der Einstieg liegt einmalig in
 [`golden-review.gradle.kts`](../../scripts/ci/golden-review.gradle.kts). Er sichert den
 Quellstand und leert ausschließlich `app/build/reports/goldens/`. Die Tests verändern
 keine Sollbilder; Toleranzen und die Reihenfolge der Bildprüfungen bleiben erhalten.
@@ -163,7 +156,7 @@ vorhandener Bericht behält seine bisherige Laufkennung und Herkunft.
 Der übliche Ablauf ist:
 
 ```bash
-./scripts/ci/check-goldens.sh
+./gradlew :app:testInstrumentationUnitTest --tests '*Golden*' --tests '*DesignSystemTest'
 # app/build/reports/goldens/review/index.html öffnen und die Abweichungen prüfen.
 
 # Nur ausdrücklich geprüfte, schreibbare Kandidaten auswählen:
@@ -172,7 +165,7 @@ python3 scripts/ci/golden_review.py apply \
   --accept flow-runs/graph-parallel-320.png
 
 # Die übernommenen Referenzen anschließend wieder regulär vergleichen:
-./scripts/ci/check-goldens.sh
+./gradlew :app:testInstrumentationUnitTest --tests '*Golden*' --tests '*DesignSystemTest'
 ```
 
 `--accept` lässt sich für mehrere einzeln geprüfte Pfade wiederholen. Es gibt keinen
@@ -201,12 +194,11 @@ Andere Änderungen nach dem Test verlangen einen neuen Lauf. Bei einem aus CI he
 Diagnoseverzeichnis kann `apply --reports <Verzeichnis>` dessen unveränderte Daten verwenden;
 der lokale Quellstand muss weiterhin exakt passen.
 
-Die CI lädt die Bilddiagnose bei Fehlern sowohl aus `quality-goldens` als auch aus
-`quality-contracts` hoch. Der zweite Weg deckt insbesondere das Host-Profil ab. Die
+Die CI lädt die Bilddiagnose bei Fehlern aus `quality-host` hoch. Die
 Quality-, Instrumentierungs- und PR-Gates behalten ihre bisherigen Anforderungen.
 Ein kleiner echter Gradle-/JUnit-Test prüft zusätzlich die gemeinsame Einbindung:
 Testfehler erreichen trotz Berichtserstellung die Quality- und PR-Gates; übersprungene,
 gecachte und vorzeitig abgebrochene Läufe erhalten keinen frischen Erfolg. Dieser Test
-ist in `quality-contracts` verbindlich aktiviert. Lokal lässt er sich mit
+ist in `quality-host` verbindlich aktiviert. Lokal lässt er sich mit
 `GOLDEN_REVIEW_GRADLE_TESTS=true python3 -m unittest discover -s scripts/ci -p 'test_golden_review_gradle.py' -v`
 starten; ohne diese Auswahl lädt die Python-Vertragssuite keine Gradle-Laufzeit nach.

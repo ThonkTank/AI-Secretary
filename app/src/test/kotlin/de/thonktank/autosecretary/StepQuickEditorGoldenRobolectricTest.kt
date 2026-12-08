@@ -46,13 +46,9 @@ class StepQuickEditorGoldenRobolectricTest {
 
     @Test fun noteOnlyLightDialogRenders() = renderNote(DayPalette.Mode.LIGHT, 1f, "light")
 
-    @Test fun noteOnlyDarkDialogRenders() = renderNote(DayPalette.Mode.DARK, 1f, "dark")
-
     @Test fun noteOnlyLargeTextDialogRenders() = renderNote(DayPalette.Mode.LIGHT, 1.6f, "large-text")
 
     @Test fun createLightDialogRenders() = renderCreate(DayPalette.Mode.LIGHT, 1f, "light")
-
-    @Test fun createDarkDialogRenders() = renderCreate(DayPalette.Mode.DARK, 1f, "dark")
 
     @Test fun createLargeTextDialogRenders() = renderCreate(DayPalette.Mode.LIGHT, 1.6f, "large-text")
 

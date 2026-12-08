@@ -11,6 +11,5 @@ for attempt in $(seq 1 "$repetitions"); do
   adb logcat -c || true
   INSTRUMENTATION_ATTEMPT="$attempt" \
   INSTRUMENTATION_TEST_CLASS="$test_class" \
-  INSTRUMENTATION_RERUN_TASKS=true \
-    ./scripts/ci/run-instrumentation.sh
+    python3 scripts/ci/native_instrumentation_clock.py
 done

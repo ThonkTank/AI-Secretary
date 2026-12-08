@@ -48,9 +48,7 @@ public final class AccessibilityLayoutMatrixRobolectricTest {
             new LayoutCase(320, 1f, LocalTime.of(9, 40)),
             new LayoutCase(320, 2f, LocalTime.of(23, 50)),
             new LayoutCase(412, 1.3f, LocalTime.of(19, 35)),
-            new LayoutCase(412, 2f, LocalTime.of(9, 40)),
-            new LayoutCase(600, 1f, LocalTime.of(23, 50)),
-            new LayoutCase(600, 1.3f, LocalTime.of(19, 35))
+            new LayoutCase(412, 2f, LocalTime.of(9, 40))
     };
 
     @Test public void todayAndInlineEditorFitEveryRequiredWidthAndFontScale() {

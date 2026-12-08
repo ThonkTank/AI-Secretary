@@ -1,0 +1,43 @@
+# ADR-042: Persönliches Android-Zielprofil und vereinfachte Verifikation
+
+Datum: 07.12.2026 · Umsetzung in #486 / PR #490. Ersetzt die Prüfauswahl der Policy 2 aus ADR-037; der signierte Update- und Datenvertrag bleibt bestehen.
+
+## Entscheidung
+
+Die App wird für ein persönliches Nutzungsprofil (Pixel 8, Android 17 / API 37) gepflegt.
+Nicht genutzte Android-Versionen sind keine regulären Abnahmedimensionen. Der
+API-35-Robolectric-Host ist eine JVM-Sandbox, kein Supportversprechen. minSdk 26,
+targetSdk 35 und compileSdk 37 bleiben in dieser Phase unverändert. Historische App- und
+Room-Migrationen, Produktionssignatur und ARM64-Bibliotheken bleiben erhalten.
+
+Policy 3 unterscheidet nur docs, host und full. Zwei große parallele CI-Jobs genügen:
+quality-host führt alle Hostverträge und Goldens einmal aus; quality-android baut und prüft
+alle vorgesehenen APKs und verwendet denselben Workspace für eine vollständige API-37.0-Suite
+mit Animationen. Identität und SHA-256 des isolierten APK-Paars werden vor und nach dem
+Gerätetest geprüft. Der bisherige Übergabepfad für native Bibliotheken zwischen Jobs entfällt.
+Ein gemeinsamer check-changes.sh-Einstieg ersetzt die fünf separaten Quality-Wrapper.
+
+Die native JUnit-Suite verlangt die exakte aus den Quellen abgeleitete Methodenmenge ohne
+unerwartete Skips, fehlende oder zusätzliche Ergebnisse. Diagnose-Lifecycle und Fehlerartefakte
+bleiben aktiv. Policy-2-Nachweise dürfen nicht wiederverwendet werden. Die fünfmal wiederholte Gestensuite läuft auf derselben Ziel-API und startet nur bei Änderungen
+am Touch-Treiber oder dem Soak-Runner automatisch im PR; ansonsten bleibt sie optional manuell.
+Für geänderte Touch-Treiber ist ihr Nachweis gemäß Release-Anleitung erforderlich.
+
+Die signierte Upgrade-Prüfung prüft weiterhin beide unterschiedlichen unterstützten
+Quellinstallationen, den exakten signierten Kandidaten, die gebündelte Inferenz, Diagnose,
+Persistenz und Folgetag-Recovery auf API 37.0. Bis der signierte Zielpfad tatsächlich für
+alle ausgewählten Quellinstallationen erfolgreich nachgewiesen ist, bleibt der bewährte
+API-35-Pfad als befristete zusätzliche Releasepflicht erhalten. Beide APIs prüfen denselben
+Kandidaten mit demselben Runner; erst nach diesem Nachweis wird API 35 aus der Release-Matrix
+entfernt. Das betrifft nur den Releaseweg, nicht die reguläre PR-Geräteprüfung.
+Freigabegates und Produkt-ID bleiben unverändert. Kein Publish bei fehlendem Nachweis.
+
+## Abnahme und Grenzen
+
+Die Umstellung ist erst nach grüner vollständiger PR-Prüfung, aktuellem Main-Stand,
+erforderlicher Gesten-Soak-Abnahme und erfolgreichem signierten Releaseweg abgeschlossen.
+Die zwei CI-Jobs ersetzen neun bisherige schwere Prüfjobs; ihre Nettoersparnis wird anhand
+vergleichbarer abgeschlossener Läufe gemessen. Die API-37.0-Canary-Emulatorumgebung ist
+kein physischer Pixel-8-Nachweis. Die bisher getrennten API-37-Canary-Klassen sind nach
+erfolgreichem Nachweis ihrer Verträge durch die gemeinsamen nativen Suites abgelöst.
+Keine Abschwächung der Persistenz- und Freigabeprüfungen.

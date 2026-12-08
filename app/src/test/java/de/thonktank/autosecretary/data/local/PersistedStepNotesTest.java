@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {26, 35}, manifest = Config.NONE)
+@Config(sdk = 35, manifest = Config.NONE)
 public final class PersistedStepNotesTest {
     private final Context context = ApplicationProvider.getApplicationContext();
     private final String name = "notes-upgrade-" + UUID.randomUUID();

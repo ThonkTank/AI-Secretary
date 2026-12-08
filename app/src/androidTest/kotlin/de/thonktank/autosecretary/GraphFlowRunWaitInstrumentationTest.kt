@@ -25,7 +25,7 @@ import java.util.UUID
 import java.util.regex.Pattern
 
 @RunWith(AndroidJUnit4::class)
-@SdkSuppress(minSdkVersion = 35, maxSdkVersion = 35)
+@SdkSuppress(minSdkVersion = 35)
 class GraphFlowRunWaitInstrumentationTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext

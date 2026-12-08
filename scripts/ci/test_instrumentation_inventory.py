@@ -1,0 +1,70 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from instrumentation_results import inventory, verify
+
+
+class ExactNativeEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.sources = self.root / "sources"
+        self.sources.mkdir()
+        self.results = self.root / "results"
+        self.results.mkdir()
+
+    def source(self, name, content):
+        (self.sources / name).write_text(content, encoding="utf-8")
+
+    def test_inventory_contains_java_and_kotlin_methods_and_rejects_unparsed_declarations(self):
+        self.source("EditorTest.java", """package example;
+class EditorTest {
+    @Test public void edit() {}
+    @Test(timeout = 5000) public void restore() {}
+}""")
+        self.source("PaletteTest.kt", """package example
+class PaletteTest {
+    @Test
+    fun live() = Unit
+}""")
+        self.assertEqual(("example.EditorTest#edit", "example.EditorTest#restore",
+                          "example.PaletteTest#live"), inventory(self.sources))
+        self.source("UnexpectedTest.kt", """package example
+class UnexpectedTest {
+    @Test
+    fun `unparsed method`() = Unit
+}""")
+        with self.assertRaisesRegex(ValueError, "Unsupported"):
+            inventory(self.sources)
+
+    def test_inventory_does_not_silently_exclude_new_upgrade_methods(self):
+        self.source("UpgradePersistenceTest.java", """package de.thonktank.autosecretary;
+class UpgradePersistenceTest {
+    @Test public void seedPreviousVersion() {}
+    @Test public void currentVersionStartsAndReadsPreviousData() {}
+    @Test public void newContract() {}
+}""")
+        with self.assertRaisesRegex(ValueError, "excluded test class changed"):
+            inventory(self.sources)
+
+    def test_exact_junit_rejects_missing_extra_and_skipped_methods(self):
+        selection = "example.EditorTest#edit,example.EditorTest#restore"
+        edit = '<testcase classname="example.EditorTest" name="edit"/>'
+        restore = '<testcase classname="example.EditorTest" name="restore"/>'
+        unexpected = '<testcase classname="example.EditorTest" name="other"/>'
+        for body in (edit, edit + restore + unexpected,
+                     edit + restore.replace("/>", "><skipped/></testcase>")):
+            with self.subTest(body=body):
+                (self.results / "TEST.xml").write_text(f"<testsuite>{body}</testsuite>")
+                with self.assertRaises(ValueError):
+                    verify(self.results, selection, "37.0", exact=True)
+        (self.results / "TEST.xml").write_text(f"<testsuite>{edit}{restore}</testsuite>")
+        self.assertEqual(2, verify(self.results, selection, "37.0", exact=True)["executed"])
+        with self.assertRaises(ValueError):
+            verify(self.results, "example.EditorTest", "37.0", exact=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

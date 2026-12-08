@@ -62,38 +62,26 @@ Der lokale Vorabcheck wählt dasselbe Risikoprofil wie CI und berücksichtigt un
 ./scripts/ci/check-changes.sh --all      # Vollprüfung erzwingen
 ```
 
-Die schnelle Prüfschleife ohne visuelle Goldens ist weiterhin direkt nutzbar:
+Der gemeinsame Einstieg unterstützt `--profile docs`, `--profile host` und
+`--profile full`. Hostprüfungen enthalten sämtliche JVM-/Robolectric- und Bildverträge.
+Die lokale Vollprüfung umfasst außerdem Lint und Paketierung; echte Gerätetests laufen in CI.
+Gezielte Tests bleiben direkt über Gradle `--tests` möglich.
 
-```bash
-./scripts/ci/check-fast.sh
-```
-
-Visuelle Verträge und installierbare Pakete laufen getrennt:
-
-```bash
-./scripts/ci/check-goldens.sh
-./gradlew lintDebug assembleDebug assembleInstrumentation \
-  assembleInstrumentationAndroidTest assembleRelease
-```
-
-Der vollständige lokale Quality-Gate führt alle Verträge ohne doppelte Hosttest-Aufgabe aus:
-
-```bash
-./scripts/ci/check-all.sh
-```
-
-Im vollständigen Profil führt CI die drei Lanes parallel aus. Die stabilen Aggregate verlangen
-alle ausgewählten Nachweise. Das enge Today-Profil verwendet Contracts, Build/Lint und einen
-API-35-Animationslauf; Details und Grenzen stehen in
-[ADR-037](docs/architecture/adr-037-risikobasierte-verifikation-und-aktuelles-upgrade.md). Reguläre
-Gerätetests installieren die sichtbar benannte App „Auto Secretary Test“ unter
+CI führt bei Produktänderungen zwei unabhängige große Jobs aus: `quality-host` und
+`quality-android` (Build, vollständige Android-17-Suite mit Animationen, Diagnostik).
+Die stabilen Aggregate verlangen alle ausgewählten Nachweise. Details:
+[ADR-042](docs/architecture/adr-042-persoenliches-android-zielprofil.md).
+Reguläre Gerätetests installieren die sichtbar benannte App „Auto Secretary Test“ unter
 `de.thonktank.autosecretary.test`; nur der signierte Upgrade-Probe-Pfad verwendet die echte
-Produktions-ID.
+Produktions-ID. Die Mindestversion des APK-Formats bleibt unverändert; ältere Betriebssysteme
+sind keine verpflichtenden Testplattformen.
 
 Deterministische Zustände für Layout Inspector und Preview-Werkzeuge liegen im Debug-Build
 unter `DebugPreviewFixtures`. Für den normalen Aufgabeneditor prüft Robolectric zehn Wizard-
-und fünf Nacht- oder Kompaktansichten. Für den Today-Screen decken Phone-Goldens unter anderem leere,
-teilgefüllte, erntereife und abgeschlossene Gefäße sowie Tag, Abend und Nacht ab. Die regulären und animationsaktiven Gerätetests laufen im vollständigen Profil auf API 26, 35 und 37.
+und drei Nacht- oder Kompaktansichten; kompakte Titel- und Rhythmusbedienung werden strukturell
+geprüft. Für Today sichern repräsentative Phone-Goldens die Gestaltung; leere und teilgefüllte
+XP-Gefäße sowie verbleibende Abendinhalte werden zusätzlich am tatsächlichen Host geprüft.
+Die reguläre Geräteprüfung verwendet API 37.0 mit aktivierten Animationen.
 
 Releasewirksame Änderungen werden nach ihrem grünen Main- und signierten Upgrade-Gate
 automatisch als installierbarer Build veröffentlicht. Beim

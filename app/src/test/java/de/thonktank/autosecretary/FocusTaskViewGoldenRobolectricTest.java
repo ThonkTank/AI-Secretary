@@ -49,11 +49,6 @@ public final class FocusTaskViewGoldenRobolectricTest {
                 824, 900, 1);
     }
 
-    @Test public void stepNoteKeepsWeightVisible() throws Exception {
-        render("step-weight-note", stepNoteTask(), FocusStepLimit.FIVE,
-                false, 824, 1500, 1);
-    }
-
     @Test public void repetitionRingGeometryStaysAlignedAcrossControls() throws Exception {
         render("repetition-rings", repetitionRingTask(), FocusStepLimit.AUTO,
                 false, 824, 900, 0);
@@ -169,18 +164,6 @@ public final class FocusTaskViewGoldenRobolectricTest {
                 .occurrence("morning-today").slot(TaskSlot.MORNING)
                 .recurrence(Recurrence.DAILY).allowDefer(true).combo(1)
                 .steps(Arrays.asList(warmup, squats, pushups, plank, stretch, shower)).build();
-    }
-
-    private static FocusTaskUiModel stepNoteTask() {
-        FocusStepUiModel press = FocusTaskFixtures.step("press", "Beinpresse")
-                .amount("3 × 12").note("Sitz 7, 50 kg")
-                .repetition(RepetitionProgressUiModel.sets(3, 12,
-                        Arrays.asList(12, 12))).build();
-        FocusStepUiModel curl = FocusTaskFixtures.step("curl", "Beinbeuger")
-                .amount("3 × 12").note("32 kg, Sitz 5").build();
-        return FocusTaskFixtures.task("gym-assistant", "Gym")
-                .occurrence("gym-assistant-today").slot(TaskSlot.MORNING)
-                .recurrence(Recurrence.DAILY).steps(Arrays.asList(press, curl)).build();
     }
 
     private static FocusTaskUiModel activeWithoutAmountTask() {

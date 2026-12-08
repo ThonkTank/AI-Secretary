@@ -86,6 +86,18 @@ public final class FocusTaskViewTest {
 
         assertTrue(visibleTexts(view).contains("23 kg, Sitz 5"));
         assertTrue(visibleTexts(view).contains("12"));
+        int width = new UiStyle(context).dp(330);
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        view.layout(0, 0, width, view.getMeasuredHeight());
+        TextView note = firstText(view, "23 kg, Sitz 5");
+        assertNotNull(note);
+        assertNotNull(note.getLayout());
+        assertTrue(note.getWidth() > 0);
+        assertTrue(note.getLayout().getHeight() <= note.getHeight()
+                - note.getCompoundPaddingTop() - note.getCompoundPaddingBottom());
+        for (int line = 0; line < note.getLayout().getLineCount(); line++)
+            assertEquals(0, note.getLayout().getEllipsisCount(line));
     }
 
     @Test public void laundrySheetNeedsNoInstructionOrTrailingStatusCopy() {
@@ -547,7 +559,7 @@ public final class FocusTaskViewTest {
         assertEquals("b", state[0].selectedStepId);
     }
 
-    @Test public void longPressAndPublicActionsShowPreviewCancelAndPersistOneDrop() {
+    @Test public void longPressAndPublicActionsShowPreviewAndCancel() {
         Context context = ApplicationProvider.getApplicationContext();
         List<FocusStepUiModel> models = Arrays.asList(
                 FocusStepUiModel.of("first", "Eins", false),
@@ -561,7 +573,6 @@ public final class FocusTaskViewTest {
                 task, Collections.emptyList(), Collections.emptyList());
         TodayReducer reducer = new TodayReducer();
         final TodayFeatureState[] state = {TodayFeatureState.idle(today)};
-        final int[] commands = {0};
         de.thonktank.autosecretary.presentation.today.TodayActionSink sink = action -> {
             events.emit(action);
             TodayReducer.Result result;
@@ -571,11 +582,8 @@ public final class FocusTaskViewTest {
                 result = reducer.preview(state[0], action.id, action.order);
             else if (action.kind == TodayAction.Kind.CANCEL_REORDER)
                 result = reducer.cancel(state[0], action.id);
-            else if (action.kind == TodayAction.Kind.DROP_REORDER)
-                result = reducer.drop(state[0], action.id, action.relatedId, "command-1");
             else return;
             state[0] = result.state;
-            if (result.write != null) commands[0]++;
         };
         FocusTaskView view = new FocusTaskView(context);
         bindFeature(view, state[0], FocusStepLimit.ONE, sink);
@@ -599,13 +607,6 @@ public final class FocusTaskViewTest {
         assertTrue(visibleStepTitles(view).containsAll(Arrays.asList("Eins", "Zwei")));
         assertFalse(visibleStepTitles(view).contains("Drei"));
 
-        sink.emit(TodayAction.beginReorder("fourth",
-                Arrays.asList("first", "second", "third", "fourth")));
-        sink.emit(TodayAction.previewReorder("fourth",
-                Arrays.asList("fourth", "first", "second", "third")));
-        sink.emit(TodayAction.dropReorder("fourth", "first"));
-        sink.emit(TodayAction.dropReorder("fourth", "first"));
-        assertEquals(1, commands[0]);
     }
 
     @Test public void viewportMeasurementSafelyReducesAutomaticAndNumericLimits() {

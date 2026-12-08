@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package de.thonktank.autosecretary.ui.today.compose
 
 import android.animation.ValueAnimator
@@ -57,6 +59,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -417,7 +420,7 @@ private fun ComposeGrainScope.StepMenu(
     }
     if (confirmingRemoval) Dialog(onDismissRequest = { confirmingRemoval = false }) {
         Column(Modifier.fillMaxWidth().background(Color(palette.leaf1), RoundedCornerShape(20.dp)).padding(20.dp)
-            .testTag("prototype:remove-confirmation")) {
+            .testTag("prototype:remove-confirmation").semantics { testTagsAsResourceId = true }) {
             DialogText(stringResource(R.string.action_remove_step), palette.ink, 22)
             Spacer(Modifier.height(16.dp))
             DialogText(stringResource(R.string.today_remove_step_message, step.title), palette.ink, 16)

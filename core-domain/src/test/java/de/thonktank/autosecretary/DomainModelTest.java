@@ -24,6 +24,13 @@ import java.util.Collections;
 import java.util.List;
 
 public final class DomainModelTest {
+    @Test public void slotsHaveTheEstablishedDayOrder() {
+        assertEquals(0, TaskSlot.MORNING.rank);
+        assertEquals(1, TaskSlot.MIDDAY.rank);
+        assertEquals(2, TaskSlot.EVENING.rank);
+        assertEquals(3, TaskSlot.LATER.rank);
+    }
+
     @Test public void taskScheduleRejectsDuplicateIdsAndTaskSlotPlacements() {
         TaskId first = TaskId.of("first");
         TaskId second = TaskId.of("second");

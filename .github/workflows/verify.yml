@@ -25,10 +25,7 @@ jobs:
       verification_profile: ${{ steps.scope.outputs.verification_profile }}
       verification_policy: ${{ steps.scope.outputs.verification_policy }}
       verification_reasons: ${{ steps.scope.outputs.verification_reasons }}
-      build_required: ${{ steps.scope.outputs.build_required }}
-      goldens_required: ${{ steps.scope.outputs.goldens_required }}
-      normal_instrumentation_required: ${{ steps.scope.outputs.normal_instrumentation_required }}
-      native_matrix: ${{ steps.scope.outputs.native_matrix }}
+      native_api: ${{ steps.scope.outputs.native_api }}
       quality_required: ${{ steps.scope.outputs.quality_required }}
       instrumentation_required: ${{ steps.scope.outputs.instrumentation_required }}
       release_required: ${{ steps.scope.outputs.release_required }}
@@ -111,15 +108,15 @@ jobs:
           PYTHON
       - name: Documentation and repository contracts
         if: needs.release_scope.outputs.verification_profile == 'docs' && needs.release_scope.outputs.reuse_pr_verification != 'true'
-        run: ./scripts/ci/check-docs.sh
+        run: ./scripts/ci/check-changes.sh --profile docs
 
-  quality-contracts:
+  quality-host:
     if: >-
       needs.release_scope.outputs.quality_required == 'true' &&
       needs.release_scope.outputs.reuse_pr_verification != 'true'
     needs: [release_scope]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -127,17 +124,22 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
-      - name: CI, release, unit and architecture contracts
-        timeout-minutes: 12
+      - name: All host contracts and reviewed goldens
+        timeout-minutes: 27
         env:
-          VERIFICATION_PROFILE: ${{ needs.release_scope.outputs.verification_profile }}
           GOLDEN_REVIEW_GRADLE_TESTS: "true"
-        run: |
-          if [ "$VERIFICATION_PROFILE" = host ]; then
-            ./scripts/ci/check-host.sh
-          else
-            ./scripts/ci/check-fast.sh
-          fi
+        run: ./scripts/ci/check-changes.sh --profile host
+      - name: Retain host test execution evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: host-test-evidence-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            core-domain/build/test-results/**/*.xml
+            today-core/build/test-results/**/*.xml
+            app/build/test-results/**/*.xml
+            app/build/reports/goldens/review/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload contract failure diagnostics
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
@@ -154,13 +156,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  quality-goldens:
+  quality-android:
     if: >-
-      needs.release_scope.outputs.goldens_required == 'true' &&
+      needs.release_scope.outputs.instrumentation_required == 'true' &&
       needs.release_scope.outputs.reuse_pr_verification != 'true'
     needs: [release_scope]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 70
+    env:
+      INSTRUMENTATION_API_LEVEL: ${{ needs.release_scope.outputs.native_api }}
+      INSTRUMENTATION_FULL_SUITE: "true"
+      INSTRUMENTATION_ANIMATION_SCALE: "1.0"
+      INSTRUMENTATION_PREPARE_INTERACTION_DEVICE: "true"
+      INSTRUMENTATION_DIAGNOSTIC_LIFECYCLE: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
@@ -168,72 +176,84 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
-      - name: Visual golden contracts
-        timeout-minutes: 12
-        run: ./scripts/ci/check-goldens.sh
-      - name: Upload golden failure diagnostics
-        if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: quality-golden-failure-${{ github.sha }}-${{ github.run_attempt }}
-          path: |
-            app/build/reports/goldens/
-            app/build/reports/tests/
-            app/build/test-results/
-          if-no-files-found: ignore
-          retention-days: 14
-
-  quality-build:
-    if: >-
-      needs.release_scope.outputs.build_required == 'true' &&
-      needs.release_scope.outputs.reuse_pr_verification != 'true'
-    needs: [release_scope]
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
-      - name: Lint and installable APKs
-        timeout-minutes: 25
-        run: ./gradlew lintDebug assembleDebug assembleInstrumentation assembleInstrumentationAndroidTest assembleRelease
-      - name: Enforce isolated instrumentation identity
-        run: ./scripts/ci/verify-instrumentation-identity.sh
-      - name: Enforce compact install artifacts
+      - name: Build and verify installable APKs once
+        timeout-minutes: 30
+        run: ./scripts/ci/check-changes.sh --profile full --build-only
+      - name: Bind the exact isolated APK pair before device execution
         run: |
-          python3 scripts/ci/check-assistant-apk.py app/build/outputs/apk/debug/app-debug.apk 10
-          python3 scripts/ci/check-assistant-apk.py app/build/outputs/apk/release/app-release-unsigned.apk 8
-          test "$(du -cb app/src/main/res/font/*.ttf | tail -1 | cut -f1)" -lt 1677722
-      - name: Extract verified inference libraries for emulator tests
-        run: unzip -q app/build/outputs/apk/release/app-release-unsigned.apk 'lib/*/libautosecretary_assistant.so' -d "$RUNNER_TEMP/assistant"
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+          mkdir -p build/reports/instrumentation
+          sha256sum app/build/outputs/apk/instrumentation/app-instrumentation.apk \
+            app/build/outputs/apk/androidTest/instrumentation/app-instrumentation-androidTest.apk \
+            > build/reports/instrumentation/apk-pair.sha256
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Update SDK tools for minor-versioned preview packages
+        run: ./scripts/ci/prepare-preview-sdk-tools.sh
+      - name: Complete Android 17 suite with animations enabled
+        timeout-minutes: 40
+        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
         with:
-          name: assistant-runtime-${{ github.run_id }}
-          path: ${{ runner.temp }}/assistant/lib/
-          overwrite: true
+          api-level: ${{ needs.release_scope.outputs.native_api }}
+          target: google_apis
+          arch: x86_64
+          disk-size: 6G
+          channel: canary
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
+          pre-emulator-launch-script: adb start-server
+          script: python3 scripts/ci/native_instrumentation_clock.py
+      - name: Require identical test APKs after device execution
+        run: sha256sum -c build/reports/instrumentation/apk-pair.sha256
+      - name: Retain paired card comparison images
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: card-comparison-${{ needs.release_scope.outputs.native_api }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: app/build/outputs/connected_android_test_additional_output/**/card-comparison/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Retain native test execution evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: native-test-evidence-${{ needs.release_scope.outputs.native_api }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            build/reports/instrumentation/apk-pair.sha256
+            build/reports/instrumentation/api-${{ needs.release_scope.outputs.native_api }}/attempt-1/test-results.json
+            app/build/outputs/androidTest-results/connected/**/*.xml
           if-no-files-found: error
-          retention-days: 3
-      - name: Upload build failure diagnostics
+          retention-days: 14
+      - name: Retain diagnostic lifecycle evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: diagnostic-lifecycle-${{ needs.release_scope.outputs.native_api }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: build/reports/instrumentation/api-${{ needs.release_scope.outputs.native_api }}/attempt-1/diagnostic-lifecycle/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload build and instrumentation failure diagnostics
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: quality-build-failure-${{ github.sha }}-${{ github.run_attempt }}
+          name: instrumentation-failure-api-${{ needs.release_scope.outputs.native_api }}-${{ github.sha }}-${{ github.run_attempt }}
           path: |
-            app/build/reports/
+            build/reports/instrumentation/
+            app/build/reports/lint-results-debug.html
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/instrumentation/app-instrumentation.apk
             app/build/outputs/apk/androidTest/instrumentation/app-instrumentation-androidTest.apk
             app/build/outputs/apk/release/app-release-unsigned.apk
-          if-no-files-found: ignore
+            app/build/reports/androidTests/connected/
+            app/build/outputs/androidTest-results/connected/
           retention-days: 14
+
 
   quality:
     name: quality
     if: always() && needs.release_scope.outputs.quality_required == 'true'
-    needs: [release_scope, verification-policy, verification-content, quality-contracts, quality-goldens, quality-build]
+    needs: [release_scope, verification-policy, verification-content, quality-host, quality-android]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -243,172 +263,10 @@ jobs:
           VERIFICATION_NEEDS: ${{ toJSON(needs) }}
         run: python3 scripts/ci/verification_gate.py quality
 
-  instrumentation:
-    name: instrumentation (${{ matrix.api-level }}, ${{ matrix.target }}, ${{ matrix.arch }}, ${{ matrix.channel }})
-    if: >-
-      needs.release_scope.outputs.normal_instrumentation_required == 'true' &&
-      needs.release_scope.outputs.reuse_pr_verification != 'true'
-    needs: [quality, release_scope]
-    runs-on: ubuntu-latest
-    env:
-      INSTRUMENTATION_API_LEVEL: ${{ matrix.api-level }}
-      INSTRUMENTATION_PREPARE_INTERACTION_DEVICE: "true"
-      INSTRUMENTATION_DIAGNOSTIC_LIFECYCLE: "true"
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.release_scope.outputs.native_matrix) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: assistant-runtime-${{ github.run_id }}
-          path: ${{ runner.temp }}/assistant/lib
-      - name: Use verified native runtime
-        run: echo "ORG_GRADLE_PROJECT_assistantRuntimeDirectory=$RUNNER_TEMP/assistant/lib" >> "$GITHUB_ENV"
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Update SDK tools for minor-versioned preview packages
-        if: matrix.channel != 'stable'
-        run: ./scripts/ci/prepare-preview-sdk-tools.sh
-      - name: Instrumentation and migration tests on API ${{ matrix.api-level }}
-        timeout-minutes: 20
-        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
-        with:
-          api-level: ${{ matrix.api-level }}
-          target: ${{ matrix.target }}
-          arch: ${{ matrix.arch }}
-          disk-size: 6G
-          channel: ${{ matrix.channel }}
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
-          pre-emulator-launch-script: adb start-server
-          script: python3 scripts/ci/native_instrumentation_clock.py
-      - name: Retain paired card comparison images
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: card-comparison-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
-          path: app/build/outputs/connected_android_test_additional_output/**/card-comparison/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Retain native test execution evidence
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: native-test-evidence-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
-          path: |
-            build/reports/instrumentation/api-${{ matrix.api-level }}/attempt-1/test-results.json
-            app/build/outputs/androidTest-results/connected/**/*.xml
-          if-no-files-found: error
-          retention-days: 14
-      - name: Retain diagnostic lifecycle evidence
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: diagnostic-lifecycle-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
-          path: build/reports/instrumentation/api-${{ matrix.api-level }}/attempt-1/diagnostic-lifecycle/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Upload instrumentation failure diagnostics
-        if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: instrumentation-failure-api-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
-          path: |
-            build/reports/instrumentation/
-            app/build/reports/androidTests/connected/
-            app/build/outputs/androidTest-results/connected/
-          retention-days: 14
-
-  animation-instrumentation:
-    name: animation-instrumentation (${{ matrix.api-level }}, ${{ matrix.target }}, ${{ matrix.arch }}, ${{ matrix.channel }})
-    if: >-
-      needs.release_scope.outputs.instrumentation_required == 'true' &&
-      needs.release_scope.outputs.reuse_pr_verification != 'true'
-    needs: [quality, release_scope]
-    runs-on: ubuntu-latest
-    env:
-      INSTRUMENTATION_API_LEVEL: ${{ matrix.api-level }}
-      INSTRUMENTATION_ANIMATION_SCALE: "1.0"
-      INSTRUMENTATION_PREPARE_INTERACTION_DEVICE: "true"
-      INSTRUMENTATION_TEST_CLASS: ${{ matrix.test-classes }}
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.release_scope.outputs.native_matrix) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: assistant-runtime-${{ github.run_id }}
-          path: ${{ runner.temp }}/assistant/lib
-      - name: Use verified native runtime
-        run: echo "ORG_GRADLE_PROJECT_assistantRuntimeDirectory=$RUNNER_TEMP/assistant/lib" >> "$GITHUB_ENV"
-      - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
-            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - name: Update SDK tools for minor-versioned preview packages
-        if: matrix.channel != 'stable'
-        run: ./scripts/ci/prepare-preview-sdk-tools.sh
-      - name: Animation-on interaction tests on API ${{ matrix.api-level }}
-        timeout-minutes: 20
-        uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
-        with:
-          api-level: ${{ matrix.api-level }}
-          target: ${{ matrix.target }}
-          arch: ${{ matrix.arch }}
-          disk-size: 6G
-          channel: ${{ matrix.channel }}
-          disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
-          pre-emulator-launch-script: adb start-server
-          script: python3 scripts/ci/native_instrumentation_clock.py
-      - name: Retain animation-on card comparison images
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: card-comparison-animation-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
-          path: app/build/outputs/connected_android_test_additional_output/**/card-comparison/
-          if-no-files-found: warn
-          retention-days: 14
-      - name: Retain animation test execution evidence
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: animation-test-evidence-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
-          path: |
-            build/reports/instrumentation/api-${{ matrix.api-level }}/attempt-1/test-results.json
-            app/build/outputs/androidTest-results/connected/**/*.xml
-          if-no-files-found: error
-          retention-days: 14
-      - name: Upload animation instrumentation failure diagnostics
-        if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: animation-instrumentation-failure-api-${{ matrix.api-level }}-${{ github.sha }}-${{ github.run_attempt }}
-          path: |
-            build/reports/instrumentation/
-            app/build/reports/androidTests/connected/
-            app/build/outputs/androidTest-results/connected/
-          retention-days: 14
-
   instrumentation-gate:
     name: instrumentation-gate
     if: always()
-    needs: [quality, release_scope, verification-policy, verification-content, instrumentation, animation-instrumentation]
+    needs: [quality, release_scope, verification-policy, verification-content, quality-android]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -575,6 +433,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       UPGRADE_SOURCE: ${{ matrix.source }}
+      UPGRADE_API_LEVEL: ${{ matrix.api-level }}
       CANDIDATE_APK_SHA256: ${{ needs.package.outputs.candidate_apk_sha256 }}
     permissions:
       contents: read
@@ -582,6 +441,14 @@ jobs:
       fail-fast: false
       matrix:
         source: ${{ fromJSON(needs.package.outputs.upgrade_sources) }}
+        # Transition only: keep the proven signed API-35 path until the same
+        # candidate has actually passed the API-37 upgrade for every source.
+        api-level: ['35', '37.0']
+        include:
+          - api-level: '35'
+            channel: stable
+          - api-level: '37.0'
+            channel: canary
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Require the successful package candidate before download
@@ -648,15 +515,18 @@ jobs:
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Upgrade the exact production candidate on API 35
+      - name: Prepare API 37 SDK tools
+        if: matrix.api-level == '37.0'
+        run: ./scripts/ci/prepare-preview-sdk-tools.sh
+      - name: Upgrade the exact production candidate on the selected API
         timeout-minutes: 20
         uses: reactivecircus/android-emulator-runner@4c44018e59b437e86cdfc41da381398f93ed8808 # v2
         with:
-          api-level: 35
+          api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
           disk-size: 6G
-          channel: stable
+          channel: ${{ matrix.channel }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
           pre-emulator-launch-script: adb start-server
