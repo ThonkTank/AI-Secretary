@@ -109,7 +109,8 @@ public final class HomescreenGoldenRobolectricTest {
     public void actualTodayHostBindsExactVesselProgressAndReadableEveningContent() throws Exception {
         for (String preview : new String[]{"empty-vessel", "partial-vessel"}) {
             withPreview(preview, 824, 1784, true, (activity, content) -> {
-                XpVesselUiModel expected = DebugPreviewFixtures.reference(preview).focus.vessel;
+                var focus = DebugPreviewFixtures.reference(preview).focus;
+                XpVesselUiModel expected = focus.vessel;
                 assertEquals(3, expected.total);
                 assertEquals(preview.equals("empty-vessel") ? 0 : 1, expected.done);
                 List<XpVesselView> visible = new ArrayList<>();
@@ -120,9 +121,12 @@ public final class HomescreenGoldenRobolectricTest {
                 assertEquals(expected.reward.resultXp, vessel.renderedResult());
                 assertEquals(expected.breakdownLabel, vessel.renderedBreakdown());
                 assertFalse(vessel.isActivated());
-                assertEquals(activity.getString(R.string.vessel_progress_breakdown, expected.done,
-                        expected.total, expected.reward.resultXp, expected.reward.baseXp,
-                        expected.multiplierLabel), vessel.getContentDescription().toString());
+                // The actual timeline header prefixes the vessel's progress with
+                // the task title so TalkBack can identify its owning execution.
+                assertEquals(focus.title() + ", " + activity.getString(
+                        R.string.vessel_progress_breakdown, expected.done, expected.total,
+                        expected.reward.resultXp, expected.reward.baseXp, expected.multiplierLabel),
+                        vessel.getContentDescription().toString());
             });
         }
         withPreview("evening", 824, 1784, true, (activity, content) -> {

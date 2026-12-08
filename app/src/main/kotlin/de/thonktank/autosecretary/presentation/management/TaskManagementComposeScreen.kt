@@ -2,7 +2,7 @@ package de.thonktank.autosecretary.presentation.management
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -21,6 +22,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +51,7 @@ internal fun TaskManagementComposeScreen(
     flowRuns: List<FlowRunSummary> = emptyList(),
     nowEpochMillis: Long = 0L,
     onOpenFlowRuns: () -> Unit = { },
+    listState: LazyListState = rememberLazyListState(),
 ) {
     var filterSheetOpen by remember { mutableStateOf(false) }
     var openTaskMenu by remember { mutableStateOf<String?>(null) }
@@ -56,7 +60,6 @@ internal fun TaskManagementComposeScreen(
     var dragPointerY by remember { mutableFloatStateOf(Float.NaN) }
     var listBounds by remember { mutableStateOf(Rect.Zero) }
     val rowBounds = remember { mutableStateMapOf<String, Rect>() }
-    val listState = rememberLazyListState()
     val rows = remember(state) { TaskManagementRow.project(state) }
     val draggableRowKeys = remember(rows) {
         rows.asSequence()
@@ -80,20 +83,29 @@ internal fun TaskManagementComposeScreen(
         dragPointerY = Float.NaN
     }
 
-    LaunchedEffect(activeDragKey, dragPointerY, listBounds) {
-        if (activeDragKey == null) return@LaunchedEffect
-        val velocity = edgeScrollVelocity(dragPointerY, listBounds, edgeSizePx, edgeSpeedPx)
-        if (velocity == 0f) return@LaunchedEffect
-        var previous = androidx.compose.runtime.withFrameNanos { it }
-        val direction = if (velocity < 0f) -1 else 1
-        traceTaskManagementDrag("edge", "direction=$direction")
+    val edgeVelocity = if (activeDragKey == null) 0f
+        else edgeScrollVelocity(dragPointerY, listBounds, edgeSizePx, edgeSpeedPx)
+    val edgeDirection = when {
+        edgeVelocity < 0f -> -1
+        edgeVelocity > 0f -> 1
+        else -> 0
+    }
+    val currentVelocity by rememberUpdatedState(edgeVelocity)
+    // Keep a single scroll mutation for the held drag at this edge. Restarting
+    // a default-priority scroll for each pointer sample/frame can cancel progress.
+    LaunchedEffect(activeDragKey, edgeDirection, listState) {
+        if (activeDragKey == null || edgeDirection == 0) return@LaunchedEffect
+        traceTaskManagementDrag("edge", "direction=$edgeDirection")
         try {
-            while (true) {
-                val now = androidx.compose.runtime.withFrameNanos { it }
-                val elapsedSeconds =
-                    ((now - previous).coerceAtMost(100_000_000L)) / 1_000_000_000f
-                previous = now
-                listState.scrollBy(velocity * elapsedSeconds)
+            listState.scroll(MutatePriority.PreventUserInput) {
+                var previous = withFrameNanos { it }
+                while (true) {
+                    val now = withFrameNanos { it }
+                    val elapsedSeconds = (now - previous)
+                        .coerceIn(0L, 100_000_000L) / 1_000_000_000f
+                    previous = now
+                    scrollBy(currentVelocity * elapsedSeconds)
+                }
             }
         } finally {
             traceTaskManagementDrag("edge", "direction=0")

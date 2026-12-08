@@ -1,6 +1,9 @@
 package de.thonktank.autosecretary
 
 import android.view.ViewConfiguration
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import de.thonktank.autosecretary.presentation.management.TaskManagementComposeHostView.ViewportSnapshot
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import androidx.test.uiautomator.By
 import de.thonktank.autosecretary.domain.model.TaskSlot
@@ -148,29 +151,53 @@ class TaskManagementComposeInstrumentationTest {
         ui.onActivity { it.render(TaskManagementComposeFixture.longDragState(60)) }
         val start = ui.find(By.res("all-tasks:row:step:drag-source|MORNING:drag-source-step-0"), list).visibleBounds
         val bounds = ui.find(list).visibleBounds
-        val rowPrefix = "all-tasks:row:task:drag-target-"
-        val before = ui.visibleRows(rowPrefix)
-        assertTrue("The starting viewport must contain target rows", before.isNotEmpty())
-        fun firstIndex(rows: Map<String, android.graphics.Rect>): Int =
-            rows.keys.minOf { it.removePrefix(rowPrefix).substringBefore('|').toInt() }
+        val edgeY = ui.read { activity ->
+            val decor = activity.window.decorView
+            val density = activity.resources.displayMetrics.density
+            val origin = IntArray(2)
+            decor.getLocationOnScreen(origin)
+            val insets = ViewCompat.getRootWindowInsets(decor)?.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.systemGestures())
+            // Remain in the scroll edge, but avoid the OS navigation/gesture strip.
+            minOf(bounds.bottom - 8f * density,
+                origin[1] + decor.height - (insets?.bottom ?: 0) - 8f * density)
+        }
+        assertTrue("The held pointer must move downward inside the list", edgeY > start.exactCenterY())
+        var before = ui.read { it.taskManagement.viewportForTest() }
+        fun advanced(position: ViewportSnapshot): Boolean =
+            position.firstIndex > before.firstIndex ||
+                (position.firstIndex == before.firstIndex && position.offset > before.offset + 4)
         PresentationTrace.clear()
         ui.pointer(start.exactCenterX(), start.exactCenterY(),
-            destination = { start.exactCenterX() to (bounds.bottom - 2f) },
-            holdMillis = longPressDurationMillis(), moveMillis = 100, holdAtEndMillis = 2_000,
+            destination = { start.exactCenterX() to edgeY },
+            holdMillis = longPressDurationMillis(), moveMillis = 200,
+            afterHold = {
+                ui.await("management long press acquired the drag") {
+                    PresentationTrace.describe().contains("all-tasks-drag/start")
+                }
+                before = ui.read { it.taskManagement.viewportForTest() }
+            },
             afterMove = {
-                // Capture geometry BEFORE drop: a reordered row must not masquerade as scrolling.
-                val during = ui.visibleRows(rowPrefix)
-                assertTrue("The scrolled viewport must contain target rows", during.isNotEmpty())
-                val moved = firstIndex(during) > firstIndex(before) ||
-                    before.any { (tag, old) -> during[tag]?.let { it.top < old.top - 4 } == true }
-                assertTrue("Held pointer did not move the real viewport: $before -> $during", moved)
+                // A pointer is still held; prove actual scroll progress before drop.
+                // Accessibility bounds can lag behind Compose's measured list position.
+                ui.await("held pointer moves real LazyList from $before") {
+                    advanced(it.taskManagement.viewportForTest())
+                }
+                val during = ui.read { it.taskManagement.viewportForTest() }
+                assertTrue("Real viewport did not advance: $before -> $during", advanced(during))
+                val trace = PresentationTrace.describe()
+                assertTrue(trace, trace.contains("all-tasks-drag/edge direction=1"))
             })
-        ui.await("edge auto-scroll stopped") {
-            PresentationTrace.describe().contains("all-tasks-drag/edge direction=0")
+        ui.await("edge auto-scroll stopped after release") {
+            val lastEdge = PresentationTrace.snapshot().lastOrNull { event ->
+                event.owner == "all-tasks-drag" && event.kind == "edge"
+            }
+            lastEdge?.detail == "direction=0" && !it.taskManagement.viewportForTest().scrolling
         }
         val trace = PresentationTrace.describe()
         assertTrue(trace, trace.contains("all-tasks-drag/start"))
         assertTrue(trace, trace.contains("all-tasks-drag/edge direction=1"))
+        assertTrue(trace, trace.contains("all-tasks-drag/drop"))
     }
 
     @Test

@@ -465,7 +465,7 @@ private fun EditorPrompt(
                             primary = true,
                             destructive = deleting,
                             enabled = !state.saving,
-                            modifier = Modifier.height(52.dp),
+                            modifier = Modifier.height(52.dp).testTag("task-editor:prompt-confirm"),
                         )
                         Spacer(Modifier.width(16.dp))
                         EditorButton(

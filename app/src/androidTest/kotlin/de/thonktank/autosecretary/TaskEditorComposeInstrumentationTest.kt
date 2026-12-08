@@ -205,14 +205,21 @@ class TaskEditorComposeInstrumentationTest {
         render(taskEditorComposeEditReferenceState().withPage(EditorUiState.Page.SUMMARY, false))
         ui.click(By.text("Löschen"))
         ui.find(By.res("task-editor:prompt"))
-        ui.click(By.text("Löschen"))
-        ui.await("delete") { it.deleteCount == 1 && it.state.saving }
-        assertDisabled("task-editor:primary", "Bitte kurz warten …")
+        ui.click(By.res("task-editor:prompt-confirm").enabled(true))
+        ui.await("delete") {
+            it.deleteCount == 1 && it.state.saving &&
+                it.state.feedback.prompt == EditorUiState.Prompt.DELETE
+        }
+        // The confirmation pane hides the footer from accessibility. Test the
+        // actual blocked control and try the same press a second time.
+        assertDisabled("task-editor:prompt-confirm", "Bitte kurz warten …")
         assertEquals(1, ui.read { it.deleteCount })
+        assertEquals(1, ui.read { it.saveCount })
         render(taskEditorComposeReferenceState())
+        ui.gone(By.res("task-editor:prompt"))
         ui.click(By.desc("abbrechen"))
         activityRule.scenario.recreate()
-        ui.click(By.text("Verwerfen"))
+        ui.click(By.res("task-editor:prompt-confirm").enabled(true))
         ui.await("confirmed dismissal") { it.dismissCount == 1 && !it.state.open }
         ui.gone(By.res("task-editor:compose"))
     }
