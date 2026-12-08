@@ -1,0 +1,71 @@
+package de.thonktank.autosecretary
+
+import de.thonktank.autosecretary.domain.model.*
+import de.thonktank.autosecretary.presentation.tasklist.*
+import de.thonktank.autosecretary.presentation.today.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+
+class TodayListRowsTest {
+    private val date = LocalDate.of(2026, 12, 8)
+    private fun task(id: String, execution: String, order: Long): TodayUiModel.OpenTask {
+        val detail = FocusTaskFixtures.task(id, "Gleicher Titel").occurrence(execution)
+            .steps(listOf(FocusTaskFixtures.simpleStep("$execution-step", "Schritt", false))).build()
+        return TodayUiModel.OpenTask(FocusTaskFixtures.timeline(detail, "", order), detail)
+    }
+
+    @Test fun projectedRowsKeepDistinctExecutionAndPlacementKeysAcrossScopes() {
+        val first = task("same", "run-1", 1)
+        val second = task("same", "run-2", 2)
+        val model = TodayUiModel(XpProgress(0), first.detail,
+            listOf(TimelineItemUiModel.task(first.row)), emptyList(), emptyList(),
+            listOf(first), emptyList(), listOf(second))
+        val definition = TaskDefinition.basic("Später", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, emptyList())
+        val future = Task.create(TaskId.of("future"), definition, date.plusDays(2), 3L)
+        val catalog = TaskListCatalog(TaskListFilter.defaults(), false, listOf(
+            object : TaskListCatalog.Placement(future, TaskSlot.MORNING) {},
+            object : TaskListCatalog.Placement(future, TaskSlot.EVENING) {},
+        ))
+        val today = TodayListRows.project(model, catalog, false)
+        val all = TodayListRows.project(model, catalog, true)
+        assertEquals(listOf("OCCURRENCE:run-1"), today.map { it.key })
+        assertEquals(listOf("OCCURRENCE:run-1", "OCCURRENCE:run-2",
+            "template:future|MORNING", "template:future|EVENING"), all.map { it.key })
+        val runs = all.filterIsInstance<TodayListRow.Execution>()
+        assertSame(first, runs[0].execution)
+        assertSame(second, runs[1].execution)
+        assertTrue(runs.all { it.occurrences == 2 })
+        assertTrue(TodayListRows.supports(model, true))
+    }
+
+    @Test fun calendarKeysSurviveUnrelatedInsertionsAndDistinguishDuplicates() {
+        val event = CalendarEventSnapshot("09:00", "Termin", 540)
+        val before = TodayUiModel.empty().withCalendar(listOf(event, event))
+        val after = TodayUiModel.empty().withCalendar(listOf(CalendarEventSnapshot("08:00", "Früher", 480), event, event))
+        val first = TodayListRows.project(before, TaskListCatalog.empty(), false).map { it.key }
+        val second = TodayListRows.project(after, TaskListCatalog.empty(), false).map { it.key }
+        assertEquals(2, first.toSet().size)
+        assertEquals(first, second.drop(1))
+    }
+
+    @Test fun unsupportedHiddenRowsStayOnNativeTodayInsteadOfDisappearing() {
+        val hidden = task("hidden", "hidden-1", 1)
+        val model = TodayUiModel(XpProgress(0), null, emptyList(), emptyList(), emptyList(),
+            emptyList(), listOf(hidden.row), listOf(hidden))
+        assertFalse(TodayListRows.supports(model, false))
+        assertTrue(TodayListRows.supports(model, true))
+    }
+
+    @Test fun largeCatalogKeepsEveryPlacementWithoutCreatingViewState() {
+        val definition = TaskDefinition.basic("Aufgabe", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, emptyList())
+        val placements = (0 until 1200).map { index ->
+            val item = Task.create(TaskId.of("task-$index"), definition, date.plusDays(1), index.toLong())
+            object : TaskListCatalog.Placement(item, TaskSlot.MORNING) {}
+        }
+        val rows = TodayListRows.project(TodayUiModel.empty(), TaskListCatalog(TaskListFilter.defaults(), false, placements), true)
+        assertEquals(1200, rows.size)
+        assertEquals(1200, rows.map { it.key }.toSet().size)
+        assertEquals("template:task-1199|MORNING", rows.last().key)
+    }
+}
