@@ -144,26 +144,13 @@ class CurrentUpgradeClockTest(EmulatorClockFixture, unittest.TestCase):
             current_upgrade_clock.run_current_upgrade(self.day, self.runner_args)
         self.assert_no_device_mutation()
 
-    def test_transition_api35_preserves_the_same_signed_and_next_day_probes(self):
-        self.sdk = "35"
-        current_upgrade_clock.run_current_upgrade(self.day, self.runner_args, expected_api="35")
-        command, = self.runner.call_args.args
-        self.assertEqual([*self.runner_args, "current-production"], command[1:])
-        self.assertEqual(["resume", "retry"], [
-            c.args[c.args.index("upgradePhase") + 1] for c in self.adb.call_args_list
-            if "upgradePhase" in c.args])
-        self.assert_clock_restored()
-
-    def test_transition_api35_cannot_be_substituted_by_api37(self):
-        with self.assertRaisesRegex(ValueError, "API 35"):
-            current_upgrade_clock.run_current_upgrade(self.day, self.runner_args, expected_api="35")
-        self.assert_no_device_mutation()
-
-    def test_other_upgrade_apis_are_rejected_before_device_access(self):
-        with self.assertRaisesRegex(ValueError, "Unsupported signed upgrade API"):
-            current_upgrade_clock.run_current_upgrade(self.day, self.runner_args, expected_api="26")
-        self.adb.assert_not_called()
-        self.runner.assert_not_called()
+    def test_other_device_apis_are_rejected_before_any_mutation(self):
+        for sdk in ("26", "36", "38"):
+            with self.subTest(sdk=sdk):
+                self.sdk = sdk
+                with self.assertRaisesRegex(ValueError, "API 37"):
+                    current_upgrade_clock.run_current_upgrade(self.day, self.runner_args)
+                self.assert_no_device_mutation()
 
     def test_upgrade_still_requires_the_pinned_fixture(self):
         self.fixture.write_text(json.dumps({"id": "editor-test", "kind": "current-smoke"}))
