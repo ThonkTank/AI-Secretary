@@ -89,6 +89,8 @@ fun TaskCardPrototype(
     scrollHost: EdgeAutoScroller.ScrollHost? = null,
     rewardAnchors: RewardAnchorRegistry? = null,
     headerDetail: FocusTaskUiModel? = detail?.task,
+    headerQualifier: String = "",
+    rowIndex: Int = 0,
 ) {
     val removals = rememberPrototypeRemovalAnimations("prototype:task",
         listOfNotNull(row?.actionTarget?.item?.key()))
@@ -113,14 +115,18 @@ fun TaskCardPrototype(
     }
     key(row.actionTarget.item.key()) {
         PrototypeSwipeSurface(row.actionTarget.item.key(), palette, right, left,
-            modifier.fillMaxWidth().padding(start = if (detail == null) 8.dp else 0.dp,
-                end = if (detail == null) 3.dp else 0.dp).testTag("prototype:task:${row.itemId}")
+            modifier.fillMaxWidth().padding(
+                start = if (detail == null) if (rowIndex % 2 == 0) 8.dp else 1.dp else 0.dp,
+                end = if (detail == null) if (rowIndex % 2 == 0) 3.dp else 7.dp else 0.dp,
+            ).testTag("prototype:task:${row.itemId}")
                 .semantics { testTagsAsResourceId = true }, removalAnimations = removals) { swipeHeader ->
             ComposeGrainSurface(palette, detail != null, Modifier.fillMaxWidth().graphicsLayer {
-                rotationZ = if (detail == null) .5f else 0f
-            }, shape = if (detail != null) LeafShape(6f, 28f, 6f, 22f) else LeafShape(20f, 6f, 22f, 5f)) {
+                rotationZ = if (detail == null) if (rowIndex % 2 == 0) .5f else -.6f else 0f
+            }, shape = if (detail != null) LeafShape(6f, 28f, 6f, 22f)
+                else if (rowIndex % 2 == 0) LeafShape(20f, 6f, 22f, 5f)
+                else LeafShape(6f, 23f, 5f, 24f)) {
                 Column(Modifier.fillMaxWidth()) {
-                    TaskHeader(row, detail != null, headerDetail, palette, actions, right, left, swipeHeader, rewardAnchors)
+                    TaskHeader(row, detail != null, headerDetail, headerQualifier, palette, actions, right, left, swipeHeader, rewardAnchors)
                     if (detail != null) {
                         Spacer(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp)
                             .background(Color(palette.leaf1Edge)))
@@ -138,6 +144,7 @@ private fun ComposeGrainScope.TaskHeader(
     row: TimelineTaskUiModel,
     expanded: Boolean,
     detail: FocusTaskUiModel?,
+    qualifier: String,
     palette: DayPalette,
     actions: TodayActionSink,
     right: PrototypeSwipeAction,
@@ -156,8 +163,15 @@ private fun ComposeGrainScope.TaskHeader(
             stringResource(R.string.today_backlog_count, detail!!.backlogCount) else null,
     ).joinToString(" · ")
     val showStatus = expanded || row.overdue || (detail?.backlogCount ?: 0) > 0
-    val headerDescription = stringResource(if (expanded) R.string.today_collapse_task
-        else R.string.today_open_task, row.title) + if (status.isEmpty()) "" else ", $status"
+    val shortQualifier = !expanded && qualifier.isNotEmpty() && qualifier.length < 17
+    val progress = listOfNotNull(
+        qualifier.takeIf { it.isNotEmpty() && !shortQualifier },
+        status.takeIf { showStatus && it.isNotEmpty() },
+    ).joinToString(" · ")
+    val headerDescription = listOfNotNull(
+        stringResource(if (expanded) R.string.today_collapse_task else R.string.today_open_task, row.title),
+        status.takeIf { it.isNotEmpty() }, qualifier.takeIf { it.isNotEmpty() },
+    ).joinToString(", ")
     Row(swipe.fillMaxWidth().heightIn(min = if (expanded) 73.dp else 48.dp)
         .padding(start = if (expanded && narrow) 12.dp else if (expanded) 18.dp else 15.dp,
             end = if (expanded) 8.dp else 12.dp, top = if (expanded) 6.dp else 0.dp),
@@ -174,15 +188,16 @@ private fun ComposeGrainScope.TaskHeader(
             verticalArrangement = Arrangement.Center) {
             CardText("task:title", row.title, palette.ink, if (expanded) if (narrow) 21 else 24 else 18,
                 palette, font = FontFamily.Serif)
-            if (showStatus && status.isNotEmpty())
-                CardText("task:status", status, if (row.overdue) palette.bad else palette.hint, 12, palette)
+            if (progress.isNotEmpty())
+                CardText("task:status", progress, if (row.overdue) palette.bad else palette.hint, 12, palette)
         }
         val vessel = detail?.vessel?.withReady(ready) ?: remember(row.reward, row.steps.size) {
             XpVesselUiModel.of(row.reward, 0, row.steps.size, false, RewardTextFormatter(Locale.GERMANY))
         }
-        val summary = if (expanded) null else if (hasSteps)
+        val baseSummary = if (expanded) null else if (hasSteps)
             stringResource(R.string.journal_fraction, done, row.steps.size)
         else stringResource(R.string.journal_tau, row.reward.resultXp)
+        val summary = if (shortQualifier && baseSummary != null) "$qualifier · $baseSummary" else baseSummary
         val canEnd = !row.terminalCondition && !ready
         val tap = {
             actions.emit(when {

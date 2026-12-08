@@ -136,6 +136,9 @@ public class MainActivity extends ComponentActivity {
                 optionsViewModel::dispatch, versionName(),
                 rewardAnchors, taskManagementViewModel::dispatch, todayViewModel.taskList::setControls);
         renderer.setNavigate(this::navigate);
+        if (BuildConfig.DEBUG && "de.thonktank.autosecretary.test".equals(getPackageName())
+                && getIntent().getBooleanExtra("de.thonktank.autosecretary.PREVIEW_COMPOSE_TODAY", false))
+            renderer.enableComposeTodayPreview();
         editorRequests = new TaskEditorRequestHost(this,
                 id -> editorViewModel.dispatch(TaskEditorAction.acknowledgeRequest(id)));
         taskManagementRequests = new TaskManagementRequestHost(this, taskManagementViewModel::dispatch, renderer::rejectPendingDrop);
