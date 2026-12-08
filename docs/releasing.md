@@ -76,8 +76,7 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
    JNI und Inferenz im minifizierten Produkt. Die Prüfung aller vier ABI-Bibliotheken erfolgt
    am APK-Inhalt. Anschließend werden Helper und Kandidat vom Emulator entfernt.
    Ein isolierter API-37-Emulator führt je Quelle ein signiertes In-place-Upgrade durch.
-    Bis zur erfolgreichen ersten Zielabnahme bleibt der identische API-35-Upgradepfad
-    zusätzlich verpflichtend; die Freigabe benötigt alle ausgewählten Ergebnisse.
+   Die Freigabe benötigt weiterhin alle ausgewählten Quellergebnisse.
    Der Test prüft Aufgaben, Today-Platzierung, Ablaufhistorie, Schritt- und Wiederholungswerte,
    Timer, Buchungen, Assistentenverlauf samt offenem Vorschlag, Schreibbelege, Einstellungen
    und bestehende Recovery-Einträge. Am Planungstag müssen eine auf morgen zurückgestellte

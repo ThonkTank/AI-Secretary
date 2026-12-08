@@ -79,10 +79,9 @@ die Einstellungen zur automatischen Zeit und den anfänglichen Root-Zustand wied
 Vorbereitungs-, Zeitprüfungs- oder Wiederherstellungsfehler lassen den Job scheitern;
 ein fehlgeschlagener Testrunner wird nicht erfolgreich umgedeutet. Der direkte lokale
 Aufruf von `run-instrumentation.sh` und die Performance-Benchmarks ändern ihre Uhr nicht.
-Die signierte Upgrade-Fixture verlangt die ausdrücklich ausgewählte API und ihren
-vorgegebenen Testtag. Bis zur ersten erfolgreichen signierten Zielabnahme bleibt API 35
-neben API 37.0 als zusätzliche Releasepflicht bestehen. Die getrennten Prüfungen für
-den Folgetag bleiben auf beiden APIs bestehen. Die
+Die signierte Upgrade-Fixture verlangt API 37 und ihren vorgegebenen Testtag.
+Die getrennten Prüfungen für Wiederaufnahme und Wiederholung am Folgetag bleiben
+für jede ausgewählte Quelle verpflichtend. Die
 Tagesabrechnung selbst wird weiterhin mit kontrolliert fortgeschalteter Fachuhr geprüft,
 unter anderem in `XpComboRobolectricTest.nextDayAutoHarvestsPositivePartialWorkExactlyOnce`.
 

@@ -25,11 +25,12 @@ Für geänderte Touch-Treiber ist ihr Nachweis gemäß Release-Anleitung erforde
 
 Die signierte Upgrade-Prüfung prüft weiterhin beide unterschiedlichen unterstützten
 Quellinstallationen, den exakten signierten Kandidaten, die gebündelte Inferenz, Diagnose,
-Persistenz und Folgetag-Recovery auf API 37.0. Bis der signierte Zielpfad tatsächlich für
-alle ausgewählten Quellinstallationen erfolgreich nachgewiesen ist, bleibt der bewährte
-API-35-Pfad als befristete zusätzliche Releasepflicht erhalten. Beide APIs prüfen denselben
-Kandidaten mit demselben Runner; erst nach diesem Nachweis wird API 35 aus der Release-Matrix
-entfernt. Das betrifft nur den Releaseweg, nicht die reguläre PR-Geräteprüfung.
+Persistenz und Folgetag-Recovery auf API 37.0. Der Übergangsrelease
+[0.2.261](https://github.com/ThonkTank/AI-Secretary/releases/tag/forest-offline-1026101)
+hat denselben signierten Kandidaten für beide Quellen auf beiden APIs erfolgreich geprüft
+([Release-Lauf vom 8. Dezember 2026](https://github.com/ThonkTank/AI-Secretary/actions/runs/48061002958)).
+Damit entfällt die befristete API-35-Release-Lane; alle ausgewählten Quellen bleiben auf
+API 37.0 verpflichtend. Das betrifft weder die reguläre PR-Prüfung noch den JVM-Host.
 Freigabegates und Produkt-ID bleiben unverändert. Kein Publish bei fehlendem Nachweis.
 
 ## Abnahme und Grenzen

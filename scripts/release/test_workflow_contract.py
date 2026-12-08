@@ -299,15 +299,14 @@ class WorkflowContractTest(unittest.TestCase):
             self.assertIn("channel: canary", lane)
             self.assertIn("pre-emulator-launch-script: adb start-server", lane)
             self.assertIn("arch: x86_64", lane)
-        # Both signed paths must pass during the transition; the old lane
-        # is not an alternative/fallback success for the target lane.
-        self.assertIn("api-level: ['35', '37.0']", upgrade)
-        self.assertIn("- api-level: '35'\n            channel: stable", upgrade)
-        self.assertIn("- api-level: '37.0'\n            channel: canary", upgrade)
-        self.assertIn("api-level: ${{ matrix.api-level }}", upgrade)
-        self.assertIn("channel: ${{ matrix.channel }}", upgrade)
-        self.assertIn("UPGRADE_API_LEVEL: ${{ matrix.api-level }}", upgrade)
-        self.assertIn("if: matrix.api-level == '37.0'", upgrade)
+        # One fixed device API, with every pinned source still mandatory.
+        self.assertEqual(["          api-level: '37.0'"],
+                         [line for line in upgrade.splitlines() if "api-level:" in line])
+        self.assertNotIn("matrix.api-level", upgrade)
+        self.assertNotIn("matrix.channel", upgrade)
+        self.assertNotIn("UPGRADE_API_LEVEL", upgrade)
+        self.assertNotIn("channel: stable", upgrade)
+        self.assertIn("      - name: Prepare API 37 SDK tools\n        run:", upgrade)
         self.assertIn("fail-fast: false", upgrade)
         self.assertNotIn("continue-on-error:", upgrade)
         self.assertIn("fromJSON(needs.package.outputs.upgrade_sources)", upgrade)
