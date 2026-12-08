@@ -380,11 +380,11 @@ class WorkflowContractTest(unittest.TestCase):
         publish = WORKFLOW.split("\n  publish:", 1)[1]
         self.assertLess(package.index("current_upgrade_smoke.py"), package.index("./gradlew assembleRelease"))
         self.assertIn("-PcurrentUpgradeSmokeAssets=", package)
-        self.assertIn('cp -R "$RUNNER_TEMP/current-upgrade-smoke"', package)
+        self.assertIn('mv "$RUNNER_TEMP/current-upgrade-smoke" "$EVIDENCE/current-upgrade"', package)
         self.assertIn("upgrade_fixture_tool.py", current)
         self.assertNotIn("gh release download", current)
         self.assertNotIn("releases/latest", current)
-        self.assertIn('"$SOURCE_APK" "$CANDIDATE/$APK_ASSET" "$CANDIDATE/upgrade-test.apk"', current)
+        self.assertIn('"$SOURCE_APK" "$CANDIDATE/$APK_ASSET" "$EVIDENCE/upgrade-test.apk"', current)
         self.assertIn('CURRENT_FIXTURE=%s', current)
         self.assertIn('-timezone Etc/UTC', current)
         self.assertIn('python3 scripts/ci/current_upgrade_clock.py "$CURRENT_FIXTURE"', current)
@@ -398,6 +398,7 @@ class WorkflowContractTest(unittest.TestCase):
         publish = WORKFLOW.split("\n  publish:", 1)[1]
         producers = {
             "candidate_artifact_id": "steps.upload.outputs.artifact-id",
+            "upgrade_evidence_artifact_id": "steps.upload_upgrade.outputs.artifact-id",
             "candidate_run_id": "steps.candidate.outputs.run_id",
             "candidate_run_attempt": "steps.candidate.outputs.run_attempt",
             "candidate_commit_sha": "steps.candidate.outputs.commit_sha",
@@ -409,10 +410,37 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("id: upload", package)
         self.assertIn("production-release-candidate-${{ github.sha }}-${{ github.run_attempt }}", package)
 
+        self.assertIn("id: upload_upgrade", package)
+        self.assertEqual(2, package.count("uses: actions/upload-artifact@"))
+        self.assertEqual(2, package.count("retention-days: 2"))
+        self.assertEqual(2, package.count("if-no-files-found: error"))
+        self.assertIn("production-upgrade-evidence-${{ github.sha }}-${{ github.run_attempt }}", package)
+        self.assertIn("path: ${{ runner.temp }}/release-candidate/", package)
+        self.assertIn("path: ${{ runner.temp }}/upgrade-evidence/", package)
+        self.assertNotIn("$CANDIDATE/current-upgrade", WORKFLOW)
+        self.assertNotIn("$CANDIDATE/upgrade-test.apk", WORKFLOW)
+        self.assertIn('"$EVIDENCE/binding.json"', package)
+        self.assertIn('--binding "$EVIDENCE/binding.json"', current)
+        self.assertIn('--probe-apk "$EVIDENCE/upgrade-test.apk"', current)
+        self.assertIn('--run-id "$CANDIDATE_RUN_ID"', current)
+        self.assertIn('--run-attempt "$CANDIDATE_RUN_ATTEMPT"', current)
+        self.assertIn("CANDIDATE_RUN_ID: ${{ needs.package.outputs.candidate_run_id }}", current)
+        self.assertIn("CANDIDATE_RUN_ATTEMPT: ${{ needs.package.outputs.candidate_run_attempt }}", current)
+        self.assertLess(current.index("upgrade_fixture_tool.py"), current.index("Enable KVM"))
+        self.assertNotIn("upgrade-evidence", publish)
+
         for stage, consumer in (("candidate", current), ("publish", publish)):
             with self.subTest(stage=stage):
                 selectors = re.findall(r"(?m)^\s+artifact-ids:\s*(.+)$", consumer)
-                self.assertEqual(["${{ needs.package.outputs.candidate_artifact_id }}"], selectors)
+                expected_ids = ["${{ needs.package.outputs.candidate_artifact_id }}"]
+                expected_paths = ["${{ runner.temp }}/release-candidate"]
+                if stage == "candidate":
+                    expected_ids.append("${{ needs.package.outputs.upgrade_evidence_artifact_id }}")
+                    expected_paths.append("${{ runner.temp }}/upgrade-evidence")
+                self.assertEqual(expected_ids, selectors)
+                self.assertEqual(expected_paths, re.findall(r"(?m)^\s+path:\s*(.+)$", consumer))
+                self.assertEqual(len(expected_ids), consumer.count("uses: actions/download-artifact@"))
+                self.assertNotIn("production-upgrade-evidence-", consumer)
                 self.assertNotIn("production-release-candidate-", consumer)
                 self.assertLess(consumer.index(f"verification_gate.py {stage}"),
                                 consumer.index("uses: actions/download-artifact@"))

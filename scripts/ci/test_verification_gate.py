@@ -36,6 +36,7 @@ def candidate_evidence(profile="full", attempt="1"):
     needs.update(package={"result": "success", "outputs": {
         "already_published": "false",
         "candidate_artifact_id": "314",
+        "upgrade_evidence_artifact_id": "315",
         "candidate_run_id": CANDIDATE_CONTEXT["run_id"],
         "candidate_run_attempt": attempt,
         "candidate_commit_sha": CANDIDATE_CONTEXT["commit"],
@@ -173,6 +174,7 @@ class VerificationGateTest(unittest.TestCase):
     def test_missing_or_malformed_candidate_outputs_are_denied_by_both_gates(self):
         invalid = {
             "candidate_artifact_id": (None, "", "0", "-1", "+314", "0314", "3.14", "314,315", "314 315", "314\n315", 314, [314]),
+            "upgrade_evidence_artifact_id": (None, "", "0", "-1", "+315", "0315", "3.15", "314,315", "314 315", "315\n316", 315, [315], "314"),
             "candidate_run_id": (None, "", "0", "-42", "042", "42 ", 42, "43"),
             "candidate_run_attempt": (None, "", "0", "-1", "01", "1.0", "1,2", 1, "3"),
             "candidate_commit_sha": (None, "", "a" * 39, "a" * 41, "A" * 40, "c" * 40, "a" * 40 + "\n"),
@@ -234,6 +236,9 @@ class VerificationGateTest(unittest.TestCase):
         for stage in ("candidate", "publish"):
             cases.append((stage, "valid previous attempt", candidate_evidence(), True))
             for field, value in (("candidate_artifact_id", ""),
+                                 ("upgrade_evidence_artifact_id", ""),
+                                 ("upgrade_evidence_artifact_id", "314"),
+                                 ("upgrade_evidence_artifact_id", "315,316"),
                                  ("candidate_run_id", "43"),
                                  ("candidate_run_attempt", "3"),
                                  ("candidate_commit_sha", "c" * 40)):

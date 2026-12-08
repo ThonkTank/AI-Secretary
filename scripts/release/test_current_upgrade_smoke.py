@@ -8,11 +8,12 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from zipfile import ZipFile
 
 from current_upgrade_smoke import fixture, published_schema, select_source, select_sources
 from room_schema import database_version, latest_export, local_schema_version
 from upgrade_fixture_tool import (UpgradeFixtureError,
-                                  validate_current_smoke, verify_source)
+                                  validate_current_smoke, verify_source, verify_upgrade_evidence)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -49,6 +50,66 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
                          target_version=self.target_version, template=self.template)
         arguments.update(overrides)
         return fixture(**arguments)
+
+
+    def test_upgrade_evidence_binds_producer_probe_and_exact_fixture(self):
+        with patch("current_upgrade_smoke.datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime(2031, 6, 17, tzinfo=timezone.utc)
+            fixture_data = self.build()
+        external = self.root / f"{fixture_data['id']}.json"
+        original = json.dumps(fixture_data).encode()
+        external.write_bytes(original)
+        asset = f"assets/{external.name}"
+        probe = self.root / "probe.apk"
+        context = dict(run_id="42", run_attempt="1", commit="a" * 40,
+                       candidate_apk_sha256="b" * 64)
+
+        def write_probe(entries):
+            with ZipFile(probe, "w") as archive:
+                for name, value in entries:
+                    archive.writestr(name, value)
+
+        def binding():
+            return dict(run_id=context["run_id"], run_attempt=context["run_attempt"],
+                        commit_sha=context["commit"],
+                        candidate_apk_sha256=context["candidate_apk_sha256"],
+                        probe_apk_sha256=hashlib.sha256(probe.read_bytes()).hexdigest())
+
+        write_probe([(asset, original)])
+        valid = binding()
+        verify_upgrade_evidence(valid, probe, external, **context)
+        for field in valid:
+            for wrong in (None, "2" if field == "run_attempt" else "wrong"):
+                with self.subTest(field=field, wrong=wrong), self.assertRaises(UpgradeFixtureError):
+                    invalid = dict(valid)
+                    if wrong is None:
+                        del invalid[field]
+                    else:
+                        invalid[field] = wrong
+                    verify_upgrade_evidence(invalid, probe, external, **context)
+
+        with self.assertRaises(UpgradeFixtureError):
+            verify_upgrade_evidence(valid, probe, external, **dict(context, run_attempt="2"))
+
+        with patch("current_upgrade_smoke.datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime(2031, 6, 18, tzinfo=timezone.utc)
+            different_day = json.dumps(self.build()).encode()
+        self.assertNotEqual(original, different_day)
+        external.write_bytes(different_day)
+        with self.assertRaises(UpgradeFixtureError):
+            verify_upgrade_evidence(valid, probe, external, **context)
+        external.write_bytes(original)
+        for entries in ([], [(asset, different_day)]):
+            write_probe(entries)
+            with self.assertRaises(UpgradeFixtureError):
+                verify_upgrade_evidence(binding(), probe, external, **context)
+        with self.assertWarns(UserWarning):
+            write_probe([(asset, original), (asset, original)])
+        with self.assertRaises(UpgradeFixtureError):
+            verify_upgrade_evidence(binding(), probe, external, **context)
+        write_probe([(asset, original), ("extra", b"different probe")])
+        with self.assertRaises(UpgradeFixtureError):
+            verify_upgrade_evidence(valid, probe, external, **context)
 
     def test_current_work_and_placement_share_the_bound_day_without_rewriting_history(self):
         before = deepcopy(self.template)

@@ -69,12 +69,16 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
    Dateinamen und Datenbankversion im Export übereinstimmen. Das funktioniert auch mit
    dem vollständigen Exportverlauf der Mindestversion und den veröffentlichten v1-Metadaten.
    Bei zwei unterschiedlichen Versionen bekommt jede Quelle eine eigene Fixture. Die Pipeline
-   signiert die Kandidaten-APK einmal und archiviert sie mit Test-APK, Quellen und Releaseplan.
+   signiert die Kandidaten-APK einmal. APK, Releaseplan und Metadaten bilden das Kandidatenartefakt;
+   die signierte Test-APK, gebundenen Quellen und Fixtures bilden das getrennte Upgrade-Artefakt
+   desselben Paketierungsversuchs.
 6. Vor dem Upgrade vom jüngsten Produktrelease öffnet der signierte Helper den Chat der frisch
    installierten Kandidaten-APK auf dem API-37-x86_64-Emulator. Ein Erstellauftrag muss die
    passende Aufgabenkarte mit Bestätigung zeigen. Damit durchläuft der Test Modellextraktion,
    JNI und Inferenz im minifizierten Produkt. Die Prüfung aller vier ABI-Bibliotheken erfolgt
    am APK-Inhalt. Anschließend werden Helper und Kandidat vom Emulator entfernt.
+   Upgrade lädt beide Artefakte anhand ihrer IDs, prüft die Bindung an den Paketierungsversuch
+   und vergleicht die externe Fixture bytegleich mit dem Asset der signierten Test-APK.
    Ein isolierter API-37-Emulator führt je Quelle ein signiertes In-place-Upgrade durch.
    Die Freigabe benötigt weiterhin alle ausgewählten Quellergebnisse.
    Der Test prüft Aufgaben, Today-Platzierung, Ablaufhistorie, Schritt- und Wiederholungswerte,
@@ -88,7 +92,8 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
    mit dem produktionssignierten Helper vor und nach dem Upgrade geprüft. Jede ausgewählte
    Quelle muss erfolgreich sein, bevor Publish laufen kann. Die Quell- und Ziel-APK besitzen
    denselben Paketnamen und Signaturschlüssel, der Versionscode steigt zwingend.
-7. Ein neuer oder nach einem Fehler wiederaufgenommener Draft erhält genau
+7. Publish lädt ausschließlich das Kandidatenartefakt, nachdem alle ausgewählten Upgrades
+   erfolgreich sind. Ein neuer oder nach einem Fehler wiederaufgenommener Draft erhält genau
    `AutoSecretary.apk` und `release-metadata.json`; vorhandene Assets werden kontrolliert ersetzt.
 8. GitHub lädt beide Dateien zur Gegenprüfung erneut herunter, vergleicht die APK byteweise mit
    dem getesteten Kandidaten und veröffentlicht erst danach. Der höchste Build wird als „Latest“
@@ -106,12 +111,15 @@ erzeugt kein Duplikat.
 
 ### Einen fehlgeschlagenen Releasejob wiederholen
 
-`package` veröffentlicht die unveränderliche Artefakt-ID zusammen mit erzeugendem Lauf,
-Paketierungsversuch, Commit und APK-Hash als Joboutputs. `current-upgrade` und `publish`
-verwenden ausschließlich diese ID innerhalb desselben Workflow-Laufs. Vor dem Download
-verlangt das Gate genau eine gültige ID, den erwarteten Lauf und Commit sowie einen gültigen
-erzeugenden Versuch. Nach dem Download muss die APK zum übergebenen Hash passen; die
-bisherigen Paket-, Signatur-, Versions-, Quellen- und Inhaltsprüfungen bleiben erforderlich.
+`package` veröffentlicht die zwei unveränderlichen Artefakt-IDs zusammen mit erzeugendem Lauf,
+Paketierungsversuch, Commit und Kandidaten-APK-Hash als Joboutputs. Das Gate verlangt zwei
+verschiedene gültige IDs aus demselben erfolgreichen Produzenten, den erwarteten Lauf und Commit
+sowie einen gültigen erzeugenden Versuch. `current-upgrade` lädt beide IDs in getrennte
+Verzeichnisse, `publish` nur die Kandidaten-ID. Nach dem Download muss die APK zum übergebenen
+Hash passen. Upgrade vergleicht zusätzlich den Bindungsbeleg (Lauf, Versuch, Commit, Kandidaten-
+und Probe-APK-Hash) mit dem Produzenten und der tatsächlichen Probe sowie die externe Fixture
+mit dem eindeutigen internen Asset. Die bisherigen Paket-, Signatur-, Versions-, Quellen-
+und Inhaltsprüfungen bleiben erforderlich.
 
 - Scheitert ein Upgradejob, beispielsweise beim Emulatorstart, wiederhole diesen Job über
   **Re-run jobs** oder `gh run rerun --job JOB_ID`. GitHub wiederholt auch seine abhängigen
@@ -119,19 +127,19 @@ bisherigen Paket-, Signatur-, Versions-, Quellen- und Inhaltsprüfungen bleiben 
   darf deshalb einen Kandidaten aus einem früheren Versuch desselben Laufs verwenden.
 - Scheitert ausschließlich `publish`, wiederhole diesen Job. Die erfolgreiche Paketierung
   und die zu genau diesem Kandidaten gehörenden Upgradeergebnisse bleiben verwendbar.
-- Wird `package` selbst erneut gestartet, entstehen eine neue Artefakt-ID und neue
+- Wird `package` selbst erneut gestartet, entstehen zwei neue Artefakt-IDs und neue
   Kandidatenoutputs. Alle davon abhängigen Upgradejobs und die Veröffentlichung müssen
-  erneut laufen. Der Uploadname enthält weiterhin die Versuchsnummer, um Namenskollisionen
+  erneut laufen. Beide Uploadnamen enthalten weiterhin die Versuchsnummer, um Namenskollisionen
   zwischen unveränderlichen Artefakten zu vermeiden.
-- Kandidaten werden **zwei Tage** aufbewahrt. Fehlt das Artefakt oder ist es abgelaufen,
-  muss ab `package` neu gestartet werden. Ein Verbraucher-Wiederanlauf verlängert die
+- Beide Artefakte werden **zwei Tage** aufbewahrt. Fehlt ein vom Verbraucher benötigtes
+  Artefakt oder ist es abgelaufen, muss ab `package` neu gestartet werden. Ein Verbraucher-Wiederanlauf verlängert die
   Aufbewahrung nicht. Es gibt keine Suche nach einem Ersatzkandidaten, keine Auswahl nur
   anhand des Commits und keine Wiederverwendung aus einem anderen Workflow-Lauf.
 
 Der aktuelle Releaseplan wird vor der Veröffentlichung weiterhin erneut geprüft. Passt er
 inzwischen nicht mehr zum Kandidaten, muss neu paketiert und geprüft werden. Ein Wiederanlauf
-verwendet den ursprünglichen Workflow- und Quellstand; ältere Läufe mit der früheren
-namensbasierten Übergabe benötigen daher weiterhin den Neustart ab `package`.
+verwendet den ursprünglichen Workflow- und Quellstand. Neue Läufe verwenden ausschließlich
+getrennte Artefakte; es gibt keinen Fallback auf die frühere gemeinsame Ablage.
 
 Die [GitHub-Regeln für Wiederanläufe](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
 beschreiben den Erhalt der Joboutputs und das erneute Ausführen abhängiger Jobs.
