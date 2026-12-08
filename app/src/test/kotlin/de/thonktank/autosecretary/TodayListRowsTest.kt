@@ -57,6 +57,19 @@ class TodayListRowsTest {
         assertTrue(TodayListRows.supports(model, true))
     }
 
+    @Test fun flowSheetIsNotAccidentallyTreatedAsANormalExecution() {
+        val focus = task("flow", "flow-run", 1)
+        val target = TaskActionTarget.of("flow", TodayItemTarget.flowTaskSheet("flow-run"),
+            "Ablauf", TaskSlot.MORNING, true, false)
+        val row = TimelineTaskUiModel.of(target, "flow", "Ablauf", TaskSlot.MORNING, "",
+            emptyList(), false, false, 1L, focus.row.reward)
+        val model = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(row)), emptyList())
+        assertFalse(TodayListRows.supports(model, false))
+        assertFalse(TodayListRows.supports(model, true))
+        assertEquals("FLOW_TASK_SHEET:flow-run",
+            TodayListRows.project(model, TaskListCatalog.empty(), false).single().key)
+    }
+
     @Test fun largeCatalogKeepsEveryPlacementWithoutCreatingViewState() {
         val definition = TaskDefinition.basic("Aufgabe", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, emptyList())
         val placements = (0 until 1200).map { index ->
