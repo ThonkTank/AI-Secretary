@@ -54,6 +54,129 @@ public final class TodayPlacementRoomTest {
         assertOrder(b, c, a);
     }
 
+    @Test public void visibleDropWithHiddenPositionSurvivesReloadAndRestore() {
+        verifyHiddenDrop(new String[]{"z-hidden", "b-visible", "a-moving"});
+    }
+
+    @Test public void visibleDropIsIndependentOfReversedIdentityOrder() {
+        verifyHiddenDrop(new String[]{"a-hidden", "y-visible", "z-moving"});
+    }
+
+    private void verifyHiddenDrop(String[] ids) {
+        android.content.Context context = ApplicationProvider.getApplicationContext();
+        String name = "today-hidden-position-restart";
+        database.close(); context.deleteDatabase(name);
+        database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+        repository = new RoomRepositoryFixture(database);
+        try {
+            List<Occurrence> rows = new ArrayList<>();
+            for (int i = 0; i < ids.length; i++) {
+                TaskId taskId = TaskId.of("task-" + ids[i]);
+                TaskDefinition definition = TaskDefinition.basic(ids[i], TaskSlot.MORNING,
+                        Recurrence.ONCE, 1, 0, List.of());
+                repository.catalog.insertTask(Task.create(taskId, definition, date, i));
+                repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry(
+                        "schedule-" + ids[i], taskId, TaskSlot.MORNING, i)));
+                Occurrence row = new Occurrence(ids[i], taskId, date, TaskSlot.MORNING,
+                        OccurrenceState.OPEN, i, null);
+                repository.today.insertOccurrence(row);
+                repository.placements.putTodayPlacement(new TodayPlacement(
+                        TodayPlacement.Kind.OCCURRENCE, row.id, date, row.slot, i));
+                rows.add(row);
+            }
+            Occurrence a = rows.get(0), b = rows.get(1), c = rows.get(2);
+            assertOrder(a, b, c);
+            move(a, MoveTodayItem.Action.HIDE);
+            assertOrder(b, c);
+            assertTrue(mover().drop("OCCURRENCE:" + c.id, "OCCURRENCE:" + b.id, false));
+            assertOrder(c, b);
+
+            database.close();
+            database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+            repository = new RoomRepositoryFixture(database);
+            assertOrder(c, b);
+            Dashboard data = repository.dashboard().execute(date);
+            assertEquals(c.id, new WidgetDashboardMapper((id, args) -> "text").map(data, date).focus.itemId);
+            assertEquals(c.id, new DashboardUiMapper((id, args) -> "text").map(data, date).focus.actionTarget.item.id);
+            move(a, MoveTodayItem.Action.RESTORE);
+            assertOrder(a, c, b);
+        } finally { database.close(); context.deleteDatabase(name); }
+    }
+
+    @Test public void visibleNoOpsAndBothDropDirectionsPreserveHiddenAnchors() {
+        var a = add("A", TaskSlot.MORNING, date);
+        var b = add("B", TaskSlot.MORNING, date);
+        var c = add("C", TaskSlot.MORNING, date);
+        move(c, MoveTodayItem.Action.FIRST);
+        move(a, MoveTodayItem.Action.HIDE);
+        assertOrder(c, b);
+        String ck = "OCCURRENCE:" + c.id, bk = "OCCURRENCE:" + b.id;
+        String ak = "OCCURRENCE:" + a.id;
+        measuredThread = Thread.currentThread();
+        try {
+            assertFalse(mover().drop(ck, bk, false));
+            move(c, MoveTodayItem.Action.FIRST);
+            assertFalse(mover().drop(ck, ak, false));
+            assertFalse(mover().drop(ak, bk, true));
+        } finally { measuredThread = null; }
+        assertEquals(0L, placementWrites());
+        assertTrue(mover().drop(ck, bk, true));
+        assertOrder(b, c);
+        assertTrue(mover().drop(ck, bk, false));
+        assertOrder(c, b);
+        move(a, MoveTodayItem.Action.RESTORE);
+        assertOrder(a, c, b);
+    }
+
+    @Test public void firstAndLaterUseVisibleAnchorsWithoutOverwritingFuturePlacement() {
+        var a = add("A", TaskSlot.MORNING, date);
+        var b = add("B", TaskSlot.MORNING, date);
+        var c = add("C", TaskSlot.MORNING, date);
+        var d = add("D", TaskSlot.MIDDAY, date);
+        var future = add("Future", TaskSlot.EVENING, date);
+        repository.placements.putTodayPlacement(new TodayPlacement(TodayPlacement.Kind.OCCURRENCE,
+                future.id, date.plusDays(2), future.slot, Integer.MAX_VALUE));
+        move(a, MoveTodayItem.Action.HIDE);
+        move(c, MoveTodayItem.Action.FIRST);
+        assertOrder(c, b, d);
+        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, b.id, null));
+        later(c);
+        assertOrder(d, c);
+        assertEquals(TaskSlot.MIDDAY, queue().get(1).slot);
+        later(c);
+        later(c);
+        later(c);
+        assertOrder(d);
+        move(a, MoveTodayItem.Action.RESTORE);
+        assertOrder(a, d);
+        var saved = TodayQueue.placementsByKey(repository.placements.todayPlacements());
+        assertEquals(date.plusDays(1), saved.get("OCCURRENCE:" + c.id).displayOn);
+        assertEquals(Integer.MAX_VALUE, saved.get("OCCURRENCE:" + c.id).position);
+        assertEquals(date.plusDays(2), saved.get("OCCURRENCE:" + future.id).displayOn);
+        assertEquals(Integer.MAX_VALUE, saved.get("OCCURRENCE:" + future.id).position);
+        date = date.plusDays(1);
+        assertOrder(a, b, c, d);
+    }
+
+    @Test public void failureWritingHiddenPositionRollsBackVisibleMove() {
+        var a = add("A", TaskSlot.MORNING, date);
+        var b = add("B", TaskSlot.MORNING, date);
+        var c = add("C", TaskSlot.MORNING, date);
+        move(c, MoveTodayItem.Action.FIRST);
+        move(a, MoveTodayItem.Action.HIDE);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER reject_hidden_position BEFORE INSERT ON today_placements "
+                + "WHEN NEW.position=0 BEGIN SELECT RAISE(ABORT,'reject rank'); END");
+        try {
+            mover().drop("OCCURRENCE:" + c.id, "OCCURRENCE:" + b.id, true);
+            fail("Expected hidden rank write to fail");
+        } catch (RuntimeException expected) { }
+        finally { sql.execSQL("DROP TRIGGER reject_hidden_position"); }
+        assertOrder(c, b);
+        move(a, MoveTodayItem.Action.RESTORE);
+        assertOrder(c, a, b);
+    }
+
     @Test @Config(sdk = 35)
     public void queueMoveReadsOnlyQueueDataAndWritesChangedOrMissingPositions() {
         measureMove(20);
