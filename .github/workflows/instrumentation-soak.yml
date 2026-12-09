@@ -31,6 +31,11 @@ jobs:
         env:
           EXPECTED_TREE: ${{ inputs.expected_tree }}
         run: test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
+      - name: TEMPORARY gate counterprobe (#506, remove before integration)
+        if: inputs.expected_tree != ''
+        run: |
+          echo 'Intentional mandatory soak failure for #506; normal gates must reject this run.'
+          exit 1
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
