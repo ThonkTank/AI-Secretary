@@ -54,10 +54,10 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
                 }
             }
         }
-        throw AssertionError("Native element not reachable: $selector\n" +
-            nativeSearchFailureSnapshot("scroll=$scroll, maxScrolls=$maxScrolls") {
-                instrumentation.uiAutomation.rootInActiveWindow
-            })
+        throw nativeSearchFailure("Native element not reachable: $selector",
+            "scroll=$scroll, maxScrolls=$maxScrolls") {
+            instrumentation.uiAutomation.rootInActiveWindow
+        }
     }
 
     fun click(selector: BySelector, scroll: BySelector? = null) {
@@ -91,10 +91,10 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
             }
             device.wait(Until.findObject(selector), 650)?.let { return it }
         }
-        throw AssertionError("Native element not reachable after $maxPages pages in $tag: $selector\n" +
-            nativeSearchFailureSnapshot("list=$tag, maxPages=$maxPages") {
-                instrumentation.uiAutomation.rootInActiveWindow
-            })
+        throw nativeSearchFailure("Native element not reachable after $maxPages pages in $tag: $selector",
+            "list=$tag, maxPages=$maxPages") {
+            instrumentation.uiAutomation.rootInActiveWindow
+        }
     }
 
     /** Snapshot actual visible row geometry, including while a pointer is still held. */
@@ -182,8 +182,14 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
         accessibilityNode(tag).actionList.mapNotNull { it.label?.toString() }
 }
 
+internal fun nativeSearchFailure(
+    message: String,
+    context: String,
+    root: () -> AccessibilityNodeInfo?,
+): AssertionError = AssertionError("$message\n" + nativeSearchFailureSnapshot(context, root))
+
 /** Failure-only, best-effort snapshot before the scenario is torn down. No UI waits or retries. */
-internal fun nativeSearchFailureSnapshot(
+private fun nativeSearchFailureSnapshot(
     context: String,
     root: () -> AccessibilityNodeInfo?,
 ): String {

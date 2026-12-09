@@ -74,6 +74,36 @@ if [ "$status" -eq 0 ]; then
   gradle_status=$status
 fi
 
+# Temporary #501 draft-only probe: inspect the same XML files that the existing
+# failure bundle uploads. Never alter the original Gradle exit status.
+if [ "$gradle_status" != not_run ] && [ "$gradle_status" -ne 0 ]; then
+  python3 - "$results_dir" <<'PY' || echo 'PROBE 501 XML CHECK FAILED'
+import hashlib
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+matches = []
+for path in Path(sys.argv[1]).rglob("*.xml"):
+    raw = path.read_bytes()
+    for case in ET.fromstring(raw).iter("testcase"):
+        if (case.get("classname") == "de.thonktank.autosecretary.NativeSearchDiagnosticProbe"
+                and case.get("name") == "aMissingElementOnMarkedScreen"):
+            matches.append((path, raw, case))
+assert len(matches) == 1, f"Expected exactly one probe testcase, got {len(matches)}"
+path, raw, case = matches[0]
+failure = case.find("failure")
+assert failure is not None, "Missing original failed assertion"
+message = failure.get("message", "") + "\n" + (failure.text or "")
+for marker in ("Native element not reachable:", "probe:absent:501",
+               "Native search snapshot", "probe-before-failure-501",
+               "all-tasks:row:empty:SEARCH", "Snapshot visited="):
+    assert marker in message, f"Missing XML marker: {marker}"
+assert "probe-after-failure-501" not in message, "Later screen in failure XML"
+print(f"PROBE 501 XML CHECK PASSED: {path} sha256={hashlib.sha256(raw).hexdigest()} failureChars={len(message)}")
+PY
+fi
+
 if [ "$status" -eq 0 ]; then
   python3 "$script_dir/instrumentation_results.py" verify --results "$results_dir" \
     --selection "$test_class" --api-level "$api_level" --report "$report_dir/test-results.json" "${exact_evidence[@]}" \
