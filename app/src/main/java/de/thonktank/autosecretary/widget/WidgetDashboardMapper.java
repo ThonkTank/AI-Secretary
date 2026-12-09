@@ -44,8 +44,10 @@ public final class WidgetDashboardMapper {
         for (OccurrenceStep step : item.steps) {
             boolean done = item.done || step.done;
             if (!done) remaining++;
-            steps.add(WidgetStepUiModel.of(step.id, step.text,
-                    stepTexts.format(step.prescription.amount, step.note), done));
+            String subtitle = stepTexts.format(step.prescription.amount, step.note);
+            steps.add(step.repetitionProgress != null
+                    ? WidgetStepUiModel.requiringApp(step.id, step.text, subtitle, done)
+                    : WidgetStepUiModel.of(step.id, step.text, subtitle, done));
         }
         LocalDate due = task.deadlineOn == null || item.occurrence == null
                 ? item.occurrence == null ? null : item.occurrence.scheduledOn : task.deadlineOn;

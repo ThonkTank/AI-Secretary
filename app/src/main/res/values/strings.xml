@@ -33,6 +33,8 @@
     <string name="widget_empty_title">Gerade ist nichts offen.</string>
     <string name="widget_open_dashboard">Dashboard öffnen</string>
     <string name="widget_toggle_step">Schritt „%1$s“ umschalten</string>
+    <string name="widget_open_step_in_app">App öffnen: Schritt „%1$s“</string>
+    <string name="widget_open_app_hint">App öffnen</string>
     <string name="widget_confirm_close">„%1$s“ in der App abschließen</string>
     <string name="widget_add_symbol">＋</string>
     <string name="widget_step_open_symbol">○</string>

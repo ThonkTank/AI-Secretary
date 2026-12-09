@@ -49,9 +49,9 @@ public final class DebugPreviewFixtures {
         WidgetTaskUiModel gym = WidgetTaskUiModel.of("preview-gym",
                 "preview-gym-occurrence", "Gym Routine", false, false, "Rest erledigen",
                 Arrays.asList(
-                        WidgetStepUiModel.of("preview-gym-1", "Bankdrücken",
+                        WidgetStepUiModel.requiringApp("preview-gym-1", "Bankdrücken",
                                 "3 Sätze · 8 Wiederholungen · 60 kg", true),
-                        WidgetStepUiModel.of("preview-gym-2", "Rudern",
+                        WidgetStepUiModel.requiringApp("preview-gym-2", "Rudern",
                                 "3 Sätze · 10 Wiederholungen · 45 kg", false),
                         WidgetStepUiModel.of("preview-gym-3", "Plank",
                                 "60 Sekunden · ruhig atmen", false)));

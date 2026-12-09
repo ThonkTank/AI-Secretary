@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.text.SpannableString;
 import android.text.Spanned;
+import android.text.TextUtils;
 import android.text.style.StrikethroughSpan;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -131,18 +132,24 @@ public final class WidgetRemoteViewsFactory {
             views.setTextViewText(STEP_TEXTS[i], step.done ? strike(step.title) : step.title);
             views.setTextColor(STEP_TEXTS[i], step.done ? model.palette.done : model.palette.ink);
             boolean hasSubtitle = !step.subtitle.isEmpty();
-            views.setViewVisibility(STEP_SUBTITLES[i], hasSubtitle ? View.VISIBLE : View.GONE);
-            if (hasSubtitle) {
-                views.setTextViewText(STEP_SUBTITLES[i],
-                        step.done ? strike(step.subtitle) : step.subtitle);
-                views.setTextColor(STEP_SUBTITLES[i], step.done
+            views.setViewVisibility(STEP_SUBTITLES[i],
+                    hasSubtitle || step.requiresApp ? View.VISIBLE : View.GONE);
+            if (hasSubtitle || step.requiresApp) {
+                CharSequence subtitle = step.done ? strike(step.subtitle) : step.subtitle;
+                if (step.requiresApp) {
+                    String hint = context.getString(R.string.widget_open_app_hint);
+                    subtitle = hasSubtitle ? TextUtils.concat(hint, " · ", subtitle) : hint;
+                }
+                views.setTextViewText(STEP_SUBTITLES[i], subtitle);
+                views.setTextColor(STEP_SUBTITLES[i], step.done && !step.requiresApp
                         ? model.palette.done : model.palette.muted);
             }
             views.setOnClickPendingIntent(STEP_DOTS[i], step.requiresApp
                     ? openApp() : toggleStep(step.id));
             String fullLabel = step.title + (hasSubtitle ? ", " + step.subtitle : "");
             views.setContentDescription(STEP_DOTS[i],
-                    context.getString(R.string.widget_toggle_step, fullLabel));
+                    context.getString(step.requiresApp ? R.string.widget_open_step_in_app
+                            : R.string.widget_toggle_step, fullLabel));
         }
     }
 
