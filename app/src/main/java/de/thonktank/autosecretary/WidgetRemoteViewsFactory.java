@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.text.SpannableString;
 import android.text.Spanned;
-import android.text.TextUtils;
 import android.text.style.StrikethroughSpan;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -128,20 +127,19 @@ public final class WidgetRemoteViewsFactory {
             views.setViewVisibility(STEP_ROWS[i], visible ? View.VISIBLE : View.GONE);
             if (!visible) continue;
             de.thonktank.autosecretary.widget.WidgetStepUiModel step = model.steps.get(i);
-            views.setImageViewBitmap(STEP_DOTS[i], forests.dew(step.done, model.palette));
+            views.setImageViewBitmap(STEP_DOTS[i], forests.dew(step.done, step.requiresApp, model.palette));
             views.setTextViewText(STEP_TEXTS[i], step.done ? strike(step.title) : step.title);
             views.setTextColor(STEP_TEXTS[i], step.done ? model.palette.done : model.palette.ink);
             boolean hasSubtitle = !step.subtitle.isEmpty();
             views.setViewVisibility(STEP_SUBTITLES[i],
                     hasSubtitle || step.requiresApp ? View.VISIBLE : View.GONE);
             if (hasSubtitle || step.requiresApp) {
-                CharSequence subtitle = step.done ? strike(step.subtitle) : step.subtitle;
-                if (step.requiresApp) {
-                    String hint = context.getString(R.string.widget_open_app_hint);
-                    subtitle = hasSubtitle ? TextUtils.concat(hint, " · ", subtitle) : hint;
-                }
+                // The icon distinguishes navigation without consuming the metadata's line.
+                CharSequence subtitle = hasSubtitle
+                        ? (step.done ? strike(step.subtitle) : step.subtitle)
+                        : context.getString(R.string.widget_open_app_hint);
                 views.setTextViewText(STEP_SUBTITLES[i], subtitle);
-                views.setTextColor(STEP_SUBTITLES[i], step.done && !step.requiresApp
+                views.setTextColor(STEP_SUBTITLES[i], hasSubtitle && step.done
                         ? model.palette.done : model.palette.muted);
             }
             views.setOnClickPendingIntent(STEP_DOTS[i], step.requiresApp

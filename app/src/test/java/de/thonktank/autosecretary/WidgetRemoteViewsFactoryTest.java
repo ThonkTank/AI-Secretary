@@ -120,6 +120,19 @@ public final class WidgetRemoteViewsFactoryTest {
     }
 
     @Test @Config(sdk = 35)
+    public void artworkCacheDistinguishesNavigationFromToggleAtBothCompletionStates() {
+        WidgetForestCache cache = new WidgetForestCache();
+        cache.setDensity(context.getResources().getDisplayMetrics().density);
+        DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO);
+        for (boolean done : new boolean[]{false, true}) {
+            Bitmap navigation = cache.dew(done, true, palette);
+            assertNotSame(cache.dew(done, false, palette), navigation);
+            assertSame(navigation, cache.dew(done, true, palette));
+            assertEquals(dp(48), navigation.getWidth());
+        }
+    }
+
+    @Test @Config(sdk = 35)
     public void responsiveRowsBindCompactMetadataAndExposeTheFullAccessibleLabel() {
         View applied = new WidgetRemoteViewsFactory(context, new WidgetForestCache())
                 .create(model(WidgetSizeClassifier.Size.WIDE, DayPalette.Mode.AUTO))
@@ -130,8 +143,7 @@ public final class WidgetRemoteViewsFactoryTest {
         View toggle = applied.findViewById(R.id.widget_step_dot_1);
 
         assertEquals("Duschen", title.getText().toString());
-        assertEquals(context.getString(R.string.widget_open_app_hint)
-                + " · 3 Sätze · 8 Wiederholungen", subtitle.getText().toString());
+        assertEquals("3 Sätze · 8 Wiederholungen", subtitle.getText().toString());
         assertEquals(View.VISIBLE, subtitle.getVisibility());
         assertEquals(context.getString(R.string.widget_open_step_in_app,
                         "Duschen, 3 Sätze · 8 Wiederholungen"),
@@ -160,8 +172,8 @@ public final class WidgetRemoteViewsFactoryTest {
                 TextView subtitle = applied.findViewById(subtitles[i]);
                 assertEquals(context.getString(R.string.widget_open_step_in_app,
                         step.title + ", " + step.subtitle), target.getContentDescription());
-                assertTrue(subtitle.getText().toString().startsWith(
-                        context.getString(R.string.widget_open_app_hint)));
+                assertEquals(step.subtitle, subtitle.getText().toString());
+                assertNotNull(((BitmapDrawable) ((ImageView) target).getDrawable()).getBitmap());
                 assertEquals(dp(48), target.getLayoutParams().height);
                 target.performClick();
                 Intent launched = shadow.getNextStartedActivity();

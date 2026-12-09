@@ -55,8 +55,8 @@ final class WidgetForestCache {
         bitmaps.evictAll();
     }
 
-    synchronized Bitmap dew(boolean done, DayPalette palette) {
-        String key = "dew|" + done + '|' + palette.accent + '|' + palette.accentText + '|'
+    synchronized Bitmap dew(boolean done, boolean requiresApp, DayPalette palette) {
+        String key = "dew|" + done + '|' + requiresApp + '|' + palette.accent + '|' + palette.accentText + '|'
                 + palette.dot;
         Bitmap cached = bitmaps.get(key);
         if (cached != null) return cached;
@@ -68,7 +68,21 @@ final class WidgetForestCache {
         paint.setStyle(done ? Paint.Style.FILL : Paint.Style.STROKE);
         paint.setColor(done ? palette.accent : palette.dot);
         canvas.drawCircle(24, 24, 13, paint);
-        if (done) {
+        if (requiresApp) {
+            // Navigation, not a toggle. The circle still conveys completion.
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(done ? palette.accentText : palette.dot);
+            paint.setStrokeWidth(1.8f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            Path arrow = new Path();
+            arrow.moveTo(19, 29);
+            arrow.lineTo(29, 19);
+            arrow.moveTo(22, 19);
+            arrow.lineTo(29, 19);
+            arrow.lineTo(29, 26);
+            canvas.drawPath(arrow, paint);
+        } else if (done) {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(palette.accentText);
             Path drop = new Path();
