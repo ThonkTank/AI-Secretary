@@ -7,5 +7,5 @@ import org.junit.runner.RunWith
 // TEMPORARY #510 discovery probe. Remove before merge.
 @RunWith(AndroidJUnit4::class)
 class NativeDiscoveryQualifiedProbeTest {
-    @org.junit.Test fun mustActuallyFail() { error("510 qualified discovery negative probe") }
+    @org.junit.Test fun qualifiedOnly() = Unit
 }
