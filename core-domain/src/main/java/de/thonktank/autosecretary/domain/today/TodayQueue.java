@@ -137,7 +137,18 @@ public final class TodayQueue {
     }
 
     /** One transaction-local order; visible movement anchors share its Position instances. */
-    public record Movement(List<Position> canonical, List<Position> visible) { }
+    public static final class Movement {
+        private final List<Position> canonical;
+        private final List<Position> visible;
+
+        private Movement(List<Position> canonical, List<Position> visible) {
+            this.canonical = canonical;
+            this.visible = visible;
+        }
+
+        public List<Position> canonical() { return canonical; }
+        public List<Position> visible() { return visible; }
+    }
 
     public static Movement movement(List<Position> rows, Map<String, TodayPlacement> placements,
                                     Set<String> hidden, List<TaskResumption> resumptions, LocalDate date) {

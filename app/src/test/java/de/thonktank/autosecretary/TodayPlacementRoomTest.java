@@ -55,6 +55,14 @@ public final class TodayPlacementRoomTest {
     }
 
     @Test public void visibleDropWithHiddenPositionSurvivesReloadAndRestore() {
+        verifyHiddenDrop(new String[]{"z-hidden", "b-visible", "a-moving"});
+    }
+
+    @Test public void visibleDropIsIndependentOfReversedIdentityOrder() {
+        verifyHiddenDrop(new String[]{"a-hidden", "y-visible", "z-moving"});
+    }
+
+    private void verifyHiddenDrop(String[] ids) {
         android.content.Context context = ApplicationProvider.getApplicationContext();
         String name = "today-hidden-position-restart";
         database.close(); context.deleteDatabase(name);
@@ -62,7 +70,6 @@ public final class TodayPlacementRoomTest {
         repository = new RoomRepositoryFixture(database);
         try {
             List<Occurrence> rows = new ArrayList<>();
-            String[] ids = {"z-hidden", "b-visible", "a-moving"};
             for (int i = 0; i < ids.length; i++) {
                 TaskId taskId = TaskId.of("task-" + ids[i]);
                 TaskDefinition definition = TaskDefinition.basic(ids[i], TaskSlot.MORNING,

@@ -235,6 +235,51 @@ public final class StepFlowRuntimeRobolectricTest {
         assertTrue(consumingResources().isEmpty());
     }
 
+    @Test public void mixedQueueUsesCanonicalRanksWithPartiallyAndFullyDeferredSteps() {
+        TaskId fullTask = useCases.catalog.create.execute(TaskDefinition.basic("Ganz zurückgestellt",
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Einzelschritt")));
+        TaskId partialTask = useCases.catalog.create.execute(TaskDefinition.basic("Teilweise zurückgestellt",
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Erster", "Zweiter")));
+        useCases.today.materializeDue.execute();
+        var full = repository.today.openOccurrence(fullTask);
+        var partial = repository.today.openOccurrence(partialTask);
+        var fullStep = repository.steps.occurrenceSteps(full.id).get(0);
+        var partialSteps = repository.steps.occurrenceSteps(partial.id);
+        String sheet = useCases.today.loadDashboard.execute(TODAY).flowTaskSheets.get(0).placement.id;
+        String fk = "OCCURRENCE:" + full.id, pk = "OCCURRENCE:" + partial.id;
+        String sk = "FLOW_TASK_SHEET:" + sheet;
+        repository.placements.putTodayPlacement(new TodayPlacement(TodayPlacement.Kind.OCCURRENCE,
+                full.id, TODAY, TaskSlot.MORNING, 0));
+        repository.placements.putTodayPlacement(new TodayPlacement(TodayPlacement.Kind.OCCURRENCE,
+                partial.id, TODAY, TaskSlot.MORNING, 1));
+        repository.placements.putTodayPlacement(new TodayPlacement(TodayPlacement.Kind.FLOW_TASK_SHEET,
+                sheet, TODAY, TaskSlot.MORNING, 2));
+        var move = useCases.today.moveItem;
+        assertTrue(move.tomorrow(TodayPlacement.Kind.OCCURRENCE, full.id, fullStep.id));
+        assertTrue(move.tomorrow(TodayPlacement.Kind.OCCURRENCE, partial.id, partialSteps.get(1).id));
+        assertFalse(move.drop(fk, sk, false));
+        assertTrue(move.drop(sk, pk, false));
+        var data = useCases.today.loadDashboard.execute(TODAY);
+        var visible = de.thonktank.autosecretary.domain.today.TodayQueue.visible(data, TODAY);
+        assertEquals(List.of(sk, pk), visible.stream().map(e -> e.key()).toList());
+        assertEquals(List.of(partialSteps.get(0).id),
+                visible.get(1).task.steps.stream().map(step -> step.id).toList());
+        var saved = de.thonktank.autosecretary.domain.today.TodayQueue.placementsByKey(
+                repository.placements.todayPlacements());
+        assertEquals(0, saved.get(fk).position);
+        assertEquals(1, saved.get(sk).position);
+        assertEquals(2, saved.get(pk).position);
+        assertTrue(move.drop(pk, sk, false));
+        data = useCases.today.loadDashboard.execute(TODAY);
+        assertEquals(partial.id, mapper().map(data, TODAY).focus.itemId());
+        assertEquals(partial.id, new WidgetDashboardMapper((id, args) -> "text").map(data, TODAY).focus.itemId);
+        assertEquals(2, repository.placements.resumptions().size());
+        assertEquals(4, repository.flows.flowCandidates(task.id).size());
+        assertTrue(activeRuns().isEmpty());
+        assertTrue(consumingResources().isEmpty());
+        assertEquals(0, repository.today.xp());
+    }
+
     @Test public void recompositionPreservesCandidatesAndStartedRuns() {
         FlowGraphRun run = start("colors", TWO_HOURS);
         ApplicationUseCaseComposition reloaded = new ApplicationUseCaseComposition(database,
