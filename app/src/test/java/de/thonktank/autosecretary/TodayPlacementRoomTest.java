@@ -54,6 +54,48 @@ public final class TodayPlacementRoomTest {
         assertOrder(b, c, a);
     }
 
+    @Test public void visibleDropWithHiddenPositionSurvivesReloadAndRestore() {
+        android.content.Context context = ApplicationProvider.getApplicationContext();
+        String name = "today-hidden-position-restart";
+        database.close(); context.deleteDatabase(name);
+        database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+        repository = new RoomRepositoryFixture(database);
+        try {
+            List<Occurrence> rows = new ArrayList<>();
+            String[] ids = {"z-hidden", "b-visible", "a-moving"};
+            for (int i = 0; i < ids.length; i++) {
+                TaskId taskId = TaskId.of("task-" + ids[i]);
+                TaskDefinition definition = TaskDefinition.basic(ids[i], TaskSlot.MORNING,
+                        Recurrence.ONCE, 1, 0, List.of());
+                repository.catalog.insertTask(Task.create(taskId, definition, date, i));
+                repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry(
+                        "schedule-" + ids[i], taskId, TaskSlot.MORNING, i)));
+                Occurrence row = new Occurrence(ids[i], taskId, date, TaskSlot.MORNING,
+                        OccurrenceState.OPEN, i, null);
+                repository.today.insertOccurrence(row);
+                repository.placements.putTodayPlacement(new TodayPlacement(
+                        TodayPlacement.Kind.OCCURRENCE, row.id, date, row.slot, i));
+                rows.add(row);
+            }
+            Occurrence a = rows.get(0), b = rows.get(1), c = rows.get(2);
+            assertOrder(a, b, c);
+            move(a, MoveTodayItem.Action.HIDE);
+            assertOrder(b, c);
+            assertTrue(mover().drop("OCCURRENCE:" + c.id, "OCCURRENCE:" + b.id, false));
+            assertOrder(c, b);
+
+            database.close();
+            database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+            repository = new RoomRepositoryFixture(database);
+            assertOrder(c, b);
+            Dashboard data = repository.dashboard().execute(date);
+            assertEquals(c.id, new WidgetDashboardMapper((id, args) -> "text").map(data, date).focus.itemId);
+            assertEquals(c.id, new DashboardUiMapper((id, args) -> "text").map(data, date).focus.actionTarget.item.id);
+            move(a, MoveTodayItem.Action.RESTORE);
+            assertOrder(a, c, b);
+        } finally { database.close(); context.deleteDatabase(name); }
+    }
+
     @Test @Config(sdk = 35)
     public void queueMoveReadsOnlyQueueDataAndWritesChangedOrMissingPositions() {
         measureMove(20);
