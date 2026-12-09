@@ -35,6 +35,7 @@ def decide(
     release_required: bool,
     profile: str,
     policy_version: str,
+    soak_required: bool,
     main_sha: str,
     main_tree: str,
     pulls: Sequence[Mapping[str, object]],
@@ -45,11 +46,11 @@ def decide(
     if event_name != "push" or ref != "refs/heads/main":
         return ReuseDecision.denied("not_main_push")
     try:
-        policy_job(profile, policy_version)
+        policy_job(profile, policy_version, soak_required=soak_required)
     except ValueError:
         return ReuseDecision.denied("unsupported_policy_or_profile")
     try:
-        ChangeScope(profile, release_required)
+        ChangeScope(profile, release_required, soak_required=soak_required)
     except ValueError:
         return ReuseDecision.denied("invalid_profile_release")
     merged = [
@@ -82,14 +83,14 @@ def decide(
         run_id = int(run["id"])
         jobs = jobs_by_run.get(run_id, ())
         content_job = f"verification-content ({main_tree})"
-        expected = (*required_jobs(profile), content_job)
+        expected = (*required_jobs(profile, soak_required=soak_required), content_job)
         selected = {name: [job for job in jobs if job.get("name") == name]
                     for name in expected}
         witnesses = [job.get("name") for job in jobs
                      if str(job.get("name", "")).startswith("verification-policy (")]
         content_witnesses = [job.get("name") for job in jobs
                              if str(job.get("name", "")).startswith("verification-content (")]
-        if (witnesses == [policy_job(profile, policy_version)]
+        if (witnesses == [policy_job(profile, policy_version, soak_required=soak_required)]
                 and content_witnesses == [content_job]
                 and all(len(matches) == 1
                         and matches[0].get("status") == "completed"
@@ -112,6 +113,7 @@ def live_decision(
     release_required: bool,
     profile: str,
     policy_version: str,
+    soak_required: bool,
     repository: str,
     main_sha: str,
     workflow: str,
@@ -120,11 +122,11 @@ def live_decision(
     if event_name != "push" or ref != "refs/heads/main":
         return ReuseDecision.denied("not_main_push")
     try:
-        policy_job(profile, policy_version)
+        policy_job(profile, policy_version, soak_required=soak_required)
     except ValueError:
         return ReuseDecision.denied("unsupported_policy_or_profile")
     try:
-        ChangeScope(profile, release_required)
+        ChangeScope(profile, release_required, soak_required=soak_required)
     except ValueError:
         return ReuseDecision.denied("invalid_profile_release")
     try:
@@ -176,6 +178,7 @@ def live_decision(
             release_required=release_required,
             profile=profile,
             policy_version=policy_version,
+            soak_required=soak_required,
             main_sha=main_sha,
             main_tree=main_tree if isinstance(main_tree, str) else "",
             pulls=pulls,
@@ -245,6 +248,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser.add_argument("--release-required", choices=("true", "false"), required=True)
     parser.add_argument("--profile", required=True)
     parser.add_argument("--policy-version", required=True)
+    parser.add_argument("--soak-required", choices=("true", "false"), required=True)
     parser.add_argument("--repository", required=True)
     parser.add_argument("--main-sha", required=True)
     parser.add_argument("--workflow", default="verify.yml")
@@ -255,6 +259,7 @@ def main(argv: Iterable[str] | None = None) -> int:
         release_required=arguments.release_required == "true",
         profile=arguments.profile,
         policy_version=arguments.policy_version,
+        soak_required=arguments.soak_required == "true",
         repository=arguments.repository,
         main_sha=arguments.main_sha,
         workflow=arguments.workflow,

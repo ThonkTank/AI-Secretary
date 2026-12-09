@@ -6,7 +6,7 @@ Dokumentation und reine Hosttests erzeugen keinen Release. Vollständige Änderu
 Hostverträge einschließlich Goldens, Lint, Builds, Paketidentität/-größe und eine vollständige
 native Android-17-Suite mit Animationen. CI-/Freigabeänderungen sind selbst vollständig und
 releasewirksam. Main kann ausschließlich identische, profil-/policygleiche und vollständig
-grüne PR-Nachweise übernehmen. Jeder Produktrelease prüft das signierte In-place-Upgrade von
+grüne PR-Nachweise mit gleicher Soak-Entscheidung übernehmen. Jeder Produktrelease prüft das signierte In-place-Upgrade von
 0.2.226 und vom letzten veröffentlichten Offline-Release. Sind beide Quellen identisch,
 genügt ein Lauf.
 
@@ -99,11 +99,16 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
    dem getesteten Kandidaten und veröffentlicht erst danach. Der höchste Build wird als „Latest“
    markiert.
 
-Änderungen am testinternen `TouchGestureDriver` erfordern zusätzlich einen grünen Lauf von
-`Today gesture instrumentation soak`. Dieser startet bei Änderungen am Treiber oder seinem
-Soak-Runner automatisch im PR; der manuelle Diagnoseaufruf bleibt verfügbar. Dieser führt die isolierte Gestensuite nach
-jeweils sauberer Deinstallation fünfmal auf API 37 mit Animationen aus und verwendet keine
-automatischen Retries.
+Policy 4 bindet den bedingten Gesten-Soak an dasselbe verbindliche Gate. Der Scope-Classifier
+entscheidet für Änderungen am testinternen Touch-Treiber, Soak-Runner oder Soak-Workflow
+(auch alte Rename-/Copy-Pfade) sowie Vollprüfung ohne Diff-Evidenz, ob Verify zusätzlich
+den gemeinsamen Soak-Workflow aufruft. Die isolierte Gestensuite läuft nach jeweils sauberer
+Deinstallation fünfmal auf API 37 mit Animationen, ohne automatische Retries. Fehlende oder
+nicht erfolgreiche Pflichtläufe blockieren das Instrumentierungs- und damit das PR-/Release-Gate.
+Main übernimmt den Nachweis nur aus einem vollständig grünen Verify-PR mit identischem Tree,
+Policy und Soak-Entscheidung; sonst führt Main die ausgewählten Prüfungen erneut aus.
+Gewöhnliche Änderungen starten keinen Soak. Der separate manuelle Diagnoseaufruf bleibt
+verfügbar, ersetzt aber keinen Pflichtnachweis. Die lokale Vorprüfung ist kein Gerätenachweis.
 
 Ein Fehler vor der abschließenden Prüfung veröffentlicht nichts. Ein Wiederanlauf verwendet einen
 vorhandenen Draft, Tag und Assets desselben Commits weiter. Ein bereits veröffentlichter Commit

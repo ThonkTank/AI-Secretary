@@ -14,8 +14,8 @@ from verification_gate import validate
 CANDIDATE_CONTEXT = {"run_id": "42", "run_attempt": "2", "commit": "a" * 40}
 
 
-def evidence(profile, reuse=False):
-    scope = ChangeScope(profile, profile == "full")
+def evidence(profile, reuse=False, soak=False):
+    scope = ChangeScope(profile, profile == "full", soak_required=soak)
     outputs = dict(line.split("=", 1) for line in scope.github_output().splitlines())
     outputs.update(verification_tree="1" * 40, reuse_pr_verification=str(reuse).lower(), verification_pr_number="7",
                    verification_pr_head_sha="head", verification_run_id="42")
@@ -26,6 +26,7 @@ def evidence(profile, reuse=False):
              "quality": {"result": "success" if scope.quality_required else "skipped"}}
     for job, required in {
         "quality-host": scope.quality_required, "quality-android": scope.instrumentation_required,
+        "gesture-soak": scope.soak_required,
     }.items():
         needs[job] = {"result": "success" if required and not reuse else "skipped"}
     return needs
@@ -55,6 +56,30 @@ class VerificationGateTest(unittest.TestCase):
                     with self.subTest(profile=profile, reuse=reuse, stage=stage):
                         validate(stage, evidence(profile, reuse),
                                  event="push" if reuse else "pull_request", ref="refs/heads/main")
+
+    def test_soak_is_required_at_the_android_gate_only_when_selected_or_reused(self):
+        for reuse in (False, True):
+            event = "push" if reuse else "pull_request"
+            ref = "refs/heads/main" if reuse else "refs/pull/7/merge"
+            for soak in (False, True):
+                good = evidence("full", reuse, soak)
+                validate("android", good, event=event, ref=ref)
+                expected = "success" if soak and not reuse else "skipped"
+                for outcome in (None, "in_progress", "failure", "cancelled", "skipped", "success"):
+                    if outcome == expected:
+                        continue
+                    bad = copy.deepcopy(good)
+                    if outcome is None:
+                        del bad["gesture-soak"]
+                    else:
+                        bad["gesture-soak"]["result"] = outcome
+                    with self.subTest(reuse=reuse, soak=soak, outcome=outcome), self.assertRaises(ValueError):
+                        validate("android", bad, event=event, ref=ref)
+        for profile in ("docs", "host"):
+            bad = evidence(profile)
+            bad["release_scope"]["outputs"]["soak_required"] = "true"
+            with self.assertRaises(ValueError):
+                validate("policy", bad, event="pull_request", ref="refs/pull/7/merge")
 
     def test_missing_red_or_unexpected_skipped_dependencies_are_denied(self):
         stages = {

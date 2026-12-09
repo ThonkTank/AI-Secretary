@@ -28,6 +28,7 @@ jobs:
       native_api: ${{ steps.scope.outputs.native_api }}
       quality_required: ${{ steps.scope.outputs.quality_required }}
       instrumentation_required: ${{ steps.scope.outputs.instrumentation_required }}
+      soak_required: ${{ steps.scope.outputs.soak_required }}
       release_required: ${{ steps.scope.outputs.release_required }}
       reuse_pr_verification: ${{ steps.reuse.outputs.reuse_pr_verification || 'false' }}
       verification_reason: ${{ steps.reuse.outputs.verification_reason || 'not_evaluated' }}
@@ -71,6 +72,7 @@ jobs:
             --release-required "${{ steps.scope.outputs.release_required }}" \
             --profile "${{ steps.scope.outputs.verification_profile }}" \
             --policy-version "${{ steps.scope.outputs.verification_policy }}" \
+            --soak-required "${{ steps.scope.outputs.soak_required }}" \
             --repository "${{ github.repository }}" \
             --main-sha "${{ github.sha }}" \
             --workflow verify.yml
@@ -87,7 +89,7 @@ jobs:
         run: test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
 
   verification-policy:
-    name: verification-policy (${{ needs.release_scope.outputs.verification_policy }}, ${{ needs.release_scope.outputs.verification_profile }})
+    name: verification-policy (${{ needs.release_scope.outputs.verification_policy }}, ${{ needs.release_scope.outputs.verification_profile }}, soak=${{ needs.release_scope.outputs.soak_required }})
     needs: [release_scope]
     runs-on: ubuntu-latest
     steps:
@@ -102,6 +104,7 @@ jobs:
           scope = json.loads(os.environ["VERIFICATION_NEEDS"])["release_scope"]["outputs"]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as report:
               report.write("Verification profile: **" + scope["verification_profile"] + "**; policy " + scope["verification_policy"] + "\n\n")
+              report.write("Gesture soak required: " + scope["soak_required"] + "\n\n")
               for reason in json.loads(scope["verification_reasons"]):
                   report.write("- " + reason + "\n")
               report.write("\nPR evidence reuse: " + scope["reuse_pr_verification"] + " (" + scope["verification_reason"] + ")\n")
@@ -263,10 +266,20 @@ jobs:
           VERIFICATION_NEEDS: ${{ toJSON(needs) }}
         run: python3 scripts/ci/verification_gate.py quality
 
+  gesture-soak:
+    name: gesture-soak
+    if: >-
+      needs.release_scope.outputs.soak_required == 'true' &&
+      needs.release_scope.outputs.reuse_pr_verification != 'true'
+    needs: [release_scope]
+    uses: ./.github/workflows/instrumentation-soak.yml
+    with:
+      expected_tree: ${{ needs.release_scope.outputs.verification_tree }}
+
   instrumentation-gate:
     name: instrumentation-gate
     if: always()
-    needs: [quality, release_scope, verification-policy, verification-content, quality-android]
+    needs: [quality, release_scope, verification-policy, verification-content, quality-android, gesture-soak]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

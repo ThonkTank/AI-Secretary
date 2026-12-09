@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from change_scope import (Change, ChangeScope, POLICY_VERSION, TARGET_API,
+from change_scope import (Change, ChangeScope, POLICY_VERSION, TARGET_API, SOAK_INPUTS, SOAK_JOB,
                           classify, classify_changes, git_scope, parse_name_status, required_jobs)
 
 COORDINATOR = 'today-core/src/main/java/de/thonktank/autosecretary/presentation/today/TodayCoordinator.java'
@@ -131,6 +131,35 @@ class ChangeScopeTest(unittest.TestCase):
             self.assertEqual('full', scope.profile)
             self.assertTrue(scope.release_required)
 
+    def test_soak_selection_includes_both_paths_and_preserves_release_decision(self):
+        for path in SOAK_INPUTS:
+            for change in (Change('M', path), Change('D', path),
+                           Change('R100', 'docs/renamed.md', path),
+                           Change('R100', path, 'docs/old.md'),
+                           Change('C100', 'docs/copied.md', path),
+                           Change('C100', path, 'docs/old.md')):
+                with self.subTest(change=change):
+                    scope = classify_changes([change, Change('M', 'README.md')])
+                    self.assertEqual('full', scope.profile)
+                    self.assertTrue(scope.soak_required)
+        for path in (COORDINATOR, PRIMITIVES, 'README.md', 'app/src/test/java/HostTest.java',
+                     'app/src/androidTest/java/DeviceTest.java', '.github/workflows/verify.yml'):
+            self.assertFalse(classify([path]).soak_required, path)
+        self.assertTrue(classify_changes([Change('X', 'README.md')]).soak_required)
+        output = dict(line.split('=', 1) for line in classify(SOAK_INPUTS).github_output().splitlines())
+        self.assertEqual('true', output['soak_required'])
+        self.assertIn(SOAK_JOB, required_jobs('full', soak_required=True))
+        self.assertNotIn(SOAK_JOB, required_jobs('full'))
+        self.assertIn('verification-policy (4, full, soak=true)', required_jobs('full', soak_required=True))
+        for profile in ('docs', 'host'):
+            with self.assertRaises(ValueError):
+                ChangeScope(profile, False, soak_required=True)
+
+    def test_explicit_full_requires_soak(self):
+        result = subprocess.check_output(
+            ['python3', str(Path(__file__).with_name('change_scope.py')), '--all'], text=True)
+        self.assertIn('soak_required=true', result)
+
     def test_git_parser_retains_both_rename_paths(self):
         raw = f'M\0{COORDINATOR}\0R100\0app/src/main/Old.java\0docs/new.md\0'
         self.assertEqual((Change('M', COORDINATOR), Change('R100', 'docs/new.md', 'app/src/main/Old.java')),
@@ -145,6 +174,7 @@ class ChangeScopeTest(unittest.TestCase):
         self.assertEqual('full', scope.profile)
         self.assertTrue(scope.release_required)
         self.assertIn('diff_evidence_unavailable', scope.reasons)
+        self.assertTrue(scope.soak_required)
 
     def test_local_untracked_production_input_is_included(self):
         with patch('change_scope.subprocess.check_output', side_effect=['a' * 40, f'M\0{COORDINATOR}\0',
@@ -179,13 +209,13 @@ class ChangeScopeTest(unittest.TestCase):
         scope = classify([COORDINATOR])
         output = dict(line.split('=', 1) for line in scope.github_output().splitlines())
         self.assertEqual('full', output['verification_profile'])
-        self.assertEqual('3', POLICY_VERSION)
+        self.assertEqual('4', POLICY_VERSION)
         self.assertEqual(POLICY_VERSION, output['verification_policy'])
         self.assertEqual('true', output['instrumentation_required'])
         self.assertEqual('37.0', output['native_api'])
         base_jobs = {'release_scope', 'instrumentation-gate', 'pull-request-gate'}
         for profile in ('docs', 'host', 'full'):
-            expected = base_jobs | {f'verification-policy (3, {profile})'}
+            expected = base_jobs | {f'verification-policy (4, {profile}, soak=false)'}
             if profile != 'docs':
                 expected |= {'quality', 'quality-host'}
             if profile == 'full':

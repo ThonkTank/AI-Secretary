@@ -23,6 +23,10 @@ bleiben aktiv. Policy-2-Nachweise dürfen nicht wiederverwendet werden. Die fün
 am Touch-Treiber oder dem Soak-Runner automatisch im PR; ansonsten bleibt sie optional manuell.
 Für geänderte Touch-Treiber ist ihr Nachweis gemäß Release-Anleitung erforderlich.
 
+Präzisierung #506 (Policy 4): Die bedingte Pflicht für Treiber-, Runner- und Workflowänderungen
+liegt im Scope-Classifier und im verbindlichen Verify-Gate einschließlich Main-Reuse;
+die separate manuelle Diagnose ist optional. Siehe [Releasevertrag](../releasing.md).
+
 Die signierte Upgrade-Prüfung prüft weiterhin beide unterschiedlichen unterstützten
 Quellinstallationen, den exakten signierten Kandidaten, die gebündelte Inferenz, Diagnose,
 Persistenz und Folgetag-Recovery auf API 37.0. Der Übergangsrelease
