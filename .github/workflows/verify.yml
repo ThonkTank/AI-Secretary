@@ -303,6 +303,7 @@ jobs:
       already_published: ${{ steps.plan.outputs.already_published }}
       upgrade_sources: ${{ steps.sources.outputs.upgrade_sources }}
       candidate_artifact_id: ${{ steps.upload.outputs.artifact-id }}
+      upgrade_evidence_artifact_id: ${{ steps.upload_upgrade.outputs.artifact-id }}
       candidate_run_id: ${{ steps.candidate.outputs.run_id }}
       candidate_run_attempt: ${{ steps.candidate.outputs.run_attempt }}
       candidate_commit_sha: ${{ steps.candidate.outputs.commit_sha }}
@@ -377,17 +378,18 @@ jobs:
             -PrequireReleaseSigning=true -PupgradeProbeRunner=true \
             -PcurrentUpgradeSmokeAssets="$RUNNER_TEMP/current-upgrade-smoke/assets"
           CANDIDATE="$RUNNER_TEMP/release-candidate"
-          mkdir -p "$CANDIDATE"
-          cp -R "$RUNNER_TEMP/current-upgrade-smoke" "$CANDIDATE/current-upgrade"
+          EVIDENCE="$RUNNER_TEMP/upgrade-evidence"
+          mkdir -p "$CANDIDATE" "$EVIDENCE"
+          mv "$RUNNER_TEMP/current-upgrade-smoke" "$EVIDENCE/current-upgrade"
           cp app/build/outputs/apk/release/app-release.apk "$CANDIDATE/$APK_ASSET"
           python3 scripts/ci/check-assistant-apk.py "$CANDIDATE/$APK_ASSET" 8
           APKSIGNER="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner"
           AAPT="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt"
           "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$SIGNING_KEY_ALIAS" \
             --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD \
-            --out "$CANDIDATE/upgrade-test.apk" \
+            --out "$EVIDENCE/upgrade-test.apk" \
             app/build/outputs/apk/androidTest/instrumentation/app-instrumentation-androidTest.apk
-          for SIGNED_APK in "$CANDIDATE/$APK_ASSET" "$CANDIDATE/upgrade-test.apk"; do
+          for SIGNED_APK in "$CANDIDATE/$APK_ASSET" "$EVIDENCE/upgrade-test.apk"; do
             "$APKSIGNER" verify --verbose "$SIGNED_APK"
             APK_CERT=$($APKSIGNER verify --print-certs "$SIGNED_APK" \
               | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
@@ -400,27 +402,43 @@ jobs:
             *"package: name='$PACKAGE_NAME'"*"versionCode='$VERSION_CODE'"*"versionName='$VERSION_NAME'"*) ;;
             *) echo "Unexpected package/version: $BADGING" >&2; exit 1 ;;
           esac
-          UPGRADE_BADGING=$($AAPT dump badging "$CANDIDATE/upgrade-test.apk" | sed -n '1p')
+          UPGRADE_BADGING=$($AAPT dump badging "$EVIDENCE/upgrade-test.apk" | sed -n '1p')
           case "$UPGRADE_BADGING" in
             *"package: name='$PACKAGE_NAME.test'"*) ;;
             *) echo "Unexpected production probe package: $UPGRADE_BADGING" >&2; exit 1 ;;
           esac
-          UPGRADE_MANIFEST=$($AAPT dump xmltree "$CANDIDATE/upgrade-test.apk" AndroidManifest.xml)
+          UPGRADE_MANIFEST=$($AAPT dump xmltree "$EVIDENCE/upgrade-test.apk" AndroidManifest.xml)
           python3 scripts/ci/instrumentation_manifest.py --mode upgrade <<< "$UPGRADE_MANIFEST"
           cp "$PLAN" "$CANDIDATE/release-plan.json"
           python3 scripts/release/release_tool.py metadata --plan "$PLAN" \
             --apk "$CANDIDATE/$APK_ASSET" --output "$CANDIDATE/$METADATA_ASSET"
           python3 scripts/release/release_tool.py validate --plan "$PLAN" \
             --metadata "$CANDIDATE/$METADATA_ASSET" --apk "$CANDIDATE/$APK_ASSET"
+          CANDIDATE_SHA256=$(jq -r .sha256 "$CANDIDATE/$METADATA_ASSET")
+          jq -n --arg run_id "$GITHUB_RUN_ID" --arg run_attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg commit_sha "$GITHUB_SHA" --arg candidate_apk_sha256 "$CANDIDATE_SHA256" \
+            --arg probe_apk_sha256 "$(sha256sum "$EVIDENCE/upgrade-test.apk" | cut -d ' ' -f 1)" \
+            '{run_id:$run_id,run_attempt:$run_attempt,commit_sha:$commit_sha,candidate_apk_sha256:$candidate_apk_sha256,probe_apk_sha256:$probe_apk_sha256}' \
+            > "$EVIDENCE/binding.json"
           printf 'run_id=%s\nrun_attempt=%s\ncommit_sha=%s\napk_sha256=%s\n' \
             "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" \
-            "$(jq -r .sha256 "$CANDIDATE/$METADATA_ASSET")" >> "$GITHUB_OUTPUT"
+            "$CANDIDATE_SHA256" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         id: upload
         if: steps.plan.outputs.already_published != 'true'
         with:
           name: production-release-candidate-${{ github.sha }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/release-candidate/
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        id: upload_upgrade
+        if: steps.plan.outputs.already_published != 'true'
+        with:
+          name: production-upgrade-evidence-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/upgrade-evidence/
           compression-level: 0
           retention-days: 2
           if-no-files-found: error
@@ -433,6 +451,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       UPGRADE_SOURCE: ${{ matrix.source }}
+      CANDIDATE_RUN_ID: ${{ needs.package.outputs.candidate_run_id }}
+      CANDIDATE_RUN_ATTEMPT: ${{ needs.package.outputs.candidate_run_attempt }}
       CANDIDATE_APK_SHA256: ${{ needs.package.outputs.candidate_apk_sha256 }}
     permissions:
       contents: read
@@ -450,12 +470,17 @@ jobs:
         with:
           artifact-ids: ${{ needs.package.outputs.candidate_artifact_id }}
           path: ${{ runner.temp }}/release-candidate
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          artifact-ids: ${{ needs.package.outputs.upgrade_evidence_artifact_id }}
+          path: ${{ runner.temp }}/upgrade-evidence
       - name: Validate candidate and the source pinned at release planning
         run: |
           set -euo pipefail
           CANDIDATE="$RUNNER_TEMP/release-candidate"
           PLAN="$CANDIDATE/release-plan.json"
-          FIXTURE="$CANDIDATE/current-upgrade/assets/$UPGRADE_SOURCE.json"
+          EVIDENCE="$RUNNER_TEMP/upgrade-evidence"
+          FIXTURE="$EVIDENCE/current-upgrade/assets/$UPGRADE_SOURCE.json"
           SOURCE_APK_ASSET=$(jq -r .source.apkAsset "$FIXTURE")
           SOURCE_METADATA_ASSET=$(jq -r .source.metadataAsset "$FIXTURE")
           APK_ASSET=$(jq -r .apkAsset "$PLAN")
@@ -467,7 +492,7 @@ jobs:
           python3 scripts/release/release_tool.py validate --plan "$PLAN" \
             --metadata "$CANDIDATE/$METADATA_ASSET" --apk "$CANDIDATE/$APK_ASSET" \
             --expected-commit "$GITHUB_SHA" --expected-apk-sha256 "$CANDIDATE_APK_SHA256"
-          SOURCE_DIR="$CANDIDATE/current-upgrade/$UPGRADE_SOURCE"
+          SOURCE_DIR="$EVIDENCE/current-upgrade/$UPGRADE_SOURCE"
           RELEASE_JSON="$SOURCE_DIR/release.json"
           TAG_REF_JSON="$SOURCE_DIR/tag-ref.json"
           SOURCE_APK="$SOURCE_DIR/$SOURCE_APK_ASSET"
@@ -475,10 +500,13 @@ jobs:
           python3 scripts/release/upgrade_fixture_tool.py \
             --fixture "$FIXTURE" --release-json "$RELEASE_JSON" \
             --tag-ref-json "$TAG_REF_JSON" --metadata "$SOURCE_METADATA" \
-            --apk "$SOURCE_APK"
+            --apk "$SOURCE_APK" --binding "$EVIDENCE/binding.json" \
+            --probe-apk "$EVIDENCE/upgrade-test.apk" --run-id "$CANDIDATE_RUN_ID" \
+            --run-attempt "$CANDIDATE_RUN_ATTEMPT" --commit "$GITHUB_SHA" \
+            --candidate-apk-sha256 "$CANDIDATE_APK_SHA256"
           APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner"
           AAPT="$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt"
-          for SIGNED_APK in "$SOURCE_APK" "$CANDIDATE/$APK_ASSET" "$CANDIDATE/upgrade-test.apk"; do
+          for SIGNED_APK in "$SOURCE_APK" "$CANDIDATE/$APK_ASSET" "$EVIDENCE/upgrade-test.apk"; do
             "$APKSIGNER" verify --verbose "$SIGNED_APK"
             APK_CERT=$($APKSIGNER verify --print-certs "$SIGNED_APK" \
               | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
@@ -497,7 +525,7 @@ jobs:
           test "$ACTUAL_SOURCE_VERSION" = "$SOURCE_VERSION_CODE"
           test "$ACTUAL_SOURCE_VERSION" -lt "$CANDIDATE_VERSION"
           printf 'SOURCE_APK=%s\nCANDIDATE_APK=%s\nTEST_APK=%s\n' \
-            "$SOURCE_APK" "$CANDIDATE/$APK_ASSET" "$CANDIDATE/upgrade-test.apk" >> "$GITHUB_ENV"
+            "$SOURCE_APK" "$CANDIDATE/$APK_ASSET" "$EVIDENCE/upgrade-test.apk" >> "$GITHUB_ENV"
           printf 'PACKAGE_NAME=%s\nCANDIDATE_VERSION=%s\nCURRENT_FIXTURE=%s\n' \
             "$PACKAGE_NAME" "$CANDIDATE_VERSION" "$FIXTURE" >> "$GITHUB_ENV"
       - name: Enable KVM

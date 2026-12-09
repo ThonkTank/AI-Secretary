@@ -54,11 +54,14 @@ def validate(stage: str, needs: dict, *, event: str, ref: str,
         for name, value in (
             ("current run ID", run_id), ("current run attempt", run_attempt),
             ("candidate artifact ID", candidate.get("candidate_artifact_id")),
+            ("upgrade evidence artifact ID", candidate.get("upgrade_evidence_artifact_id")),
             ("candidate run ID", candidate.get("candidate_run_id")),
             ("candidate run attempt", candidate.get("candidate_run_attempt")),
         ):
             if not isinstance(value, str) or re.fullmatch(r"[1-9][0-9]*", value) is None:
                 raise ValueError(f"{name} must be a single positive decimal integer")
+        if candidate["candidate_artifact_id"] == candidate["upgrade_evidence_artifact_id"]:
+            raise ValueError("Candidate and upgrade evidence must be distinct artifacts")
         if candidate["candidate_run_id"] != run_id:
             raise ValueError("Candidate belongs to a different workflow run")
         # A selective downstream rerun retains the successful producer's outputs.

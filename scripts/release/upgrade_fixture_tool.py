@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import re
 import sys
+from zipfile import BadZipFile, ZipFile
 
 
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
@@ -161,6 +162,29 @@ def verify_source(fixture: dict, release: dict, tag_ref: dict,
         raise UpgradeFixtureError("Source APK bytes differ from fixture")
 
 
+def verify_upgrade_evidence(binding: dict, probe_apk: Path, fixture_path: Path, *,
+                            run_id: str, run_attempt: str, commit: str,
+                            candidate_apk_sha256: str) -> None:
+    """Bind the separated upgrade payload to the successful package producer."""
+    expected = {
+        "run_id": run_id,
+        "run_attempt": run_attempt,
+        "commit_sha": commit,
+        "candidate_apk_sha256": candidate_apk_sha256,
+        "probe_apk_sha256": file_sha256(probe_apk),
+    }
+    if binding != expected:
+        raise UpgradeFixtureError("Upgrade evidence differs from the package producer or probe APK")
+    fixture = validate_current_smoke(read_json(fixture_path))
+    asset_name = f"assets/{fixture['id']}.json"
+    if fixture_path.name != f"{fixture['id']}.json":
+        raise UpgradeFixtureError("Selected fixture name differs from its ID")
+    with ZipFile(probe_apk) as probe:
+        entries = [entry for entry in probe.infolist() if entry.filename == asset_name]
+        if len(entries) != 1 or probe.read(entries[0]) != fixture_path.read_bytes():
+            raise UpgradeFixtureError("External fixture differs from the unique signed probe asset")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify the pinned source of a signed upgrade")
     parser.add_argument("--fixture", type=Path, required=True)
@@ -168,12 +192,21 @@ def main() -> int:
     parser.add_argument("--tag-ref-json", type=Path, required=True)
     parser.add_argument("--metadata", type=Path, required=True)
     parser.add_argument("--apk", type=Path, required=True)
+    parser.add_argument("--binding", type=Path, required=True)
+    parser.add_argument("--probe-apk", type=Path, required=True)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--run-attempt", required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--candidate-apk-sha256", required=True)
     args = parser.parse_args()
     try:
+        verify_upgrade_evidence(read_json(args.binding), args.probe_apk, args.fixture,
+                                run_id=args.run_id, run_attempt=args.run_attempt,
+                                commit=args.commit, candidate_apk_sha256=args.candidate_apk_sha256)
         verify_source(read_json(args.fixture), read_json(args.release_json),
                       read_json(args.tag_ref_json), args.metadata, args.apk)
         return 0
-    except (OSError, KeyError, TypeError, json.JSONDecodeError, UpgradeFixtureError) as error:
+    except (OSError, KeyError, TypeError, json.JSONDecodeError, BadZipFile, UpgradeFixtureError) as error:
         print(f"upgrade_fixture_tool: {error}", file=sys.stderr)
         return 1
 
