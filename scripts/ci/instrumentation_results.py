@@ -85,6 +85,17 @@ def inventory(root: Path) -> tuple[str, ...]:
     return tuple(sorted(identities))
 
 
+def class_inventory(root: Path, test_class: str) -> tuple[str, ...]:
+    """The expected complete class, independent of the runner's class filter."""
+    selection = selectors(test_class)
+    if len(selection) != 1 or "#" in selection[0]:
+        raise ValueError("Complete class evidence requires exactly one class selector")
+    identities = tuple(name for name in inventory(root) if name.partition("#")[0] == test_class)
+    if not identities:
+        raise ValueError(f"No native methods in required class: {test_class}")
+    return identities
+
+
 def verify(directory: Path, selection: str, api_level: str, *, exact: bool = False) -> dict:
     required = selectors(selection)
     if exact and (not required or any("#" not in name for name in required)):
@@ -155,6 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("command", choices=("prepare", "verify", "inventory"))
     parser.add_argument("--results", type=Path)
     parser.add_argument("--source-root", type=Path)
+    parser.add_argument("--test-class")
     parser.add_argument("--exact", action="store_true")
     parser.add_argument("--selection", default="")
     parser.add_argument("--api-level", default="unknown")
@@ -164,7 +176,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "inventory":
             if args.source_root is None:
                 raise ValueError("Native inventory requires a source root")
-            print(",".join(inventory(args.source_root)))
+            identities = (inventory(args.source_root) if args.test_class is None
+                          else class_inventory(args.source_root, args.test_class))
+            print(",".join(identities))
             return 0
         if args.results is None:
             raise ValueError("Native evidence requires a results directory")

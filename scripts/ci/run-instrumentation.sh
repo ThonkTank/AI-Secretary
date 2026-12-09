@@ -11,9 +11,10 @@ test_class="${INSTRUMENTATION_TEST_CLASS:-}"
 expected_selection="$test_class"
 runner_exclusions=()
 exact_evidence=()
+complete_class="${INSTRUMENTATION_COMPLETE_CLASS:-false}"
 if [ "${INSTRUMENTATION_FULL_SUITE:-false}" = true ]; then
-  if [ -n "$test_class" ]; then
-    echo 'Full native suite cannot use a partial class selector' >&2
+  if [ -n "$test_class" ] || [ "$complete_class" = true ]; then
+    echo 'Full native suite cannot use a class selector or complete class mode' >&2
     exit 45
   fi
   expected_selection=$(python3 "$script_dir/instrumentation_results.py" inventory \
@@ -21,6 +22,10 @@ if [ "${INSTRUMENTATION_FULL_SUITE:-false}" = true ]; then
   exact_evidence=(--exact)
   # Temporary discovery probe: keep only the existing signed upgrade adapter out of regular execution.
   runner_exclusions=(-Pandroid.testInstrumentationRunnerArguments.notClass=de.thonktank.autosecretary.UpgradePersistenceTest)
+elif [ "$complete_class" = true ]; then
+  expected_selection=$(python3 "$script_dir/instrumentation_results.py" inventory \
+    --source-root "$script_dir/../../app/src/androidTest" --test-class "$test_class") || exit 45
+  exact_evidence=(--exact)
 fi
 gradle_executable="${INSTRUMENTATION_GRADLE_EXECUTABLE:-./gradlew}"
 animation_scale="${INSTRUMENTATION_ANIMATION_SCALE:-}"
