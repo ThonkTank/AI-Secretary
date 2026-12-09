@@ -37,8 +37,9 @@ Gezielte JVM- oder Screenshot-Prüfungen bleiben über Gradle `--tests` erreichb
 Der CI-Buildteil verwendet `--profile full --build-only`, weil der parallele Hostjob
 die Hostverträge bereits vollständig ausführt.
 
-Die Policy 3 und die Regeln für das einzelne Zielprofil stehen in
-[ADR-042](adr-042-persoenliches-android-zielprofil.md). Unbekannte oder gemischte
+Die drei Profile und das Zielprofil stehen in
+[ADR-042](adr-042-persoenliches-android-zielprofil.md); die aktuelle bedingte Soak-Pflicht
+(Policy 4) im [Releasevertrag](../releasing.md). Unbekannte oder gemischte
 Produktänderungen bleiben full, reine Hosttest-Änderungen einschließlich Rename/Löschung
 innerhalb der Host-Testgrenze bleiben host. Der Releasebedarf ist eine getrennte Entscheidung.
 Die native Suite benutzt die isolierte App-ID `de.thonktank.autosecretary.test`.

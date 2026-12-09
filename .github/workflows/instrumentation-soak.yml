@@ -2,21 +2,22 @@ name: Today gesture instrumentation soak
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'app/src/androidTest/java/de/thonktank/autosecretary/ui/today/TouchGestureDriver.java'
-      - 'scripts/ci/run-instrumentation-soak.sh'
-      - '.github/workflows/instrumentation-soak.yml'
+  workflow_call:
+    inputs:
+      expected_tree:
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: today-gesture-soak-${{ github.ref }}
+  group: today-gesture-soak-${{ inputs.expected_tree && github.run_id || github.ref }}
   cancel-in-progress: false
 
 jobs:
   soak:
+    name: soak
     runs-on: ubuntu-latest
     env:
       INSTRUMENTATION_API_LEVEL: '37.0'
@@ -25,6 +26,11 @@ jobs:
       SOAK_REPETITIONS: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Bind the mandatory soak to the verified source tree
+        if: inputs.expected_tree != ''
+        env:
+          EXPECTED_TREE: ${{ inputs.expected_tree }}
+        run: test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin

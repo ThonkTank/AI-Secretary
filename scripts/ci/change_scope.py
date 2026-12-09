@@ -10,9 +10,15 @@ import subprocess
 import sys
 from typing import Iterable
 
-POLICY_VERSION = "3"
+POLICY_VERSION = "4"
 PROFILES = frozenset({"docs", "host", "full"})
 TARGET_API = "37.0"
+SOAK_JOB = "gesture-soak / soak"
+SOAK_INPUTS = frozenset({
+    "app/src/androidTest/java/de/thonktank/autosecretary/ui/today/TouchGestureDriver.java",
+    "scripts/ci/run-instrumentation-soak.sh",
+    ".github/workflows/instrumentation-soak.yml",
+})
 RELEASE_UPGRADE_INPUTS = frozenset({
     "app/src/androidTest/java/de/thonktank/autosecretary/UpgradePersistenceProbe.java",
     "app/src/androidTest/java/de/thonktank/autosecretary/UpgradeProbeInstrumentation.java",
@@ -34,12 +40,15 @@ class ChangeScope:
     profile: str
     release_required: bool
     reasons: tuple[str, ...] = ()
+    soak_required: bool = False
 
     def __post_init__(self):
         if self.profile not in PROFILES:
             raise ValueError(f"Unknown verification profile: {self.profile}")
         if self.release_required and self.profile in {"docs", "host"}:
             raise ValueError("Non-product profiles cannot publish")
+        if type(self.soak_required) is not bool or (self.soak_required and self.profile != "full"):
+            raise ValueError("Soak requires the full profile")
 
     @property
     def quality_required(self) -> bool:
@@ -60,25 +69,29 @@ class ChangeScope:
             "verification_reasons": json.dumps(self.reasons, ensure_ascii=True),
             "quality_required": str(self.quality_required).lower(),
             "instrumentation_required": str(self.instrumentation_required).lower(),
+            "soak_required": str(self.soak_required).lower(),
             "release_required": str(self.release_required).lower(),
             "native_api": self.native_api,
         }
         return "\n".join(f"{key}={value}" for key, value in values.items())
 
 
-def policy_job(profile: str, version: str = POLICY_VERSION) -> str:
+def policy_job(profile: str, version: str = POLICY_VERSION, *, soak_required: bool = False) -> str:
     if profile not in PROFILES or version != POLICY_VERSION:
         raise ValueError("Unsupported verification policy/profile")
-    return f"verification-policy ({version}, {profile})"
+    ChangeScope(profile, False, soak_required=soak_required)
+    return f"verification-policy ({version}, {profile}, soak={str(soak_required).lower()})"
 
 
-def required_jobs(profile: str) -> frozenset[str]:
-    scope = ChangeScope(profile, profile == "full")
-    result = {"release_scope", policy_job(profile), "instrumentation-gate", "pull-request-gate"}
+def required_jobs(profile: str, *, soak_required: bool = False) -> frozenset[str]:
+    scope = ChangeScope(profile, profile == "full", soak_required=soak_required)
+    result = {"release_scope", policy_job(profile, soak_required=soak_required), "instrumentation-gate", "pull-request-gate"}
     if scope.quality_required:
         result.update({"quality", "quality-host"})
     if scope.instrumentation_required:
         result.add("quality-android")
+    if scope.soak_required:
+        result.add(SOAK_JOB)
     return frozenset(result)
 
 
@@ -117,7 +130,7 @@ def classify_changes(changes: Iterable[Change]) -> ChangeScope:
     if any(not _valid_path(c.path) or (c.old_path is not None and not _valid_path(c.old_path))
            or re.fullmatch(r"[AMDTU]|[RC](?:100|[0-9]{1,2})", c.status) is None
            or (c.status.startswith(("R", "C")) != (c.old_path is not None)) for c in values):
-        return ChangeScope("full", True, ("invalid_or_unknown_diff_entry",))
+        return ChangeScope("full", True, ("invalid_or_unknown_diff_entry",), soak_required=True)
     relevant = tuple(c for c in values if not (_is_documentation(c.path)
                      and (c.old_path is None or _is_documentation(c.old_path))))
     if not relevant:
@@ -126,10 +139,11 @@ def classify_changes(changes: Iterable[Change]) -> ChangeScope:
     if all(c.status[0] in "AMDRC" and _is_host_test(c.path)
            and (c.old_path is None or _is_host_test(c.old_path)) for c in relevant):
         return ChangeScope("host", False, ("host_tests_only",))
+    soak = any(p in SOAK_INPUTS for c in relevant for p in (c.path, c.old_path))
     structural = tuple(c for c in relevant if c.status not in {"M", "A"})
     if structural:
-        return ChangeScope("full", release, tuple(f"structural_change:{c.status}:{c.path}" for c in structural))
-    return ChangeScope("full", release, tuple(f"full_scope:{c.status}:{c.path}" for c in relevant))
+        return ChangeScope("full", release, tuple(f"structural_change:{c.status}:{c.path}" for c in structural), soak_required=soak)
+    return ChangeScope("full", release, tuple(f"full_scope:{c.status}:{c.path}" for c in relevant), soak_required=soak)
 
 
 def classify(paths: Iterable[str]) -> ChangeScope:
@@ -179,7 +193,7 @@ def git_scope(base: str, head: str = "HEAD", *, working_tree: bool = False,
                            git("ls-files", "--others", "--exclude-standard", "-z").split("\0") if path)
         return classify_changes(changes)
     except (OSError, subprocess.SubprocessError, ValueError, UnicodeError):
-        return ChangeScope("full", True, ("diff_evidence_unavailable",))
+        return ChangeScope("full", True, ("diff_evidence_unavailable",), soak_required=True)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -191,11 +205,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--profile-only", action="store_true")
     args = parser.parse_args(argv)
     if args.all:
-        scope = ChangeScope("full", True, ("explicit_full_verification",))
+        scope = ChangeScope("full", True, ("explicit_full_verification",), soak_required=True)
     elif args.base:
         scope = git_scope(args.base, args.head, working_tree=args.working_tree)
     elif args.working_tree:
-        scope = ChangeScope("full", True, ("missing_diff_base",))
+        scope = ChangeScope("full", True, ("missing_diff_base",), soak_required=True)
     else:
         scope = classify(sys.stdin)
     print(scope.profile if args.profile_only else scope.github_output())
