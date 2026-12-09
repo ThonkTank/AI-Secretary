@@ -46,9 +46,11 @@ The baseline order uses date, section, order and identity. Movement commands rea
 fields and identify the open steps on held occurrences. Flow sheets share the dashboard's
 capacity, offer and waiting rules.
 
-`MoveTodayItem` reads and writes in one transaction. The first move records every visible
-card's position. Later moves write newly arrived cards and those whose stored visibility
-date, section or position changed. Unplaced cards follow baseline order and saved positions
+`MoveTodayItem` reads and writes in one transaction. Visible cards are the input anchors for moves, not a separate index space. Each move
+updates the same ordered set that is reconstructed before filtering hidden or held cards.
+The first move records positions in that set, including hidden and held cards. Later moves
+write newly arrived cards and those whose stored visibility date, section or position changed.
+A visible no-op does not reindex the queue; Hide and Restore only change visibility. Unplaced cards follow baseline order and saved positions
 anchor existing cards within it. A future placement hides its card until the visibility date.
 Missing and stale targets leave the queue untouched. A failed write rolls back the move.
 
