@@ -42,7 +42,7 @@ public final class WidgetContentReaderTest {
         LocalDate day = LocalDate.of(2026, 8, 21);
         var actualDay = new AtomicReference<>(day);
         var reader = new WidgetContentReader(() -> { preparations.incrementAndGet(); return actualDay.get(); },
-                day -> new Dashboard(0, List.of(), Map.of(), reads.incrementAndGet() == 1
+                date -> new Dashboard(0, List.of(), Map.of(), reads.incrementAndGet() == 1
                         ? List.of(wait) : List.of()), () -> {
                     calendars.incrementAndGet();
                     return new CalendarResult.Success(List.of());
