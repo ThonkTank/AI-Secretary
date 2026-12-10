@@ -36,6 +36,7 @@ import de.thonktank.autosecretary.domain.steps.StepTransferResult;
 import de.thonktank.autosecretary.domain.steps.StepSwapRequest;
 import de.thonktank.autosecretary.domain.steps.SwapTaskSteps;
 import de.thonktank.autosecretary.domain.usecase.ToggleStep;
+import de.thonktank.autosecretary.domain.usecase.MoveTodayStep;
 
 import org.junit.After;
 import org.junit.Before;
@@ -47,6 +48,7 @@ import org.robolectric.annotation.Config;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Arrays;
+import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
@@ -202,26 +204,226 @@ public final class TaskManagementFeatureRobolectricTest {
     }
 
     @Test public void moveWithoutMatchingTodaySlotLeavesTheSourceSnapshotUntouched() {
-        create("Quelle", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Wandert"));
-        create("Ziel", TaskSlot.EVENING, Recurrence.DAILY, Arrays.asList("Bleibt"));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        assertTransferScope(false, false, false);
+    }
+
+    @Test public void swapWithoutMatchingTodaySlotLeavesBothSnapshotsUntouched() {
+        assertTransferScope(true, false, false);
+    }
+
+    @Test public void moveResequencesOnlyActuallyTransferredOccurrences() {
+        assertTransferScope(false, true, false);
+    }
+
+    @Test public void swapResequencesOnlyActuallyTransferredOccurrences() {
+        assertTransferScope(true, true, false);
+    }
+
+    @Test public void moveWithMatchingSlotButMissingSourceSnapshotDoesNotResequence() {
+        assertTransferScope(false, true, true);
+    }
+
+    @Test public void swapWithMatchingSlotButMissingTargetSnapshotDoesNotResequence() {
+        assertTransferScope(true, true, true);
+    }
+
+    private void assertTransferScope(boolean swap, boolean matching, boolean missingSnapshot) {
+        create("Quelle", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("A", "B", "C"));
+        create("Ziel", TaskSlot.EVENING, Recurrence.DAILY, Arrays.asList("D", "E", "F"));
         Task source = repository.catalog.allTasks().stream()
                 .filter(value -> value.title.equals("Quelle")).findFirst().orElseThrow();
         Task target = repository.catalog.allTasks().stream()
                 .filter(value -> value.title.equals("Ziel")).findFirst().orElseThrow();
-        TaskStepTemplate moving = repository.steps.templates(source.id).get(0);
-        Occurrence sourceOccurrence = occurrence(source.id);
-        String snapshotId = repository.steps.occurrenceSteps(sourceOccurrence.id).get(0).id;
+        if (matching) {
+            repository.catalog.putScheduleEntries(Arrays.asList(
+                    new TaskScheduleEntry(ids.nextId(), source.id, TaskSlot.MIDDAY, 2_048),
+                    new TaskScheduleEntry(ids.nextId(), target.id, TaskSlot.MIDDAY, 1_024)));
+        }
+        if (matching && !missingSnapshot) {
+            repository.catalog.putScheduleEntries(Arrays.asList(
+                    new TaskScheduleEntry(ids.nextId(), source.id, TaskSlot.LATER, 2_048),
+                    new TaskScheduleEntry(ids.nextId(), target.id, TaskSlot.LATER, 1_024)));
+        }
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+                repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        TaskStepTemplate first = repository.steps.templates(source.id).get(0);
+        TaskStepTemplate second = repository.steps.templates(target.id).get(0);
+        Occurrence sourceOnly = repository.today.openOccurrence(source.id, TaskSlot.MORNING);
+        Occurrence targetOnly = repository.today.openOccurrence(target.id, TaskSlot.EVENING);
+        List<OccurrenceStep> sourceBefore = manuallyReordered(sourceOnly);
+        List<OccurrenceStep> targetBefore = manuallyReordered(targetOnly);
 
-        assertEquals(StepTransferResult.DEFINITION_ONLY_FOR_FUTURE,
-                new MoveTaskStep(repository.catalog, repository.steps, repository.today, repository.transactions).execute(new StepMoveRequest(
-                        TaskStepId.of(moving.id), target.id, java.util.Optional.empty())));
+        Occurrence sourcePair = null;
+        Occurrence targetPair = null;
+        List<OccurrenceStep> sourcePairBefore = null;
+        List<OccurrenceStep> targetPairBefore = null;
+        if (matching) {
+            sourcePair = repository.today.openOccurrence(source.id, TaskSlot.MIDDAY);
+            targetPair = repository.today.openOccurrence(target.id, TaskSlot.MIDDAY);
+            // Represent a slot whose first template had no materialized snapshot.
+            if (missingSnapshot) {
+                removeFirstSnapshot(swap ? targetPair : sourcePair);
+            }
+            sourcePairBefore = manuallyReordered(sourcePair);
+            targetPairBefore = manuallyReordered(targetPair);
+        }
 
-        assertTrue(repository.steps.templates(source.id).isEmpty());
-        assertEquals(moving.id, repository.steps.templates(target.id).stream()
-                .filter(value -> value.id.equals(moving.id)).findFirst().orElseThrow().id);
-        assertEquals(sourceOccurrence.id,
-                repository.steps.findOccurrenceStep(snapshotId).occurrenceId);
+        Occurrence sourceLater = null;
+        Occurrence targetLater = null;
+        List<OccurrenceStep> sourceLaterBefore = null;
+        List<OccurrenceStep> targetLaterBefore = null;
+        if (matching && !missingSnapshot) {
+            sourceLater = repository.today.openOccurrence(source.id, TaskSlot.LATER);
+            targetLater = repository.today.openOccurrence(target.id, TaskSlot.LATER);
+            removeFirstSnapshot(swap ? targetLater : sourceLater);
+            sourceLaterBefore = manuallyReordered(sourceLater);
+            targetLaterBefore = manuallyReordered(targetLater);
+        }
+
+        StepTransferResult result = swap
+                ? new SwapTaskSteps(repository.catalog, repository.steps, repository.today,
+                        repository.transactions).execute(new StepSwapRequest(
+                        TaskStepId.of(first.id), TaskStepId.of(second.id)))
+                : new MoveTaskStep(repository.catalog, repository.steps, repository.today,
+                        repository.transactions).execute(new StepMoveRequest(
+                        TaskStepId.of(first.id), target.id, java.util.Optional.empty()));
+        assertEquals(swap ? StepTransferResult.STEPS_SWAPPED
+                : matching && !missingSnapshot ? StepTransferResult.DEFINITION_AND_TODAY_MOVED
+                : StepTransferResult.DEFINITION_ONLY_FOR_FUTURE, result);
+        assertEquals(target.id, repository.steps.findTemplate(first.id).taskId);
+        assertEquals(swap ? source.id : target.id, repository.steps.findTemplate(second.id).taskId);
+        assertSnapshotUnchanged(sourceOnly, sourceBefore);
+        assertSnapshotUnchanged(targetOnly, targetBefore);
+
+        if (matching && missingSnapshot) {
+            assertSnapshotUnchanged(sourcePair, sourcePairBefore);
+            assertSnapshotUnchanged(targetPair, targetPairBefore);
+        } else if (matching) {
+            List<OccurrenceStep> sourceAfter = repository.steps.occurrenceSteps(sourcePair.id);
+            List<OccurrenceStep> targetAfter = repository.steps.occurrenceSteps(targetPair.id);
+            OccurrenceStep moved = sourcePairBefore.stream()
+                    .filter(step -> first.id.equals(step.sourceTemplateId)).findFirst().orElseThrow();
+            OccurrenceStep other = targetPairBefore.stream()
+                    .filter(step -> second.id.equals(step.sourceTemplateId)).findFirst().orElseThrow();
+            assertEquals(swap ? 3 : 2, sourceAfter.size());
+            assertEquals(swap ? 3 : 4, targetAfter.size());
+            int movedPosition = swap ? 0 : 3;
+            assertSnapshot(moved.relocate(targetPair.id, movedPosition), targetAfter.get(movedPosition));
+            if (swap) assertSnapshot(other.relocate(sourcePair.id, 0), sourceAfter.get(0));
+            assertSnapshotUnchanged(sourceLater, sourceLaterBefore);
+            assertSnapshotUnchanged(targetLater, targetLaterBefore);
+            assertMatchesTemplateOrder(source.id, sourceAfter);
+            assertMatchesTemplateOrder(target.id, targetAfter);
+        }
+
+        if (!matching) {
+            assertNextDayMaterialization(sourceOnly, targetOnly, sourceBefore, targetBefore);
+        }
+    }
+
+    private void assertNextDayMaterialization(Occurrence source, Occurrence target,
+                                              List<OccurrenceStep> sourceBefore,
+                                              List<OccurrenceStep> targetBefore) {
+        // Model fully worked sheets to isolate fresh template materialization from the
+        // independent unfinished-step carry-forward contract. Keep their original identities.
+        List<OccurrenceStep> completedSource = completeSnapshots(sourceBefore);
+        List<OccurrenceStep> completedTarget = completeSnapshots(targetBefore);
+        Clock tomorrow = new Clock() {
+            @Override public LocalDate today() { return TODAY.plusDays(1); }
+            @Override public LocalTime time() { return LocalTime.NOON; }
+        };
+        assertTrue(new MaterializeDueOccurrences(repository.catalog, repository.steps,
+                repository.today, repository.placements, repository.flows,
+                repository.transactions, tomorrow, ids).execute());
+
+        Occurrence nextSource = repository.today.openOccurrence(source.taskId, source.slot);
+        Occurrence nextTarget = repository.today.openOccurrence(target.taskId, target.slot);
+        assertFreshTemplateSnapshots(source, nextSource, completedSource);
+        assertFreshTemplateSnapshots(target, nextTarget, completedTarget);
+        assertSnapshotUnchanged(source, completedSource);
+        assertSnapshotUnchanged(target, completedTarget);
+    }
+
+    private List<OccurrenceStep> completeSnapshots(List<OccurrenceStep> snapshots) {
+        List<OccurrenceStep> completed = new java.util.ArrayList<>();
+        for (OccurrenceStep snapshot : snapshots) {
+            OccurrenceStep done = snapshot.complete();
+            repository.steps.updateExecutionProgress(done);
+            completed.add(done);
+        }
+        return completed;
+    }
+
+    private void assertFreshTemplateSnapshots(Occurrence previous, Occurrence current,
+                                              List<OccurrenceStep> previousSteps) {
+        assertNotNull(current);
+        assertEquals(TODAY.plusDays(1), current.scheduledOn);
+        assertTrue(!previous.id.equals(current.id));
+        List<OccurrenceStep> currentSteps = repository.steps.occurrenceSteps(current.id);
+        assertMatchesTemplateOrder(current.taskId, currentSteps);
+        for (OccurrenceStep step : currentSteps) {
+            assertEquals(current.id, step.occurrenceId);
+            assertEquals(de.thonktank.autosecretary.domain.model.CarryForwardReason.NONE,
+                    step.carryForwardReason);
+            assertEquals(null, step.originOccurrenceId);
+            assertTrue(!step.done);
+            assertTrue(previousSteps.stream().noneMatch(old -> old.id.equals(step.id)));
+        }
+    }
+
+    private void removeFirstSnapshot(Occurrence occurrence) {
+        assertNotNull(occurrence);
+        List<OccurrenceStep> existing = repository.steps.occurrenceSteps(occurrence.id);
+        repository.steps.deleteOccurrenceStep(existing.get(0).id);
+        for (int index = 1; index < existing.size(); index++)
+            repository.steps.relocateOccurrenceStep(existing.get(index).id, occurrence.id, index - 1);
+    }
+
+    private List<OccurrenceStep> manuallyReordered(Occurrence occurrence) {
+        assertNotNull(occurrence);
+        List<OccurrenceStep> original = repository.steps.occurrenceSteps(occurrence.id);
+        assertTrue(new MoveTodayStep(repository.steps, repository.today, repository.transactions)
+                .execute(original.get(original.size() - 1).id, original.get(0).id).moved());
+        List<OccurrenceStep> reordered = repository.steps.occurrenceSteps(occurrence.id);
+        assertEquals(original.get(original.size() - 1).id, reordered.get(0).id);
+        return reordered;
+    }
+
+    private void assertSnapshotUnchanged(Occurrence occurrence, List<OccurrenceStep> before) {
+        List<OccurrenceStep> after = repository.steps.occurrenceSteps(occurrence.id);
+        assertEquals(before.size(), after.size());
+        for (int index = 0; index < before.size(); index++) {
+            OccurrenceStep expected = before.get(index);
+            OccurrenceStep actual = after.get(index);
+            assertEquals("Execution order at " + occurrence.id + "/" + index, expected.id, actual.id);
+            assertSnapshot(expected, actual);
+        }
+    }
+
+    private void assertSnapshot(OccurrenceStep expected, OccurrenceStep actual) {
+        assertEquals(expected.id, actual.id);
+        assertEquals(expected.occurrenceId, actual.occurrenceId);
+        assertEquals(expected.position, actual.position);
+        assertEquals(expected.text, actual.text);
+        assertEquals(expected.sourceTemplateId, actual.sourceTemplateId);
+        assertEquals(expected.done, actual.done);
+        assertEquals(expected.note, actual.note);
+        assertEquals(expected.prescription, actual.prescription);
+        assertEquals(expected.comboOwnerId, actual.comboOwnerId);
+        assertEquals(expected.originOccurrenceId, actual.originOccurrenceId);
+        assertEquals(expected.carryForwardReason, actual.carryForwardReason);
+        assertEquals(expected.flowRunStepId, actual.flowRunStepId);
+        assertEquals(expected.repetitionProgress == null ? null : expected.repetitionProgress.results,
+                actual.repetitionProgress == null ? null : actual.repetitionProgress.results);
+    }
+
+    private void assertMatchesTemplateOrder(TaskId taskId, List<OccurrenceStep> snapshots) {
+        List<TaskStepTemplate> templates = repository.steps.templates(taskId);
+        assertEquals(templates.size(), snapshots.size());
+        for (int index = 0; index < snapshots.size(); index++) {
+            assertEquals(index, snapshots.get(index).position);
+            assertEquals(templates.get(index).id, snapshots.get(index).sourceTemplateId);
+        }
     }
 
     @Test public void crossTaskSwapMovesOpenSnapshotsButNeverRewritesTheirRewardLedger() {
