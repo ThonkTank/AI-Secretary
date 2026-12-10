@@ -38,6 +38,8 @@ public final class CurrentDayPreparation {
 
     public boolean prepare() { return prepareDay().changed(); }
 
+    public LocalDate prepareDate() { return prepareDay().date(); }
+
     public Snapshot readCurrent() {
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             LocalDate date = prepareDay().date();

@@ -42,6 +42,7 @@ class TodayContentReaderTest {
         val reader = TodayContentReader(day::get, {
             entered.countDown()
             check(release.await(5, TimeUnit.SECONDS))
+            day.get()
         }, { date ->
             readDay.set(date)
             TodayUiModel.empty()
@@ -79,7 +80,7 @@ class TodayContentReaderTest {
         val started = CountDownLatch(1)
         val inputs = Channel<PresentationInvalidation>(Channel.UNLIMITED)
         val outputs = Channel<TodayContentReader.Content>(Channel.UNLIMITED)
-        val reader = TodayContentReader(day::get, {}, { TodayUiModel.empty() }, {
+        val reader = TodayContentReader(day::get, day::get, { TodayUiModel.empty() }, {
             val read = calendarReads.incrementAndGet()
             if (blockNextCalendarRead.getAndSet(false)) {
                 started.countDown()

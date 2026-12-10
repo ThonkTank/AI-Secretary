@@ -80,6 +80,8 @@ public final class DashboardPresenter {
         return loadDashboard.execute(today);
     }
 
+    public LocalDate prepareDate() { return currentDay.prepareDate(); }
+
     public boolean prepare() {
         return currentDay.prepare();
     }
