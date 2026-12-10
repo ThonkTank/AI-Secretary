@@ -55,6 +55,16 @@ import java.time.LocalTime;
 import java.util.Collections;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import de.thonktank.autosecretary.agent.AgentConversationStore;
+import de.thonktank.autosecretary.agent.AgentJsonCodec;
+import de.thonktank.autosecretary.agent.AssistantDay;
+import de.thonktank.autosecretary.agent.BundledAssistant;
+import de.thonktank.autosecretary.agent.RoomAssistantTaskLookup;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
@@ -66,7 +76,7 @@ public final class XpComboRobolectricTest {
     private ApplicationUseCaseComposition app;
     private MutableClock clock;
     private int id;
-    private final java.util.List<androidx.sqlite.db.SimpleSQLiteQuery> obligationReads = new java.util.ArrayList<>();
+    private final java.util.List<androidx.sqlite.db.SimpleSQLiteQuery> obligationReads = Collections.synchronizedList(new java.util.ArrayList<>());
 
     @Before public void setUp() {
         Context context = ApplicationProvider.getApplicationContext();
@@ -426,6 +436,107 @@ public final class XpComboRobolectricTest {
         assertEquals(reference, actual);
     }
 
+    @Test public void concurrentCurrentDayConsumersAcrossMidnightPreserveHarvestAndQueue() throws Exception {
+        RolloverSnapshot reference = exerciseRollover(false, true);
+        assertHarvestedReference(reference);
+        resetRolloverFixture();
+
+        clock.date = today.minusDays(1);
+        createQuantitativeTask(() -> "id-" + ++id, StepAmount.setsReps(3, 10));
+        Occurrence source = repository.today.openOccurrences().get(0);
+        OccurrenceStep step = repository.steps.occurrenceSteps(source.id).get(0);
+        commands.recordRepetitionResult.execute(step.id, 5);
+        assertTrue(vesselXp(source.id, step.id) > 0);
+        TaskId other = app.catalog.create.execute(TaskDefinition.basic("Widget-Ziel",
+                TaskSlot.EVENING, Recurrence.ONCE, 1, 0, List.of()));
+        commands.materializeDue.execute();
+        String widgetId = repository.today.openOccurrence(other, TaskSlot.EVENING).id;
+
+        CountDownLatch todayWaiting = new CountDownLatch(1);
+        CountDownLatch widgetWaiting = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger materializationEntries = new AtomicInteger();
+        AtomicInteger wakeups = new AtomicInteger();
+        // Hold the first two callers after settlement but before acquiring the Room writer.
+        // Chat can finish the same preparation while both earlier callers are still pending.
+        TransactionRunner boundary = new TransactionRunner() {
+            @Override public <T> T inTransaction(Transaction<T> operation) {
+                int entry = materializationEntries.incrementAndGet();
+                if (entry <= 2) {
+                    (entry == 1 ? todayWaiting : widgetWaiting).countDown();
+                    awaitRolloverBarrier(release);
+                }
+                return repository.transactions.inTransaction(operation);
+            }
+            @Override public void trackExecution(Owner owner, String ownerId) {
+                repository.transactions.trackExecution(owner, ownerId);
+            }
+        };
+        var materialization = new MaterializeDueOccurrences(repository.catalog, repository.steps,
+                repository.today, repository.placements, repository.flows, boundary,
+                clock, () -> "id-" + ++id);
+        var preparation = new CurrentDayPreparation(clock, commands.loadDashboard, materialization,
+                commands.settlePreviousPartialOccurrences, commands.applyComboDecay,
+                app.flows.activateReadyFlows, wakeups::incrementAndGet);
+        Context context = ApplicationProvider.getApplicationContext();
+        var presenter = new DashboardPresenter(clock, commands.loadDashboard,
+                new DashboardUiMapper(new AndroidUiTextProvider(context)), preparation);
+        var assistant = new BundledAssistant(context,
+                new RoomAssistantTaskLookup(database.catalog(), app.catalog.loadAgentTaskCatalog));
+        var workers = Executors.newFixedThreadPool(3);
+        try {
+            var todayRead = workers.submit(presenter::prepareDate);
+            awaitRolloverBarrier(todayWaiting);
+            clock.date = today;
+            var widget = workers.submit(() -> new TaskActionHandler(commands, preparation::prepare)
+                    .handle(new Intent(TaskActionReceiver.COMPLETE)
+                            .putExtra(TaskActionReceiver.EXTRA_OCCURRENCE_ID, widgetId)));
+            awaitRolloverBarrier(widgetWaiting);
+            var chat = workers.submit(() -> assistant.turn(List.of(new AgentConversationStore.Message(
+                    "question", 1, "user", "Was steht heute noch an?", 0)), () -> {
+                var snapshot = preparation.readCurrent();
+                assertEquals(today, snapshot.date());
+                return AssistantDay.from(snapshot.dashboard(), snapshot.date(), null);
+            }));
+            String reply = new AgentJsonCodec().response(chat.get(10, TimeUnit.SECONDS)).message;
+            assertFalse(todayRead.isDone());
+            assertFalse(widget.isDone());
+            release.countDown();
+            assertEquals(today, todayRead.get(10, TimeUnit.SECONDS));
+            widget.get(10, TimeUnit.SECONDS);
+            assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(widgetId).state);
+            assertEquals(reference, rolloverSnapshot(source, step));
+            assertEquals(3, wakeups.get());
+
+            var queue = AssistantDay.from(commands.loadDashboard.execute(today), today, null);
+            assertFalse(queue.items.isEmpty());
+            StringBuilder expected = new StringBuilder("Heute ist noch offen:");
+            for (var item : queue.items) {
+                expected.append("\n• ").append(item.title);
+                if (!item.openSteps.isEmpty()) expected.append(" · ").append(String.join(", ", item.openSteps));
+            }
+            assertEquals(expected.toString(), reply);
+            List<String> bookings = allBookingIds();
+            assertEquals(today, preparation.prepareDate());
+            assertEquals(4, wakeups.get());
+            assertEquals(bookings, allBookingIds());
+            assertEquals(reference, rolloverSnapshot(source, step));
+        } finally {
+            release.countDown();
+            workers.shutdownNow();
+            assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    private static void awaitRolloverBarrier(CountDownLatch latch) {
+        try {
+            assertTrue("Rollover barrier timed out", latch.await(10, TimeUnit.SECONDS));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
+        }
+    }
+
     private void resetRolloverFixture() {
         database.close();
         id = 0;
@@ -566,7 +677,7 @@ public final class XpComboRobolectricTest {
     }
 
     private static final class MutableClock implements Clock {
-        LocalDate date;
+        volatile LocalDate date;
         MutableClock(LocalDate date) { this.date = date; }
         @Override public LocalDate today() { return date; }
         @Override public LocalTime time() { return LocalTime.NOON; }
