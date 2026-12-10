@@ -410,14 +410,20 @@ public final class XpComboRobolectricTest {
         RolloverSnapshot reference = exerciseRollover(false, false);
         assertHarvestedReference(reference);
         resetRolloverFixture();
-        assertEquals(reference, exerciseRollover(true, false));
+        RolloverSnapshot actual = exerciseRollover(true, false);
+        assertEquals("HEAD harvest XP", reference.harvestXp(), actual.harvestXp());
+        assertEquals("HEAD harvest count", reference.harvestCount(), actual.harvestCount());
+        assertEquals(reference, actual);
     }
 
     @Test public void coldWidgetActionPreservesUnrelatedPositivePartialHarvest() {
         RolloverSnapshot reference = exerciseRollover(false, true);
         assertHarvestedReference(reference);
         resetRolloverFixture();
-        assertEquals(reference, exerciseRollover(true, true));
+        RolloverSnapshot actual = exerciseRollover(true, true);
+        assertEquals("HEAD harvest XP", reference.harvestXp(), actual.harvestXp());
+        assertEquals("HEAD harvest count", reference.harvestCount(), actual.harvestCount());
+        assertEquals(reference, actual);
     }
 
     private void resetRolloverFixture() {
