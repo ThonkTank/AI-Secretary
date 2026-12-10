@@ -151,7 +151,12 @@ class FlowRunsCurrentReadRobolectricTest {
         assertEquals(FlowGraphRun.State.AVAILABLE, reference.steps.last().state)
         assertEquals(reference.steps.map { it.state }, actual.steps.map { it.state })
         assertEquals(reference.steps.map { it.state }, persistedAtRead.steps.map { it.state })
-        assertEquals(reference.readyAtEpochMillis, actual.readyAtEpochMillis)
+        // The next deadline is nullable once the waiting branch has activated.
+        val expectedDeadline: Long? = reference.readyAtEpochMillis
+        val actualDeadline: Long? = actual.readyAtEpochMillis
+        val persistedDeadline: Long? = persistedAtRead.readyAtEpochMillis
+        assertEquals(expectedDeadline, actualDeadline)
+        assertEquals(expectedDeadline, persistedDeadline)
         assertEquals(reference.uncollectedTau, actual.uncollectedTau)
     }
 
