@@ -31,6 +31,47 @@ class TodayContentReaderTest {
         checkOverlap(PresentationInvalidationCause.CLOCK)
     }
 
+    @Test fun clockSignalWaitingAcrossMidnightPublishesTheActuallyPreparedDay() = runBlocking {
+        val yesterday = LocalDate.of(2026, 8, 24)
+        val day = AtomicReference(yesterday)
+        val readDay = AtomicReference<LocalDate>()
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val inputs = Channel<PresentationInvalidation>(Channel.UNLIMITED)
+        val outputs = Channel<TodayContentReader.Content>(Channel.UNLIMITED)
+        val reader = TodayContentReader(day::get, {
+            entered.countDown()
+            check(release.await(5, TimeUnit.SECONDS))
+        }, { date ->
+            readDay.set(date)
+            TodayUiModel.empty()
+        }, { CalendarResult.Success(emptyList()) })
+        val worker = Executors.newSingleThreadExecutor()
+        val pipeline = LatestReadPipeline.prepared(
+            inputs.receiveAsFlow(), worker, reader::prepare, { reader.read() },
+            { reader.published(it); outputs.trySend(it) },
+            { outputs.close(it) },
+        )
+        try {
+            val clock = ClockSnapshot(yesterday, LocalTime.of(23, 59),
+                ClockInvalidationReason.MINUTE_TICK, 0)
+            inputs.trySend(PresentationInvalidation(PresentationInvalidationCause.INITIAL,
+                emptySet(), clock = clock)).getOrThrow()
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            day.set(yesterday.plusDays(1))
+            release.countDown()
+            val published = withTimeout(5_000) { outputs.receive() }
+            // No second invalidation is required for the first current publication to be valid.
+            assertEquals(day.get(), readDay.get())
+            assertEquals(day.get(), published.date)
+        } finally {
+            release.countDown()
+            pipeline.close()
+            worker.shutdownNow()
+        }
+        Unit
+    }
+
     private fun checkOverlap(cause: PresentationInvalidationCause) = runBlocking {
         val day = AtomicReference(LocalDate.of(2026, 8, 24))
         val calendarReads = AtomicInteger()

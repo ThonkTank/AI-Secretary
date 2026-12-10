@@ -13,9 +13,27 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
 
 public final class WidgetContentReaderTest {
+    @Test public void pendingClockCycleReadsTheDayActuallyPrepared() {
+        LocalDate yesterday = LocalDate.of(2026, 8, 21);
+        var actualDay = new AtomicReference<>(yesterday);
+        var readDay = new AtomicReference<LocalDate>();
+        var reader = new WidgetContentReader(() -> actualDay.set(yesterday.plusDays(1)),
+                date -> {
+                    readDay.set(date);
+                    return new Dashboard(0, List.of(), Map.of(), List.of());
+                }, () -> new CalendarResult.Success(List.of()),
+                new WidgetDashboardMapper((id, args) -> ""));
+        // The clock signal was captured before midnight; preparation crosses the boundary.
+        // No subsequent invalidation has arrived yet.
+        reader.prepare(INITIAL, yesterday, 0L);
+        reader.load(yesterday, DayPalette.at(LocalTime.MIDNIGHT, DayPalette.Mode.AUTO));
+        assertEquals(actualDay.get(), readDay.get());
+    }
+
     @Test public void clockSizeAndAppearanceReuseContentsUntilDeadlineDayOrDataChanges() {
         var preparations = new AtomicInteger();
         var reads = new AtomicInteger();
