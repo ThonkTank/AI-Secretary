@@ -315,6 +315,60 @@ public final class TaskManagementFeatureRobolectricTest {
             assertMatchesTemplateOrder(source.id, sourceAfter);
             assertMatchesTemplateOrder(target.id, targetAfter);
         }
+
+        if (!matching) {
+            assertNextDayMaterialization(sourceOnly, targetOnly, sourceBefore, targetBefore);
+        }
+    }
+
+    private void assertNextDayMaterialization(Occurrence source, Occurrence target,
+                                              List<OccurrenceStep> sourceBefore,
+                                              List<OccurrenceStep> targetBefore) {
+        // Model fully worked sheets to isolate fresh template materialization from the
+        // independent unfinished-step carry-forward contract. Keep their original identities.
+        List<OccurrenceStep> completedSource = completeSnapshots(sourceBefore);
+        List<OccurrenceStep> completedTarget = completeSnapshots(targetBefore);
+        Clock tomorrow = new Clock() {
+            @Override public LocalDate today() { return TODAY.plusDays(1); }
+            @Override public LocalTime time() { return LocalTime.NOON; }
+        };
+        assertTrue(new MaterializeDueOccurrences(repository.catalog, repository.steps,
+                repository.today, repository.placements, repository.flows,
+                repository.transactions, tomorrow, ids).execute());
+
+        Occurrence nextSource = repository.today.openOccurrence(source.taskId, source.slot);
+        Occurrence nextTarget = repository.today.openOccurrence(target.taskId, target.slot);
+        assertFreshTemplateSnapshots(source, nextSource, completedSource);
+        assertFreshTemplateSnapshots(target, nextTarget, completedTarget);
+        assertSnapshotUnchanged(source, completedSource);
+        assertSnapshotUnchanged(target, completedTarget);
+    }
+
+    private List<OccurrenceStep> completeSnapshots(List<OccurrenceStep> snapshots) {
+        List<OccurrenceStep> completed = new java.util.ArrayList<>();
+        for (OccurrenceStep snapshot : snapshots) {
+            OccurrenceStep done = snapshot.complete();
+            repository.steps.updateExecutionProgress(done);
+            completed.add(done);
+        }
+        return completed;
+    }
+
+    private void assertFreshTemplateSnapshots(Occurrence previous, Occurrence current,
+                                              List<OccurrenceStep> previousSteps) {
+        assertNotNull(current);
+        assertEquals(TODAY.plusDays(1), current.scheduledOn);
+        assertTrue(!previous.id.equals(current.id));
+        List<OccurrenceStep> currentSteps = repository.steps.occurrenceSteps(current.id);
+        assertMatchesTemplateOrder(current.taskId, currentSteps);
+        for (OccurrenceStep step : currentSteps) {
+            assertEquals(current.id, step.occurrenceId);
+            assertEquals(de.thonktank.autosecretary.domain.model.CarryForwardReason.NONE,
+                    step.carryForwardReason);
+            assertEquals(null, step.originOccurrenceId);
+            assertTrue(!step.done);
+            assertTrue(previousSteps.stream().noneMatch(old -> old.id.equals(step.id)));
+        }
     }
 
     private void removeFirstSnapshot(Occurrence occurrence) {
