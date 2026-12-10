@@ -110,7 +110,7 @@ class VerificationGateTest(unittest.TestCase):
         for key, invalid in (("quality_required", "false"),
                              ("instrumentation_required", "false"),
                              ("native_api", "35"), ("native_api", ""),
-                             ("verification_policy", "2")):
+                             ("verification_policy", "2"), ("verification_policy", "4")):
             needs = evidence("full")
             needs["release_scope"]["outputs"][key] = invalid
             with self.subTest(key=key, invalid=invalid), self.assertRaises(ValueError):

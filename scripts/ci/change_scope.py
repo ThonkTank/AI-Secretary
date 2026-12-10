@@ -10,7 +10,7 @@ import subprocess
 import sys
 from typing import Iterable
 
-POLICY_VERSION = "4"
+POLICY_VERSION = "5"
 PROFILES = frozenset({"docs", "host", "full"})
 TARGET_API = "37.0"
 SOAK_JOB = "gesture-soak / soak"

@@ -99,7 +99,15 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
    dem getesteten Kandidaten und veröffentlicht erst danach. Der höchste Build wird als „Latest“
    markiert.
 
-Policy 4 bindet den bedingten Gesten-Soak an dasselbe verbindliche Gate. Der Scope-Classifier
+Policy 5 behält die verbindliche Soak-Bindung aus Policy 4 bei und verlangt unabhängige
+Runner-Discovery für die reguläre Vollsuite. Die Quellinventur liefert nur das exakte
+Methodensoll, nicht den positiven Ausführungsfilter. Der bisherige UpgradePersistenceTest-
+Adapter ist als einzige Klasse negativ selektiert; die beiden signierten Upgrade-Prüfungen
+laufen separat über UpgradeProbeInstrumentation. In jeder der fünf Soak-Wiederholungen
+wird die Zielklasse als Klasse selektiert und ihr vollständiges Methodensoll separat mit
+frischem XML abgeglichen. Zusätzliche, fehlende, doppelte, übersprungene oder rote Methoden
+blockieren den Pflichtnachweis. Bewusst partielle direkte Diagnoseaufrufe behalten ihre
+Teilsemantik. Nachweise der Policy 4 oder älter sind nicht wiederverwendbar. Der Scope-Classifier
 entscheidet für Änderungen am testinternen Touch-Treiber, Soak-Runner oder Soak-Workflow
 (auch alte Rename-/Copy-Pfade) sowie Vollprüfung ohne Diff-Evidenz, ob Verify zusätzlich
 den gemeinsamen Soak-Workflow aufruft. Die isolierte Gestensuite läuft nach jeweils sauberer
