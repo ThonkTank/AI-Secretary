@@ -87,12 +87,6 @@ public final class TodayInteractionInstrumentationTest {
         }
     }
 
-    // TEMPORARY #510/#512: prove an assumption skip blocks exact native evidence.
-    // Remove before merge.
-    @Test public void temporaryExactSoakSkipProbe() {
-        org.junit.Assume.assumeTrue("Intentional incomplete-class probe", false);
-    }
-
     @Test public void overviewSelectsAddsSortsAndRestoresHiddenWorkAcrossRecreation() {
         new TodayProductInteractionScenario().execute();
     }

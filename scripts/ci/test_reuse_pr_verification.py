@@ -68,6 +68,10 @@ class ReusePrVerificationTest(unittest.TestCase):
         self.assertTrue(decision().reuse)
         self.assertFalse(decision(head_trees={HEAD: "2" * 40}).reuse)
         self.assertFalse(decision(policy_version="2").reuse)
+        self.assertFalse(decision(policy_version="4").reuse)
+        old = [dict(job, name="verification-policy (4, full, soak=false)")
+               if job["name"] == policy_job("full") else job for job in jobs()]
+        self.assertFalse(decision(jobs_by_run={RUN: old}).reuse)
         self.assertFalse(decision(runs=[run(conclusion="failure")]).reuse)
         missing = [job for job in jobs() if job["name"] != "quality-android"]
         self.assertFalse(decision(jobs_by_run={RUN: missing}).reuse)

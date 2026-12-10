@@ -20,7 +20,7 @@ if [ "${INSTRUMENTATION_FULL_SUITE:-false}" = true ]; then
   expected_selection=$(python3 "$script_dir/instrumentation_results.py" inventory \
     --source-root "$script_dir/../../app/src/androidTest") || exit 45
   exact_evidence=(--exact)
-  # Temporary discovery probe: keep only the existing signed upgrade adapter out of regular execution.
+  # The legacy two-phase upgrade adapter is not a regular test; the signed gate runs separately.
   runner_exclusions=(-Pandroid.testInstrumentationRunnerArguments.notClass=de.thonktank.autosecretary.UpgradePersistenceTest)
 elif [ "$complete_class" = true ]; then
   expected_selection=$(python3 "$script_dir/instrumentation_results.py" inventory \

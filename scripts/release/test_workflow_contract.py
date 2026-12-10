@@ -511,8 +511,8 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertFalse(any(".UpgradePersistenceTest#" in name for name in selected))
         self.assertIn("inventory", INSTRUMENTATION_RUNNER)
         self.assertIn("--exact", INSTRUMENTATION_RUNNER)
-        self.assertIn('"-Pandroid.testInstrumentationRunnerArguments.class=$test_class"',
-                      INSTRUMENTATION_RUNNER)
+        self.assertIn('--selection "$expected_selection"', INSTRUMENTATION_RUNNER)
+        self.assertIn("INSTRUMENTATION_COMPLETE_CLASS=true", SOAK_RUNNER)
 
     def test_card_images_and_native_execution_evidence_are_both_retained(self):
         android = job("quality-android")

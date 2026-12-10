@@ -54,8 +54,9 @@ TEST_METHOD = re.compile(
 def inventory(root: Path) -> tuple[str, ...]:
     """Derive exact regular JUnit methods from the checked-out test sources.
 
-    No second class allowlist. Reject new declaration styles rather than silently
-    omitting them. The real execution must match the complete selected inventory.
+    No positive execution allowlist. Recognized but unsupported declarations fail here;
+    other discoverable declarations must fail the independent runner/XML comparison.
+    This conservative source inventory is not a general JUnit parser.
     """
     identities = []
     for path in sorted(root.rglob("*")):

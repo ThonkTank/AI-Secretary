@@ -150,7 +150,7 @@ class ChangeScopeTest(unittest.TestCase):
         self.assertEqual('true', output['soak_required'])
         self.assertIn(SOAK_JOB, required_jobs('full', soak_required=True))
         self.assertNotIn(SOAK_JOB, required_jobs('full'))
-        self.assertIn('verification-policy (4, full, soak=true)', required_jobs('full', soak_required=True))
+        self.assertIn('verification-policy (5, full, soak=true)', required_jobs('full', soak_required=True))
         for profile in ('docs', 'host'):
             with self.assertRaises(ValueError):
                 ChangeScope(profile, False, soak_required=True)
@@ -209,13 +209,13 @@ class ChangeScopeTest(unittest.TestCase):
         scope = classify([COORDINATOR])
         output = dict(line.split('=', 1) for line in scope.github_output().splitlines())
         self.assertEqual('full', output['verification_profile'])
-        self.assertEqual('4', POLICY_VERSION)
+        self.assertEqual('5', POLICY_VERSION)
         self.assertEqual(POLICY_VERSION, output['verification_policy'])
         self.assertEqual('true', output['instrumentation_required'])
         self.assertEqual('37.0', output['native_api'])
         base_jobs = {'release_scope', 'instrumentation-gate', 'pull-request-gate'}
         for profile in ('docs', 'host', 'full'):
-            expected = base_jobs | {f'verification-policy (4, {profile}, soak=false)'}
+            expected = base_jobs | {f'verification-policy (5, {profile}, soak=false)'}
             if profile != 'docs':
                 expected |= {'quality', 'quality-host'}
             if profile == 'full':

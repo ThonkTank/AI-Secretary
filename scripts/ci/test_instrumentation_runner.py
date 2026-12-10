@@ -7,7 +7,7 @@ import textwrap
 import unittest
 from unittest.mock import patch
 
-from instrumentation_results import class_inventory
+from instrumentation_results import class_inventory, inventory
 from test_verification_gate import evidence
 from verification_gate import validate
 
@@ -317,6 +317,30 @@ class InstrumentationRunnerTest(unittest.TestCase):
                 needs["instrumentation-gate"]["result"] = "failure"
                 with self.assertRaises(ValueError):
                     validate("pr", needs, event="pull_request", ref="refs/pull/7/merge")
+
+    def test_full_suite_uses_independent_discovery_and_exact_method_evidence(self):
+        methods = inventory(ROOT / "app/src/androidTest")
+        cases = [f'<testcase classname="{name.split("#")[0]}" name="{name.split("#")[1]}"/>'
+                 for name in methods]
+        self.assertGreater(len(cases), 1)
+        def xml(items):
+            return "<testsuite>" + "".join(items) + "</testsuite>"
+        with patch.dict(os.environ, {"INSTRUMENTATION_FULL_SUITE": "true"}):
+            result, report = self._run_fixture(xml(cases), "")
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            proof = json.loads((report / "test-results.json").read_text())
+            self.assertEqual(list(methods), proof["required"])
+            self.assertEqual(list(methods), proof["tests"])
+            arguments = (report.parent.parent / "gradle-arguments.txt").read_text().splitlines()
+            self.assertFalse(any("RunnerArguments.class=" in arg for arg in arguments))
+            self.assertIn("-Pandroid.testInstrumentationRunnerArguments.notClass="
+                          "de.thonktank.autosecretary.UpgradePersistenceTest", arguments)
+            for items in (cases[1:], cases + ['<testcase classname="example.Extra" name="extra"/>']):
+                result, _ = self._run_fixture(xml(items), "")
+                self.assertEqual(45, result.returncode, result.stdout + result.stderr)
+            result, report = self._run_fixture(xml(cases), "example.EditorTest")
+            self.assertEqual(45, result.returncode)
+            self.assertFalse((report.parent.parent / "gradle-arguments.txt").exists())
 
     def test_complete_class_rejects_partial_or_extra_results_without_method_filter(self):
         target = "de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest"
