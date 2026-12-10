@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -44,6 +45,7 @@ public final class SecretaryViewModelRobolectricTest {
     private SecretaryViewModel viewModel;
     private RoomAgentConversationStore conversation;
     private ExecutorService worker;
+    private volatile LocalDate currentDay = DATE;
     private int ids;
     private int dashboardReads;
     private boolean failFirst;
@@ -66,7 +68,7 @@ public final class SecretaryViewModelRobolectricTest {
                         messageQueries.add(new MessageQuery(sql, new ArrayList<>(args)));
                 }, Runnable::run).build();
         Clock clock = new Clock() {
-            public LocalDate today() { return DATE; }
+            public LocalDate today() { return currentDay; }
             public LocalTime time() { return LocalTime.NOON; }
         };
         app = new ApplicationUseCaseComposition(database, clock,
@@ -94,6 +96,92 @@ public final class SecretaryViewModelRobolectricTest {
                 }, codec,
                 () -> "message-" + ++ids, new SilentLogger(), worker);
         awaitIdle();
+    }
+
+    private void startDayViewModel() throws Exception {
+        worker = Executors.newSingleThreadExecutor();
+        AgentInference inference = new BundledAssistant(ApplicationProvider.getApplicationContext(),
+                new RoomAssistantTaskLookup(database.catalog(), app.catalog.loadAgentTaskCatalog));
+        viewModel = new SecretaryViewModel(conversation, app.catalog, app.today.loadDashboard,
+                inference, new AgentJsonCodec(), () -> "message-" + ++ids, new SilentLogger(), worker);
+        awaitIdle();
+    }
+
+    @Test public void directTodayQuestionIncludesNewDueDefinitionsWithoutOtherReaders() throws Exception {
+        app.catalog.create.execute(TaskDefinition.basic("Morgenroutine",
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Wasser trinken")));
+        app.catalog.create.execute(TaskDefinition.basic("Abendroutine",
+                TaskSlot.EVENING, Recurrence.DAILY, 1, 0, List.of("Lesen", "Aufräumen")));
+        assertTrue(AssistantDay.from(app.today.loadDashboard.execute(DATE), DATE, null).items.isEmpty());
+
+        startDayViewModel();
+        viewModel.send("Was steht heute noch an?", DATE, null);
+        awaitIdle();
+        assertDirectAnswerMatchesPreparedQueue(DATE);
+    }
+
+    @Test public void queuedTodayQuestionUsesDayAtActualReadAfterMidnight() throws Exception {
+        TaskId task = app.catalog.create.execute(TaskDefinition.basic("Tagesroutine",
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        app.today.materializeDue.execute();
+        RoomRepositoryFixture repository = new RoomRepositoryFixture(database);
+        Occurrence previous = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        assertNotNull(previous);
+        app.today.complete.execute(previous.id);
+        assertTrue(AssistantDay.from(app.today.loadDashboard.execute(DATE), DATE, null).items.isEmpty());
+
+        startDayViewModel();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        var barrier = worker.submit(() -> {
+            entered.countDown();
+            try {
+                assertTrue("Worker barrier timed out", release.await(10, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(interrupted);
+            }
+        });
+        try {
+            assertTrue(entered.await(10, TimeUnit.SECONDS));
+            viewModel.send("Was steht heute noch an?", DATE, "OCCURRENCE:" + previous.id);
+            currentDay = DATE.plusDays(1);
+        } finally {
+            release.countDown();
+        }
+        barrier.get(10, TimeUnit.SECONDS);
+        awaitIdle();
+        assertDirectAnswerMatchesPreparedQueue(currentDay);
+        Occurrence next = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        assertNotNull(next);
+        assertEquals(currentDay, next.scheduledOn);
+        assertNotEquals(previous.id, next.id);
+    }
+
+    private void assertDirectAnswerMatchesPreparedQueue(LocalDate date) {
+        var state = viewModel.state().getValue();
+        assertFalse(state.sending);
+        assertTrue(state.error, state.error.isEmpty());
+        assertEquals(2, state.messages.size());
+        String actual = state.messages.get(1).body;
+        AssistantDay beforeReference = AssistantDay.from(app.today.loadDashboard.execute(date), date, null);
+
+        // Only after capturing the isolated chat reply, establish the reference with the
+        // existing application use cases in their normal preparation order.
+        app.today.settlePreviousPartialOccurrences.execute();
+        app.today.materializeDue.execute();
+        app.today.applyComboDecay.execute();
+        app.flows.activateReadyFlows.execute();
+        AssistantDay expected = AssistantDay.from(app.today.loadDashboard.execute(date), date, null);
+        assertFalse("Fixture must have open tasks after preparation", expected.items.isEmpty());
+        StringBuilder answer = new StringBuilder("Heute ist noch offen:");
+        for (AssistantDay.Item item : expected.items) {
+            answer.append("\n• ").append(item.title);
+            if (!item.openSteps.isEmpty()) answer.append(" · ").append(String.join(", ", item.openSteps));
+        }
+        assertEquals(answer.toString(), actual);
+        assertEquals(expected.items.stream().map(item -> item.key).toList(),
+                beforeReference.items.stream().map(item -> item.key).toList());
     }
 
     @After public void close() {
