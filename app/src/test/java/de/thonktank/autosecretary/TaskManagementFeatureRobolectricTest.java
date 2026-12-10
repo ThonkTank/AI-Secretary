@@ -239,6 +239,11 @@ public final class TaskManagementFeatureRobolectricTest {
                     new TaskScheduleEntry(ids.nextId(), source.id, TaskSlot.MIDDAY, 2_048),
                     new TaskScheduleEntry(ids.nextId(), target.id, TaskSlot.MIDDAY, 1_024)));
         }
+        if (matching && !missingSnapshot) {
+            repository.catalog.putScheduleEntries(Arrays.asList(
+                    new TaskScheduleEntry(ids.nextId(), source.id, TaskSlot.LATER, 2_048),
+                    new TaskScheduleEntry(ids.nextId(), target.id, TaskSlot.LATER, 1_024)));
+        }
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
                 repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         TaskStepTemplate first = repository.steps.templates(source.id).get(0);
@@ -257,15 +262,22 @@ public final class TaskManagementFeatureRobolectricTest {
             targetPair = repository.today.openOccurrence(target.id, TaskSlot.MIDDAY);
             // Represent a slot whose first template had no materialized snapshot.
             if (missingSnapshot) {
-                Occurrence absent = swap ? targetPair : sourcePair;
-                List<OccurrenceStep> existing = repository.steps.occurrenceSteps(absent.id);
-                repository.steps.deleteOccurrenceStep(existing.get(0).id);
-                for (int j = 1; j < existing.size(); j++) {
-                    repository.steps.relocateOccurrenceStep(existing.get(j).id, absent.id, j - 1);
-                }
+                removeFirstSnapshot(swap ? targetPair : sourcePair);
             }
             sourcePairBefore = manuallyReordered(sourcePair);
             targetPairBefore = manuallyReordered(targetPair);
+        }
+
+        Occurrence sourceLater = null;
+        Occurrence targetLater = null;
+        List<OccurrenceStep> sourceLaterBefore = null;
+        List<OccurrenceStep> targetLaterBefore = null;
+        if (matching && !missingSnapshot) {
+            sourceLater = repository.today.openOccurrence(source.id, TaskSlot.LATER);
+            targetLater = repository.today.openOccurrence(target.id, TaskSlot.LATER);
+            removeFirstSnapshot(swap ? targetLater : sourceLater);
+            sourceLaterBefore = manuallyReordered(sourceLater);
+            targetLaterBefore = manuallyReordered(targetLater);
         }
 
         StepTransferResult result = swap
@@ -295,11 +307,22 @@ public final class TaskManagementFeatureRobolectricTest {
                     .filter(step -> second.id.equals(step.sourceTemplateId)).findFirst().orElseThrow();
             assertEquals(swap ? 3 : 2, sourceAfter.size());
             assertEquals(swap ? 3 : 4, targetAfter.size());
-            assertEquals(moved.id, targetAfter.get(swap ? 0 : 3).id);
-            if (swap) assertEquals(other.id, sourceAfter.get(0).id);
+            int movedPosition = swap ? 0 : 3;
+            assertSnapshot(moved.relocate(targetPair.id, movedPosition), targetAfter.get(movedPosition));
+            if (swap) assertSnapshot(other.relocate(sourcePair.id, 0), sourceAfter.get(0));
+            assertSnapshotUnchanged(sourceLater, sourceLaterBefore);
+            assertSnapshotUnchanged(targetLater, targetLaterBefore);
             assertMatchesTemplateOrder(source.id, sourceAfter);
             assertMatchesTemplateOrder(target.id, targetAfter);
         }
+    }
+
+    private void removeFirstSnapshot(Occurrence occurrence) {
+        assertNotNull(occurrence);
+        List<OccurrenceStep> existing = repository.steps.occurrenceSteps(occurrence.id);
+        repository.steps.deleteOccurrenceStep(existing.get(0).id);
+        for (int index = 1; index < existing.size(); index++)
+            repository.steps.relocateOccurrenceStep(existing.get(index).id, occurrence.id, index - 1);
     }
 
     private List<OccurrenceStep> manuallyReordered(Occurrence occurrence) {
@@ -319,20 +342,25 @@ public final class TaskManagementFeatureRobolectricTest {
             OccurrenceStep expected = before.get(index);
             OccurrenceStep actual = after.get(index);
             assertEquals("Execution order at " + occurrence.id + "/" + index, expected.id, actual.id);
-            assertEquals(expected.occurrenceId, actual.occurrenceId);
-            assertEquals(expected.position, actual.position);
-            assertEquals(expected.text, actual.text);
-            assertEquals(expected.sourceTemplateId, actual.sourceTemplateId);
-            assertEquals(expected.done, actual.done);
-            assertEquals(expected.note, actual.note);
-            assertEquals(expected.prescription, actual.prescription);
-            assertEquals(expected.comboOwnerId, actual.comboOwnerId);
-            assertEquals(expected.originOccurrenceId, actual.originOccurrenceId);
-            assertEquals(expected.carryForwardReason, actual.carryForwardReason);
-            assertEquals(expected.flowRunStepId, actual.flowRunStepId);
-            assertEquals(expected.repetitionProgress == null ? null : expected.repetitionProgress.results,
-                    actual.repetitionProgress == null ? null : actual.repetitionProgress.results);
+            assertSnapshot(expected, actual);
         }
+    }
+
+    private void assertSnapshot(OccurrenceStep expected, OccurrenceStep actual) {
+        assertEquals(expected.id, actual.id);
+        assertEquals(expected.occurrenceId, actual.occurrenceId);
+        assertEquals(expected.position, actual.position);
+        assertEquals(expected.text, actual.text);
+        assertEquals(expected.sourceTemplateId, actual.sourceTemplateId);
+        assertEquals(expected.done, actual.done);
+        assertEquals(expected.note, actual.note);
+        assertEquals(expected.prescription, actual.prescription);
+        assertEquals(expected.comboOwnerId, actual.comboOwnerId);
+        assertEquals(expected.originOccurrenceId, actual.originOccurrenceId);
+        assertEquals(expected.carryForwardReason, actual.carryForwardReason);
+        assertEquals(expected.flowRunStepId, actual.flowRunStepId);
+        assertEquals(expected.repetitionProgress == null ? null : expected.repetitionProgress.results,
+                actual.repetitionProgress == null ? null : actual.repetitionProgress.results);
     }
 
     private void assertMatchesTemplateOrder(TaskId taskId, List<OccurrenceStep> snapshots) {
