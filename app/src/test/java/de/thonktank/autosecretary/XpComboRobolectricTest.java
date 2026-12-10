@@ -484,7 +484,7 @@ public final class XpComboRobolectricTest {
                 commands.settlePreviousPartialOccurrences, app.flows.activateReadyFlows, () -> { });
         if (widget) {
             if (counterexample) {
-                new TaskActionHandler(commands).handle(new Intent()
+                new TaskActionHandler(commands, presenter::prepare).handle(new Intent()
                         .setAction(TaskActionReceiver.COMPLETE)
                         .putExtra(TaskActionReceiver.EXTRA_OCCURRENCE_ID, widgetId));
             } else {
@@ -492,6 +492,7 @@ public final class XpComboRobolectricTest {
                 commands.complete.execute(widgetId);
             }
             assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(widgetId).state);
+            if (counterexample) assertHarvestedReference(rolloverSnapshot(source, step));
         }
         presenter.prepare();
         assertEquals(today, clock.date);

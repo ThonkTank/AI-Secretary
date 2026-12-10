@@ -85,7 +85,7 @@ public final class SecretaryViewModelRobolectricTest {
                 .put("message", "Ich habe einen Vorschlag vorbereitet.")
                 .put("proposal", new JSONObject(codec.proposal(proposal))).toString();
         worker = Executors.newSingleThreadExecutor();
-        viewModel = new SecretaryViewModel(new FaultingConversationStore(), app.catalog, app.today.loadDashboard,
+        viewModel = new SecretaryViewModel(new FaultingConversationStore(), app.catalog, app.currentDay(() -> { }),
                 (history, day) -> {
                     requests.add(history.stream().map(message -> message.body).toList());
                     if (failFirst) {
@@ -102,7 +102,7 @@ public final class SecretaryViewModelRobolectricTest {
         worker = Executors.newSingleThreadExecutor();
         AgentInference inference = new BundledAssistant(ApplicationProvider.getApplicationContext(),
                 new RoomAssistantTaskLookup(database.catalog(), app.catalog.loadAgentTaskCatalog));
-        viewModel = new SecretaryViewModel(conversation, app.catalog, app.today.loadDashboard,
+        viewModel = new SecretaryViewModel(conversation, app.catalog, app.currentDay(() -> { }),
                 inference, new AgentJsonCodec(), () -> "message-" + ++ids, new SilentLogger(), worker);
         awaitIdle();
     }
@@ -115,7 +115,7 @@ public final class SecretaryViewModelRobolectricTest {
         assertTrue(AssistantDay.from(app.today.loadDashboard.execute(DATE), DATE, null).items.isEmpty());
 
         startDayViewModel();
-        viewModel.send("Was steht heute noch an?", DATE, null);
+        viewModel.send("Was steht heute noch an?", null);
         awaitIdle();
         assertDirectAnswerMatchesPreparedQueue(DATE);
     }
@@ -144,7 +144,7 @@ public final class SecretaryViewModelRobolectricTest {
         });
         try {
             assertTrue(entered.await(10, TimeUnit.SECONDS));
-            viewModel.send("Was steht heute noch an?", DATE, "OCCURRENCE:" + previous.id);
+            viewModel.send("Was steht heute noch an?", "OCCURRENCE:" + previous.id);
             currentDay = DATE.plusDays(1);
         } finally {
             release.countDown();
@@ -191,7 +191,7 @@ public final class SecretaryViewModelRobolectricTest {
 
     @Test public void proposalIsReadOnlyUntilConfirmedThenAppliesAtomically() throws Exception {
         startViewModel();
-        viewModel.send("Lege mir eine Morgenroutine an", DATE, null);
+        viewModel.send("Lege mir eine Morgenroutine an", null);
         awaitIdle();
         assertNotNull(viewModel.state().getValue().pendingProposal);
         assertEquals(0, dashboardReads);
@@ -209,7 +209,7 @@ public final class SecretaryViewModelRobolectricTest {
 
     @Test public void rejectionSurvivesAnotherConfirmationAttempt() throws Exception {
         startViewModel();
-        viewModel.send("Routine", DATE, null);
+        viewModel.send("Routine", null);
         awaitIdle();
         assertNotNull(viewModel.state().getValue().pendingProposal);
         viewModel.reject("proposal-1");
@@ -308,14 +308,14 @@ public final class SecretaryViewModelRobolectricTest {
         assertVisibleSequence(9_921, 10_000);
 
         failFirst = true;
-        viewModel.send("Routine", DATE, null);
+        viewModel.send("Routine", null);
         awaitIdle();
         assertReads(new MessageQuery(LATEST, List.of(20L)));
         assertFalse(viewModel.state().getValue().error.isEmpty());
         assertVisibleSequence(9_921, 10_001);
         var question = viewModel.state().getValue().messages.get(80);
 
-        viewModel.retry(question.id, DATE, null);
+        viewModel.retry(question.id, null);
         awaitIdle();
         assertReads(new MessageQuery(LATEST, List.of(20L)));
         assertNotNull(viewModel.state().getValue().pendingProposal);
@@ -329,7 +329,7 @@ public final class SecretaryViewModelRobolectricTest {
             assertEquals("Nachricht " + (9982 + i), history.get(i));
         assertEquals("Routine", history.get(19));
 
-        viewModel.retry(question.id, DATE, null);
+        viewModel.retry(question.id, null);
         awaitIdle();
         assertReads(new MessageQuery(LATEST, List.of(20L)));
         assertEquals(2, requests.size());
@@ -373,7 +373,7 @@ public final class SecretaryViewModelRobolectricTest {
         startViewModel();
         failNextProposalRead = true;
 
-        viewModel.send("Routine", DATE, null);
+        viewModel.send("Routine", null);
         awaitIdle();
         var failed = viewModel.state().getValue();
         assertFalse(failed.sending);
@@ -382,7 +382,7 @@ public final class SecretaryViewModelRobolectricTest {
         assertNull(failed.pendingProposal);
         assertNotNull(conversation.proposal("proposal-1"));
 
-        viewModel.retry(failed.messages.get(0).id, DATE, null);
+        viewModel.retry(failed.messages.get(0).id, null);
         awaitIdle();
         var recovered = viewModel.state().getValue();
         assertTrue(recovered.error.isEmpty());

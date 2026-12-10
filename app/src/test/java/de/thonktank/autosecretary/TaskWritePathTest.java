@@ -135,7 +135,8 @@ public final class TaskWritePathTest {
         assertEquals(2, scheduled.size());
         TimerManager cold = timers();
         assertTrue(cold.snapshot().sessions.isEmpty());
-        new TaskActionHandler(composition(cold).today).handle(new Intent(TaskActionReceiver.TOGGLE_STEP)
+        var coldApp = composition(cold);
+        new TaskActionHandler(coldApp.today, coldApp.currentDay(() -> { })::prepare).handle(new Intent(TaskActionReceiver.TOGGLE_STEP)
                 .putExtra(TaskActionReceiver.EXTRA_STEP_ID, stepId));
         assertTrue(repository.steps.findOccurrenceStep(stepId).done);
         assertTrue(database.timers().forStep(stepId).isEmpty());
@@ -240,7 +241,7 @@ public final class TaskWritePathTest {
         var action = applied.<android.widget.TextView>findViewById(R.id.widget_action);
         assertEquals(android.view.View.VISIBLE, applied.findViewById(R.id.widget_action_target).getVisibility());
         assertEquals(context.getString(R.string.action_complete_rest), action.getText().toString());
-        new TaskActionHandler(app.today).handle(new Intent(TaskActionReceiver.COMPLETE)
+        new TaskActionHandler(app.today, app.currentDay(() -> { })::prepare).handle(new Intent(TaskActionReceiver.COMPLETE)
             .putExtra(TaskActionReceiver.EXTRA_OCCURRENCE_ID, ui.primaryActionId));
         assertTrue(repository.steps.findOccurrenceStep(stepId).done);
         assertNull(database.timers().find(timerId));

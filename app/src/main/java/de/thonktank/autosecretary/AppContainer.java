@@ -64,6 +64,7 @@ public final class AppContainer {
     public final PresentationInvalidationSource presentationInvalidations;
     public final AppAppearance appearance;
     public final DashboardPresenter dashboardPresenter;
+    public final CurrentDayPreparation currentDay;
     public final UiTextProvider texts;
     public final AppExecutors executors;
     public final WidgetUpdateCoordinator widgetUpdates;
@@ -114,10 +115,9 @@ public final class AppContainer {
                 calendarInvalidations, preferenceInvalidations, clockInvalidations);
         this.appearance = new AppAppearance(uiPreferences, clock, zones, presentationInvalidations);
         this.flowWakeScheduler = new FlowWakeScheduler(app, flows.activateReadyFlows, logger);
+        this.currentDay = useCases.currentDay(flowWakeScheduler::reschedule);
         this.dashboardPresenter = new DashboardPresenter(clock, today.loadDashboard,
-                today.materializeDue, new DashboardUiMapper(texts), today.applyComboDecay,
-                today.settlePreviousPartialOccurrences, flows.activateReadyFlows,
-                flowWakeScheduler::reschedule);
+                new DashboardUiMapper(texts), currentDay);
         this.widgetUpdates = WidgetUpdateCoordinator.create(app, this, executors.widgetSerial);
         this.updateConfiguration = BuildConfig.DEBUG
                 ? UpdateConfiguration.development(BuildConfig.UPDATE_REPOSITORY_OWNER,
