@@ -9,7 +9,6 @@ import de.thonktank.autosecretary.domain.model.FlowDelayPolicy
 import de.thonktank.autosecretary.domain.model.FlowGraphRun
 import de.thonktank.autosecretary.domain.model.FlowRunSummary
 import de.thonktank.autosecretary.infrastructure.AndroidAppLogger
-import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
@@ -17,6 +16,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -27,7 +27,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowSystemClock
 
 /** The real monitor Factory and Room graph, without MainActivity, Today or installed widgets. */
 @RunWith(RobolectricTestRunner::class)
@@ -36,6 +35,7 @@ class FlowRunsCurrentReadRobolectricTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val fixtureWorker = Executors.newSingleThreadExecutor()
     private val ids = AtomicInteger()
+    private val now = AtomicLong(System.currentTimeMillis())
     private lateinit var container: AppContainer
     private var monitor: FlowRunsViewModel? = null
     private val clock = object : Clock {
@@ -46,7 +46,8 @@ class FlowRunsCurrentReadRobolectricTest {
     @Before
     fun setup() {
         container = AppContainer(context, clock, { ZoneOffset.UTC },
-            { "monitor-current-${ids.incrementAndGet()}" }, AndroidAppLogger(), DatabaseFactory())
+            { "monitor-current-${ids.incrementAndGet()}" }, AndroidAppLogger(), DatabaseFactory(),
+            { now.get() })
     }
 
     @After
@@ -103,9 +104,9 @@ class FlowRunsCurrentReadRobolectricTest {
 
     private fun crossDeadline(waiting: FlowRunSummary) {
         val deadline = checkNotNull(waiting.readyAtEpochMillis)
-        assertTrue(System.currentTimeMillis() < deadline)
-        ShadowSystemClock.advanceBy(Duration.ofMillis(deadline - System.currentTimeMillis() + 1))
-        assertTrue(System.currentTimeMillis() >= deadline)
+        assertTrue(now.get() < deadline)
+        now.set(deadline + 1)
+        assertTrue(now.get() >= deadline)
         // No worker, scheduler or Today preparation is driven by this fixture.
     }
 

@@ -81,6 +81,11 @@ public final class AppContainer {
 
     public AppContainer(Context context, Clock clock, ZoneIdProvider zones,
                         IdGenerator ids, AppLogger logger, DatabaseFactory databases) {
+        this(context, clock, zones, ids, logger, databases, new SystemMomentSource());
+    }
+
+    AppContainer(Context context, Clock clock, ZoneIdProvider zones,
+                 IdGenerator ids, AppLogger logger, DatabaseFactory databases, MomentSource moments) {
         Context app = context.getApplicationContext();
         this.clock = clock;
         this.zones = zones;
@@ -94,7 +99,7 @@ public final class AppContainer {
                 new AndroidTimerScheduler(app), new TimerNotificationPublisher(app),
                 new AndroidTimerClock(), executors.timerSerial, logger);
         ApplicationUseCaseComposition useCases = new ApplicationUseCaseComposition(database,
-                clock, new SystemMomentSource(), ids, uiPreferences, timers);
+                clock, moments, ids, uiPreferences, timers);
         this.catalog = useCases.catalog;
         this.today = useCases.today;
         this.flows = useCases.flows;
