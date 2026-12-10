@@ -50,6 +50,7 @@ public final class AppContainer {
     public final AppDatabase database;
     public final DatabaseInvalidationSource databaseInvalidations;
     public final Clock clock;
+    final MomentSource moments;
     public final ZoneIdProvider zones;
     public final IdGenerator ids;
     public final AppLogger logger;
@@ -89,6 +90,7 @@ public final class AppContainer {
                  IdGenerator ids, AppLogger logger, DatabaseFactory databases, MomentSource moments) {
         Context app = context.getApplicationContext();
         this.clock = clock;
+        this.moments = moments;
         this.zones = zones;
         this.ids = ids;
         this.logger = logger;

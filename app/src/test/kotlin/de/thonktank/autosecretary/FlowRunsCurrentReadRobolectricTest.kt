@@ -2,6 +2,7 @@ package de.thonktank.autosecretary
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.test.core.app.ApplicationProvider
 import de.thonktank.autosecretary.data.local.DatabaseFactory
@@ -26,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The real monitor Factory and Room graph, without MainActivity, Today or installed widgets. */
@@ -84,9 +86,27 @@ class FlowRunsCurrentReadRobolectricTest {
         assertPreparedRun(waiting, vm.awaitRead())
     }
 
-    private fun startWaitingRun(): FlowRunSummary = inFixture {
+    @Test
+    fun foregroundMonitorRefreshesAtItsOwnSubMinuteDeadline() {
+        val waiting = startWaitingRun(30_000)
+        val deadline = checkNotNull(waiting.readyAtEpochMillis)
+        val vm = openMonitor()
+        assertEquals(FlowGraphRun.State.WAITING_TIME, vm.awaitRead().steps.first().state)
+        val main = shadowOf(Looper.getMainLooper())
+        main.idle()
+        vm.setFlowForeground(true)
+        now.set(deadline - 1)
+        main.idleFor(29_999, TimeUnit.MILLISECONDS)
+        assertEquals(FlowGraphRun.State.WAITING_TIME, vm.state().value.runs.single().steps.first().state)
+        now.set(deadline)
+        main.idleFor(1, TimeUnit.MILLISECONDS)
+        assertPreparedRun(waiting, vm.awaitRead())
+        vm.setFlowForeground(false)
+    }
+
+    private fun startWaitingRun(waitMillis: Long = 60_000): FlowRunSummary = inFixture {
         val first = FlowEditorDraft.empty().rename("Monitor")
-            .addStep("Start", FlowDelayPolicy.fixed(60_000))
+            .addStep("Start", FlowDelayPolicy.fixed(waitMillis))
             .addStep("Weiter", FlowDelayPolicy.fixed(0))
         val draft = first.withGraph(first.graph.join(
             listOf(first.graph.stepIds[0]), first.graph.stepIds[1]))

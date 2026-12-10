@@ -44,7 +44,15 @@ public final class FlowRunsActivity extends ComponentActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (viewModel != null) viewModel.dispatch(FlowRunsAction.refresh());
+        if (viewModel != null) {
+            viewModel.setFlowForeground(true);
+            viewModel.dispatch(FlowRunsAction.refresh());
+        }
+    }
+
+    @Override protected void onPause() {
+        if (viewModel != null) viewModel.setFlowForeground(false);
+        super.onPause();
     }
 
     private void build() {
