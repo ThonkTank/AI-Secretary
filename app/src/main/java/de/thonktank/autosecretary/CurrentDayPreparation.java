@@ -78,10 +78,10 @@ public final class CurrentDayPreparation {
         boolean changed = false;
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             LocalDate date = clock.today();
-            changed |= settlement != null && settlement.execute(date);
-            MaterializeDueOccurrences.PreparationResult result = materialization.executePrepared(date);
-            if (result == MaterializeDueOccurrences.PreparationResult.DAY_CHANGED) continue;
-            changed |= result == MaterializeDueOccurrences.PreparationResult.CHANGED;
+            MaterializeDueOccurrences.PreparationResult result =
+                    materialization.executePrepared(date, settlement);
+            changed |= result.changed();
+            if (result.dayChanged()) continue;
             changed |= decay != null && decay.execute(date);
             changed |= activateReadyFlows();
             if (date.equals(clock.today())) return new Prepared(date, changed);

@@ -87,18 +87,38 @@ public final class MaterializeDueOccurrences {
         this.graphRuns = graphRuns;
     }
 
-    public enum PreparationResult { DAY_CHANGED, UNCHANGED, CHANGED }
+    public enum PreparationResult {
+        DAY_CHANGED, DAY_CHANGED_AFTER_SETTLEMENT, UNCHANGED, CHANGED;
+
+        public boolean dayChanged() {
+            return this == DAY_CHANGED || this == DAY_CHANGED_AFTER_SETTLEMENT;
+        }
+
+        public boolean changed() {
+            return this == CHANGED || this == DAY_CHANGED_AFTER_SETTLEMENT;
+        }
+    }
 
     /** Standalone planning for isolated domain callers. */
     public boolean execute() {
         return transactions.inTransaction(() -> materialize(clock.today()));
     }
 
-    /** Refuse to plan a different day than the one settled by the application boundary. */
-    public PreparationResult executePrepared(LocalDate preparedDay) {
+    /**
+     * Settle and plan under one writer so progress cannot be booked between them.
+     * The composed settlement uses the same transaction runner (including timer tracking).
+     * A changed day must be retried before any planning for that new day.
+     */
+    public PreparationResult executePrepared(LocalDate preparedDay,
+                                             SettlePreviousPartialOccurrences settlement) {
         return transactions.inTransaction(() -> {
             if (!preparedDay.equals(clock.today())) return PreparationResult.DAY_CHANGED;
-            return materialize(preparedDay) ? PreparationResult.CHANGED : PreparationResult.UNCHANGED;
+            boolean settled = settlement != null && settlement.execute(preparedDay);
+            if (!preparedDay.equals(clock.today()))
+                return settled ? PreparationResult.DAY_CHANGED_AFTER_SETTLEMENT
+                        : PreparationResult.DAY_CHANGED;
+            boolean materialized = materialize(preparedDay);
+            return settled || materialized ? PreparationResult.CHANGED : PreparationResult.UNCHANGED;
         });
     }
 

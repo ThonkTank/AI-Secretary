@@ -43,10 +43,14 @@ Anfragennummer wiedergefunden werden. [Prozesswiederherstellung](../../app/src/t
 ## Today-Datenfluss
 
 `CurrentDayPreparation` besitzt app-weit die Reihenfolge Vortagsabrechnung → Materialisierung →
-Komboverfall → Flow-Aktivierung → Wakeup. Vor der irreversiblen Materialisierung prüft deren
-Schreibtransaktion den abgerechneten Planungstag; bei Datumswechsel bereitet die gemeinsame
-Grenze den neuen Tag mit begrenzten Wiederholungen vor. Today und Widget verwenden den
-vorbereiteten Tag für ihren Lesezyklus. Explizit datierte `LoadDashboard`-Abfragen bleiben lesend.
+Komboverfall → Flow-Aktivierung → Wakeup. Vortagsabrechnung (einschließlich Kandidatenauswahl)
+und irreversible Materialisierung verwenden dieselbe Room-Schreibtransaktion; Fortschritt kann
+nicht dazwischen committed werden. Der Planungstag wird innerhalb der Grenze geprüft; bei
+Datumswechsel bereitet sie den neuen Tag mit begrenzten Wiederholungen vor. Timer werden erst
+nach erfolgreichem Commit benachrichtigt; Verfall, Flow-Aktivierung und Wakeup bleiben außerhalb
+dieser Schreibtransaktion. Today und Widget verwenden den vorbereiteten Tag für ihren Lesezyklus,
+der Editor dieselbe Vorbereitung nach quittiertem Speichern. Explizit datierte
+`LoadDashboard`-Abfragen bleiben lesend.
 
 Schrittaktionen wie Erfassen und Korrigieren folgen diesem Pfad.
 
