@@ -33,8 +33,33 @@ public final class CurrentDayPreparation {
         this.rescheduleWake = rescheduleWake == null ? () -> { } : rescheduleWake;
     }
 
-    private record Prepared(LocalDate date, boolean changed) {}
-    public record Snapshot(LocalDate date, Dashboard dashboard) {}
+    // Plain immutable values: the native unshrunk instrumentation APK cannot resolve
+    // the R8 RecordTag used by Java record desugaring.
+    private static final class Prepared {
+        private final LocalDate date;
+        private final boolean changed;
+
+        private Prepared(LocalDate date, boolean changed) {
+            this.date = date;
+            this.changed = changed;
+        }
+
+        LocalDate date() { return date; }
+        boolean changed() { return changed; }
+    }
+
+    public static final class Snapshot {
+        private final LocalDate date;
+        private final Dashboard dashboard;
+
+        public Snapshot(LocalDate date, Dashboard dashboard) {
+            this.date = date;
+            this.dashboard = dashboard;
+        }
+
+        public LocalDate date() { return date; }
+        public Dashboard dashboard() { return dashboard; }
+    }
 
     public boolean prepare() { return prepareDay().changed(); }
 
