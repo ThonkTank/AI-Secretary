@@ -78,10 +78,29 @@ if [ "$status" -eq 0 ]; then
   python3 "$script_dir/instrumentation_results.py" prepare --results "$results_dir" || status=45
 fi
 
+# Temporary #500 diagnosis: retain selected errors from the whole native run,
+# not just the circular logcat buffer after all tests have completed.
+diagnostic_log_pid=
+stop_diagnostic_log() {
+  if [ -n "$diagnostic_log_pid" ]; then
+    kill "$diagnostic_log_pid" 2>/dev/null || true
+    wait "$diagnostic_log_pid" 2>/dev/null || true
+    diagnostic_log_pid=
+  fi
+}
+trap stop_diagnostic_log EXIT
 if [ "$status" -eq 0 ]; then
+  if [ "${INSTRUMENTATION_FULL_SUITE:-false}" = true ]; then
+    adb logcat -b main -b system -b crash -v threadtime -T 1 \
+      AndroidRuntime:E TodayViewModel:E FlowWakeScheduler:E FlowWakeWorker:E \
+      ActivityTaskManager:E ActivityManager:E '*:S' \
+      > "$report_dir/selected-errors.txt" 2>&1 &
+    diagnostic_log_pid=$!
+  fi
   "$gradle_executable" "${gradle_arguments[@]}"
   status=$?
   gradle_status=$status
+  stop_diagnostic_log
 fi
 
 if [ "$status" -eq 0 ]; then
@@ -119,13 +138,18 @@ if [ "$status" -ne 0 ]; then
   adb pull /sdcard/auto-secretary-window.xml "$report_dir/ui-hierarchy.xml" \
     > "$report_dir/ui-hierarchy-pull.txt" 2>&1 || true
   adb logcat -d -v threadtime > "$report_dir/logcat.txt" 2>&1 || true
-  # Keep the existing crash diagnosis accessible even when the full artifact is large.
-  grep -E ' [EF] AndroidRuntime[[:space:]]*:' "$report_dir/logcat.txt" | tail -n 120 >&2 || true
+  if [ -f "$report_dir/selected-errors.txt" ]; then
+    echo 'Selected Android errors (first and last 80 lines):' >&2
+    head -n 80 "$report_dir/selected-errors.txt" >&2
+    tail -n 80 "$report_dir/selected-errors.txt" >&2
+  fi
   adb shell getevent -lp > "$report_dir/input-devices.txt" 2>&1 || true
   adb shell dumpsys input > "$report_dir/dumpsys-input.txt" 2>&1 || true
   adb shell dumpsys display > "$report_dir/dumpsys-display.txt" 2>&1 || true
   adb shell dumpsys window > "$report_dir/dumpsys-window.txt" 2>&1 || true
   adb shell getprop > "$report_dir/device-properties.txt" 2>&1 || true
+else
+  rm -f "$report_dir/selected-errors.txt"
 fi
 
 exit "$status"
