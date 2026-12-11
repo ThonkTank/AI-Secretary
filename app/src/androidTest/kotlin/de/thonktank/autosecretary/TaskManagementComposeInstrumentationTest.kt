@@ -56,7 +56,7 @@ class TaskManagementComposeInstrumentationTest {
 
         ui.replaceText(search, "nicht vorhanden")
         ui.await("empty search") { it.state.query == "nicht vorhanden" }
-        message(R.string.all_empty_search_title, R.string.all_empty_search_subtitle)
+        message("SEARCH", R.string.all_empty_search_title, R.string.all_empty_search_subtitle)
         ui.find(By.res("all-tasks:filters-button"))
         ui.replaceText(search, "")
         ui.await("reset search") { it.state.query.isEmpty() }
@@ -66,7 +66,7 @@ class TaskManagementComposeInstrumentationTest {
         ui.click(By.res("all-tasks:filter:slot:LATER"))
         ui.await("later filter") { it.state.slots == setOf(TaskSlot.LATER) }
         ui.click(By.res("all-tasks:filter-sheet:done"))
-        message(R.string.all_empty_filter_title, R.string.all_empty_filter_subtitle)
+        message("FILTERS", R.string.all_empty_filter_title, R.string.all_empty_filter_subtitle)
         ui.click(By.res("all-tasks:filters-button"))
         ui.click(By.res("all-tasks:filter:slot:LATER"))
         ui.await("reset slot filter") { it.state.slots.isEmpty() }
@@ -76,7 +76,7 @@ class TaskManagementComposeInstrumentationTest {
         ui.onActivity {
             it.render(TaskManagementComposeFixture.state(false).withStatus(TaskListFilter.Status.ARCHIVED))
         }
-        message(R.string.all_empty_status_title, R.string.all_empty_status_subtitle)
+        message("STATUS", R.string.all_empty_status_title, R.string.all_empty_status_subtitle)
         ui.find(By.res("all-tasks:filters-button"))
         ui.onActivity { it.render(TaskManagementComposeFixture.state()) }
         ui.find(By.text("Morgenroutine"), list)
@@ -235,9 +235,11 @@ class TaskManagementComposeInstrumentationTest {
         .toggleExpanded(TaskListCatalog.cardKey("morning", TaskSlot.MORNING))
         .toggleExpanded(TaskListCatalog.cardKey("bed", TaskSlot.MORNING))
 
-    private fun message(title: Int, subtitle: Int) {
-        ui.find(By.text(ui.read { it.getString(title) }), list)
-        ui.find(By.text(ui.read { it.getString(subtitle) }), list)
+    private fun message(reason: String, title: Int, subtitle: Int) {
+        // An empty list has one visible row, not a scrollable search space.
+        ui.find(By.res("all-tasks:row:empty:$reason"))
+        ui.find(By.text(ui.read { it.getString(title) }))
+        ui.find(By.text(ui.read { it.getString(subtitle) }))
     }
 
     private fun longPressDurationMillis(): Long =
