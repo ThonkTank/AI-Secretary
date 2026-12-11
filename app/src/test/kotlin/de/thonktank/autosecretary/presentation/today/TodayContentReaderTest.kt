@@ -73,6 +73,64 @@ class TodayContentReaderTest {
         Unit
     }
 
+    @Test fun failedPreparationIsRetriedByCalendarImpulses() {
+        for (cause in listOf(PresentationInvalidationCause.CALENDAR,
+                PresentationInvalidationCause.CALENDAR_POLICY)) {
+            for (previouslyPrepared in listOf(false, true)) {
+                for (advanceDay in if (previouslyPrepared) listOf(false, true) else listOf(false)) {
+                    var day = LocalDate.of(2026, 8, 24)
+                    var fail = false
+                    var preparations = 0
+                    var reads = 0
+                    var calendarReads = 0
+                    val reader = TodayContentReader({ day }, {
+                        preparations++
+                        if (fail) throw IllegalStateException("preparation failed")
+                        day
+                    }, { date ->
+                        assertEquals(day, date)
+                        reads++
+                        TodayUiModel.empty()
+                    }, {
+                        calendarReads++
+                        CalendarResult.Success(listOf(CalendarEventSnapshot("", calendarReads.toString(), 0)))
+                    })
+                    fun prepare(reason: PresentationInvalidationCause) =
+                        reader.prepare(PresentationInvalidation(reason, emptySet()))
+                    if (previouslyPrepared) {
+                        prepare(PresentationInvalidationCause.INITIAL)
+                        reader.published(reader.read())
+                    }
+                    if (advanceDay) day = day.plusDays(1)
+                    fail = true
+                    val failedCause = if (previouslyPrepared) PresentationInvalidationCause.DATABASE
+                        else PresentationInvalidationCause.INITIAL
+                    try {
+                        prepare(failedCause)
+                        org.junit.Assert.fail("expected preparation failure")
+                    } catch (expected: IllegalStateException) {
+                        assertEquals("preparation failed", expected.message)
+                    }
+                    assertEquals(if (previouslyPrepared) 1 else 0, reads)
+                    fail = false
+                    prepare(cause)
+                    val recovered = reader.read()
+                    reader.published(recovered)
+                    assertEquals(day, recovered.date)
+                    assertEquals(if (previouslyPrepared) 3 else 2, preparations)
+                    assertEquals(if (previouslyPrepared) 2 else 1, reads)
+                    assertEquals(calendarReads.toString(), recovered.calendar.events().single().title)
+                    val preparedCount = preparations
+                    val readCount = reads
+                    prepare(cause)
+                    reader.published(reader.read())
+                    assertEquals(preparedCount, preparations)
+                    assertEquals(readCount, reads)
+                }
+            }
+        }
+    }
+
     private fun checkOverlap(cause: PresentationInvalidationCause) = runBlocking {
         val day = AtomicReference(LocalDate.of(2026, 8, 24))
         val calendarReads = AtomicInteger()

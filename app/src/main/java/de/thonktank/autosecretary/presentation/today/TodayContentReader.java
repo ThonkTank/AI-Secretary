@@ -32,12 +32,12 @@ final class TodayContentReader {
     void prepare(PresentationInvalidation change) {
         LocalDate date = change.getClock() == null ? currentDate.get() : change.getClock().getDate();
         boolean newDay = !date.equals(preparedDate);
-        preparedDate = date;
         PresentationInvalidationCause cause = change.getCause();
         if (newDay || cause != PresentationInvalidationCause.DATABASE) publishedCalendar = null;
         if (newDay || (cause != PresentationInvalidationCause.CALENDAR &&
                 cause != PresentationInvalidationCause.CALENDAR_POLICY)) {
             publishedDashboard = null;
+            preparedDate = null;
             LocalDate actualDate = reconcile.get();
             if (!actualDate.equals(date)) publishedCalendar = null;
             preparedDate = actualDate;
@@ -45,8 +45,9 @@ final class TodayContentReader {
     }
 
     Content read() {
-        return new Content(preparedDate,
-                publishedDashboard == null ? dashboard.apply(preparedDate) : publishedDashboard,
+        LocalDate date = java.util.Objects.requireNonNull(preparedDate);
+        return new Content(date,
+                publishedDashboard == null ? dashboard.apply(date) : publishedDashboard,
                 publishedCalendar == null ? calendar.get() : publishedCalendar);
     }
 
