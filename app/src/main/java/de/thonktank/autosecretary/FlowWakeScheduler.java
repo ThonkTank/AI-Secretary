@@ -40,7 +40,8 @@ public final class FlowWakeScheduler {
         return readyAt -> publish(WorkManager.getInstance(context), readyAt);
     }
 
-    public void reschedule() {
+    // Order the durable snapshot and WorkManager submission together on the shared scheduler.
+    public synchronized void reschedule() {
         try {
             publish.accept(nextReady.get());
         } catch (RuntimeException error) {
