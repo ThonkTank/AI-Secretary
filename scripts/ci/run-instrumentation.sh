@@ -119,6 +119,8 @@ if [ "$status" -ne 0 ]; then
   adb pull /sdcard/auto-secretary-window.xml "$report_dir/ui-hierarchy.xml" \
     > "$report_dir/ui-hierarchy-pull.txt" 2>&1 || true
   adb logcat -d -v threadtime > "$report_dir/logcat.txt" 2>&1 || true
+  # Keep the existing crash diagnosis accessible even when the full artifact is large.
+  grep -E ' [EF] AndroidRuntime[[:space:]]*:' "$report_dir/logcat.txt" | tail -n 120 >&2 || true
   adb shell getevent -lp > "$report_dir/input-devices.txt" 2>&1 || true
   adb shell dumpsys input > "$report_dir/dumpsys-input.txt" 2>&1 || true
   adb shell dumpsys display > "$report_dir/dumpsys-display.txt" 2>&1 || true
