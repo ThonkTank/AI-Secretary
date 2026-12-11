@@ -3,10 +3,15 @@ package de.thonktank.autosecretary;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.net.Uri;
 import android.content.Intent;
 
 import androidx.room.Room;
@@ -42,12 +47,22 @@ import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
 import de.thonktank.autosecretary.presentation.DashboardPresenter;
 import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.infrastructure.AndroidAppLogger;
+import de.thonktank.autosecretary.timer.AndroidTimerClock;
+import de.thonktank.autosecretary.timer.AndroidTimerScheduler;
+import de.thonktank.autosecretary.timer.RoomTimerSessionStore;
+import de.thonktank.autosecretary.timer.TimerAlarmReceiver;
+import de.thonktank.autosecretary.timer.TimerManager;
+import de.thonktank.autosecretary.timer.TimerNotificationPublisher;
+import de.thonktank.autosecretary.timer.TimerSession;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
+import org.robolectric.shadows.ShadowAlarmManager;
 import org.robolectric.annotation.Config;
 
 import java.time.LocalDate;
@@ -441,12 +456,26 @@ public final class XpComboRobolectricTest {
         assertHarvestedReference(reference);
         resetRolloverFixture();
 
+        Context context = ApplicationProvider.getApplicationContext();
+        ShadowAlarmManager alarms = Shadows.shadowOf(context.getSystemService(AlarmManager.class));
+        TimerManager timers = new TimerManager(new RoomTimerSessionStore(database),
+                new AndroidTimerScheduler(context), new TimerNotificationPublisher(context),
+                new AndroidTimerClock(), Runnable::run, new AndroidAppLogger());
+        app = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
+                () -> "id-" + ++id, ComboPolicySource.defaults(), timers);
+        commands = app.today;
         clock.date = today.minusDays(1);
         createQuantitativeTask(() -> "id-" + ++id, StepAmount.setsReps(3, 10));
         Occurrence source = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(source.id).get(0);
         commands.recordRepetitionResult.execute(step.id, 5);
         assertTrue(vesselXp(source.id, step.id) > 0);
+        timers.start(step.id, "Satzpause", TimerSession.Kind.REST, 3600);
+        TimerSession previousTimer = timers.snapshot().forStep(step.id);
+        assertNotNull(previousTimer);
+        PendingIntent previousAlarm = timerAlarm(context, previousTimer);
+        assertTrue(hasAlarm(alarms, previousAlarm));
+        assertNotNull(database.timers().find(previousTimer.id));
         TaskId other = app.catalog.create.execute(TaskDefinition.basic("Widget-Ziel",
                 TaskSlot.EVENING, Recurrence.ONCE, 1, 0, List.of()));
         commands.materializeDue.execute();
@@ -466,10 +495,10 @@ public final class XpComboRobolectricTest {
                     (entry == 1 ? todayWaiting : widgetWaiting).countDown();
                     awaitRolloverBarrier(release);
                 }
-                return repository.transactions.inTransaction(operation);
+                return app.transactions.inTransaction(operation);
             }
             @Override public void trackExecution(Owner owner, String ownerId) {
-                repository.transactions.trackExecution(owner, ownerId);
+                app.transactions.trackExecution(owner, ownerId);
             }
         };
         var materialization = new MaterializeDueOccurrences(repository.catalog, repository.steps,
@@ -477,8 +506,11 @@ public final class XpComboRobolectricTest {
                 clock, () -> "id-" + ++id);
         var preparation = new CurrentDayPreparation(clock, commands.loadDashboard, materialization,
                 commands.settlePreviousPartialOccurrences, commands.applyComboDecay,
-                app.flows.activateReadyFlows, wakeups::incrementAndGet);
-        Context context = ApplicationProvider.getApplicationContext();
+                app.flows.activateReadyFlows, () -> {
+                    assertNull(database.timers().find(previousTimer.id));
+                    assertFalse(hasAlarm(alarms, previousAlarm));
+                    wakeups.incrementAndGet();
+                });
         var presenter = new DashboardPresenter(clock, commands.loadDashboard,
                 new DashboardUiMapper(new AndroidUiTextProvider(context)), preparation);
         var assistant = new BundledAssistant(context,
@@ -507,6 +539,16 @@ public final class XpComboRobolectricTest {
             assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(widgetId).state);
             assertEquals(reference, rolloverSnapshot(source, step));
             assertEquals(3, wakeups.get());
+            assertNull(timers.snapshot().forStep(step.id));
+
+            String currentStep = repository.steps.occurrenceSteps(
+                    repository.today.openOccurrence(source.taskId).id).get(0).id;
+            assertNotEquals(step.id, currentStep);
+            timers.start(currentStep, "Neue Satzpause", TimerSession.Kind.REST, 3600);
+            TimerSession currentTimer = timers.snapshot().forStep(currentStep);
+            assertNotNull(currentTimer);
+            PendingIntent currentAlarm = timerAlarm(context, currentTimer);
+            assertTrue(hasAlarm(alarms, currentAlarm));
 
             var queue = AssistantDay.from(commands.loadDashboard.execute(today), today, null);
             assertFalse(queue.items.isEmpty());
@@ -519,6 +561,10 @@ public final class XpComboRobolectricTest {
             List<String> bookings = allBookingIds();
             assertEquals(today, preparation.prepareDate());
             assertEquals(4, wakeups.get());
+            assertNotNull(database.timers().find(currentTimer.id));
+            assertTrue(hasAlarm(alarms, currentAlarm));
+            timers.reset(currentTimer.id);
+            assertFalse(hasAlarm(alarms, currentAlarm));
             assertEquals(bookings, allBookingIds());
             assertEquals(reference, rolloverSnapshot(source, step));
         } finally {
@@ -526,6 +572,20 @@ public final class XpComboRobolectricTest {
             workers.shutdownNow();
             assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS));
         }
+    }
+
+    private static PendingIntent timerAlarm(Context context, TimerSession timer) {
+        PendingIntent alarm = PendingIntent.getBroadcast(context, timer.notificationId,
+                new Intent(context, TimerAlarmReceiver.class)
+                        .setAction(TimerAlarmReceiver.ACTION_FINISH)
+                        .setData(Uri.parse("autosecretary://timer/" + Uri.encode(timer.id))),
+                PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        assertNotNull(alarm);
+        return alarm;
+    }
+
+    private static boolean hasAlarm(ShadowAlarmManager alarms, PendingIntent expected) {
+        return alarms.getScheduledAlarms().stream().anyMatch(alarm -> expected.equals(alarm.operation));
     }
 
     private static void awaitRolloverBarrier(CountDownLatch latch) {
