@@ -61,7 +61,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.Shadows;
+import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowAlarmManager;
 import org.robolectric.annotation.Config;
 
@@ -457,7 +457,7 @@ public final class XpComboRobolectricTest {
         resetRolloverFixture();
 
         Context context = ApplicationProvider.getApplicationContext();
-        ShadowAlarmManager alarms = Shadows.shadowOf(context.getSystemService(AlarmManager.class));
+        ShadowAlarmManager alarms = Shadow.extract(context.getSystemService(AlarmManager.class));
         TimerManager timers = new TimerManager(new RoomTimerSessionStore(database),
                 new AndroidTimerScheduler(context), new TimerNotificationPublisher(context),
                 new AndroidTimerClock(), Runnable::run, new AndroidAppLogger());
