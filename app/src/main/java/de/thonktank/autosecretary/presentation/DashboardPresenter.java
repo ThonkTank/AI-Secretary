@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary.presentation;
 
 import de.thonktank.autosecretary.Clock;
+import de.thonktank.autosecretary.CurrentDayPreparation;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
@@ -14,12 +15,8 @@ import java.time.LocalDate;
 public final class DashboardPresenter {
     private final Clock clock;
     private final LoadDashboard loadDashboard;
-    private final MaterializeDueOccurrences materializeDue;
     private final DashboardUiMapper mapper;
-    private final ApplyComboDecay decay;
-    private final SettlePreviousPartialOccurrences settlement;
-    private final ActivateReadyFlows activateReadyFlows;
-    private final Runnable rescheduleWake;
+    private final CurrentDayPreparation currentDay;
 
     public DashboardPresenter(Clock clock, LoadDashboard loadDashboard,
                               MaterializeDueOccurrences materializeDue,
@@ -55,14 +52,16 @@ public final class DashboardPresenter {
                               SettlePreviousPartialOccurrences settlement,
                               ActivateReadyFlows activateReadyFlows,
                               Runnable rescheduleWake) {
+        this(clock, loadDashboard, mapper, new CurrentDayPreparation(clock, loadDashboard,
+                materializeDue, settlement, decay, activateReadyFlows, rescheduleWake));
+    }
+
+    public DashboardPresenter(Clock clock, LoadDashboard loadDashboard,
+                              DashboardUiMapper mapper, CurrentDayPreparation currentDay) {
         this.clock = clock;
         this.loadDashboard = loadDashboard;
-        this.materializeDue = materializeDue;
         this.mapper = mapper;
-        this.decay = decay;
-        this.settlement = settlement;
-        this.activateReadyFlows = activateReadyFlows;
-        this.rescheduleWake = rescheduleWake == null ? () -> { } : rescheduleWake;
+        this.currentDay = currentDay;
     }
 
     public TodayUiModel load() {
@@ -81,12 +80,9 @@ public final class DashboardPresenter {
         return loadDashboard.execute(today);
     }
 
+    public LocalDate prepareDate() { return currentDay.prepareDate(); }
+
     public boolean prepare() {
-        boolean changed = settlement != null && settlement.execute();
-        changed = materializeDue.execute() || changed;
-        changed = (decay != null && decay.execute()) || changed;
-        changed = (activateReadyFlows != null && activateReadyFlows.execute()) || changed;
-        rescheduleWake.run();
-        return changed;
+        return currentDay.prepare();
     }
 }

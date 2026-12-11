@@ -1,6 +1,10 @@
 package de.thonktank.autosecretary;
 
+import android.os.Handler;
+import android.os.Looper;
+
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.lifecycle.viewmodel.CreationExtras;
@@ -8,12 +12,14 @@ import androidx.lifecycle.viewmodel.CreationExtras;
 import de.thonktank.autosecretary.domain.model.FlowRunSummary;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
+import de.thonktank.autosecretary.presentation.today.FlowDeadlineScheduler;
 
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Supplier;
+import java.util.function.LongSupplier;
 
 import kotlinx.coroutines.flow.MutableStateFlow;
 import kotlinx.coroutines.flow.StateFlow;
@@ -29,6 +35,7 @@ public final class FlowRunsViewModel extends ViewModel {
     private final AdjustWait adjustWait;
     private final AppLogger logger;
     private final ExecutorService worker;
+    @Nullable private final FlowDeadlineScheduler deadlines;
     private final MutableStateFlow<FlowRunsScreenState> state;
     private final MutableStateFlow<Long> refreshes = StateFlowKt.MutableStateFlow(0L);
     private final LatestReadPipeline<Long, List<FlowRunSummary>> reads;
@@ -36,13 +43,17 @@ public final class FlowRunsViewModel extends ViewModel {
     private long errorSequence;
     private boolean cleared;
 
-    FlowRunsViewModel(Supplier<List<FlowRunSummary>> load, AdjustWait adjustWait,
-                      AppLogger logger, ExecutorService worker, long initialEpochMillis) {
+    FlowRunsViewModel(Supplier<List<FlowRunSummary>> load, Runnable prepare, AdjustWait adjustWait,
+                      AppLogger logger, ExecutorService worker, long initialEpochMillis,
+                      @Nullable LongSupplier deadlineClock) {
         this.adjustWait = adjustWait;
         this.logger = logger;
         this.worker = worker;
         state = StateFlowKt.MutableStateFlow(FlowRunsScreenState.idle(initialEpochMillis).withLoading(true));
-        reads = LatestReadPipeline.reading(refreshes, worker, ignored -> load.get(),
+        deadlines = deadlineClock == null ? null : new FlowDeadlineScheduler(
+                new Handler(Looper.getMainLooper()), deadlineClock,
+                () -> dispatch(FlowRunsAction.refresh()));
+        reads = LatestReadPipeline.prepared(refreshes, worker, ignored -> prepare.run(), ignored -> load.get(),
                 this::publishRuns, this::readFailed);
     }
 
@@ -77,7 +88,9 @@ public final class FlowRunsViewModel extends ViewModel {
     }
 
     private synchronized void publishRuns(List<FlowRunSummary> runs) {
-        if (!cleared) state.setValue(state.getValue().withRuns(runs));
+        if (cleared) return;
+        if (deadlines != null) deadlines.update(runs);
+        state.setValue(state.getValue().withRuns(runs));
     }
 
     private synchronized void readFailed(Throwable error) {
@@ -110,8 +123,13 @@ public final class FlowRunsViewModel extends ViewModel {
         return current.withError(++errorSequence, message);
     }
 
+    public void setFlowForeground(boolean foreground) {
+        if (deadlines != null) deadlines.setForeground(foreground);
+    }
+
     @Override protected synchronized void onCleared() {
         cleared = true;
+        if (deadlines != null) deadlines.close();
         reads.close();
         worker.shutdown();
     }
@@ -129,11 +147,13 @@ public final class FlowRunsViewModel extends ViewModel {
             long nowEpochMillis = container.clock.now().atZone(container.zones.zoneId())
                     .toInstant().toEpochMilli();
             return (T) new FlowRunsViewModel(container.flows.loadFlowRuns::execute,
+                    container.currentDay::activateReadyFlows,
                     (runId, waitId, readyAt) -> {
                         container.flows.runtime.adjustWait(runId, waitId, readyAt);
                         container.flowWakeScheduler.reschedule();
                     },
-                    container.logger, Executors.newSingleThreadExecutor(), nowEpochMillis);
+                    container.logger, Executors.newSingleThreadExecutor(), nowEpochMillis,
+                    container.moments::nowEpochMillis);
         }
     }
 }

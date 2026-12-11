@@ -50,6 +50,7 @@ public final class AppContainer {
     public final AppDatabase database;
     public final DatabaseInvalidationSource databaseInvalidations;
     public final Clock clock;
+    final MomentSource moments;
     public final ZoneIdProvider zones;
     public final IdGenerator ids;
     public final AppLogger logger;
@@ -64,6 +65,7 @@ public final class AppContainer {
     public final PresentationInvalidationSource presentationInvalidations;
     public final AppAppearance appearance;
     public final DashboardPresenter dashboardPresenter;
+    public final CurrentDayPreparation currentDay;
     public final UiTextProvider texts;
     public final AppExecutors executors;
     public final WidgetUpdateCoordinator widgetUpdates;
@@ -81,8 +83,14 @@ public final class AppContainer {
 
     public AppContainer(Context context, Clock clock, ZoneIdProvider zones,
                         IdGenerator ids, AppLogger logger, DatabaseFactory databases) {
+        this(context, clock, zones, ids, logger, databases, new SystemMomentSource());
+    }
+
+    AppContainer(Context context, Clock clock, ZoneIdProvider zones,
+                 IdGenerator ids, AppLogger logger, DatabaseFactory databases, MomentSource moments) {
         Context app = context.getApplicationContext();
         this.clock = clock;
+        this.moments = moments;
         this.zones = zones;
         this.ids = ids;
         this.logger = logger;
@@ -94,7 +102,7 @@ public final class AppContainer {
                 new AndroidTimerScheduler(app), new TimerNotificationPublisher(app),
                 new AndroidTimerClock(), executors.timerSerial, logger);
         ApplicationUseCaseComposition useCases = new ApplicationUseCaseComposition(database,
-                clock, new SystemMomentSource(), ids, uiPreferences, timers);
+                clock, moments, ids, uiPreferences, timers);
         this.catalog = useCases.catalog;
         this.today = useCases.today;
         this.flows = useCases.flows;
@@ -109,10 +117,9 @@ public final class AppContainer {
                 calendarInvalidations, preferenceInvalidations, clockInvalidations);
         this.appearance = new AppAppearance(uiPreferences, clock, zones, presentationInvalidations);
         this.flowWakeScheduler = new FlowWakeScheduler(app, flows.activateReadyFlows, logger);
+        this.currentDay = useCases.currentDay(flowWakeScheduler::reschedule);
         this.dashboardPresenter = new DashboardPresenter(clock, today.loadDashboard,
-                today.materializeDue, new DashboardUiMapper(texts), today.applyComboDecay,
-                today.settlePreviousPartialOccurrences, flows.activateReadyFlows,
-                flowWakeScheduler::reschedule);
+                new DashboardUiMapper(texts), currentDay);
         this.widgetUpdates = WidgetUpdateCoordinator.create(app, this, executors.widgetSerial);
         this.updateConfiguration = BuildConfig.DEBUG
                 ? UpdateConfiguration.development(BuildConfig.UPDATE_REPOSITORY_OWNER,

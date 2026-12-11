@@ -38,20 +38,24 @@ public final class SettlePreviousPartialOccurrences {
     }
 
     public boolean execute() {
+        return execute(clock.today());
+    }
+
+    public boolean execute(java.time.LocalDate planningDay) {
         boolean changed = false;
         for (Occurrence candidate : today.openOccurrences()) {
             if (candidate.kind == OccurrenceKind.FLOW_STEP
-                    || !candidate.scheduledOn.isBefore(clock.today())) continue;
+                    || !candidate.scheduledOn.isBefore(planningDay)) continue;
             changed |= transactions.inExecutionTransaction(TransactionRunner.Owner.OCCURRENCE, candidate.id,
-                    () -> settle(candidate.id));
+                    () -> settle(candidate.id, planningDay));
         }
         return changed;
     }
 
-    private boolean settle(String occurrenceId) {
+    private boolean settle(String occurrenceId, java.time.LocalDate planningDay) {
         Occurrence occurrence = today.findOccurrence(occurrenceId);
         if (occurrence == null || occurrence.kind == OccurrenceKind.FLOW_STEP || occurrence.state != OccurrenceState.OPEN
-                || !occurrence.scheduledOn.isBefore(clock.today())
+                || !occurrence.scheduledOn.isBefore(planningDay)
                 || placements.preservesOccurrence(occurrenceId))
             return false;
         boolean changed = false;

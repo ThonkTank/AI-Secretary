@@ -9,16 +9,16 @@ final class TaskActionHandler {
         void complete(String occurrenceId);
         void defer(String occurrenceId);
         void toggleStep(String stepId);
-        void materializeDue();
+        void prepareCurrentDay();
     }
 
     private final Actions actions;
 
     TaskActionHandler(AppContainer container) {
-        this(container.today);
+        this(container.today, container.currentDay::prepare);
     }
 
-    TaskActionHandler(TodayUseCases today) {
+    TaskActionHandler(TodayUseCases today, Runnable prepareCurrentDay) {
         this(new Actions() {
             @Override public void complete(String occurrenceId) {
                 today.complete.execute(occurrenceId);
@@ -31,8 +31,8 @@ final class TaskActionHandler {
             @Override public void toggleStep(String stepId) {
                 today.toggleStep.execute(stepId, null);
             }
-            @Override public void materializeDue() {
-                today.materializeDue.execute();
+            @Override public void prepareCurrentDay() {
+                prepareCurrentDay.run();
             }
         });
     }
@@ -52,7 +52,7 @@ final class TaskActionHandler {
         } else {
             throw new IllegalArgumentException("Unsupported widget action: " + action);
         }
-        actions.materializeDue();
+        actions.prepareCurrentDay();
     }
 
     private static String required(Intent intent, String key) {

@@ -13,49 +13,69 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
 
 public final class WidgetContentReaderTest {
+    @Test public void pendingClockCycleReadsTheDayActuallyPrepared() {
+        LocalDate yesterday = LocalDate.of(2026, 8, 21);
+        var actualDay = new AtomicReference<>(yesterday);
+        var readDay = new AtomicReference<LocalDate>();
+        var reader = new WidgetContentReader(() -> actualDay.updateAndGet(day -> day.plusDays(1)),
+                date -> {
+                    readDay.set(date);
+                    return new Dashboard(0, List.of(), Map.of(), List.of());
+                }, () -> new CalendarResult.Success(List.of()),
+                new WidgetDashboardMapper((id, args) -> ""));
+        // The clock signal was captured before midnight; preparation crosses the boundary.
+        // No subsequent invalidation has arrived yet.
+        reader.prepare(INITIAL, yesterday, 0L);
+        reader.loadPrepared(DayPalette.at(LocalTime.MIDNIGHT, DayPalette.Mode.AUTO));
+        assertEquals(actualDay.get(), readDay.get());
+    }
+
     @Test public void clockSizeAndAppearanceReuseContentsUntilDeadlineDayOrDataChanges() {
         var preparations = new AtomicInteger();
         var reads = new AtomicInteger();
         var calendars = new AtomicInteger();
         var wait = FlowChainFixtures.run("run", "Start", FlowChainUiModel.Mode.COUNTDOWN, 20L);
-        var reader = new WidgetContentReader(preparations::incrementAndGet,
-                day -> new Dashboard(0, List.of(), Map.of(), reads.incrementAndGet() == 1
+        LocalDate day = LocalDate.of(2026, 8, 21);
+        var actualDay = new AtomicReference<>(day);
+        var reader = new WidgetContentReader(() -> { preparations.incrementAndGet(); return actualDay.get(); },
+                date -> new Dashboard(0, List.of(), Map.of(), reads.incrementAndGet() == 1
                         ? List.of(wait) : List.of()), () -> {
                     calendars.incrementAndGet();
                     return new CalendarResult.Success(List.of());
                 }, new WidgetDashboardMapper((id, args) -> ""));
-        LocalDate day = LocalDate.of(2026, 8, 21);
         var palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO);
         reader.prepare(INITIAL, day, 0L);
-        reader.load(day, palette);
+        reader.loadPrepared(palette);
         for (int tick = 1; tick <= 10; tick++) {
             for (var cause : List.of(CLOCK, WIDGET_HOST, DISPLAY_PREFERENCES)) {
                 reader.prepare(cause, day, tick);
-                reader.load(day, palette);
+                reader.loadPrepared(palette);
             }
         }
         assertEquals(1, preparations.get());
         assertEquals(1, reads.get());
         assertEquals(1, calendars.get());
         reader.prepare(CLOCK, day, 20L);
-        reader.load(day, palette);
+        reader.loadPrepared(palette);
         assertEquals(2, preparations.get());
         assertEquals(2, reads.get());
         reader.prepare(DATABASE, day, 21L);
         // A host event supersedes the pending read, but cannot undo its invalidation.
         reader.prepare(WIDGET_HOST, day, 22L);
-        reader.load(day, palette);
+        reader.loadPrepared(palette);
         assertEquals(3, reads.get());
         reader.prepare(CALENDAR, day, 23L);
-        reader.load(day, palette);
+        reader.loadPrepared(palette);
         assertEquals(3, preparations.get());
         assertEquals(3, reads.get());
         assertEquals(2, calendars.get());
+        actualDay.set(day.plusDays(1));
         reader.prepare(CLOCK, day.plusDays(1), 24L);
-        reader.load(day.plusDays(1), palette);
+        reader.loadPrepared(palette);
         assertEquals(4, preparations.get());
         assertEquals(4, reads.get());
         assertEquals(3, calendars.get());

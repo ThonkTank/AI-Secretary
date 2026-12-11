@@ -135,7 +135,8 @@ public final class TaskWritePathTest {
         assertEquals(2, scheduled.size());
         TimerManager cold = timers();
         assertTrue(cold.snapshot().sessions.isEmpty());
-        new TaskActionHandler(composition(cold).today).handle(new Intent(TaskActionReceiver.TOGGLE_STEP)
+        var coldApp = composition(cold);
+        new TaskActionHandler(coldApp.today, coldApp.currentDay(() -> { })::prepare).handle(new Intent(TaskActionReceiver.TOGGLE_STEP)
                 .putExtra(TaskActionReceiver.EXTRA_STEP_ID, stepId));
         assertTrue(repository.steps.findOccurrenceStep(stepId).done);
         assertTrue(database.timers().forStep(stepId).isEmpty());
@@ -240,7 +241,7 @@ public final class TaskWritePathTest {
         var action = applied.<android.widget.TextView>findViewById(R.id.widget_action);
         assertEquals(android.view.View.VISIBLE, applied.findViewById(R.id.widget_action_target).getVisibility());
         assertEquals(context.getString(R.string.action_complete_rest), action.getText().toString());
-        new TaskActionHandler(app.today).handle(new Intent(TaskActionReceiver.COMPLETE)
+        new TaskActionHandler(app.today, app.currentDay(() -> { })::prepare).handle(new Intent(TaskActionReceiver.COMPLETE)
             .putExtra(TaskActionReceiver.EXTRA_OCCURRENCE_ID, ui.primaryActionId));
         assertTrue(repository.steps.findOccurrenceStep(stepId).done);
         assertNull(database.timers().find(timerId));
@@ -409,6 +410,32 @@ public final class TaskWritePathTest {
         String currentStep = repository.steps.occurrenceSteps(repository.today.openOccurrence(old.taskId).id).get(0).id;
         assertNotEquals(previousStep, currentStep);
         assertNotNull(database.timers().find(startTimer(currentStep)));
+    }
+
+    @Test public void currentDayPreparationRetiresOldTimerBeforeWakeAndKeepsNewTimer() {
+        String previousStep = openStep();
+        String previousTimer = startTimer(previousStep);
+        String previousId = repository.steps.findOccurrenceStep(previousStep).occurrenceId;
+        var previous = repository.today.findOccurrence(previousId);
+        day = day.plusDays(1);
+        var wakes = new java.util.concurrent.atomic.AtomicInteger();
+        var preparation = app.currentDay(() -> {
+            assertEquals(OccurrenceState.MISSED, repository.today.findOccurrence(previousId).state);
+            assertNull(database.timers().find(previousTimer));
+            assertEquals(1L, cancelled.stream().filter(previousTimer::equals).count());
+            wakes.incrementAndGet();
+        });
+
+        assertEquals(day, preparation.prepareDate());
+        assertEquals(1, wakes.get());
+        String currentStep = repository.steps.occurrenceSteps(
+                repository.today.openOccurrence(previous.taskId).id).get(0).id;
+        assertNotEquals(previousStep, currentStep);
+        String currentTimer = startTimer(currentStep);
+        assertEquals(day, preparation.readCurrent().date());
+        assertEquals(2, wakes.get());
+        assertNotNull(database.timers().find(currentTimer));
+        assertFalse(cancelled.contains(currentTimer));
     }
 
     private Occurrence training() {

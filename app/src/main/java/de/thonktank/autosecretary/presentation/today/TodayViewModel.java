@@ -143,7 +143,7 @@ public final class TodayViewModel extends ViewModel {
         this.flows = flows;
         this.flowDeadlines = flowDeadlines;
         this.catalog = catalog;
-        this.contents = new TodayContentReader(clock::today, dashboard::prepare, dashboard::loadOverview, calendar::loadToday);
+        this.contents = new TodayContentReader(clock::today, dashboard::prepareDate, dashboard::loadOverview, calendar::loadToday);
         this.preferences = preferences;
         this.clock = clock;
         this.logger = logger;

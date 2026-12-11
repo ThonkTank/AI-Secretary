@@ -87,50 +87,82 @@ public final class MaterializeDueOccurrences {
         this.graphRuns = graphRuns;
     }
 
+    public enum PreparationResult {
+        DAY_CHANGED, DAY_CHANGED_AFTER_SETTLEMENT, UNCHANGED, CHANGED;
+
+        public boolean dayChanged() {
+            return this == DAY_CHANGED || this == DAY_CHANGED_AFTER_SETTLEMENT;
+        }
+
+        public boolean changed() {
+            return this == CHANGED || this == DAY_CHANGED_AFTER_SETTLEMENT;
+        }
+    }
+
+    /** Standalone planning for isolated domain callers. */
     public boolean execute() {
+        return transactions.inTransaction(() -> materialize(clock.today()));
+    }
+
+    /**
+     * Settle and plan under one writer so progress cannot be booked between them.
+     * The composed settlement uses the same transaction runner (including timer tracking).
+     * A changed day must be retried before any planning for that new day.
+     */
+    public PreparationResult executePrepared(LocalDate preparedDay,
+                                             SettlePreviousPartialOccurrences settlement) {
         return transactions.inTransaction(() -> {
-            LocalDate currentDate = clock.today();
-            List<Task> active = catalog.activeTasks();
-            List<TaskId> taskIds = new ArrayList<>();
-            for (Task task : active) taskIds.add(task.id);
-            Map<TaskId, List<TaskStepTemplate>> templates = groupTemplates(
-                    steps.templatesFor(taskIds));
-            TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntriesFor(taskIds));
-            Map<String, Integer> scheduleRanks = scheduleRanks(schedule.entries());
-            List<Occurrence> planningRows = today.planningOccurrences(currentDate);
-            Map<TaskId, List<Occurrence>> occurrences = groupOccurrences(planningRows);
-            boolean hasAccumulatingTasks = active.stream().anyMatch(task ->
-                    task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE);
-            List<Occurrence> pending = hasAccumulatingTasks
-                    ? today.pendingAccumulatedCarries(currentDate) : Collections.emptyList();
-            Map<TaskId, List<Occurrence>> carries = groupOccurrences(pending);
-            Set<String> occurrenceIds = new java.util.LinkedHashSet<>();
-            for (Occurrence occurrence : pending) occurrenceIds.add(occurrence.id);
-            for (Task task : active) {
-                if (task.kind != de.thonktank.autosecretary.domain.model.TaskKind.FLOW
-                        && task.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE)
-                    OccurrenceCarryForward.addStepSources(
-                            occurrences.getOrDefault(task.id, Collections.emptyList()), currentDate, occurrenceIds);
-            }
-            Map<String, List<OccurrenceStep>> stepsByOccurrence = groupSteps(
-                    steps.occurrenceStepsFor(new ArrayList<>(occurrenceIds)));
-            Map<TaskSlot, Integer> globalNextOrders = nextOrders(planningRows);
-            Set<String> resumableOccurrences = Collections.emptySet();
-            if (planningRows.stream().anyMatch(row -> row.state == OccurrenceState.OPEN
-                    && row.scheduledOn.isBefore(currentDate))) {
-                transactions.trackExecution(TransactionRunner.Owner.ROLLOVER, currentDate.toString());
-                resumableOccurrences = TaskResumption.occurrencesToPreserve(placements.resumptions());
-            }
-            boolean changed = false;
-            for (Task task : active)
-                changed |= prepareTask(task, currentDate,
-                        occurrences.getOrDefault(task.id, Collections.emptyList()),
-                        carries.getOrDefault(task.id, Collections.emptyList()),
-                        templates.getOrDefault(task.id, Collections.emptyList()),
-                        globalNextOrders, stepsByOccurrence, schedule, scheduleRanks, resumableOccurrences);
-            placements.pruneTodayPlacements();
-            return changed;
+            if (!preparedDay.equals(clock.today())) return PreparationResult.DAY_CHANGED;
+            boolean settled = settlement != null && settlement.execute(preparedDay);
+            if (!preparedDay.equals(clock.today()))
+                return settled ? PreparationResult.DAY_CHANGED_AFTER_SETTLEMENT
+                        : PreparationResult.DAY_CHANGED;
+            boolean materialized = materialize(preparedDay);
+            return settled || materialized ? PreparationResult.CHANGED : PreparationResult.UNCHANGED;
         });
+    }
+
+    private boolean materialize(LocalDate currentDate) {
+        List<Task> active = catalog.activeTasks();
+        List<TaskId> taskIds = new ArrayList<>();
+        for (Task task : active) taskIds.add(task.id);
+        Map<TaskId, List<TaskStepTemplate>> templates = groupTemplates(
+                steps.templatesFor(taskIds));
+        TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntriesFor(taskIds));
+        Map<String, Integer> scheduleRanks = scheduleRanks(schedule.entries());
+        List<Occurrence> planningRows = today.planningOccurrences(currentDate);
+        Map<TaskId, List<Occurrence>> occurrences = groupOccurrences(planningRows);
+        boolean hasAccumulatingTasks = active.stream().anyMatch(task ->
+                task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE);
+        List<Occurrence> pending = hasAccumulatingTasks
+                ? today.pendingAccumulatedCarries(currentDate) : Collections.emptyList();
+        Map<TaskId, List<Occurrence>> carries = groupOccurrences(pending);
+        Set<String> occurrenceIds = new java.util.LinkedHashSet<>();
+        for (Occurrence occurrence : pending) occurrenceIds.add(occurrence.id);
+        for (Task task : active) {
+            if (task.kind != de.thonktank.autosecretary.domain.model.TaskKind.FLOW
+                    && task.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE)
+                OccurrenceCarryForward.addStepSources(
+                        occurrences.getOrDefault(task.id, Collections.emptyList()), currentDate, occurrenceIds);
+        }
+        Map<String, List<OccurrenceStep>> stepsByOccurrence = groupSteps(
+                steps.occurrenceStepsFor(new ArrayList<>(occurrenceIds)));
+        Map<TaskSlot, Integer> globalNextOrders = nextOrders(planningRows);
+        Set<String> resumableOccurrences = Collections.emptySet();
+        if (planningRows.stream().anyMatch(row -> row.state == OccurrenceState.OPEN
+                && row.scheduledOn.isBefore(currentDate))) {
+            transactions.trackExecution(TransactionRunner.Owner.ROLLOVER, currentDate.toString());
+            resumableOccurrences = TaskResumption.occurrencesToPreserve(placements.resumptions());
+        }
+        boolean changed = false;
+        for (Task task : active)
+            changed |= prepareTask(task, currentDate,
+                    occurrences.getOrDefault(task.id, Collections.emptyList()),
+                    carries.getOrDefault(task.id, Collections.emptyList()),
+                    templates.getOrDefault(task.id, Collections.emptyList()),
+                    globalNextOrders, stepsByOccurrence, schedule, scheduleRanks, resumableOccurrences);
+        placements.pruneTodayPlacements();
+        return changed;
     }
 
     private boolean prepareTask(Task task, LocalDate today, List<Occurrence> history,
@@ -143,7 +175,7 @@ public final class MaterializeDueOccurrences {
                 task, schedule, today, history, templates);
         if (task.kind == de.thonktank.autosecretary.domain.model.TaskKind.FLOW) {
             if (graphs == null || graphRuns == null) throw new IllegalStateException("Graph repositories are required for flows");
-            boolean changed = materializeGraphCandidates(task, planned, scheduleRanks);
+            boolean changed = materializeGraphCandidates(task, planned, scheduleRanks, today);
             if (planned.nextDueChanged || planned.materializedCount > 0) {
                 catalog.updateTask(task.afterPlanning(planned.nextDue, planned.materializedCount));
                 changed = true;
@@ -188,7 +220,7 @@ public final class MaterializeDueOccurrences {
     }
 
     private boolean materializeGraphCandidates(Task task, DueDatePlanner.Plan planned,
-                                                Map<String, Integer> scheduleRanks) {
+                                                Map<String, Integer> scheduleRanks, LocalDate planningDay) {
         de.thonktank.autosecretary.domain.model.FlowGraphDefinition definition = graphs.find(task.id);
         if (definition == null) throw new IllegalStateException("Explicit flow has no definition");
         boolean changed = false;
@@ -205,7 +237,7 @@ public final class MaterializeDueOccurrences {
                 if (flows.findFlowTaskSheetPlacement(task.id, due.slot) == null)
                     flows.putFlowTaskSheetPlacement(new FlowTaskSheetPlacement(
                             FlowTaskSheetPlacement.stableId(task.id, due.slot), task.id, due.slot,
-                            clock.today(), (int) Math.max(0, Math.min(Integer.MAX_VALUE, rank))));
+                            planningDay, (int) Math.max(0, Math.min(Integer.MAX_VALUE, rank))));
             }
         }
         return changed;

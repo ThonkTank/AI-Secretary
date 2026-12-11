@@ -3,10 +3,16 @@ package de.thonktank.autosecretary;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.net.Uri;
+import android.content.Intent;
 
 import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
@@ -24,6 +30,7 @@ import de.thonktank.autosecretary.domain.model.TaskOrdering;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.StepAmount;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
@@ -36,18 +43,43 @@ import de.thonktank.autosecretary.domain.usecase.CorrectRepetitionResult;
 import de.thonktank.autosecretary.domain.usecase.FinishStepForToday;
 import de.thonktank.autosecretary.domain.usecase.SettlePreviousPartialOccurrences;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
+import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
+import de.thonktank.autosecretary.presentation.DashboardPresenter;
+import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.infrastructure.AndroidAppLogger;
+import de.thonktank.autosecretary.timer.AndroidTimerClock;
+import de.thonktank.autosecretary.timer.AndroidTimerScheduler;
+import de.thonktank.autosecretary.timer.RoomTimerSessionStore;
+import de.thonktank.autosecretary.timer.TimerAlarmReceiver;
+import de.thonktank.autosecretary.timer.TimerManager;
+import de.thonktank.autosecretary.timer.TimerNotificationPublisher;
+import de.thonktank.autosecretary.timer.TimerSession;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.shadow.api.Shadow;
+import org.robolectric.shadows.ShadowAlarmManager;
 import org.robolectric.annotation.Config;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Collections;
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import de.thonktank.autosecretary.agent.AgentConversationStore;
+import de.thonktank.autosecretary.agent.AgentJsonCodec;
+import de.thonktank.autosecretary.agent.AssistantDay;
+import de.thonktank.autosecretary.agent.BundledAssistant;
+import de.thonktank.autosecretary.agent.RoomAssistantTaskLookup;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
@@ -56,9 +88,10 @@ public final class XpComboRobolectricTest {
     private AppDatabase database;
     private RoomRepositoryFixture repository;
     private TodayUseCases commands;
+    private ApplicationUseCaseComposition app;
     private MutableClock clock;
     private int id;
-    private final java.util.List<androidx.sqlite.db.SimpleSQLiteQuery> obligationReads = new java.util.ArrayList<>();
+    private final java.util.List<androidx.sqlite.db.SimpleSQLiteQuery> obligationReads = Collections.synchronizedList(new java.util.ArrayList<>());
 
     @Before public void setUp() {
         Context context = ApplicationProvider.getApplicationContext();
@@ -70,8 +103,9 @@ public final class XpComboRobolectricTest {
                 }, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
         clock = new MutableClock(today);
-        commands = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
-                ComboPolicySource.defaults()).today;
+        app = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
+                ComboPolicySource.defaults());
+        commands = app.today;
     }
 
     @After public void tearDown() { database.close(); }
@@ -397,6 +431,465 @@ public final class XpComboRobolectricTest {
         assertEquals(2, repository.today.xp());
     }
 
+    @Test public void midnightAtMaterializationEntryPreservesPositivePartialHarvest() {
+        RolloverSnapshot reference = exerciseRollover(false, false);
+        assertHarvestedReference(reference);
+        resetRolloverFixture();
+        RolloverSnapshot actual = exerciseRollover(true, false);
+        assertEquals("HEAD harvest XP", reference.harvestXp(), actual.harvestXp());
+        assertEquals("HEAD harvest count", reference.harvestCount(), actual.harvestCount());
+        assertEquals(reference, actual);
+    }
+
+    @Test public void coldWidgetActionPreservesUnrelatedPositivePartialHarvest() {
+        RolloverSnapshot reference = exerciseRollover(false, true);
+        assertHarvestedReference(reference);
+        resetRolloverFixture();
+        RolloverSnapshot actual = exerciseRollover(true, true);
+        assertEquals("HEAD harvest XP", reference.harvestXp(), actual.harvestXp());
+        assertEquals("HEAD harvest count", reference.harvestCount(), actual.harvestCount());
+        assertEquals(reference, actual);
+    }
+
+    @Test public void concurrentCurrentDayConsumersAcrossMidnightPreserveHarvestAndQueue() throws Exception {
+        RolloverSnapshot reference = exerciseRollover(false, true);
+        assertHarvestedReference(reference);
+        resetRolloverFixture();
+
+        Context context = ApplicationProvider.getApplicationContext();
+        ShadowAlarmManager alarms = Shadow.extract(context.getSystemService(AlarmManager.class));
+        TimerManager timers = new TimerManager(new RoomTimerSessionStore(database),
+                new AndroidTimerScheduler(context), new TimerNotificationPublisher(context),
+                new AndroidTimerClock(), Runnable::run, new AndroidAppLogger());
+        app = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
+                () -> "id-" + ++id, ComboPolicySource.defaults(), timers);
+        commands = app.today;
+        clock.date = today.minusDays(1);
+        createQuantitativeTask(() -> "id-" + ++id, StepAmount.setsReps(3, 10));
+        Occurrence source = repository.today.openOccurrences().get(0);
+        OccurrenceStep step = repository.steps.occurrenceSteps(source.id).get(0);
+        commands.recordRepetitionResult.execute(step.id, 5);
+        assertTrue(vesselXp(source.id, step.id) > 0);
+        timers.start(step.id, "Satzpause", TimerSession.Kind.REST, 3600);
+        TimerSession previousTimer = timers.snapshot().forStep(step.id);
+        assertNotNull(previousTimer);
+        PendingIntent previousAlarm = timerAlarm(context, previousTimer);
+        assertTrue(hasAlarm(alarms, previousAlarm));
+        assertNotNull(database.timers().find(previousTimer.id));
+        TaskId other = app.catalog.create.execute(TaskDefinition.basic("Widget-Ziel",
+                TaskSlot.EVENING, Recurrence.ONCE, 1, 0, List.of()));
+        commands.materializeDue.execute();
+        String widgetId = repository.today.openOccurrence(other, TaskSlot.EVENING).id;
+
+        CountDownLatch todayWaiting = new CountDownLatch(1);
+        CountDownLatch widgetWaiting = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicInteger materializationEntries = new AtomicInteger();
+        AtomicInteger wakeups = new AtomicInteger();
+        // Hold the first two callers before acquiring the shared Room writer.
+        // Chat can finish the same preparation while both earlier callers are still pending.
+        TransactionRunner boundary = new TransactionRunner() {
+            @Override public <T> T inTransaction(Transaction<T> operation) {
+                int entry = materializationEntries.incrementAndGet();
+                if (entry <= 2) {
+                    (entry == 1 ? todayWaiting : widgetWaiting).countDown();
+                    awaitRolloverBarrier(release);
+                }
+                return app.transactions.inTransaction(operation);
+            }
+            @Override public void trackExecution(Owner owner, String ownerId) {
+                app.transactions.trackExecution(owner, ownerId);
+            }
+        };
+        var materialization = new MaterializeDueOccurrences(repository.catalog,
+                new de.thonktank.autosecretary.data.local.RoomStepRepository(database, app.transactions),
+                repository.today, repository.placements, repository.flows, boundary,
+                clock, () -> "id-" + ++id);
+        var preparation = new CurrentDayPreparation(clock, commands.loadDashboard, materialization,
+                commands.settlePreviousPartialOccurrences, commands.applyComboDecay,
+                app.flows.activateReadyFlows, () -> {
+                    assertNull(database.timers().find(previousTimer.id));
+                    assertFalse(hasAlarm(alarms, previousAlarm));
+                    wakeups.incrementAndGet();
+                });
+        var presenter = new DashboardPresenter(clock, commands.loadDashboard,
+                new DashboardUiMapper(new AndroidUiTextProvider(context)), preparation);
+        var assistant = new BundledAssistant(context,
+                new RoomAssistantTaskLookup(database.catalog(), app.catalog.loadAgentTaskCatalog));
+        var workers = Executors.newFixedThreadPool(3);
+        try {
+            var todayRead = workers.submit(presenter::prepareDate);
+            awaitRolloverBarrier(todayWaiting);
+            clock.date = today;
+            var widget = workers.submit(() -> new TaskActionHandler(commands, preparation::prepare)
+                    .handle(new Intent(TaskActionReceiver.COMPLETE)
+                            .putExtra(TaskActionReceiver.EXTRA_OCCURRENCE_ID, widgetId)));
+            awaitRolloverBarrier(widgetWaiting);
+            var chat = workers.submit(() -> assistant.turn(List.of(new AgentConversationStore.Message(
+                    "question", 1, "user", "Was steht heute noch an?", 0)), () -> {
+                var snapshot = preparation.readCurrent();
+                assertEquals(today, snapshot.date());
+                return AssistantDay.from(snapshot.dashboard(), snapshot.date(), null);
+            }));
+            String reply = new AgentJsonCodec().response(chat.get(10, TimeUnit.SECONDS)).message;
+            assertFalse(todayRead.isDone());
+            assertFalse(widget.isDone());
+            release.countDown();
+            assertEquals(today, todayRead.get(10, TimeUnit.SECONDS));
+            widget.get(10, TimeUnit.SECONDS);
+            assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(widgetId).state);
+            assertEquals(reference, rolloverSnapshot(source, step));
+            assertEquals(3, wakeups.get());
+            assertNull(timers.snapshot().forStep(step.id));
+
+            String currentStep = repository.steps.occurrenceSteps(
+                    repository.today.openOccurrence(source.taskId).id).get(0).id;
+            assertNotEquals(step.id, currentStep);
+            timers.start(currentStep, "Neue Satzpause", TimerSession.Kind.REST, 3600);
+            TimerSession currentTimer = timers.snapshot().forStep(currentStep);
+            assertNotNull(currentTimer);
+            PendingIntent currentAlarm = timerAlarm(context, currentTimer);
+            assertTrue(hasAlarm(alarms, currentAlarm));
+
+            var queue = AssistantDay.from(commands.loadDashboard.execute(today), today, null);
+            assertFalse(queue.items.isEmpty());
+            StringBuilder expected = new StringBuilder("Heute ist noch offen:");
+            for (var item : queue.items) {
+                expected.append("\n• ").append(item.title);
+                if (!item.openSteps.isEmpty()) expected.append(" · ").append(String.join(", ", item.openSteps));
+            }
+            assertEquals(expected.toString(), reply);
+            List<String> bookings = allBookingIds();
+            assertEquals(today, preparation.prepareDate());
+            assertEquals(4, wakeups.get());
+            assertNotNull(database.timers().find(currentTimer.id));
+            assertTrue(hasAlarm(alarms, currentAlarm));
+            timers.reset(currentTimer.id);
+            assertFalse(hasAlarm(alarms, currentAlarm));
+            assertEquals(bookings, allBookingIds());
+            assertEquals(reference, rolloverSnapshot(source, step));
+        } finally {
+            release.countDown();
+            workers.shutdownNow();
+            assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test public void widgetProgressAtRolloverWriterEntryMatchesWidgetFirst() throws Exception {
+        BinarySource first = binaryRolloverSource();
+        CurrentDayPreparation firstPreparation = app.currentDay(() -> { });
+        new TaskActionHandler(commands, firstPreparation::prepare).handle(toggle(first));
+        BinaryOutcome expected = binaryOutcome(first);
+        assertEquals(OccurrenceState.HARVESTED_WITH_MISSED_STEPS, expected.state());
+        assertTrue(expected.done());
+        assertFalse(expected.secondDone());
+        assertTrue(expected.vessel() > 0);
+        assertTrue(expected.head() > 0);
+        assertEquals(expected.head(), expected.total());
+
+        resetRolloverFixture();
+        BinarySource racing = binaryRolloverSource();
+        CountDownLatch preparing = new CountDownLatch(1);
+        CountDownLatch enterWriter = new CountDownLatch(1);
+        CountDownLatch booked = new CountDownLatch(1);
+        CountDownLatch refreshWidget = new CountDownLatch(1);
+        AtomicInteger entries = new AtomicInteger();
+        TransactionRunner boundary = new TransactionRunner() {
+            @Override public <T> T inTransaction(Transaction<T> operation) {
+                if (entries.incrementAndGet() == 1) {
+                    preparing.countDown();
+                    awaitRolloverBarrier(enterWriter);
+                }
+                return app.transactions.inTransaction(operation);
+            }
+            @Override public void trackExecution(Owner owner, String ownerId) {
+                app.transactions.trackExecution(owner, ownerId);
+            }
+        };
+        var materialization = new MaterializeDueOccurrences(repository.catalog,
+                new de.thonktank.autosecretary.data.local.RoomStepRepository(database, app.transactions),
+                repository.today, repository.placements, repository.flows, boundary,
+                clock, () -> "id-" + ++id);
+        var preparation = new CurrentDayPreparation(clock, commands.loadDashboard, materialization,
+                commands.settlePreviousPartialOccurrences, commands.applyComboDecay,
+                app.flows.activateReadyFlows, () -> { });
+        var workers = Executors.newFixedThreadPool(2);
+        try {
+            var todayRead = workers.submit(preparation::prepareDate);
+            awaitRolloverBarrier(preparing);
+            var widget = workers.submit(() -> new TaskActionHandler(commands, () -> {
+                booked.countDown();
+                awaitRolloverBarrier(refreshWidget);
+                preparation.prepare();
+            }).handle(toggle(racing)));
+            awaitRolloverBarrier(booked);
+            assertTrue(repository.steps.findOccurrenceStep(racing.stepId()).done);
+            assertEquals(0, repository.today.xp());
+            enterWriter.countDown();
+            assertEquals(today, todayRead.get(10, TimeUnit.SECONDS));
+            // The first preparation, not the later widget refresh, must harvest the accepted work.
+            assertEquals(expected, binaryOutcome(racing));
+            List<String> bookings = allBookingIds();
+            refreshWidget.countDown();
+            widget.get(10, TimeUnit.SECONDS);
+            preparation.prepare();
+            assertEquals(expected, binaryOutcome(racing));
+            assertEquals(bookings, allBookingIds());
+        } finally {
+            enterWriter.countDown();
+            refreshWidget.countDown();
+            workers.shutdownNow();
+            assertTrue(workers.awaitTermination(10, TimeUnit.SECONDS));
+        }
+
+        resetRolloverFixture();
+        BinarySource stale = binaryRolloverSource();
+        CurrentDayPreparation todayFirst = app.currentDay(() -> { });
+        todayFirst.prepare();
+        BinaryOutcome closed = binaryOutcome(stale);
+        assertEquals(OccurrenceState.MISSED, closed.state());
+        assertFalse(closed.done());
+        assertFalse(closed.secondDone());
+        assertEquals(0, closed.vessel());
+        assertEquals(0, closed.head());
+        List<String> bookings = allBookingIds();
+        new TaskActionHandler(commands, todayFirst::prepare).handle(toggle(stale));
+        assertEquals(closed, binaryOutcome(stale));
+        assertEquals(bookings, allBookingIds());
+    }
+
+    private BinarySource binaryRolloverSource() {
+        clock.date = today.minusDays(1);
+        TaskId task = app.catalog.create.execute(TaskDefinition.basic("Binär",
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Erster", "Zweiter")));
+        commands.materializeDue.execute();
+        Occurrence source = repository.today.openOccurrence(task);
+        List<OccurrenceStep> originalSteps = repository.steps.occurrenceSteps(source.id);
+        clock.date = today;
+        return new BinarySource(source, originalSteps.get(0).id, originalSteps.get(1).id);
+    }
+
+    private Intent toggle(BinarySource source) {
+        return new Intent(TaskActionReceiver.TOGGLE_STEP)
+                .putExtra(TaskActionReceiver.EXTRA_STEP_ID, source.stepId());
+    }
+
+    private BinaryOutcome binaryOutcome(BinarySource source) {
+        Occurrence persisted = repository.today.findOccurrence(source.occurrence().id);
+        List<RewardBooking> bookings = repository.today.rewardBookings(persisted.id);
+        int head = bookings.stream().filter(b -> b.target == RewardBooking.Target.HEAD)
+                .mapToInt(b -> b.xpDelta).sum();
+        return new BinaryOutcome(persisted.state, repository.steps.findOccurrenceStep(source.stepId()).done,
+                repository.steps.findOccurrenceStep(source.secondStepId()).done,
+                vesselXp(persisted.id, source.stepId()), head, repository.today.xp(),
+                repository.today.occurrences(persisted.taskId).stream()
+                        .filter(row -> !row.id.equals(persisted.id))
+                        .map(row -> row.id + "|" + row.sourceKey + "|" + row.state).sorted().toList(),
+                bookings.stream().map(b -> b.target + "|" + b.kind + "|" + b.xpDelta
+                        + "|" + b.occurrenceStepId).sorted().toList());
+    }
+
+    private record BinarySource(Occurrence occurrence, String stepId, String secondStepId) {}
+    private record BinaryOutcome(OccurrenceState state, boolean done, boolean secondDone,
+                                 int vessel, int head, int total,
+                                 List<String> followUps, List<String> bookings) {}
+
+    @Test public void failedMaterializationRollsBackHarvestAndRetainsTimerUntilCommit() {
+        Context context = ApplicationProvider.getApplicationContext();
+        ShadowAlarmManager alarms = Shadow.extract(context.getSystemService(AlarmManager.class));
+        TimerManager timers = new TimerManager(new RoomTimerSessionStore(database),
+                new AndroidTimerScheduler(context), new TimerNotificationPublisher(context),
+                new AndroidTimerClock(), Runnable::run, new AndroidAppLogger());
+        var failPlanning = new java.util.concurrent.atomic.AtomicBoolean();
+        app = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(), () -> {
+            if (failPlanning.get()) throw new IllegalStateException("planned materialization failure");
+            return "id-" + ++id;
+        }, ComboPolicySource.defaults(), timers);
+        commands = app.today;
+        clock.date = today.minusDays(1);
+        createQuantitativeTask(() -> "id-" + ++id, StepAmount.setsReps(3, 10));
+        Occurrence source = repository.today.openOccurrences().get(0);
+        OccurrenceStep step = repository.steps.occurrenceSteps(source.id).get(0);
+        commands.recordRepetitionResult.execute(step.id, 5);
+        timers.start(step.id, "Satzpause", TimerSession.Kind.REST, 3600);
+        TimerSession timer = timers.snapshot().forStep(step.id);
+        assertNotNull(timer);
+        PendingIntent alarm = timerAlarm(context, timer);
+        assertTrue(hasAlarm(alarms, alarm));
+        RolloverSnapshot before = rolloverSnapshot(source, step);
+        List<String> beforeBookings = allBookingIds();
+        AtomicInteger wakeups = new AtomicInteger();
+        var preparation = app.currentDay(wakeups::incrementAndGet);
+        clock.date = today;
+        failPlanning.set(true);
+        assertEquals("planned materialization failure",
+                assertThrows(IllegalStateException.class, preparation::prepare).getMessage());
+        assertEquals(before, rolloverSnapshot(source, step));
+        assertEquals(beforeBookings, allBookingIds());
+        assertNotNull(database.timers().find(timer.id));
+        assertNotNull(timers.snapshot().forStep(step.id));
+        assertTrue(hasAlarm(alarms, alarm));
+        assertEquals(0, wakeups.get());
+
+        failPlanning.set(false);
+        assertTrue(preparation.prepare());
+        RolloverSnapshot committed = rolloverSnapshot(source, step);
+        assertHarvestedReference(committed);
+        assertNull(database.timers().find(timer.id));
+        assertNull(timers.snapshot().forStep(step.id));
+        assertFalse(hasAlarm(alarms, alarm));
+        assertEquals(1, wakeups.get());
+        List<String> committedBookings = allBookingIds();
+        preparation.prepare();
+        assertEquals(committedBookings, allBookingIds());
+        assertEquals(committed, rolloverSnapshot(source, step));
+    }
+
+    private static PendingIntent timerAlarm(Context context, TimerSession timer) {
+        PendingIntent alarm = PendingIntent.getBroadcast(context, timer.notificationId,
+                new Intent(context, TimerAlarmReceiver.class)
+                        .setAction(TimerAlarmReceiver.ACTION_FINISH)
+                        .setData(Uri.parse("autosecretary://timer/" + Uri.encode(timer.id))),
+                PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        assertNotNull(alarm);
+        return alarm;
+    }
+
+    private static boolean hasAlarm(ShadowAlarmManager alarms, PendingIntent expected) {
+        return alarms.getScheduledAlarms().stream().anyMatch(alarm -> expected.equals(alarm.operation));
+    }
+
+    private static void awaitRolloverBarrier(CountDownLatch latch) {
+        try {
+            assertTrue("Rollover barrier timed out", latch.await(10, TimeUnit.SECONDS));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
+        }
+    }
+
+    private void resetRolloverFixture() {
+        database.close();
+        id = 0;
+        obligationReads.clear();
+        setUp();
+    }
+
+    private RolloverSnapshot exerciseRollover(boolean counterexample, boolean widget) {
+        clock.date = today.minusDays(1);
+        createQuantitativeTask(() -> "id-" + ++id, StepAmount.setsReps(3, 10));
+        Occurrence source = repository.today.openOccurrences().get(0);
+        OccurrenceStep step = repository.steps.occurrenceSteps(source.id).get(0);
+        assertEquals(OccurrenceState.OPEN, source.state);
+        commands.recordRepetitionResult.execute(step.id, 5);
+        assertEquals(0, repository.today.xp());
+        assertTrue(vesselXp(source.id, step.id) > 0);
+
+        String widgetId = null;
+        if (widget) {
+            TaskId other = app.catalog.create.execute(TaskDefinition.basic("Widget-Ziel",
+                    TaskSlot.EVENING, Recurrence.ONCE, 1, 0, List.of()));
+            commands.materializeDue.execute();
+            widgetId = repository.today.openOccurrence(other, TaskSlot.EVENING).id;
+        }
+
+        MaterializeDueOccurrences materialization = commands.materializeDue;
+        if (!widget && counterexample) {
+            // Move the day at entry to the shared settlement/materialization writer.
+            TransactionRunner boundary = new TransactionRunner() {
+                private boolean crossed;
+                @Override public <T> T inTransaction(Transaction<T> operation) {
+                    return app.transactions.inTransaction(() -> {
+                        if (!crossed) {
+                            crossed = true;
+                            assertEquals(today.minusDays(1), clock.date);
+                            clock.date = today;
+                        }
+                        return operation.execute();
+                    });
+                }
+                @Override public void trackExecution(Owner owner, String ownerId) {
+                    app.transactions.trackExecution(owner, ownerId);
+                }
+            };
+            materialization = new MaterializeDueOccurrences(repository.catalog,
+                    new de.thonktank.autosecretary.data.local.RoomStepRepository(database, app.transactions),
+                    repository.today, repository.placements, repository.flows, boundary,
+                    clock, () -> "id-" + ++id);
+        } else {
+            clock.date = today;
+        }
+
+        DashboardPresenter presenter = new DashboardPresenter(clock, commands.loadDashboard,
+                materialization, new DashboardUiMapper(new AndroidUiTextProvider(
+                        ApplicationProvider.getApplicationContext())), commands.applyComboDecay,
+                commands.settlePreviousPartialOccurrences, app.flows.activateReadyFlows, () -> { });
+        if (widget) {
+            if (counterexample) {
+                new TaskActionHandler(commands, presenter::prepare).handle(new Intent()
+                        .setAction(TaskActionReceiver.COMPLETE)
+                        .putExtra(TaskActionReceiver.EXTRA_OCCURRENCE_ID, widgetId));
+            } else {
+                // Reference: same user action, then the regular stable-day preparation.
+                commands.complete.execute(widgetId);
+            }
+            assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(widgetId).state);
+            if (counterexample) assertHarvestedReference(rolloverSnapshot(source, step));
+        }
+        presenter.prepare();
+        assertEquals(today, clock.date);
+        RolloverSnapshot first = rolloverSnapshot(source, step);
+        List<String> bookingIds = allBookingIds();
+        presenter.prepare();
+        assertEquals(bookingIds, allBookingIds());
+        assertEquals(first, rolloverSnapshot(source, step));
+        return first;
+    }
+
+    private void assertHarvestedReference(RolloverSnapshot reference) {
+        assertEquals(OccurrenceState.COMPLETED, reference.sourceState());
+        assertEquals(Collections.singletonList(5), reference.actuals());
+        assertTrue(reference.harvestXp() > 0);
+        assertEquals(1L, reference.harvestCount());
+        assertEquals(1, reference.followUps().size());
+    }
+
+    private List<String> allBookingIds() {
+        return repository.today.rewardBookings(repository.today.allOccurrences().stream()
+                        .map(row -> row.id).toList()).stream()
+                .map(booking -> booking.id).sorted().toList();
+    }
+
+    private RolloverSnapshot rolloverSnapshot(Occurrence source, OccurrenceStep step) {
+        Occurrence persisted = repository.today.findOccurrence(source.id);
+        OccurrenceStep persistedStep = repository.steps.findOccurrenceStep(step.id);
+        List<RewardBooking> bookings = repository.today.rewardBookings(source.id);
+        int harvestXp = bookings.stream().filter(b -> b.target == RewardBooking.Target.HEAD)
+                .mapToInt(b -> b.xpDelta).sum();
+        long harvestCount = bookings.stream().filter(b -> b.target == RewardBooking.Target.HEAD)
+                .count();
+        return new RolloverSnapshot(persisted.state, persisted.completedOn,
+                persistedStep.done, persistedStep.repetitionProgress.repetitions(),
+                harvestXp, harvestCount, repository.today.xp(),
+                repository.today.occurrences(source.taskId).stream()
+                        .filter(row -> !row.id.equals(source.id))
+                        .map(row -> row.id + "|" + row.sourceKey + "|" + row.state)
+                        .sorted().toList(),
+                bookings.stream().map(b -> b.target + "|" + b.kind + "|" + b.occurrenceStepId
+                        + "|" + b.xpDelta + "|" + b.comboPointDelta + "|" + b.bookedOn
+                        + "|" + b.plannedXp).sorted().toList(),
+                repository.today.combos().stream().map(c -> c.ownerId + "|" + c.points
+                        + "|" + c.settledThroughOn).sorted().toList(),
+                repository.today.openComboObligations().stream()
+                        .map(o -> o.id + "|" + o.occurrenceId).sorted().toList());
+    }
+
+    private record RolloverSnapshot(OccurrenceState sourceState, LocalDate completedOn,
+                                    boolean stepDone, List<Integer> actuals, int harvestXp,
+                                    long harvestCount, int totalXp, List<String> followUps,
+                                    List<String> bookings, List<String> combos,
+                                    List<String> openObligations) {}
+
     private void createQuantitativeTask(
             de.thonktank.autosecretary.domain.usecase.IdGenerator ids, StepAmount amount) {
         TaskStepDefinition step = de.thonktank.autosecretary.testing.StepTestFixtures.definition(null, 0, "Menge", 0, amount, "");
@@ -415,7 +908,7 @@ public final class XpComboRobolectricTest {
     }
 
     private static final class MutableClock implements Clock {
-        LocalDate date;
+        volatile LocalDate date;
         MutableClock(LocalDate date) { this.date = date; }
         @Override public LocalDate today() { return date; }
         @Override public LocalTime time() { return LocalTime.NOON; }

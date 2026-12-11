@@ -999,8 +999,8 @@ public final class PresentationStateRobolectricTest {
 
     @Test public void failedDraftCheckpointKeepsTheDraftAndBlocksCreationUntilRetry() throws Exception {
         java.io.File root = java.io.File.createTempFile("editor-storage", ".tmp", context.getCacheDir());
-        editorViewModel = new TaskEditorViewModel(tasks.catalog, tasks.flows, tasks.today, clock, logger,
-                new AndroidUiTextProvider(context), new SavedStateHandle(), new DirectExecutor(), null, root);
+        editorViewModel = new TaskEditorViewModel(tasks.catalog, tasks.currentDay(() -> { }), clock, logger,
+                new AndroidUiTextProvider(context), new SavedStateHandle(), new DirectExecutor(), root);
         createEditorDraft("Speicherfehler");
         addEditorStep("Schritt");
 
@@ -1647,8 +1647,8 @@ public final class PresentationStateRobolectricTest {
 
     private TaskEditorViewModel newEditorViewModel(SavedStateHandle handle,
                                                     AbstractExecutorService worker) {
-        return new TaskEditorViewModel(tasks.catalog, tasks.flows, tasks.today, clock, logger,
-                new AndroidUiTextProvider(context), handle, worker, null, sessionDirectory());
+        return new TaskEditorViewModel(tasks.catalog, tasks.currentDay(() -> { }), clock, logger,
+                new AndroidUiTextProvider(context), handle, worker, sessionDirectory());
     }
 
     private java.io.File sessionDirectory() {
