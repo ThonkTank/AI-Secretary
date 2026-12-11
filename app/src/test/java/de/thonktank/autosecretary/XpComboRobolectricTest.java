@@ -580,8 +580,9 @@ public final class XpComboRobolectricTest {
         CurrentDayPreparation firstPreparation = app.currentDay(() -> { });
         new TaskActionHandler(commands, firstPreparation::prepare).handle(toggle(first));
         BinaryOutcome expected = binaryOutcome(first);
-        assertEquals(OccurrenceState.COMPLETED, expected.state());
+        assertEquals(OccurrenceState.HARVESTED_WITH_MISSED_STEPS, expected.state());
         assertTrue(expected.done());
+        assertFalse(expected.secondDone());
         assertTrue(expected.vessel() > 0);
         assertTrue(expected.head() > 0);
         assertEquals(expected.head(), expected.total());
@@ -648,6 +649,7 @@ public final class XpComboRobolectricTest {
         BinaryOutcome closed = binaryOutcome(stale);
         assertEquals(OccurrenceState.MISSED, closed.state());
         assertFalse(closed.done());
+        assertFalse(closed.secondDone());
         assertEquals(0, closed.vessel());
         assertEquals(0, closed.head());
         List<String> bookings = allBookingIds();
@@ -662,9 +664,9 @@ public final class XpComboRobolectricTest {
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Erster", "Zweiter")));
         commands.materializeDue.execute();
         Occurrence source = repository.today.openOccurrence(task);
-        String stepId = repository.steps.occurrenceSteps(source.id).get(0).id;
+        List<OccurrenceStep> originalSteps = repository.steps.occurrenceSteps(source.id);
         clock.date = today;
-        return new BinarySource(source, stepId);
+        return new BinarySource(source, originalSteps.get(0).id, originalSteps.get(1).id);
     }
 
     private Intent toggle(BinarySource source) {
@@ -678,6 +680,7 @@ public final class XpComboRobolectricTest {
         int head = bookings.stream().filter(b -> b.target == RewardBooking.Target.HEAD)
                 .mapToInt(b -> b.xpDelta).sum();
         return new BinaryOutcome(persisted.state, repository.steps.findOccurrenceStep(source.stepId()).done,
+                repository.steps.findOccurrenceStep(source.secondStepId()).done,
                 vesselXp(persisted.id, source.stepId()), head, repository.today.xp(),
                 repository.today.occurrences(persisted.taskId).stream()
                         .filter(row -> !row.id.equals(persisted.id))
@@ -686,8 +689,9 @@ public final class XpComboRobolectricTest {
                         + "|" + b.occurrenceStepId).sorted().toList());
     }
 
-    private record BinarySource(Occurrence occurrence, String stepId) {}
-    private record BinaryOutcome(OccurrenceState state, boolean done, int vessel, int head, int total,
+    private record BinarySource(Occurrence occurrence, String stepId, String secondStepId) {}
+    private record BinaryOutcome(OccurrenceState state, boolean done, boolean secondDone,
+                                 int vessel, int head, int total,
                                  List<String> followUps, List<String> bookings) {}
 
     @Test public void failedMaterializationRollsBackHarvestAndRetainsTimerUntilCommit() {

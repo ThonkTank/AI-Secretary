@@ -49,7 +49,9 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
                 Recurrence.DAILY, 1, 0, List.of("Erster Schritt", "Zweiter Schritt")));
         app.currentDay(() -> { }).prepare();
         Occurrence before = repository.today.openOccurrence(source);
-        String step = repository.steps.occurrenceSteps(before.id).get(0).id;
+        var originalSteps = repository.steps.occurrenceSteps(before.id);
+        String step = originalSteps.get(0).id;
+        String unfinishedStep = originalSteps.get(1).id;
         app.today.toggleStep.execute(step);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(before.id).state);
         assertTrue(repository.today.rewardBookings(before.id).stream().anyMatch(
@@ -87,7 +89,10 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
             assertEquals(failRefresh ? 1 : 0, refreshFailures.get());
             assertEquals(1L, repository.catalog.allTasks().stream()
                     .filter(task -> task.title.equals("Neue Aufgabe")).count());
-            assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(before.id).state);
+            assertEquals(OccurrenceState.HARVESTED_WITH_MISSED_STEPS,
+                    repository.today.findOccurrence(before.id).state);
+            assertTrue(repository.steps.findOccurrenceStep(step).done);
+            assertFalse(repository.steps.findOccurrenceStep(unfinishedStep).done);
             var head = repository.today.rewardBookings(before.id).stream()
                     .filter(booking -> booking.target == RewardBooking.Target.HEAD).toList();
             assertEquals(1, head.size());
