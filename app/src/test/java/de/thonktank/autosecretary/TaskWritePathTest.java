@@ -412,6 +412,32 @@ public final class TaskWritePathTest {
         assertNotNull(database.timers().find(startTimer(currentStep)));
     }
 
+    @Test public void currentDayPreparationRetiresOldTimerBeforeWakeAndKeepsNewTimer() {
+        String previousStep = openStep();
+        String previousTimer = startTimer(previousStep);
+        String previousId = repository.steps.findOccurrenceStep(previousStep).occurrenceId;
+        var previous = repository.today.findOccurrence(previousId);
+        day = day.plusDays(1);
+        var wakes = new java.util.concurrent.atomic.AtomicInteger();
+        var preparation = app.currentDay(() -> {
+            assertEquals(OccurrenceState.MISSED, repository.today.findOccurrence(previousId).state);
+            assertNull(database.timers().find(previousTimer));
+            assertEquals(1L, cancelled.stream().filter(previousTimer::equals).count());
+            wakes.incrementAndGet();
+        });
+
+        assertEquals(day, preparation.prepareDate());
+        assertEquals(1, wakes.get());
+        String currentStep = repository.steps.occurrenceSteps(
+                repository.today.openOccurrence(previous.taskId).id).get(0).id;
+        assertNotEquals(previousStep, currentStep);
+        String currentTimer = startTimer(currentStep);
+        assertEquals(day, preparation.readCurrent().date());
+        assertEquals(2, wakes.get());
+        assertNotNull(database.timers().find(currentTimer));
+        assertFalse(cancelled.contains(currentTimer));
+    }
+
     private Occurrence training() {
         var quantitative = new TaskStepDefinition(null, 0, "Sätze", 0, 0,
                 StepPrescription.forAmount(StepAmount.setsReps(2, 8)), "", StepActivationKind.SCHEDULED);
