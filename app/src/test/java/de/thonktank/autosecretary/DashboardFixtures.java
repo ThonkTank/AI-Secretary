@@ -73,7 +73,7 @@ final class DashboardFixtures {
     static WidgetDashboardUiModel widgetDashboard() {
         WidgetTaskUiModel focus = WidgetTaskUiModel.of("steps", "occurrence-steps",
                 "Morgenroutine", false, false, "Rest erledigen", Arrays.asList(
-                        WidgetStepUiModel.of("step-1", "Duschen",
+                        WidgetStepUiModel.requiringApp("step-1", "Duschen",
                                 "3 Sätze · 8 Wiederholungen", true),
                         WidgetStepUiModel.of("step-2", "Anziehen", "", false)));
         return WidgetDashboardUiModel.of(focus, "Rechnung bezahlen");

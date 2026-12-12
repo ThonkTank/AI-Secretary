@@ -13,7 +13,7 @@ Eine kleine, private ADHS-Task-App für Android mit **jetzt**, **danach** und ei
 - Ist-Wiederholungen direkt erfassen und Schritte oder Schrittnotizen im Heute-Tab bearbeiten
 - Sanftes Verschieben mit „Später“, XP-Stufen, Routinegefäßen und einer sichtbaren Kombo-Maserung
 - Uhrzeitabhängiger Heute-Screen im Design „Tiefer Wald, goldener Sonnenaufgang“
-- Vier responsive Homescreen-Widgetgrößen mit direkten Schritt- und Abschlussaktionen
+- Vier responsive Homescreen-Widgetgrößen mit direkten binären Schritt- und Abschlussaktionen; Mengen-/Satzschritte öffnen die App
 - Rein lesende Einbindung aller sichtbaren Kalender über die Android-Kalenderfreigabe
 - Optionen für automatische, helle oder dunkle Darstellung und einen geprüften GitHub-Updatekanal
 - Das Widget zeigt fällige Aufgaben. Selbst gestartete Timer können ihr Ende per Benachrichtigung melden.

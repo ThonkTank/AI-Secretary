@@ -159,6 +159,45 @@ public final class TaskWritePathTest {
         assertTrue(cancelled.isEmpty());
     }
 
+    @Test public void openingQuantitativeStepFromWidgetDoesNotWriteResultsRewardsOrTimers() {
+        var step = new TaskStepDefinition(null, 0, "Sätze", 0, 0,
+                StepPrescription.forAmount(StepAmount.setsReps(2, 8)), "", StepActivationKind.SCHEDULED);
+        var task = new TaskDefinition("Training", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0, 1,
+                TaskBoundKind.FOREVER, null, null, null, null, "", List.of(step));
+        var id = app.catalog.create.execute(task);
+        app.today.materializeDue.execute();
+        String occurrenceId = repository.today.openOccurrence(id).id;
+        String stepId = repository.steps.occurrenceSteps(occurrenceId).get(0).id;
+        app.today.recordSetResult.execute(stepId, new SetResult(6));
+        timers.start(stepId, "Satzpause", TimerSession.Kind.REST, 20);
+        var before = repository.today.rewardBookings(occurrenceId);
+        TimerManager cold = timers();
+        assertTrue(cold.snapshot().sessions.isEmpty());
+        var mapped = new de.thonktank.autosecretary.widget.WidgetDashboardMapper(
+                new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(context))
+                .map(composition(cold).today.loadDashboard.execute(day), day);
+        var model = new de.thonktank.autosecretary.widget.WidgetPresenter(context).present(
+                new de.thonktank.autosecretary.widget.WidgetPresenter.CycleData(mapped,
+                        new de.thonktank.autosecretary.calendar.CalendarResult.PermissionMissing(),
+                        DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO)), WidgetSizeClassifier.Size.WIDE);
+        var applied = new WidgetRemoteViewsFactory(context, new WidgetForestCache()).create(model)
+                .apply(context, new android.widget.FrameLayout(context));
+        org.robolectric.shadows.ShadowApplication shadow =
+                org.robolectric.shadow.api.Shadow.extract(context);
+        applied.findViewById(R.id.widget_step_dot_1).performClick();
+        Intent launched = shadow.getNextStartedActivity();
+        assertNotNull(launched);
+        assertEquals(MainActivity.class.getName(), launched.getComponent().getClassName());
+        assertFalse(shadow.getBroadcastIntents().stream().anyMatch(
+                intent -> TaskActionReceiver.TOGGLE_STEP.equals(intent.getAction())));
+        var stored = repository.steps.findOccurrenceStep(stepId);
+        assertFalse(stored.done);
+        assertEquals(List.of(6), stored.repetitionProgress.repetitions());
+        assertEquals(before.size(), repository.today.rewardBookings(occurrenceId).size());
+        assertEquals(1, database.timers().forStep(stepId).size());
+        assertTrue(cancelled.isEmpty());
+    }
+
     @Test public void failedPlatformCancellationKeepsCommittedToggleSuccessful() {
         String stepId = openStep();
         timers.start(stepId, "Schritt", TimerSession.Kind.DURATION, 10);
