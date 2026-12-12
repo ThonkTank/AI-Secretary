@@ -100,10 +100,7 @@ public final class RoomTodayRepository implements TodayRepository {
         return mapOccurrences(dao.completedOccurrences(states, date.toString()));
     }
     @Override public void assignRewardBookings(String occurrenceStepId, String occurrenceId) {
-        List<RewardAssignmentEntity> assignments = new ArrayList<>();
-        for (String bookingId : dao.rewardBookingIds(occurrenceStepId))
-            assignments.add(new RewardAssignmentEntity(bookingId, occurrenceId));
-        if (!assignments.isEmpty()) dao.putRewardAssignments(assignments);
+        dao.assignRewardBookings(occurrenceStepId, occurrenceId);
     }
     @Override public int xp() {
         StatsEntity value = dao.stats();
@@ -126,7 +123,7 @@ public final class RoomTodayRepository implements TodayRepository {
     }
     @Override public void insertRewardBooking(RewardBooking value) {
         dao.insertRewardBooking(new RewardBookingEntity(value.id, value.transactionId,
-                value.occurrenceId, value.occurrenceStepId, value.ownerId, value.kind.name(),
+                value.originOccurrenceId, value.effectiveOccurrenceId, value.occurrenceStepId, value.ownerId, value.kind.name(),
                 value.target.name(), value.xpDelta, value.comboPointDelta,
                 value.bookedOn.toString(), value.reversesBookingId, value.plannedXp));
     }
@@ -214,7 +211,7 @@ public final class RoomTodayRepository implements TodayRepository {
 
     private static RewardBooking booking(RewardBookingEntity value) {
         return new RewardBooking(value.id, value.transactionId, value.occurrenceId,
-                    value.occurrenceStepId, value.ownerId, RewardBooking.Kind.valueOf(value.kind),
+                    value.effectiveOccurrenceId, value.occurrenceStepId, value.ownerId, RewardBooking.Kind.valueOf(value.kind),
                     RewardBooking.Target.valueOf(value.target), value.xpDelta,
                     value.comboPointDelta, LocalDate.parse(value.bookedOn),
                     value.reversesBookingId, value.plannedXp);

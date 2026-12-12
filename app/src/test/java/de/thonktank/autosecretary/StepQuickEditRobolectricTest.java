@@ -85,7 +85,7 @@ public final class StepQuickEditRobolectricTest {
         EditableStep opened = cases.today.editStep.load(execution);
         assertFalse(opened.prescriptionProtected);
         cases.today.recordSetResult.execute(execution, new SetResult(10));
-        List<String> before = snapshot("repetition_results", "reward_bookings", "reward_assignments", "stats", "combo_progress");
+        List<String> before = snapshot("repetition_results", "reward_bookings", "stats", "combo_progress");
         assertTrue(cases.today.editStep.save(execution, opened.definition(),
                 definition(opened.definition(), "Neu", StepAmount.duration(75), RestTimerPolicy.off(), "Neue Notiz", 0, 0)));
         OccurrenceStep changed = repository.steps.findOccurrenceStep(execution);
@@ -93,7 +93,7 @@ public final class StepQuickEditRobolectricTest {
         assertEquals("Neu", changed.text); assertEquals("Neue Notiz", changed.note);
         assertEquals(List.of(10), changed.repetitionProgress.repetitions());
         assertEquals(StepAmount.duration(75), repository.steps.findTemplate(source).prescription.amount);
-        assertEquals(before, snapshot("repetition_results", "reward_bookings", "reward_assignments", "stats", "combo_progress"));
+        assertEquals(before, snapshot("repetition_results", "reward_bookings", "stats", "combo_progress"));
     }
 
     @Test public void completedExecutionKeepsItsCompletionAndPrescription() {
@@ -179,7 +179,7 @@ public final class StepQuickEditRobolectricTest {
         assertThrows(IllegalArgumentException.class, () -> cases.today.editStep.load(execution));
         OccurrenceStep before = repository.steps.findOccurrenceStep(execution);
         mount(new SavedStateHandle()); idle();
-        List<String> history = snapshot("repetition_results", "reward_bookings", "reward_assignments",
+        List<String> history = snapshot("repetition_results", "reward_bookings",
                 "stats", "combo_progress", "timer_sessions");
         model.dispatch(TodayAction.editStep(execution)); idle();
         assertNull(stepDraft());
@@ -193,7 +193,7 @@ public final class StepQuickEditRobolectricTest {
         assertEquals("Nur Notiz\nErledigt mit 40 kg", after.note);
         assertEquals(before.done, after.done);
         assertEquals(before.prescription, after.prescription);
-        assertEquals(history, snapshot("repetition_results", "reward_bookings", "reward_assignments",
+        assertEquals(history, snapshot("repetition_results", "reward_bookings",
                 "stats", "combo_progress", "timer_sessions"));
     }
 
@@ -226,7 +226,7 @@ public final class StepQuickEditRobolectricTest {
         seed();
         if (orphan) db.steps().deleteTemplate(source);
         List<String> before = snapshot("tasks", "task_steps", "occurrence_steps", "repetition_results",
-                "reward_bookings", "reward_assignments", "stats", "combo_progress", "timer_sessions");
+                "reward_bookings", "stats", "combo_progress", "timer_sessions");
         // This is the old on-device payload, not a round trip through today's serializer.
         Bundle note = new Bundle();
         note.putString("id", execution);
@@ -247,13 +247,13 @@ public final class StepQuickEditRobolectricTest {
         assertEquals("Vorheriger Schreibfehler", restored.error);
         assertFalse(restored.saving);
         assertEquals(before, snapshot("tasks", "task_steps", "occurrence_steps", "repetition_results",
-                "reward_bookings", "reward_assignments", "stats", "combo_progress", "timer_sessions"));
+                "reward_bookings", "stats", "combo_progress", "timer_sessions"));
 
         model.cancelStepDialog();
         assertNull(model.state().getValue().stepDialog);
         assertNull(handle.get("today.stepDialog"));
         assertEquals(before, snapshot("tasks", "task_steps", "occurrence_steps", "repetition_results",
-                "reward_bookings", "reward_assignments", "stats", "combo_progress", "timer_sessions"));
+                "reward_bookings", "stats", "combo_progress", "timer_sessions"));
     }
 
     @Test public void missingStepActionReportsErrorWithoutOpeningNote() {

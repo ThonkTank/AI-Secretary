@@ -151,8 +151,8 @@ public final class GraphFlowRuntimePersistenceTest {
                 + "INSERT INTO occurrences(id,taskId,scheduledOn,state,sortOrder,completedOn,slot,kind,sourceKey,flowRunId,flowExecutionSequence) "
                 + "SELECT 'old-o-'||i,?,'2020-01-01','COMPLETED',0,'2020-01-01','MORNING','FLOW_STEP','fixture-'||i,?,i+100 FROM n",
                 new Object[]{task.value, archived});
-        sql.execSQL("INSERT INTO reward_bookings(id,transactionId,occurrenceId,ownerId,kind,target,xpDelta,comboPointDelta,bookedOn) "
-                + "SELECT 'old-r-'||id,'old-t-'||id,id,?,'STEP_EARNED','VESSEL',1,0,'2020-01-01' "
+        sql.execSQL("INSERT INTO reward_bookings(id,transactionId,occurrenceId,effectiveOccurrenceId,ownerId,kind,target,xpDelta,comboPointDelta,bookedOn) "
+                + "SELECT 'old-r-'||id,'old-t-'||id,id,id,?,'STEP_EARNED','VESSEL',1,0,'2020-01-01' "
                 + "FROM occurrences WHERE id LIKE 'old-o-%'", new Object[]{owner});
 
         assertArrayEquals(baseline, readBudget(active, available.id, owner));
@@ -177,13 +177,12 @@ public final class GraphFlowRuntimePersistenceTest {
         for (var query : queries) if (query.getSql().contains("SUM(xpDelta)")) {
             var plan = new StringBuilder();
             var statement = new androidx.sqlite.db.SimpleSQLiteQuery("EXPLAIN QUERY PLAN " + query.getSql(),
-                    new Object[]{runId, rewardOwner, runId, rewardOwner});
+                    new Object[]{runId, rewardOwner});
             try (var cursor = sql.query(statement)) {
                 while (cursor.moveToNext()) plan.append(cursor.getString(3)).append(' ');
             }
             assertTrue(plan.toString(), plan.toString().contains("index_occurrences_flowRunId"));
-            assertTrue(plan.toString(), plan.toString().contains("index_reward_bookings_occurrenceId"));
-            assertTrue(plan.toString(), plan.toString().contains("index_reward_assignments_occurrenceId"));
+            assertTrue(plan.toString(), plan.toString().contains("index_reward_bookings_effectiveOccurrenceId"));
         }
         return new int[]{queries.size(), returnedRows};
     }

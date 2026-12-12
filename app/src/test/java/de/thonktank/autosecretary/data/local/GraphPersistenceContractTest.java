@@ -427,7 +427,7 @@ public final class GraphPersistenceContractTest {
     private Map<String, String> unchangedRows() {
         Map<String, String> rows = new LinkedHashMap<>();
         for (String table : Arrays.asList("tasks", "task_steps", "occurrences", "occurrence_steps", "reward_bookings",
-                "reward_assignments", "capacity_resources", "flow_candidates", "flow_task_sheet_placements")) {
+                "capacity_resources", "flow_candidates", "flow_task_sheet_placements")) {
             StringBuilder values = new StringBuilder();
             try (Cursor cursor = db.query("SELECT * FROM " + table + " ORDER BY 1")) {
                 while (cursor.moveToNext()) {

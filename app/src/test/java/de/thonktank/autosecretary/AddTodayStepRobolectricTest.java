@@ -66,7 +66,7 @@ public final class AddTodayStepRobolectricTest {
                 0, existing.text, false, existing.prescription, "Frühere Notiz", List.of(),
                 existing.sourceTemplateId, existing.comboOwnerId, null, CarryForwardReason.NONE)));
         List<String> protectedTables = snapshot("tasks", "task_schedule_entries", "occurrences",
-                "repetition_results", "stats", "reward_bookings", "reward_assignments",
+                "repetition_results", "stats", "reward_bookings",
                 "combo_progress", "combo_obligations", "timer_sessions");
         List<String> previousTemplates = rows("SELECT * FROM task_steps ORDER BY id");
         List<String> previousExecutions = rows("SELECT * FROM occurrence_steps ORDER BY id");
@@ -94,7 +94,7 @@ public final class AddTodayStepRobolectricTest {
         assertFalse(created.done);
         assertTrue(created.repetitionProgress.results.isEmpty());
         assertEquals(protectedTables, snapshot("tasks", "task_schedule_entries", "occurrences",
-                "repetition_results", "stats", "reward_bookings", "reward_assignments",
+                "repetition_results", "stats", "reward_bookings",
                 "combo_progress", "combo_obligations", "timer_sessions"));
         assertEquals(previousTemplates, rows("SELECT * FROM task_steps WHERE id<>? ORDER BY id", template.id));
         assertEquals(previousExecutions, rows("SELECT * FROM occurrence_steps WHERE id<>? ORDER BY id", created.id));
@@ -395,7 +395,7 @@ public final class AddTodayStepRobolectricTest {
 
     private List<String> allWrites() {
         return snapshot("tasks", "task_schedule_entries", "task_steps", "occurrences", "occurrence_steps",
-                "repetition_results", "stats", "reward_bookings", "reward_assignments", "combo_progress",
+                "repetition_results", "stats", "reward_bookings", "combo_progress",
                 "combo_obligations", "timer_sessions", "task_write_receipts");
     }
 

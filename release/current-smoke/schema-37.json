@@ -1,0 +1,1521 @@
+{
+  "databaseVersion": 37,
+  "seed": [
+    {
+      "table": "tasks",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "current-smoke-task",
+          "title": "Aktuelles signiertes Update",
+          "recurrence": "ONCE",
+          "intervalDays": 1,
+          "weekdayMask": 0,
+          "ongoing": 0,
+          "conditionText": "",
+          "conditionDone": 0,
+          "archived": 0,
+          "nextDueOn": "2999-12-31",
+          "cadenceAnchorOn": "2999-12-31",
+          "lastScheduledOn": null,
+          "lastCompletedOn": "2000-01-01",
+          "catalogOrder": 4023001,
+          "hasCompletedOccurrence": 1,
+          "estimatedMinutes": 31,
+          "boundKind": "FOREVER",
+          "boundUntilOn": null,
+          "boundWeeks": null,
+          "remainingCount": null,
+          "deadlineOn": null,
+          "note": "Persistenz aktuelles Update",
+          "missedOccurrenceMode": "COLLAPSE",
+          "taskKind": "TASK",
+          "priority": "HIGH"
+        },
+        {
+          "id": "smoke-flow",
+          "title": "Gespeicherter Wäscheablauf",
+          "recurrence": "ONCE",
+          "intervalDays": 1,
+          "weekdayMask": 0,
+          "ongoing": 0,
+          "conditionText": "",
+          "conditionDone": 0,
+          "archived": 1,
+          "nextDueOn": "2999-12-31",
+          "cadenceAnchorOn": "2999-12-31",
+          "lastScheduledOn": null,
+          "lastCompletedOn": "2000-01-01",
+          "catalogOrder": 4023002,
+          "hasCompletedOccurrence": 1,
+          "estimatedMinutes": 31,
+          "boundKind": "FOREVER",
+          "boundUntilOn": null,
+          "boundWeeks": null,
+          "remainingCount": null,
+          "deadlineOn": null,
+          "note": "Persistenz aktuelles Update",
+          "missedOccurrenceMode": "COLLAPSE",
+          "taskKind": "FLOW",
+          "priority": "HIGH"
+        },
+        {
+          "id": "upgrade-deferred-task",
+          "title": "Aufgeschobene Aufgabe",
+          "recurrence": "ONCE",
+          "intervalDays": 1,
+          "weekdayMask": 0,
+          "ongoing": 0,
+          "conditionText": "",
+          "conditionDone": 0,
+          "archived": 0,
+          "nextDueOn": "2999-12-31",
+          "cadenceAnchorOn": "2999-12-31",
+          "lastScheduledOn": null,
+          "lastCompletedOn": "2000-01-01",
+          "catalogOrder": 4023003,
+          "hasCompletedOccurrence": 1,
+          "estimatedMinutes": 31,
+          "boundKind": "FOREVER",
+          "boundUntilOn": null,
+          "boundWeeks": null,
+          "remainingCount": null,
+          "deadlineOn": null,
+          "note": "Persistenz aktuelles Update",
+          "missedOccurrenceMode": "COLLAPSE",
+          "taskKind": "TASK",
+          "priority": "HIGH"
+        },
+        {
+          "id": "upgrade-laundry",
+          "title": "Laufender Waschgang",
+          "recurrence": "ONCE",
+          "intervalDays": 1,
+          "weekdayMask": 0,
+          "ongoing": 0,
+          "conditionText": "",
+          "conditionDone": 0,
+          "archived": 0,
+          "nextDueOn": "2999-12-31",
+          "cadenceAnchorOn": "2999-12-31",
+          "lastScheduledOn": null,
+          "lastCompletedOn": "2000-01-01",
+          "catalogOrder": 4023004,
+          "hasCompletedOccurrence": 1,
+          "estimatedMinutes": 31,
+          "boundKind": "FOREVER",
+          "boundUntilOn": null,
+          "boundWeeks": null,
+          "remainingCount": null,
+          "deadlineOn": null,
+          "note": "Persistenz aktuelles Update",
+          "missedOccurrenceMode": "COLLAPSE",
+          "taskKind": "FLOW",
+          "priority": "HIGH"
+        },
+        {
+          "id": "upgrade-reward-source-task",
+          "title": "Frühere Reward-Quelle",
+          "recurrence": "ONCE",
+          "intervalDays": 1,
+          "weekdayMask": 0,
+          "ongoing": 0,
+          "conditionText": "",
+          "conditionDone": 0,
+          "archived": 1,
+          "nextDueOn": "2999-12-31",
+          "cadenceAnchorOn": "2999-12-31",
+          "lastScheduledOn": null,
+          "lastCompletedOn": "2000-01-01",
+          "catalogOrder": 4023099,
+          "hasCompletedOccurrence": 1,
+          "estimatedMinutes": 31,
+          "boundKind": "FOREVER",
+          "boundUntilOn": null,
+          "boundWeeks": null,
+          "remainingCount": null,
+          "deadlineOn": null,
+          "note": "Persistenz aktuelles Update",
+          "missedOccurrenceMode": "COLLAPSE",
+          "taskKind": "TASK",
+          "priority": "HIGH"
+        }
+      ]
+    },
+    {
+      "table": "task_schedule_entries",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "current-smoke-schedule",
+          "taskId": "current-smoke-task",
+          "slot": "MORNING",
+          "displayOrder": 19
+        },
+        {
+          "id": "upgrade-deferred-task-schedule",
+          "taskId": "upgrade-deferred-task",
+          "slot": "MORNING",
+          "displayOrder": 20
+        },
+        {
+          "id": "upgrade-laundry-schedule",
+          "taskId": "upgrade-laundry",
+          "slot": "MORNING",
+          "displayOrder": 21
+        }
+      ]
+    },
+    {
+      "table": "occurrences",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "current-smoke-history",
+          "taskId": "current-smoke-task",
+          "scheduledOn": "2000-01-01",
+          "state": "COMPLETED",
+          "sortOrder": 2100,
+          "completedOn": "2000-01-01",
+          "slot": "MORNING",
+          "kind": "SCHEDULED",
+          "sourceKey": "current-smoke:history",
+          "flowRunId": null,
+          "flowExecutionSequence": 0
+        },
+        {
+          "id": "current-smoke-open",
+          "taskId": "current-smoke-task",
+          "scheduledOn": "${TODAY}",
+          "state": "OPEN",
+          "sortOrder": 2101,
+          "completedOn": null,
+          "slot": "MORNING",
+          "kind": "SCHEDULED",
+          "sourceKey": "current-smoke:open",
+          "flowRunId": null,
+          "flowExecutionSequence": 0
+        },
+        {
+          "id": "upgrade-deferred",
+          "taskId": "upgrade-deferred-task",
+          "scheduledOn": "${TODAY}",
+          "state": "OPEN",
+          "sortOrder": 2101,
+          "completedOn": null,
+          "slot": "MORNING",
+          "kind": "SCHEDULED",
+          "sourceKey": "upgrade:deferred",
+          "flowRunId": null,
+          "flowExecutionSequence": 0
+        },
+        {
+          "id": "upgrade-reward-source",
+          "taskId": "upgrade-reward-source-task",
+          "scheduledOn": "2000-01-01",
+          "state": "MISSED",
+          "sortOrder": 2100,
+          "completedOn": null,
+          "slot": "MORNING",
+          "kind": "SCHEDULED",
+          "sourceKey": "upgrade:reward-source",
+          "flowRunId": null,
+          "flowExecutionSequence": 0
+        }
+      ]
+    },
+    {
+      "table": "today_placements",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "kind": "OCCURRENCE",
+          "id": "current-smoke-open",
+          "displayOn": "${TODAY}",
+          "slot": "MIDDAY",
+          "position": 17
+        }
+      ]
+    },
+    {
+      "table": "occurrence_steps",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "diagnostic-history-step",
+          "occurrenceId": "current-smoke-history",
+          "position": 0,
+          "text": "Retained completed step",
+          "done": 1,
+          "amountKind": "SETS_REPS",
+          "plannedSets": 2,
+          "plannedReps": 9,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Historischer Rohwert mit getrenntem Ergebnis",
+          "actualRepetitions": "9,unlesbar",
+          "sourceTemplateId": null,
+          "comboOwnerId": "step:diagnostic-history-step",
+          "originOccurrenceId": null,
+          "carryForwardReason": "NONE",
+          "flowRunStepId": null
+        },
+        {
+          "id": "upgrade-deferred-step",
+          "occurrenceId": "upgrade-deferred",
+          "position": 0,
+          "text": "Aufgeschobener Schritt",
+          "done": 0,
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Historischer Rohwert mit getrenntem Ergebnis",
+          "actualRepetitions": "",
+          "sourceTemplateId": null,
+          "comboOwnerId": "step:upgrade-deferred-step",
+          "originOccurrenceId": null,
+          "carryForwardReason": "NONE",
+          "flowRunStepId": null
+        },
+        {
+          "id": "upgrade-transferred-step",
+          "occurrenceId": "current-smoke-history",
+          "position": 1,
+          "text": "Transferierter Schritt",
+          "done": 1,
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "",
+          "actualRepetitions": "",
+          "sourceTemplateId": null,
+          "comboOwnerId": "step:upgrade-transferred-step",
+          "originOccurrenceId": null,
+          "carryForwardReason": "NONE",
+          "flowRunStepId": null
+        }
+      ]
+    },
+    {
+      "table": "repetition_results",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "stepId": "diagnostic-history-step",
+          "slotIndex": 0,
+          "actualRepetitions": 9
+        }
+      ]
+    },
+    {
+      "table": "reward_bookings",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "diagnostic-booking",
+          "transactionId": "diagnostic-transaction",
+          "occurrenceId": "current-smoke-history",
+          "occurrenceStepId": "diagnostic-history-step",
+          "ownerId": "head",
+          "kind": "LEGACY_COMPLETION",
+          "target": "HEAD",
+          "xpDelta": 7,
+          "comboPointDelta": 0,
+          "bookedOn": "2000-01-01",
+          "reversesBookingId": null,
+          "plannedXp": 7,
+          "effectiveOccurrenceId": "current-smoke-history"
+        },
+        {
+          "id": "upgrade-transferred-original",
+          "transactionId": "upgrade-transfer-earned",
+          "occurrenceId": "upgrade-reward-source",
+          "occurrenceStepId": "upgrade-transferred-step",
+          "ownerId": "step:upgrade-transferred-step",
+          "kind": "STEP_EARNED",
+          "target": "VESSEL",
+          "xpDelta": 10,
+          "comboPointDelta": 2,
+          "bookedOn": "2000-01-01",
+          "reversesBookingId": null,
+          "plannedXp": 10,
+          "effectiveOccurrenceId": "current-smoke-history"
+        },
+        {
+          "id": "upgrade-transferred-reversal",
+          "transactionId": "upgrade-transfer-undo",
+          "occurrenceId": "current-smoke-history",
+          "occurrenceStepId": "upgrade-transferred-step",
+          "ownerId": "step:upgrade-transferred-step",
+          "kind": "REVERSAL",
+          "target": "VESSEL",
+          "xpDelta": -10,
+          "comboPointDelta": -2,
+          "bookedOn": "2000-01-01",
+          "reversesBookingId": "upgrade-transferred-original",
+          "plannedXp": 10,
+          "effectiveOccurrenceId": "current-smoke-history"
+        },
+        {
+          "id": "upgrade-transferred-renewed",
+          "transactionId": "upgrade-transfer-renewed",
+          "occurrenceId": "current-smoke-history",
+          "occurrenceStepId": "upgrade-transferred-step",
+          "ownerId": "step:upgrade-transferred-step",
+          "kind": "STEP_EARNED",
+          "target": "VESSEL",
+          "xpDelta": 8,
+          "comboPointDelta": 1,
+          "bookedOn": "2000-01-01",
+          "reversesBookingId": null,
+          "plannedXp": null,
+          "effectiveOccurrenceId": "current-smoke-history"
+        }
+      ]
+    },
+    {
+      "table": "migration_recovery",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "sourceSchema": 24,
+          "sourceTable": "flow_run_steps",
+          "sourceId": "diagnostic-archived-step",
+          "reason": "synthetic missing parent",
+          "payload": "{\"formatVersion\":1,\"columns\":[[\"id\",3,\"diagnostic-archived-step\"],[\"runId\",3,\"synthetic-missing-run\"],[\"note\",3,\"Unveränderter Originalwert\"]]}"
+        }
+      ]
+    },
+    {
+      "table": "timer_sessions",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "diagnostic-timer",
+          "stepId": "diagnostic-history-step",
+          "title": "Expired diagnostic timer",
+          "kind": "REST",
+          "state": "FINISHED",
+          "totalSeconds": 60,
+          "remainingMillis": 0,
+          "targetElapsedRealtime": 1,
+          "targetEpochMillis": 1,
+          "notificationId": 812301,
+          "completionObserved": 1
+        },
+        {
+          "id": "upgrade-paused-timer",
+          "stepId": "upgrade-deferred-step",
+          "title": "Pausierte Satzpause",
+          "kind": "REST",
+          "state": "PAUSED",
+          "totalSeconds": 60,
+          "remainingMillis": 8000,
+          "targetElapsedRealtime": 0,
+          "targetEpochMillis": 0,
+          "notificationId": 812302,
+          "completionObserved": 0
+        }
+      ]
+    },
+    {
+      "table": "task_steps",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "smoke-flow-template",
+          "taskId": "smoke-flow",
+          "position": 0,
+          "text": "Wäsche aufhängen",
+          "weekdayMask": 0,
+          "intervalDays": 1,
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Leine im Keller",
+          "activationKind": "SCHEDULED"
+        },
+        {
+          "id": "wash-definition",
+          "taskId": "upgrade-laundry",
+          "position": 0,
+          "text": "Warten auf Waschgang",
+          "weekdayMask": 0,
+          "intervalDays": 0,
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Leine im Keller",
+          "activationKind": "SCHEDULED"
+        },
+        {
+          "id": "hang-definition",
+          "taskId": "upgrade-laundry",
+          "position": 1,
+          "text": "Wäsche aufhängen",
+          "weekdayMask": 0,
+          "intervalDays": 0,
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Leine im Keller",
+          "activationKind": "FOLLOW_UP"
+        },
+        {
+          "id": "clean-definition",
+          "taskId": "upgrade-laundry",
+          "position": 2,
+          "text": "Maschine reinigen",
+          "weekdayMask": 0,
+          "intervalDays": 0,
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Leine im Keller",
+          "activationKind": "FOLLOW_UP"
+        }
+      ]
+    },
+    {
+      "table": "step_flow_runs",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "smoke-flow-run",
+          "taskId": "smoke-flow",
+          "seedStepId": "smoke-flow-template",
+          "startStepId": "smoke-run-step",
+          "sourceKey": "smoke:flow:finished",
+          "scheduledOn": "2000-01-01",
+          "slot": "MORNING",
+          "queueOrder": 2,
+          "nextExecutionSequence": 2,
+          "createdAtEpochMillis": 946688400000,
+          "updatedAtEpochMillis": 946688460000,
+          "alreadyPaidTau": 7,
+          "collected": 1,
+          "cancelled": 0
+        },
+        {
+          "id": "upgrade-run",
+          "taskId": "upgrade-laundry",
+          "seedStepId": "wash-definition",
+          "startStepId": "wash-run-step",
+          "sourceKey": "upgrade:laundry",
+          "scheduledOn": "${TODAY}",
+          "slot": "MORNING",
+          "queueOrder": 2,
+          "nextExecutionSequence": 2,
+          "createdAtEpochMillis": 946688400000,
+          "updatedAtEpochMillis": 946688460000,
+          "alreadyPaidTau": 0,
+          "collected": 0,
+          "cancelled": 0
+        }
+      ]
+    },
+    {
+      "table": "flow_run_steps",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "smoke-run-step",
+          "runId": "smoke-flow-run",
+          "position": 0,
+          "sourceTemplateId": "smoke-flow-template",
+          "text": "Wäsche aufhängen",
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Gespeicherter Lauf",
+          "delayMode": "FIXED",
+          "defaultDelayMillis": 0,
+          "lastUsedDelayMillis": null,
+          "state": "DONE",
+          "chosenDelayMillis": 0,
+          "readyAtEpochMillis": null,
+          "actionAtEpochMillis": 946688460000,
+          "earnedTau": 7
+        },
+        {
+          "id": "wash-run-step",
+          "runId": "upgrade-run",
+          "position": 0,
+          "sourceTemplateId": "wash-definition",
+          "text": "Warten auf Waschgang",
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "",
+          "delayMode": "FIXED",
+          "defaultDelayMillis": 86400000,
+          "lastUsedDelayMillis": null,
+          "state": "WAITING_TIME",
+          "chosenDelayMillis": 86400000,
+          "readyAtEpochMillis": "${TOMORROW_0800_UTC_MILLIS}",
+          "actionAtEpochMillis": "${TODAY_0800_UTC_MILLIS}",
+          "earnedTau": 0
+        },
+        {
+          "id": "hang-run-step",
+          "runId": "upgrade-run",
+          "position": 1,
+          "sourceTemplateId": "hang-definition",
+          "text": "Wäsche aufhängen",
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "",
+          "delayMode": "FIXED",
+          "defaultDelayMillis": 0,
+          "lastUsedDelayMillis": null,
+          "state": "BLOCKED",
+          "chosenDelayMillis": null,
+          "readyAtEpochMillis": null,
+          "actionAtEpochMillis": null,
+          "earnedTau": 0
+        },
+        {
+          "id": "clean-run-step",
+          "runId": "upgrade-run",
+          "position": 2,
+          "sourceTemplateId": "clean-definition",
+          "text": "Maschine reinigen",
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "",
+          "delayMode": "FIXED",
+          "defaultDelayMillis": 0,
+          "lastUsedDelayMillis": null,
+          "state": "BLOCKED",
+          "chosenDelayMillis": null,
+          "readyAtEpochMillis": null,
+          "actionAtEpochMillis": null,
+          "earnedTau": 0
+        }
+      ]
+    },
+    {
+      "table": "agent_messages",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "smoke-message",
+          "sequence": 1,
+          "role": "assistant",
+          "body": "Ein auf Bestätigung wartender Vorschlag.",
+          "createdAtEpochMillis": 946688400000
+        }
+      ]
+    },
+    {
+      "table": "agent_proposals",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "smoke-proposal",
+          "sourceMessageId": "smoke-message",
+          "status": "PENDING",
+          "payloadJson": "{\"id\":\"smoke-proposal\",\"summary\":\"Aufgabe entfernen\",\"operations\":[{\"kind\":\"DELETE\",\"taskId\":\"current-smoke-task\",\"expectedFingerprint\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}",
+          "createdAtEpochMillis": 946688400000,
+          "resolvedAtEpochMillis": 0
+        }
+      ]
+    },
+    {
+      "table": "task_write_receipts",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "scope": "EDITOR_CREATE",
+          "requestId": "smoke-once",
+          "createdIds": "[\"current-smoke-task\"]"
+        }
+      ]
+    },
+    {
+      "table": "task_resumptions",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "kind": "OCCURRENCE",
+          "ownerId": "upgrade-deferred",
+          "stepId": "",
+          "resumeOn": "${TOMORROW}"
+        }
+      ]
+    },
+    {
+      "table": "flow_run_edges",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "runId": "upgrade-run",
+          "sourceStepId": "wash-run-step",
+          "targetStepId": "hang-run-step"
+        },
+        {
+          "runId": "upgrade-run",
+          "sourceStepId": "wash-run-step",
+          "targetStepId": "clean-run-step"
+        }
+      ]
+    },
+    {
+      "table": "capacity_resources",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "upgrade-machine",
+          "name": "Waschmaschine",
+          "normalizedName": "waschmaschine",
+          "capacity": 1
+        }
+      ]
+    },
+    {
+      "table": "flow_run_resources",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "upgrade-held",
+          "runId": "upgrade-run",
+          "sourceLeaseId": "upgrade-lease",
+          "resourceId": "upgrade-machine",
+          "resourceName": "Waschmaschine",
+          "capacityAtCreation": 1,
+          "units": 1,
+          "state": "ACTIVE",
+          "reservedAtEpochMillis": "${TODAY_0800_UTC_MILLIS}",
+          "activatedAtEpochMillis": "${TODAY_0800_UTC_MILLIS}",
+          "releasedAtEpochMillis": null,
+          "acquireStepId": "wash-run-step",
+          "releaseStepId": "wash-run-step",
+          "releaseAfterWait": 1
+        }
+      ]
+    },
+    {
+      "table": "flow_step_waits",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "stepId": "wash-definition",
+          "mode": "FIXED",
+          "defaultDelayMillis": 86400000,
+          "lastUsedDelayMillis": null
+        },
+        {
+          "stepId": "hang-definition",
+          "mode": "FIXED",
+          "defaultDelayMillis": 0,
+          "lastUsedDelayMillis": null
+        },
+        {
+          "stepId": "clean-definition",
+          "mode": "FIXED",
+          "defaultDelayMillis": 0,
+          "lastUsedDelayMillis": null
+        }
+      ]
+    },
+    {
+      "table": "step_transitions",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "sourceStepId": "wash-definition",
+          "targetStepId": "hang-definition"
+        },
+        {
+          "sourceStepId": "wash-definition",
+          "targetStepId": "clean-definition"
+        }
+      ]
+    },
+    {
+      "table": "step_resource_leases",
+      "conflict": "ABORT",
+      "rows": [
+        {
+          "id": "upgrade-lease",
+          "taskId": "upgrade-laundry",
+          "acquireStepId": "wash-definition",
+          "releaseStepId": "wash-definition",
+          "resourceId": "upgrade-machine",
+          "units": 1,
+          "releaseAfterWait": 1
+        }
+      ]
+    }
+  ],
+  "expectedTarget": [
+    {
+      "table": "tasks",
+      "where": {
+        "id": "current-smoke-task"
+      },
+      "values": {
+        "id": "current-smoke-task",
+        "title": "Aktuelles signiertes Update",
+        "recurrence": "ONCE",
+        "intervalDays": 1,
+        "weekdayMask": 0,
+        "ongoing": 0,
+        "conditionText": "",
+        "conditionDone": 0,
+        "archived": 0,
+        "nextDueOn": "2999-12-31",
+        "cadenceAnchorOn": "2999-12-31",
+        "lastScheduledOn": null,
+        "lastCompletedOn": "2000-01-01",
+        "catalogOrder": 4023001,
+        "hasCompletedOccurrence": 1,
+        "estimatedMinutes": 31,
+        "boundKind": "FOREVER",
+        "boundUntilOn": null,
+        "boundWeeks": null,
+        "remainingCount": null,
+        "deadlineOn": null,
+        "note": "Persistenz aktuelles Update",
+        "missedOccurrenceMode": "COLLAPSE",
+        "taskKind": "TASK",
+        "priority": "HIGH"
+      }
+    },
+    {
+      "table": "tasks",
+      "where": {
+        "id": "smoke-flow"
+      },
+      "values": {
+        "id": "smoke-flow",
+        "title": "Gespeicherter Wäscheablauf",
+        "recurrence": "ONCE",
+        "intervalDays": 1,
+        "weekdayMask": 0,
+        "ongoing": 0,
+        "conditionText": "",
+        "conditionDone": 0,
+        "archived": 1,
+        "nextDueOn": "2999-12-31",
+        "cadenceAnchorOn": "2999-12-31",
+        "lastScheduledOn": null,
+        "lastCompletedOn": "2000-01-01",
+        "catalogOrder": 4023002,
+        "hasCompletedOccurrence": 1,
+        "estimatedMinutes": 31,
+        "boundKind": "FOREVER",
+        "boundUntilOn": null,
+        "boundWeeks": null,
+        "remainingCount": null,
+        "deadlineOn": null,
+        "note": "Persistenz aktuelles Update",
+        "missedOccurrenceMode": "COLLAPSE",
+        "taskKind": "FLOW",
+        "priority": "HIGH"
+      }
+    },
+    {
+      "table": "task_schedule_entries",
+      "where": {
+        "id": "current-smoke-schedule"
+      },
+      "values": {
+        "id": "current-smoke-schedule",
+        "taskId": "current-smoke-task",
+        "slot": "MORNING",
+        "displayOrder": 19
+      }
+    },
+    {
+      "table": "occurrences",
+      "where": {
+        "id": "current-smoke-history"
+      },
+      "values": {
+        "id": "current-smoke-history",
+        "taskId": "current-smoke-task",
+        "scheduledOn": "2000-01-01",
+        "state": "COMPLETED",
+        "sortOrder": 2100,
+        "completedOn": "2000-01-01",
+        "slot": "MORNING",
+        "kind": "SCHEDULED",
+        "sourceKey": "current-smoke:history",
+        "flowRunId": null,
+        "flowExecutionSequence": 0
+      }
+    },
+    {
+      "table": "occurrences",
+      "where": {
+        "id": "current-smoke-open"
+      },
+      "values": {
+        "id": "current-smoke-open",
+        "taskId": "current-smoke-task",
+        "scheduledOn": "${TODAY}",
+        "state": "OPEN",
+        "sortOrder": 2101,
+        "completedOn": null,
+        "slot": "MORNING",
+        "kind": "SCHEDULED",
+        "sourceKey": "current-smoke:open",
+        "flowRunId": null,
+        "flowExecutionSequence": 0
+      }
+    },
+    {
+      "table": "today_placements",
+      "where": {
+        "kind": "OCCURRENCE",
+        "id": "current-smoke-open"
+      },
+      "values": {
+        "kind": "OCCURRENCE",
+        "id": "current-smoke-open",
+        "displayOn": "${TODAY}",
+        "slot": "MIDDAY",
+        "position": 17
+      }
+    },
+    {
+      "table": "occurrence_steps",
+      "where": {
+        "id": "diagnostic-history-step"
+      },
+      "values": {
+        "id": "diagnostic-history-step",
+        "occurrenceId": "current-smoke-history",
+        "position": 0,
+        "text": "Retained completed step",
+        "done": 1,
+        "amountKind": "SETS_REPS",
+        "plannedSets": 2,
+        "plannedReps": 9,
+        "plannedDurationSeconds": null,
+        "restTimerMode": "OFF",
+        "restTimerSeconds": null,
+        "note": "Historischer Rohwert mit getrenntem Ergebnis",
+        "actualRepetitions": "9,unlesbar",
+        "sourceTemplateId": null,
+        "comboOwnerId": "step:diagnostic-history-step",
+        "originOccurrenceId": null,
+        "carryForwardReason": "NONE",
+        "flowRunStepId": null
+      }
+    },
+    {
+      "table": "repetition_results",
+      "where": {
+        "stepId": "diagnostic-history-step",
+        "slotIndex": 0
+      },
+      "values": {
+        "stepId": "diagnostic-history-step",
+        "slotIndex": 0,
+        "actualRepetitions": 9
+      }
+    },
+    {
+      "table": "reward_bookings",
+      "where": {
+        "id": "diagnostic-booking"
+      },
+      "values": {
+        "id": "diagnostic-booking",
+        "transactionId": "diagnostic-transaction",
+        "occurrenceId": "current-smoke-history",
+        "occurrenceStepId": "diagnostic-history-step",
+        "ownerId": "head",
+        "kind": "LEGACY_COMPLETION",
+        "target": "HEAD",
+        "xpDelta": 7,
+        "comboPointDelta": 0,
+        "bookedOn": "2000-01-01",
+        "reversesBookingId": null,
+        "plannedXp": 7,
+        "effectiveOccurrenceId": "current-smoke-history"
+      }
+    },
+    {
+      "table": "migration_recovery",
+      "where": {
+        "sourceSchema": 24,
+        "sourceTable": "flow_run_steps",
+        "sourceId": "diagnostic-archived-step"
+      },
+      "values": {
+        "sourceSchema": 24,
+        "sourceTable": "flow_run_steps",
+        "sourceId": "diagnostic-archived-step",
+        "reason": "synthetic missing parent",
+        "payload": "{\"formatVersion\":1,\"columns\":[[\"id\",3,\"diagnostic-archived-step\"],[\"runId\",3,\"synthetic-missing-run\"],[\"note\",3,\"Unveränderter Originalwert\"]]}"
+      }
+    },
+    {
+      "table": "timer_sessions",
+      "where": {
+        "id": "diagnostic-timer"
+      },
+      "absent": true
+    },
+    {
+      "table": "timer_sessions",
+      "where": {
+        "id": "upgrade-paused-timer"
+      },
+      "values": {
+        "id": "upgrade-paused-timer",
+        "stepId": "upgrade-deferred-step",
+        "title": "Pausierte Satzpause",
+        "kind": "REST",
+        "state": "PAUSED",
+        "totalSeconds": 60,
+        "remainingMillis": 8000,
+        "targetElapsedRealtime": 0,
+        "targetEpochMillis": 0,
+        "notificationId": 812302,
+        "completionObserved": 0
+      }
+    },
+    {
+      "table": "task_steps",
+      "where": {
+        "id": "smoke-flow-template"
+      },
+      "values": {
+        "id": "smoke-flow-template",
+        "taskId": "smoke-flow",
+        "position": 0,
+        "text": "Wäsche aufhängen",
+        "weekdayMask": 0,
+        "intervalDays": 1,
+        "amountKind": "NONE",
+        "plannedSets": null,
+        "plannedReps": null,
+        "plannedDurationSeconds": null,
+        "restTimerMode": "OFF",
+        "restTimerSeconds": null,
+        "note": "Leine im Keller",
+        "activationKind": "SCHEDULED"
+      }
+    },
+    {
+      "table": "step_flow_runs",
+      "where": {
+        "id": "smoke-flow-run"
+      },
+      "values": {
+        "id": "smoke-flow-run",
+        "taskId": "smoke-flow",
+        "seedStepId": "smoke-flow-template",
+        "startStepId": "smoke-run-step",
+        "sourceKey": "smoke:flow:finished",
+        "scheduledOn": "2000-01-01",
+        "slot": "MORNING",
+        "queueOrder": 2,
+        "nextExecutionSequence": 2,
+        "createdAtEpochMillis": 946688400000,
+        "updatedAtEpochMillis": 946688460000,
+        "alreadyPaidTau": 7,
+        "collected": 1,
+        "cancelled": 0
+      }
+    },
+    {
+      "table": "flow_run_steps",
+      "where": {
+        "id": "smoke-run-step"
+      },
+      "values": {
+        "id": "smoke-run-step",
+        "runId": "smoke-flow-run",
+        "position": 0,
+        "sourceTemplateId": "smoke-flow-template",
+        "text": "Wäsche aufhängen",
+        "amountKind": "NONE",
+        "plannedSets": null,
+        "plannedReps": null,
+        "plannedDurationSeconds": null,
+        "restTimerMode": "OFF",
+        "restTimerSeconds": null,
+        "note": "Gespeicherter Lauf",
+        "delayMode": "FIXED",
+        "defaultDelayMillis": 0,
+        "lastUsedDelayMillis": null,
+        "state": "DONE",
+        "chosenDelayMillis": 0,
+        "readyAtEpochMillis": null,
+        "actionAtEpochMillis": 946688460000,
+        "earnedTau": 7
+      }
+    },
+    {
+      "table": "agent_messages",
+      "where": {
+        "id": "smoke-message"
+      },
+      "values": {
+        "id": "smoke-message",
+        "sequence": 1,
+        "role": "assistant",
+        "body": "Ein auf Bestätigung wartender Vorschlag.",
+        "createdAtEpochMillis": 946688400000
+      }
+    },
+    {
+      "table": "agent_proposals",
+      "where": {
+        "id": "smoke-proposal"
+      },
+      "values": {
+        "id": "smoke-proposal",
+        "sourceMessageId": "smoke-message",
+        "status": "PENDING",
+        "payloadJson": "{\"id\":\"smoke-proposal\",\"summary\":\"Aufgabe entfernen\",\"operations\":[{\"kind\":\"DELETE\",\"taskId\":\"current-smoke-task\",\"expectedFingerprint\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}",
+        "createdAtEpochMillis": 946688400000,
+        "resolvedAtEpochMillis": 0
+      }
+    },
+    {
+      "table": "task_write_receipts",
+      "where": {
+        "scope": "EDITOR_CREATE",
+        "requestId": "smoke-once"
+      },
+      "values": {
+        "scope": "EDITOR_CREATE",
+        "requestId": "smoke-once",
+        "createdIds": "[\"current-smoke-task\"]"
+      }
+    },
+    {
+      "table": "tasks",
+      "where": {
+        "id": "upgrade-deferred-task"
+      },
+      "values": {
+        "title": "Aufgeschobene Aufgabe",
+        "taskKind": "TASK"
+      }
+    },
+    {
+      "table": "occurrences",
+      "where": {
+        "id": "upgrade-deferred"
+      },
+      "values": {
+        "state": "OPEN",
+        "taskId": "upgrade-deferred-task",
+        "scheduledOn": "${TODAY}"
+      }
+    },
+    {
+      "table": "occurrence_steps",
+      "where": {
+        "id": "upgrade-deferred-step"
+      },
+      "values": {
+        "occurrenceId": "upgrade-deferred",
+        "done": 0
+      }
+    },
+    {
+      "table": "task_resumptions",
+      "where": {
+        "kind": "OCCURRENCE",
+        "ownerId": "upgrade-deferred",
+        "stepId": ""
+      },
+      "values": {
+        "resumeOn": "${TOMORROW}"
+      }
+    },
+    {
+      "table": "tasks",
+      "where": {
+        "id": "upgrade-laundry"
+      },
+      "values": {
+        "title": "Laufender Waschgang",
+        "archived": 0
+      }
+    },
+    {
+      "table": "step_flow_runs",
+      "where": {
+        "id": "upgrade-run"
+      },
+      "values": {
+        "collected": 0,
+        "taskId": "upgrade-laundry",
+        "startStepId": "wash-run-step",
+        "nextExecutionSequence": 2
+      }
+    },
+    {
+      "table": "flow_run_steps",
+      "where": {
+        "id": "wash-run-step"
+      },
+      "values": {
+        "state": "WAITING_TIME",
+        "readyAtEpochMillis": "${TOMORROW_0800_UTC_MILLIS}",
+        "sourceTemplateId": "wash-definition"
+      }
+    },
+    {
+      "table": "flow_run_steps",
+      "where": {
+        "id": "hang-run-step"
+      },
+      "values": {
+        "state": "BLOCKED",
+        "readyAtEpochMillis": null,
+        "sourceTemplateId": "hang-definition"
+      }
+    },
+    {
+      "table": "flow_run_edges",
+      "where": {
+        "runId": "upgrade-run",
+        "sourceStepId": "wash-run-step",
+        "targetStepId": "hang-run-step"
+      },
+      "values": {
+        "targetStepId": "hang-run-step"
+      }
+    },
+    {
+      "table": "flow_run_steps",
+      "where": {
+        "id": "clean-run-step"
+      },
+      "values": {
+        "state": "BLOCKED",
+        "readyAtEpochMillis": null,
+        "sourceTemplateId": "clean-definition"
+      }
+    },
+    {
+      "table": "flow_run_edges",
+      "where": {
+        "runId": "upgrade-run",
+        "sourceStepId": "wash-run-step",
+        "targetStepId": "clean-run-step"
+      },
+      "values": {
+        "targetStepId": "clean-run-step"
+      }
+    },
+    {
+      "table": "capacity_resources",
+      "where": {
+        "id": "upgrade-machine"
+      },
+      "values": {
+        "capacity": 1
+      }
+    },
+    {
+      "table": "flow_run_resources",
+      "where": {
+        "id": "upgrade-held"
+      },
+      "values": {
+        "runId": "upgrade-run",
+        "state": "ACTIVE",
+        "releaseStepId": "wash-run-step",
+        "releaseAfterWait": 1,
+        "units": 1
+      }
+    },
+    {
+      "table": "task_schedule_entries",
+      "where": {
+        "id": "upgrade-deferred-task-schedule"
+      },
+      "values": {
+        "taskId": "upgrade-deferred-task",
+        "slot": "MORNING"
+      }
+    },
+    {
+      "table": "task_schedule_entries",
+      "where": {
+        "id": "upgrade-laundry-schedule"
+      },
+      "values": {
+        "taskId": "upgrade-laundry",
+        "slot": "MORNING"
+      }
+    },
+    {
+      "table": "task_steps",
+      "where": {
+        "id": "wash-definition"
+      },
+      "values": {
+        "taskId": "upgrade-laundry",
+        "text": "Warten auf Waschgang",
+        "activationKind": "SCHEDULED"
+      }
+    },
+    {
+      "table": "flow_step_waits",
+      "where": {
+        "stepId": "wash-definition"
+      },
+      "values": {
+        "defaultDelayMillis": 86400000
+      }
+    },
+    {
+      "table": "task_steps",
+      "where": {
+        "id": "hang-definition"
+      },
+      "values": {
+        "taskId": "upgrade-laundry",
+        "text": "Wäsche aufhängen",
+        "activationKind": "FOLLOW_UP"
+      }
+    },
+    {
+      "table": "flow_step_waits",
+      "where": {
+        "stepId": "hang-definition"
+      },
+      "values": {
+        "defaultDelayMillis": 0
+      }
+    },
+    {
+      "table": "step_transitions",
+      "where": {
+        "sourceStepId": "wash-definition",
+        "targetStepId": "hang-definition"
+      },
+      "values": {
+        "targetStepId": "hang-definition"
+      }
+    },
+    {
+      "table": "task_steps",
+      "where": {
+        "id": "clean-definition"
+      },
+      "values": {
+        "taskId": "upgrade-laundry",
+        "text": "Maschine reinigen",
+        "activationKind": "FOLLOW_UP"
+      }
+    },
+    {
+      "table": "flow_step_waits",
+      "where": {
+        "stepId": "clean-definition"
+      },
+      "values": {
+        "defaultDelayMillis": 0
+      }
+    },
+    {
+      "table": "step_transitions",
+      "where": {
+        "sourceStepId": "wash-definition",
+        "targetStepId": "clean-definition"
+      },
+      "values": {
+        "targetStepId": "clean-definition"
+      }
+    },
+    {
+      "table": "step_resource_leases",
+      "where": {
+        "id": "upgrade-lease"
+      },
+      "values": {
+        "acquireStepId": "wash-definition",
+        "releaseStepId": "wash-definition",
+        "units": 1,
+        "releaseAfterWait": 1
+      }
+    },
+    {
+      "table": "tasks",
+      "where": {
+        "id": "upgrade-reward-source-task"
+      },
+      "values": {
+        "id": "upgrade-reward-source-task",
+        "title": "Frühere Reward-Quelle",
+        "recurrence": "ONCE",
+        "intervalDays": 1,
+        "weekdayMask": 0,
+        "ongoing": 0,
+        "conditionText": "",
+        "conditionDone": 0,
+        "archived": 1,
+        "nextDueOn": "2999-12-31",
+        "cadenceAnchorOn": "2999-12-31",
+        "lastScheduledOn": null,
+        "lastCompletedOn": "2000-01-01",
+        "catalogOrder": 4023099,
+        "hasCompletedOccurrence": 1,
+        "estimatedMinutes": 31,
+        "boundKind": "FOREVER",
+        "boundUntilOn": null,
+        "boundWeeks": null,
+        "remainingCount": null,
+        "deadlineOn": null,
+        "note": "Persistenz aktuelles Update",
+        "missedOccurrenceMode": "COLLAPSE",
+        "taskKind": "TASK",
+        "priority": "HIGH"
+      }
+    },
+    {
+      "table": "occurrences",
+      "where": {
+        "id": "upgrade-reward-source"
+      },
+      "values": {
+        "id": "upgrade-reward-source",
+        "taskId": "upgrade-reward-source-task",
+        "scheduledOn": "2000-01-01",
+        "state": "MISSED",
+        "sortOrder": 2100,
+        "completedOn": null,
+        "slot": "MORNING",
+        "kind": "SCHEDULED",
+        "sourceKey": "upgrade:reward-source",
+        "flowRunId": null,
+        "flowExecutionSequence": 0
+      }
+    },
+    {
+      "table": "occurrence_steps",
+      "where": {
+        "id": "upgrade-transferred-step"
+      },
+      "values": {
+        "id": "upgrade-transferred-step",
+        "occurrenceId": "current-smoke-history",
+        "position": 1,
+        "text": "Transferierter Schritt",
+        "done": 1,
+        "amountKind": "NONE",
+        "plannedSets": null,
+        "plannedReps": null,
+        "plannedDurationSeconds": null,
+        "restTimerMode": "OFF",
+        "restTimerSeconds": null,
+        "note": "",
+        "actualRepetitions": "",
+        "sourceTemplateId": null,
+        "comboOwnerId": "step:upgrade-transferred-step",
+        "originOccurrenceId": null,
+        "carryForwardReason": "NONE",
+        "flowRunStepId": null
+      }
+    },
+    {
+      "table": "reward_bookings",
+      "where": {
+        "id": "upgrade-transferred-original"
+      },
+      "values": {
+        "id": "upgrade-transferred-original",
+        "transactionId": "upgrade-transfer-earned",
+        "occurrenceId": "upgrade-reward-source",
+        "occurrenceStepId": "upgrade-transferred-step",
+        "ownerId": "step:upgrade-transferred-step",
+        "kind": "STEP_EARNED",
+        "target": "VESSEL",
+        "xpDelta": 10,
+        "comboPointDelta": 2,
+        "bookedOn": "2000-01-01",
+        "reversesBookingId": null,
+        "plannedXp": 10,
+        "effectiveOccurrenceId": "current-smoke-history"
+      }
+    },
+    {
+      "table": "reward_bookings",
+      "where": {
+        "id": "upgrade-transferred-reversal"
+      },
+      "values": {
+        "id": "upgrade-transferred-reversal",
+        "transactionId": "upgrade-transfer-undo",
+        "occurrenceId": "current-smoke-history",
+        "occurrenceStepId": "upgrade-transferred-step",
+        "ownerId": "step:upgrade-transferred-step",
+        "kind": "REVERSAL",
+        "target": "VESSEL",
+        "xpDelta": -10,
+        "comboPointDelta": -2,
+        "bookedOn": "2000-01-01",
+        "reversesBookingId": "upgrade-transferred-original",
+        "plannedXp": 10,
+        "effectiveOccurrenceId": "current-smoke-history"
+      }
+    },
+    {
+      "table": "reward_bookings",
+      "where": {
+        "id": "upgrade-transferred-renewed"
+      },
+      "values": {
+        "id": "upgrade-transferred-renewed",
+        "transactionId": "upgrade-transfer-renewed",
+        "occurrenceId": "current-smoke-history",
+        "occurrenceStepId": "upgrade-transferred-step",
+        "ownerId": "step:upgrade-transferred-step",
+        "kind": "STEP_EARNED",
+        "target": "VESSEL",
+        "xpDelta": 8,
+        "comboPointDelta": 1,
+        "bookedOn": "2000-01-01",
+        "reversesBookingId": null,
+        "plannedXp": null,
+        "effectiveOccurrenceId": "current-smoke-history"
+      }
+    }
+  ]
+}

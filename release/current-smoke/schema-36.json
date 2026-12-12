@@ -112,6 +112,33 @@
           "missedOccurrenceMode": "COLLAPSE",
           "taskKind": "FLOW",
           "priority": "HIGH"
+        },
+        {
+          "id": "upgrade-reward-source-task",
+          "title": "Frühere Reward-Quelle",
+          "recurrence": "ONCE",
+          "intervalDays": 1,
+          "weekdayMask": 0,
+          "ongoing": 0,
+          "conditionText": "",
+          "conditionDone": 0,
+          "archived": 1,
+          "nextDueOn": "2999-12-31",
+          "cadenceAnchorOn": "2999-12-31",
+          "lastScheduledOn": null,
+          "lastCompletedOn": "2000-01-01",
+          "catalogOrder": 4023099,
+          "hasCompletedOccurrence": 1,
+          "estimatedMinutes": 31,
+          "boundKind": "FOREVER",
+          "boundUntilOn": null,
+          "boundWeeks": null,
+          "remainingCount": null,
+          "deadlineOn": null,
+          "note": "Persistenz aktuelles Update",
+          "missedOccurrenceMode": "COLLAPSE",
+          "taskKind": "TASK",
+          "priority": "HIGH"
         }
       ]
     },
@@ -181,6 +208,19 @@
           "sourceKey": "upgrade:deferred",
           "flowRunId": null,
           "flowExecutionSequence": 0
+        },
+        {
+          "id": "upgrade-reward-source",
+          "taskId": "upgrade-reward-source-task",
+          "scheduledOn": "2000-01-01",
+          "state": "MISSED",
+          "sortOrder": 2100,
+          "completedOn": null,
+          "slot": "MORNING",
+          "kind": "SCHEDULED",
+          "sourceKey": "upgrade:reward-source",
+          "flowRunId": null,
+          "flowExecutionSequence": 0
         }
       ]
     },
@@ -240,6 +280,26 @@
           "originOccurrenceId": null,
           "carryForwardReason": "NONE",
           "flowRunStepId": null
+        },
+        {
+          "id": "upgrade-transferred-step",
+          "occurrenceId": "current-smoke-history",
+          "position": 1,
+          "text": "Transferierter Schritt",
+          "done": 1,
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "",
+          "actualRepetitions": "",
+          "sourceTemplateId": null,
+          "comboOwnerId": "step:upgrade-transferred-step",
+          "originOccurrenceId": null,
+          "carryForwardReason": "NONE",
+          "flowRunStepId": null
         }
       ]
     },
@@ -271,6 +331,48 @@
           "bookedOn": "2000-01-01",
           "reversesBookingId": null,
           "plannedXp": 7
+        },
+        {
+          "id": "upgrade-transferred-original",
+          "transactionId": "upgrade-transfer-earned",
+          "occurrenceId": "upgrade-reward-source",
+          "occurrenceStepId": "upgrade-transferred-step",
+          "ownerId": "step:upgrade-transferred-step",
+          "kind": "STEP_EARNED",
+          "target": "VESSEL",
+          "xpDelta": 10,
+          "comboPointDelta": 2,
+          "bookedOn": "2000-01-01",
+          "reversesBookingId": null,
+          "plannedXp": 10
+        },
+        {
+          "id": "upgrade-transferred-reversal",
+          "transactionId": "upgrade-transfer-undo",
+          "occurrenceId": "current-smoke-history",
+          "occurrenceStepId": "upgrade-transferred-step",
+          "ownerId": "step:upgrade-transferred-step",
+          "kind": "REVERSAL",
+          "target": "VESSEL",
+          "xpDelta": -10,
+          "comboPointDelta": -2,
+          "bookedOn": "2000-01-01",
+          "reversesBookingId": "upgrade-transferred-original",
+          "plannedXp": 10
+        },
+        {
+          "id": "upgrade-transferred-renewed",
+          "transactionId": "upgrade-transfer-renewed",
+          "occurrenceId": "current-smoke-history",
+          "occurrenceStepId": "upgrade-transferred-step",
+          "ownerId": "step:upgrade-transferred-step",
+          "kind": "STEP_EARNED",
+          "target": "VESSEL",
+          "xpDelta": 8,
+          "comboPointDelta": 1,
+          "bookedOn": "2000-01-01",
+          "reversesBookingId": null,
+          "plannedXp": null
         }
       ]
     },
@@ -280,6 +382,10 @@
       "rows": [
         {
           "bookingId": "diagnostic-booking",
+          "occurrenceId": "current-smoke-history"
+        },
+        {
+          "bookingId": "upgrade-transferred-original",
           "occurrenceId": "current-smoke-history"
         }
       ]
@@ -871,17 +977,8 @@
         "comboPointDelta": 0,
         "bookedOn": "2000-01-01",
         "reversesBookingId": null,
-        "plannedXp": 7
-      }
-    },
-    {
-      "table": "reward_assignments",
-      "where": {
-        "bookingId": "diagnostic-booking"
-      },
-      "values": {
-        "bookingId": "diagnostic-booking",
-        "occurrenceId": "current-smoke-history"
+        "plannedXp": 7,
+        "effectiveOccurrenceId": "current-smoke-history"
       }
     },
     {
@@ -1287,6 +1384,147 @@
         "releaseStepId": "wash-definition",
         "units": 1,
         "releaseAfterWait": 1
+      }
+    },
+    {
+      "table": "tasks",
+      "where": {
+        "id": "upgrade-reward-source-task"
+      },
+      "values": {
+        "id": "upgrade-reward-source-task",
+        "title": "Frühere Reward-Quelle",
+        "recurrence": "ONCE",
+        "intervalDays": 1,
+        "weekdayMask": 0,
+        "ongoing": 0,
+        "conditionText": "",
+        "conditionDone": 0,
+        "archived": 1,
+        "nextDueOn": "2999-12-31",
+        "cadenceAnchorOn": "2999-12-31",
+        "lastScheduledOn": null,
+        "lastCompletedOn": "2000-01-01",
+        "catalogOrder": 4023099,
+        "hasCompletedOccurrence": 1,
+        "estimatedMinutes": 31,
+        "boundKind": "FOREVER",
+        "boundUntilOn": null,
+        "boundWeeks": null,
+        "remainingCount": null,
+        "deadlineOn": null,
+        "note": "Persistenz aktuelles Update",
+        "missedOccurrenceMode": "COLLAPSE",
+        "taskKind": "TASK",
+        "priority": "HIGH"
+      }
+    },
+    {
+      "table": "occurrences",
+      "where": {
+        "id": "upgrade-reward-source"
+      },
+      "values": {
+        "id": "upgrade-reward-source",
+        "taskId": "upgrade-reward-source-task",
+        "scheduledOn": "2000-01-01",
+        "state": "MISSED",
+        "sortOrder": 2100,
+        "completedOn": null,
+        "slot": "MORNING",
+        "kind": "SCHEDULED",
+        "sourceKey": "upgrade:reward-source",
+        "flowRunId": null,
+        "flowExecutionSequence": 0
+      }
+    },
+    {
+      "table": "occurrence_steps",
+      "where": {
+        "id": "upgrade-transferred-step"
+      },
+      "values": {
+        "id": "upgrade-transferred-step",
+        "occurrenceId": "current-smoke-history",
+        "position": 1,
+        "text": "Transferierter Schritt",
+        "done": 1,
+        "amountKind": "NONE",
+        "plannedSets": null,
+        "plannedReps": null,
+        "plannedDurationSeconds": null,
+        "restTimerMode": "OFF",
+        "restTimerSeconds": null,
+        "note": "",
+        "actualRepetitions": "",
+        "sourceTemplateId": null,
+        "comboOwnerId": "step:upgrade-transferred-step",
+        "originOccurrenceId": null,
+        "carryForwardReason": "NONE",
+        "flowRunStepId": null
+      }
+    },
+    {
+      "table": "reward_bookings",
+      "where": {
+        "id": "upgrade-transferred-original"
+      },
+      "values": {
+        "id": "upgrade-transferred-original",
+        "transactionId": "upgrade-transfer-earned",
+        "occurrenceId": "upgrade-reward-source",
+        "occurrenceStepId": "upgrade-transferred-step",
+        "ownerId": "step:upgrade-transferred-step",
+        "kind": "STEP_EARNED",
+        "target": "VESSEL",
+        "xpDelta": 10,
+        "comboPointDelta": 2,
+        "bookedOn": "2000-01-01",
+        "reversesBookingId": null,
+        "plannedXp": 10,
+        "effectiveOccurrenceId": "current-smoke-history"
+      }
+    },
+    {
+      "table": "reward_bookings",
+      "where": {
+        "id": "upgrade-transferred-reversal"
+      },
+      "values": {
+        "id": "upgrade-transferred-reversal",
+        "transactionId": "upgrade-transfer-undo",
+        "occurrenceId": "current-smoke-history",
+        "occurrenceStepId": "upgrade-transferred-step",
+        "ownerId": "step:upgrade-transferred-step",
+        "kind": "REVERSAL",
+        "target": "VESSEL",
+        "xpDelta": -10,
+        "comboPointDelta": -2,
+        "bookedOn": "2000-01-01",
+        "reversesBookingId": "upgrade-transferred-original",
+        "plannedXp": 10,
+        "effectiveOccurrenceId": "current-smoke-history"
+      }
+    },
+    {
+      "table": "reward_bookings",
+      "where": {
+        "id": "upgrade-transferred-renewed"
+      },
+      "values": {
+        "id": "upgrade-transferred-renewed",
+        "transactionId": "upgrade-transfer-renewed",
+        "occurrenceId": "current-smoke-history",
+        "occurrenceStepId": "upgrade-transferred-step",
+        "ownerId": "step:upgrade-transferred-step",
+        "kind": "STEP_EARNED",
+        "target": "VESSEL",
+        "xpDelta": 8,
+        "comboPointDelta": 1,
+        "bookedOn": "2000-01-01",
+        "reversesBookingId": null,
+        "plannedXp": null,
+        "effectiveOccurrenceId": "current-smoke-history"
       }
     }
   ]

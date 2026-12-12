@@ -78,33 +78,16 @@ public interface TodayDao {
     void insertRewardBooking(RewardBookingEntity booking);
     @Query("SELECT * FROM reward_bookings WHERE id = :id LIMIT 1")
     RewardBookingEntity ledgerRewardBooking(String id);
-    @Query("SELECT COALESCE(SUM(xpDelta),0) FROM ("
-            + "SELECT rb.xpDelta FROM occurrences o CROSS JOIN reward_bookings rb INDEXED BY index_reward_bookings_occurrenceId ON rb.occurrenceId=o.id "
-            + "WHERE o.flowRunId=:runId AND rb.ownerId=:ownerId AND rb.target='VESSEL' "
-            + "AND NOT EXISTS (SELECT 1 FROM reward_assignments a WHERE a.bookingId=rb.id) "
-            + "UNION ALL SELECT rb.xpDelta FROM occurrences o CROSS JOIN reward_assignments a ON a.occurrenceId=o.id "
-            + "CROSS JOIN reward_bookings rb ON rb.id=a.bookingId "
-            + "WHERE o.flowRunId=:runId AND rb.ownerId=:ownerId AND rb.target='VESSEL')")
+    @Query("SELECT COALESCE(SUM(xpDelta),0) FROM occurrences o "
+            + "CROSS JOIN reward_bookings rb INDEXED BY index_reward_bookings_effectiveOccurrenceId "
+            + "ON rb.effectiveOccurrenceId=o.id "
+            + "WHERE o.flowRunId=:runId AND rb.ownerId=:ownerId AND rb.target='VESSEL'")
     long vesselXpForFlowStep(String runId, String ownerId);
-    @Query("SELECT id FROM reward_bookings WHERE occurrenceStepId = :occurrenceStepId")
-    List<String> rewardBookingIds(String occurrenceStepId);
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    void putRewardAssignments(List<RewardAssignmentEntity> assignments);
-    String ASSIGNED_BOOKING_COLUMNS = "SELECT rb.id,rb.transactionId,a.occurrenceId AS occurrenceId,"
-            + "rb.occurrenceStepId,rb.ownerId,rb.kind,rb.target,rb.xpDelta,rb.comboPointDelta,"
-            + "rb.bookedOn,rb.reversesBookingId,rb.plannedXp ";
-    String UNASSIGNED_BOOKINGS = "SELECT rb.id,rb.transactionId,rb.occurrenceId,rb.occurrenceStepId,rb.ownerId,"
-            + "rb.kind,rb.target,rb.xpDelta,rb.comboPointDelta,rb.bookedOn,rb.reversesBookingId,rb.plannedXp "
-            + "FROM reward_bookings rb WHERE NOT EXISTS "
-            + "(SELECT 1 FROM reward_assignments a WHERE a.bookingId=rb.id) AND rb.occurrenceId ";
-    String ASSIGNED_BOOKINGS = " UNION ALL " + ASSIGNED_BOOKING_COLUMNS
-            + "FROM reward_assignments a JOIN reward_bookings rb ON rb.id=a.bookingId WHERE a.occurrenceId ";
-    @Query(UNASSIGNED_BOOKINGS + "=:occurrenceId" + ASSIGNED_BOOKINGS
-            + "=:occurrenceId ORDER BY bookedOn,id")
+    @Query("UPDATE reward_bookings SET effectiveOccurrenceId=:occurrenceId WHERE occurrenceStepId=:occurrenceStepId")
+    void assignRewardBookings(String occurrenceStepId, String occurrenceId);
+    @Query("SELECT * FROM reward_bookings WHERE effectiveOccurrenceId=:occurrenceId ORDER BY bookedOn,id")
     List<RewardBookingEntity> rewardBookings(String occurrenceId);
-    @Query("WITH wanted AS (SELECT id FROM occurrences WHERE id IN (:occurrenceIds)) "
-            + UNASSIGNED_BOOKINGS + "IN (SELECT id FROM wanted)" + ASSIGNED_BOOKINGS
-            + "IN (SELECT id FROM wanted) ORDER BY bookedOn,id")
+    @Query("SELECT * FROM reward_bookings WHERE effectiveOccurrenceId IN (:occurrenceIds) ORDER BY bookedOn,id")
     List<RewardBookingEntity> rewardBookings(List<String> occurrenceIds);
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertComboObligations(List<ComboObligationEntity> obligations);
