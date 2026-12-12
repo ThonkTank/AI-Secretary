@@ -142,7 +142,8 @@ public final class CurrentUpgradeSmokeRoomTest {
                 }
                 assertEquals(36, sql.getVersion());
             }
-            try (AppDatabase migrated = openMigrated(context, name)) {
+            AppDatabase migrated = openMigrated(context, name);
+            try {
                 SupportSQLiteDatabase sql = migrated.getOpenHelper().getWritableDatabase();
                 assertEquals(DatabaseContract.VERSION, sql.getVersion());
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM sqlite_master WHERE name='reward_assignments'"));
@@ -168,15 +169,16 @@ public final class CurrentUpgradeSmokeRoomTest {
                 try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
                 sql.execSQL("DELETE FROM tasks WHERE id='upgrade-reward-source-task'");
                 assertEquals(damaged ? 2 : 3, count(sql, "SELECT COUNT(*) FROM reward_bookings WHERE occurrenceStepId='upgrade-transferred-step'"));
-            }
-            try (AppDatabase reopened = openMigrated(context, name)) {
+            } finally { migrated.close(); }
+            AppDatabase reopened = openMigrated(context, name);
+            try {
                 SupportSQLiteDatabase sql = reopened.getOpenHelper().getWritableDatabase();
                 assertEquals(damaged ? 2 : 3, count(sql, "SELECT COUNT(*) FROM reward_bookings WHERE occurrenceStepId='upgrade-transferred-step'"));
                 assertEquals(damaged ? -2 : 8, count(sql, "SELECT SUM(xpDelta) FROM reward_bookings WHERE occurrenceStepId='upgrade-transferred-step'"));
                 sql.execSQL("DELETE FROM occurrences WHERE id='current-smoke-history'");
                 assertEquals(0, count(sql, "SELECT COUNT(*) FROM reward_bookings WHERE occurrenceStepId='upgrade-transferred-step'"));
                 try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
-            }
+            } finally { reopened.close(); }
         } finally { context.deleteDatabase(name); }
     }
 
@@ -189,9 +191,10 @@ public final class CurrentUpgradeSmokeRoomTest {
                 old.getWritableDatabase().execSQL("UPDATE reward_assignments SET occurrenceId='upgrade-reward-source' "
                         + "WHERE bookingId='upgrade-transferred-original'");
             }
-            try (AppDatabase migrated = openMigrated(context, name)) {
+            AppDatabase migrated = openMigrated(context, name);
+            try {
                 assertThrows(IllegalStateException.class, () -> migrated.getOpenHelper().getWritableDatabase());
-            }
+            } finally { migrated.close(); }
             try (SupportSQLiteOpenHelper old = source36(context, name, fixture)) {
                 SupportSQLiteDatabase sql = old.getWritableDatabase();
                 assertEquals(36, sql.getVersion());
