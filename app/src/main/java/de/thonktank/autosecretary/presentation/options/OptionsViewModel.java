@@ -327,7 +327,7 @@ public final class OptionsViewModel extends ViewModel {
     }
 
     private void failInstaller() {
-        String message = texts.text(R.string.error_update_download);
+        String message = texts.text(R.string.error_update_install);
         synchronized (lock) {
             publish(current.withUpdate(UpdateUiState.error(UpdateFailure.Kind.STORAGE, message)));
         }

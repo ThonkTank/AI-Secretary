@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.update.application.VerifiedUpdate;
 public interface UpdatePlatform {
     boolean canInstallPackages();
     boolean openInstaller(VerifiedUpdate update);
-    void openInstallSettings();
+    /** True when the settings launch was accepted, not when permission was granted. */
+    boolean openInstallSettings();
     void openReleases();
 }
