@@ -10,7 +10,10 @@ public final class RewardBooking {
 
     public final String id;
     public final String transactionId;
-    public final String occurrenceId;
+    /** Historical location of the booking; not a lifetime owner. */
+    public final String originOccurrenceId;
+    /** Current owner of the ledger row. */
+    public final String effectiveOccurrenceId;
     public final String occurrenceStepId;
     public final String ownerId;
     public final Kind kind;
@@ -33,7 +36,16 @@ public final class RewardBooking {
                          String occurrenceStepId, String ownerId, Kind kind, Target target,
                          int xpDelta, int comboPointDelta, LocalDate bookedOn,
                          String reversesBookingId, Integer plannedXp) {
-        if (blank(id) || blank(transactionId) || blank(occurrenceId) || blank(ownerId)
+        this(id, transactionId, occurrenceId, occurrenceId, occurrenceStepId, ownerId, kind, target,
+                xpDelta, comboPointDelta, bookedOn, reversesBookingId, plannedXp);
+    }
+
+    public RewardBooking(String id, String transactionId, String originOccurrenceId,
+                         String effectiveOccurrenceId, String occurrenceStepId, String ownerId,
+                         Kind kind, Target target, int xpDelta, int comboPointDelta, LocalDate bookedOn,
+                         String reversesBookingId, Integer plannedXp) {
+        if (blank(id) || blank(transactionId) || blank(originOccurrenceId)
+                || blank(effectiveOccurrenceId) || blank(ownerId)
                 || kind == null || target == null || bookedOn == null)
             throw new IllegalArgumentException("Reward booking identity and classification are required");
         if (xpDelta == 0 && comboPointDelta == 0)
@@ -44,7 +56,8 @@ public final class RewardBooking {
             throw new IllegalArgumentException("Only reversals may reference an original booking");
         this.id = id;
         this.transactionId = transactionId;
-        this.occurrenceId = occurrenceId;
+        this.originOccurrenceId = originOccurrenceId;
+        this.effectiveOccurrenceId = effectiveOccurrenceId;
         this.occurrenceStepId = blank(occurrenceStepId) ? null : occurrenceStepId;
         this.ownerId = ownerId;
         this.kind = kind;
@@ -58,7 +71,7 @@ public final class RewardBooking {
 
     public RewardBooking reverse(String reversalId, String reversalTransactionId, LocalDate date) {
         if (kind == Kind.REVERSAL) throw new IllegalStateException("A reversal cannot be reversed");
-        return new RewardBooking(reversalId, reversalTransactionId, occurrenceId,
+        return new RewardBooking(reversalId, reversalTransactionId, effectiveOccurrenceId,
                 occurrenceStepId, ownerId, Kind.REVERSAL, target, -xpDelta,
                 -comboPointDelta, date, id, plannedXp);
     }

@@ -166,7 +166,7 @@ public final class LoadDashboard {
     private static Map<String, List<RewardBooking>> groupRewards(List<RewardBooking> values) {
         Map<String, List<RewardBooking>> result = new HashMap<>();
         for (RewardBooking booking : values)
-            result.computeIfAbsent(booking.occurrenceId, ignored -> new ArrayList<>()).add(booking);
+            result.computeIfAbsent(booking.effectiveOccurrenceId, ignored -> new ArrayList<>()).add(booking);
         return result;
     }
 

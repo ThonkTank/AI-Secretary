@@ -13,6 +13,7 @@ public final class DatabaseFactory {
         DiagnosticBootstrap.requireNormalDatabaseAccess();
         return Room.databaseBuilder(context.getApplicationContext(), AppDatabase.class,
                         "auto_secretary.db")
+                .addMigrations(RewardLedgerMigration.FROM_36_TO_37)
                 .addCallback(new androidx.room.RoomDatabase.Callback() {
                     @Override public void onOpen(androidx.sqlite.db.SupportSQLiteDatabase db) {
                         OrphanFlowRecovery.report(db);

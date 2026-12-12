@@ -150,16 +150,8 @@
           "comboPointDelta": 0,
           "bookedOn": "2000-01-01",
           "reversesBookingId": null,
-          "plannedXp": 7
-        }
-      ]
-    },
-    {
-      "table": "reward_assignments",
-      "rows": [
-        {
-          "bookingId": "diagnostic-booking",
-          "occurrenceId": "current-smoke-history"
+          "plannedXp": 7,
+          "effectiveOccurrenceId": "current-smoke-history"
         }
       ]
     },

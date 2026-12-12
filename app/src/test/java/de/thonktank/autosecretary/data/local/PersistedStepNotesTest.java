@@ -91,8 +91,7 @@ public final class PersistedStepNotesTest {
                     "plannedSets", 3, "plannedReps", 12, "restTimerMode", "INHERIT");
             insert(source, "repetition_results", "stepId", "step", "slotIndex", 0, "actualRepetitions", 10);
             insert(source, "repetition_results", "stepId", "step", "slotIndex", 1, "actualRepetitions", 11);
-            insert(source, "reward_bookings", "id", "booking", "occurrenceId", "occ", "occurrenceStepId", "step", "xpDelta", 77);
-            insert(source, "reward_assignments", "bookingId", "booking", "occurrenceId", "occ");
+            insert(source, "reward_bookings", "id", "booking", "occurrenceId", "occ", "effectiveOccurrenceId", "occ", "occurrenceStepId", "step", "xpDelta", 77);
             insert(source, "timer_sessions", "id", "timer", "stepId", "step");
             insert(source, "step_transitions", "sourceStepId", "template", "targetStepId", "template");
             insert(source, "flow_step_waits", "stepId", "template");

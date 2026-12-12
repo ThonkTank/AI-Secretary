@@ -164,7 +164,7 @@ final class UpgradePersistenceProbe {
                     "SELECT COUNT(*) FROM timer_sessions WHERE id='upgrade-paused-timer'", null));
             String ledger = DatabaseUtils.stringForQuery(database,
                     "SELECT group_concat(id || '/' || xpDelta) FROM (SELECT id,xpDelta FROM reward_bookings "
-                    + "WHERE occurrenceId='upgrade-deferred' ORDER BY id)", null);
+                    + "WHERE effectiveOccurrenceId='upgrade-deferred' ORDER BY id)", null);
             check(ledger != null && !ledger.isEmpty(), "Resumed occurrence has no reward bookings");
             if (retry) {
                 equal(evidence.getString("resumedBranches", null), branchIds.toString());

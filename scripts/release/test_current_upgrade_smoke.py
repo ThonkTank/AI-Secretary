@@ -222,9 +222,20 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
             path.write_bytes(original)
 
     def test_current_fixture_is_valid_in_real_sqlite_and_preserves_all_seed_values(self):
-        result = self.build()
-        schema = json.loads(next(
-            (ROOT / "app/schemas").rglob(f"{self.source_version}.json")).read_text())["database"]
+        for version in sorted({self.source_version, self.target_version}):
+            with self.subTest(source_version=version):
+                template = json.loads((ROOT / f"release/current-smoke/schema-{version}.json").read_text())
+                self.verify_seed_and_target_contract(version, self.build(source_version=version, template=template))
+
+    def verify_seed_and_target_contract(self, version, result):
+        def exported_schema(number):
+            return json.loads(next((ROOT / "app/schemas").rglob(f"{number}.json")).read_text())["database"]
+
+        schema = exported_schema(version)
+        target_columns = {
+            entity["tableName"]: {field["columnName"] for field in entity["fields"]}
+            for entity in exported_schema(self.target_version)["entities"]
+        }
         database = sqlite3.connect(":memory:")
         self.addCleanup(database.close)
         database.execute("PRAGMA foreign_keys=ON")
@@ -238,20 +249,33 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
                 self.assertEqual(columns[entry["table"]], set(row))
                 names = ",".join('"' + key + '"' for key in row)
                 marks = ",".join("?" for _ in row)
-                database.execute(f'INSERT INTO "{entry["table"]}" ({names}) VALUES ({marks})', list(row.values()))
+                inserted = database.execute(f'INSERT INTO "{entry["table"]}" ({names}) VALUES ({marks})', list(row.values()))
+                actual = database.execute(f'SELECT {names} FROM "{entry["table"]}" WHERE rowid=?',
+                                          (inserted.lastrowid,)).fetchone()
+                self.assertEqual(tuple(row.values()), actual)
         self.assertEqual([], database.execute("PRAGMA foreign_key_check").fetchall())
         for expected in result["expectedTarget"]:
+            table = expected["table"]
+            self.assertIn(table, target_columns)
+            self.assertTrue(set(expected["where"]) <= target_columns[table])
             if expected.get("absent"):
                 self.assertEqual(("timer_sessions", {"id": "diagnostic-timer"}),
-                                 (expected["table"], expected["where"]))
+                                 (table, expected["where"]))
                 self.assertEqual(1, database.execute(
                     "SELECT COUNT(*) FROM timer_sessions ts JOIN occurrence_steps s ON s.id=ts.stepId "
                     "WHERE ts.id=? AND s.done=1", (expected["where"]["id"],)).fetchone()[0])
                 continue
-            names = ",".join('"' + key + '"' for key in expected["values"])
+            self.assertTrue(set(expected["values"]) <= target_columns[table])
+            # The old source cannot contain new target columns. The registered Room
+            # migration and signed upgrade probe assert those values on the real target.
+            # Unchanged sentinel columns still have to match the physical source.
+            shared = {key: value for key, value in expected["values"].items() if key in columns[table]}
+            self.assertTrue(shared)
+            self.assertTrue(set(expected["where"]) <= columns[table])
+            names = ",".join('"' + key + '"' for key in shared)
             where = " AND ".join('"' + key + '" = ?' for key in expected["where"])
-            actual = database.execute(f'SELECT {names} FROM "{expected["table"]}" WHERE {where}',
+            actual = database.execute(f'SELECT {names} FROM "{table}" WHERE {where}',
                                       list(expected["where"].values())).fetchall()
-            self.assertEqual([tuple(expected["values"].values())], actual)
+            self.assertEqual([tuple(shared.values())], actual)
         self.assertEqual(1, database.execute("SELECT count(*) FROM occurrences WHERE state='COMPLETED'").fetchone()[0])
         self.assertEqual(1, database.execute("SELECT count(*) FROM today_placements").fetchone()[0])

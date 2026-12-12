@@ -41,6 +41,16 @@ effektive Occurrence mit `COALESCE(reward_assignments.occurrenceId,
 reward_bookings.occurrenceId)`. Ein Schritttransfer ändert ausschließlich diese Zuordnung und
 niemals Buchungs-ID, Transaktions-ID, Deltas, Owner oder ursprüngliche Occurrence der Ledgerzeile.
 
+Die historische Zuordnung aus Schema 14 wird mit Schema 37 abgelöst: `occurrenceId`
+bleibt der unveränderliche Entstehungsort ohne löschenden Fremdschlüssel.
+`effectiveOccurrenceId` ist der einzige Occurrence-Lebensdaueranker mit CASCADE-FK und Index;
+der Schritt-FK bleibt erhalten. Domänenleser erhalten beide Identitäten explizit und unverändert.
+Ein Transfer aktualisiert in derselben Snapshot-Transaktion ausschließlich den wirksamen
+Anker aller Schrittbuchungen einschließlich Stornos. Eine nach Transfer neu erstellte Gegenbuchung
+entsteht am dann wirksamen Ort. Die bisherige Zuordnungstabelle und ihre Projektion entfallen.
+Schrittlose Buchungen behalten ihren wirksamen Anker; Löschen einer früheren Quelle entfernt
+keinen transferierten Beleg. Tatsächliche Besitzer- oder Schrittlöschung bleibt zulässig.
+
 Schema 18 ergänzt `COMBO_DECAY` als unveränderliche Ledgerart. Sie enthält nur das tatsächlich
 angewandte negative Kombodelta; die zugehörige Owner-/Datums-Auswertung liegt unabhängig davon
 in `combo_decay_events`, damit auch eine Auswertung bei bereits null Punkten idempotent bleibt.
