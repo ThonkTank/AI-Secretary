@@ -228,6 +228,7 @@ public final class OptionsViewModelTest {
         assertNotNull(ports.openReleases.get());
         ports.openReleases.get().run();
         assertEquals(1, ports.releases.get());
+        assertEquals(0, ports.installerLaunches.get());
         assertNull(state().firstRequest());
 
         viewModel.dispatch(OptionsAction.manualUpdateSelected());
@@ -255,6 +256,9 @@ public final class OptionsViewModelTest {
         host.installPermissionReturned();
         OptionsRequest granted = state().firstRequest();
         assertNotEquals(install.id, granted.id);
+        viewModel.dispatch(OptionsAction.installerFailed(install.id));
+        assertSame(granted, state().firstRequest());
+        assertEquals(UpdateUiState.Status.READY, state().update.status);
         host.show(granted);
         host.show(state().firstRequest());
         assertNull(state().firstRequest());
