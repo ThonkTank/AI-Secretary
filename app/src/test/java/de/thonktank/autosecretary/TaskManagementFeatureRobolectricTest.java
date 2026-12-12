@@ -191,6 +191,7 @@ public final class TaskManagementFeatureRobolectricTest {
                 repository.transactions);
         assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, move.execute(
                 new StepMoveRequest(TaskStepId.of(moving.id), target.id, java.util.Optional.empty())));
+        String reversalOrigin = occurrence(target.id).id;
         RewardBooking reversal = undo ? toggle.execute(snapshot.id).bookings.get(0) : null;
         if (undo) {
             assertEquals(earned.id, reversal.reversesBookingId);
@@ -209,6 +210,11 @@ public final class TaskManagementFeatureRobolectricTest {
         assertEquals(undo ? 2 : 1, before.size());
         assertTrue(before.stream().anyMatch(value -> value.id.equals(earned.id)));
         if (undo) assertTrue(before.stream().anyMatch(value -> value.id.equals(reversal.id)));
+        for (RewardBooking booking : before) {
+            assertEquals(booking.id.equals(earned.id) ? sourceOccurrence.id : reversalOrigin,
+                    booking.originOccurrenceId);
+            assertEquals(effective.id, booking.effectiveOccurrenceId);
+        }
 
         DeleteTask delete = new DeleteTask(repository.catalog, repository.transactions);
         delete.execute(source.id);
@@ -223,6 +229,8 @@ public final class TaskManagementFeatureRobolectricTest {
             RewardBooking actual = after.stream().filter(value -> value.id.equals(expected.id))
                     .findFirst().orElseThrow();
             assertEquals(expected.transactionId, actual.transactionId);
+            assertEquals(expected.originOccurrenceId, actual.originOccurrenceId);
+            assertEquals(effective.id, actual.effectiveOccurrenceId);
             assertEquals(expected.occurrenceStepId, actual.occurrenceStepId);
             assertEquals(expected.ownerId, actual.ownerId);
             assertEquals(expected.kind, actual.kind);
@@ -232,7 +240,10 @@ public final class TaskManagementFeatureRobolectricTest {
             assertEquals(expected.bookedOn, actual.bookedOn);
             assertEquals(expected.reversesBookingId, actual.reversesBookingId);
             assertEquals(expected.plannedXp, actual.plannedXp);
-            assertNotNull(repository.today.findRewardBooking(expected.id));
+            RewardBooking byId = repository.today.findRewardBooking(expected.id);
+            assertNotNull(byId);
+            assertEquals(actual.originOccurrenceId, byId.originOccurrenceId);
+            assertEquals(actual.effectiveOccurrenceId, byId.effectiveOccurrenceId);
         }
         assertEquals(before.stream().map(value -> value.id).collect(java.util.stream.Collectors.toList()),
                 repository.today.rewardBookings(Arrays.asList(effective.id)).stream()
