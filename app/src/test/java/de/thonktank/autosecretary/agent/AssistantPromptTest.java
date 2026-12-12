@@ -141,6 +141,42 @@ public class AssistantPromptTest {
         assertAppendPreservesDefinition(stepTitles(101));
     }
 
+    @Test public void createLimitsOnlyNormalizedNewSteps() throws Exception {
+        List<String> titles = stepTitles(100);
+        titles.set(0, "  " + "a".repeat(240) + "  ");
+        titles.add("   ");
+        var accepted = createProposal(titles);
+        assertEquals(100, accepted.steps.size());
+        assertEquals("a".repeat(240), accepted.steps.get(0).text);
+        assertTrue(createProposal(List.of()).steps.isEmpty());
+        assertTrue(createProposal(List.of("", "   ")).steps.isEmpty());
+
+        assertThrows(IllegalArgumentException.class, () -> createProposal(stepTitles(101)));
+        assertThrows(IllegalArgumentException.class, () -> createProposal(List.of("a".repeat(241))));
+    }
+
+    @Test public void appendLimitsOnlyTheNewStepAndRejectsBlankInput() throws Exception {
+        var before = createRoutine(List.of("a".repeat(241)));
+        var accepted = appendProposal("  " + "b".repeat(240) + "  ");
+        assertEquals(before.definition.steps.get(0), accepted.steps.get(0));
+        assertEquals("b".repeat(240), accepted.steps.get(1).text);
+        assertThrows(IllegalArgumentException.class, () -> appendProposal("b".repeat(241)));
+        assertThrows(IllegalArgumentException.class, () -> appendProposal("   "));
+        assertEquals(before.fingerprint, lookup.definition(before.id.value).fingerprint);
+    }
+
+    private TaskDefinition createProposal(List<String> titles) throws Exception {
+        JSONObject reply = prompt("Erstelle Aufgabe Neu").response(new JSONObject()
+                .put("anlegen", "Neu").put("schritte", new org.json.JSONArray(titles)), "p");
+        return new AgentJsonCodec().response(reply.toString()).proposal.operations.get(0).definition;
+    }
+
+    private TaskDefinition appendProposal(String title) throws Exception {
+        JSONObject reply = prompt("Ergänze bei Routine einen Schritt").response(new JSONObject()
+                .put("ergänzen", "Routine").put("schritt", title), "p");
+        return new AgentJsonCodec().response(reply.toString()).proposal.operations.get(0).definition;
+    }
+
     private static List<String> stepTitles(int count) {
         List<String> titles = new ArrayList<>();
         for (int i = 0; i < count; i++) titles.add("Schritt " + i);

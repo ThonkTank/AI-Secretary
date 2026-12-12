@@ -45,6 +45,8 @@ final class AssistantPrompt {
     private static final Pattern EXPLICIT_RENAME = Pattern.compile(
             "^(?:bitte\\s+)?benenn(?:e)?\\s+(?:die Aufgabe\\s+)?(.+?)\\s+in\\s+(.+?)\\s+um[.!]?\\s*$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final int MAX_MODEL_STEPS = 100;
+    private static final int MAX_MODEL_STEP_TITLE = 240;
     private static final String CHOOSE = "Welche Aufgabe meinst du? Nenne bitte die Kennung:";
     private final List<AgentConversationStore.Message> history;
     private final AssistantTaskLookup tasks;
@@ -217,8 +219,11 @@ final class AssistantPrompt {
             JSONArray steps = result.getJSONArray("schritte");
             List<String> labels = new ArrayList<>();
             for (int i = 0; i < steps.length(); i++) labels.add(steps.getString(i));
-            op.put("kind", "CREATE").put("definition", AgentJsonCodec.definition(
-                    TaskDefinition.basic(name, TaskSlot.LATER, Recurrence.ONCE, 1, 0, labels)));
+            TaskDefinition created = TaskDefinition.basic(name, TaskSlot.LATER, Recurrence.ONCE, 1, 0, labels);
+            if (created.steps.size() > MAX_MODEL_STEPS)
+                throw new IllegalArgumentException("Eine neue Aufgabe darf höchstens 100 Schritte haben.");
+            for (var step : created.steps) requireModelStepLength(step.text);
+            op.put("kind", "CREATE").put("definition", AgentJsonCodec.definition(created));
             summary = "Aufgabe „" + name + "“ anlegen";
         } else {
             String action = result.has("umbenennen") ? "umbenennen" : result.has("ergänzen") ? "ergänzen" : "löschen";
@@ -266,6 +271,9 @@ final class AssistantPrompt {
                 } else {
                     String step = result.getString("schritt");
                     TaskDefinition basic = TaskDefinition.basic("Schritt", TaskSlot.LATER, Recurrence.ONCE, 1, 0, List.of(step));
+                    if (basic.steps.isEmpty())
+                        throw new IllegalArgumentException("Der neue Schritt darf nicht leer sein.");
+                    requireModelStepLength(basic.steps.get(0).text);
                     definition.getJSONArray("steps").put(AgentJsonCodec.definition(basic).getJSONArray("steps").getJSONObject(0));
                     summary += "um „" + step + "“ ergänzen";
                 }
@@ -274,6 +282,11 @@ final class AssistantPrompt {
         }
         return reply("Soll ich diese Änderung übernehmen?").put("proposal", new JSONObject()
                 .put("id", proposalId).put("summary", summary).put("operations", new JSONArray().put(op)));
+    }
+
+    private static void requireModelStepLength(String normalizedTitle) {
+        if (normalizedTitle.length() > MAX_MODEL_STEP_TITLE)
+            throw new IllegalArgumentException("Ein neuer Schritttitel darf höchstens 240 Zeichen haben.");
     }
 
     private AssistantDay day() {

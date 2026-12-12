@@ -110,8 +110,6 @@ public final class AgentJsonCodec {
 
     private static TaskDefinition definition(JSONObject value) throws JSONException {
         JSONArray stepValues = value.getJSONArray("steps");
-        if (stepValues.length() > 100)
-            throw new IllegalArgumentException("Eine Aufgabe darf höchstens 100 Schritte haben.");
         List<TaskStepDefinition> steps = new ArrayList<>();
         for (int i = 0; i < stepValues.length(); i++) steps.add(step(stepValues.getJSONObject(i), i));
         return new TaskDefinition(required(value, "title", 1, 120),
@@ -164,7 +162,7 @@ public final class AgentJsonCodec {
         RestTimerPolicy rest = RestTimerPolicy.fromStorage(
                 required(restValue, "mode", 1, 20), optionalInt(restValue, "customSeconds"));
         String id = optionalString(value, "id");
-        return new TaskStepDefinition(id, position, required(value, "text", 1, 240),
+        return new TaskStepDefinition(id, position, value.getString("text"),
                 value.getInt("weekdayMask"), value.getInt("intervalDays"),
                 new StepPrescription(amount, rest), value.optString("note", ""),
                 enumValue(StepActivationKind.class,
