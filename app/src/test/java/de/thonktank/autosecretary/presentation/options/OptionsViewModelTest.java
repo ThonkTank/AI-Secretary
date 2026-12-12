@@ -39,6 +39,8 @@ import de.thonktank.autosecretary.update.domain.UpdateCheckResult;
 import de.thonktank.autosecretary.update.domain.UpdateFailure;
 import de.thonktank.autosecretary.update.domain.UpdateInfo;
 import de.thonktank.autosecretary.update.presentation.UpdateUiState;
+import de.thonktank.autosecretary.update.presentation.UpdateDialogs;
+import de.thonktank.autosecretary.update.presentation.UpdatePlatform;
 
 import org.junit.After;
 import org.junit.Before;
@@ -178,6 +180,84 @@ public final class OptionsViewModelTest {
         assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
         assertNotEquals(firstInstallId, state().firstRequest().id);
         assertSame(state().firstRequest().verified, state().requests.get(0).verified);
+    }
+
+    @Test public void failedInstallSettingsLaunchReleasesQueueAndPersistsError() throws Exception {
+        repository.available = updateInfo(9L, "0.2.9", 1L);
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        OptionsRequest offer = state().firstRequest();
+        viewModel.dispatch(OptionsAction.updateAccepted(offer.id, offer.update));
+        OptionsRequest install = state().firstRequest();
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, install.kind);
+
+        viewModel.dispatch(OptionsAction.permissionObserved(false, false));
+        viewModel.dispatch(OptionsAction.calendarPermissionSelected());
+        assertEquals(2, state().requests.size());
+        String nextId = state().requests.get(1).id;
+
+        AtomicReference<Runnable> openSettings = new AtomicReference<>();
+        AtomicReference<Runnable> openReleases = new AtomicReference<>();
+        AtomicInteger settingsLaunches = new AtomicInteger();
+        AtomicInteger calendarLaunches = new AtomicInteger();
+        AtomicInteger releases = new AtomicInteger();
+        UpdateDialogs dialogs = new UpdateDialogs() {
+            @Override public void showAvailable(UpdateInfo update, Runnable postpone,
+                                                Runnable accept, Runnable dismiss) {
+                throw new AssertionError("Unexpected update offer");
+            }
+            @Override public void showInstallPermission(Runnable open, Runnable dismiss) {
+                openSettings.set(open);
+            }
+            @Override public void showError(String message, Runnable open, Runnable dismiss) {
+                assertNotNull(message);
+                openReleases.set(open);
+            }
+        };
+        UpdatePlatform platform = new UpdatePlatform() {
+            @Override public boolean canInstallPackages() { return false; }
+            @Override public boolean openInstaller(VerifiedUpdate update) {
+                throw new AssertionError("Unexpected installer launch");
+            }
+            @Override public void openInstallSettings() {
+                // Android adapter currently logs the synchronous failure and returns no result.
+                settingsLaunches.incrementAndGet();
+            }
+            @Override public void openReleases() { releases.incrementAndGet(); }
+        };
+        // These requests use only the injected navigation and dialog ports.
+        OptionsRequestHost host = new OptionsRequestHost(null, viewModel, dialogs, platform,
+                calendarLaunches::incrementAndGet);
+        host.show(install);
+        assertNotNull(openSettings.get());
+        openSettings.get().run();
+        assertEquals(1, settingsLaunches.get());
+        assertNull("Failed launch must consume its request without an ActivityResult",
+                state().request(install.id));
+        assertEquals(nextId, state().firstRequest().id);
+        assertEquals(UpdateUiState.Status.ERROR, state().update.status);
+
+        // A late duplicate must neither consume the queued calendar request nor add an error.
+        openSettings.get().run();
+        assertEquals(nextId, state().firstRequest().id);
+        assertEquals(2, state().requests.size());
+        host.show(state().firstRequest());
+        assertEquals(1, calendarLaunches.get());
+        OptionsRequest error = state().firstRequest();
+        assertEquals(OptionsRequest.Kind.UPDATE_ERROR, error.kind);
+        assertEquals(1, state().requests.size());
+
+        viewModel.onCleared();
+        viewModel = create(savedState);
+        assertNull(state().request(install.id));
+        assertEquals(error.id, state().firstRequest().id);
+        assertEquals(UpdateUiState.Status.ERROR, state().update.status);
+        OptionsRequestHost recreated = new OptionsRequestHost(null, viewModel, dialogs, platform,
+                calendarLaunches::incrementAndGet);
+        recreated.show(state().firstRequest());
+        assertNotNull(openReleases.get());
+        openReleases.get().run();
+        assertEquals(1, releases.get());
+        assertNull(state().firstRequest());
     }
 
     @Test public void manualFailureIsTypedReportedAndConfirmable() {
