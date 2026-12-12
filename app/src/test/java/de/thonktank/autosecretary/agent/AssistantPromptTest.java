@@ -7,7 +7,13 @@ import androidx.test.core.app.ApplicationProvider;
 import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.data.local.*;
 import de.thonktank.autosecretary.domain.model.*;
+import de.thonktank.autosecretary.domain.usecase.ApplyAgentTaskChangeSet;
+import de.thonktank.autosecretary.domain.usecase.CreateTask;
+import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
+import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
+import de.thonktank.autosecretary.domain.usecase.ToggleStep;
+import de.thonktank.autosecretary.domain.usecase.UpdateTask;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -175,6 +181,108 @@ public class AssistantPromptTest {
         JSONObject reply = prompt("Ergänze bei Routine einen Schritt").response(new JSONObject()
                 .put("ergänzen", "Routine").put("schritt", title), "p");
         return new AgentJsonCodec().response(reply.toString()).proposal.operations.get(0).definition;
+    }
+
+    @Test public void largeExistingTaskCanBeRenamedAndExtendedAfterProposalPersistence() throws Exception {
+        var transactions = new RoomTransactionRunner(database);
+        var steps = new RoomStepRepository(database, transactions);
+        var today = new RoomTodayRepository(database);
+        var clock = new de.thonktank.autosecretary.Clock() {
+            @Override public LocalDate today() { return DATE; }
+            @Override public java.time.LocalTime time() { return java.time.LocalTime.NOON; }
+        };
+        var sequence = new java.util.concurrent.atomic.AtomicInteger();
+        IdGenerator ids = () -> "large-" + sequence.incrementAndGet();
+        var create = new CreateTask(tasks, steps, today, transactions, clock, ids);
+        var update = new UpdateTask(tasks, steps, today, transactions, ids, clock);
+        var catalog = new LoadTaskCatalog(tasks, steps, transactions);
+        var apply = new ApplyAgentTaskChangeSet(tasks, transactions, create, update,
+                new LoadAgentTaskCatalog(catalog::forIds), new RoomTaskWriteReceipts(database.catalog()));
+
+        List<TaskStepDefinition> definitions = new ArrayList<>();
+        for (int i = 0; i < 101; i++) {
+            StepPrescription prescription = switch (i) {
+                case 1 -> new StepPrescription(StepAmount.setsReps(3, 8), RestTimerPolicy.custom(75));
+                case 2 -> StepPrescription.forAmount(StepAmount.duration(90));
+                case 3 -> StepPrescription.forAmount(StepAmount.repetitions(5));
+                default -> StepPrescription.forAmount(StepAmount.none());
+            };
+            definitions.add(new TaskStepDefinition(null, i, i == 0 ? "a".repeat(241) : "Schritt " + i,
+                    0, 0, prescription, "Notiz " + i, StepActivationKind.SCHEDULED));
+        }
+        TaskId id = create.execute(new TaskDefinition("Routine", 30, TaskSlot.MORNING, Recurrence.DAILY,
+                1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null,
+                "Aufgabennotiz", definitions));
+        new MaterializeDueOccurrences(tasks, steps, today, new RoomTodayPlacementRepository(database.todayPlacements()),
+                new RoomFlowRepository(database), transactions, clock, ids).execute();
+        var occurrence = today.openOccurrence(id, TaskSlot.MORNING);
+        assertNotNull(occurrence);
+        List<OccurrenceStep> execution = steps.occurrenceSteps(occurrence.id);
+        assertEquals(101, execution.size());
+        String completedId = execution.get(0).id;
+        new ToggleStep(tasks, steps, today, transactions, clock).execute(completedId);
+        assertTrue(steps.findOccurrenceStep(completedId).done);
+        int xp = today.xp();
+
+        AgentTaskSnapshot before = lookup.definition(id.value);
+        String renameQuestion = "Benenne Routine in Neue Routine um";
+        JSONObject rename = prompt(renameQuestion).response(new JSONObject()
+                .put("umbenennen", "Routine").put("neuerTitel", "Neue Routine"), "rename");
+        persistAndConfirm(renameQuestion, rename, before, transactions, apply);
+        AgentTaskSnapshot renamed = lookup.definition(id.value);
+        assertEquals(AgentJsonCodec.definition(before.definition).put("title", "Neue Routine").toString(),
+                AgentJsonCodec.definition(renamed.definition).toString());
+        assertTrue(steps.findOccurrenceStep(completedId).done);
+        assertEquals(xp, today.xp());
+
+        String appendQuestion = "Ergänze bei Neue Routine Wasser trinken";
+        JSONObject append = prompt(appendQuestion).response(new JSONObject()
+                .put("ergänzen", "Neue Routine").put("schritt", "Wasser trinken"), "append");
+        persistAndConfirm(appendQuestion, append, renamed, transactions, apply);
+        AgentTaskSnapshot appended = lookup.definition(id.value);
+        assertEquals(102, appended.definition.steps.size());
+        var newStep = appended.definition.steps.get(101);
+        assertNotNull(newStep.id);
+        assertEquals("Wasser trinken", newStep.text);
+        assertEquals(101, newStep.position);
+        var retained = AgentJsonCodec.definition(appended.definition);
+        retained.getJSONArray("steps").remove(101);
+        assertEquals(AgentJsonCodec.definition(renamed.definition).toString(), retained.toString());
+        assertEquals(occurrence.id, today.openOccurrence(id, TaskSlot.MORNING).id);
+        assertEquals(execution.stream().map(step -> step.id).toList(),
+                steps.occurrenceSteps(occurrence.id).stream().map(step -> step.id).toList());
+        assertTrue(steps.findOccurrenceStep(completedId).done);
+        assertEquals(xp, today.xp());
+    }
+
+    private void persistAndConfirm(String question, JSONObject reply, AgentTaskSnapshot before,
+                                   RoomTransactionRunner transactions, ApplyAgentTaskChangeSet apply) {
+        var codec = new AgentJsonCodec();
+        var turn = codec.response(reply.toString());
+        assertNotNull(turn.proposal);
+        assertEquals(before.fingerprint, turn.proposal.operations.get(0).expectedFingerprint);
+        String id = turn.proposal.id;
+        String payload = codec.proposal(turn.proposal);
+        var store = new RoomAgentConversationStore(database, transactions);
+        store.appendMessage(id + "-question", "user", question, 1);
+        assertNotNull(store.appendReply(id + "-question", id + "-reply", turn.message, id, payload, 2));
+        var reloaded = new RoomAgentConversationStore(database, transactions);
+        var pending = reloaded.pendingProposal();
+        assertNotNull(pending);
+        assertEquals(id, pending.id);
+        assertEquals(payload, pending.payloadJson);
+        assertEquals(before.fingerprint, lookup.definition(before.id.value).fingerprint);
+
+        reloaded.transact(() -> {
+            assertEquals(AgentTaskChangeResult.Status.APPLIED,
+                    apply.execute(codec.proposal(pending.payloadJson)).status);
+            assertTrue(reloaded.resolve(id, "APPLIED", 3));
+            return null;
+        });
+        assertNull(reloaded.pendingProposal());
+        assertEquals("APPLIED", reloaded.proposal(id).status);
+        assertEquals(AgentTaskChangeResult.Status.APPLIED,
+                apply.execute(codec.proposal(pending.payloadJson)).status);
     }
 
     private static List<String> stepTitles(int count) {
