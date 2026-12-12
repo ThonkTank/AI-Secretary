@@ -50,6 +50,12 @@ Anker aller Schrittbuchungen einschließlich Stornos. Eine nach Transfer neu ers
 entsteht am dann wirksamen Ort. Die bisherige Zuordnungstabelle und ihre Projektion entfallen.
 Schrittlose Buchungen behalten ihren wirksamen Anker; Löschen einer früheren Quelle entfernt
 keinen transferierten Beleg. Tatsächliche Besitzer- oder Schrittlöschung bleibt zulässig.
+Die Migration 36→37 übernimmt auch FK-gültige widersprüchliche historische Zuordnungen
+unverändert nach der bisherigen COALESCE-Regel. Abweichende Schritt- oder Stornobesitzer
+sind keine Start-Gates; sie werden weder normalisiert noch als neue fachliche Wahrheit
+interpretiert. Fehlende Originale und negative Rohsalden bleiben erhalten. Nur die
+verlustfreie, strukturell gültige Kopie ist Migrationsvoraussetzung. Reguläre neue
+Transfers müssen weiterhin Snapshot und Schrittbuchungen atomar gemeinsam zuordnen.
 
 Schema 18 ergänzt `COMBO_DECAY` als unveränderliche Ledgerart. Sie enthält nur das tatsächlich
 angewandte negative Kombodelta; die zugehörige Owner-/Datums-Auswertung liegt unabhängig davon

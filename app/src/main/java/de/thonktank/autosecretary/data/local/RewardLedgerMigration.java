@@ -11,17 +11,8 @@ public final class RewardLedgerMigration {
     public static final Migration FROM_36_TO_37 = new Migration(36, 37) {
         @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
             // The old optional assignment is the authoritative effective location.
-            // A mismatch with an extant step or an extant original must not be silently repaired.
-            requireEmpty(db, "SELECT b.id FROM reward_bookings b LEFT JOIN reward_assignments a "
-                    + "ON a.bookingId=b.id JOIN occurrence_steps s ON s.id=b.occurrenceStepId "
-                    + "WHERE COALESCE(a.occurrenceId,b.occurrenceId)<>s.occurrenceId",
-                    "Reward owner differs from step owner");
-            requireEmpty(db, "SELECT r.id FROM reward_bookings r JOIN reward_bookings o "
-                    + "ON o.id=r.reversesBookingId LEFT JOIN reward_assignments ra ON ra.bookingId=r.id "
-                    + "LEFT JOIN reward_assignments oa ON oa.bookingId=o.id "
-                    + "WHERE COALESCE(ra.occurrenceId,r.occurrenceId)<>COALESCE(oa.occurrenceId,o.occurrenceId) "
-                    + "OR r.occurrenceStepId IS NOT o.occurrenceStepId",
-                    "Reward reversal differs from original owner");
+            // Preserve even inconsistent historical assignments; this is a structural migration,
+            // not a repair of snapshot ownership or reversal history.
             db.execSQL("CREATE TABLE reward_bookings_new (id TEXT NOT NULL PRIMARY KEY, "
                     + "transactionId TEXT NOT NULL, occurrenceId TEXT NOT NULL, effectiveOccurrenceId TEXT NOT NULL, "
                     + "occurrenceStepId TEXT, ownerId TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, "

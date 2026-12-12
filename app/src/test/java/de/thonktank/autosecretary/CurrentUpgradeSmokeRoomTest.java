@@ -182,26 +182,115 @@ public final class CurrentUpgradeSmokeRoomTest {
         } finally { context.deleteDatabase(name); }
     }
 
-    @Test public void mismatchedExistingOwnerDoesNotDestroyTheSourceDatabase() throws Exception {
+    @Test public void mismatchedEffectiveOwnerSurvivesUpgradeWithoutNormalizingThePair() throws Exception {
+        verifyInconsistentHistory(true);
+    }
+
+    @Test public void mismatchedReversalStepSurvivesUpgradeWithoutNormalizingThePair() throws Exception {
+        verifyInconsistentHistory(false);
+    }
+
+    private void verifyInconsistentHistory(boolean splitOwner) throws Exception {
         Context context = ApplicationProvider.getApplicationContext();
         String name = "reward-migration-mismatch-" + java.util.UUID.randomUUID();
         JSONObject fixture = readFixture(36, LocalDate.of(2026, 9, 12));
+        String source = "upgrade-reward-source", target = "current-smoke-history";
+        String original = "upgrade-transferred-original", reversal = "upgrade-transferred-reversal";
+        String owner = "step:upgrade-transferred-step";
+        // Same physical fields on both sides; only the old effective owner expression changes.
+        String suffix = ",b.occurrenceStepId,b.ownerId,b.kind,b.target,b.xpDelta,b.comboPointDelta,"
+                + "b.bookedOn,b.reversesBookingId,b.plannedXp";
+        String prefix = "SELECT b.id,b.transactionId,b.occurrenceId,";
+        String oldOwner = "COALESCE(a.occurrenceId,b.occurrenceId)";
+        List<List<String>> expected, stats, combos;
+        List<String> sourceIds, targetIds, batchIds;
+        int flowXp;
         try {
             try (SupportSQLiteOpenHelper old = source36(context, name, fixture)) {
-                old.getWritableDatabase().execSQL("UPDATE reward_assignments SET occurrenceId='upgrade-reward-source' "
-                        + "WHERE bookingId='upgrade-transferred-original'");
-            }
-            AppDatabase migrated = openMigrated(context, name);
-            try {
-                assertThrows(IllegalStateException.class, () -> migrated.getOpenHelper().getWritableDatabase());
-            } finally { migrated.close(); }
-            try (SupportSQLiteOpenHelper old = source36(context, name, fixture)) {
                 SupportSQLiteDatabase sql = old.getWritableDatabase();
-                assertEquals(36, sql.getVersion());
-                assertEquals(3, count(sql, "SELECT COUNT(*) FROM reward_bookings WHERE occurrenceStepId='upgrade-transferred-step'"));
-                assertEquals(1, count(sql, "SELECT COUNT(*) FROM reward_assignments WHERE bookingId='upgrade-transferred-original' AND occurrenceId='upgrade-reward-source'"));
+                if (splitOwner) {
+                    sql.execSQL("UPDATE reward_assignments SET occurrenceId='upgrade-reward-source' "
+                            + "WHERE bookingId='upgrade-transferred-original'");
+                } else {
+                    sql.execSQL("UPDATE reward_bookings SET occurrenceStepId='diagnostic-history-step' "
+                            + "WHERE id='upgrade-transferred-reversal'");
+                }
+                sql.execSQL("UPDATE occurrences SET flowRunId='smoke-flow-run' WHERE id='current-smoke-history'");
+                sql.execSQL("INSERT OR REPLACE INTO stats(id,xp) VALUES(1,41)");
+                sql.execSQL("INSERT OR REPLACE INTO combo_progress(ownerId,taskId,kind,points,settledThroughOn) "
+                        + "VALUES('step:upgrade-transferred-step','current-smoke-task','STEP',3,'2000-01-01')");
+                try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
+                String from = " FROM reward_bookings b LEFT JOIN reward_assignments a ON a.bookingId=b.id";
+                expected = rows(sql, prefix + oldOwner + suffix + from + " ORDER BY b.id");
+                stats = rows(sql, "SELECT * FROM stats ORDER BY id");
+                combos = rows(sql, "SELECT * FROM combo_progress ORDER BY ownerId");
+                sourceIds = bookingIds(rows(sql, "SELECT b.id" + from + " WHERE " + oldOwner
+                        + "='upgrade-reward-source' ORDER BY b.bookedOn,b.id"));
+                targetIds = bookingIds(rows(sql, "SELECT b.id" + from + " WHERE " + oldOwner
+                        + "='current-smoke-history' ORDER BY b.bookedOn,b.id"));
+                batchIds = bookingIds(rows(sql, "SELECT b.id" + from + " WHERE " + oldOwner
+                        + " IN ('upgrade-reward-source','current-smoke-history') ORDER BY b.bookedOn,b.id"));
+                flowXp = count(sql, "SELECT COALESCE(SUM(b.xpDelta),0)" + from
+                        + " JOIN occurrences o ON o.id=" + oldOwner
+                        + " WHERE o.flowRunId='smoke-flow-run' AND b.ownerId='step:upgrade-transferred-step'"
+                        + " AND b.target='VESSEL'");
+            }
+            for (int pass = 0; pass < 2; pass++) {
+                AppDatabase migrated = openMigrated(context, name);
+                try {
+                    SupportSQLiteDatabase sql = migrated.getOpenHelper().getWritableDatabase();
+                    assertEquals(DatabaseContract.VERSION, sql.getVersion());
+                    assertEquals(expected, rows(sql, prefix + "b.effectiveOccurrenceId" + suffix
+                            + " FROM reward_bookings b ORDER BY b.id"));
+                    assertEquals(stats, rows(sql, "SELECT * FROM stats ORDER BY id"));
+                    assertEquals(combos, rows(sql, "SELECT * FROM combo_progress ORDER BY ownerId"));
+                    var repo = new de.thonktank.autosecretary.data.local.RoomTodayRepository(migrated);
+                    assertEquals(sourceIds, repo.rewardBookings(source).stream().map(b -> b.id)
+                            .collect(java.util.stream.Collectors.toList()));
+                    assertEquals(targetIds, repo.rewardBookings(target).stream().map(b -> b.id)
+                            .collect(java.util.stream.Collectors.toList()));
+                    assertEquals(batchIds, repo.rewardBookings(List.of(source, target)).stream().map(b -> b.id)
+                            .collect(java.util.stream.Collectors.toList()));
+                    assertEquals(flowXp, repo.vesselXpForFlowStep("smoke-flow-run", owner));
+                    assertEquals(source, repo.findRewardBooking(original).originOccurrenceId);
+                    assertEquals(splitOwner ? source : target, repo.findRewardBooking(original).effectiveOccurrenceId);
+                    assertEquals(target, repo.findRewardBooking(reversal).effectiveOccurrenceId);
+                    assertEquals(original, repo.findRewardBooking(reversal).reversesBookingId);
+                    assertEquals(splitOwner ? "upgrade-transferred-step" : "diagnostic-history-step",
+                            repo.findRewardBooking(reversal).occurrenceStepId);
+                    try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
+                    if (pass == 1) {
+                        // Deleting an actual effective owner or actual step still cascades;
+                        // deleting the historical origin alone no longer does.
+                        sql.execSQL("DELETE FROM occurrences WHERE id='upgrade-reward-source'");
+                        assertEquals(splitOwner ? 0 : 1, count(sql, "SELECT COUNT(*) FROM reward_bookings WHERE id='upgrade-transferred-original'"));
+                        assertEquals(1, count(sql, "SELECT COUNT(*) FROM reward_bookings WHERE id='upgrade-transferred-reversal'"));
+                        sql.execSQL("DELETE FROM occurrence_steps WHERE id='upgrade-transferred-step'");
+                        assertEquals(0, count(sql, "SELECT COUNT(*) FROM reward_bookings WHERE id='upgrade-transferred-original'"));
+                        assertEquals(splitOwner ? 0 : 1, count(sql, "SELECT COUNT(*) FROM reward_bookings WHERE id='upgrade-transferred-reversal'"));
+                        sql.execSQL("DELETE FROM occurrences WHERE id='current-smoke-history'");
+                        assertEquals(0, count(sql, "SELECT COUNT(*) FROM reward_bookings WHERE id='upgrade-transferred-reversal'"));
+                        try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
+                    }
+                } finally { migrated.close(); }
             }
         } finally { context.deleteDatabase(name); }
+    }
+
+    private static List<List<String>> rows(SupportSQLiteDatabase sql, String query) {
+        List<List<String>> result = new ArrayList<>();
+        try (var cursor = sql.query(query)) {
+            while (cursor.moveToNext()) {
+                List<String> row = new ArrayList<>();
+                for (int i = 0; i < cursor.getColumnCount(); i++) row.add(cursor.getString(i));
+                result.add(row);
+            }
+        }
+        return result;
+    }
+
+    private static List<String> bookingIds(List<List<String>> rows) {
+        return rows.stream().map(row -> row.get(0)).collect(java.util.stream.Collectors.toList());
     }
 
     private static AppDatabase openMigrated(Context context, String name) {
