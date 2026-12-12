@@ -12,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
+import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
@@ -25,6 +26,7 @@ import de.thonktank.autosecretary.domain.model.TaskStepId;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.usecase.CreateTask;
+import de.thonktank.autosecretary.domain.usecase.DeleteTask;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
@@ -152,6 +154,93 @@ public final class TaskManagementFeatureRobolectricTest {
         assertEquals(comboBefore, repository.today.combo("step:" + moving.id).points);
         assertEquals("step:" + moving.id,
                 repository.today.combo("step:" + moving.id).ownerId);
+    }
+
+    @Test public void deletingFormerSourcePreservesTransferredRewardUntilActualOwnerIsDeleted() {
+        verifyTransferredRewardsSurviveFormerOwnerDeletion(false, false);
+    }
+
+    @Test public void deletingFormerSourcePreservesOriginalAndReversalTogether() {
+        verifyTransferredRewardsSurviveFormerOwnerDeletion(true, false);
+    }
+
+    @Test public void deletingBothFormerOwnersPreservesTwiceTransferredOriginalAndReversal() {
+        verifyTransferredRewardsSurviveFormerOwnerDeletion(true, true);
+    }
+
+    private void verifyTransferredRewardsSurviveFormerOwnerDeletion(boolean undo, boolean moveAgain) {
+        create("Quelle", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Transfer", "Bleibt"));
+        create("Ziel", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Zielschritt"));
+        if (moveAgain)
+            create("Endziel", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Endschritt"));
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+                repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        Task source = repository.catalog.allTasks().stream()
+                .filter(value -> value.title.equals("Quelle")).findFirst().orElseThrow();
+        Task target = repository.catalog.allTasks().stream()
+                .filter(value -> value.title.equals("Ziel")).findFirst().orElseThrow();
+        TaskStepTemplate moving = repository.steps.templates(source.id).get(0);
+        Occurrence sourceOccurrence = occurrence(source.id);
+        OccurrenceStep snapshot = repository.steps.occurrenceSteps(sourceOccurrence.id).stream()
+                .filter(value -> moving.id.equals(value.sourceTemplateId)).findFirst().orElseThrow();
+        ToggleStep toggle = new ToggleStep(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock);
+        RewardBooking earned = toggle.execute(snapshot.id).bookings.get(0);
+        assertTrue(earned.xpDelta > 0);
+        MoveTaskStep move = new MoveTaskStep(repository.catalog, repository.steps, repository.today,
+                repository.transactions);
+        assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, move.execute(
+                new StepMoveRequest(TaskStepId.of(moving.id), target.id, java.util.Optional.empty())));
+        RewardBooking reversal = undo ? toggle.execute(snapshot.id).bookings.get(0) : null;
+        if (undo) {
+            assertEquals(earned.id, reversal.reversesBookingId);
+            assertEquals(-earned.xpDelta, reversal.xpDelta);
+            assertEquals(-earned.comboPointDelta, reversal.comboPointDelta);
+        }
+        Task owner = target;
+        if (moveAgain) {
+            owner = repository.catalog.allTasks().stream()
+                    .filter(value -> value.title.equals("Endziel")).findFirst().orElseThrow();
+            assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, move.execute(
+                    new StepMoveRequest(TaskStepId.of(moving.id), owner.id, java.util.Optional.empty())));
+        }
+        Occurrence effective = occurrence(owner.id);
+        List<RewardBooking> before = repository.today.rewardBookings(effective.id);
+        assertEquals(undo ? 2 : 1, before.size());
+        assertTrue(before.stream().anyMatch(value -> value.id.equals(earned.id)));
+        if (undo) assertTrue(before.stream().anyMatch(value -> value.id.equals(reversal.id)));
+
+        DeleteTask delete = new DeleteTask(repository.catalog, repository.transactions);
+        delete.execute(source.id);
+        if (moveAgain) delete.execute(target.id);
+        assertEquals(null, repository.catalog.findTask(source.id));
+        assertEquals(effective.id, repository.steps.findOccurrenceStep(snapshot.id).occurrenceId);
+        assertEquals(!undo, repository.steps.findOccurrenceStep(snapshot.id).done);
+        List<RewardBooking> after = repository.today.rewardBookings(effective.id);
+        assertEquals("Former owner deletion must not erase transferred ledger evidence",
+                before.size(), after.size());
+        for (RewardBooking expected : before) {
+            RewardBooking actual = after.stream().filter(value -> value.id.equals(expected.id))
+                    .findFirst().orElseThrow();
+            assertEquals(expected.transactionId, actual.transactionId);
+            assertEquals(expected.occurrenceStepId, actual.occurrenceStepId);
+            assertEquals(expected.ownerId, actual.ownerId);
+            assertEquals(expected.kind, actual.kind);
+            assertEquals(expected.target, actual.target);
+            assertEquals(expected.xpDelta, actual.xpDelta);
+            assertEquals(expected.comboPointDelta, actual.comboPointDelta);
+            assertEquals(expected.bookedOn, actual.bookedOn);
+            assertEquals(expected.reversesBookingId, actual.reversesBookingId);
+            assertEquals(expected.plannedXp, actual.plannedXp);
+            assertNotNull(repository.today.findRewardBooking(expected.id));
+        }
+        assertEquals(before.stream().map(value -> value.id).collect(java.util.stream.Collectors.toList()),
+                repository.today.rewardBookings(Arrays.asList(effective.id)).stream()
+                        .map(value -> value.id).collect(java.util.stream.Collectors.toList()));
+
+        delete.execute(owner.id);
+        assertEquals(null, repository.today.findRewardBooking(earned.id));
+        if (undo) assertEquals(null, repository.today.findRewardBooking(reversal.id));
     }
 
     @Test public void swappingStepsInsideOneTaskKeepsIdsAndReordersTheOpenSnapshot() {
