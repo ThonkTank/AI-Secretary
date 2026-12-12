@@ -558,6 +558,62 @@ public final class TodayPlacementRoomTest {
         }
     }
 
+    @Test public void emptyCollapseExecutionDeferredByLaterReceivesItsFirstDueStep() {
+        date = LocalDate.of(2026, 9, 14); // Monday
+        var app = composition();
+        TaskId taskId = app.catalog.create.execute(new TaskDefinition("Routine", null, TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
+                null, null, null, null, "", MissedOccurrenceMode.COLLAPSE,
+                List.of(simpleScheduled(0, "Dienstag", 2, 0))));
+        var preparation = app.currentDay(() -> { });
+        preparation.prepare();
+        Occurrence original = repository.today.openOccurrence(taskId);
+        assertNotNull(original);
+        assertTrue(repository.steps.occurrenceSteps(original.id).isEmpty());
+        assertOrder(original);
+        later(original); assertEquals(TaskSlot.MIDDAY, queue().get(0).slot);
+        later(original); assertEquals(TaskSlot.EVENING, queue().get(0).slot);
+        later(original); assertEquals(TaskSlot.LATER, queue().get(0).slot);
+        later(original); assertTrue(queue().isEmpty());
+        var holds = repository.placements.resumptions();
+        assertEquals(1, holds.size());
+        assertEquals(original.id, holds.get(0).ownerId());
+        assertTrue(holds.get(0).isWholeExecution());
+        assertEquals(date.plusDays(1), holds.get(0).resumeOn());
+        assertTrue(repository.steps.occurrenceSteps(original.id).isEmpty());
+        int previousXp = repository.today.xp();
+
+        date = date.plusDays(1);
+        preparation.prepare();
+        assertEquals(original.id, repository.today.openOccurrence(taskId).id);
+        assertOrder(original);
+        assertEquals(TaskSlot.MORNING, queue().get(0).slot);
+        var snapshots = repository.steps.occurrenceSteps(original.id);
+        assertEquals(1, snapshots.size());
+        OccurrenceStep first = snapshots.get(0);
+        assertEquals("Dienstag", first.text);
+        assertEquals(0, first.position);
+        assertFalse(first.done);
+        assertEquals(List.of(first.id), queue().get(0).task.steps.stream()
+                .map(s -> s.id).collect(Collectors.toList()));
+        String owner = ComboProgress.stepOwner(first.sourceTemplateId);
+        var obligations = repository.today.openComboObligations(owner, TaskSlot.MORNING);
+        assertEquals(1, obligations.size());
+        assertEquals(original.id, obligations.get(0).occurrenceId);
+        assertEquals(date, obligations.get(0).scheduledOn);
+        assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
+
+        preparation.prepare();
+        assertEquals(original.id, repository.today.openOccurrence(taskId).id);
+        assertEquals(List.of(first.id), repository.steps.occurrenceSteps(original.id).stream()
+                .map(s -> s.id).collect(Collectors.toList()));
+        assertEquals(List.of(obligations.get(0).id),
+                repository.today.openComboObligations(owner, TaskSlot.MORNING).stream()
+                        .map(o -> o.id).collect(Collectors.toList()));
+        assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
+        assertEquals(previousXp, repository.today.xp());
+    }
+
     @Test public void retainedCollapseAppendsDuringWholeHoldWithoutShowingItEarly() {
         verifyLongCollapseHold(true);
     }
