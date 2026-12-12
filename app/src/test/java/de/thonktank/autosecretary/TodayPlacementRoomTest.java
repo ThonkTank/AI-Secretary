@@ -437,6 +437,83 @@ public final class TodayPlacementRoomTest {
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
     }
 
+    @Test public void deferredWholeCollapseRoutineIncludesNewlyDueWeekdayStepAfterReopen() {
+        verifyNewlyDueCollapseStep(true);
+    }
+
+    @Test public void deferredCollapseStepIncludesNewlyDueWeekdayStepAfterReopen() {
+        verifyNewlyDueCollapseStep(false);
+    }
+
+    private void verifyNewlyDueCollapseStep(boolean whole) {
+        var context = ApplicationProvider.<android.content.Context>getApplicationContext();
+        String name = "collapse-newly-due-" + whole;
+        database.close();
+        context.deleteDatabase(name);
+        database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+        repository = new RoomRepositoryFixture(database);
+        try {
+            date = LocalDate.of(2026, 9, 14); // Monday
+            var app = composition();
+            var definition = new TaskDefinition("Training", null, TaskSlot.MORNING, Recurrence.DAILY,
+                    1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null,
+                    "", MissedOccurrenceMode.COLLAPSE, List.of(
+                    new TaskStepDefinition(null, 0, "Montag", 1, 0,
+                            StepPrescription.forAmount(StepAmount.setsReps(2, 8)), "A", StepActivationKind.SCHEDULED),
+                    new TaskStepDefinition(null, 1, "Dienstag", 2, 0,
+                            StepPrescription.forAmount(StepAmount.none()), "B", StepActivationKind.SCHEDULED)));
+            TaskId taskId = app.catalog.create.execute(definition);
+            app.currentDay(() -> { }).prepare();
+            Occurrence original = repository.today.openOccurrence(taskId);
+            var monday = repository.steps.occurrenceSteps(original.id);
+            assertEquals(List.of("Montag"), monday.stream().map(s -> s.text).collect(Collectors.toList()));
+            String first = monday.get(0).id;
+            app.today.recordRepetitionResult.execute(first, 5);
+            assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, original.id,
+                    whole ? "" : first));
+            assertTrue(queue().isEmpty());
+            int previousXp = repository.today.xp();
+            database.close();
+            date = date.plusDays(1);
+            database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+            repository = new RoomRepositoryFixture(database);
+            app = composition();
+            var preparation = app.currentDay(() -> { });
+            preparation.prepare();
+
+            assertEquals(original.id, repository.today.openOccurrence(taskId).id);
+            assertEquals(original.id, queue().get(0).id);
+            assertEquals(5, repository.steps.findOccurrenceStep(first).repetitionProgress.results.get(0).repetitions);
+            assertEquals(previousXp, repository.today.xp());
+            assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
+            var tuesday = repository.steps.occurrenceSteps(original.id);
+            assertEquals(List.of("Montag", "Dienstag"),
+                    tuesday.stream().map(s -> s.text).collect(Collectors.toList()));
+            assertEquals(first, tuesday.get(0).id);
+            OccurrenceStep second = tuesday.get(1);
+            assertEquals("B", second.note);
+            assertFalse(second.done);
+            assertEquals(List.of(first, second.id), queue().get(0).task.steps.stream()
+                    .map(s -> s.id).collect(Collectors.toList()));
+            var obligations = repository.today.openComboObligations(
+                    ComboProgress.stepOwner(second.sourceTemplateId), TaskSlot.MORNING);
+            assertEquals(1, obligations.size());
+            assertEquals(date, obligations.get(0).scheduledOn);
+            assertEquals(original.id, obligations.get(0).occurrenceId);
+
+            preparation.prepare();
+            assertEquals(List.of(first, second.id), repository.steps.occurrenceSteps(original.id).stream()
+                    .map(s -> s.id).collect(Collectors.toList()));
+            assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
+            assertEquals(1, repository.today.openComboObligations(
+                    ComboProgress.stepOwner(second.sourceTemplateId), TaskSlot.MORNING).size());
+            assertEquals(previousXp, repository.today.xp());
+        } finally {
+            database.close();
+            context.deleteDatabase(name);
+        }
+    }
+
     @Test public void wholeOccurrenceReturnsWithOriginalStepsAfterDayPlanning() {
         var occurrence = add("Verschieben", TaskSlot.MORNING, date);
         assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, null));
