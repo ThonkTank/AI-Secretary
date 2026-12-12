@@ -277,6 +277,187 @@ public final class CurrentUpgradeSmokeRoomTest {
         } finally { context.deleteDatabase(name); }
     }
 
+    @Test public void damagedLedgerStillSupportsUndoAndZeroHarvestAfterUpgrade() throws Exception {
+        verifyLedgerActions(true, false);
+    }
+
+    @Test public void splitEffectiveHistoryStillSupportsUndoAndZeroHarvestAfterUpgrade() throws Exception {
+        verifyLedgerActions(false, true);
+    }
+
+    @Test public void intactLedgerStillSupportsUndoAndPositiveHarvestAfterUpgrade() throws Exception {
+        verifyLedgerActions(false, false);
+    }
+
+    private void verifyLedgerActions(boolean missingOriginal, boolean splitOwner) throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        String name = "reward-migration-actions-" + java.util.UUID.randomUUID();
+        LocalDate day = LocalDate.of(2026, 9, 12);
+        String target = "current-smoke-history", step = "upgrade-transferred-step";
+        String original = "upgrade-transferred-original", reversal = "upgrade-transferred-reversal";
+        String renewed = "upgrade-transferred-renewed";
+        String owner = "step:" + step, taskOwner = "task:current-smoke-task";
+        boolean zeroHarvest = missingOriginal || splitOwner;
+        int initialNet = zeroHarvest ? -2 : 8;
+        int harvestXp = zeroHarvest ? 0 : 10;
+        Clock clock = new Clock() {
+            public LocalDate today() { return day; }
+            public LocalTime time() { return LocalTime.NOON; }
+        };
+        // Compare original evidence, including nulls, against the physical source projection.
+        String columns = "b.id,b.transactionId,b.occurrenceId,";
+        String tail = ",b.occurrenceStepId,b.ownerId,b.kind,b.target,b.xpDelta,b.comboPointDelta,"
+                + "b.bookedOn,b.reversesBookingId,b.plannedXp";
+        String originals = " WHERE b.id IN ('" + original + "','" + reversal + "','" + renewed
+                + "') ORDER BY b.id";
+        List<List<String>> expected;
+        String newReversal, newEarned;
+        try {
+            // A separate minimal, open routine. Do not edit the historical release sentinel.
+            try (SupportSQLiteOpenHelper old = source36(context, name, ledgerActionFixture(day))) {
+                SupportSQLiteDatabase sql = old.getWritableDatabase();
+                if (splitOwner) {
+                    sql.execSQL("UPDATE reward_assignments SET occurrenceId='upgrade-reward-source' "
+                            + "WHERE bookingId='upgrade-transferred-original'");
+                }
+                if (missingOriginal) {
+                    sql.execSQL("DELETE FROM tasks WHERE id='upgrade-reward-source-task'");
+                }
+                sql.execSQL("INSERT INTO stats(id,xp) VALUES(1,41)");
+                sql.execSQL("INSERT INTO combo_progress(ownerId,taskId,kind,points,settledThroughOn) "
+                        + "VALUES(?, 'current-smoke-task','STEP',1,?)", new Object[]{owner, day.toString()});
+                sql.execSQL("INSERT INTO combo_progress(ownerId,taskId,kind,points,settledThroughOn) "
+                        + "VALUES(?, 'current-smoke-task','TASK',0,?)", new Object[]{taskOwner, day.toString()});
+                String from = " FROM reward_bookings b LEFT JOIN reward_assignments a ON a.bookingId=b.id";
+                String effective = "COALESCE(a.occurrenceId,b.occurrenceId)";
+                expected = rows(sql, "SELECT " + columns + effective + tail + from + originals);
+                assertEquals(missingOriginal ? 2 : 3, expected.size());
+                assertEquals(initialNet, count(sql, "SELECT SUM(b.xpDelta)" + from
+                        + " WHERE " + effective + "='" + target + "'"));
+                try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
+            }
+            String evidence = "SELECT " + columns + "b.effectiveOccurrenceId" + tail
+                    + " FROM reward_bookings b" + originals;
+            AppDatabase migrated = openMigrated(context, name);
+            try {
+                var sql = migrated.getOpenHelper().getWritableDatabase();
+                var repo = new de.thonktank.autosecretary.data.local.RoomTodayRepository(migrated);
+                var useCases = new ApplicationUseCaseComposition(migrated, clock,
+                        () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
+                assertEquals(expected, rows(sql, evidence));
+                assertEquals(41, repo.xp());
+                assertEquals(1, repo.combo(owner).points);
+                assertEquals(0, repo.combo(taskOwner).points);
+                assertEquals("OPEN", repo.findOccurrence(target).state.name());
+                assertEquals(1, count(sql, "SELECT done FROM occurrence_steps WHERE id='" + step + "'"));
+                assertEquals(initialNet, repo.rewardBookings(target).stream().mapToInt(b -> b.xpDelta).sum());
+
+                var undo = useCases.today.toggleStep.execute(step);
+                assertEquals(-8, undo.xp);
+                assertEquals(1, undo.bookings.size());
+                var counter = undo.bookings.get(0);
+                newReversal = counter.id;
+                assertEquals(renewed, counter.reversesBookingId);
+                assertEquals(target, counter.originOccurrenceId);
+                assertEquals(target, counter.effectiveOccurrenceId);
+                assertEquals(0, repo.combo(owner).points);
+                assertEquals(0, count(sql, "SELECT done FROM occurrence_steps WHERE id='" + step + "'"));
+                assertEquals(initialNet - 8, repo.rewardBookings(target).stream().mapToInt(b -> b.xpDelta).sum());
+                assertEquals(41, repo.xp());
+
+                var repeat = useCases.today.toggleStep.execute(step);
+                assertEquals(10, repeat.xp);
+                assertEquals(1, repeat.bookings.size());
+                newEarned = repeat.bookings.get(0).id;
+                assertEquals(2, repo.combo(owner).points);
+                assertEquals(1, count(sql, "SELECT done FROM occurrence_steps WHERE id='" + step + "'"));
+                assertEquals(harvestXp, repo.rewardBookings(target).stream().mapToInt(b -> b.xpDelta).sum());
+                assertEquals(41, repo.xp());
+                assertEquals(expected, rows(sql, evidence));
+
+                // Same collect-ready command as the overview, not the focus vessel button.
+                var harvest = useCases.today.harvest.collectReady(target);
+                assertEquals(harvestXp, harvest.xp);
+                assertEquals(zeroHarvest ? 0 : 1, harvest.bookings.size());
+                assertEquals("COMPLETED", repo.findOccurrence(target).state.name());
+                assertEquals(41 + harvestXp, repo.xp());
+                assertEquals(0, useCases.today.harvest.collectReady(target).xp);
+                assertEquals(expected, rows(sql, evidence));
+            } finally { migrated.close(); }
+
+            AppDatabase reopened = openMigrated(context, name);
+            try {
+                var sql = reopened.getOpenHelper().getWritableDatabase();
+                var repo = new de.thonktank.autosecretary.data.local.RoomTodayRepository(reopened);
+                var useCases = new ApplicationUseCaseComposition(reopened, clock,
+                        () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
+                assertEquals(expected, rows(sql, evidence));
+                assertEquals(renewed, repo.findRewardBooking(newReversal).reversesBookingId);
+                assertEquals(10, repo.findRewardBooking(newEarned).xpDelta);
+                assertEquals("COMPLETED", repo.findOccurrence(target).state.name());
+                assertEquals(41 + harvestXp, repo.xp());
+                var undo = useCases.today.undoOccurrence.execute(target);
+                assertEquals(-harvestXp, undo.xp);
+                assertEquals(zeroHarvest ? 0 : 1, undo.bookings.size());
+                assertEquals("OPEN", repo.findOccurrence(target).state.name());
+                assertEquals(1, count(sql, "SELECT done FROM occurrence_steps WHERE id='" + step + "'"));
+                assertEquals(41, repo.xp());
+                assertEquals(0, repo.combo(taskOwner).points);
+                assertEquals(harvestXp, useCases.today.harvest.collectReady(target).xp);
+                assertEquals("COMPLETED", repo.findOccurrence(target).state.name());
+                assertEquals(41 + harvestXp, repo.xp());
+                assertEquals(zeroHarvest ? 0 : 3, count(sql, "SELECT COUNT(*) FROM reward_bookings "
+                        + "WHERE target='HEAD' AND effectiveOccurrenceId='" + target + "'"));
+                assertEquals(expected, rows(sql, evidence));
+                try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
+            } finally { reopened.close(); }
+        } finally { context.deleteDatabase(name); }
+    }
+
+    private static JSONObject ledgerActionFixture(LocalDate day) throws Exception {
+        // Reuse the physical 36 row shapes, but seed only this independent scenario.
+        JSONArray seed = readFixture(36, day).getJSONArray("seed");
+        JSONArray selected = new JSONArray();
+        for (int i = 0; i < seed.length(); i++) {
+            JSONObject entry = seed.getJSONObject(i);
+            String table = entry.getString("table");
+            JSONArray source = entry.getJSONArray("rows"), target = new JSONArray();
+            for (int j = 0; j < source.length(); j++) {
+                JSONObject row = source.getJSONObject(j);
+                String id = row.optString("id");
+                boolean keep;
+                switch (table) {
+                    case "tasks":
+                        keep = id.equals("current-smoke-task") || id.equals("upgrade-reward-source-task");
+                        break;
+                    case "occurrences":
+                        keep = id.equals("current-smoke-history") || id.equals("upgrade-reward-source");
+                        if (id.equals("current-smoke-history")) {
+                            row.put("scheduledOn", day.toString());
+                            row.put("state", "OPEN");
+                            row.put("completedOn", JSONObject.NULL);
+                        }
+                        break;
+                    case "occurrence_steps":
+                        keep = id.equals("upgrade-transferred-step");
+                        if (keep) row.put("position", 0);
+                        break;
+                    case "reward_bookings":
+                        keep = id.startsWith("upgrade-transferred-");
+                        break;
+                    case "reward_assignments":
+                        keep = row.optString("bookingId").equals("upgrade-transferred-original");
+                        break;
+                    default:
+                        keep = false;
+                }
+                if (keep) target.put(row);
+            }
+            if (target.length() > 0) selected.put(new JSONObject().put("table", table).put("rows", target));
+        }
+        return new JSONObject().put("seed", selected);
+    }
+
     private static List<List<String>> rows(SupportSQLiteDatabase sql, String query) {
         List<List<String>> result = new ArrayList<>();
         try (var cursor = sql.query(query)) {

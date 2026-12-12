@@ -75,7 +75,15 @@ Der Widgetpfad verwendet seine [eigene Projektion](../../app/src/main/java/de/th
 führt Schritte aus und erfasst oder korrigiert Ergebnisse.
 [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java)
 besitzt Abschluss, Ernte und Undo. [ADR-025](adr-025-mengenbasierte-schritt-rewards.md) hält die
-Regeln für Mengen, XP und Tageswechsel fest. Die [Ablaufkandidaten und gemeinsamen Today-Blätter](adr-033-ablaufkandidaten-und-gemeinsame-today-blaetter.md)
+Regeln für Mengen, XP und Tageswechsel fest. [ADR-010](adr-010-reward-ledger-und-gegenbuchungen.md)
+trennt die unveränderliche Buchungsherkunft vom wirksamen Lebensdaueranker in `reward_bookings`.
+Beim Schritttransfer besitzt dieselbe Transaktion die Snapshot-Verschiebung und das gemeinsame
+Update des effektiven Ankers aller Schrittbuchungen; eine frühere Quelllöschung entfernt sie
+nicht mehr. Einzel-, Sammel- und Flow-Abfragen verwenden denselben indizierten Anker. Die
+Invalidierung folgt der Buchungstabelle, nicht einer separaten Zuordnungstabelle. Der
+[Room-Upgrade-Test](../../app/src/test/java/de/thonktank/autosecretary/CurrentUpgradeSmokeRoomTest.java)
+prüft Altzuordnung, Löschgrenzen, Wiederöffnung und Ernte/Undo auch bei fehlenden historischen
+Originalen. Die [Ablaufkandidaten und gemeinsamen Today-Blätter](adr-033-ablaufkandidaten-und-gemeinsame-today-blaetter.md)
 trennen fällige Kandidaten vom nutzergestarteten Lauf. [ADR-036](adr-036-kachel-editor-und-parallele-ablaeufe.md)
 beschreibt Kachelgraph und parallele Ausführung.
 
