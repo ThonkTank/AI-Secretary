@@ -2,10 +2,23 @@ package de.thonktank.autosecretary;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.provider.Settings;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContract;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.app.ActivityOptionsCompat;
+
+import de.thonktank.autosecretary.infrastructure.AppLogger;
+import de.thonktank.autosecretary.update.infrastructure.UpdateInstaller;
 
 import de.thonktank.autosecretary.update.domain.ReleaseMetadata;
 import de.thonktank.autosecretary.update.domain.UpdateInfo;
@@ -22,6 +35,7 @@ import org.robolectric.shadows.ShadowLooper;
 
 import java.util.Collections;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = {26, 35})
@@ -55,6 +69,49 @@ public final class AndroidUpdateDialogsRobolectricTest {
             dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
             ShadowLooper.shadowMainLooper().idle();
             assertEquals(1, releases.get());
+        }
+    }
+
+    @Test public void installSettingsDialogReportsSynchronousLauncherFailure() {
+        try (ActivityController<TestActivity> activity =
+                     Robolectric.buildActivity(TestActivity.class).setup()) {
+            ActivityNotFoundException failure = new ActivityNotFoundException("No settings handler");
+            AtomicReference<Throwable> logged = new AtomicReference<>();
+            AtomicInteger launches = new AtomicInteger();
+            AtomicReference<Intent> requested = new AtomicReference<>();
+            ActivityResultLauncher<Intent> launcher = new ActivityResultLauncher<Intent>() {
+                @Override public void launch(Intent input, ActivityOptionsCompat options) {
+                    requested.set(input);
+                    if (launches.incrementAndGet() == 1) throw failure;
+                }
+                @Override public void unregister() { }
+                @Override public ActivityResultContract<Intent, ?> getContract() {
+                    return new ActivityResultContracts.StartActivityForResult();
+                }
+            };
+            AppLogger logger = new AppLogger() {
+                @Override public void info(String tag, String message) { }
+                @Override public void error(String tag, String message, Throwable error) {
+                    logged.set(error);
+                }
+            };
+            AndroidUpdatePlatform platform = new AndroidUpdatePlatform(activity.get(), launcher,
+                    new UpdateInstaller(), logger, "owner", "repo");
+            AtomicReference<Boolean> result = new AtomicReference<>();
+            new AndroidUpdateDialogs(activity.get()).showInstallPermission(
+                    () -> result.set(platform.openInstallSettings()), () -> { });
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            ShadowLooper.shadowMainLooper().idle();
+
+            assertEquals(Boolean.FALSE, result.get());
+            assertFalse(dialog.isShowing());
+            assertSame(failure, logged.get());
+            assertEquals(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, requested.get().getAction());
+            assertEquals("package:" + activity.get().getPackageName(),
+                    requested.get().getDataString());
+            assertTrue(platform.openInstallSettings());
+            assertEquals(2, launches.get());
         }
     }
 

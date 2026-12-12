@@ -69,8 +69,10 @@ public final class OptionsRequestHost {
                     acknowledgeRequest(request.id);
                 else optionsViewModel.dispatch(OptionsAction.installerFailed(request.id));
             } else {
-                updateDialogs.showInstallPermission(updatePlatform::openInstallSettings,
-                        () -> acknowledgeRequest(request.id));
+                updateDialogs.showInstallPermission(() -> {
+                    if (!updatePlatform.openInstallSettings())
+                        optionsViewModel.dispatch(OptionsAction.installerFailed(request.id));
+                }, () -> acknowledgeRequest(request.id));
             }
         } else if (request.kind == OptionsRequest.Kind.UPDATE_ERROR) {
             updateDialogs.showError(request.message, () -> {
