@@ -508,6 +508,34 @@ public final class TodayPlacementRoomTest {
             assertEquals(1, repository.today.openComboObligations(
                     ComboProgress.stepOwner(second.sourceTemplateId), TaskSlot.MORNING).size());
             assertEquals(previousXp, repository.today.xp());
+
+            String owner = ComboProgress.stepOwner(second.sourceTemplateId);
+            String obligationId = obligations.get(0).id;
+            app.today.toggleStep.execute(second.id);
+            assertTrue(repository.steps.findOccurrenceStep(second.id).done);
+            assertTrue(repository.today.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
+            assertEquals(List.of(obligationId), repository.today.resolvedComboObligations(
+                    owner, TaskSlot.MORNING, original.id, date).stream()
+                    .map(o -> o.id).collect(Collectors.toList()));
+            app.today.toggleStep.execute(second.id);
+            assertFalse(repository.steps.findOccurrenceStep(second.id).done);
+            assertEquals(List.of(obligationId), repository.today.openComboObligations(
+                    owner, TaskSlot.MORNING).stream().map(o -> o.id).collect(Collectors.toList()));
+            assertTrue(repository.today.resolvedComboObligations(
+                    owner, TaskSlot.MORNING, original.id, date).isEmpty());
+            assertEquals(previousXp, repository.today.xp());
+            app.today.toggleStep.execute(second.id);
+            app.today.recordRepetitionResult.execute(first, 8);
+            var harvest = app.today.harvest.collectReady(original.id);
+            assertTrue(harvest.xp > 0);
+            assertEquals(previousXp + harvest.xp, repository.today.xp());
+            assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(original.id).state);
+            assertEquals(0, app.today.harvest.collectReady(original.id).xp);
+            preparation.prepare();
+            assertEquals(List.of(first, second.id), repository.steps.occurrenceSteps(original.id)
+                    .stream().map(s -> s.id).collect(Collectors.toList()));
+            assertEquals(previousXp + harvest.xp, repository.today.xp());
+            assertTrue(repository.today.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
         } finally {
             database.close();
             context.deleteDatabase(name);

@@ -17,6 +17,9 @@ nicht zu einem überwältigenden Rückstand anwachsen.
   Schritt offen bleibt. Eine vollständig geerntete Occurrence bleibt `COMPLETED`.
 - Verpasste Schritte werden am nächsten Kalendertag nachgeplant. Regulär fällige Schritte
   werden zusätzlich gemäß ihrem festen Rhythmus ergänzt und je Occurrence dedupliziert.
+  Bei einer zurückgestellten offenen COLLAPSE-Ausführung werden fehlende regulär fällige
+  Vorlagen in derselben Ausführung angehängt. Vorhandene Snapshots (auch erledigte),
+  Identitäten, Reihenfolge, Fortschritt und Wiederaufnahmezeitpunkte bleiben erhalten.
 - Tägliche, Intervall- und Wochentagswiederholungen werden vom geplanten Termin aus
   weitergerechnet, unabhängig vom tatsächlichen Abschluss. `Task.nextDueOn` ist dabei
   ausschließlich der persistierte Planungscursor; Completion und Undo dürfen ihn nicht
