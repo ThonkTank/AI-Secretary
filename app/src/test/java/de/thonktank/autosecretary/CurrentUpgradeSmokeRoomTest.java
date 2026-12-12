@@ -458,6 +458,69 @@ public final class CurrentUpgradeSmokeRoomTest {
         return new JSONObject().put("seed", selected);
     }
 
+    @Test public void roomUpgradeFailureAfterLedgerCutoverRestoresEntireSourceSchema() throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        String name = "reward-migration-rollback-" + java.util.UUID.randomUUID();
+        JSONObject fixture = readFixture(36, LocalDate.of(2026, 9, 12));
+        List<String> queries = List.of(
+                "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE tbl_name LIKE 'reward_%' ORDER BY name",
+                "SELECT * FROM reward_bookings ORDER BY id",
+                "SELECT * FROM reward_assignments ORDER BY bookingId",
+                "SELECT * FROM stats ORDER BY id",
+                "SELECT * FROM combo_progress ORDER BY ownerId");
+        List<List<List<String>>> before = new ArrayList<>();
+        try {
+            try (SupportSQLiteOpenHelper old = source36(context, name, fixture)) {
+                var sql = old.getWritableDatabase();
+                sql.execSQL("INSERT INTO stats(id,xp) VALUES(1,41)");
+                sql.execSQL("INSERT INTO combo_progress(ownerId,taskId,kind,points,settledThroughOn) "
+                        + "VALUES('step:upgrade-transferred-step','current-smoke-task','STEP',3,'2000-01-01')");
+                for (String query : queries) before.add(rows(sql, query));
+                assertEquals(36, sql.getVersion());
+            }
+            String marker = "test failure after complete reward ledger cutover";
+            var failingMigration = new androidx.room.migration.Migration(36, 37) {
+                @Override public void migrate(SupportSQLiteDatabase sql) {
+                    RewardLedgerMigration.FROM_36_TO_37.migrate(sql);
+                    assertEquals(0, count(sql, "SELECT COUNT(*) FROM sqlite_master WHERE name='reward_assignments'"));
+                    assertEquals(before.get(1).size(), count(sql, "SELECT COUNT(*) FROM reward_bookings"));
+                    assertEquals(1, count(sql, "SELECT COUNT(*) FROM sqlite_master "
+                            + "WHERE name='index_reward_bookings_effectiveOccurrenceId'"));
+                    throw new IllegalStateException(marker);
+                }
+            };
+            AppDatabase failing = Room.databaseBuilder(context, AppDatabase.class, name)
+                    .addMigrations(failingMigration).allowMainThreadQueries().build();
+            try {
+                failing.getOpenHelper().getWritableDatabase();
+                fail("Room upgrade unexpectedly committed");
+            } catch (RuntimeException error) {
+                Throwable cause = error;
+                while (cause != null && !marker.equals(cause.getMessage())) cause = cause.getCause();
+                assertNotNull("Expected the deliberate post-cutover failure", cause);
+            } finally { failing.close(); }
+
+            assertTrue(context.getDatabasePath(name).exists());
+            try (SupportSQLiteOpenHelper old = source36(context, name, fixture)) {
+                var sql = old.getWritableDatabase();
+                assertEquals(36, sql.getVersion());
+                for (int i = 0; i < queries.size(); i++)
+                    assertEquals(queries.get(i), before.get(i), rows(sql, queries.get(i)));
+                try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
+            }
+            AppDatabase recovered = openMigrated(context, name);
+            try {
+                var sql = recovered.getOpenHelper().getWritableDatabase();
+                assertEquals(DatabaseContract.VERSION, sql.getVersion());
+                assertEquals(before.get(1).size(), count(sql, "SELECT COUNT(*) FROM reward_bookings"));
+                assertEquals(0, count(sql, "SELECT COUNT(*) FROM sqlite_master WHERE name='reward_assignments'"));
+                assertEquals(before.get(3), rows(sql, queries.get(3)));
+                assertEquals(before.get(4), rows(sql, queries.get(4)));
+                try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
+            } finally { recovered.close(); }
+        } finally { context.deleteDatabase(name); }
+    }
+
     private static List<List<String>> rows(SupportSQLiteDatabase sql, String query) {
         List<List<String>> result = new ArrayList<>();
         try (var cursor = sql.query(query)) {
