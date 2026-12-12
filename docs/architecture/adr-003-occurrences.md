@@ -10,13 +10,19 @@ nicht zu einem überwältigenden Rückstand anwachsen.
 
 ## Entscheidung
 
-- Pro aktiver Aufgabe und Tageszeit darf höchstens eine offene Occurrence existieren.
-- Beim Tageswechsel wird eine offene Occurrence als `MISSED` historisiert. Nur unerledigte
-  Schritte werden in eine heutige Occurrence übernommen; ungeerntete Gefäß-XP verfallen.
+- Im Rückstandsmodus `COLLAPSE` darf pro aktiver Aufgabe und Tageszeit höchstens eine
+  offene Occurrence existieren. Die getrennte Terminqueue für `ACCUMULATE` regelt
+  [ADR-024](adr-024-terminbewusste-kombos.md).
+- Beim regulären COLLAPSE-Tageswechsel wird die nicht durch Wiederaufnahme erhaltene offene
+  Occurrence als `MISSED` historisiert. Nur unerledigte Schritte werden in eine heutige
+  Occurrence übernommen; ungeerntete Gefäß-XP verfallen.
 - Eine Teilernte wird als `HARVESTED_WITH_MISSED_STEPS` historisiert, wenn mindestens ein
   Schritt offen bleibt. Eine vollständig geerntete Occurrence bleibt `COMPLETED`.
 - Verpasste Schritte werden am nächsten Kalendertag nachgeplant. Regulär fällige Schritte
   werden zusätzlich gemäß ihrem festen Rhythmus ergänzt und je Occurrence dedupliziert.
+  Bei einer zurückgestellten offenen COLLAPSE-Ausführung werden fehlende regulär fällige
+  Vorlagen in derselben Ausführung angehängt. Vorhandene Snapshots (auch erledigte),
+  Identitäten, Reihenfolge, Fortschritt und Wiederaufnahmezeitpunkte bleiben erhalten.
 - Tägliche, Intervall- und Wochentagswiederholungen werden vom geplanten Termin aus
   weitergerechnet, unabhängig vom tatsächlichen Abschluss. `Task.nextDueOn` ist dabei
   ausschließlich der persistierte Planungscursor; Completion und Undo dürfen ihn nicht

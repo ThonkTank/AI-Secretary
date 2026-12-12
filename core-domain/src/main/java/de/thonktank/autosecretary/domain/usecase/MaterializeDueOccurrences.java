@@ -200,7 +200,8 @@ public final class MaterializeDueOccurrences {
                     .collect(this.today, today, history, stepsByOccurrence, resumableOccurrences);
             changed |= carry.changed;
             OccurrenceAssembler.Result assembled = new OccurrenceAssembler(steps, this.today, ids).assemble(
-                    task, today, history, globalNextOrders, carry, planned, schedule, scheduleRanks);
+                    task, today, history, globalNextOrders, carry, planned, schedule, scheduleRanks,
+                    stepsByOccurrence);
             changed |= assembled.changed;
             changed |= materializeObligations(task, planned, assembled.activeBySlot);
             hasOpen = !carry.open.isEmpty() || !assembled.activeBySlot.isEmpty();
