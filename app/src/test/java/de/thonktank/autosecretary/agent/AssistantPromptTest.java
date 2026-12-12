@@ -124,4 +124,78 @@ public class AssistantPromptTest {
         assertTrue(text.length() < 4000);
         assertEquals(List.of(TaskId.of("ziel")), loaded);
     }
+
+    @Test public void renameAcceptsAnExistingLongStepTitle() throws Exception {
+        assertRenamePreservesDefinition(List.of("a".repeat(241)));
+    }
+
+    @Test public void renameAcceptsMoreThanOneHundredExistingSteps() throws Exception {
+        assertRenamePreservesDefinition(stepTitles(101));
+    }
+
+    @Test public void appendAcceptsOneHundredExistingSteps() throws Exception {
+        assertAppendPreservesDefinition(stepTitles(100));
+    }
+
+    @Test public void appendAcceptsMoreThanOneHundredExistingSteps() throws Exception {
+        assertAppendPreservesDefinition(stepTitles(101));
+    }
+
+    private static List<String> stepTitles(int count) {
+        List<String> titles = new ArrayList<>();
+        for (int i = 0; i < count; i++) titles.add("Schritt " + i);
+        return titles;
+    }
+
+    private AgentTaskSnapshot createRoutine(List<String> titles) {
+        var transactions = new RoomTransactionRunner(database);
+        var clock = new de.thonktank.autosecretary.Clock() {
+            @Override public LocalDate today() { return DATE; }
+            @Override public java.time.LocalTime time() { return java.time.LocalTime.NOON; }
+        };
+        var ids = new java.util.concurrent.atomic.AtomicInteger();
+        var create = new de.thonktank.autosecretary.domain.usecase.CreateTask(tasks,
+                new RoomStepRepository(database, transactions), new RoomTodayRepository(database),
+                transactions, clock, () -> "routine-" + ids.incrementAndGet());
+        TaskId id = create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, titles));
+        AgentTaskSnapshot snapshot = lookup.definition(id.value);
+        assertNotNull(snapshot);
+        assertEquals(titles, snapshot.definition.steps.stream().map(step -> step.text).toList());
+        return snapshot;
+    }
+
+    private void assertRenamePreservesDefinition(List<String> titles) throws Exception {
+        AgentTaskSnapshot before = createRoutine(titles);
+        JSONObject reply = prompt("Benenne Routine in Neue Routine um").response(
+                new JSONObject().put("umbenennen", "Routine").put("neuerTitel", "Neue Routine"), "p");
+        assertTrue(reply.has("proposal"));
+        var proposal = new AgentJsonCodec().response(reply.toString()).proposal;
+        assertNotNull(proposal);
+        var operation = proposal.operations.get(0);
+        assertEquals(before.id, operation.taskId);
+        assertEquals(before.fingerprint, operation.expectedFingerprint);
+        var expected = AgentJsonCodec.definition(before.definition).put("title", "Neue Routine");
+        assertEquals(expected.toString(), AgentJsonCodec.definition(operation.definition).toString());
+        assertEquals(before.fingerprint, lookup.definition(before.id.value).fingerprint);
+    }
+
+    private void assertAppendPreservesDefinition(List<String> titles) throws Exception {
+        AgentTaskSnapshot before = createRoutine(titles);
+        JSONObject reply = prompt("Ergänze bei Routine Wasser trinken").response(
+                new JSONObject().put("ergänzen", "Routine").put("schritt", "Wasser trinken"), "p");
+        assertTrue(reply.has("proposal"));
+        var proposal = new AgentJsonCodec().response(reply.toString()).proposal;
+        assertNotNull(proposal);
+        var operation = proposal.operations.get(0);
+        assertEquals(before.id, operation.taskId);
+        assertEquals(before.fingerprint, operation.expectedFingerprint);
+        assertEquals(titles.size() + 1, operation.definition.steps.size());
+        assertEquals(before.definition.steps, operation.definition.steps.subList(0, titles.size()));
+        var appended = operation.definition.steps.get(titles.size());
+        assertEquals("Wasser trinken", appended.text);
+        assertEquals(titles.size(), appended.position);
+        assertNull(appended.id);
+        assertEquals(before.fingerprint, lookup.definition(before.id.value).fingerprint);
+    }
 }
