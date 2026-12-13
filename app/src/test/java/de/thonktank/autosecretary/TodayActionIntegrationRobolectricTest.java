@@ -485,6 +485,47 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(other.id, repository.today.openOccurrence(task, otherSlot).id);
     }
 
+    @Test public void sameSlotBacklogBlocksUndoEvenWhenHidden() {
+        TaskId task = useCases.catalog.create.execute(new TaskDefinition("Rückstand", null,
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
+                TaskBoundKind.FOREVER, null, null, null, null, "",
+                MissedOccurrenceMode.ACCUMULATE, List.of()));
+        useCases.today.materializeDue.execute();
+        day = day.plusDays(1);
+        useCases.today.materializeDue.execute();
+        Occurrence target = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        RewardReceipt harvested = useCases.today.harvest.execute(target.id);
+        assertTrue(harvested.xp > 0);
+        Occurrence conflict = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        assertNotNull(conflict);
+        assertNotEquals(target.id, conflict.id);
+
+        reopen();
+        var history = viewModel.state().getValue().today().completedToday.stream()
+                .filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
+        assertFalse(history.undoAvailable);
+        var conflictTarget = viewModel.state().getValue().today().openTasks.stream()
+                .filter(row -> row.row.actionTarget.item.id.equals(conflict.id))
+                .findFirst().orElseThrow().row.actionTarget;
+        viewModel.dispatch(TodayAction.hideTask(conflictTarget));
+        render();
+        assertFalse(viewModel.state().getValue().today().completedToday.stream()
+                .filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow().undoAvailable);
+        var before = domainSnapshot();
+        String owner = ComboProgress.taskOwner(task);
+        int points = repository.today.combo(owner).points;
+        var obligations = repository.today.resolvedComboObligations(owner, target.slot, target.id, day);
+        // A stale caller can still issue the command; the transaction must not write.
+        viewModel.dispatch(TodayAction.undoOccurrence(target.id));
+        render();
+        assertEquals(before, domainSnapshot());
+        assertEquals(points, repository.today.combo(owner).points);
+        assertEquals(obligations.stream().map(row -> row.id).toList(),
+                repository.today.resolvedComboObligations(owner, target.slot, target.id, day)
+                        .stream().map(row -> row.id).toList());
+        assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
+    }
+
     @Test public void confirmedDayEndRemainsInHistoryAfterDatabaseReopen() {
         TaskId id = add("Anrufen", TaskSlot.MORNING);
         mount();
