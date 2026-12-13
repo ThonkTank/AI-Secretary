@@ -7,6 +7,12 @@ import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.usecase.*;
 import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.presentation.today.TodayAction;
+import de.thonktank.autosecretary.presentation.today.TodayUiModel;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
+import de.thonktank.autosecretary.ui.today.TodayOverviewView;
+import de.thonktank.autosecretary.ui.today.SwipeHeader;
+import de.thonktank.autosecretary.ui.today.XpVesselView;
 import de.thonktank.autosecretary.timer.*;
 import de.thonktank.autosecretary.infrastructure.AndroidAppLogger;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
@@ -406,11 +412,48 @@ public final class TodayPlacementRoomTest {
         } else {
             assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, whole ? "" : second));
         }
+        List<Integer> heldBases = new ArrayList<>();
+        List<Integer> expectedHeldBases = new ArrayList<>();
         if (!whole) {
             assertEquals(first, queue().get(0).task.steps.get(0).id);
+            var mapper = new DashboardUiMapper((key, args) -> "Test");
+            var before = mapper.mapOverview(repository.dashboard().execute(date), date);
+            var visible = before.openTasks.stream()
+                    .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
+            var full = before.otherTasks.stream()
+                    .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
+            int base = repository.today.rewardBookings(occurrence.id).stream()
+                    .filter(booking -> booking.target == RewardBooking.Target.VESSEL)
+                    .mapToInt(booking -> booking.xpDelta).sum();
+            assertTrue(base > 0);
+            assertEquals(1, visible.detail.steps.size());
+            assertEquals(2, full.detail.steps.size());
+            heldBases.addAll(List.of(visible.detail.reward.baseXp, visible.row.reward.baseXp,
+                    full.detail.reward.baseXp, full.row.reward.baseXp));
+            expectedHeldBases.addAll(List.of(base, base, base, base));
+            assertIncompleteActions(before, false, occurrence.id);
             assertTrue(mover().execute(TodayPlacement.Kind.OCCURRENCE, occurrence.id, MoveTodayItem.Action.FIRST));
             app.today.toggleStep.execute(first);
-            assertTrue(app.today.harvest.endForToday(occurrence.id, date).xp > 0);
+            var after = mapper.mapOverview(repository.dashboard().execute(date), date);
+            assertFalse(after.openTasks.stream().anyMatch(row -> occurrence.id.equals(row.row.itemId)));
+            assertFalse(after.timeline.stream().anyMatch(row -> row.task != null
+                    && occurrence.id.equals(row.task.itemId)));
+            assertNull(mapper.map(repository.dashboard().execute(date), date).focus);
+            var all = after.otherTasks.stream()
+                    .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
+            int afterBase = repository.today.rewardBookings(occurrence.id).stream()
+                    .filter(booking -> booking.target == RewardBooking.Target.VESSEL)
+                    .mapToInt(booking -> booking.xpDelta).sum();
+            heldBases.addAll(List.of(all.detail.reward.baseXp, all.row.reward.baseXp));
+            expectedHeldBases.addAll(List.of(afterBase, afterBase));
+            assertIncompleteActions(after, true, occurrence.id);
+            assertEquals(0, app.today.harvest.collectReady(occurrence.id).xp);
+            assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+            var partial = app.today.harvest.endForToday(occurrence.id, date);
+            assertTrue(partial.xp > 0);
+            assertEquals(Integer.valueOf(afterBase), partial.bookings.stream()
+                    .filter(booking -> booking.kind == RewardBooking.Kind.PARTIAL_HARVEST)
+                    .findFirst().orElseThrow().plannedXp);
             assertEquals(0, app.today.harvest.endForToday(occurrence.id, date).xp);
         }
         assertTrue(queue().isEmpty());
@@ -429,15 +472,93 @@ public final class TodayPlacementRoomTest {
         assertEquals(previousXp, repository.today.xp());
         var projection = new DashboardUiMapper((key, args) -> "Test")
                 .map(repository.dashboard().execute(date), date);
-        if (!whole) assertEquals(0, projection.focus.reward.resultXp);
+        if (!whole) {
+            assertEquals(0, projection.focus.reward.resultXp);
+            assertEquals(0, projection.focus.reward.baseXp);
+        }
         assertEquals(!whole, repository.steps.findOccurrenceStep(first).done);
         if (whole) app.today.toggleStep.execute(first);
         app.today.recordRepetitionResult.execute(second, 8);
+        int expectedReward = -1;
+        if (!whole) {
+            var overviewModel = new DashboardUiMapper((key, args) -> "Test")
+                    .mapOverview(repository.dashboard().execute(date), date);
+            var resumed = overviewModel.openTasks.stream()
+                    .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
+            var bookings = repository.today.rewardBookings(occurrence.id);
+            int vessel = bookings.stream().filter(b -> b.target == RewardBooking.Target.VESSEL)
+                    .mapToInt(b -> b.xpDelta).sum();
+            int collected = bookings.stream()
+                    .filter(b -> b.kind == RewardBooking.Kind.PARTIAL_HARVEST && b.plannedXp != null)
+                    .mapToInt(b -> b.plannedXp).sum();
+            assertTrue(collected > 0);
+            int basis = Math.max(0, vessel - collected);
+            assertEquals(basis, resumed.detail.reward.baseXp);
+            assertEquals(basis, resumed.row.reward.baseXp);
+            expectedReward = resumed.detail.reward.resultXp;
+            assertEquals(expectedReward, resumed.row.reward.resultXp);
+            assertTrue(resumed.row.steps.stream().allMatch(step -> step.done));
+            try (var host = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup()) {
+                var actions = new TodayActionRecorder();
+                var overview = new TodayOverviewView(host.get(), actions, new RewardAnchorRegistry());
+                host.get().setContentView(overview);
+                overview.bind(overviewModel, DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO),
+                        TaskListCatalog.empty(), false, false, action -> {});
+                org.robolectric.shadows.ShadowLooper.idleMainLooper();
+                var header = firstView(overview, SwipeHeader.class);
+                assertNotNull(header);
+                assertEquals(R.string.action_complete, header.right().label());
+                header.right().perform().run();
+                assertEquals(occurrence.id, actions.lastToday(TodayAction.Kind.COLLECT_READY).id);
+            }
+        }
         var finalReward = app.today.harvest.collectReady(occurrence.id);
         assertTrue(finalReward.xp > 0);
+        if (!whole) assertEquals(expectedReward, finalReward.xp);
         assertEquals(0, app.today.harvest.collectReady(occurrence.id).xp);
         assertEquals(previousXp + finalReward.xp, repository.today.xp());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
+        assertEquals("held steps change visible rows, not the occurrence ledger balance",
+                expectedHeldBases, heldBases);
+    }
+
+    private static void assertIncompleteActions(TodayUiModel model, boolean all, String occurrenceId) {
+        try (var host = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup()) {
+            var actions = new TodayActionRecorder();
+            var overview = new TodayOverviewView(host.get(), actions, new RewardAnchorRegistry());
+            host.get().setContentView(overview);
+            overview.bind(model, DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO),
+                    TaskListCatalog.empty(), all, false, action -> {});
+            org.robolectric.shadows.ShadowLooper.idleMainLooper();
+            var vessel = firstView(overview, XpVesselView.class);
+            var header = firstView(overview, SwipeHeader.class);
+            assertNotNull(vessel);
+            assertNotNull(header);
+            assertTrue(vessel.performClick());
+            assertEquals(occurrenceId, actions.lastToday(TodayAction.Kind.END_DAY_HINT).id);
+            assertTrue(vessel.performLongClick());
+            assertEquals(occurrenceId, actions.lastToday(TodayAction.Kind.REQUEST_END_DAY).target.item.id);
+            assertEquals(R.string.today_end_day, header.right().label());
+            header.right().perform().run(); // actual bound swipe command; touch delivery is covered by native tests
+            assertTrue(vessel.performAccessibilityAction(
+                    android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, null));
+            assertEquals(List.of(TodayAction.Kind.END_DAY_HINT, TodayAction.Kind.REQUEST_END_DAY,
+                    TodayAction.Kind.REQUEST_END_DAY, TodayAction.Kind.REQUEST_END_DAY),
+                    actions.todayActions().stream().map(action -> action.kind).collect(Collectors.toList()));
+            for (var action : actions.todayActions())
+                if (action.kind == TodayAction.Kind.REQUEST_END_DAY)
+                    assertEquals(occurrenceId, action.target.item.id);
+        }
+    }
+
+    private static <T extends android.view.View> T firstView(android.view.View view, Class<T> type) {
+        if (type.isInstance(view)) return type.cast(view);
+        if (view instanceof android.view.ViewGroup group)
+            for (int i = 0; i < group.getChildCount(); i++) {
+                T found = firstView(group.getChildAt(i), type);
+                if (found != null) return found;
+            }
+        return null;
     }
 
     @Test public void deferredWholeCollapseRoutineIncludesNewlyDueWeekdayStepAfterReopen() {

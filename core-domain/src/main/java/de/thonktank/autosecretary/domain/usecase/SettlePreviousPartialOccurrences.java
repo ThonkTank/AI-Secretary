@@ -4,7 +4,7 @@ import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
-import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
@@ -63,7 +63,7 @@ public final class SettlePreviousPartialOccurrences {
             if (!step.done && positivePartial(step))
                 changed |= !finishStep.execute(step.id).bookings.isEmpty();
         }
-        if (vesselXp(occurrenceId) > 0)
+        if (new RewardLedger(today.rewardBookings(occurrenceId)).netVesselXp() > 0)
             changed |= !completion.harvestOccurrence(occurrenceId).bookings.isEmpty();
         return changed;
     }
@@ -77,10 +77,4 @@ public final class SettlePreviousPartialOccurrences {
         return total > 0;
     }
 
-    private int vesselXp(String occurrenceId) {
-        int total = 0;
-        for (RewardBooking booking : today.rewardBookings(occurrenceId))
-            if (booking.target == RewardBooking.Target.VESSEL) total += booking.xpDelta;
-        return total;
-    }
 }

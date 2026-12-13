@@ -170,6 +170,66 @@ public final class XpComboRobolectricTest {
                 .execute(today).tasks.get(0).earnedXp(step.id));
     }
 
+    @Test public void signedLedgerBalanceMatchesProjectionHarvestAndUndo() {
+        Context context = ApplicationProvider.getApplicationContext();
+        String name = "signed-ledger-reopen";
+        database.close();
+        context.deleteDatabase(name);
+        database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+        repository = new RoomRepositoryFixture(database);
+        app = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
+                ComboPolicySource.defaults());
+        commands = app.today;
+        app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, Arrays.asList("Altbestand", "Neu")));
+        commands.materializeDue.execute();
+        Occurrence occurrence = repository.today.openOccurrences().get(0);
+        var steps = repository.steps.occurrenceSteps(occurrence.id);
+        var first = steps.get(0);
+        var second = steps.get(1);
+        assertEquals(10, commands.toggleStep.execute(first.id).xp);
+        assertEquals(10, commands.toggleStep.execute(second.id).xp);
+        // Model the supported legacy case with a missing original, not a new user action.
+        repository.today.insertRewardBooking(new RewardBooking("legacy-counter", "legacy-tx",
+                occurrence.id, first.id, first.comboOwnerId, RewardBooking.Kind.REVERSAL,
+                RewardBooking.Target.VESSEL, -12, 0, today, "missing-legacy-original"));
+        var evidence = repository.today.rewardBookings(occurrence.id).stream()
+                .map(booking -> booking.id).collect(java.util.stream.Collectors.toSet());
+        assertEquals(-2, repository.today.rewardBookings(occurrence.id).stream()
+                .filter(booking -> first.id.equals(booking.occurrenceStepId))
+                .mapToInt(booking -> booking.xpDelta).sum());
+        assertEquals(10, repository.today.rewardBookings(occurrence.id).stream()
+                .filter(booking -> second.id.equals(booking.occurrenceStepId))
+                .mapToInt(booking -> booking.xpDelta).sum());
+
+        var mapper = new DashboardUiMapper((key, args) -> "Test");
+        var before = mapper.mapOverview(repository.dashboard().execute(today), today)
+                .openTasks.stream().filter(row -> occurrence.id.equals(row.row.itemId))
+                .findFirst().orElseThrow();
+        assertEquals(8, commands.harvest.collectReady(occurrence.id).xp);
+        assertEquals(8, repository.today.xp());
+        assertEquals(-8, commands.undoOccurrence.execute(occurrence.id).xp);
+        assertEquals(0, repository.today.xp());
+        database.close();
+        database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+        repository = new RoomRepositoryFixture(database);
+        app = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
+                ComboPolicySource.defaults());
+        commands = app.today;
+        var reloaded = mapper.mapOverview(repository.dashboard().execute(today), today).openTasks.stream()
+                .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
+        assertEquals(8, commands.harvest.collectReady(occurrence.id).xp);
+        assertEquals(0, commands.harvest.collectReady(occurrence.id).xp);
+        assertEquals(8, repository.today.xp());
+        assertTrue(repository.today.rewardBookings(occurrence.id).stream()
+                .map(booking -> booking.id).collect(java.util.stream.Collectors.toSet()).containsAll(evidence));
+        assertEquals("visible water level retains nonnegative step display", 10, before.detail.vessel.earnedXp);
+        assertEquals(10, reloaded.detail.vessel.earnedXp);
+        assertEquals("focus and timeline must use the signed overall balance before and after undo",
+                List.of(8, 8, 8, 8), List.of(before.detail.reward.baseXp, before.row.reward.baseXp,
+                        reloaded.detail.reward.baseXp, reloaded.row.reward.baseXp));
+    }
+
     @Test public void restCompletionOnlyFillsBeforeSeparateHarvest() {
         de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
@@ -337,7 +397,8 @@ public final class XpComboRobolectricTest {
 
     @Test public void correctionKeepsTheComboPolicyOfTheFirstPositiveBooking() {
         de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        createQuantitativeTask(ids, StepAmount.repetitions(10));
+        // Two sets with the same total plan keep the occurrence open after a zero correction.
+        createQuantitativeTask(ids, StepAmount.setsReps(2, 5));
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         ComboPolicy[] selected = {new ComboPolicy(0, 1,
@@ -351,6 +412,25 @@ public final class XpComboRobolectricTest {
                 .execute(step.id, 0, 6).xp);
         assertEquals(0, repository.today.combo(step.comboOwnerId).points);
         assertEquals(6, vesselXp(occurrence.id, step.id));
+
+        var correct = new CorrectRepetitionResult(repository.catalog, repository.steps,
+                repository.today, repository.transactions, clock, source);
+        assertEquals(-6, correct.execute(step.id, 0, 0).xp);
+        assertEquals(0, vesselXp(occurrence.id, step.id));
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+
+        // Controlled fixture change: a fresh reward would now have a different full XP plan.
+        var changedCombo = new ComboProgress(step.comboOwnerId, occurrence.taskId,
+                ComboProgress.Kind.STEP, 3, clock.date);
+        repository.today.putCombo(changedCombo);
+        assertEquals(20, de.thonktank.autosecretary.domain.model.RewardPolicy.stepXp(changedCombo));
+        var resumed = correct.execute(step.id, 0, 5);
+        assertEquals(5, resumed.xp);
+        assertEquals(5, vesselXp(occurrence.id, step.id));
+        assertEquals(3, repository.today.combo(step.comboOwnerId).points);
+        assertEquals(1, resumed.rewardReceipt.bookings.size());
+        assertEquals(RewardBooking.Kind.STEP_ADJUSTMENT, resumed.rewardReceipt.bookings.get(0).kind);
+        assertEquals(Integer.valueOf(10), resumed.rewardReceipt.bookings.get(0).plannedXp);
     }
 
     @Test public void explicitZeroCompletesWithoutXpButResolvesTheScheduledObligation() {

@@ -7,6 +7,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.SetResult;
 import de.thonktank.autosecretary.domain.model.StepAmount;
@@ -23,9 +24,7 @@ import de.thonktank.autosecretary.domain.today.TodayOccurrenceSnapshot;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
@@ -236,7 +235,7 @@ public final class StepExecutionService {
             return receipt;
         }
         if (occurrence == null || occurrence.state != OccurrenceState.OPEN || step == null
-                || activeOriginal(occurrence.id, step.id, RewardBooking.Target.VESSEL) != null)
+                || new RewardLedger(today.rewardBookings(occurrence.id)).activeStepOriginal(step.id) != null)
             return RewardReceipt.none();
         ComboProgress settled = combo(step.comboOwnerId, occurrence.taskId,
                 ComboProgress.Kind.STEP);
@@ -278,21 +277,11 @@ public final class StepExecutionService {
     private RewardReceipt adjustQuantitativeReward(Occurrence occurrence, OccurrenceStep step,
                                                     String transactionId) {
         if (step.repetitionProgress == null) return RewardReceipt.none();
-        List<RewardBooking> history = today.rewardBookings(occurrence.id);
-        int currentXp = 0;
-        int currentCombo = 0;
-        Integer frozenPlan = null;
-        boolean hasPlanBooking = false;
-        for (RewardBooking booking : history) {
-            if (!same(step.id, booking.occurrenceStepId)
-                    || booking.target != RewardBooking.Target.VESSEL) continue;
-            currentXp += booking.xpDelta;
-            currentCombo += booking.comboPointDelta;
-            if (booking.plannedXp != null) {
-                frozenPlan = booking.plannedXp;
-                hasPlanBooking = true;
-            }
-        }
+        RewardLedger ledger = new RewardLedger(today.rewardBookings(occurrence.id));
+        int currentXp = ledger.stepVesselXp(step.id);
+        int currentCombo = ledger.stepVesselCombo(step.id);
+        Integer frozenPlan = ledger.stepVesselPlan(step.id);
+        boolean hasPlanBooking = frozenPlan != null;
         ComboProgress settled = combo(step.comboOwnerId, occurrence.taskId,
                 ComboProgress.Kind.STEP);
         RewardCalculator.StepReward calculated = rewards.step(settled,
@@ -341,10 +330,7 @@ public final class StepExecutionService {
         if (occurrence == null || occurrence.state != OccurrenceState.OPEN) return;
         for (OccurrenceStep value : steps.occurrenceSteps(occurrence.id))
             if (!value.done) return;
-        int vesselXp = 0;
-        for (RewardBooking booking : today.rewardBookings(occurrence.id))
-            if (booking.target == RewardBooking.Target.VESSEL) vesselXp += booking.xpDelta;
-        if (vesselXp != 0) return;
+        if (new RewardLedger(today.rewardBookings(occurrence.id)).netVesselXp() != 0) return;
         if (occurrence.kind == OccurrenceKind.FLOW_STEP) return;
         de.thonktank.autosecretary.domain.model.Task task =
                 catalog.findTask(occurrence.taskId);
@@ -361,8 +347,7 @@ public final class StepExecutionService {
         if (occurrence == null || occurrence.state != OccurrenceState.OPEN || !step.done)
             return RewardReceipt.none();
         if (!flows.canReopenStep(occurrence, step)) return RewardReceipt.none();
-        RewardBooking original = activeOriginal(occurrence.id, step.id,
-                RewardBooking.Target.VESSEL);
+        RewardBooking original = new RewardLedger(today.rewardBookings(occurrence.id)).activeStepOriginal(step.id);
         if (original == null) return RewardReceipt.none();
         String transactionId = newId();
         RewardBooking reversal = original.reverse(newId(), transactionId, clock.today());
@@ -397,21 +382,6 @@ public final class StepExecutionService {
         return result;
     }
 
-    private RewardBooking activeOriginal(String occurrenceId, String stepId,
-                                         RewardBooking.Target target) {
-        List<RewardBooking> bookings = today.rewardBookings(occurrenceId);
-        Set<String> reversed = new HashSet<>();
-        for (RewardBooking booking : bookings)
-            if (booking.reversesBookingId != null) reversed.add(booking.reversesBookingId);
-        RewardBooking match = null;
-        for (RewardBooking booking : bookings) {
-            if (booking.reversesBookingId != null || reversed.contains(booking.id)
-                    || booking.target != target || !same(stepId, booking.occurrenceStepId)) continue;
-            match = booking;
-        }
-        return match;
-    }
-
     private ComboProgress combo(String owner, de.thonktank.autosecretary.domain.model.TaskId taskId,
                                 ComboProgress.Kind kind) {
         ComboProgress combo = today.combo(owner);
@@ -438,10 +408,6 @@ public final class StepExecutionService {
                                                   Integer planned, List<String> open,
                                                   RewardReceipt reward) {
         return new AdvanceTodayStepResult(status, planned, open, reward);
-    }
-
-    private static boolean same(String left, String right) {
-        return left == null ? right == null : left.equals(right);
     }
 
     private static String newId() { return UUID.randomUUID().toString(); }

@@ -87,6 +87,17 @@ Kopf-Buchung mit derselben Transaktions-ID atomar ausführen. Das Dashboard ben�
 zusätzliche, aber gebündelte Ledger-Abfrage. Tests prüfen sowohl den effektiven neuen Besitzer als
 auch die Byte-für-Byte unveränderten fachlichen Felder der ursprünglichen Ledgerbuchung.
 
+Die reine Auswertung `RewardLedger` unterscheidet den vorzeichenbehafteten Netto-VESSEL-
+und HEAD-Saldo von der verbleibenden Erntebasis (Netto-VESSEL abzüglich der in
+`PARTIAL_HARVEST.plannedXp` belegten Basis, erst danach auf null begrenzt).
+Tageswechsel und Nullabschluss behalten ihre Rohsaldo-Prädikate. Der letzte eingefrorene
+VESSEL-Plan für Mengen-Korrekturen wird unabhängig von der Auswahl aktiver Originale
+gelesen; die bisherige Anzeige-Leseordnung bleibt erhalten. Abschluss- und Schritt-Undo
+verwenden dieselbe Storno-Erkennung mit ihren unterschiedlichen Originalfiltern.
+`DashboardTask` transportiert die vollständige Erntebasis und Routineklassifikation auch
+bei gefilterten Schrittzeilen; Fokus und Timeline übernehmen sie, während sichtbarer
+Füllstand und Aktionsbindung getrennte Präsentationswerte bleiben.
+
 Das Ledger ist noch kein vollständiges Event-Sourcing: Occurrence-Zustand, Gesamt-XP und Kombos
 bleiben gespeicherte Projektionen. `CompletionService` koordiniert sie atomar und verwendet
 dafür den reinen `RewardCalculator`, `CompletionStateMachine` und `ScheduleProjector`. Ein

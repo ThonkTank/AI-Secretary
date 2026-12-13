@@ -9,6 +9,7 @@ import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
@@ -105,7 +106,7 @@ public final class LoadDashboard {
             if (task.ongoing && !task.conditionText.isEmpty() && !task.archived
                     && !task.conditionDone && !included.contains(task.id)) {
                 result.add(new DashboardTask(task, null, new ArrayList<>(), false,
-                        java.util.Collections.emptyMap(), 0, schedule.primary(task.id).slot));
+                        schedule.primary(task.id).slot));
                 included.add(task.id);
             }
         for (Occurrence occurrence : completed) {
@@ -118,7 +119,7 @@ public final class LoadDashboard {
         for (Task task : tasks.values())
             if (task.archived && today.equals(task.lastCompletedOn) && !included.contains(task.id))
                 result.add(new DashboardTask(task, null, new ArrayList<>(), true,
-                        java.util.Collections.emptyMap(), 0, schedule.primary(task.id).slot));
+                        schedule.primary(task.id).slot));
         result.sort(Comparator.comparingInt((DashboardTask item) -> item.done ? 1 : 0)
                 .thenComparing(item -> item.occurrence == null
                         ? LocalDate.MAX : item.occurrence.scheduledOn)
@@ -138,22 +139,9 @@ public final class LoadDashboard {
                                       Map<String, List<RewardBooking>> rewards, boolean done,
                                       int backlogCount) {
         List<OccurrenceStep> values = steps.get(occurrence.id);
-        Map<String, Integer> stepXp = new HashMap<>();
-        Map<String, Integer> stepPlanXp = new HashMap<>();
-        int awardedXp = 0;
-        int collectedStepXp = 0;
-        List<RewardBooking> bookings = rewards.get(occurrence.id);
-        if (bookings != null) for (RewardBooking booking : bookings) {
-            if (booking.kind == RewardBooking.Kind.PARTIAL_HARVEST && booking.plannedXp != null)
-                collectedStepXp += booking.plannedXp;
-            if (booking.target == RewardBooking.Target.HEAD) awardedXp += booking.xpDelta;
-            else if (booking.occurrenceStepId != null) stepXp.put(booking.occurrenceStepId,
-                    stepXp.getOrDefault(booking.occurrenceStepId, 0) + booking.xpDelta);
-            if (booking.occurrenceStepId != null && booking.plannedXp != null)
-                stepPlanXp.put(booking.occurrenceStepId, booking.plannedXp);
-        }
+        RewardLedger ledger = new RewardLedger(rewards.getOrDefault(occurrence.id, java.util.Collections.emptyList()));
         return new DashboardTask(task, occurrence, values == null ? new ArrayList<>() : values,
-                done, stepXp, awardedXp, occurrence.slot, backlogCount, stepPlanXp, collectedStepXp);
+                done, ledger, occurrence.slot, backlogCount);
     }
 
     private static Map<String, List<OccurrenceStep>> groupSteps(List<OccurrenceStep> values) {
