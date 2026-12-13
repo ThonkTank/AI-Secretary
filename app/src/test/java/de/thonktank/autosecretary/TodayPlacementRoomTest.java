@@ -406,10 +406,41 @@ public final class TodayPlacementRoomTest {
         } else {
             assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, whole ? "" : second));
         }
+        List<Integer> heldBases = new ArrayList<>();
+        List<Integer> expectedHeldBases = new ArrayList<>();
         if (!whole) {
             assertEquals(first, queue().get(0).task.steps.get(0).id);
+            var mapper = new DashboardUiMapper((key, args) -> "Test");
+            var before = mapper.mapOverview(repository.dashboard().execute(date), date);
+            var visible = before.openTasks.stream()
+                    .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
+            var full = before.otherTasks.stream()
+                    .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
+            int base = repository.today.rewardBookings(occurrence.id).stream()
+                    .filter(booking -> booking.target == RewardBooking.Target.VESSEL)
+                    .mapToInt(booking -> booking.xpDelta).sum();
+            assertTrue(base > 0);
+            assertEquals(1, visible.detail.steps.size());
+            assertEquals(2, full.detail.steps.size());
+            heldBases.addAll(List.of(visible.detail.reward.baseXp, visible.row.reward.baseXp,
+                    full.detail.reward.baseXp, full.row.reward.baseXp));
+            expectedHeldBases.addAll(List.of(base, base, base, base));
             assertTrue(mover().execute(TodayPlacement.Kind.OCCURRENCE, occurrence.id, MoveTodayItem.Action.FIRST));
             app.today.toggleStep.execute(first);
+            var after = mapper.mapOverview(repository.dashboard().execute(date), date);
+            assertFalse(after.openTasks.stream().anyMatch(row -> occurrence.id.equals(row.row.itemId)));
+            assertFalse(after.timeline.stream().anyMatch(row -> row.task != null
+                    && occurrence.id.equals(row.task.itemId)));
+            assertNull(mapper.map(repository.dashboard().execute(date), date).focus);
+            var all = after.otherTasks.stream()
+                    .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
+            int afterBase = repository.today.rewardBookings(occurrence.id).stream()
+                    .filter(booking -> booking.target == RewardBooking.Target.VESSEL)
+                    .mapToInt(booking -> booking.xpDelta).sum();
+            heldBases.addAll(List.of(all.detail.reward.baseXp, all.row.reward.baseXp));
+            expectedHeldBases.addAll(List.of(afterBase, afterBase));
+            assertEquals(0, app.today.harvest.collectReady(occurrence.id).xp);
+            assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
             assertTrue(app.today.harvest.endForToday(occurrence.id, date).xp > 0);
             assertEquals(0, app.today.harvest.endForToday(occurrence.id, date).xp);
         }
@@ -438,6 +469,8 @@ public final class TodayPlacementRoomTest {
         assertEquals(0, app.today.harvest.collectReady(occurrence.id).xp);
         assertEquals(previousXp + finalReward.xp, repository.today.xp());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
+        assertEquals("held steps change visible rows, not the occurrence ledger balance",
+                expectedHeldBases, heldBases);
     }
 
     @Test public void deferredWholeCollapseRoutineIncludesNewlyDueWeekdayStepAfterReopen() {

@@ -170,6 +170,50 @@ public final class XpComboRobolectricTest {
                 .execute(today).tasks.get(0).earnedXp(step.id));
     }
 
+    @Test public void signedLedgerBalanceMatchesProjectionHarvestAndUndo() {
+        app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, Arrays.asList("Altbestand", "Neu")));
+        commands.materializeDue.execute();
+        Occurrence occurrence = repository.today.openOccurrences().get(0);
+        var steps = repository.steps.occurrenceSteps(occurrence.id);
+        var first = steps.get(0);
+        var second = steps.get(1);
+        assertEquals(10, commands.toggleStep.execute(first.id).xp);
+        assertEquals(10, commands.toggleStep.execute(second.id).xp);
+        // Model the supported legacy case with a missing original, not a new user action.
+        repository.today.insertRewardBooking(new RewardBooking("legacy-counter", "legacy-tx",
+                occurrence.id, first.id, first.comboOwnerId, RewardBooking.Kind.REVERSAL,
+                RewardBooking.Target.VESSEL, -12, 0, today, "missing-legacy-original"));
+        var evidence = repository.today.rewardBookings(occurrence.id).stream()
+                .map(booking -> booking.id).collect(java.util.stream.Collectors.toSet());
+        assertEquals(-2, repository.today.rewardBookings(occurrence.id).stream()
+                .filter(booking -> first.id.equals(booking.occurrenceStepId))
+                .mapToInt(booking -> booking.xpDelta).sum());
+        assertEquals(10, repository.today.rewardBookings(occurrence.id).stream()
+                .filter(booking -> second.id.equals(booking.occurrenceStepId))
+                .mapToInt(booking -> booking.xpDelta).sum());
+
+        var mapper = new DashboardUiMapper((key, args) -> "Test");
+        var before = mapper.mapOverview(repository.dashboard().execute(today), today)
+                .openTasks.stream().filter(row -> occurrence.id.equals(row.row.itemId))
+                .findFirst().orElseThrow();
+        assertEquals(8, commands.harvest.collectReady(occurrence.id).xp);
+        assertEquals(8, repository.today.xp());
+        assertEquals(-8, commands.undoOccurrence.execute(occurrence.id).xp);
+        assertEquals(0, repository.today.xp());
+        var reloaded = mapper.mapOverview(new RoomRepositoryFixture(database).dashboard()
+                .execute(today), today).openTasks.stream()
+                .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
+        assertEquals(8, commands.harvest.collectReady(occurrence.id).xp);
+        assertEquals(0, commands.harvest.collectReady(occurrence.id).xp);
+        assertEquals(8, repository.today.xp());
+        assertTrue(repository.today.rewardBookings(occurrence.id).stream()
+                .map(booking -> booking.id).collect(java.util.stream.Collectors.toSet()).containsAll(evidence));
+        assertEquals("focus and timeline must use the signed overall balance before and after undo",
+                List.of(8, 8, 8, 8), List.of(before.detail.reward.baseXp, before.row.reward.baseXp,
+                        reloaded.detail.reward.baseXp, reloaded.row.reward.baseXp));
+    }
+
     @Test public void restCompletionOnlyFillsBeforeSeparateHarvest() {
         de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
