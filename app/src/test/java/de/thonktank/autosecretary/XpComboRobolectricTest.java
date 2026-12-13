@@ -171,6 +171,15 @@ public final class XpComboRobolectricTest {
     }
 
     @Test public void signedLedgerBalanceMatchesProjectionHarvestAndUndo() {
+        Context context = ApplicationProvider.getApplicationContext();
+        String name = "signed-ledger-reopen";
+        database.close();
+        context.deleteDatabase(name);
+        database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+        repository = new RoomRepositoryFixture(database);
+        app = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
+                ComboPolicySource.defaults());
+        commands = app.today;
         app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Arrays.asList("Altbestand", "Neu")));
         commands.materializeDue.execute();
@@ -201,14 +210,21 @@ public final class XpComboRobolectricTest {
         assertEquals(8, repository.today.xp());
         assertEquals(-8, commands.undoOccurrence.execute(occurrence.id).xp);
         assertEquals(0, repository.today.xp());
-        var reloaded = mapper.mapOverview(new RoomRepositoryFixture(database).dashboard()
-                .execute(today), today).openTasks.stream()
+        database.close();
+        database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+        repository = new RoomRepositoryFixture(database);
+        app = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
+                ComboPolicySource.defaults());
+        commands = app.today;
+        var reloaded = mapper.mapOverview(repository.dashboard().execute(today), today).openTasks.stream()
                 .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
         assertEquals(8, commands.harvest.collectReady(occurrence.id).xp);
         assertEquals(0, commands.harvest.collectReady(occurrence.id).xp);
         assertEquals(8, repository.today.xp());
         assertTrue(repository.today.rewardBookings(occurrence.id).stream()
                 .map(booking -> booking.id).collect(java.util.stream.Collectors.toSet()).containsAll(evidence));
+        assertEquals("visible water level retains nonnegative step display", 10, before.detail.vessel.earnedXp);
+        assertEquals(10, reloaded.detail.vessel.earnedXp);
         assertEquals("focus and timeline must use the signed overall balance before and after undo",
                 List.of(8, 8, 8, 8), List.of(before.detail.reward.baseXp, before.row.reward.baseXp,
                         reloaded.detail.reward.baseXp, reloaded.row.reward.baseXp));

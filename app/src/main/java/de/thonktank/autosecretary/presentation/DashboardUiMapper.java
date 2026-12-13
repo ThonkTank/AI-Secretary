@@ -167,9 +167,10 @@ public final class DashboardUiMapper {
         if (next == null || next.isEmpty())
             next = texts.text(steps.isEmpty() ? R.string.next_mark_done : R.string.next_all_done);
         ComboProgress taskCombo = dashboard.combos.get(ComboProgress.taskOwner(task.id));
-        int collected = Math.max(0, collectedXp(steps) - item.collectedStepXp);
+        // Visible water level is deliberately separate from the full ledger reward basis.
+        int visibleEarned = Math.max(0, visibleEarnedXp(steps) - item.collectedStepXp);
         int planned = Math.max(0, plannedXp(steps) - item.collectedStepXp);
-        RewardBreakdown reward = taskReward(item, today, taskCombo, steps, collected);
+        RewardBreakdown reward = taskReward(item, today, taskCombo);
         int done = steps.size() - remaining;
         TaskActionTarget target = actionTarget(item);
         return FocusTaskUiModel.builder(target)
@@ -181,9 +182,9 @@ public final class DashboardUiMapper {
                 .placementLabel(placementLabel(target.item, index))
                 .allowDefer(true)
                 .allowBulkComplete(true)
-                .harvestReady(!steps.isEmpty() && collected > 0)
+                .harvestReady(!steps.isEmpty() && visibleEarned > 0)
                 .reward(reward, XpVesselUiModel.quantitative(reward, done, steps.size(),
-                        collected, planned, !steps.isEmpty() && collected > 0, rewardTexts))
+                        visibleEarned, planned, !steps.isEmpty() && visibleEarned > 0, rewardTexts))
                 .build();
     }
 
@@ -216,8 +217,7 @@ public final class DashboardUiMapper {
         for (FocusStepUiModel step : focusSteps)
             steps.add(TimelineStepUiModel.completion(step.isDone()));
         ComboProgress taskCombo = dashboard.combos.get(ComboProgress.taskOwner(item.task.id));
-        RewardBreakdown reward = taskReward(item, today, taskCombo, focusSteps,
-                Math.max(0, collectedXp(focusSteps) - item.collectedStepXp));
+        RewardBreakdown reward = taskReward(item, today, taskCombo);
         TaskSlot slot = displaySlot;
         return TimelineTaskUiModel.of(actionTarget(item), item.task.id.value,
                 item.task.title, slot,
@@ -364,17 +364,16 @@ public final class DashboardUiMapper {
     }
 
     private RewardBreakdown taskReward(DashboardTask item, LocalDate today,
-                                       ComboProgress taskCombo, List<FocusStepUiModel> steps,
-                                       int collected) {
-        if (steps.isEmpty()) {
+                                       ComboProgress taskCombo) {
+        if (!item.routine) {
             long late = item.occurrence == null ? 0
                     : RewardPolicy.lateDays(item.task, item.occurrence, today);
             return RewardPolicy.singleTask(late, taskCombo);
         }
-        return RewardPolicy.routine(collected, taskCombo);
+        return RewardPolicy.routine(item.remainingVesselXp, taskCombo);
     }
 
-    private static int collectedXp(List<FocusStepUiModel> steps) {
+    private static int visibleEarnedXp(List<FocusStepUiModel> steps) {
         int collected = 0;
         for (FocusStepUiModel step : steps) collected += step.earnedXp;
         return collected;

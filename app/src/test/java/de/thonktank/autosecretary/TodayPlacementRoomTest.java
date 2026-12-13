@@ -441,7 +441,11 @@ public final class TodayPlacementRoomTest {
             expectedHeldBases.addAll(List.of(afterBase, afterBase));
             assertEquals(0, app.today.harvest.collectReady(occurrence.id).xp);
             assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
-            assertTrue(app.today.harvest.endForToday(occurrence.id, date).xp > 0);
+            var partial = app.today.harvest.endForToday(occurrence.id, date);
+            assertTrue(partial.xp > 0);
+            assertEquals(Integer.valueOf(afterBase), partial.bookings.stream()
+                    .filter(booking -> booking.kind == RewardBooking.Kind.PARTIAL_HARVEST)
+                    .findFirst().orElseThrow().plannedXp);
             assertEquals(0, app.today.harvest.endForToday(occurrence.id, date).xp);
         }
         assertTrue(queue().isEmpty());
@@ -460,7 +464,10 @@ public final class TodayPlacementRoomTest {
         assertEquals(previousXp, repository.today.xp());
         var projection = new DashboardUiMapper((key, args) -> "Test")
                 .map(repository.dashboard().execute(date), date);
-        if (!whole) assertEquals(0, projection.focus.reward.resultXp);
+        if (!whole) {
+            assertEquals(0, projection.focus.reward.resultXp);
+            assertEquals(0, projection.focus.reward.baseXp);
+        }
         assertEquals(!whole, repository.steps.findOccurrenceStep(first).done);
         if (whole) app.today.toggleStep.execute(first);
         app.today.recordRepetitionResult.execute(second, 8);

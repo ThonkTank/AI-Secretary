@@ -88,8 +88,7 @@ public final class TodayQueue {
             } else {
                 List<OccurrenceStep> visible = new ArrayList<>(task.steps);
                 visible.removeIf(step -> !step.done && held.contains(step.id));
-                filtered = new Entry(new DashboardTask(task.task, task.occurrence, visible, task.done,
-                        task.stepEarnedXp, task.awardedXp, task.displaySlot, task.backlogCount, task.stepPlannedXp, task.collectedStepXp));
+                filtered = new Entry(task.withVisibleSteps(visible));
             }
             filtered.slot = slot;
             return filtered;

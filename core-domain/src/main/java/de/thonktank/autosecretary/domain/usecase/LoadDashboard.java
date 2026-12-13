@@ -106,7 +106,7 @@ public final class LoadDashboard {
             if (task.ongoing && !task.conditionText.isEmpty() && !task.archived
                     && !task.conditionDone && !included.contains(task.id)) {
                 result.add(new DashboardTask(task, null, new ArrayList<>(), false,
-                        java.util.Collections.emptyMap(), 0, schedule.primary(task.id).slot));
+                        schedule.primary(task.id).slot));
                 included.add(task.id);
             }
         for (Occurrence occurrence : completed) {
@@ -119,7 +119,7 @@ public final class LoadDashboard {
         for (Task task : tasks.values())
             if (task.archived && today.equals(task.lastCompletedOn) && !included.contains(task.id))
                 result.add(new DashboardTask(task, null, new ArrayList<>(), true,
-                        java.util.Collections.emptyMap(), 0, schedule.primary(task.id).slot));
+                        schedule.primary(task.id).slot));
         result.sort(Comparator.comparingInt((DashboardTask item) -> item.done ? 1 : 0)
                 .thenComparing(item -> item.occurrence == null
                         ? LocalDate.MAX : item.occurrence.scheduledOn)
@@ -141,8 +141,7 @@ public final class LoadDashboard {
         List<OccurrenceStep> values = steps.get(occurrence.id);
         RewardLedger ledger = new RewardLedger(rewards.getOrDefault(occurrence.id, java.util.Collections.emptyList()));
         return new DashboardTask(task, occurrence, values == null ? new ArrayList<>() : values,
-                done, ledger.stepVesselXp(), ledger.netHeadXp(), occurrence.slot, backlogCount,
-                ledger.stepDisplayPlans(), ledger.collectedStepXp());
+                done, ledger, occurrence.slot, backlogCount);
     }
 
     private static Map<String, List<OccurrenceStep>> groupSteps(List<OccurrenceStep> values) {

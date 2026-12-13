@@ -22,6 +22,8 @@ import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
+import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.StepAmount;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
@@ -53,9 +55,11 @@ public final class DashboardRewardProjectionTest {
         OccurrenceStep open = StepTestFixtures.occurrence("open", occurrence.id, 1, "Offen", false,
                 StepAmount.none(), "",
                 Collections.emptyList(), "template-open", "step:open");
-        Map<String, Integer> earned = Collections.singletonMap(done.id, 15);
+        RewardLedger earned = new RewardLedger(List.of(new RewardBooking("step", "tx-step",
+                occurrence.id, done.id, done.comboOwnerId, RewardBooking.Kind.STEP_EARNED,
+                RewardBooking.Target.VESSEL, 15, 0, TODAY, null)));
         DashboardTask item = new DashboardTask(task, occurrence,
-                java.util.Arrays.asList(done, open), false, earned, 0, TaskSlot.MORNING);
+                java.util.Arrays.asList(done, open), false, earned, TaskSlot.MORNING, 0);
         Map<String, ComboProgress> combos = new HashMap<>();
         combos.put(done.comboOwnerId, new ComboProgress(done.comboOwnerId, taskId,
                 ComboProgress.Kind.STEP, 1, TODAY));
@@ -66,9 +70,12 @@ public final class DashboardRewardProjectionTest {
         Occurrence completedOccurrence = new Occurrence("completed", taskId, TODAY,
                 TaskSlot.MORNING, OccurrenceState.COMPLETED, 0, TODAY);
         DashboardTask completed = new DashboardTask(task, completedOccurrence,
-                Collections.emptyList(), true, Collections.emptyMap(), 23, TaskSlot.MORNING);
+                Collections.emptyList(), true, new RewardLedger(List.of(new RewardBooking("head",
+                        "tx-head", completedOccurrence.id, null, ComboProgress.taskOwner(taskId),
+                        RewardBooking.Kind.SINGLE_COMPLETION, RewardBooking.Target.HEAD, 23, 0,
+                        TODAY, null))), TaskSlot.MORNING, 0);
         DashboardTask sameOccurrenceDifferentObject = new DashboardTask(task, occurrence,
-                java.util.Arrays.asList(done, open), false, earned, 0, TaskSlot.MORNING);
+                java.util.Arrays.asList(done, open), false, earned, TaskSlot.MORNING, 0);
 
         TodayUiModel model = new DashboardUiMapper(new ResourceNames()).map(
                 new Dashboard(0, java.util.Arrays.asList(
@@ -105,7 +112,7 @@ public final class DashboardRewardProjectionTest {
                         TodayPlacement.Kind.OCCURRENCE,
                         occurrence.id, key, j == 0 ? TODAY.plusDays(1) : TODAY));
             }
-            items.add(new DashboardTask(task, occurrence, steps, false, Map.of(), 0, TaskSlot.MORNING));
+            items.add(new DashboardTask(task, occurrence, steps, false));
         }
         var formatted = new AtomicInteger();
         DashboardUiMapper mapper = new DashboardUiMapper((resource, arguments) -> {
