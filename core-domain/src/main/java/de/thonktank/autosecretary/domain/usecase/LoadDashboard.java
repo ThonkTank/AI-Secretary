@@ -9,6 +9,7 @@ import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
@@ -138,22 +139,10 @@ public final class LoadDashboard {
                                       Map<String, List<RewardBooking>> rewards, boolean done,
                                       int backlogCount) {
         List<OccurrenceStep> values = steps.get(occurrence.id);
-        Map<String, Integer> stepXp = new HashMap<>();
-        Map<String, Integer> stepPlanXp = new HashMap<>();
-        int awardedXp = 0;
-        int collectedStepXp = 0;
-        List<RewardBooking> bookings = rewards.get(occurrence.id);
-        if (bookings != null) for (RewardBooking booking : bookings) {
-            if (booking.kind == RewardBooking.Kind.PARTIAL_HARVEST && booking.plannedXp != null)
-                collectedStepXp += booking.plannedXp;
-            if (booking.target == RewardBooking.Target.HEAD) awardedXp += booking.xpDelta;
-            else if (booking.occurrenceStepId != null) stepXp.put(booking.occurrenceStepId,
-                    stepXp.getOrDefault(booking.occurrenceStepId, 0) + booking.xpDelta);
-            if (booking.occurrenceStepId != null && booking.plannedXp != null)
-                stepPlanXp.put(booking.occurrenceStepId, booking.plannedXp);
-        }
+        RewardLedger ledger = new RewardLedger(rewards.getOrDefault(occurrence.id, java.util.Collections.emptyList()));
         return new DashboardTask(task, occurrence, values == null ? new ArrayList<>() : values,
-                done, stepXp, awardedXp, occurrence.slot, backlogCount, stepPlanXp, collectedStepXp);
+                done, ledger.stepVesselXp(), ledger.netHeadXp(), occurrence.slot, backlogCount,
+                ledger.stepDisplayPlans(), ledger.collectedStepXp());
     }
 
     private static Map<String, List<OccurrenceStep>> groupSteps(List<OccurrenceStep> values) {
