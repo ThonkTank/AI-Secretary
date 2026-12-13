@@ -479,8 +479,42 @@ public final class TodayPlacementRoomTest {
         assertEquals(!whole, repository.steps.findOccurrenceStep(first).done);
         if (whole) app.today.toggleStep.execute(first);
         app.today.recordRepetitionResult.execute(second, 8);
+        int expectedReward = -1;
+        if (!whole) {
+            var overviewModel = new DashboardUiMapper((key, args) -> "Test")
+                    .mapOverview(repository.dashboard().execute(date), date);
+            var resumed = overviewModel.openTasks.stream()
+                    .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
+            var bookings = repository.today.rewardBookings(occurrence.id);
+            int vessel = bookings.stream().filter(b -> b.target == RewardBooking.Target.VESSEL)
+                    .mapToInt(b -> b.xpDelta).sum();
+            int collected = bookings.stream()
+                    .filter(b -> b.kind == RewardBooking.Kind.PARTIAL_HARVEST && b.plannedXp != null)
+                    .mapToInt(b -> b.plannedXp).sum();
+            assertTrue(collected > 0);
+            int basis = Math.max(0, vessel - collected);
+            assertEquals(basis, resumed.detail.reward.baseXp);
+            assertEquals(basis, resumed.row.reward.baseXp);
+            expectedReward = resumed.detail.reward.resultXp;
+            assertEquals(expectedReward, resumed.row.reward.resultXp);
+            assertTrue(resumed.row.steps.stream().allMatch(step -> step.done));
+            try (var host = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup()) {
+                var actions = new TodayActionRecorder();
+                var overview = new TodayOverviewView(host.get(), actions, new RewardAnchorRegistry());
+                host.get().setContentView(overview);
+                overview.bind(overviewModel, DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO),
+                        TaskListCatalog.empty(), false, false, action -> {});
+                org.robolectric.shadows.ShadowLooper.idleMainLooper();
+                var header = firstView(overview, SwipeHeader.class);
+                assertNotNull(header);
+                assertEquals(R.string.action_complete, header.right().label());
+                header.right().perform().run();
+                assertEquals(occurrence.id, actions.lastToday(TodayAction.Kind.COLLECT_READY).id);
+            }
+        }
         var finalReward = app.today.harvest.collectReady(occurrence.id);
         assertTrue(finalReward.xp > 0);
+        if (!whole) assertEquals(expectedReward, finalReward.xp);
         assertEquals(0, app.today.harvest.collectReady(occurrence.id).xp);
         assertEquals(previousXp + finalReward.xp, repository.today.xp());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);

@@ -397,7 +397,8 @@ public final class XpComboRobolectricTest {
 
     @Test public void correctionKeepsTheComboPolicyOfTheFirstPositiveBooking() {
         de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        createQuantitativeTask(ids, StepAmount.repetitions(10));
+        // Two sets with the same total plan keep the occurrence open after a zero correction.
+        createQuantitativeTask(ids, StepAmount.setsReps(2, 5));
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         ComboPolicy[] selected = {new ComboPolicy(0, 1,
@@ -411,6 +412,25 @@ public final class XpComboRobolectricTest {
                 .execute(step.id, 0, 6).xp);
         assertEquals(0, repository.today.combo(step.comboOwnerId).points);
         assertEquals(6, vesselXp(occurrence.id, step.id));
+
+        var correct = new CorrectRepetitionResult(repository.catalog, repository.steps,
+                repository.today, repository.transactions, clock, source);
+        assertEquals(-6, correct.execute(step.id, 0, 0).xp);
+        assertEquals(0, vesselXp(occurrence.id, step.id));
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+
+        // Controlled fixture change: a fresh reward would now have a different full XP plan.
+        var changedCombo = new ComboProgress(step.comboOwnerId, occurrence.taskId,
+                ComboProgress.Kind.STEP, 3, clock.date);
+        repository.today.putCombo(changedCombo);
+        assertEquals(20, de.thonktank.autosecretary.domain.model.RewardPolicy.stepXp(changedCombo));
+        var resumed = correct.execute(step.id, 0, 5);
+        assertEquals(5, resumed.xp);
+        assertEquals(5, vesselXp(occurrence.id, step.id));
+        assertEquals(3, repository.today.combo(step.comboOwnerId).points);
+        assertEquals(1, resumed.bookings.size());
+        assertEquals(RewardBooking.Kind.STEP_ADJUSTMENT, resumed.bookings.get(0).kind);
+        assertEquals(Integer.valueOf(10), resumed.bookings.get(0).plannedXp);
     }
 
     @Test public void explicitZeroCompletesWithoutXpButResolvesTheScheduledObligation() {

@@ -22,9 +22,12 @@ public final class RewardLedgerTest {
         assertEquals(-2, ledger.stepVesselXp("a"));
         assertEquals(2, ledger.stepVesselCombo("b"));
         assertNull(ledger.activeCompletionOriginal());
-        assertEquals(0, new RewardLedger(List.of(
-                row("old", "a", RewardBooking.Kind.REVERSAL, RewardBooking.Target.VESSEL, -2, 0, "missing", null)))
-                .remainingVesselXp());
+        // Synthetic historical counterbooking without its original; retain its frozen plan.
+        var orphan = new RewardLedger(List.of(
+                row("old", "a", RewardBooking.Kind.REVERSAL, RewardBooking.Target.VESSEL, -2, 0, "missing", 10)));
+        assertEquals(0, orphan.remainingVesselXp());
+        assertEquals(Integer.valueOf(10), orphan.stepVesselPlan("a"));
+        assertNull(orphan.activeStepOriginal("a"));
     }
 
     @Test public void frozenPlanSurvivesReversalAndOriginalSelectionKeepsOrder() {
