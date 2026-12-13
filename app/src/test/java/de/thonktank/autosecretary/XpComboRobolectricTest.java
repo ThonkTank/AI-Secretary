@@ -428,9 +428,9 @@ public final class XpComboRobolectricTest {
         assertEquals(5, resumed.xp);
         assertEquals(5, vesselXp(occurrence.id, step.id));
         assertEquals(3, repository.today.combo(step.comboOwnerId).points);
-        assertEquals(1, resumed.bookings.size());
-        assertEquals(RewardBooking.Kind.STEP_ADJUSTMENT, resumed.bookings.get(0).kind);
-        assertEquals(Integer.valueOf(10), resumed.bookings.get(0).plannedXp);
+        assertEquals(1, resumed.rewardReceipt.bookings.size());
+        assertEquals(RewardBooking.Kind.STEP_ADJUSTMENT, resumed.rewardReceipt.bookings.get(0).kind);
+        assertEquals(Integer.valueOf(10), resumed.rewardReceipt.bookings.get(0).plannedXp);
     }
 
     @Test public void explicitZeroCompletesWithoutXpButResolvesTheScheduledObligation() {
