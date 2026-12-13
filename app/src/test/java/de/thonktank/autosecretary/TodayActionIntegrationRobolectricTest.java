@@ -402,6 +402,89 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(2, repository.steps.templates(task).size());
     }
 
+    @Test public void morningHarvestUndoLeavesEveningQueueIntact() {
+        verifyIndependentSlotUndo(TaskSlot.MORNING, TaskSlot.EVENING, MissedOccurrenceMode.COLLAPSE);
+    }
+
+    @Test public void eveningHarvestUndoLeavesMorningQueueIntactInAccumulate() {
+        verifyIndependentSlotUndo(TaskSlot.EVENING, TaskSlot.MORNING, MissedOccurrenceMode.ACCUMULATE);
+    }
+
+    private void verifyIndependentSlotUndo(TaskSlot harvestedSlot, TaskSlot otherSlot,
+                                           MissedOccurrenceMode mode) {
+        var definition = new TaskDefinition("Zwei Termine", null, TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
+                TaskBoundKind.FOREVER, null, null, null, null, "", mode, List.of(
+                        StepTestFixtures.definition(null, 0, "Schritt", 0, 0,
+                                StepAmount.none(), "", StepActivationKind.SCHEDULED)));
+        TaskId task = useCases.catalog.create.execute(definition);
+        useCases.today.materializeDue.execute();
+        Occurrence target = repository.today.openOccurrence(task, harvestedSlot);
+        Occurrence other = repository.today.openOccurrence(task, otherSlot);
+        assertNotNull(target);
+        assertNotNull(other);
+        String targetStep = repository.steps.occurrenceSteps(target.id).get(0).id;
+        String otherStep = repository.steps.occurrenceSteps(other.id).get(0).id;
+        useCases.today.toggleStep.execute(targetStep);
+        int xpBeforeHarvest = repository.today.xp();
+        String owner = ComboProgress.taskOwner(task);
+        RewardReceipt harvest = useCases.today.harvest.execute(target.id);
+        assertTrue(harvest.xp > 0);
+        RewardBooking original = harvest.bookings.get(0);
+        assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
+        assertEquals(xpBeforeHarvest + harvest.xp, repository.today.xp());
+        int comboAfterHarvest = repository.today.combo(owner).points;
+        LocalDate cursor = repository.catalog.findTask(task).nextDueOn;
+        var targetObligations = repository.today.resolvedComboObligations(
+                owner, harvestedSlot, target.id, day);
+        var otherObligations = repository.today.openComboObligations(owner, otherSlot);
+        assertEquals(1, targetObligations.size());
+        assertEquals(1, otherObligations.size());
+
+        // Recreate both Room and the actual history-action owner before undo.
+        reopen();
+        var history = viewModel.state().getValue().today().completedToday.stream()
+                .filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
+        assertTrue(history.undoAvailable);
+        viewModel.dispatch(TodayAction.undoOccurrence(history.occurrenceId));
+        render();
+
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(target.id).state);
+        assertEquals(target.id, repository.today.openOccurrence(task, harvestedSlot).id);
+        assertTrue(repository.steps.findOccurrenceStep(targetStep).done);
+        assertEquals(xpBeforeHarvest, repository.today.xp());
+        assertEquals(comboAfterHarvest - original.comboPointDelta, repository.today.combo(owner).points);
+        var reversals = repository.today.rewardBookings(target.id).stream()
+                .filter(row -> original.id.equals(row.reversesBookingId)).toList();
+        assertEquals(1, reversals.size());
+        assertEquals(-original.xpDelta, reversals.get(0).xpDelta);
+        assertEquals(-original.comboPointDelta, reversals.get(0).comboPointDelta);
+        assertEquals(original.xpDelta, repository.today.findRewardBooking(original.id).xpDelta);
+        assertEquals(targetObligations.get(0).id,
+                repository.today.openComboObligations(owner, harvestedSlot).get(0).id);
+        assertEquals(otherObligations.get(0).id,
+                repository.today.openComboObligations(owner, otherSlot).get(0).id);
+        assertEquals(other.id, repository.today.openOccurrence(task, otherSlot).id);
+        assertEquals(other.sortOrder, repository.today.findOccurrence(other.id).sortOrder);
+        assertEquals(other.scheduledOn, repository.today.findOccurrence(other.id).scheduledOn);
+        assertFalse(repository.steps.findOccurrenceStep(otherStep).done);
+        assertTrue(repository.today.rewardBookings(other.id).isEmpty());
+        assertEquals(cursor, repository.catalog.findTask(task).nextDueOn);
+
+        reopen();
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(target.id).state);
+        useCases.today.undoOccurrence.execute(target.id);
+        assertEquals(xpBeforeHarvest, repository.today.xp());
+        assertEquals(1L, repository.today.rewardBookings(target.id).stream()
+                .filter(row -> original.id.equals(row.reversesBookingId)).count());
+        RewardReceipt again = useCases.today.harvest.execute(target.id);
+        assertTrue(again.xp > 0);
+        assertNotEquals(original.transactionId, again.transactionId);
+        assertEquals(xpBeforeHarvest + again.xp, repository.today.xp());
+        assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
+        assertEquals(other.id, repository.today.openOccurrence(task, otherSlot).id);
+    }
+
     @Test public void confirmedDayEndRemainsInHistoryAfterDatabaseReopen() {
         TaskId id = add("Anrufen", TaskSlot.MORNING);
         mount();
