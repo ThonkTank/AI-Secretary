@@ -48,6 +48,25 @@ class TaskManagementComposeInstrumentationTest {
     }
 
     @Test
+    fun weekdaySelectionSurvivesSortRecreationButDoesNotFilterNormalCards() {
+        val normalKeys = ui.read { it.state.tasks.map { row -> row.cardKey } }
+        ui.click(By.res("all-tasks:mode"))
+        ui.await("sort mode") { it.state.mode == TaskManagementUiState.Mode.SORT }
+        ui.click(By.res("all-tasks:filters-button"))
+        ui.click(By.res("all-tasks:filter:weekday:2"))
+        ui.await("Tuesday") { it.state.weekday == 2 }
+        ui.click(By.res("all-tasks:filter-sheet:done"))
+        activityRule.scenario.recreate()
+        assertEquals(2, ui.read { it.state.weekday })
+        ui.click(By.res("all-tasks:mode"))
+        ui.await("list mode") { it.state.mode == TaskManagementUiState.Mode.LIST }
+        assertEquals(0, ui.read { it.state.weekday })
+        assertEquals(normalKeys, ui.read { it.state.tasks.map { row -> row.cardKey } })
+        activityRule.scenario.recreate()
+        assertEquals(normalKeys, ui.read { it.state.tasks.map { row -> row.cardKey } })
+    }
+
+    @Test
     fun emptySearchFilterAndStatusRemainDistinctAndRecoverable() {
         ui.replaceText(search, "Aufgabenblatt")
         ui.await("step search") { it.state.query == "Aufgabenblatt" }
