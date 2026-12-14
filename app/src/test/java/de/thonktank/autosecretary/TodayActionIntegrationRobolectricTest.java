@@ -382,6 +382,74 @@ public final class TodayActionIntegrationRobolectricTest {
                 useCases.today.removeTodayStep.execute(removed));
     }
 
+    @Test public void removingFirstTemplateKeepsBothIndependentOrdersDenseAfterReopen() {
+        verifyDenseRemoval(0);
+    }
+
+    @Test public void removingMiddleTemplateKeepsBothIndependentOrdersDenseAfterReopen() {
+        verifyDenseRemoval(1);
+    }
+
+    private void verifyDenseRemoval(int removedIndex) {
+        var definition = new TaskDefinition("Zwei Termine", null, TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
+                TaskBoundKind.FOREVER, null, null, null, null, "", List.of(
+                        StepTestFixtures.definition(null, 0, "A", 0, 0,
+                                StepAmount.none(), "", StepActivationKind.SCHEDULED),
+                        StepTestFixtures.definition(null, 1, "B", 0, 0,
+                                StepAmount.none(), "", StepActivationKind.SCHEDULED),
+                        StepTestFixtures.definition(null, 2, "C", 0, 0,
+                                StepAmount.none(), "", StepActivationKind.SCHEDULED)));
+        TaskId task = useCases.catalog.create.execute(definition);
+        useCases.today.materializeDue.execute();
+        var target = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        var other = repository.today.openOccurrence(task, TaskSlot.EVENING);
+        assertNotNull(target);
+        assertNotNull(other);
+        mount();
+        var rows = repository.steps.occurrenceSteps(target.id);
+        var templates = repository.steps.templates(task);
+        var otherBefore = repository.steps.occurrenceSteps(other.id);
+        assertEquals(3, otherBefore.size());
+        var removed = rows.get(removedIndex);
+        String moving = rows.get(2).id;
+        List<String> reordered = List.of(moving, rows.get(0).id, rows.get(1).id);
+        viewModel.dispatch(TodayAction.beginReorder(moving,
+                rows.stream().map(row -> row.id).collect(java.util.stream.Collectors.toList())));
+        viewModel.dispatch(TodayAction.previewReorder(moving, reordered));
+        viewModel.dispatch(TodayAction.dropReorder(moving, rows.get(0).id));
+        render();
+        assertEquals(reordered, repository.steps.occurrenceSteps(target.id).stream()
+                .map(row -> row.id).collect(java.util.stream.Collectors.toList()));
+
+        assertEquals(de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED,
+                useCases.today.removeTodayStep.execute(removed.id));
+        reopen();
+        var remainingTemplates = repository.steps.templates(task);
+        var remainingRows = repository.steps.occurrenceSteps(target.id);
+        assertNull(repository.steps.findOccurrenceStep(removed.id));
+        assertNull(repository.steps.findTemplate(removed.sourceTemplateId));
+        assertEquals(templates.stream().filter(row -> !row.id.equals(removed.sourceTemplateId))
+                        .map(row -> row.id).collect(java.util.stream.Collectors.toList()),
+                remainingTemplates.stream().map(row -> row.id).collect(java.util.stream.Collectors.toList()));
+        assertEquals(reordered.stream().filter(id -> !id.equals(removed.id))
+                        .collect(java.util.stream.Collectors.toList()),
+                remainingRows.stream().map(row -> row.id).collect(java.util.stream.Collectors.toList()));
+        var otherAfter = repository.steps.occurrenceSteps(other.id);
+        assertEquals(otherBefore.size(), otherAfter.size());
+        for (int j = 0; j < otherBefore.size(); j++) {
+            assertEquals(otherBefore.get(j).id, otherAfter.get(j).id);
+            assertEquals(otherBefore.get(j).position, otherAfter.get(j).position);
+            assertEquals(otherBefore.get(j).done, otherAfter.get(j).done);
+        }
+        assertEquals(List.of(0, 1), remainingTemplates.stream().map(row -> row.position)
+                .collect(java.util.stream.Collectors.toList()));
+        assertEquals(List.of(0, 1), remainingRows.stream().map(row -> row.position)
+                .collect(java.util.stream.Collectors.toList()));
+        assertEquals(de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.UNAVAILABLE,
+                useCases.today.removeTodayStep.execute(removed.id));
+    }
+
     @Test public void removingStartedStepPreservesResultsAndTemplate() {
         var step = StepTestFixtures.definition(null, 0, "Training", 0, 0,
                 StepAmount.none(), "", StepActivationKind.SCHEDULED);
