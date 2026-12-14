@@ -384,6 +384,8 @@ public final class TodayActionIntegrationRobolectricTest {
     }
 
     @Test public void failedPlatformAdoptionDoesNotUndoSetAndCanBeReconstructed() {
+        org.robolectric.Shadows.shadowOf((android.app.Application) context)
+                .denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
         Deque<Runnable> timerQueue = new ArrayDeque<>();
         List<String> attempted = new ArrayList<>();
         expectedSchedulerFailure = new IllegalStateException("test alarm failure");
@@ -401,7 +403,9 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(List.of(12),
                 repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
         assertTrue(viewModel.state().getValue().runningActions.isEmpty());
-        assertTrue(viewModel.state().getValue().requests.isEmpty());
+        assertEquals(1, viewModel.state().getValue().requests.size());
+        assertEquals(TodayRequest.Kind.REQUEST_TIMER_PERMISSIONS,
+                viewModel.state().getValue().firstRequest().kind);
         assertNotNull(viewModel.state().getValue().rewards.first());
         var store = new RoomTimerSessionStore(database);
         List<TimerSession> rest = store.forStep(stepId);
