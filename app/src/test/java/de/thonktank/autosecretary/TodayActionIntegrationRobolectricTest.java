@@ -454,6 +454,99 @@ public final class TodayActionIntegrationRobolectricTest {
                 useCases.today.removeTodayStep.execute(removed.id));
     }
 
+    @Test public void renameAndTransferAfterRemovingFirstStepUseThePersistedDefinition() throws Exception {
+        TaskId task = useCases.catalog.create.execute(new TaskDefinition("Zwei Termine", 15,
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
+                TaskBoundKind.FOREVER, null, null, null, null, "Notiz", List.of(
+                        StepTestFixtures.definition(null, 0, "A", 0, 0,
+                                StepAmount.none(), "", StepActivationKind.SCHEDULED),
+                        StepTestFixtures.definition(null, 1, "B", 0, 0,
+                                StepAmount.repetitions(5), "B-Notiz", StepActivationKind.SCHEDULED),
+                        StepTestFixtures.definition(null, 2, "C", 0, 0,
+                                StepAmount.none(), "C-Notiz", StepActivationKind.SCHEDULED))));
+        useCases.today.materializeDue.execute();
+        var target = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        var other = repository.today.openOccurrence(task, TaskSlot.EVENING);
+        var initial = repository.steps.templates(task);
+        assertEquals(de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED,
+                useCases.today.removeTodayStep.execute(repository.steps.occurrenceSteps(target.id).get(0).id));
+        reopen();
+        var before = useCases.catalog.loadAgentTaskCatalog.execute(List.of(task)).get(0);
+        assertEquals(List.of(initial.get(1).id, initial.get(2).id),
+                before.definition.steps.stream().map(step -> step.id).toList());
+        assertEquals(TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit, before.definition.timeOfDayMask);
+        var placements = repository.catalog.scheduleEntries(task).stream().map(row -> row.id).toList();
+
+        // Both metadata-only write paths must preserve the complete surviving definition.
+        var sqlite = database.getOpenHelper().getWritableDatabase();
+        for (String table : List.of("task_steps", "task_schedule_entries"))
+            for (String operation : List.of("INSERT", "UPDATE", "DELETE"))
+                sqlite.execSQL("CREATE TRIGGER reject_" + table + "_" + operation + " BEFORE " + operation
+                        + " ON " + table + " BEGIN SELECT RAISE(ABORT,'unexpected write'); END");
+        TaskDefinition live = before.definition;
+        var editorDraft = new TaskDefinition("Editor-Titel", live.estimatedMinutes, live.fallbackSlot,
+                live.recurrence, live.intervalDays, live.weekdayMask, live.timeOfDayMask, live.boundKind,
+                live.boundUntilOn, live.boundWeeks, live.remainingCount, live.deadlineOn, live.note,
+                live.missedOccurrenceMode, live.steps);
+        useCases.catalog.saveTaskConfiguration.updateOnce("rename-after-remove", task, live, editorDraft);
+        assertEquals("Editor-Titel", repository.catalog.findTask(task).title);
+        var opened = useCases.catalog.loadAgentTaskCatalog.execute(List.of(task)).get(0);
+        assertEquals(live.steps, opened.definition.steps);
+
+        var codec = new de.thonktank.autosecretary.agent.AgentJsonCodec();
+        var proposal = new AgentTaskChangeSet("rename-agent", "Umbenennen", List.of(
+                AgentTaskOperation.update(task, opened.fingerprint, opened.definition)));
+        var payload = new org.json.JSONObject(codec.proposal(proposal));
+        payload.getJSONArray("operations").getJSONObject(0).getJSONObject("definition").put("title", "Agent-Titel");
+        var confirmed = codec.proposal(payload.toString());
+        assertEquals(opened.fingerprint, useCases.catalog.loadAgentTaskCatalog.execute(List.of(task)).get(0).fingerprint);
+        assertEquals(AgentTaskChangeResult.Status.APPLIED,
+                useCases.catalog.applyAgentTaskChangeSet.execute(confirmed).status);
+        var after = useCases.catalog.loadAgentTaskCatalog.execute(List.of(task)).get(0);
+        assertEquals("Agent-Titel", after.definition.title);
+        assertEquals(live.steps, after.definition.steps);
+        assertEquals(live.note, after.definition.note);
+        assertEquals(live.estimatedMinutes, after.definition.estimatedMinutes);
+        assertEquals(live.timeOfDayMask, after.definition.timeOfDayMask);
+        assertEquals(placements, repository.catalog.scheduleEntries(task).stream().map(row -> row.id).toList());
+        assertEquals(3, repository.steps.occurrenceSteps(other.id).size());
+        for (String table : List.of("task_steps", "task_schedule_entries"))
+            for (String operation : List.of("INSERT", "UPDATE", "DELETE"))
+                sqlite.execSQL("DROP TRIGGER reject_" + table + "_" + operation);
+
+        var move = new de.thonktank.autosecretary.domain.steps.MoveTaskStep(
+                repository.catalog, repository.steps, repository.today, repository.transactions);
+        var result = move.execute(new de.thonktank.autosecretary.domain.steps.StepMoveRequest(
+                TaskStepId.of(initial.get(2).id), task, Optional.of(TaskStepId.of(initial.get(1).id))));
+        assertEquals(de.thonktank.autosecretary.domain.steps.StepTransferResult.DEFINITION_AND_TODAY_MOVED, result);
+        assertEquals(List.of(initial.get(2).id, initial.get(1).id),
+                repository.steps.templates(task).stream().map(row -> row.id).toList());
+    }
+
+    @Test public void removalRollsBackBothOrdersWhenSnapshotPositionWriteFails() {
+        TaskId task = useCases.catalog.create.execute(TaskDefinition.basic("Rollback",
+                TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of("A", "B", "C")));
+        useCases.today.materializeDue.execute();
+        var target = repository.today.openOccurrence(task);
+        var templates = repository.steps.templates(task);
+        var rows = repository.steps.occurrenceSteps(target.id);
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "CREATE TRIGGER reject_snapshot_position BEFORE UPDATE OF position ON occurrence_steps "
+                        + "BEGIN SELECT RAISE(ABORT,'position write rejected'); END");
+        assertThrows(RuntimeException.class, () -> useCases.today.removeTodayStep.execute(rows.get(0).id));
+        reopen();
+        assertEquals(templates.stream().map(row -> row.id).toList(),
+                repository.steps.templates(task).stream().map(row -> row.id).toList());
+        assertEquals(rows.stream().map(row -> row.id).toList(),
+                repository.steps.occurrenceSteps(target.id).stream().map(row -> row.id).toList());
+        assertEquals(List.of(0, 1, 2), repository.steps.templates(task).stream().map(row -> row.position).toList());
+        assertEquals(List.of(0, 1, 2), repository.steps.occurrenceSteps(target.id).stream().map(row -> row.position).toList());
+        database.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_snapshot_position");
+        assertEquals(de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED,
+                useCases.today.removeTodayStep.execute(rows.get(0).id));
+    }
+
     @Test public void removingStartedStepPreservesResultsAndTemplate() {
         var step = StepTestFixtures.definition(null, 0, "Training", 0, 0,
                 StepAmount.none(), "", StepActivationKind.SCHEDULED);
