@@ -390,6 +390,10 @@ public final class TodayActionIntegrationRobolectricTest {
         verifyDenseRemoval(1);
     }
 
+    @Test public void removingLastTemplateKeepsBothIndependentOrdersDenseAfterReopen() {
+        verifyDenseRemoval(2);
+    }
+
     private void verifyDenseRemoval(int removedIndex) {
         var definition = new TaskDefinition("Zwei Termine", null, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,

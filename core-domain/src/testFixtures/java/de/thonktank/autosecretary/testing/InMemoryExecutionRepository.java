@@ -15,6 +15,7 @@ import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.steps.StepPositionCompaction;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
@@ -373,6 +374,22 @@ public final class InMemoryExecutionRepository {
             if (step != null)
                 occurrenceSteps.put(step.id, step.relocate(step.occurrenceId, update.position));
         }
+    }
+    public synchronized void compactTemplatePositions(TaskId taskId) {
+        List<TaskStepTemplate> rows = templates(taskId);
+        for (int index : StepPositionCompaction.changedIndices(rows, row -> row.position)) {
+            TaskStepTemplate row = rows.get(index);
+            updateTemplate(new TaskStepTemplate(row.id, row.taskId, index, row.text,
+                    row.weekdayMask, row.intervalDays, row.prescription, row.note, row.activationKind));
+        }
+    }
+    public synchronized void compactOccurrenceStepPositions(String occurrenceId) {
+        List<OccurrenceStep> rows = occurrenceSteps(occurrenceId);
+        if (rows.stream().anyMatch(row -> row.flowRunStepId != null)) return;
+        List<TodayStepPositionUpdate> updates = new ArrayList<>();
+        for (int index : StepPositionCompaction.changedIndices(rows, row -> row.position))
+            updates.add(new TodayStepPositionUpdate(rows.get(index).id, index));
+        updateOccurrenceStepPositions(updates);
     }
     public synchronized void assignRewardBookings(String occurrenceStepId,
                                                              String occurrenceId) {
