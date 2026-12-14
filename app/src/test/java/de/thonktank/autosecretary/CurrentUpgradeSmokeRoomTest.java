@@ -584,10 +584,15 @@ public final class CurrentUpgradeSmokeRoomTest {
                 String id = row.get(0);
                 if (id.startsWith("template-")) row.set(2, Integer.toString(Integer.parseInt(id.substring(9)) - 2));
                 if (id.equals("archived-template")) row.set(2, "0");
+                // The signed sentinels follow the three additional synthetic positions (2,3,4).
+                if (id.equals("upgrade-position-template-a")) row.set(2, "3");
+                if (id.equals("upgrade-position-template-b")) row.set(2, "4");
             }
             for (List<String> row : expectedSnapshots) {
                 String id = row.get(0);
                 if (id.startsWith("snapshot-")) row.set(2, Integer.toString(Integer.parseInt(id.substring(9)) - 2));
+                if (id.equals("upgrade-position-snapshot-b")) row.set(2, "3");
+                if (id.equals("upgrade-position-snapshot-a")) row.set(2, "4");
             }
             // Verify every column, not just the order, on upgrade and another Room opening.
             for (int pass = 0; pass < 2; pass++) {
