@@ -96,6 +96,9 @@ public final class TaskManagementUiStateTest {
 
         TaskManagementUiState returned = sorted.withMode(TaskManagementUiState.Mode.LIST);
         assertEquals(3, returned.tasks.size());
+        assertEquals(0, returned.weekday);
+        assertEquals(2, returned.resetVisibleFilters().withMode(TaskManagementUiState.Mode.SORT).weekday);
+        assertEquals(0, sorted.resetVisibleFilters().weekday);
         assertTrue(returned.tasks.stream().anyMatch(row -> row.task.id.value.equals("weekday")));
         assertEquals(1, returned.withQuery("Büro").tasks.size());
         assertEquals(1, returned.withSlots(EnumSet.of(TaskSlot.MIDDAY))
