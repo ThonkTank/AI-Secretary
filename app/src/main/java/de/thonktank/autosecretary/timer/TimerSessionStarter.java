@@ -6,7 +6,18 @@ import java.util.UUID;
 
 /** Creates a countdown inside the caller's persistence transaction; no platform effects. */
 public final class TimerSessionStarter {
-    public record Start(TimerSession created, List<TimerSession> replaced) {}
+    public static final class Start {
+        private final TimerSession created;
+        private final List<TimerSession> replaced;
+
+        private Start(TimerSession created, List<TimerSession> replaced) {
+            this.created = created;
+            this.replaced = replaced;
+        }
+
+        public TimerSession created() { return created; }
+        public List<TimerSession> replaced() { return replaced; }
+    }
 
     private final TimerClock clock;
 

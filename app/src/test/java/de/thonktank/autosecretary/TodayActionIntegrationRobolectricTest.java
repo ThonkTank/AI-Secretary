@@ -191,6 +191,24 @@ public final class TodayActionIntegrationRobolectricTest {
         while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
         assertEquals(List.of(persisted.get(0).id), scheduled);
         assertEquals(persisted.get(0).id, timers.snapshot().forStep(stepId).id);
+        assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
+                useCases.today.recordRepetitionResult.execute(stepId, 12).status);
+        assertEquals(afterFirst, domainSnapshot());
+
+        timers.reset(persisted.get(0).id);
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        assertTrue(useCases.today.recordRepetitionResult.execute(stepId, 12).changed());
+        assertEquals(List.of(13, 12),
+                repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+        Map<String, List<String>> afterSecond = domainSnapshot();
+        assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
+                useCases.today.recordSetResult.execute(stepId, new SetResult(12)).status);
+        assertEquals(afterSecond, domainSnapshot());
+        List<TimerSession> nextRest = new RoomTimerSessionStore(database).forStep(stepId);
+        assertEquals(1, nextRest.size());
+        assertNotEquals(persisted.get(0).id, nextRest.get(0).id);
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        assertEquals(List.of(persisted.get(0).id, nextRest.get(0).id), scheduled);
     }
 
     @Test public void recordedSetRestCanBeReconstructedWithoutExecutingOldTimerQueue() {
