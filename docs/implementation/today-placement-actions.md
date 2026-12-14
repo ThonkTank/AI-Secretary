@@ -35,7 +35,13 @@ separate native title dialog or immediate UI submit write path.
 RemoveTodayStep deletes the selected untouched execution and its reusable template in the
 same transaction after confirmation; a fresh check rejects completed steps, recorded results,
 timers and non-normal tasks. Other materialized executions, reward bookings and history are
-not changed. A repeated removal of the same identity returns UNAVAILABLE without another write.
+not changed. The remaining template positions and the selected execution positions are compacted
+independently in their existing relative order within the same transaction. Only changed positions
+are written; ambiguous position sequences are not guessed. A repeated removal of the same identity
+returns UNAVAILABLE without another write.
+Schema 38 repairs unambiguous sparse normal template groups and open normal execution groups once,
+leaving closed history and flow-bound groups unchanged. An otherwise permitted undo of a normal
+completion compacts the reopened execution in its own order in the existing undo transaction.
 
 The `today_placements` table is keyed by item kind and ID. It stores the visibility date,
 presentation section and queue position. `Integer.MAX_VALUE` represents returning at the
