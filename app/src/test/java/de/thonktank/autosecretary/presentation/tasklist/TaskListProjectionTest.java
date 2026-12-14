@@ -27,14 +27,14 @@ public final class TaskListProjectionTest {
         assertTrue(Arrays.stream(TaskListFilter.class.getDeclaredFields())
                 .noneMatch(field -> field.getType().getName().startsWith("android.")));
         assertEquals(EnumSet.of(FilterField.QUERY, FilterField.STATUS, FilterField.SLOTS,
-                        FilterField.RECURRENCES, FilterField.WEEKDAY),
+                        FilterField.RECURRENCES),
                 Arrays.stream(TaskListFilter.class.getDeclaredFields())
                         .map(field -> FilterField.valueOf(field.getName().toUpperCase()))
                         .collect(java.util.stream.Collectors.toCollection(
                                 () -> EnumSet.noneOf(FilterField.class))));
     }
 
-    private enum FilterField { QUERY, STATUS, SLOTS, RECURRENCES, WEEKDAY }
+    private enum FilterField { QUERY, STATUS, SLOTS, RECURRENCES }
 
     @Test public void allIncludesFutureTemplatesAndSortsByPriorityBeforeCatalogOrder() {
         var definition = TaskDefinition.basic("Später", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of());

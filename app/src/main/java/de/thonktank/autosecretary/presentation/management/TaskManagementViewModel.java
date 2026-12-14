@@ -96,7 +96,7 @@ public final class TaskManagementViewModel extends ViewModel {
         this.savedState = savedState;
         this.worker = worker;
         TaskManagementPresentationState presentation = savedStateAdapter.decode(
-                savedState.get(SAVED_PRESENTATION));
+                savedState.get(SAVED_PRESENTATION), taskList.legacyWeekday());
         List<TaskManagementRequest> requests = requestStateAdapter.decode(
                 savedState.get(SAVED_REQUESTS));
         Long restoredSequence = savedState.get(SAVED_REQUEST_SEQUENCE);
@@ -138,13 +138,15 @@ public final class TaskManagementViewModel extends ViewModel {
         else if (action instanceof TaskManagementAction.RecurrencesChanged change)
             taskList.updateFilter(filter -> filter.withRecurrences(change.value));
         else if (action instanceof TaskManagementAction.WeekdayChanged change)
-            taskList.updateFilter(filter -> filter.withWeekday(change.value));
+            updatePresentation(p -> p.mode == TaskManagementUiState.Mode.SORT
+                    ? p.withSortWeekday(change.value) : p);
         else if (action instanceof TaskManagementAction.ModeChanged mode) {
             updatePresentation(p -> p.withMode(mode.value));
             taskList.setActiveOnly(mode.value == TaskManagementUiState.Mode.SORT);
-        } else if (action instanceof TaskManagementAction.ResetFilters)
+        } else if (action instanceof TaskManagementAction.ResetFilters) {
+            updatePresentation(TaskManagementPresentationState::resetSortWeekdayIfVisible);
             taskList.updateFilter(TaskListFilter::resetVisibleFilters);
-        else if (action instanceof TaskManagementAction.CardToggled)
+        } else if (action instanceof TaskManagementAction.CardToggled)
             updatePresentation(presentation -> presentation.toggleExpanded(
                     ((TaskManagementAction.CardToggled) action).cardKey));
         else if (action instanceof TaskManagementAction.SetPriority change) {
