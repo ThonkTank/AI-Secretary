@@ -9,7 +9,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
 import androidx.sqlite.db.SupportSQLiteOpenHelper;
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory;
 import de.thonktank.autosecretary.data.local.RewardLedgerMigration;
+import de.thonktank.autosecretary.data.local.StepPositionMigration;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TaskDefinition;
+import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.AgentTaskChangeSet;
+import de.thonktank.autosecretary.domain.model.AgentTaskOperation;
+import de.thonktank.autosecretary.domain.model.AgentTaskChangeResult;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.infrastructure.AndroidAppLogger;
@@ -490,7 +496,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                 }
             };
             AppDatabase failing = Room.databaseBuilder(context, AppDatabase.class, name)
-                    .addMigrations(failingMigration).allowMainThreadQueries().build();
+                    .addMigrations(failingMigration, StepPositionMigration.FROM_37_TO_38).allowMainThreadQueries().build();
             try {
                 failing.getOpenHelper().getWritableDatabase();
                 fail("Room upgrade unexpectedly committed");
@@ -521,6 +527,255 @@ public final class CurrentUpgradeSmokeRoomTest {
         } finally { context.deleteDatabase(name); }
     }
 
+    @Test public void stepPositionUpgradePreservesIndependentOrdersAndAmbiguousGroups() throws Exception {
+        for (int version : new int[]{36, 37}) verifyStepPositionUpgrade(version);
+    }
+
+    private void verifyStepPositionUpgrade(int version) throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        String name = "step-position-upgrade-" + java.util.UUID.randomUUID();
+        JSONObject fixture = readFixture(version, LocalDate.of(2026, 9, 12));
+        JSONArray templates = seedRows(fixture, "task_steps");
+        JSONArray snapshots = seedRows(fixture, "occurrence_steps");
+        JSONArray occurrences = seedRows(fixture, "occurrences");
+        JSONArray tasks = seedRows(fixture, "tasks");
+        JSONObject template = templates.getJSONObject(0);
+        JSONObject snapshot = snapshots.getJSONObject(1);
+        JSONObject occurrence = occurrences.getJSONObject(1);
+        // Insert in reverse position order, with independent snapshot/template identities.
+        for (int position : new int[]{4, 3, 2}) {
+            templates.put(positionRow(template, "template-" + position, "taskId",
+                    "current-smoke-task", position).put("intervalDays", 0));
+            snapshots.put(positionRow(snapshot, "snapshot-" + position, "occurrenceId",
+                    "current-smoke-open", position).put("sourceTemplateId", "template-" + (6 - position)));
+        }
+        templates.put(positionRow(template, "archived-template", "taskId", "upgrade-reward-source-task", 7));
+        templates.put(positionRow(template, "duplicate-a", "taskId", "upgrade-deferred-task", 2));
+        templates.put(positionRow(template, "duplicate-b", "taskId", "upgrade-deferred-task", 2));
+        tasks.put(new JSONObject(tasks.getJSONObject(0).toString()).put("id", "position-negative-task")
+                .put("catalogOrder", 4023100));
+        templates.put(positionRow(template, "negative-template-a", "taskId", "position-negative-task", -1));
+        templates.put(positionRow(template, "negative-template-b", "taskId", "position-negative-task", 4));
+        template.put("position", 9); // FLOW template remains untouched.
+        snapshots.getJSONObject(0).put("position", 4); // Closed history remains untouched.
+        snapshots.getJSONObject(2).put("position", 9);
+        for (String id : new String[]{"negative", "duplicate", "mixed", "flow-bound", "flow-kind", "flow-task"}) {
+            JSONObject group = new JSONObject(occurrence.toString()).put("id", "positions-" + id)
+                    .put("sourceKey", "positions:" + id);
+            if (id.equals("flow-bound")) group.put("flowRunId", "legacy-flow");
+            if (id.equals("flow-kind")) group.put("kind", "FLOW_STEP");
+            if (id.equals("flow-task")) group.put("taskId", "smoke-flow");
+            occurrences.put(group);
+            snapshots.put(positionRow(snapshot, id + "-a", "occurrenceId", "positions-" + id,
+                    id.equals("negative") ? -1 : 2));
+            JSONObject last = positionRow(snapshot, id + "-b", "occurrenceId", "positions-" + id,
+                    id.equals("duplicate") ? 2 : 4);
+            if (id.equals("mixed")) last.put("flowRunStepId", "legacy-flow-step");
+            snapshots.put(last);
+        }
+
+        String templateQuery = "SELECT * FROM task_steps ORDER BY id";
+        String snapshotQuery = "SELECT * FROM occurrence_steps ORDER BY id";
+        List<List<String>> expectedTemplates;
+        List<List<String>> expectedSnapshots;
+        try {
+            try (SupportSQLiteOpenHelper old = source(context, name, version, fixture)) {
+                var sql = old.getWritableDatabase();
+                assertEquals(version, sql.getVersion());
+                expectedTemplates = rows(sql, templateQuery);
+                expectedSnapshots = rows(sql, snapshotQuery);
+            }
+            for (List<String> row : expectedTemplates) {
+                String id = row.get(0);
+                if (id.startsWith("template-")) row.set(2, Integer.toString(Integer.parseInt(id.substring(9)) - 2));
+                if (id.equals("archived-template")) row.set(2, "0");
+                // The signed sentinels follow the three additional synthetic positions (2,3,4).
+                if (id.equals("upgrade-position-template-a")) row.set(2, "3");
+                if (id.equals("upgrade-position-template-b")) row.set(2, "4");
+            }
+            for (List<String> row : expectedSnapshots) {
+                String id = row.get(0);
+                if (id.startsWith("snapshot-")) row.set(2, Integer.toString(Integer.parseInt(id.substring(9)) - 2));
+                if (id.equals("upgrade-position-snapshot-b")) row.set(2, "3");
+                if (id.equals("upgrade-position-snapshot-a")) row.set(2, "4");
+            }
+            // Verify every column, not just the order, on upgrade and another Room opening.
+            for (int pass = 0; pass < 2; pass++) {
+                AppDatabase migrated = openMigrated(context, name);
+                try {
+                    var sql = migrated.getOpenHelper().getWritableDatabase();
+                    assertEquals(DatabaseContract.VERSION, sql.getVersion());
+                    assertEquals(expectedTemplates, rows(sql, templateQuery));
+                    assertEquals(expectedSnapshots, rows(sql, snapshotQuery));
+                    try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
+                    if (pass == 1) {
+                        verifyRenameAfterPositionUpgrade(migrated);
+                        assertEquals(expectedTemplates, rows(sql, templateQuery));
+                        assertEquals(expectedSnapshots, rows(sql, snapshotQuery));
+                    }
+                } finally { migrated.close(); }
+            }
+        } finally { context.deleteDatabase(name); }
+    }
+
+    private void verifyRenameAfterPositionUpgrade(AppDatabase database) throws Exception {
+        Clock clock = new Clock() {
+            public LocalDate today() { return LocalDate.of(2026, 9, 12); }
+            public LocalTime time() { return LocalTime.NOON; }
+        };
+        var useCases = new ApplicationUseCaseComposition(database, clock,
+                () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
+        var sql = database.getOpenHelper().getWritableDatabase();
+        var placements = rows(sql, "SELECT * FROM task_schedule_entries ORDER BY id");
+        TaskId task = TaskId.of("current-smoke-task");
+        var live = useCases.catalog.loadAgentTaskCatalog.execute(List.of(task)).get(0).definition;
+        assertEquals(List.of("template-2", "template-3", "template-4",
+                "upgrade-position-template-a", "upgrade-position-template-b"),
+                live.steps.stream().map(step -> step.id).toList());
+        var draft = new TaskDefinition("Editor nach Upgrade", live.estimatedMinutes, live.fallbackSlot,
+                live.recurrence, live.intervalDays, live.weekdayMask, live.timeOfDayMask, live.boundKind,
+                live.boundUntilOn, live.boundWeeks, live.remainingCount, live.deadlineOn, live.note,
+                live.missedOccurrenceMode, live.steps);
+        useCases.catalog.saveTaskConfiguration.updateOnce("upgrade-rename", task, live, draft);
+        var opened = useCases.catalog.loadAgentTaskCatalog.execute(List.of(task)).get(0);
+        assertEquals(draft.title, opened.definition.title);
+        var codec = new de.thonktank.autosecretary.agent.AgentJsonCodec();
+        var proposal = new AgentTaskChangeSet("upgrade-agent-rename", "Umbenennen", List.of(
+                AgentTaskOperation.update(task, opened.fingerprint, opened.definition)));
+        var payload = new JSONObject(codec.proposal(proposal));
+        payload.getJSONArray("operations").getJSONObject(0).getJSONObject("definition").put("title", "Agent nach Upgrade");
+        var confirmed = codec.proposal(payload.toString());
+        assertEquals(opened.fingerprint, useCases.catalog.loadAgentTaskCatalog.execute(List.of(task)).get(0).fingerprint);
+        assertEquals(AgentTaskChangeResult.Status.APPLIED,
+                useCases.catalog.applyAgentTaskChangeSet.execute(confirmed).status);
+        var after = useCases.catalog.loadAgentTaskCatalog.execute(List.of(task)).get(0).definition;
+        assertEquals("Agent nach Upgrade", after.title);
+        assertEquals(live.steps, after.steps);
+        assertEquals(placements, rows(sql, "SELECT * FROM task_schedule_entries ORDER BY id"));
+    }
+
+    @Test public void historicalGapsAreCompactedOnlyWhenZeroOrPositiveCompletionIsUndone() throws Exception {
+        for (boolean positive : new boolean[]{false, true}) verifyHistoricalPositionUndo(positive);
+    }
+
+    private void verifyHistoricalPositionUndo(boolean positive) throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        String name = "historical-position-undo-" + java.util.UUID.randomUUID();
+        LocalDate day = LocalDate.of(2026, 9, 12);
+        String task = "current-smoke-task", target = "current-smoke-history";
+        JSONObject base = readFixture(37, day);
+        JSONObject taskRow = seedRows(base, "tasks").getJSONObject(0)
+                .put("lastCompletedOn", day.toString());
+        JSONObject completed = seedRows(base, "occurrences").getJSONObject(0)
+                .put("scheduledOn", day.toString()).put("completedOn", day.toString());
+        JSONObject other = new JSONObject(completed.toString()).put("id", "other-history")
+                .put("scheduledOn", day.minusDays(1).toString())
+                .put("completedOn", day.minusDays(1).toString()).put("sourceKey", "other:history");
+        JSONObject template = seedRows(base, "task_steps").getJSONObject(0);
+        JSONObject snapshot = seedRows(base, "occurrence_steps").getJSONObject(2);
+        JSONArray templates = new JSONArray(), snapshots = new JSONArray();
+        // A synthetic pre-upgrade state after removal and completion: distinct definition and
+        // snapshot order, with the old positions retained on the closed occurrence.
+        String[] order = {"b", "c", "a"};
+        for (int i = 0; i < 3; i++) {
+            String id = String.valueOf((char) ('a' + i));
+            templates.put(positionRow(template, "template-" + id, "taskId", task, 2 + i * 2)
+                    .put("text", id).put("intervalDays", 0));
+            snapshots.put(positionRow(snapshot, "snapshot-" + order[i], "occurrenceId", target, 2 + i * 2)
+                    .put("text", order[i]).put("sourceTemplateId", "template-" + order[i])
+                    .put("comboOwnerId", "step:template-" + order[i]));
+        }
+        snapshots.put(positionRow(snapshot, "other-step", "occurrenceId", "other-history", 5)
+                .put("comboOwnerId", "step:other-step"));
+        JSONObject fixture = new JSONObject().put("seed", new JSONArray()
+                .put(new JSONObject().put("table", "tasks").put("rows", new JSONArray().put(taskRow)))
+                .put(new JSONObject().put("table", "task_steps").put("rows", templates))
+                .put(new JSONObject().put("table", "occurrences").put("rows", new JSONArray().put(completed).put(other)))
+                .put(new JSONObject().put("table", "occurrence_steps").put("rows", snapshots)));
+        String targetRows = "SELECT * FROM occurrence_steps WHERE occurrenceId='" + target + "' ORDER BY id";
+        String otherRows = "SELECT * FROM occurrence_steps WHERE occurrenceId='other-history' ORDER BY id";
+        List<List<String>> expectedTarget, expectedOther;
+        Clock clock = new Clock() {
+            public LocalDate today() { return day; }
+            public LocalTime time() { return LocalTime.NOON; }
+        };
+        try {
+            try (SupportSQLiteOpenHelper old = source(context, name, 37, fixture)) {
+                var sql = old.getWritableDatabase();
+                sql.execSQL("INSERT INTO stats(id,xp) VALUES(1,?)", new Object[]{positive ? 48 : 41});
+                if (positive) {
+                    sql.execSQL("INSERT INTO reward_bookings(id,transactionId,occurrenceId,effectiveOccurrenceId,"
+                            + "occurrenceStepId,ownerId,kind,target,xpDelta,comboPointDelta,bookedOn) "
+                            + "VALUES('old-step','old-step-tx',?,?,'snapshot-b','step:template-b',"
+                            + "'STEP_EARNED','VESSEL',7,0,?)", new Object[]{target, target, day.toString()});
+                    sql.execSQL("INSERT INTO reward_bookings(id,transactionId,occurrenceId,effectiveOccurrenceId,"
+                            + "ownerId,kind,target,xpDelta,comboPointDelta,bookedOn) "
+                            + "VALUES('old-harvest','old-harvest-tx',?,?,'task:current-smoke-task',"
+                            + "'ROUTINE_HARVEST','HEAD',7,0,?)", new Object[]{target, target, day.toString()});
+                }
+                expectedTarget = rows(sql, targetRows);
+                expectedOther = rows(sql, otherRows);
+            }
+            AppDatabase database = openMigrated(context, name);
+            try {
+                var sql = database.getOpenHelper().getWritableDatabase();
+                var repository = new RoomRepositoryFixture(database);
+                var useCases = new ApplicationUseCaseComposition(database, clock,
+                        () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
+                var taskId = de.thonktank.autosecretary.domain.model.TaskId.of(task);
+                assertEquals(List.of(0, 1, 2), repository.steps.templates(taskId).stream()
+                        .map(row -> row.position).toList());
+                assertEquals(expectedTarget, rows(sql, targetRows));
+                assertEquals(expectedOther, rows(sql, otherRows));
+                var undo = useCases.today.undoOccurrence.execute(target);
+                assertEquals(positive ? -7 : 0, undo.xp);
+                assertEquals(positive ? 1 : 0, undo.bookings.size());
+                if (positive) assertEquals("old-harvest", undo.bookings.get(0).reversesBookingId);
+                assertEquals(41, repository.today.xp());
+                assertEquals("OPEN", repository.today.findOccurrence(target).state.name());
+                for (List<String> row : expectedTarget)
+                    row.set(2, Integer.toString(java.util.Arrays.asList(order).indexOf(row.get(0).substring(9))));
+                assertEquals(expectedTarget, rows(sql, targetRows));
+                assertEquals(expectedOther, rows(sql, otherRows));
+            } finally { database.close(); }
+            AppDatabase reopened = openMigrated(context, name);
+            try {
+                var sql = reopened.getOpenHelper().getWritableDatabase();
+                var repository = new RoomRepositoryFixture(reopened);
+                var taskId = de.thonktank.autosecretary.domain.model.TaskId.of(task);
+                assertEquals(expectedTarget, rows(sql, targetRows));
+                var move = new de.thonktank.autosecretary.domain.steps.MoveTaskStep(
+                        repository.catalog, repository.steps, repository.today, repository.transactions);
+                var result = move.execute(new de.thonktank.autosecretary.domain.steps.StepMoveRequest(
+                        de.thonktank.autosecretary.domain.model.TaskStepId.of("template-c"), taskId,
+                        java.util.Optional.of(de.thonktank.autosecretary.domain.model.TaskStepId.of("template-a"))));
+                assertEquals(de.thonktank.autosecretary.domain.steps.StepTransferResult.DEFINITION_AND_TODAY_MOVED, result);
+                assertEquals(List.of("template-c", "template-a", "template-b"),
+                        repository.steps.templates(taskId).stream().map(row -> row.id).toList());
+                assertEquals(List.of("snapshot-c", "snapshot-a", "snapshot-b"),
+                        repository.steps.occurrenceSteps(target).stream().map(row -> row.id).toList());
+                assertEquals(expectedOther, rows(sql, otherRows));
+                assertEquals(positive ? 3 : 0, repository.today.rewardBookings(target).size());
+                assertEquals(41, repository.today.xp());
+                try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
+            } finally { reopened.close(); }
+        } finally { context.deleteDatabase(name); }
+    }
+
+    private static JSONArray seedRows(JSONObject fixture, String table) throws Exception {
+        JSONArray seed = fixture.getJSONArray("seed");
+        for (int i = 0; i < seed.length(); i++) {
+            JSONObject entry = seed.getJSONObject(i);
+            if (table.equals(entry.getString("table"))) return entry.getJSONArray("rows");
+        }
+        throw new AssertionError("Missing seed table " + table);
+    }
+
+    private static JSONObject positionRow(JSONObject base, String id, String ownerColumn,
+                                          String owner, int position) throws Exception {
+        return new JSONObject(base.toString()).put("id", id).put(ownerColumn, owner).put("position", position);
+    }
+
     private static List<List<String>> rows(SupportSQLiteDatabase sql, String query) {
         List<List<String>> result = new ArrayList<>();
         try (var cursor = sql.query(query)) {
@@ -539,14 +794,21 @@ public final class CurrentUpgradeSmokeRoomTest {
 
     private static AppDatabase openMigrated(Context context, String name) {
         return Room.databaseBuilder(context, AppDatabase.class, name)
-                .addMigrations(RewardLedgerMigration.FROM_36_TO_37).allowMainThreadQueries().build();
+                .addMigrations(RewardLedgerMigration.FROM_36_TO_37, StepPositionMigration.FROM_37_TO_38)
+                .allowMainThreadQueries().build();
     }
 
     private static SupportSQLiteOpenHelper source36(Context context, String name, JSONObject fixture) throws Exception {
-        JSONObject schema = new JSONObject(Files.readString(Path.of("schemas/de.thonktank.autosecretary.AppDatabase/36.json")))
+        return source(context, name, 36, fixture);
+    }
+
+    private static SupportSQLiteOpenHelper source(Context context, String name, int version,
+                                                  JSONObject fixture) throws Exception {
+        JSONObject schema = new JSONObject(Files.readString(Path.of(
+                "schemas/de.thonktank.autosecretary.AppDatabase/" + version + ".json")))
                 .getJSONObject("database");
         return new FrameworkSQLiteOpenHelperFactory().create(SupportSQLiteOpenHelper.Configuration.builder(context)
-                .name(name).callback(new SupportSQLiteOpenHelper.Callback(36) {
+                .name(name).callback(new SupportSQLiteOpenHelper.Callback(version) {
                     @Override public void onConfigure(SupportSQLiteDatabase db) {
                         db.setForeignKeyConstraintsEnabled(true);
                     }

@@ -14,6 +14,7 @@ import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
@@ -307,7 +308,7 @@ public final class OccurrenceCompletionService {
                     && !steps.occurrenceSteps(occurrence.id).isEmpty()
                     && new RewardLedger(today.rewardBookings(occurrence.id)).remainingVesselXp() == 0;
             if (!endedToday && !completedWithZeroXp) return RewardReceipt.none();
-            today.updateOccurrence(states.reopenOccurrence(occurrence));
+            reopenOccurrence(occurrence, task);
             if (!endedToday) projectSchedule(task.id);
             return RewardReceipt.none();
         }
@@ -318,12 +319,18 @@ public final class OccurrenceCompletionService {
         today.setXp(today.xp() + reversal.xpDelta);
         today.insertRewardBooking(reversal);
         obligationResolver.reopen(original.ownerId, occurrence, clock.today());
-        Occurrence reopened = states.reopenOccurrence(occurrence);
-        today.updateOccurrence(reopened);
+        reopenOccurrence(occurrence, task);
         if (task.ongoing && task.conditionDone) catalog.updateTask(task.reopenCondition());
         if (!endedToday && occurrence.kind != OccurrenceKind.FLOW_STEP) projectSchedule(task.id);
         return RewardReceipt.of(transactionId, Collections.singletonList(reversal),
                 RewardReceipt.Target.HEAD);
+    }
+
+    private void reopenOccurrence(Occurrence occurrence, Task task) {
+        today.updateOccurrence(states.reopenOccurrence(occurrence));
+        if (task.kind == TaskKind.TASK && occurrence.kind != OccurrenceKind.FLOW_STEP
+                && occurrence.flowRunId == null)
+            steps.compactOccurrenceStepPositions(occurrence.id);
     }
 
     private void projectSchedule(TaskId taskId) {

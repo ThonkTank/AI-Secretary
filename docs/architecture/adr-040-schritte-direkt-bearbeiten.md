@@ -106,7 +106,9 @@ getrennt. Eine künstliche vollständige Definition für verwaiste Ausführungen
 
 Room aktualisiert Ausführungsdetails mit partiellen Updates, die Zustände, Ergebnisse,
 Timer, Identitäten, Zeitpunkte und Rewards nicht schreiben. Die vorhandenen Invalidierungen
-aktualisieren App und Widget. Das Datenbankschema bleibt unverändert.
+aktualisieren App und Widget. Die damalige Edit-/Add-Implementierung änderte das Datenbankschema nicht.
+Für das Entfernen und zulässige Wiederöffnen normaler Ausführungen sowie die einmalige Reparatur
+in Schema 38 gilt der gemeinsame Positionsvertrag der [Today-Aktionen](../implementation/today-placement-actions.md).
 
 ## Verifikation
 

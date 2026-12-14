@@ -300,6 +300,46 @@
           "originOccurrenceId": null,
           "carryForwardReason": "NONE",
           "flowRunStepId": null
+        },
+        {
+          "id": "upgrade-position-snapshot-a",
+          "occurrenceId": "current-smoke-open",
+          "position": 8,
+          "text": "Ausführung A",
+          "done": 0,
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Snapshot A",
+          "actualRepetitions": "",
+          "sourceTemplateId": "upgrade-position-template-a",
+          "comboOwnerId": "step:upgrade-position-template-a",
+          "originOccurrenceId": null,
+          "carryForwardReason": "NONE",
+          "flowRunStepId": null
+        },
+        {
+          "id": "upgrade-position-snapshot-b",
+          "occurrenceId": "current-smoke-open",
+          "position": 6,
+          "text": "Ausführung B",
+          "done": 0,
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Snapshot B",
+          "actualRepetitions": "",
+          "sourceTemplateId": "upgrade-position-template-b",
+          "comboOwnerId": "step:upgrade-position-template-b",
+          "originOccurrenceId": null,
+          "carryForwardReason": "NONE",
+          "flowRunStepId": null
         }
       ]
     },
@@ -502,6 +542,38 @@
           "restTimerSeconds": null,
           "note": "Leine im Keller",
           "activationKind": "FOLLOW_UP"
+        },
+        {
+          "id": "upgrade-position-template-b",
+          "taskId": "current-smoke-task",
+          "position": 8,
+          "text": "Positionsvorlage B",
+          "weekdayMask": 0,
+          "intervalDays": 0,
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Vorlage B",
+          "activationKind": "SCHEDULED"
+        },
+        {
+          "id": "upgrade-position-template-a",
+          "taskId": "current-smoke-task",
+          "position": 6,
+          "text": "Positionsvorlage A",
+          "weekdayMask": 0,
+          "intervalDays": 0,
+          "amountKind": "NONE",
+          "plannedSets": null,
+          "plannedReps": null,
+          "plannedDurationSeconds": null,
+          "restTimerMode": "OFF",
+          "restTimerSeconds": null,
+          "note": "Vorlage A",
+          "activationKind": "SCHEDULED"
         }
       ]
     },
@@ -1525,6 +1597,102 @@
         "reversesBookingId": null,
         "plannedXp": null,
         "effectiveOccurrenceId": "current-smoke-history"
+      }
+    },
+    {
+      "table": "task_steps",
+      "where": {
+        "id": "upgrade-position-template-b"
+      },
+      "values": {
+        "id": "upgrade-position-template-b",
+        "taskId": "current-smoke-task",
+        "position": 1,
+        "text": "Positionsvorlage B",
+        "weekdayMask": 0,
+        "intervalDays": 0,
+        "amountKind": "NONE",
+        "plannedSets": null,
+        "plannedReps": null,
+        "plannedDurationSeconds": null,
+        "restTimerMode": "OFF",
+        "restTimerSeconds": null,
+        "note": "Vorlage B",
+        "activationKind": "SCHEDULED"
+      }
+    },
+    {
+      "table": "task_steps",
+      "where": {
+        "id": "upgrade-position-template-a"
+      },
+      "values": {
+        "id": "upgrade-position-template-a",
+        "taskId": "current-smoke-task",
+        "position": 0,
+        "text": "Positionsvorlage A",
+        "weekdayMask": 0,
+        "intervalDays": 0,
+        "amountKind": "NONE",
+        "plannedSets": null,
+        "plannedReps": null,
+        "plannedDurationSeconds": null,
+        "restTimerMode": "OFF",
+        "restTimerSeconds": null,
+        "note": "Vorlage A",
+        "activationKind": "SCHEDULED"
+      }
+    },
+    {
+      "table": "occurrence_steps",
+      "where": {
+        "id": "upgrade-position-snapshot-a"
+      },
+      "values": {
+        "id": "upgrade-position-snapshot-a",
+        "occurrenceId": "current-smoke-open",
+        "position": 1,
+        "text": "Ausführung A",
+        "done": 0,
+        "amountKind": "NONE",
+        "plannedSets": null,
+        "plannedReps": null,
+        "plannedDurationSeconds": null,
+        "restTimerMode": "OFF",
+        "restTimerSeconds": null,
+        "note": "Snapshot A",
+        "actualRepetitions": "",
+        "sourceTemplateId": "upgrade-position-template-a",
+        "comboOwnerId": "step:upgrade-position-template-a",
+        "originOccurrenceId": null,
+        "carryForwardReason": "NONE",
+        "flowRunStepId": null
+      }
+    },
+    {
+      "table": "occurrence_steps",
+      "where": {
+        "id": "upgrade-position-snapshot-b"
+      },
+      "values": {
+        "id": "upgrade-position-snapshot-b",
+        "occurrenceId": "current-smoke-open",
+        "position": 0,
+        "text": "Ausführung B",
+        "done": 0,
+        "amountKind": "NONE",
+        "plannedSets": null,
+        "plannedReps": null,
+        "plannedDurationSeconds": null,
+        "restTimerMode": "OFF",
+        "restTimerSeconds": null,
+        "note": "Snapshot B",
+        "actualRepetitions": "",
+        "sourceTemplateId": "upgrade-position-template-b",
+        "comboOwnerId": "step:upgrade-position-template-b",
+        "originOccurrenceId": null,
+        "carryForwardReason": "NONE",
+        "flowRunStepId": null
       }
     }
   ]

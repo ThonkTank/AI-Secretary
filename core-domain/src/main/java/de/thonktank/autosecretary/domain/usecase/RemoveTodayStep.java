@@ -44,6 +44,8 @@ public final class RemoveTodayStep {
             // Do not touch other materialized occurrences, their results, timers or XP.
             steps.deleteOccurrenceStep(step.id);
             steps.deleteTemplate(editable.source.id);
+            steps.compactTemplatePositions(task.id);
+            if (occurrence.flowRunId == null) steps.compactOccurrenceStepPositions(occurrence.id);
             return Result.REMOVED;
         });
     }

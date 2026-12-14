@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.domain.model.SetResult;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.steps.StepPositionCompaction;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
@@ -174,6 +175,21 @@ public final class RoomStepRepository implements StepRepository {
     @Override public void updateOccurrenceStepPositions(List<TodayStepPositionUpdate> updates) {
         for (TodayStepPositionUpdate update : updates)
             dao.updateOccurrenceStepPosition(update.stepId, update.position);
+    }
+
+    @Override public void compactTemplatePositions(TaskId taskId) {
+        List<TaskStepEntity> rows = dao.templates(taskId.value);
+        for (int index : StepPositionCompaction.changedIndices(rows, row -> row.position))
+            dao.updateTemplatePosition(rows.get(index).id, index);
+    }
+
+    @Override public void compactOccurrenceStepPositions(String occurrenceId) {
+        List<OccurrenceStepEntity> rows = dao.occurrenceSteps(occurrenceId);
+        if (rows.stream().anyMatch(row -> row.flowRunStepId != null)) return;
+        List<TodayStepPositionUpdate> updates = new ArrayList<>();
+        for (int index : StepPositionCompaction.changedIndices(rows, row -> row.position))
+            updates.add(new TodayStepPositionUpdate(rows.get(index).id, index));
+        updateOccurrenceStepPositions(updates);
     }
 
     private List<OccurrenceStep> mapOccurrenceSteps(List<OccurrenceStepEntity> entities) {

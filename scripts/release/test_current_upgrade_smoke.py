@@ -222,7 +222,7 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
             path.write_bytes(original)
 
     def test_current_fixture_is_valid_in_real_sqlite_and_preserves_all_seed_values(self):
-        for version in sorted({self.source_version, self.target_version}):
+        for version in range(self.source_version, self.target_version + 1):
             with self.subTest(source_version=version):
                 template = json.loads((ROOT / f"release/current-smoke/schema-{version}.json").read_text())
                 self.verify_seed_and_target_contract(version, self.build(source_version=version, template=template))
@@ -254,6 +254,15 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
                                           (inserted.lastrowid,)).fetchone()
                 self.assertEqual(tuple(row.values()), actual)
         self.assertEqual([], database.execute("PRAGMA foreign_key_check").fetchall())
+        # These four sentinels deliberately have independent, gapped source orders
+        # on 36/37. Only their position is allowed to change in the 38 cutover.
+        positions = {
+            ("task_steps", "upgrade-position-template-a"): (6, 0),
+            ("task_steps", "upgrade-position-template-b"): (8, 1),
+            ("occurrence_steps", "upgrade-position-snapshot-b"): (6, 0),
+            ("occurrence_steps", "upgrade-position-snapshot-a"): (8, 1),
+        }
+        checked_positions = set()
         for expected in result["expectedTarget"]:
             table = expected["table"]
             self.assertIn(table, target_columns)
@@ -272,10 +281,18 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
             shared = {key: value for key, value in expected["values"].items() if key in columns[table]}
             self.assertTrue(shared)
             self.assertTrue(set(expected["where"]) <= columns[table])
+            sentinel = (table, expected["where"].get("id"))
+            if sentinel in positions:
+                source_position, target_position = positions[sentinel]
+                self.assertEqual(target_position, shared["position"])
+                shared["position"] = source_position if version < 38 else target_position
+                self.assertNotIn(sentinel, checked_positions)
+                checked_positions.add(sentinel)
             names = ",".join('"' + key + '"' for key in shared)
             where = " AND ".join('"' + key + '" = ?' for key in expected["where"])
             actual = database.execute(f'SELECT {names} FROM "{table}" WHERE {where}',
                                       list(expected["where"].values())).fetchall()
             self.assertEqual([tuple(shared.values())], actual)
+        self.assertEqual(set(positions), checked_positions)
         self.assertEqual(1, database.execute("SELECT count(*) FROM occurrences WHERE state='COMPLETED'").fetchone()[0])
         self.assertEqual(1, database.execute("SELECT count(*) FROM today_placements").fetchone()[0])
