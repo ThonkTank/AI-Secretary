@@ -11,6 +11,11 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory;
 import de.thonktank.autosecretary.data.local.RewardLedgerMigration;
 import de.thonktank.autosecretary.data.local.StepPositionMigration;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TaskDefinition;
+import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.AgentTaskChangeSet;
+import de.thonktank.autosecretary.domain.model.AgentTaskOperation;
+import de.thonktank.autosecretary.domain.model.AgentTaskChangeResult;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.infrastructure.AndroidAppLogger;
@@ -540,7 +545,7 @@ public final class CurrentUpgradeSmokeRoomTest {
         // Insert in reverse position order, with independent snapshot/template identities.
         for (int position : new int[]{4, 3, 2}) {
             templates.put(positionRow(template, "template-" + position, "taskId",
-                    "current-smoke-task", position));
+                    "current-smoke-task", position).put("intervalDays", 0));
             snapshots.put(positionRow(snapshot, "snapshot-" + position, "occurrenceId",
                     "current-smoke-open", position).put("sourceTemplateId", "template-" + (6 - position)));
         }
@@ -603,9 +608,50 @@ public final class CurrentUpgradeSmokeRoomTest {
                     assertEquals(expectedTemplates, rows(sql, templateQuery));
                     assertEquals(expectedSnapshots, rows(sql, snapshotQuery));
                     try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
+                    if (pass == 1) {
+                        verifyRenameAfterPositionUpgrade(migrated);
+                        assertEquals(expectedTemplates, rows(sql, templateQuery));
+                        assertEquals(expectedSnapshots, rows(sql, snapshotQuery));
+                    }
                 } finally { migrated.close(); }
             }
         } finally { context.deleteDatabase(name); }
+    }
+
+    private void verifyRenameAfterPositionUpgrade(AppDatabase database) throws Exception {
+        Clock clock = new Clock() {
+            public LocalDate today() { return LocalDate.of(2026, 9, 12); }
+            public LocalTime time() { return LocalTime.NOON; }
+        };
+        var useCases = new ApplicationUseCaseComposition(database, clock,
+                () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
+        var sql = database.getOpenHelper().getWritableDatabase();
+        var placements = rows(sql, "SELECT * FROM task_schedule_entries ORDER BY id");
+        TaskId task = TaskId.of("current-smoke-task");
+        var live = useCases.catalog.loadAgentTaskCatalog.execute(List.of(task)).get(0).definition;
+        assertEquals(List.of("template-2", "template-3", "template-4",
+                "upgrade-position-template-a", "upgrade-position-template-b"),
+                live.steps.stream().map(step -> step.id).toList());
+        var draft = new TaskDefinition("Editor nach Upgrade", live.estimatedMinutes, live.fallbackSlot,
+                live.recurrence, live.intervalDays, live.weekdayMask, live.timeOfDayMask, live.boundKind,
+                live.boundUntilOn, live.boundWeeks, live.remainingCount, live.deadlineOn, live.note,
+                live.missedOccurrenceMode, live.steps);
+        useCases.catalog.saveTaskConfiguration.updateOnce("upgrade-rename", task, live, draft);
+        var opened = useCases.catalog.loadAgentTaskCatalog.execute(List.of(task)).get(0);
+        assertEquals(draft.title, opened.definition.title);
+        var codec = new de.thonktank.autosecretary.agent.AgentJsonCodec();
+        var proposal = new AgentTaskChangeSet("upgrade-agent-rename", "Umbenennen", List.of(
+                AgentTaskOperation.update(task, opened.fingerprint, opened.definition)));
+        var payload = new JSONObject(codec.proposal(proposal));
+        payload.getJSONArray("operations").getJSONObject(0).getJSONObject("definition").put("title", "Agent nach Upgrade");
+        var confirmed = codec.proposal(payload.toString());
+        assertEquals(opened.fingerprint, useCases.catalog.loadAgentTaskCatalog.execute(List.of(task)).get(0).fingerprint);
+        assertEquals(AgentTaskChangeResult.Status.APPLIED,
+                useCases.catalog.applyAgentTaskChangeSet.execute(confirmed).status);
+        var after = useCases.catalog.loadAgentTaskCatalog.execute(List.of(task)).get(0).definition;
+        assertEquals("Agent nach Upgrade", after.title);
+        assertEquals(live.steps, after.steps);
+        assertEquals(placements, rows(sql, "SELECT * FROM task_schedule_entries ORDER BY id"));
     }
 
     @Test public void historicalGapsAreCompactedOnlyWhenZeroOrPositiveCompletionIsUndone() throws Exception {
