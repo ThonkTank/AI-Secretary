@@ -482,6 +482,91 @@ public final class TodayActionIntegrationRobolectricTest {
         assertNull(timers.snapshot().forStep(stepId));
     }
 
+    @Test public void concurrentDurationSchedulingDoesNotHoldUpInheritedRestCommit() throws Exception {
+        var timerExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        var writer = java.util.concurrent.Executors.newSingleThreadExecutor();
+        var schedulingDuration = new java.util.concurrent.CountDownLatch(1);
+        var releaseDuration = new java.util.concurrent.CountDownLatch(1);
+        List<String> scheduled = new java.util.concurrent.CopyOnWriteArrayList<>();
+        var defaultSeconds = new java.util.concurrent.atomic.AtomicInteger(25);
+        TimerScheduler scheduler = new TimerScheduler() {
+            @Override public boolean schedule(TimerSession session) {
+                if (session.kind == TimerSession.Kind.DURATION) {
+                    schedulingDuration.countDown();
+                    try {
+                        if (!releaseDuration.await(30, TimeUnit.SECONDS))
+                            throw new AssertionError("Duration scheduling was not released");
+                    } catch (InterruptedException error) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(error);
+                    }
+                }
+                scheduled.add(session.id);
+                return true;
+            }
+            @Override public void cancel(TimerSession session) { }
+            @Override public boolean exactAlarmsAvailable() { return true; }
+        };
+        try {
+            TimerManager timers = queuedRestManager(timerExecutor, scheduler);
+            useCases = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
+                    () -> "integration-" + ++sequence, ComboPolicySource.defaults(), timers, defaultSeconds::get);
+            var step = StepTestFixtures.definition(null, 0, "Training", 0, 0,
+                    StepAmount.setsReps(3, 12), RestTimerPolicy.inherit(), "");
+            var task = useCases.catalog.create.execute(definition("Training", TaskSlot.MORNING, List.of(step)));
+            useCases.today.materializeDue.execute();
+            String stepId = repository.steps.occurrenceSteps(repository.today.openOccurrence(task).id).get(0).id;
+            var store = new RoomTimerSessionStore(database);
+            timers.start(stepId, "Training", TimerSession.Kind.DURATION, 60);
+            assertTrue("Timer worker must hold its monitor", schedulingDuration.await(10, TimeUnit.SECONDS));
+
+            // The timer worker is still inside the platform scheduler with its monitor held.
+            // A direct set command must commit without needing that monitor or the timer queue.
+            assertTrue(writer.submit(() -> useCases.today.recordSetResult.execute(stepId, new SetResult(12)))
+                    .get(10, TimeUnit.SECONDS).changed());
+            assertEquals(List.of(12), repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+            List<TimerSession> sessions = store.forStep(stepId);
+            assertEquals(2, sessions.size());
+            TimerSession duration = sessions.stream().filter(s -> s.kind == TimerSession.Kind.DURATION)
+                    .findFirst().orElseThrow();
+            TimerSession rest = sessions.stream().filter(s -> s.kind == TimerSession.Kind.REST)
+                    .findFirst().orElseThrow();
+            assertEquals(25, rest.totalSeconds);
+            Map<String, List<String>> committed = domainSnapshot();
+            assertFalse(writer.submit(() -> useCases.today.recordRepetitionResult.execute(stepId, 12))
+                    .get(10, TimeUnit.SECONDS).changed());
+            assertEquals(committed, domainSnapshot());
+            assertTrue(scheduled.isEmpty());
+
+            releaseDuration.countDown();
+            timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
+            assertEquals(List.of(duration.id, rest.id), scheduled);
+            timers.reset(rest.id);
+            timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
+            defaultSeconds.set(45);
+            assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+            timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
+            TimerSession next = store.forStep(stepId).stream().filter(s -> s.kind == TimerSession.Kind.REST)
+                    .findFirst().orElseThrow();
+            assertNotEquals(rest.id, next.id);
+            assertEquals(45, next.totalSeconds);
+            assertEquals(duration, store.find(duration.id));
+            timers.reset(next.id);
+            timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
+            assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+            timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
+            assertTrue(repository.steps.findOccurrenceStep(stepId).done);
+            assertTrue(store.forStep(stepId).isEmpty());
+            assertEquals(List.of(duration.id, rest.id, next.id), scheduled);
+        } finally {
+            releaseDuration.countDown();
+            writer.shutdownNow();
+            timerExecutor.shutdownNow();
+            assertTrue(writer.awaitTermination(15, TimeUnit.SECONDS));
+            assertTrue(timerExecutor.awaitTermination(15, TimeUnit.SECONDS));
+        }
+    }
+
     private TimerManager queuedRestManager(java.util.concurrent.Executor serial, List<String> scheduled) {
         TimerScheduler scheduler = new TimerScheduler() {
             @Override public boolean schedule(TimerSession session) {
