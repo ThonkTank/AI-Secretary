@@ -9,6 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase;
 import androidx.sqlite.db.SupportSQLiteOpenHelper;
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory;
 import de.thonktank.autosecretary.data.local.RewardLedgerMigration;
+import de.thonktank.autosecretary.data.local.StepPositionMigration;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
@@ -490,7 +491,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                 }
             };
             AppDatabase failing = Room.databaseBuilder(context, AppDatabase.class, name)
-                    .addMigrations(failingMigration).allowMainThreadQueries().build();
+                    .addMigrations(failingMigration, StepPositionMigration.FROM_37_TO_38).allowMainThreadQueries().build();
             try {
                 failing.getOpenHelper().getWritableDatabase();
                 fail("Room upgrade unexpectedly committed");
@@ -521,6 +522,101 @@ public final class CurrentUpgradeSmokeRoomTest {
         } finally { context.deleteDatabase(name); }
     }
 
+    @Test public void stepPositionUpgradePreservesIndependentOrdersAndAmbiguousGroups() throws Exception {
+        for (int version : new int[]{36, 37}) verifyStepPositionUpgrade(version);
+    }
+
+    private void verifyStepPositionUpgrade(int version) throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        String name = "step-position-upgrade-" + java.util.UUID.randomUUID();
+        JSONObject fixture = readFixture(version, LocalDate.of(2026, 9, 12));
+        JSONArray templates = seedRows(fixture, "task_steps");
+        JSONArray snapshots = seedRows(fixture, "occurrence_steps");
+        JSONArray occurrences = seedRows(fixture, "occurrences");
+        JSONArray tasks = seedRows(fixture, "tasks");
+        JSONObject template = templates.getJSONObject(0);
+        JSONObject snapshot = snapshots.getJSONObject(1);
+        JSONObject occurrence = occurrences.getJSONObject(1);
+        // Insert in reverse position order, with independent snapshot/template identities.
+        for (int position : new int[]{4, 3, 2}) {
+            templates.put(positionRow(template, "template-" + position, "taskId",
+                    "current-smoke-task", position));
+            snapshots.put(positionRow(snapshot, "snapshot-" + position, "occurrenceId",
+                    "current-smoke-open", position).put("sourceTemplateId", "template-" + (6 - position)));
+        }
+        templates.put(positionRow(template, "archived-template", "taskId", "upgrade-reward-source-task", 7));
+        templates.put(positionRow(template, "duplicate-a", "taskId", "upgrade-deferred-task", 2));
+        templates.put(positionRow(template, "duplicate-b", "taskId", "upgrade-deferred-task", 2));
+        tasks.put(new JSONObject(tasks.getJSONObject(0).toString()).put("id", "position-negative-task")
+                .put("catalogOrder", 4023100));
+        templates.put(positionRow(template, "negative-template-a", "taskId", "position-negative-task", -1));
+        templates.put(positionRow(template, "negative-template-b", "taskId", "position-negative-task", 4));
+        template.put("position", 9); // FLOW template remains untouched.
+        snapshots.getJSONObject(0).put("position", 4); // Closed history remains untouched.
+        snapshots.getJSONObject(2).put("position", 9);
+        for (String id : new String[]{"negative", "duplicate", "mixed", "flow-bound", "flow-kind", "flow-task"}) {
+            JSONObject group = new JSONObject(occurrence.toString()).put("id", "positions-" + id)
+                    .put("sourceKey", "positions:" + id);
+            if (id.equals("flow-bound")) group.put("flowRunId", "legacy-flow");
+            if (id.equals("flow-kind")) group.put("kind", "FLOW_STEP");
+            if (id.equals("flow-task")) group.put("taskId", "smoke-flow");
+            occurrences.put(group);
+            snapshots.put(positionRow(snapshot, id + "-a", "occurrenceId", "positions-" + id,
+                    id.equals("negative") ? -1 : 2));
+            JSONObject last = positionRow(snapshot, id + "-b", "occurrenceId", "positions-" + id,
+                    id.equals("duplicate") ? 2 : 4);
+            if (id.equals("mixed")) last.put("flowRunStepId", "legacy-flow-step");
+            snapshots.put(last);
+        }
+
+        String templateQuery = "SELECT * FROM task_steps ORDER BY id";
+        String snapshotQuery = "SELECT * FROM occurrence_steps ORDER BY id";
+        List<List<String>> expectedTemplates;
+        List<List<String>> expectedSnapshots;
+        try {
+            try (SupportSQLiteOpenHelper old = source(context, name, version, fixture)) {
+                var sql = old.getWritableDatabase();
+                assertEquals(version, sql.getVersion());
+                expectedTemplates = rows(sql, templateQuery);
+                expectedSnapshots = rows(sql, snapshotQuery);
+            }
+            for (List<String> row : expectedTemplates) {
+                String id = row.get(0);
+                if (id.startsWith("template-")) row.set(2, Integer.toString(Integer.parseInt(id.substring(9)) - 2));
+                if (id.equals("archived-template")) row.set(2, "0");
+            }
+            for (List<String> row : expectedSnapshots) {
+                String id = row.get(0);
+                if (id.startsWith("snapshot-")) row.set(2, Integer.toString(Integer.parseInt(id.substring(9)) - 2));
+            }
+            // Verify every column, not just the order, on upgrade and another Room opening.
+            for (int pass = 0; pass < 2; pass++) {
+                AppDatabase migrated = openMigrated(context, name);
+                try {
+                    var sql = migrated.getOpenHelper().getWritableDatabase();
+                    assertEquals(DatabaseContract.VERSION, sql.getVersion());
+                    assertEquals(expectedTemplates, rows(sql, templateQuery));
+                    assertEquals(expectedSnapshots, rows(sql, snapshotQuery));
+                    try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
+                } finally { migrated.close(); }
+            }
+        } finally { context.deleteDatabase(name); }
+    }
+
+    private static JSONArray seedRows(JSONObject fixture, String table) throws Exception {
+        JSONArray seed = fixture.getJSONArray("seed");
+        for (int i = 0; i < seed.length(); i++) {
+            JSONObject entry = seed.getJSONObject(i);
+            if (table.equals(entry.getString("table"))) return entry.getJSONArray("rows");
+        }
+        throw new AssertionError("Missing seed table " + table);
+    }
+
+    private static JSONObject positionRow(JSONObject base, String id, String ownerColumn,
+                                          String owner, int position) throws Exception {
+        return new JSONObject(base.toString()).put("id", id).put(ownerColumn, owner).put("position", position);
+    }
+
     private static List<List<String>> rows(SupportSQLiteDatabase sql, String query) {
         List<List<String>> result = new ArrayList<>();
         try (var cursor = sql.query(query)) {
@@ -539,14 +635,21 @@ public final class CurrentUpgradeSmokeRoomTest {
 
     private static AppDatabase openMigrated(Context context, String name) {
         return Room.databaseBuilder(context, AppDatabase.class, name)
-                .addMigrations(RewardLedgerMigration.FROM_36_TO_37).allowMainThreadQueries().build();
+                .addMigrations(RewardLedgerMigration.FROM_36_TO_37, StepPositionMigration.FROM_37_TO_38)
+                .allowMainThreadQueries().build();
     }
 
     private static SupportSQLiteOpenHelper source36(Context context, String name, JSONObject fixture) throws Exception {
-        JSONObject schema = new JSONObject(Files.readString(Path.of("schemas/de.thonktank.autosecretary.AppDatabase/36.json")))
+        return source(context, name, 36, fixture);
+    }
+
+    private static SupportSQLiteOpenHelper source(Context context, String name, int version,
+                                                  JSONObject fixture) throws Exception {
+        JSONObject schema = new JSONObject(Files.readString(Path.of(
+                "schemas/de.thonktank.autosecretary.AppDatabase/" + version + ".json")))
                 .getJSONObject("database");
         return new FrameworkSQLiteOpenHelperFactory().create(SupportSQLiteOpenHelper.Configuration.builder(context)
-                .name(name).callback(new SupportSQLiteOpenHelper.Callback(36) {
+                .name(name).callback(new SupportSQLiteOpenHelper.Callback(version) {
                     @Override public void onConfigure(SupportSQLiteDatabase db) {
                         db.setForeignKeyConstraintsEnabled(true);
                     }

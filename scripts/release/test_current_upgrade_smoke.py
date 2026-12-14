@@ -222,7 +222,7 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
             path.write_bytes(original)
 
     def test_current_fixture_is_valid_in_real_sqlite_and_preserves_all_seed_values(self):
-        for version in sorted({self.source_version, self.target_version}):
+        for version in range(self.source_version, self.target_version + 1):
             with self.subTest(source_version=version):
                 template = json.loads((ROOT / f"release/current-smoke/schema-{version}.json").read_text())
                 self.verify_seed_and_target_contract(version, self.build(source_version=version, template=template))
