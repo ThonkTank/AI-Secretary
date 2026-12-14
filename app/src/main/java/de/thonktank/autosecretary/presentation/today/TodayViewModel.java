@@ -502,7 +502,10 @@ public final class TodayViewModel extends ViewModel {
     private void runTodayStepResult(UiCommand key, Supplier<StepExecutionResult> action) {
         runTodayReward(key, () -> {
             StepExecutionResult result = action.get();
-            startRestTimerAfterRecordedSet(result);
+            if (result.status == StepExecutionResult.Status.REST_ACTIVE)
+                enqueue(TodayRequest.feedback(nextRequestId(), TodayRequest.Kind.INFO,
+                        texts.text(R.string.rest_timer_still_running)));
+            if (result.restStarted) warnAboutTimerPermissions();
             return result.rewardReceipt;
         });
     }
@@ -630,22 +633,8 @@ public final class TodayViewModel extends ViewModel {
         synchronized (stateLock) { publish(current.withTimers(snapshot)); }
     }
 
-    private void startRestTimerAfterRecordedSet(StepExecutionResult result) {
-        if (timers == null || result.status != StepExecutionResult.Status.RECORDED
-                || result.step == null) return;
-        int seconds = result.step.prescription.rest.effectiveSeconds(
-                preferences.restTimerDefaultSeconds());
-        if (seconds < 1) return;
-        timers.start(result.step.id, result.step.text, TimerSession.Kind.REST, seconds);
-        warnAboutTimerPermissions();
-    }
-
     private boolean restTimerBlocks(String stepId) {
-        if (timers == null) return false;
-        TimerSession session = timers.snapshot().forStep(stepId);
-        return session != null && session.kind == TimerSession.Kind.REST
-                && (session.state == TimerSession.State.RUNNING
-                || session.state == TimerSession.State.PAUSED);
+        return timers != null && timers.snapshot().restBlocks(stepId);
     }
 
     private void warnAboutTimerPermissions() {

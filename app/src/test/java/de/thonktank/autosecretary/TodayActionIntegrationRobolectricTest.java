@@ -106,13 +106,11 @@ public final class TodayActionIntegrationRobolectricTest {
         assertNotNull(timers.snapshot().forStep(secondStep));
     }
 
-    @Test public void recordingStartsRestBeforeCommandCompletionButCorrectionAndAdvanceDoNot() {
+    @Test public void recordingCommitsRestWithProgressButCorrectionAndAdvanceDoNot() {
         List<String> scheduled = new ArrayList<>();
         TimerScheduler scheduler = new TimerScheduler() {
             @Override public boolean schedule(TimerSession session) {
-                assertTrue(viewModel.state().getValue().isRunning(
-                        new UiCommand(UiCommand.Kind.RECORD_REPETITION_RESULT, session.stepId)));
-                assertTrue(viewModel.state().getValue().rewards.pending.isEmpty());
+                assertNotNull(database.timers().find(session.id));
                 assertEquals(List.of(13),
                         repository.steps.findOccurrenceStep(session.stepId).repetitionProgress.repetitions());
                 scheduled.add(session.id);

@@ -39,6 +39,18 @@ public final class StepExecutionService {
     private final CompletionStateMachine states;
     private final ComboObligationResolver obligationResolver;
     private final FlowProgression flows;
+    private final RestPause restPause;
+
+    /** The persisted pause belongs to the same transaction as the recorded set. */
+    public interface RestPause {
+        boolean blocks(String stepId);
+        boolean startAfterRecordedSet(OccurrenceStep step);
+
+        RestPause NONE = new RestPause() {
+            public boolean blocks(String stepId) { return false; }
+            public boolean startAfterRecordedSet(OccurrenceStep step) { return false; }
+        };
+    }
 
     StepExecutionService(CatalogRepository catalog, StepRepository steps,
                          TodayRepository today,
@@ -60,9 +72,15 @@ public final class StepExecutionService {
     public StepExecutionService(CatalogRepository catalog, StepRepository steps,
                                 TodayRepository today, TransactionRunner transactions,
                                 Clock clock, ComboPolicySource policies, FlowProgression flows) {
-        this(catalog, steps, today, transactions, clock,
-                new RewardCalculator(policies),
-                new CompletionStateMachine(), flows);
+        this(catalog, steps, today, transactions, clock, policies, flows, RestPause.NONE);
+    }
+
+    public StepExecutionService(CatalogRepository catalog, StepRepository steps,
+                                TodayRepository today, TransactionRunner transactions,
+                                Clock clock, ComboPolicySource policies, FlowProgression flows,
+                                RestPause restPause) {
+        this(catalog, steps, today, transactions, clock, new RewardCalculator(policies),
+                new CompletionStateMachine(), flows, restPause);
     }
 
     StepExecutionService(CatalogRepository catalog, StepRepository steps,
@@ -70,6 +88,13 @@ public final class StepExecutionService {
                          TransactionRunner transactions,
                          Clock clock, RewardCalculator rewards,
                          CompletionStateMachine states, FlowProgression flows) {
+        this(catalog, steps, today, transactions, clock, rewards, states, flows, RestPause.NONE);
+    }
+
+    private StepExecutionService(CatalogRepository catalog, StepRepository steps,
+                                 TodayRepository today, TransactionRunner transactions,
+                                 Clock clock, RewardCalculator rewards, CompletionStateMachine states,
+                                 FlowProgression flows, RestPause restPause) {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
@@ -79,6 +104,7 @@ public final class StepExecutionService {
         this.states = states;
         this.obligationResolver = new ComboObligationResolver(today);
         this.flows = flows == null ? FlowProgression.NONE : flows;
+        this.restPause = java.util.Objects.requireNonNull(restPause);
     }
 
     public RewardReceipt toggleStep(String stepId) {
@@ -115,6 +141,8 @@ public final class StepExecutionService {
                     RewardReceipt.none());
         if (step.done || step.repetitionProgress == null)
             return result(StepExecutionResult.Status.UNSUPPORTED, step, RewardReceipt.none());
+        if (restPause.blocks(stepId))
+            return result(StepExecutionResult.Status.REST_ACTIVE, step, RewardReceipt.none());
         OccurrenceStep changed = step.recordSetResult(value);
         steps.updateExecutionProgress(changed);
         RewardReceipt reward = adjustQuantitativeReward(occurrence, changed, newId());
@@ -126,7 +154,8 @@ public final class StepExecutionService {
             return result(StepExecutionResult.Status.COMPLETED,
                     steps.findOccurrenceStep(stepId), reward);
         }
-        return result(StepExecutionResult.Status.RECORDED, changed, reward);
+        return new StepExecutionResult(StepExecutionResult.Status.RECORDED, changed, reward,
+                restPause.startAfterRecordedSet(changed));
     }
 
     public StepExecutionResult correctRepetitionResult(String stepId, int index, int repetitions) {
