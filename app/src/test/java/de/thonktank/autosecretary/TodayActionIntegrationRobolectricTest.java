@@ -384,8 +384,9 @@ public final class TodayActionIntegrationRobolectricTest {
     }
 
     @Test public void failedPlatformAdoptionDoesNotUndoSetAndCanBeReconstructed() {
-        org.robolectric.Shadows.shadowOf((android.app.Application) context)
-                .denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        org.robolectric.shadows.ShadowApplication application =
+                org.robolectric.shadow.api.Shadow.extract(context);
+        application.denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
         Deque<Runnable> timerQueue = new ArrayDeque<>();
         List<String> attempted = new ArrayList<>();
         expectedSchedulerFailure = new IllegalStateException("test alarm failure");
