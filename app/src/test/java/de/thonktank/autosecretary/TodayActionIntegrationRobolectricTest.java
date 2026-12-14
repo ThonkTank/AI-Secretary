@@ -50,9 +50,16 @@ public final class TodayActionIntegrationRobolectricTest {
         public LocalDate today() { return day; }
         public LocalTime time() { return LocalTime.NOON; }
     };
+    private RuntimeException expectedCapabilityFailure;
+    private int capabilityFailureLogs;
     private final AppLogger logger = new AppLogger() {
         public void info(String tag, String message) { }
         public void error(String tag, String message, Throwable error) {
+            if (expectedCapabilityFailure != null && error == expectedCapabilityFailure
+                    && "TodayViewModel".equals(tag) && "Could not check timer permissions".equals(message)) {
+                capabilityFailureLogs++;
+                return;
+            }
             throw new AssertionError(tag + ": " + message, error);
         }
     };
@@ -242,6 +249,53 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(afterFirst, domainSnapshot());
     }
 
+    @Test public void permissionQueryFailureAfterCommitDoesNotRejectRecordedSet() {
+        Deque<Runnable> timerQueue = new ArrayDeque<>();
+        List<String> scheduled = new ArrayList<>();
+        String[] target = {null};
+        expectedCapabilityFailure = new IllegalStateException("test capability failure");
+        TimerScheduler scheduler = new TimerScheduler() {
+            @Override public boolean schedule(TimerSession session) {
+                scheduled.add(session.id);
+                return true;
+            }
+            @Override public void cancel(TimerSession session) { }
+            @Override public boolean exactAlarmsAvailable() {
+                if (target[0] != null && capabilityFailureLogs == 0
+                        && !database.timers().forStep(target[0]).isEmpty())
+                    throw expectedCapabilityFailure;
+                return true;
+            }
+        };
+        TimerManager timers = queuedRestManager(timerQueue::addLast, scheduler);
+        String stepId = mountRestTraining(timers);
+        target[0] = stepId;
+        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+
+        assertEquals(1, capabilityFailureLogs);
+        assertTrue(viewModel.state().getValue().runningActions.isEmpty());
+        assertTrue(viewModel.state().getValue().requests.isEmpty());
+        RewardEffect reward = viewModel.state().getValue().rewards.first();
+        assertNotNull(reward);
+        assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, stepId), reward.source);
+        assertEquals(List.of(12),
+                repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+        Map<String, List<String>> committed = domainSnapshot();
+        var store = new RoomTimerSessionStore(database);
+        List<TimerSession> rest = store.forStep(stepId);
+        assertEquals(1, rest.size());
+        assertEquals(TimerSession.Kind.REST, rest.get(0).kind);
+        assertTrue(scheduled.isEmpty());
+        assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
+                useCases.today.recordSetResult.execute(stepId, new SetResult(12)).status);
+        assertEquals(committed, domainSnapshot());
+        assertEquals(rest, store.forStep(stepId));
+
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        assertEquals(List.of(rest.get(0).id), scheduled);
+        assertEquals(rest.get(0).id, timers.snapshot().forStep(stepId).id);
+    }
+
     private TimerManager queuedRestManager(java.util.concurrent.Executor serial, List<String> scheduled) {
         TimerScheduler scheduler = new TimerScheduler() {
             @Override public boolean schedule(TimerSession session) {
@@ -251,6 +305,10 @@ public final class TodayActionIntegrationRobolectricTest {
             @Override public void cancel(TimerSession session) { }
             @Override public boolean exactAlarmsAvailable() { return true; }
         };
+        return queuedRestManager(serial, scheduler);
+    }
+
+    private TimerManager queuedRestManager(java.util.concurrent.Executor serial, TimerScheduler scheduler) {
         TimerClock timerClock = new TimerClock() {
             @Override public long elapsedRealtime() { return 100_000L; }
             @Override public long epochMillis() { return 1_800_000_000_000L; }

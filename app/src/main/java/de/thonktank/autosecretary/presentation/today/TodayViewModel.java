@@ -638,7 +638,14 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private void warnAboutTimerPermissions() {
-        if (timers == null || timerPermissionWarningShown || !timers.snapshot().degraded()) return;
+        if (timers == null || timerPermissionWarningShown) return;
+        // A platform capability query is advisory, never a failure of a committed write.
+        try {
+            if (!timers.snapshot().degraded()) return;
+        } catch (RuntimeException error) {
+            logger.error("TodayViewModel", "Could not check timer permissions", error);
+            return;
+        }
         timerPermissionWarningShown = true;
         savedState.set(SAVED_TIMER_PERMISSION_WARNED, true);
         enqueue(TodayRequest.timerPermissions(nextRequestId()));
