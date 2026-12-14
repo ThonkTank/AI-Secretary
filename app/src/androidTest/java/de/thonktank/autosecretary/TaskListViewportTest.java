@@ -18,6 +18,10 @@ import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
 
 import de.thonktank.autosecretary.data.local.TaskEntity;
+import de.thonktank.autosecretary.domain.model.Recurrence;
+import de.thonktank.autosecretary.domain.model.TaskDefinition;
+import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.data.local.TaskScheduleEntity;
 import de.thonktank.autosecretary.data.local.TaskStepEntity;
 import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
@@ -42,6 +46,76 @@ public final class TaskListViewportTest {
     private final UiDevice device = UiDevice.getInstance(instrumentation);
     private final String prefix = "Messliste-" + UUID.randomUUID().toString().substring(0, 8) + "-";
     private final String target = prefix + "Ziel";
+
+    @Test public void isolatedComposePreviewUsesProductSelectionAndRestoresWithoutChangingDefault() {
+        assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
+        var app = AutoSecretaryApplication.from(context).container();
+        String title = prefix + "Vorschau";
+        String stepTitle = prefix + "Schritt";
+        var id = app.catalog.create.execute(TaskDefinition.basic(title, TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, Collections.singletonList(stepTitle)));
+        String open = context.getString(R.string.today_open_task, title);
+        String collapse = context.getString(R.string.today_collapse_task, title);
+        String step = context.getString(R.string.a11y_today_step_row, stepTitle);
+        try {
+            app.today.materializeDue.execute();
+            var execution = TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
+                    .stream().filter(e -> e.task != null && e.task.task.id.equals(id))
+                    .findFirst().orElseThrow(AssertionError::new);
+            try (var session = new ProductActivitySession(instrumentation)) {
+                MainActivity activity = session.launchComposeTodayPreview();
+                node(By.text(context.getString(R.string.task_list_today)).clickable(true)).click();
+                awaitRenderer(activity, true);
+                node(By.res(context.getPackageName(), "task_list_filter")).click();
+                node(By.res(context.getPackageName(), "task_filter_query")).setText(title);
+                node(By.res("android", "button1")).click();
+
+                node(By.descStartsWith(open)).click();
+                node(By.descStartsWith(collapse));
+                node(By.descContains(step));
+
+                activity = session.recreate();
+                node(By.descStartsWith(collapse));
+                node(By.descContains(step));
+                awaitRenderer(activity, true);
+                assertTrue(device.pressBack());
+                node(By.descStartsWith(open));
+                assertTrue(device.wait(Until.gone(By.descContains(step)), 12_000));
+
+                node(By.res(context.getPackageName(), "navigation_all_tasks")).click();
+                node(By.res(context.getPackageName(), "navigation_all_tasks").selected(true));
+                node(By.descStartsWith(open)).click();
+                node(By.descStartsWith(collapse));
+                node(By.descContains(step));
+                awaitRenderer(activity, true);
+                assertTrue(device.pressBack());
+                node(By.descStartsWith(open));
+                node(By.text(context.getString(R.string.task_list_today)).clickable(true)).click();
+                node(By.descStartsWith(open));
+                awaitRenderer(activity, true);
+            }
+            try (var session = new ProductActivitySession(instrumentation)) {
+                // A fresh start without the extra must still use the native product list.
+                awaitRenderer(session.launch(), false);
+            }
+            assertTrue(TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
+                    .stream().anyMatch(e -> e.key().equals(execution.key())));
+        } finally {
+            app.catalog.delete.execute(id);
+        }
+    }
+
+    private void awaitRenderer(MainActivity activity, boolean preview) {
+        View root = activity.getWindow().getDecorView();
+        PresentationAwaiter.await(instrumentation, "Expected isolated renderer: " + preview, () -> {
+            View host = root.findViewById(R.id.today_compose_host);
+            View scroll = root.findViewById(R.id.dashboard_scroll);
+            return scroll != null && (preview
+                    ? host != null && host.isShown() && !scroll.isShown()
+                    : (host == null || !host.isShown()) && scroll.isShown()
+                    && root.findViewById(R.id.dashboard_timeline) != null);
+        }, root);
+    }
 
     @Test public void openAllFilterAndExpandInLargeCatalog() throws Exception {
         assertEquals("de.thonktank.autosecretary.test", context.getPackageName());

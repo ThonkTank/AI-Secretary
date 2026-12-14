@@ -36,8 +36,20 @@ public final class ProductActivitySession implements AutoCloseable, Application.
     }
 
     public MainActivity launch() {
-        return resumeAfter(null, () -> application.startActivity(new Intent(application, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)));
+        return launch(false);
+    }
+
+    /** Exercise the real isolated dashboard entry, not a separately mounted Compose host. */
+    public MainActivity launchComposeTodayPreview() {
+        return launch(true);
+    }
+
+    private MainActivity launch(boolean composeTodayPreview) {
+        Intent intent = new Intent(application, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        if (composeTodayPreview)
+            intent.putExtra("de.thonktank.autosecretary.PREVIEW_COMPOSE_TODAY", true);
+        return resumeAfter(null, () -> application.startActivity(intent));
     }
 
     public MainActivity recreate() {
