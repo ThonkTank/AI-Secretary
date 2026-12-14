@@ -69,7 +69,7 @@ public final class TaskEditorGoldenCatalogTest {
         assertFalse(source.contains("id.contains("));
         assertFalse(source.contains("id.startsWith("));
         assertFalse(source.contains("id.equals("));
-        assertEquals(5, TaskEditorAdaptiveGoldenScenario.ALL.size());
+        assertEquals(3, TaskEditorAdaptiveGoldenScenario.ALL.size());
     }
 
     private static Path projectPath(String relative) {

@@ -21,7 +21,7 @@ class DatabaseInvalidationSource(database: AppDatabase) {
             "stats",
             "combo_progress",
             "reward_bookings",
-            "reward_assignments",
+
             "capacity_resources",
             "step_transitions",
             "flow_step_waits",

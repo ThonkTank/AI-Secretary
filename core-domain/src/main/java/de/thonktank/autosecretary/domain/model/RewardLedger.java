@@ -1,0 +1,80 @@
+package de.thonktank.autosecretary.domain.model;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+/** Pure evaluation of the ordered ledger rows of one effective occurrence.
+ * Raw balances are signed; only the remaining harvest basis is bounded at zero.
+ * No reordering, reconstruction of missing originals or change to persisted evidence.
+ */
+public final class RewardLedger {
+    private final List<RewardBooking> bookings;
+    private final Set<String> reversed = new HashSet<>();
+    private final Map<String, Integer> vesselXpByStep = new HashMap<>();
+    private final Map<String, Integer> vesselComboByStep = new HashMap<>();
+    private final Map<String, Integer> vesselPlanByStep = new HashMap<>();
+    private final Map<String, Integer> displayPlanByStep = new HashMap<>();
+    private final int netVesselXp;
+    private final int netHeadXp;
+    private final int collectedStepXp;
+
+    public RewardLedger(List<RewardBooking> bookings) {
+        this.bookings = new ArrayList<>(bookings);
+        int vessel = 0, head = 0, collected = 0;
+        for (RewardBooking booking : this.bookings) {
+            if (booking.reversesBookingId != null) reversed.add(booking.reversesBookingId);
+            if (booking.kind == RewardBooking.Kind.PARTIAL_HARVEST && booking.plannedXp != null)
+                collected += booking.plannedXp;
+            if (booking.target == RewardBooking.Target.VESSEL) vessel += booking.xpDelta;
+            else head += booking.xpDelta;
+            String step = booking.occurrenceStepId;
+            if (step == null) continue;
+            if (booking.plannedXp != null) displayPlanByStep.put(step, booking.plannedXp);
+            if (booking.target != RewardBooking.Target.VESSEL) continue;
+            vesselXpByStep.merge(step, booking.xpDelta, Integer::sum);
+            vesselComboByStep.merge(step, booking.comboPointDelta, Integer::sum);
+            if (booking.plannedXp != null) vesselPlanByStep.put(step, booking.plannedXp);
+        }
+        netVesselXp = vessel;
+        netHeadXp = head;
+        collectedStepXp = collected;
+    }
+
+    public int netVesselXp() { return netVesselXp; }
+    public int netHeadXp() { return netHeadXp; }
+    public int collectedStepXp() { return collectedStepXp; }
+    public int remainingVesselXp() { return Math.max(0, netVesselXp - collectedStepXp); }
+    public Map<String, Integer> stepVesselXp() { return Collections.unmodifiableMap(vesselXpByStep); }
+    public Map<String, Integer> stepDisplayPlans() { return Collections.unmodifiableMap(displayPlanByStep); }
+    public int stepVesselXp(String stepId) { return vesselXpByStep.getOrDefault(stepId, 0); }
+    public int stepVesselCombo(String stepId) { return vesselComboByStep.getOrDefault(stepId, 0); }
+    public Integer stepVesselPlan(String stepId) { return vesselPlanByStep.get(stepId); }
+
+    /** Completion undo deliberately excludes partial harvest and combo decay. */
+    public RewardBooking activeCompletionOriginal() {
+        return activeOriginal(null, RewardBooking.Target.HEAD, true);
+    }
+
+    public RewardBooking activeStepOriginal(String stepId) {
+        return activeOriginal(stepId, RewardBooking.Target.VESSEL, false);
+    }
+
+    private RewardBooking activeOriginal(String stepId, RewardBooking.Target target, boolean completion) {
+        RewardBooking match = null;
+        for (RewardBooking booking : bookings) {
+            if (booking.reversesBookingId != null || reversed.contains(booking.id)
+                    || booking.target != target || !Objects.equals(stepId, booking.occurrenceStepId))
+                continue;
+            if (completion && (booking.kind == RewardBooking.Kind.PARTIAL_HARVEST
+                    || booking.kind == RewardBooking.Kind.COMBO_DECAY)) continue;
+            match = booking;
+        }
+        return match;
+    }
+}

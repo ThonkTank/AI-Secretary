@@ -33,4 +33,8 @@ public interface StepRepository {
     void relocateOccurrenceStep(String stepId, String occurrenceId, int position);
     void deleteOccurrenceStep(String id);
     void updateOccurrenceStepPositions(List<TodayStepPositionUpdate> updates);
+    /** Caller owns the transaction. Preserve each group's own order; leave ambiguous positions alone. */
+    void compactTemplatePositions(TaskId taskId);
+    /** Normal execution only; never change a group containing a frozen flow step. */
+    void compactOccurrenceStepPositions(String occurrenceId);
 }

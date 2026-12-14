@@ -99,6 +99,9 @@ internal class StepReorderGesture(
         pointerY = windowY
         emittedPreview = order
         movingId = id
+        // Once the long press owns the drag, the surrounding native ScrollView
+        // must not intercept the subsequent vertical pointer movement.
+        view.parent?.requestDisallowInterceptTouchEvent(true)
         actions.emit(TodayAction.beginReorder(id, order))
         view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
     }
@@ -156,6 +159,7 @@ internal class StepReorderGesture(
         val id = movingId ?: return
         val finalOrder = emittedPreview
         movingId = null
+        view.parent?.requestDisallowInterceptTouchEvent(false)
         scroller?.stop()
         view.removeCallbacks(refreshPreview)
         val index = finalOrder.indexOf(id)
@@ -167,7 +171,10 @@ internal class StepReorderGesture(
         movingId = null
         scroller?.stop()
         view.removeCallbacks(refreshPreview)
-        if (id != null) actions.emit(TodayAction.cancelReorder(id))
+        if (id != null) {
+            view.parent?.requestDisallowInterceptTouchEvent(false)
+            actions.emit(TodayAction.cancelReorder(id))
+        }
     }
 
     fun accessibleMove(id: String, target: Int): Boolean {

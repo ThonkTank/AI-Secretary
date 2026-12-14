@@ -9,6 +9,7 @@ import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
@@ -75,9 +76,15 @@ public final class LoadDashboard {
         open.sort(Comparator.comparing((Occurrence value) -> value.scheduledOn)
                 .thenComparingInt(value -> value.sortOrder).thenComparing(value -> value.id));
         Map<String, Integer> openCounts = new HashMap<>();
+        Set<TaskId> openTasks = new HashSet<>();
+        Set<String> flowOpenSlots = new HashSet<>();
         for (Occurrence occurrence : open) {
-            if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
             String key = occurrence.taskId.value + '|' + occurrence.slot.name();
+            if (occurrence.kind == OccurrenceKind.FLOW_STEP) {
+                flowOpenSlots.add(key);
+                continue;
+            }
+            openTasks.add(occurrence.taskId);
             openCounts.put(key, openCounts.getOrDefault(key, 0) + 1);
         }
         var accumulatedSlots = new TodayQueue.AccumulatedSlots();
@@ -92,33 +99,40 @@ public final class LoadDashboard {
             if (task.kind == TaskKind.FLOW) continue;
             String key = occurrence.taskId.value + '|' + occurrence.slot.name();
             if (!accumulatedSlots.include(task.id.value, occurrence.slot, task.missedOccurrenceMode)) {
-                additional.add(item(task, occurrence, steps, rewards, false, 0));
+                additional.add(item(task, occurrence, steps, rewards, false, 0, false));
                 continue;
             }
             int backlog = occurrence.kind != OccurrenceKind.FLOW_STEP
                     && task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
                     ? Math.max(0, openCounts.getOrDefault(key, 1) - 1) : 0;
-            result.add(item(task, occurrence, steps, rewards, false, backlog));
+            result.add(item(task, occurrence, steps, rewards, false, backlog, false));
             included.add(task.id);
         }
         for (Task task : tasks.values())
             if (task.ongoing && !task.conditionText.isEmpty() && !task.archived
                     && !task.conditionDone && !included.contains(task.id)) {
                 result.add(new DashboardTask(task, null, new ArrayList<>(), false,
-                        java.util.Collections.emptyMap(), 0, schedule.primary(task.id).slot));
+                        schedule.primary(task.id).slot));
                 included.add(task.id);
             }
         for (Occurrence occurrence : completed) {
             if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
             Task task = tasks.get(occurrence.taskId);
             if (task == null) continue;
-            result.add(item(task, occurrence, steps, rewards, true, 0));
+            String key = occurrence.taskId.value + '|' + occurrence.slot.name();
+            boolean blocked = switch (UndoQueueConflict.scope(occurrence, task)) {
+                case NONE -> false;
+                case TASK -> openTasks.contains(task.id);
+                case SLOT -> openCounts.containsKey(key);
+                case SLOT_INCLUDING_FLOW -> openCounts.containsKey(key) || flowOpenSlots.contains(key);
+            };
+            result.add(item(task, occurrence, steps, rewards, true, 0, !blocked));
             included.add(task.id);
         }
         for (Task task : tasks.values())
             if (task.archived && today.equals(task.lastCompletedOn) && !included.contains(task.id))
                 result.add(new DashboardTask(task, null, new ArrayList<>(), true,
-                        java.util.Collections.emptyMap(), 0, schedule.primary(task.id).slot));
+                        schedule.primary(task.id).slot));
         result.sort(Comparator.comparingInt((DashboardTask item) -> item.done ? 1 : 0)
                 .thenComparing(item -> item.occurrence == null
                         ? LocalDate.MAX : item.occurrence.scheduledOn)
@@ -136,24 +150,11 @@ public final class LoadDashboard {
     private static DashboardTask item(Task task, Occurrence occurrence,
                                       Map<String, List<OccurrenceStep>> steps,
                                       Map<String, List<RewardBooking>> rewards, boolean done,
-                                      int backlogCount) {
+                                      int backlogCount, boolean undoAvailable) {
         List<OccurrenceStep> values = steps.get(occurrence.id);
-        Map<String, Integer> stepXp = new HashMap<>();
-        Map<String, Integer> stepPlanXp = new HashMap<>();
-        int awardedXp = 0;
-        int collectedStepXp = 0;
-        List<RewardBooking> bookings = rewards.get(occurrence.id);
-        if (bookings != null) for (RewardBooking booking : bookings) {
-            if (booking.kind == RewardBooking.Kind.PARTIAL_HARVEST && booking.plannedXp != null)
-                collectedStepXp += booking.plannedXp;
-            if (booking.target == RewardBooking.Target.HEAD) awardedXp += booking.xpDelta;
-            else if (booking.occurrenceStepId != null) stepXp.put(booking.occurrenceStepId,
-                    stepXp.getOrDefault(booking.occurrenceStepId, 0) + booking.xpDelta);
-            if (booking.occurrenceStepId != null && booking.plannedXp != null)
-                stepPlanXp.put(booking.occurrenceStepId, booking.plannedXp);
-        }
+        RewardLedger ledger = new RewardLedger(rewards.getOrDefault(occurrence.id, java.util.Collections.emptyList()));
         return new DashboardTask(task, occurrence, values == null ? new ArrayList<>() : values,
-                done, stepXp, awardedXp, occurrence.slot, backlogCount, stepPlanXp, collectedStepXp);
+                done, ledger, occurrence.slot, backlogCount, undoAvailable);
     }
 
     private static Map<String, List<OccurrenceStep>> groupSteps(List<OccurrenceStep> values) {
@@ -166,7 +167,7 @@ public final class LoadDashboard {
     private static Map<String, List<RewardBooking>> groupRewards(List<RewardBooking> values) {
         Map<String, List<RewardBooking>> result = new HashMap<>();
         for (RewardBooking booking : values)
-            result.computeIfAbsent(booking.occurrenceId, ignored -> new ArrayList<>()).add(booking);
+            result.computeIfAbsent(booking.effectiveOccurrenceId, ignored -> new ArrayList<>()).add(booking);
         return result;
     }
 

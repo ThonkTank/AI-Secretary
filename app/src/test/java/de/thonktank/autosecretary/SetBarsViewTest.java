@@ -1,12 +1,19 @@
 package de.thonktank.autosecretary;
 
 import de.thonktank.autosecretary.ui.today.SetBarsView;
+import de.thonktank.autosecretary.ui.today.FocusStepRowView;
+import de.thonktank.autosecretary.presentation.today.FocusStepRowUiModel;
+import de.thonktank.autosecretary.presentation.today.FocusStepUiModel;
+import de.thonktank.autosecretary.presentation.today.RepetitionProgressUiModel;
+import de.thonktank.autosecretary.timer.TimerManager;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
+import android.content.res.Configuration;
+import android.widget.HorizontalScrollView;
 import android.app.Activity;
 import android.view.View;
 import android.view.KeyEvent;
@@ -42,6 +49,48 @@ public final class SetBarsViewTest {
         assertEquals(dp(context, 44), bars.getMeasuredHeight());
         assertTrue(bars.getContentDescription().toString().contains("Satz 1: 12"));
         assertTrue(bars.getContentDescription().toString().contains("Satz 20 offen"));
+    }
+
+    @Test public void representativeSetCountsKeepEverySlotAndTheRealHorizontalScrollBoundary() {
+        int[] counts = {3, 8, 20, 21, 40};
+        int[] widths = {412, 320, 412, 320, 412};
+        float[] scales = {1f, 1f, 2f, 2f, 1.3f};
+        DayPalette.Mode[] modes = {DayPalette.Mode.LIGHT, DayPalette.Mode.DARK,
+                DayPalette.Mode.DARK, DayPalette.Mode.LIGHT, DayPalette.Mode.LIGHT};
+        Context base = ApplicationProvider.getApplicationContext();
+        for (int i = 0; i < counts.length; i++) {
+            int count = counts[i];
+            Configuration config = new Configuration(base.getResources().getConfiguration());
+            config.screenWidthDp = widths[i];
+            config.fontScale = scales[i];
+            Context context = base.createConfigurationContext(config);
+            DayPalette palette = DayPalette.at(LocalTime.NOON, modes[i]);
+            int completed = Math.min(13, count - 1);
+            FocusStepUiModel step = FocusTaskFixtures.step("sets-" + count, "Beinpresse")
+                    .amount(count + " × 12").repetition(RepetitionProgressUiModel.sets(
+                            count, 12, Collections.nCopies(completed, 12))).build();
+            FocusStepRowView row = new FocusStepRowView(context);
+            row.bind(FocusStepRowUiModel.expanded(step), palette, RepetitionInputState.idle(),
+                    TimerManager.Snapshot.empty(), event -> { });
+            int width = dp(context, widths[i] - 24);
+            row.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            row.layout(0, 0, width, row.getMeasuredHeight());
+
+            SetBarsView bars = row.findViewById(R.id.set_bars);
+            assertNotNull(bars);
+            assertTrue(bars.getParent() instanceof HorizontalScrollView);
+            HorizontalScrollView scroll = (HorizontalScrollView) bars.getParent();
+            assertTrue("slot count " + count + " must keep a usable viewport", scroll.getWidth() > 0);
+            assertEquals(dp(context, count * 30 - 8), bars.getMeasuredWidth());
+            assertEquals(dp(context, 44), bars.getMeasuredHeight());
+            String description = bars.getContentDescription().toString();
+            assertTrue(description.contains("Satz " + completed + ": 12"));
+            assertTrue(description.contains("Satz " + count + " offen"));
+            int maxScroll = Math.max(0, bars.getWidth() - scroll.getWidth());
+            scroll.scrollTo(Integer.MAX_VALUE / 2, 0);
+            assertEquals("slot count " + count, maxScroll, scroll.getScrollX());
+        }
     }
 
     @Test public void everySavedSetIsAnIndependentAccessibilityAndKeyboardAction() {

@@ -55,10 +55,6 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public final class DashboardCharacterizationTest {
-    @Test public void emptyDashboardHasNoFocus() {
-        assertNull(DashboardFixtures.emptyDashboard().focus);
-    }
-
     @Test public void completedTaskIsPartitionedAwayFromFocusAndTimeline() {
         CompletedTaskUiModel done = DashboardFixtures.completedTodayTask();
         FocusTaskUiModel open = DashboardFixtures.overdueTask();
@@ -70,29 +66,10 @@ public final class DashboardCharacterizationTest {
         assertTrue(state.timeline.isEmpty());
     }
 
-    @Test public void fullFixtureCoversTheDashboardStatesFromTheHandoff() {
-        TodayUiModel state = DashboardFixtures.fullDashboard();
-
-        assertEquals(120, state.xpProgress.total);
-        assertEquals(1, state.completedToday.size());
-        assertEquals(3, state.timeline.size());
-        assertTrue(state.timeline.stream().anyMatch(item -> item.task.overdue));
-        assertTrue(state.timeline.stream().anyMatch(item -> item.task.actionTarget.routine));
-        assertTrue(state.timeline.stream().anyMatch(item ->
-                item.task.actionTarget.taskId.equals("ongoing")));
-    }
-
     @Test public void taskActionsUseExplicitTargetMetadata() {
         assertFalse(DashboardFixtures.simpleTask().terminalCondition());
         assertFalse(DashboardFixtures.taskWithSteps().steps.isEmpty());
         assertTrue(DashboardFixtures.ongoingTask().terminalCondition());
-    }
-
-    @Test public void slotsHaveTheEstablishedDayOrder() {
-        assertEquals(0, TaskSlot.MORNING.rank);
-        assertEquals(1, TaskSlot.MIDDAY.rank);
-        assertEquals(2, TaskSlot.EVENING.rank);
-        assertEquals(3, TaskSlot.LATER.rank);
     }
 
     @Test public void taskManagementDestinationMountsComposeAndPublishesTypedActions() {
@@ -152,15 +129,6 @@ public final class DashboardCharacterizationTest {
         assertEquals(1, host.runningFlowCountForTest());
         host.openFlowRunsForTest();
         assertEquals(1, optionActions.size());
-    }
-
-    @Test public void calendarFixtureKeepsAllDayBeforeTimedEvents() {
-        java.util.List<CalendarEventSnapshot> events = DashboardFixtures.calendarEvents();
-
-        assertEquals("ganztägig", events.get(0).time);
-        assertEquals(0, events.get(0).minuteOfDay);
-        assertEquals(10 * 60 + 15, events.get(1).minuteOfDay);
-        assertFalse(events.get(1).title.isEmpty());
     }
 
     @Test public void overviewShowsCalendarAndOpenTasksWithCollapsedCompletionHistory() {

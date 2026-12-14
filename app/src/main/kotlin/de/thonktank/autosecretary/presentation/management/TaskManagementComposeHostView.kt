@@ -2,7 +2,10 @@ package de.thonktank.autosecretary.presentation.management
 
 import android.content.Context
 import android.util.AttributeSet
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -38,6 +41,7 @@ class TaskManagementComposeHostView @JvmOverloads constructor(
     private var flowRuns by mutableStateOf<List<FlowRunSummary>>(emptyList())
     private var nowEpochMillis by mutableStateOf(0L)
     private var openFlowRuns: Runnable? = null
+    private var viewportState: LazyListState? = null
 
     init {
         setViewCompositionStrategy(
@@ -72,6 +76,15 @@ class TaskManagementComposeHostView @JvmOverloads constructor(
 
     fun runningFlowCountForTest(): Int = flowRuns.size
 
+    /** Main-thread, read-only snapshot of the real LazyColumn; never a synthetic drag. */
+    data class ViewportSnapshot(val firstIndex: Int, val offset: Int, val scrolling: Boolean)
+
+    fun viewportForTest(): ViewportSnapshot {
+        val viewport = checkNotNull(viewportState) { "Task management list is not mounted" }
+        return ViewportSnapshot(viewport.firstVisibleItemIndex,
+            viewport.firstVisibleItemScrollOffset, viewport.isScrollInProgress)
+    }
+
     fun openFlowRunsForTest() {
         openFlowRuns?.run()
     }
@@ -92,6 +105,11 @@ class TaskManagementComposeHostView @JvmOverloads constructor(
     @Composable
     override fun Content() {
         key(transientEpoch) {
+            val viewport = rememberLazyListState()
+            DisposableEffect(viewport) {
+                viewportState = viewport
+                onDispose { if (viewportState === viewport) viewportState = null }
+            }
             TaskManagementComposeScreen(
                 state = screenState,
                 palette = palette,
@@ -101,6 +119,7 @@ class TaskManagementComposeHostView @JvmOverloads constructor(
                 flowRuns = flowRuns,
                 nowEpochMillis = nowEpochMillis,
                 onOpenFlowRuns = { openFlowRuns?.run() },
+                listState = viewport,
             )
         }
     }

@@ -39,6 +39,8 @@ public interface StepDao {
     @Insert void insertTemplates(List<TaskStepEntity> steps);
     @Upsert void upsertTemplates(List<TaskStepEntity> steps);
     @Update void updateTemplate(TaskStepEntity step);
+    @Query("UPDATE task_steps SET position = :position WHERE id = :stepId")
+    int updateTemplatePosition(String stepId, int position);
     @Query("DELETE FROM task_steps WHERE id = :id") void deleteTemplate(String id);
     @Query("DELETE FROM task_steps WHERE taskId = :taskId") void deleteTemplates(String taskId);
     @Query("SELECT * FROM task_steps WHERE taskId = :taskId ORDER BY position")

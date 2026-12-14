@@ -72,17 +72,34 @@ def isolated_emulator_clock(expected_sdk: str):
     def restore_clock(original_epoch: int, started: float) -> None:
         clock.adb("shell", "date", "-u", f"@{original_epoch + int(monotonic() - started)}")
 
+    initial_uid = clock.adb("shell", "id", "-u", read=True)
+
     def unroot() -> None:
-        clock.adb("unroot")
+        # Like root, unroot may close the transport during a successful restart.
+        # Reconnect and prove restoration of the original UID even on exit 0.
+        unroot_error = None
+        try:
+            clock.adb("unroot")
+        except subprocess.CalledProcessError as error:
+            unroot_error = error
         clock.adb("wait-for-device")
+        if clock.adb("shell", "id", "-u", read=True) != initial_uid:
+            raise ValueError("The CI emulator did not restore its original shell UID") from unroot_error
 
     with ExitStack() as cleanup:
-        if clock.adb("shell", "id", "-u", read=True) != "0":
-            clock.adb("root")
+        if initial_uid != "0":
+            # adbd can close the transport while restarting as root, even though
+            # the request actually succeeded. Require the reconnected UID proof,
+            # never treat a nonzero root command as success by itself.
+            root_error = None
+            try:
+                clock.adb("root")
+            except subprocess.CalledProcessError as error:
+                root_error = error
             cleanup.callback(unroot)
             clock.adb("wait-for-device")
             if clock.adb("shell", "id", "-u", read=True) != "0":
-                raise ValueError("The CI emulator does not allow setting the clock")
+                raise ValueError("The CI emulator does not allow setting the clock") from root_error
         for setting in ("auto_time", "auto_time_zone"):
             initial = clock.adb("shell", "settings", "get", "global", setting, read=True)
             cleanup.callback(restore_setting, setting, initial)

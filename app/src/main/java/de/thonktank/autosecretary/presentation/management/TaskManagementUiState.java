@@ -52,7 +52,7 @@ public final class TaskManagementUiState {
         this.status = this.filter.status;
         this.slots = this.filter.slots;
         this.recurrences = this.filter.recurrences;
-        this.weekday = this.filter.weekday;
+        this.weekday = this.presentation.mode == Mode.SORT ? this.presentation.sortWeekday : 0;
         this.mode = this.presentation.mode;
         this.expandedCardKeys = this.presentation.expandedCardKeys;
         this.taskPoolSize = countTaskPool();
@@ -87,13 +87,15 @@ public final class TaskManagementUiState {
         return withFilter(filter.withRecurrences(value));
     }
     public TaskManagementUiState withWeekday(int value) {
-        return withFilter(filter.withWeekday(value));
+        return mode == Mode.SORT ? new TaskManagementUiState(catalog,
+                presentation.withSortWeekday(value)) : this;
     }
     public TaskManagementUiState withMode(Mode value) {
         return new TaskManagementUiState(catalog, presentation.withMode(value));
     }
     public TaskManagementUiState resetVisibleFilters() {
-        return withFilter(filter.resetVisibleFilters());
+        return new TaskManagementUiState(catalog, presentation.resetSortWeekdayIfVisible()
+                .withFilter(filter.resetVisibleFilters()));
     }
     public TaskManagementUiState toggleExpanded(String cardKey) {
         return new TaskManagementUiState(catalog, presentation.toggleExpanded(cardKey));
@@ -109,7 +111,6 @@ public final class TaskManagementUiState {
             boolean archived = item.task.archived || item.task.conditionDone;
             if (!inStatus(archived)) continue;
             if (!recurrences.isEmpty() && !recurrences.contains(item.task.recurrence)) continue;
-            if (!eligibleOn(item.task, weekday)) continue;
             boolean titleMatch = contains(item.task.title, needle);
             List<TaskStepTemplate> matchingSteps = matchingSteps(item.steps, needle);
             if (!needle.isEmpty() && !titleMatch && matchingSteps.isEmpty()) continue;

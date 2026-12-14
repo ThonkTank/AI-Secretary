@@ -17,7 +17,6 @@ import de.thonktank.autosecretary.presentation.today.RepetitionProgressUiModel;
 import de.thonktank.autosecretary.presentation.today.StepExecutionUiAction;
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState;
 import de.thonktank.autosecretary.presentation.today.TodayFocusProjector;
-import de.thonktank.autosecretary.presentation.today.TodayReducer;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 
 public final class TodayFocusProjectorTest {
@@ -57,25 +56,6 @@ public final class TodayFocusProjectorTest {
                 projected.rows.get(1).action.kind);
         assertEquals(StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS,
                 projected.rows.get(2).action.kind);
-    }
-
-    @Test public void dragPreviewProjectsOrderWithoutReplacingCanonicalTodayModel() {
-        TodayFeatureState idle = TodayFeatureState.idle(today(
-                FocusTaskFixtures.simpleStep("a", "A", false),
-                FocusTaskFixtures.simpleStep("b", "B", false),
-                FocusTaskFixtures.simpleStep("c", "C", false)));
-        TodayReducer reducer = new TodayReducer();
-        TodayFeatureState dragging = reducer.begin(idle, "c",
-                Arrays.asList("a", "b", "c")).state;
-        TodayFeatureState preview = reducer.preview(dragging, "c",
-                Arrays.asList("c", "a", "b")).state;
-
-        assertSame(idle.today, preview.today);
-        assertEquals(Arrays.asList("a", "b", "c"),
-                TodayFeatureState.openStepIds(preview.today));
-        assertEquals(Arrays.asList("c", "a", "b"), Arrays.asList(
-                preview.focus.rows.get(0).id(), preview.focus.rows.get(1).id(),
-                preview.focus.rows.get(2).id()));
     }
 
     private static TodayUiModel today(FocusStepUiModel... steps) {

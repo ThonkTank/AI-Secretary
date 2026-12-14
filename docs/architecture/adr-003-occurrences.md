@@ -10,13 +10,19 @@ nicht zu einem überwältigenden Rückstand anwachsen.
 
 ## Entscheidung
 
-- Pro aktiver Aufgabe und Tageszeit darf höchstens eine offene Occurrence existieren.
-- Beim Tageswechsel wird eine offene Occurrence als `MISSED` historisiert. Nur unerledigte
-  Schritte werden in eine heutige Occurrence übernommen; ungeerntete Gefäß-XP verfallen.
+- Im Rückstandsmodus `COLLAPSE` darf pro aktiver Aufgabe und Tageszeit höchstens eine
+  offene Occurrence existieren. Die getrennte Terminqueue für `ACCUMULATE` regelt
+  [ADR-024](adr-024-terminbewusste-kombos.md).
+- Beim regulären COLLAPSE-Tageswechsel wird die nicht durch Wiederaufnahme erhaltene offene
+  Occurrence als `MISSED` historisiert. Nur unerledigte Schritte werden in eine heutige
+  Occurrence übernommen; ungeerntete Gefäß-XP verfallen.
 - Eine Teilernte wird als `HARVESTED_WITH_MISSED_STEPS` historisiert, wenn mindestens ein
   Schritt offen bleibt. Eine vollständig geerntete Occurrence bleibt `COMPLETED`.
 - Verpasste Schritte werden am nächsten Kalendertag nachgeplant. Regulär fällige Schritte
   werden zusätzlich gemäß ihrem festen Rhythmus ergänzt und je Occurrence dedupliziert.
+  Bei einer zurückgestellten offenen COLLAPSE-Ausführung werden fehlende regulär fällige
+  Vorlagen in derselben Ausführung angehängt. Vorhandene Snapshots (auch erledigte),
+  Identitäten, Reihenfolge, Fortschritt und Wiederaufnahmezeitpunkte bleiben erhalten.
 - Tägliche, Intervall- und Wochentagswiederholungen werden vom geplanten Termin aus
   weitergerechnet, unabhängig vom tatsächlichen Abschluss. `Task.nextDueOn` ist dabei
   ausschließlich der persistierte Planungscursor; Completion und Undo dürfen ihn nicht
@@ -25,9 +31,15 @@ nicht zu einem überwältigenden Rückstand anwachsen.
 - Abgeschlossene Occurrences bleiben als Historie bestehen.
 - Das Dashboard zeigt pro Task und Tageszeit höchstens einen offenen Eintrag. Eine offene
   Occurrence hat Vorrang vor einer heute abgeschlossenen Occurrence desselben Tasks.
-- Undo einer historischen Ernte wird abgelehnt, wenn für denselben Task und Slot bereits eine
-  andere offene Occurrence existiert; dadurch wird die Ein-Offene-Occurrence-Invariante nicht
-  durch einen Rücksprung verletzt.
+- Undo einer regulären `SCHEDULED`-Ernte von heute wird in beiden Rückstandsmodi
+  abgelehnt, wenn eine andere offene Nicht-Flow-Occurrence desselben Tasks im selben
+  persistierten Slot existiert. Andere Slots blockieren nicht. Bei `COLLAPSE` schützt
+  dies die Ein-Offene-Occurrence-Invariante; bei `ACCUMULATE` bleibt der Konfliktschutz
+  innerhalb der Terminqueue erhalten. Condition-Undo prüft offene Nicht-Flow-Occurrences
+  taskweit, Flow-Undo bleibt beim Flow-Vertrag. `ENDED_FOR_TODAY` hat einen eigenen
+  Konfliktvertrag: `COLLAPSE` prüft alle offenen Occurrences im selben Slot,
+  `ACCUMULATE` erlaubt den Rücksprung trotz Rückstand. Die Historie zeigt bekannte
+  Queuekonflikte an, die Schreibtransaktion prüft die gesamte Undo-Zulässigkeit erneut.
 - Ein einmaliger Task wird nach Abschluss archiviert.
 - Ein fortlaufendes Vorhaben bleibt offen, bis seine ausdrücklich benannte Bedingung erfüllt
   wird. Der Abschluss der Bedingung archiviert das Vorhaben und vergibt höchstens einmal XP.

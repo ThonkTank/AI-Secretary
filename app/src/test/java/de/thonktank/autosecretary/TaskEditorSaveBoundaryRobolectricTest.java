@@ -20,18 +20,93 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
     private RoomRepositoryFixture repository;
     private ApplicationUseCaseComposition app;
     private int ids;
+    private LocalDate day = LocalDate.of(2026, 9, 11);
+    private Clock clock;
+    @Rule public org.junit.rules.TemporaryFolder sessions = new org.junit.rules.TemporaryFolder();
 
     @Before public void setup() {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
                 .allowMainThreadQueries().build();
         repository = new RoomRepositoryFixture(database);
-        Clock clock = new Clock() {
-            public LocalDate today() { return LocalDate.of(2026, 9, 11); }
+        clock = new Clock() {
+            public LocalDate today() { return day; }
             public LocalTime time() { return LocalTime.NOON; }
         };
         app = new ApplicationUseCaseComposition(database, clock, () -> "boundary-" + ++ids, ComboPolicySource.defaults());
     }
     @After public void close() { database.close(); }
+
+    @Test public void editorSavePreparesDayBeforeRetiringEarnedWork() throws Exception {
+        checkEditorRefresh(false);
+    }
+
+    @Test public void editorSaveRemainsCommittedWhenDayRefreshFails() throws Exception {
+        checkEditorRefresh(true);
+    }
+
+    private void checkEditorRefresh(boolean failRefresh) throws Exception {
+        TaskId source = app.catalog.create.execute(TaskDefinition.basic("Vortag", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Erster Schritt", "Zweiter Schritt")));
+        app.currentDay(() -> { }).prepare();
+        Occurrence before = repository.today.openOccurrence(source);
+        var originalSteps = repository.steps.occurrenceSteps(before.id);
+        String step = originalSteps.get(0).id;
+        String unfinishedStep = originalSteps.get(1).id;
+        app.today.toggleStep.execute(step);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(before.id).state);
+        assertTrue(repository.today.rewardBookings(before.id).stream().anyMatch(
+                booking -> booking.target == RewardBooking.Target.VESSEL && booking.xpDelta > 0));
+        assertEquals(0, repository.today.xp());
+
+        day = day.plusDays(1);
+        var wakes = new java.util.concurrent.atomic.AtomicInteger();
+        var refreshFailures = new java.util.concurrent.atomic.AtomicInteger();
+        var worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        var preparation = app.currentDay(() -> {
+            wakes.incrementAndGet();
+            if (failRefresh) throw new IllegalStateException("refresh failure");
+        });
+        var logger = new de.thonktank.autosecretary.infrastructure.AppLogger() {
+            @Override public void info(String tag, String message) { }
+            @Override public void error(String tag, String message, Throwable error) {
+                if ("Task saved but current day refresh failed".equals(message))
+                    refreshFailures.incrementAndGet();
+            }
+        };
+        var editor = new TaskEditorViewModel(app.catalog, preparation, clock, logger,
+                new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(
+                        ApplicationProvider.getApplicationContext()),
+                new androidx.lifecycle.SavedStateHandle(), worker, sessions.newFolder());
+        try {
+            editor.dispatch(TaskEditorAction.openNew());
+            long generation = editor.state().getValue().inputGeneration;
+            editor.dispatch(TaskEditorAction.input(generation, TaskEditorAction.title("Neue Aufgabe")));
+            editor.dispatch(TaskEditorAction.input(generation, TaskEditorAction.recurrence(Recurrence.ONCE)));
+            editor.dispatch(TaskEditorAction.input(generation, TaskEditorAction.save()));
+            worker.submit(() -> { }).get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertFalse(editor.state().getValue().content.open);
+            assertEquals(1, wakes.get());
+            assertEquals(failRefresh ? 1 : 0, refreshFailures.get());
+            assertEquals(1L, repository.catalog.allTasks().stream()
+                    .filter(task -> task.title.equals("Neue Aufgabe")).count());
+            assertEquals(OccurrenceState.HARVESTED_WITH_MISSED_STEPS,
+                    repository.today.findOccurrence(before.id).state);
+            assertTrue(repository.steps.findOccurrenceStep(step).done);
+            assertFalse(repository.steps.findOccurrenceStep(unfinishedStep).done);
+            var head = repository.today.rewardBookings(before.id).stream()
+                    .filter(booking -> booking.target == RewardBooking.Target.HEAD).toList();
+            assertEquals(1, head.size());
+            assertTrue(head.get(0).xpDelta > 0);
+            assertEquals(head.get(0).xpDelta, repository.today.xp());
+            app.currentDay(() -> { }).prepare();
+            assertEquals(1L, repository.catalog.allTasks().stream()
+                    .filter(task -> task.title.equals("Neue Aufgabe")).count());
+            assertEquals(head.get(0).xpDelta, repository.today.xp());
+        } finally {
+            editor.onCleared();
+            assertTrue(worker.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
 
     @Test public void normalEditorCannotCreateAFollowUpStep() {
         TaskStepDefinition step = de.thonktank.autosecretary.testing.StepTestFixtures.definition(

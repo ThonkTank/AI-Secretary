@@ -7,7 +7,6 @@ import de.thonktank.autosecretary.presentation.management.TaskManagementAction
 import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink
 import de.thonktank.autosecretary.presentation.management.TaskManagementComposeFixture
 import de.thonktank.autosecretary.presentation.management.TaskManagementComposeHostView
-import de.thonktank.autosecretary.presentation.management.TaskManagementPresentationState
 import de.thonktank.autosecretary.presentation.management.TaskManagementSavedStateAdapter
 import de.thonktank.autosecretary.presentation.management.TaskManagementUiState
 import de.thonktank.autosecretary.presentation.tasklist.TaskListSavedControls
@@ -32,11 +31,12 @@ class TaskManagementComposeHarnessActivity : ComponentActivity(), TaskManagement
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val management = savedInstanceState?.getBundle(STATE_PRESENTATION)?.let(adapter::decode)
-            ?: TaskManagementPresentationState.defaults()
-        val presentation = savedInstanceState?.getBundle(STATE_LIST_CONTROLS)?.let { controls ->
-            management.withFilter(TaskListSavedControls.filter(controls))
-                .withPriorityOrder(TaskListSavedControls.order(controls))
+        val controls = savedInstanceState?.getBundle(STATE_LIST_CONTROLS)
+        val management = adapter.decode(savedInstanceState?.getBundle(STATE_PRESENTATION),
+            TaskListSavedControls.legacyWeekday(controls))
+        val presentation = controls?.let {
+            management.withFilter(TaskListSavedControls.filter(it))
+                .withPriorityOrder(TaskListSavedControls.order(it))
         } ?: management
         state = TaskManagementUiState.from(catalog, presentation)
         val root = FrameLayout(this)

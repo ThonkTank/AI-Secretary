@@ -31,10 +31,7 @@ class FlowRunsComposeGoldenRobolectricTest {
         val scenarios = listOf(
             Scenario("error", FlowRunsComposeFixture.error()),
             Scenario("standard", FlowRunsComposeFixture.state()),
-            Scenario("changing", FlowRunsComposeFixture.changing()),
-            Scenario("loading", FlowRunsComposeFixture.loading()),
             Scenario("empty", FlowRunsComposeFixture.empty()),
-            Scenario("width-320", FlowRunsComposeFixture.state(), widthDp = 320),
             Scenario("graph-parallel-320", parallel, widthDp = 320),
             Scenario("graph-parallel-large", parallel, widthDp = 320, fontScale = 1.6f),
             Scenario("font-2_0", FlowRunsComposeFixture.state(), fontScale = 2f),

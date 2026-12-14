@@ -78,8 +78,12 @@ schreibgeschützt; eine Änderung erfordert einen gesonderten, menschlich geprü
 
 ## Produktiver Compose-Renderer (Phase 5b)
 
-Der produktive Compose-Editor rendert dieselben zehn kanonischen und fünf adaptiven Zustände gegen die
-unveränderten, bereits freigegebenen Android-Baselines. Der eigene Vergleich ist mit 64
+Der produktive Compose-Editor vergleicht weiterhin die zehn kanonischen sowie drei adaptive
+Zustände (Nachtübersicht, kompakte Schritte und kompakte Übersicht) mit unveränderten,
+freigegebenen Android-Baselines. Die fünf ursprünglichen Abnahmeansichten bleiben im
+Kontaktblatt erhalten. Nach #486 prüfen wir kompakte Titel- und Rhythmusbedienung mit
+Schriftfaktor 1,5, erreichbaren Bedienelementen und echten Editoraktionen statt zwei weiterer
+Pixelvergleiche. Dies ändert weder die visuelle Freigabe noch die übrigen Baselines. Der eigene Vergleich ist mit 64
 Farbkanalstufen und höchstens 25 Prozent abweichenden Pixeln enger als der allgemeine
 Editor-Migrationsvertrag. Jeder Lauf schreibt die tatsächlichen Compose-Bilder in die
 Quality-Artefakte. Der Vergleich ist strikt schreibgeschützt: Weder lokal noch in CI existiert

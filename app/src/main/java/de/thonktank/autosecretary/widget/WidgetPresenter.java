@@ -38,7 +38,7 @@ public final class WidgetPresenter {
     public WidgetPresenter(Context context, AppContainer container) {
         this.context = context.getApplicationContext();
         this.container = container;
-        contents = container == null ? null : new WidgetContentReader(container.dashboardPresenter::prepare,
+        contents = container == null ? null : new WidgetContentReader(container.dashboardPresenter::prepareDate,
                 container.dashboardPresenter::loadDomain, container.calendar::loadToday,
                 new WidgetDashboardMapper(container.texts));
     }
@@ -67,7 +67,8 @@ public final class WidgetPresenter {
         LocalDate today = clockSnapshot == null ? now.toLocalDate() : clockSnapshot.getDate();
         java.time.LocalTime time = clockSnapshot == null
                 ? now.toLocalTime() : clockSnapshot.getTime();
-        return contents.load(today, DayPalette.at(time, mode));
+        DayPalette palette = DayPalette.at(time, mode);
+        return invalidation == null ? contents.load(today, palette) : contents.loadPrepared(palette);
     }
 
     public WidgetUiModel present(CycleData data, WidgetSizeClassifier.Size size) {

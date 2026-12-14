@@ -9,10 +9,12 @@ import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
@@ -196,7 +198,7 @@ public final class OccurrenceCompletionService {
                 else if (continuing && !step.done)
                     placements.putResumption(TaskResumption.skipOccurrenceStep(occurrenceId, step.id), day);
             }
-            int collected = uncollectedXp(today.rewardBookings(occurrenceId));
+            int collected = new RewardLedger(today.rewardBookings(occurrenceId)).remainingVesselXp();
             List<RewardBooking> bookings = collected > 0
                     ? bookHarvest(task, occurrence, true, collected, transactionId, day, continuing)
                     : Collections.emptyList();
@@ -239,7 +241,7 @@ public final class OccurrenceCompletionService {
 
     private RewardReceipt harvest(Occurrence occurrence, Task task, String transactionId) {
         if (occurrence == null || task == null || occurrence.state != OccurrenceState.OPEN
-                || activeOriginal(occurrence.id, null, RewardBooking.Target.HEAD) != null)
+                || new RewardLedger(today.rewardBookings(occurrence.id)).activeCompletionOriginal() != null)
             return RewardReceipt.none();
         if (!flows.canHarvestOccurrence(occurrence)) return RewardReceipt.none();
         List<OccurrenceStep> occurrenceSteps = steps.occurrenceSteps(occurrence.id);
@@ -247,7 +249,7 @@ public final class OccurrenceCompletionService {
         Set<String> deferred = resumptionStepIds(occurrence.id, row -> row.isDeferredStepOn(day));
         if (occurrenceSteps.stream().anyMatch(step -> !step.done && deferred.contains(step.id)))
             return RewardReceipt.none();
-        int collected = uncollectedXp(today.rewardBookings(occurrence.id));
+        int collected = new RewardLedger(today.rewardBookings(occurrence.id)).remainingVesselXp();
         boolean routine = !occurrenceSteps.isEmpty();
         boolean hasMissedSteps = false;
         for (OccurrenceStep step : occurrenceSteps) if (!step.done) {
@@ -291,22 +293,22 @@ public final class OccurrenceCompletionService {
         if (occurrence == null || task == null || !occurrence.state.isClosedForHistory()
                 || !clock.today().equals(occurrence.completedOn)) return RewardReceipt.none();
         if (!flows.canReopenOccurrence(occurrence)) return RewardReceipt.none();
-        Occurrence otherOpen = today.earliestOpenOccurrence(task.id);
+        boolean blocked = switch (UndoQueueConflict.scope(occurrence, task)) {
+            case NONE -> false;
+            case TASK -> today.earliestOpenOccurrence(task.id) != null;
+            case SLOT -> today.openOccurrence(task.id, occurrence.slot) != null;
+            case SLOT_INCLUDING_FLOW -> today.occurrences(task.id).stream().anyMatch(value ->
+                    value.state == OccurrenceState.OPEN && value.slot == occurrence.slot);
+        };
+        if (blocked) return RewardReceipt.none();
         boolean endedToday = occurrence.state == OccurrenceState.ENDED_FOR_TODAY;
-        if (!endedToday && occurrence.kind != OccurrenceKind.FLOW_STEP && otherOpen != null
-                && !otherOpen.id.equals(occurrence.id)) return RewardReceipt.none();
-        if (endedToday && task.missedOccurrenceMode
-                != de.thonktank.autosecretary.domain.model.MissedOccurrenceMode.ACCUMULATE
-                && today.occurrences(task.id).stream().anyMatch(value ->
-                        value.state == OccurrenceState.OPEN && value.slot == occurrence.slot))
-            return RewardReceipt.none();
-        RewardBooking original = activeOriginal(occurrence.id, null, RewardBooking.Target.HEAD);
+        RewardBooking original = new RewardLedger(today.rewardBookings(occurrence.id)).activeCompletionOriginal();
         if (original == null) {
             boolean completedWithZeroXp = occurrence.state.isHarvested()
                     && !steps.occurrenceSteps(occurrence.id).isEmpty()
-                    && uncollectedXp(today.rewardBookings(occurrence.id)) == 0;
+                    && new RewardLedger(today.rewardBookings(occurrence.id)).remainingVesselXp() == 0;
             if (!endedToday && !completedWithZeroXp) return RewardReceipt.none();
-            today.updateOccurrence(states.reopenOccurrence(occurrence));
+            reopenOccurrence(occurrence, task);
             if (!endedToday) projectSchedule(task.id);
             return RewardReceipt.none();
         }
@@ -317,12 +319,18 @@ public final class OccurrenceCompletionService {
         today.setXp(today.xp() + reversal.xpDelta);
         today.insertRewardBooking(reversal);
         obligationResolver.reopen(original.ownerId, occurrence, clock.today());
-        Occurrence reopened = states.reopenOccurrence(occurrence);
-        today.updateOccurrence(reopened);
+        reopenOccurrence(occurrence, task);
         if (task.ongoing && task.conditionDone) catalog.updateTask(task.reopenCondition());
         if (!endedToday && occurrence.kind != OccurrenceKind.FLOW_STEP) projectSchedule(task.id);
         return RewardReceipt.of(transactionId, Collections.singletonList(reversal),
                 RewardReceipt.Target.HEAD);
+    }
+
+    private void reopenOccurrence(Occurrence occurrence, Task task) {
+        today.updateOccurrence(states.reopenOccurrence(occurrence));
+        if (task.kind == TaskKind.TASK && occurrence.kind != OccurrenceKind.FLOW_STEP
+                && occurrence.flowRunId == null)
+            steps.compactOccurrenceStepPositions(occurrence.id);
     }
 
     private void projectSchedule(TaskId taskId) {
@@ -331,40 +339,6 @@ public final class OccurrenceCompletionService {
         catalog.updateTask(schedules.project(task, new ScheduleProjector.Input(
                 today.earliestOpenOccurrence(taskId),
                 today.latestCompletedOccurrence(taskId))));
-    }
-
-    private RewardBooking activeOriginal(String occurrenceId, String stepId,
-                                         RewardBooking.Target target) {
-        List<RewardBooking> bookings = today.rewardBookings(occurrenceId);
-        Set<String> reversed = new HashSet<>();
-        for (RewardBooking booking : bookings)
-            if (booking.reversesBookingId != null) reversed.add(booking.reversesBookingId);
-        RewardBooking match = null;
-        for (RewardBooking booking : bookings) {
-            if (booking.reversesBookingId != null || reversed.contains(booking.id)
-                    || booking.kind == RewardBooking.Kind.PARTIAL_HARVEST || booking.kind == RewardBooking.Kind.COMBO_DECAY
-                    || booking.target != target || !same(stepId, booking.occurrenceStepId)) continue;
-            match = booking;
-        }
-        return match;
-    }
-
-    private static int uncollectedXp(List<RewardBooking> bookings) {
-        int remaining = netXp(bookings, RewardBooking.Target.VESSEL);
-        for (RewardBooking booking : bookings)
-            if (booking.kind == RewardBooking.Kind.PARTIAL_HARVEST && booking.plannedXp != null)
-                remaining -= booking.plannedXp;
-        return Math.max(0, remaining);
-    }
-
-    private static int netXp(List<RewardBooking> bookings, RewardBooking.Target target) {
-        int total = 0;
-        for (RewardBooking booking : bookings) if (booking.target == target) total += booking.xpDelta;
-        return total;
-    }
-
-    private static boolean same(String left, String right) {
-        return left == null ? right == null : left.equals(right);
     }
 
     private ComboProgress combo(String owner, TaskId taskId, ComboProgress.Kind kind) {

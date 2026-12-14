@@ -84,7 +84,8 @@ class EmulatorClockFixture:
             call("emulator-5554", "shell", "settings", "put", "global", "auto_time", "1", read=False, timeout=30),
             call("emulator-5554", "unroot", read=False, timeout=30),
             call("emulator-5554", "wait-for-device", read=False, timeout=30),
-        ], self.adb.call_args_list[-5:])
+            call("emulator-5554", "shell", "id", "-u", read=True, timeout=30),
+        ], self.adb.call_args_list[-6:])
         self.assertFalse(self.rooted)
 
     def assert_no_device_mutation(self):
@@ -98,6 +99,7 @@ class CurrentUpgradeClockTest(EmulatorClockFixture, unittest.TestCase):
 
     def setUp(self):
         super().setUp()
+        self.sdk = "37"
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.fixture = Path(temporary.name) / "current-production.json"
@@ -137,11 +139,19 @@ class CurrentUpgradeClockTest(EmulatorClockFixture, unittest.TestCase):
         self.runner.assert_not_called()
         self.assert_clock_restored(elapsed=0)
 
-    def test_upgrade_api35_boundary_remains_before_any_mutation(self):
-        self.sdk = "26"
-        with self.assertRaisesRegex(ValueError, "API 35"):
+    def test_upgrade_api37_boundary_remains_before_any_mutation(self):
+        self.sdk = "35"
+        with self.assertRaisesRegex(ValueError, "API 37"):
             current_upgrade_clock.run_current_upgrade(self.day, self.runner_args)
         self.assert_no_device_mutation()
+
+    def test_other_device_apis_are_rejected_before_any_mutation(self):
+        for sdk in ("26", "36", "38"):
+            with self.subTest(sdk=sdk):
+                self.sdk = sdk
+                with self.assertRaisesRegex(ValueError, "API 37"):
+                    current_upgrade_clock.run_current_upgrade(self.day, self.runner_args)
+                self.assert_no_device_mutation()
 
     def test_upgrade_still_requires_the_pinned_fixture(self):
         self.fixture.write_text(json.dumps({"id": "editor-test", "kind": "current-smoke"}))

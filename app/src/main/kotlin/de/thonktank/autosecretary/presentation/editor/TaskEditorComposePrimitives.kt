@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -172,6 +173,7 @@ internal fun EditorButton(
             .semantics {
                 this.contentDescription = contentDescription
                 role = Role.Button
+                if (!enabled) disabled()
             }
             .padding(horizontal = if (primary) 28.dp else 10.dp),
         contentAlignment = Alignment.Center,

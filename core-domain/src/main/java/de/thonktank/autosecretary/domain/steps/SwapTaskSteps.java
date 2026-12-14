@@ -57,7 +57,8 @@ public final class SwapTaskSteps {
             firstSteps.set(firstIndex, firstSteps.get(secondIndex));
             firstSteps.set(secondIndex, value);
             steps.upsertTemplates(StepTransferSupport.resequence(firstSteps, firstTask));
-            StepTransferSupport.resequenceOpen(steps, today, firstTask.id);
+            StepTransferSupport.resequenceSnapshots(steps, firstTask.id,
+                    today.openOccurrences(firstTask.id));
             return StepTransferResult.STEPS_SWAPPED;
         }
 
@@ -74,6 +75,8 @@ public final class SwapTaskSteps {
         StepTransferSupport.reparentCombo(today, first.id, secondTask.id);
         StepTransferSupport.reparentCombo(today, second.id, firstTask.id);
 
+        List<Occurrence> affectedFirst = new ArrayList<>();
+        List<Occurrence> affectedSecond = new ArrayList<>();
         for (Occurrence firstOccurrence : today.openOccurrences(firstTask.id)) {
             Occurrence secondOccurrence = today.openOccurrence(secondTask.id,
                     firstOccurrence.slot);
@@ -87,9 +90,11 @@ public final class SwapTaskSteps {
             today.assignRewardBookings(firstSnapshot.id, secondOccurrence.id);
             steps.relocateOccurrenceStep(secondSnapshot.id, firstOccurrence.id, secondSnapshot.position);
             today.assignRewardBookings(secondSnapshot.id, firstOccurrence.id);
+            affectedFirst.add(firstOccurrence);
+            affectedSecond.add(secondOccurrence);
         }
-        StepTransferSupport.resequenceOpen(steps, today, firstTask.id);
-        StepTransferSupport.resequenceOpen(steps, today, secondTask.id);
+        StepTransferSupport.resequenceSnapshots(steps, firstTask.id, affectedFirst);
+        StepTransferSupport.resequenceSnapshots(steps, secondTask.id, affectedSecond);
         return StepTransferResult.STEPS_SWAPPED;
     }
 }

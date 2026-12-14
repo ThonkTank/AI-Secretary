@@ -42,6 +42,10 @@ public final class ApplyComboDecay {
     }
 
     public boolean execute() {
+        return execute(clock.today());
+    }
+
+    public boolean execute(LocalDate planningDay) {
         return transactions.inTransaction(() -> {
             ComboPolicy policy = policies.current();
             Map<String, List<ComboObligation>> openByOwner = new LinkedHashMap<>();
@@ -52,7 +56,7 @@ public final class ApplyComboDecay {
             for (List<ComboObligation> values : openByOwner.values()) {
                 values.sort(Comparator.comparing((ComboObligation value) -> value.scheduledOn)
                         .thenComparingInt(value -> value.slot.rank).thenComparing(value -> value.id));
-                for (LocalDate eventOn : candidates(values, policy.trigger, clock.today()))
+                for (LocalDate eventOn : candidates(values, policy.trigger, planningDay))
                     changed |= evaluate(values, eventOn, policy);
             }
             return changed;

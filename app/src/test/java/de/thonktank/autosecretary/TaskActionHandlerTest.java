@@ -51,6 +51,6 @@ public final class TaskActionHandlerTest {
         @Override public void complete(String occurrenceId) { completed = occurrenceId; }
         @Override public void defer(String occurrenceId) { }
         @Override public void toggleStep(String stepId) { }
-        @Override public void materializeDue() { materializations++; }
+        @Override public void prepareCurrentDay() { materializations++; }
     }
 }

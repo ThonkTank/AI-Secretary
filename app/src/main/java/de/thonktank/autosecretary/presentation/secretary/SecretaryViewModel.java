@@ -15,8 +15,8 @@ import de.thonktank.autosecretary.domain.usecase.CatalogUseCases;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.agent.AssistantDay;
-import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
-import java.time.LocalDate;
+import de.thonktank.autosecretary.CurrentDayPreparation;
+import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -32,7 +32,7 @@ public final class SecretaryViewModel extends ViewModel {
     private static final String ACTION_FAILED = "Der lokale Assistent konnte die Anfrage nicht abschließen.";
     private final AgentConversationStore conversation;
     private final CatalogUseCases catalog;
-    private final LoadDashboard dashboard;
+    private final CurrentDayPreparation currentDay;
     private final AgentInference inference;
     private final AgentJsonCodec codec;
     private final IdGenerator ids;
@@ -41,13 +41,13 @@ public final class SecretaryViewModel extends ViewModel {
     private final MutableStateFlow<SecretaryScreenState> state;
     private final Object lock = new Object();
 
-    public SecretaryViewModel(AgentConversationStore conversation, CatalogUseCases catalog, LoadDashboard dashboard,
+    public SecretaryViewModel(AgentConversationStore conversation, CatalogUseCases catalog, CurrentDayPreparation currentDay,
                        AgentInference inference,
                        AgentJsonCodec codec, IdGenerator ids, AppLogger logger,
                        ExecutorService worker) {
         this.conversation = conversation;
         this.catalog = catalog;
-        this.dashboard = dashboard;
+        this.currentDay = currentDay;
         this.inference = inference;
         this.codec = codec;
         this.ids = ids;
@@ -82,7 +82,7 @@ public final class SecretaryViewModel extends ViewModel {
         }
     }
 
-    public void send(String text, LocalDate date, String selectedKey) {
+    public void send(String text, String selectedKey) {
         String message = text == null ? "" : text.trim();
         if (message.isEmpty()) { publishError("Bitte zuerst eine Nachricht eingeben."); return; }
         if (message.length() > 4000) { publishError("Die Nachricht ist zu lang."); return; }
@@ -90,26 +90,35 @@ public final class SecretaryViewModel extends ViewModel {
             Message question = conversation.appendMessage(ids.nextId(), "user", message,
                     System.currentTimeMillis());
             publishMessage(question);
-            requestReply(question.id, date, selectedKey);
+            requestReply(question.id, selectedKey);
             return "";
         });
     }
 
-    public void retry(String messageId, LocalDate date, String selectedKey) {
+    public void retry(String messageId, String selectedKey) {
         runExclusive(() -> {
-            requestReply(messageId, date, selectedKey);
+            requestReply(messageId, selectedKey);
             return "";
         });
     }
 
-    private void requestReply(String questionId, LocalDate date, String selectedKey) throws Exception {
+    private void requestReply(String questionId, String selectedKey) throws Exception {
         List<Message> history = conversation.latestMessages(MODEL_HISTORY_SIZE);
         if (history.isEmpty()) return;
         Message newest = history.get(history.size() - 1);
         if (!"user".equals(newest.role) || !newest.id.equals(questionId)) return;
 
-        AgentJsonCodec.Turn turn = codec.response(inference.turn(history,
-                () -> AssistantDay.from(dashboard.execute(date), date, selectedKey)));
+        Supplier<AssistantDay> day = new Supplier<>() {
+            private AssistantDay snapshot;
+            @Override public AssistantDay get() {
+                if (snapshot == null) {
+                    CurrentDayPreparation.Snapshot prepared = currentDay.readCurrent();
+                    snapshot = AssistantDay.from(prepared.dashboard(), prepared.date(), selectedKey);
+                }
+                return snapshot;
+            }
+        };
+        AgentJsonCodec.Turn turn = codec.response(inference.turn(history, day));
         Message reply = conversation.appendReply(questionId, ids.nextId(), turn.message,
                 turn.proposal == null ? null : turn.proposal.id,
                 turn.proposal == null ? null : codec.proposal(turn.proposal), System.currentTimeMillis());
@@ -247,7 +256,7 @@ public final class SecretaryViewModel extends ViewModel {
             if (!modelClass.isAssignableFrom(SecretaryViewModel.class))
                 throw new IllegalArgumentException("Unsupported ViewModel " + modelClass);
             return (T) new SecretaryViewModel(container.agentConversation, container.catalog,
-                    container.today.loadDashboard, container.agentInference, container.agentJson,
+                    container.currentDay, container.agentInference, container.agentJson,
                     container.ids, container.logger, Executors.newSingleThreadExecutor());
         }
     }

@@ -25,8 +25,7 @@ class QualityRunnerTest(unittest.TestCase):
         ci = self.repo / "scripts/ci"
         ci.mkdir(parents=True)
         (self.repo / "scripts/release").mkdir()
-        for name in ("all", "fast", "host", "goldens", "docs", "changes"):
-            shutil.copy2(ROOT / f"scripts/ci/check-{name}.sh", ci)
+        shutil.copy2(ROOT / "scripts/ci/check-changes.sh", ci)
         shutil.copy2(ROOT / "scripts/ci/change_scope.py", ci)
         # Exercise the actual classifier; its nested Python suites run in the real CI job.
         self.executable("python3", 'if [ "$1" = scripts/ci/change_scope.py ]; then\n'
@@ -45,45 +44,42 @@ class QualityRunnerTest(unittest.TestCase):
         target.write_text("#!/bin/sh\n" + script + "\n")
         target.chmod(0o755)
 
-    def run_profile(self, profile, gradle_result=0):
-        return subprocess.run([self.repo / f"scripts/ci/check-{profile}.sh"], cwd=self.repo,
+    def run_profile(self, profile, gradle_result=0, build_only=False):
+        command = [self.repo / "scripts/ci/check-changes.sh", "--profile", profile]
+        if build_only:
+            command.append("--build-only")
+        return subprocess.run(command, cwd=self.repo,
                               env={**os.environ, "PATH": f"{self.repo}:{os.environ['PATH']}",
                                    "GRADLE_RESULT": str(gradle_result)},
                               capture_output=True, text=True)
 
-    def test_selected_tasks_filters_and_identity_check(self):
-        expectations = {
-            "fast": CORE_TASKS + [APP_TEST, "-PqualityContractsOnly=true"],
-            "host": CORE_TASKS + [APP_TEST],
-            "all": CORE_TASKS + [APP_TEST] + FULL_BUILDS,
-            "goldens": [APP_TEST, "--tests", "*Golden*", "--tests", "*DesignSystemTest"],
-        }
-        for profile, expected in expectations.items():
-            with self.subTest(profile=profile):
+    def test_profiles_execute_each_required_task_once(self):
+        for profile, build_only, expected, verify_identity in (
+            ("docs", False, [], False),
+            ("host", False, CORE_TASKS + [APP_TEST], False),
+            ("full", False, CORE_TASKS + [APP_TEST] + FULL_BUILDS, True),
+            ("full", True, FULL_BUILDS, True),
+        ):
+            with self.subTest(profile=profile, build_only=build_only):
                 log = self.repo / "gradle-arguments"
                 identity = self.repo / "checked-identity"
                 log.unlink(missing_ok=True)
                 identity.unlink(missing_ok=True)
-                result = self.run_profile(profile)
+                result = self.run_profile(profile, build_only=build_only)
                 self.assertEqual(0, result.returncode, result.stderr)
-                args = log.read_text().splitlines()
-                # Gradle also accepts unqualified task selectors from the root project.
-                args = [APP_TEST if arg == "testInstrumentationUnitTest" else arg for arg in args]
+                args = log.read_text().splitlines() if log.exists() else []
                 self.assertEqual(Counter(expected), Counter(args))
-                if profile == "goldens":
-                    self.assertCountEqual([args[i + 1] for i, arg in enumerate(args) if arg == "--tests"],
-                                          ["*Golden*", "*DesignSystemTest"])
-                self.assertEqual(profile == "all", identity.exists())
+                self.assertEqual(verify_identity, identity.exists())
 
     def test_gradle_failure_reaches_every_caller(self):
-        for profile in ("fast", "host", "all", "goldens"):
-            with self.subTest(profile=profile):
-                self.assertEqual(19, self.run_profile(profile, gradle_result=19).returncode)
+        for profile, build_only in (("host", False), ("full", False), ("full", True)):
+            with self.subTest(profile=profile, build_only=build_only):
+                self.assertEqual(19, self.run_profile(profile, gradle_result=19,
+                                                       build_only=build_only).returncode)
                 self.assertFalse((self.repo / "checked-identity").exists())
 
-    def test_editor_change_dispatches_to_complete_host_suite_and_propagates_failure(self):
-        from change_scope import EDITOR_UI_PRODUCTION
-        primitive = self.repo / next(iter(EDITOR_UI_PRODUCTION))
+    def test_editor_product_diff_selects_full_and_propagates_failure(self):
+        primitive = self.repo / "app/src/main/kotlin/example/Editor.kt"
         primitive.parent.mkdir(parents=True)
         primitive.write_text("baseline")
         for arguments in (("init", "-q"), ("add", "."),
@@ -91,14 +87,14 @@ class QualityRunnerTest(unittest.TestCase):
                            "commit", "-qm", "baseline")):
             subprocess.run(["git", *arguments], cwd=self.repo, check=True, capture_output=True)
         primitive.write_text("presentation change")
-        for exit_code in (0, 19):
-            log = self.repo / "gradle-arguments"
-            log.unlink(missing_ok=True)
-            result = subprocess.run([self.repo / "scripts/ci/check-changes.sh", "HEAD"], cwd=self.repo,
-                                    env={**os.environ, "PATH": f"{self.repo}:{os.environ['PATH']}",
-                                         "GRADLE_RESULT": str(exit_code)}, capture_output=True, text=True)
-            with self.subTest(gradle_exit=exit_code):
-                self.assertEqual(exit_code, result.returncode, result.stderr)
-                self.assertIn("verification_profile=editor-ui", result.stdout)
-                self.assertEqual(CORE_TASKS + [APP_TEST], log.read_text().splitlines())
-                self.assertFalse((self.repo / "checked-identity").exists())
+        result = subprocess.run([self.repo / "scripts/ci/check-changes.sh", "HEAD"], cwd=self.repo,
+                                env={**os.environ, "PATH": f"{self.repo}:{os.environ['PATH']}",
+                                     "GRADLE_RESULT": "19"}, capture_output=True, text=True)
+        self.assertEqual(19, result.returncode, result.stderr)
+        self.assertIn("verification_profile=full", result.stdout)
+        self.assertEqual(CORE_TASKS + [APP_TEST], (self.repo / "gradle-arguments").read_text().splitlines())
+        self.assertFalse((self.repo / "checked-identity").exists())
+
+    def test_build_only_cannot_be_used_with_a_partial_profile(self):
+        for profile in ("docs", "host", "today", "editor-ui"):
+            self.assertNotEqual(0, self.run_profile(profile, build_only=True).returncode)

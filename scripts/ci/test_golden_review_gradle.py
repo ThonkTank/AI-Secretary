@@ -26,18 +26,15 @@ class GoldenReviewWiringContractTest(unittest.TestCase):
         build = (ROOT / "app/build.gradle.kts").read_text()
         self.assertIn('apply(from = rootProject.file("scripts/ci/golden-review.gradle.kts"))', build)
         workflow = (ROOT / ".github/workflows/verify.yml").read_text()
-        contracts = workflow.split("\n  quality-contracts:\n", 1)[1].split("\n  quality-goldens:\n", 1)[0]
-        execution, upload = contracts.split("      - name: Upload contract failure diagnostics\n", 1)
+        host = workflow.split("\n  quality-host:\n", 1)[1].split("\n  quality-android:\n", 1)[0]
+        execution, upload = host.split("      - name: Upload contract failure diagnostics\n", 1)
         self.assertIn('          GOLDEN_REVIEW_GRADLE_TESTS: "true"', execution)
-        self.assertIn("./scripts/ci/check-host.sh", execution)
-        self.assertIn("./scripts/ci/check-fast.sh", execution)
+        self.assertIn("./scripts/ci/check-changes.sh --profile host", execution)
         self.assertIn("        if: failure()", upload)
         self.assertIn("            app/build/reports/goldens/", upload)
-        goldens = workflow.split("\n  quality-goldens:\n", 1)[1].split("\n  quality-build:\n", 1)[0]
-        self.assertIn("            app/build/reports/goldens/", goldens)
 
 
-@unittest.skipUnless(ENABLED, "real Gradle integration is enabled in the quality-contracts CI job")
+@unittest.skipUnless(ENABLED, "real Gradle integration is enabled in the quality-host CI job")
 class GoldenReviewGradleTest(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="golden-gradle-")
@@ -46,7 +43,6 @@ class GoldenReviewGradleTest(unittest.TestCase):
         (self.repo / "scripts/ci").mkdir(parents=True)
         (self.repo / "app/src/test/java").mkdir(parents=True)
         shutil.copy2(ROOT / "scripts/ci/golden-review.gradle.kts", self.repo / "scripts/ci")
-        shutil.copy2(ROOT / "scripts/ci/check-goldens.sh", self.repo / "scripts/ci")
         self.write("settings.gradle.kts", """
             rootProject.name = "GoldenReviewIntegration"
             include(":app")
@@ -165,9 +161,8 @@ class GoldenReviewGradleTest(unittest.TestCase):
             self.assertNotEqual(0, result.returncode, result.stdout + result.stderr)
 
     def test_failed_real_test_keeps_finalizer_and_quality_and_pr_gates_red(self):
-        result = subprocess.run([self.repo / "scripts/ci/check-goldens.sh"], cwd=self.repo,
-                                env={**os.environ, "ORG_GRADLE_PROJECT_fixtureTestFailure": "true"},
-                                capture_output=True, text=True, timeout=180)
+        result = self.gradle(":app:testInstrumentationUnitTest", "--tests", "*Golden*",
+                             extra_env={"ORG_GRADLE_PROJECT_fixtureTestFailure": "true"})
         self.assert_result(result, False)
         begun, reported = self.events()
         self.assertEqual("begin", begun["command"])
@@ -176,8 +171,8 @@ class GoldenReviewGradleTest(unittest.TestCase):
         self.assertTrue(reported["junit_exists"])
 
         needs = evidence("full")
-        needs["quality-goldens"]["result"] = "failure" if result.returncode else "success"
-        with self.assertRaisesRegex(ValueError, "quality-goldens"):
+        needs["quality-host"]["result"] = "failure" if result.returncode else "success"
+        with self.assertRaisesRegex(ValueError, "quality-host"):
             validate("quality", needs, event="pull_request", ref="refs/pull/7/merge")
         needs["quality"]["result"] = "failure"
         with self.assertRaisesRegex(ValueError, "quality"):
@@ -257,9 +252,9 @@ class GoldenReviewGradleTest(unittest.TestCase):
         self.assert_result(failed, False)
         self.assertIn("connectedInstrumentationAndroidTest FAILED", failed.stdout)
         self.assertFalse(proof.exists(), "Failed invocation must remove the previous success witness")
-        needs = evidence("editor-ui")
-        needs["animation-instrumentation"]["result"] = "failure" if failed.returncode else "success"
-        with self.assertRaisesRegex(ValueError, "animation-instrumentation"):
+        needs = evidence("full")
+        needs["quality-android"]["result"] = "failure" if failed.returncode else "success"
+        with self.assertRaisesRegex(ValueError, "quality-android"):
             validate("android", needs, event="pull_request", ref="refs/pull/7/merge")
         needs["instrumentation-gate"]["result"] = "failure"
         with self.assertRaisesRegex(ValueError, "instrumentation-gate"):
@@ -269,5 +264,5 @@ class GoldenReviewGradleTest(unittest.TestCase):
         self.assert_result(restored, True)
         self.assertEqual(4, len(executions.read_text().splitlines()))
         self.assertEqual(1, json.loads(proof.read_text())["executed"])
-        validate("android", evidence("editor-ui"), event="pull_request", ref="refs/pull/7/merge")
-        validate("pr", evidence("editor-ui"), event="pull_request", ref="refs/pull/7/merge")
+        validate("android", evidence("full"), event="pull_request", ref="refs/pull/7/merge")
+        validate("pr", evidence("full"), event="pull_request", ref="refs/pull/7/merge")

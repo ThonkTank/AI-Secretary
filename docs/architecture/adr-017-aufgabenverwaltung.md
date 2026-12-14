@@ -51,8 +51,10 @@ Position relativ zum Ziel. `MoveTaskStep` und `SwapTaskSteps` hängen nur vom
 `CatalogRepository`, `StepRepository` und `TodayRepository` ab. Für offene Quell- und Zielvorkommen derselben Tageszeit
 wird der heutige Schrittzustand samt aktueller Reward-Zuordnung mitverschoben. Existiert kein
 passendes Zielvorkommen, ändert sich nur die Definition für künftige Materialisierungen; der
-unzuordenbare heutige Snapshot bleibt bestehen. Geerntete und abgeschlossene Historie wird nie
-verändert.
+unzuordenbare heutige Snapshot bleibt samt seiner Ausführungsreihenfolge bestehen. Auch bei
+mehreren Tageszeiten werden nur Vorkommen mit tatsächlich umgehängten Schritten nachsortiert;
+ein gemeinsamer Slot ohne die benötigten Snapshots genügt dafür nicht. Geerntete und
+abgeschlossene Historie wird nie verändert.
 
 ## Konsequenzen
 

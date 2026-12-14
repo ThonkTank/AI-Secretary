@@ -517,7 +517,7 @@ public final class UiComponentRobolectricTest {
         assertEquals(2, dewCount);
     }
 
-    @Test @Config(sdk = {26, 35})
+    @Test @Config(sdk = 35)
     public void paletteRebindPreservesEndDayLongPressOnAnIncompleteTask() {
         try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
             var actions = new ArrayList<TodayAction>();

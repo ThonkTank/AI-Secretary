@@ -88,8 +88,7 @@ public final class TodayQueue {
             } else {
                 List<OccurrenceStep> visible = new ArrayList<>(task.steps);
                 visible.removeIf(step -> !step.done && held.contains(step.id));
-                filtered = new Entry(new DashboardTask(task.task, task.occurrence, visible, task.done,
-                        task.stepEarnedXp, task.awardedXp, task.displaySlot, task.backlogCount, task.stepPlannedXp, task.collectedStepXp));
+                filtered = new Entry(task.withVisibleSteps(visible));
             }
             filtered.slot = slot;
             return filtered;
@@ -136,10 +135,36 @@ public final class TodayQueue {
         return select(rows, placements, hidden, resumptions, date, showHidden, (row, held) -> row);
     }
 
+    /** One transaction-local order; visible movement anchors share its Position instances. */
+    public static final class Movement {
+        private final List<Position> canonical;
+        private final List<Position> visible;
+
+        private Movement(List<Position> canonical, List<Position> visible) {
+            this.canonical = canonical;
+            this.visible = visible;
+        }
+
+        public List<Position> canonical() { return canonical; }
+        public List<Position> visible() { return visible; }
+    }
+
+    public static Movement movement(List<Position> rows, Map<String, TodayPlacement> placements,
+                                    Set<String> hidden, List<TaskResumption> resumptions, LocalDate date) {
+        List<Position> canonical = ordered(rows, placements, date);
+        return new Movement(canonical, project(canonical, hidden, resumptions, date, false, (row, held) -> row));
+    }
+
     private static <P extends Position> List<P> select(List<P> rows, Map<String, TodayPlacement> placements,
             Set<String> hidden, List<TaskResumption> resumptions, LocalDate date, boolean showHidden,
             java.util.function.BiFunction<P, Set<String>, P> withoutHeldSteps) {
-        List<P> result = ordered(rows, placements, date);
+        return project(ordered(rows, placements, date), hidden, resumptions, date, showHidden, withoutHeldSteps);
+    }
+
+    private static <P extends Position> List<P> project(List<P> canonical, Set<String> hidden,
+            List<TaskResumption> resumptions, LocalDate date, boolean showHidden,
+            java.util.function.BiFunction<P, Set<String>, P> withoutHeldSteps) {
+        List<P> result = new ArrayList<>(canonical);
         result.removeIf(entry -> hidden.contains(entry.key()) != showHidden);
         if (showHidden || resumptions.isEmpty()) return result;
         Map<String, List<TaskResumption>> heldByOwner = new HashMap<>();

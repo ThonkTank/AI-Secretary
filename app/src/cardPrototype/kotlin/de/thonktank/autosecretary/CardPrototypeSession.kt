@@ -118,8 +118,9 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
         PreferenceInvalidationSource(preferences),
         ClockInvalidationSource(clock) { TimeSignalSubscription { } }, mainExecutor)
     private val texts = AndroidUiTextProvider(sandbox)
-    val editor = TaskEditorViewModel(cases.catalog, cases.flows, cases.today,
-        clock, logger, texts, SavedStateHandle(), editorWorker, null,
+    private val currentDay = cases.currentDay { }
+    val editor = TaskEditorViewModel(cases.catalog, currentDay,
+        clock, logger, texts, SavedStateHandle(), editorWorker,
         File(sandbox.cacheDir, "editor-sessions"))
     private val navigator = AppNavigator { destination ->
         if (!closed.get() && destination is AppDestination.TaskEditor) {
@@ -129,8 +130,7 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
         }
     }
     val today = TodayViewModel(cases.today, cases.catalog,
-        DashboardPresenter(clock, cases.today.loadDashboard, cases.today.materializeDue,
-            DashboardUiMapper(texts)), calendar, preferences, clock, logger, texts,
+        DashboardPresenter(clock, cases.today.loadDashboard, DashboardUiMapper(texts), currentDay), calendar, preferences, clock, logger, texts,
         invalidations, timers, navigator, SavedStateHandle(), todayWorker, mainExecutor)
     val management = TaskManagementViewModel(cases.catalog.loadTaskCatalog, cases.catalog.update,
         cases.catalog.moveScheduleEntry, cases.catalog.moveTaskStep, cases.catalog.swapTaskSteps, cases.catalog.delete,

@@ -26,7 +26,10 @@ def validate(stage: str, needs: dict, *, event: str, ref: str,
         raise ValueError("Unsupported or missing policy version")
     if outputs.get("release_required") not in {"true", "false"}:
         raise ValueError("Missing release decision")
-    scope = ChangeScope(outputs.get("verification_profile"), outputs["release_required"] == "true")
+    if outputs.get("soak_required") not in {"true", "false"}:
+        raise ValueError("Missing soak decision")
+    scope = ChangeScope(outputs.get("verification_profile"), outputs["release_required"] == "true",
+                        soak_required=outputs["soak_required"] == "true")
     expected = dict(line.split("=", 1) for line in scope.github_output().splitlines())
     for key, value in expected.items():
         if key == "verification_reasons":
@@ -54,11 +57,14 @@ def validate(stage: str, needs: dict, *, event: str, ref: str,
         for name, value in (
             ("current run ID", run_id), ("current run attempt", run_attempt),
             ("candidate artifact ID", candidate.get("candidate_artifact_id")),
+            ("upgrade evidence artifact ID", candidate.get("upgrade_evidence_artifact_id")),
             ("candidate run ID", candidate.get("candidate_run_id")),
             ("candidate run attempt", candidate.get("candidate_run_attempt")),
         ):
             if not isinstance(value, str) or re.fullmatch(r"[1-9][0-9]*", value) is None:
                 raise ValueError(f"{name} must be a single positive decimal integer")
+        if candidate["candidate_artifact_id"] == candidate["upgrade_evidence_artifact_id"]:
+            raise ValueError("Candidate and upgrade evidence must be distinct artifacts")
         if candidate["candidate_run_id"] != run_id:
             raise ValueError("Candidate belongs to a different workflow run")
         # A selective downstream rerun retains the successful producer's outputs.
@@ -83,14 +89,13 @@ def validate(stage: str, needs: dict, *, event: str, ref: str,
     if stage == "quality":
         if not scope.quality_required:
             raise ValueError("Quality aggregate must be skipped for docs")
-        selected("quality-contracts", True)
-        selected("quality-goldens", scope.goldens_required)
-        selected("quality-build", scope.build_required)
+        selected("quality-host", True)
+        selected("quality-android", scope.instrumentation_required)
     elif stage in {"android", "pr"}:
         result("quality", "success" if scope.quality_required else "skipped")
         if stage == "android":
-            selected("instrumentation", scope.normal_instrumentation_required)
-            selected("animation-instrumentation", scope.instrumentation_required)
+            selected("quality-android", scope.instrumentation_required)
+            selected("gesture-soak", scope.soak_required)
         else:
             if event != "pull_request":
                 raise ValueError("PR gate requires a pull_request event")

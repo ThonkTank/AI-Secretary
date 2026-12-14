@@ -13,7 +13,6 @@ import java.util.function.Supplier;
 /** Binds conversation updates only while the assistant tab is visible. */
 public final class SecretaryScreenBinding implements SecretaryComposeHostView.Listener {
     private final SecretaryViewModel model;
-    private final Supplier<LocalDate> date;
     private final Supplier<TodayUiModel> day;
     private final Consumer<String> openTask;
     private SecretaryComposeHostView view;
@@ -23,7 +22,6 @@ public final class SecretaryScreenBinding implements SecretaryComposeHostView.Li
                                   Supplier<LocalDate> date, Supplier<TodayUiModel> day,
                                   Consumer<String> openTask) {
         this.model = model;
-        this.date = date;
         this.day = day;
         this.openTask = openTask;
         LegacyStateFlowBinder.observe(owner, model.state(), ignored -> render());
@@ -53,8 +51,8 @@ public final class SecretaryScreenBinding implements SecretaryComposeHostView.Li
         return focus == null ? null : focus.actionTarget.item.key();
     }
 
-    @Override public void onSend(String message) { model.send(message, date.get(), selectedExecution()); }
-    @Override public void onRetry(String id) { model.retry(id, date.get(), selectedExecution()); }
+    @Override public void onSend(String message) { model.send(message, selectedExecution()); }
+    @Override public void onRetry(String id) { model.retry(id, selectedExecution()); }
     @Override public void onLoadOlderMessages() { model.loadOlderMessages(); }
     @Override public void onConfirm(String id) { model.confirm(id); }
     @Override public void onReject(String id) { model.reject(id); }

@@ -4,6 +4,7 @@ import android.app.Instrumentation;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.ViewTreeObserver;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -44,6 +45,12 @@ public final class PresentationAwaiter {
         View.OnLayoutChangeListener layout = (view, left, top, right, bottom,
                                               oldLeft, oldTop, oldRight, oldBottom) ->
                 evaluate.run();
+        // Compose state may change within a fixed-size Android host. A real frame
+        // is the signal in that case, rather than a fixed-delay state polling loop.
+        ViewTreeObserver.OnPreDrawListener frame = () -> {
+            evaluate.run();
+            return true;
+        };
         View.OnAttachStateChangeListener attachment = new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) { evaluate.run(); }
             @Override public void onViewDetachedFromWindow(View view) { evaluate.run(); }
@@ -53,6 +60,7 @@ public final class PresentationAwaiter {
                 if (view == null) continue;
                 view.addOnLayoutChangeListener(layout);
                 view.addOnAttachStateChangeListener(attachment);
+                view.getViewTreeObserver().addOnPreDrawListener(frame);
             }
             evaluate.run();
         });
@@ -71,6 +79,8 @@ public final class PresentationAwaiter {
                     if (view == null) continue;
                     view.removeOnLayoutChangeListener(layout);
                     view.removeOnAttachStateChangeListener(attachment);
+                    if (view.getViewTreeObserver().isAlive())
+                        view.getViewTreeObserver().removeOnPreDrawListener(frame);
                 }
             });
         }
