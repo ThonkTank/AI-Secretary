@@ -603,6 +603,114 @@ public final class CurrentUpgradeSmokeRoomTest {
         } finally { context.deleteDatabase(name); }
     }
 
+    @Test public void historicalGapsAreCompactedOnlyWhenZeroOrPositiveCompletionIsUndone() throws Exception {
+        for (boolean positive : new boolean[]{false, true}) verifyHistoricalPositionUndo(positive);
+    }
+
+    private void verifyHistoricalPositionUndo(boolean positive) throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        String name = "historical-position-undo-" + java.util.UUID.randomUUID();
+        LocalDate day = LocalDate.of(2026, 9, 12);
+        String task = "current-smoke-task", target = "current-smoke-history";
+        JSONObject base = readFixture(37, day);
+        JSONObject taskRow = seedRows(base, "tasks").getJSONObject(0)
+                .put("lastCompletedOn", day.toString());
+        JSONObject completed = seedRows(base, "occurrences").getJSONObject(0)
+                .put("scheduledOn", day.toString()).put("completedOn", day.toString());
+        JSONObject other = new JSONObject(completed.toString()).put("id", "other-history")
+                .put("scheduledOn", day.minusDays(1).toString())
+                .put("completedOn", day.minusDays(1).toString()).put("sourceKey", "other:history");
+        JSONObject template = seedRows(base, "task_steps").getJSONObject(0);
+        JSONObject snapshot = seedRows(base, "occurrence_steps").getJSONObject(2);
+        JSONArray templates = new JSONArray(), snapshots = new JSONArray();
+        // A synthetic pre-upgrade state after removal and completion: distinct definition and
+        // snapshot order, with the old positions retained on the closed occurrence.
+        String[] order = {"b", "c", "a"};
+        for (int i = 0; i < 3; i++) {
+            String id = String.valueOf((char) ('a' + i));
+            templates.put(positionRow(template, "template-" + id, "taskId", task, 2 + i * 2)
+                    .put("text", id));
+            snapshots.put(positionRow(snapshot, "snapshot-" + order[i], "occurrenceId", target, 2 + i * 2)
+                    .put("text", order[i]).put("sourceTemplateId", "template-" + order[i])
+                    .put("comboOwnerId", "step:template-" + order[i]));
+        }
+        snapshots.put(positionRow(snapshot, "other-step", "occurrenceId", "other-history", 5)
+                .put("comboOwnerId", "step:other-step"));
+        JSONObject fixture = new JSONObject().put("seed", new JSONArray()
+                .put(new JSONObject().put("table", "tasks").put("rows", new JSONArray().put(taskRow)))
+                .put(new JSONObject().put("table", "task_steps").put("rows", templates))
+                .put(new JSONObject().put("table", "occurrences").put("rows", new JSONArray().put(completed).put(other)))
+                .put(new JSONObject().put("table", "occurrence_steps").put("rows", snapshots)));
+        String targetRows = "SELECT * FROM occurrence_steps WHERE occurrenceId='" + target + "' ORDER BY id";
+        String otherRows = "SELECT * FROM occurrence_steps WHERE occurrenceId='other-history' ORDER BY id";
+        List<List<String>> expectedTarget, expectedOther;
+        Clock clock = new Clock() {
+            public LocalDate today() { return day; }
+            public LocalTime time() { return LocalTime.NOON; }
+        };
+        try {
+            try (SupportSQLiteOpenHelper old = source(context, name, 37, fixture)) {
+                var sql = old.getWritableDatabase();
+                sql.execSQL("INSERT INTO stats(id,xp) VALUES(1,?)", new Object[]{positive ? 48 : 41});
+                if (positive) {
+                    sql.execSQL("INSERT INTO reward_bookings(id,transactionId,occurrenceId,effectiveOccurrenceId,"
+                            + "occurrenceStepId,ownerId,kind,target,xpDelta,comboPointDelta,bookedOn) "
+                            + "VALUES('old-step','old-step-tx',?,?,'snapshot-b','step:template-b',"
+                            + "'STEP_EARNED','VESSEL',7,0,?)", new Object[]{target, target, day.toString()});
+                    sql.execSQL("INSERT INTO reward_bookings(id,transactionId,occurrenceId,effectiveOccurrenceId,"
+                            + "ownerId,kind,target,xpDelta,comboPointDelta,bookedOn) "
+                            + "VALUES('old-harvest','old-harvest-tx',?,?,'task:current-smoke-task',"
+                            + "'ROUTINE_HARVEST','HEAD',7,0,?)", new Object[]{target, target, day.toString()});
+                }
+                expectedTarget = rows(sql, targetRows);
+                expectedOther = rows(sql, otherRows);
+            }
+            AppDatabase database = openMigrated(context, name);
+            try {
+                var sql = database.getOpenHelper().getWritableDatabase();
+                var repository = new RoomRepositoryFixture(database);
+                var useCases = new ApplicationUseCaseComposition(database, clock,
+                        () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
+                var taskId = de.thonktank.autosecretary.domain.model.TaskId.of(task);
+                assertEquals(List.of(0, 1, 2), repository.steps.templates(taskId).stream()
+                        .map(row -> row.position).toList());
+                assertEquals(expectedTarget, rows(sql, targetRows));
+                assertEquals(expectedOther, rows(sql, otherRows));
+                var undo = useCases.today.undoOccurrence.execute(target);
+                assertEquals(positive ? -7 : 0, undo.xp);
+                assertEquals(positive ? 1 : 0, undo.bookings.size());
+                if (positive) assertEquals("old-harvest", undo.bookings.get(0).reversesBookingId);
+                assertEquals(41, repository.today.xp());
+                assertEquals("OPEN", repository.today.findOccurrence(target).state.name());
+                for (List<String> row : expectedTarget)
+                    row.set(2, Integer.toString(java.util.Arrays.asList(order).indexOf(row.get(0).substring(9))));
+                assertEquals(expectedTarget, rows(sql, targetRows));
+                assertEquals(expectedOther, rows(sql, otherRows));
+            } finally { database.close(); }
+            AppDatabase reopened = openMigrated(context, name);
+            try {
+                var sql = reopened.getOpenHelper().getWritableDatabase();
+                var repository = new RoomRepositoryFixture(reopened);
+                var taskId = de.thonktank.autosecretary.domain.model.TaskId.of(task);
+                assertEquals(expectedTarget, rows(sql, targetRows));
+                var move = new de.thonktank.autosecretary.domain.steps.MoveTaskStep(
+                        repository.catalog, repository.steps, repository.today, repository.transactions);
+                var result = move.execute(new de.thonktank.autosecretary.domain.steps.StepMoveRequest(
+                        de.thonktank.autosecretary.domain.model.TaskStepId.of("template-c"), taskId,
+                        java.util.Optional.of(de.thonktank.autosecretary.domain.model.TaskStepId.of("template-a"))));
+                assertEquals(de.thonktank.autosecretary.domain.steps.StepTransferResult.DEFINITION_AND_TODAY_MOVED, result);
+                assertEquals(List.of("template-c", "template-a", "template-b"),
+                        repository.steps.templates(taskId).stream().map(row -> row.id).toList());
+                assertEquals(List.of("snapshot-c", "snapshot-a", "snapshot-b"),
+                        repository.steps.occurrenceSteps(target).stream().map(row -> row.id).toList());
+                assertEquals(expectedOther, rows(sql, otherRows));
+                assertEquals(positive ? 3 : 0, repository.today.rewardBookings(target).size());
+                assertEquals(41, repository.today.xp());
+                try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
+            } finally { reopened.close(); }
+        } finally { context.deleteDatabase(name); }
+    }
+
     private static JSONArray seedRows(JSONObject fixture, String table) throws Exception {
         JSONArray seed = fixture.getJSONArray("seed");
         for (int i = 0; i < seed.length(); i++) {
