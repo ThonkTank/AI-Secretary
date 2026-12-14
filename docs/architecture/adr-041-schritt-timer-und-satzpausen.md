@@ -10,14 +10,16 @@ Korrekturen vorhandener Satzwerte und die kompakte Planwert-Advance-Aktion start
 gesperrt; die Pause kann jederzeit übersprungen werden.
 
 Die Pausenlänge ist pro Schritt `INHERIT`, `CUSTOM` oder `OFF`. Neue und migrierte
-`SETS_REPS`-Schritte erben die globale Options-Vorgabe von 60 Sekunden. Andere Mengenarten sind
+`SETS_REPS`-Schritte verwenden beim Neusatz die jeweils aktuelle globale Options-Vorgabe
+(Initialwert 60 Sekunden). Andere Mengenarten sind
 immer `OFF`. Dauerwerte werden im Editor als Minuten und Sekunden eingegeben.
 
 ## Laufzeitvertrag
 
 Jeder Countdown wird als unabhängige `timer_sessions`-Zeile in Room gespeichert. Mehrere Schritte
-können parallel laufen; ein zweiter Start desselben Timer-Typs auf demselben Schritt ist
-idempotent. Laufende Timer verwenden `elapsedRealtime` im aktuellen Boot und zusätzlich eine
+können parallel laufen; ein zweiter Start desselben Timer-Typs auf demselben Schritt lässt eine
+laufende oder pausierte Sitzung unverändert. Eine beendete Sitzung wird beim Neustart durch eine
+neue Sitzungs-ID ersetzt. Laufende Timer verwenden `elapsedRealtime` im aktuellen Boot und zusätzlich eine
 Epoch-Deadline zur Rekonstruktion nach Prozessende, Paketaktualisierung oder Neustart. Pause,
 Fortsetzen, Zurücksetzen und Überspringen werden ebenfalls persistiert. Der reguläre Neusatzbefehl
 prüft laufende oder pausierte REST-Sitzungen in seiner Ausführungstransaktion und schreibt die
