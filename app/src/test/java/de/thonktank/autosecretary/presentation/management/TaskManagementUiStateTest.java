@@ -2,6 +2,13 @@ package de.thonktank.autosecretary.presentation.management;
 
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
+import de.thonktank.autosecretary.presentation.today.CalendarEventSnapshot;
+import de.thonktank.autosecretary.presentation.today.TaskActionTarget;
+import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
+import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
+import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
+import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 
 import de.thonktank.autosecretary.*;
 
@@ -10,6 +17,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
+import de.thonktank.autosecretary.domain.model.RewardBreakdown;
+import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.domain.model.StepAmount;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskCatalog;
@@ -24,6 +33,7 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 
 public final class TaskManagementUiStateTest {
     private static final LocalDate MONDAY = LocalDate.of(2026, 8, 17);
@@ -73,6 +83,49 @@ public final class TaskManagementUiStateTest {
 
         state = state.withWeekday(1);
         assertEquals(3, state.schedule.size());
+    }
+
+    @Test public void sortWeekdayDoesNotRestrictNormalCardsOrSharedCatalog() {
+        TaskManagementUiState normal = TaskManagementUiState.empty().withCatalog(catalog());
+        TaskManagementUiState sorted = normal.withMode(TaskManagementUiState.Mode.SORT).withWeekday(2);
+        assertEquals(2, sorted.schedule.size());
+        assertTrue(sorted.schedule.stream().allMatch(row -> row.taskId.equals("gym")));
+        assertEquals(normal.tasks.size(), sorted.tasks.size());
+        assertEquals(normal.listCatalog.placements.size(), sorted.listCatalog.placements.size());
+        assertEquals(normal.filter, sorted.listCatalog.filter);
+
+        TaskManagementUiState returned = sorted.withMode(TaskManagementUiState.Mode.LIST);
+        assertEquals(3, returned.tasks.size());
+        assertTrue(returned.tasks.stream().anyMatch(row -> row.task.id.value.equals("weekday")));
+        assertEquals(1, returned.withQuery("Büro").tasks.size());
+        assertEquals(1, returned.withSlots(EnumSet.of(TaskSlot.MIDDAY))
+                .withRecurrences(EnumSet.of(Recurrence.WEEKDAYS)).tasks.size());
+    }
+
+    @Test public void sortWeekdayDoesNotHideTodayExecutionCalendarOrAllTemplates() {
+        TaskManagementUiState sorted = TaskManagementUiState.empty().withCatalog(catalog())
+                .withMode(TaskManagementUiState.Mode.SORT).withWeekday(2);
+        TaskActionTarget target = TaskActionTarget.of("weekday", TodayItemTarget.occurrence("work"),
+                "Büro", TaskSlot.MIDDAY, true, false);
+        TimelineItemUiModel execution = TimelineItemUiModel.task(TimelineTaskUiModel.of(
+                target, "weekday", "Büro", TaskSlot.MIDDAY, "", List.of(),
+                false, false, 1, RewardBreakdown.fromStage(0, 0)));
+        TimelineItemUiModel event = TimelineItemUiModel.event(
+                new CalendarEventSnapshot("12:00", "Termin", 720));
+        TodayUiModel today = new TodayUiModel(new XpProgress(0), null,
+                List.of(execution, event), List.of());
+
+        for (TaskManagementUiState state : List.of(sorted, sorted.withMode(TaskManagementUiState.Mode.LIST))) {
+            var todayRows = TaskListProjection.rows(today, state.listCatalog, false, false);
+            assertEquals(2, todayRows.size());
+            assertTrue(todayRows.stream().anyMatch(row -> row.entry() == execution));
+            assertTrue(todayRows.stream().anyMatch(row -> row.entry() == event));
+            var allRows = TaskListProjection.rows(today, state.listCatalog, true, false);
+            assertEquals(3, allRows.size());
+            assertTrue(allRows.stream().anyMatch(row -> row.entry() == execution));
+            assertEquals(2, allRows.stream().filter(row -> row.entry() == null
+                    && row.definition().task.id.value.equals("gym")).count());
+        }
     }
 
     @Test public void archiveIsHiddenByDefaultAndReadablyFilterable() {
