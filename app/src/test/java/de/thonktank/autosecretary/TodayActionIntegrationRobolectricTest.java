@@ -483,6 +483,45 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(xpBeforeHarvest + again.xp, repository.today.xp());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
         assertEquals(other.id, repository.today.openOccurrence(task, otherSlot).id);
+
+        // A stale history command from yesterday must not reverse the new harvest.
+        day = day.plusDays(1);
+        var beforeLateUndo = domainSnapshot();
+        useCases.today.undoOccurrence.execute(target.id);
+        assertEquals(beforeLateUndo, domainSnapshot());
+    }
+
+    @Test public void zeroResultUndoReopensOnlyItsSlotWithoutCreatingBookings() {
+        TaskId task = useCases.catalog.create.execute(new TaskDefinition("Nullergebnis", null,
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
+                TaskBoundKind.FOREVER, null, null, null, null, "",
+                MissedOccurrenceMode.COLLAPSE, List.of(
+                        StepTestFixtures.definition(null, 0, "Wiederholungen", 0, 0,
+                                StepAmount.repetitions(10), "", StepActivationKind.SCHEDULED))));
+        useCases.today.materializeDue.execute();
+        Occurrence target = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        Occurrence other = repository.today.openOccurrence(task, TaskSlot.EVENING);
+        String step = repository.steps.occurrenceSteps(target.id).get(0).id;
+        assertEquals(0, useCases.today.recordRepetitionResult.execute(step, 0).xp);
+        assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
+        assertTrue(repository.today.rewardBookings(target.id).isEmpty());
+        int xp = repository.today.xp();
+        reopen();
+        var history = viewModel.state().getValue().today().completedToday.stream()
+                .filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
+        assertTrue(history.undoAvailable);
+        viewModel.dispatch(TodayAction.undoOccurrence(history.occurrenceId));
+        render();
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(target.id).state);
+        assertEquals(List.of(0), repository.steps.findOccurrenceStep(step).repetitionProgress.repetitions());
+        assertTrue(repository.today.rewardBookings(target.id).isEmpty());
+        assertEquals(xp, repository.today.xp());
+        assertEquals(other.id, repository.today.openOccurrence(task, TaskSlot.EVENING).id);
+        assertEquals(other.sortOrder, repository.today.findOccurrence(other.id).sortOrder);
+        var after = domainSnapshot();
+        useCases.today.undoOccurrence.execute(target.id);
+        assertEquals(after, domainSnapshot());
     }
 
     @Test public void sameSlotBacklogBlocksUndoEvenWhenHidden() {
@@ -548,7 +587,44 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(0, completed.awardedXp);
         reopen();
         assertOrder();
-        assertTrue(viewModel.state().getValue().today().completedToday.get(0).endedForToday);
+        var history = viewModel.state().getValue().today().completedToday.get(0);
+        assertTrue(history.endedForToday);
+        assertTrue(history.undoAvailable);
+        viewModel.dispatch(TodayAction.undoOccurrence(history.occurrenceId));
+        render();
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(history.occurrenceId).state);
+        assertTrue(repository.today.rewardBookings(history.occurrenceId).isEmpty());
+        assertOrder("Anrufen");
+    }
+
+    @Test public void accumulatingDayEndCanBeUndoneDespiteSameSlotBacklog() {
+        TaskId task = useCases.catalog.create.execute(new TaskDefinition("Tagesende mit Rückstand", null,
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit,
+                TaskBoundKind.FOREVER, null, null, null, null, "",
+                MissedOccurrenceMode.ACCUMULATE, List.of()));
+        useCases.today.materializeDue.execute();
+        day = day.plusDays(1);
+        useCases.today.materializeDue.execute();
+        Occurrence target = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        int xp = repository.today.xp();
+        assertEquals(0, useCases.today.harvest.endForToday(target.id, day).xp);
+        assertEquals(OccurrenceState.ENDED_FOR_TODAY, repository.today.findOccurrence(target.id).state);
+        Occurrence backlog = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        assertNotNull(backlog);
+        assertNotEquals(target.id, backlog.id);
+        reopen();
+        var history = viewModel.state().getValue().today().completedToday.stream()
+                .filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
+        assertTrue(history.endedForToday);
+        assertTrue(history.undoAvailable);
+        viewModel.dispatch(TodayAction.undoOccurrence(history.occurrenceId));
+        render();
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(target.id).state);
+        assertEquals(target.id, repository.today.openOccurrence(task, TaskSlot.MORNING).id);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(backlog.id).state);
+        assertEquals(backlog.sortOrder, repository.today.findOccurrence(backlog.id).sortOrder);
+        assertTrue(repository.today.rewardBookings(target.id).isEmpty());
+        assertEquals(xp, repository.today.xp());
     }
 
     @Test public void accumulatingSlotStaysClosedUntilTomorrowAndCarriesRemainingWorkOnce() {
