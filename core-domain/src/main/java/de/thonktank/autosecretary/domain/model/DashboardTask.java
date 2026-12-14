@@ -19,6 +19,8 @@ public final class DashboardTask {
     public final int remainingVesselXp;
     public final TaskSlot displaySlot;
     public final int backlogCount;
+    /** Availability with respect to the open queue; the write transaction checks all other conditions. */
+    public final boolean undoAvailable;
 
     /** Explicitly empty ledger, e.g. a template or a widget fixture without bookings. */
     public DashboardTask(Task task, Occurrence occurrence, List<OccurrenceStep> steps, boolean done) {
@@ -27,20 +29,22 @@ public final class DashboardTask {
 
     public DashboardTask(Task task, Occurrence occurrence, List<OccurrenceStep> steps, boolean done,
                          TaskSlot displaySlot) {
-        this(task, occurrence, steps, done, new RewardLedger(Collections.emptyList()), displaySlot, 0);
+        this(task, occurrence, steps, done, new RewardLedger(Collections.emptyList()), displaySlot, 0, false);
     }
 
     public DashboardTask(Task task, Occurrence occurrence, List<OccurrenceStep> steps, boolean done,
-                         RewardLedger ledger, TaskSlot displaySlot, int backlogCount) {
+                         RewardLedger ledger, TaskSlot displaySlot, int backlogCount,
+                         boolean undoAvailable) {
         this(task, occurrence, steps, done, !steps.isEmpty(), ledger.stepVesselXp(),
                 ledger.netHeadXp(), ledger.stepDisplayPlans(), ledger.collectedStepXp(),
-                ledger.remainingVesselXp(), displaySlot, backlogCount);
+                ledger.remainingVesselXp(), displaySlot, backlogCount, undoAvailable);
     }
 
     private DashboardTask(Task task, Occurrence occurrence, List<OccurrenceStep> steps, boolean done,
                           boolean routine, Map<String, Integer> stepEarnedXp, int awardedXp,
                           Map<String, Integer> stepPlannedXp, int collectedStepXp,
-                          int remainingVesselXp, TaskSlot displaySlot, int backlogCount) {
+                          int remainingVesselXp, TaskSlot displaySlot, int backlogCount,
+                          boolean undoAvailable) {
         if (task == null) throw new IllegalArgumentException("Dashboard task needs a task");
         if (displaySlot == null)
             throw new IllegalArgumentException("Dashboard task needs its schedule placement");
@@ -57,11 +61,13 @@ public final class DashboardTask {
         this.remainingVesselXp = remainingVesselXp;
         this.displaySlot = displaySlot;
         this.backlogCount = Math.max(0, backlogCount);
+        this.undoAvailable = undoAvailable;
     }
 
     public DashboardTask withVisibleSteps(List<OccurrenceStep> visible) {
         return new DashboardTask(task, occurrence, visible, done, routine, stepEarnedXp,
-                awardedXp, stepPlannedXp, collectedStepXp, remainingVesselXp, displaySlot, backlogCount);
+                awardedXp, stepPlannedXp, collectedStepXp, remainingVesselXp, displaySlot, backlogCount,
+                undoAvailable);
     }
 
     public int earnedXp(String stepId) { return Math.max(0, stepEarnedXp.getOrDefault(stepId, 0)); }

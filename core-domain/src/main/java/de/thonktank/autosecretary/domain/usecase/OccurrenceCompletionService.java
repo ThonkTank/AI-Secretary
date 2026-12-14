@@ -292,15 +292,15 @@ public final class OccurrenceCompletionService {
         if (occurrence == null || task == null || !occurrence.state.isClosedForHistory()
                 || !clock.today().equals(occurrence.completedOn)) return RewardReceipt.none();
         if (!flows.canReopenOccurrence(occurrence)) return RewardReceipt.none();
-        Occurrence otherOpen = today.earliestOpenOccurrence(task.id);
+        boolean blocked = switch (UndoQueueConflict.scope(occurrence, task)) {
+            case NONE -> false;
+            case TASK -> today.earliestOpenOccurrence(task.id) != null;
+            case SLOT -> today.openOccurrence(task.id, occurrence.slot) != null;
+            case SLOT_INCLUDING_FLOW -> today.occurrences(task.id).stream().anyMatch(value ->
+                    value.state == OccurrenceState.OPEN && value.slot == occurrence.slot);
+        };
+        if (blocked) return RewardReceipt.none();
         boolean endedToday = occurrence.state == OccurrenceState.ENDED_FOR_TODAY;
-        if (!endedToday && occurrence.kind != OccurrenceKind.FLOW_STEP && otherOpen != null
-                && !otherOpen.id.equals(occurrence.id)) return RewardReceipt.none();
-        if (endedToday && task.missedOccurrenceMode
-                != de.thonktank.autosecretary.domain.model.MissedOccurrenceMode.ACCUMULATE
-                && today.occurrences(task.id).stream().anyMatch(value ->
-                        value.state == OccurrenceState.OPEN && value.slot == occurrence.slot))
-            return RewardReceipt.none();
         RewardBooking original = new RewardLedger(today.rewardBookings(occurrence.id)).activeCompletionOriginal();
         if (original == null) {
             boolean completedWithZeroXp = occurrence.state.isHarvested()

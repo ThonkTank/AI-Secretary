@@ -76,9 +76,15 @@ public final class LoadDashboard {
         open.sort(Comparator.comparing((Occurrence value) -> value.scheduledOn)
                 .thenComparingInt(value -> value.sortOrder).thenComparing(value -> value.id));
         Map<String, Integer> openCounts = new HashMap<>();
+        Set<TaskId> openTasks = new HashSet<>();
+        Set<String> flowOpenSlots = new HashSet<>();
         for (Occurrence occurrence : open) {
-            if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
             String key = occurrence.taskId.value + '|' + occurrence.slot.name();
+            if (occurrence.kind == OccurrenceKind.FLOW_STEP) {
+                flowOpenSlots.add(key);
+                continue;
+            }
+            openTasks.add(occurrence.taskId);
             openCounts.put(key, openCounts.getOrDefault(key, 0) + 1);
         }
         var accumulatedSlots = new TodayQueue.AccumulatedSlots();
@@ -93,13 +99,13 @@ public final class LoadDashboard {
             if (task.kind == TaskKind.FLOW) continue;
             String key = occurrence.taskId.value + '|' + occurrence.slot.name();
             if (!accumulatedSlots.include(task.id.value, occurrence.slot, task.missedOccurrenceMode)) {
-                additional.add(item(task, occurrence, steps, rewards, false, 0));
+                additional.add(item(task, occurrence, steps, rewards, false, 0, false));
                 continue;
             }
             int backlog = occurrence.kind != OccurrenceKind.FLOW_STEP
                     && task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
                     ? Math.max(0, openCounts.getOrDefault(key, 1) - 1) : 0;
-            result.add(item(task, occurrence, steps, rewards, false, backlog));
+            result.add(item(task, occurrence, steps, rewards, false, backlog, false));
             included.add(task.id);
         }
         for (Task task : tasks.values())
@@ -113,7 +119,14 @@ public final class LoadDashboard {
             if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
             Task task = tasks.get(occurrence.taskId);
             if (task == null) continue;
-            result.add(item(task, occurrence, steps, rewards, true, 0));
+            String key = occurrence.taskId.value + '|' + occurrence.slot.name();
+            boolean blocked = switch (UndoQueueConflict.scope(occurrence, task)) {
+                case NONE -> false;
+                case TASK -> openTasks.contains(task.id);
+                case SLOT -> openCounts.containsKey(key);
+                case SLOT_INCLUDING_FLOW -> openCounts.containsKey(key) || flowOpenSlots.contains(key);
+            };
+            result.add(item(task, occurrence, steps, rewards, true, 0, !blocked));
             included.add(task.id);
         }
         for (Task task : tasks.values())
@@ -137,11 +150,11 @@ public final class LoadDashboard {
     private static DashboardTask item(Task task, Occurrence occurrence,
                                       Map<String, List<OccurrenceStep>> steps,
                                       Map<String, List<RewardBooking>> rewards, boolean done,
-                                      int backlogCount) {
+                                      int backlogCount, boolean undoAvailable) {
         List<OccurrenceStep> values = steps.get(occurrence.id);
         RewardLedger ledger = new RewardLedger(rewards.getOrDefault(occurrence.id, java.util.Collections.emptyList()));
         return new DashboardTask(task, occurrence, values == null ? new ArrayList<>() : values,
-                done, ledger, occurrence.slot, backlogCount);
+                done, ledger, occurrence.slot, backlogCount, undoAvailable);
     }
 
     private static Map<String, List<OccurrenceStep>> groupSteps(List<OccurrenceStep> values) {

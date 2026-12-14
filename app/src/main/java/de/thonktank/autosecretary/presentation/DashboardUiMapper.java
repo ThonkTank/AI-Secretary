@@ -109,8 +109,8 @@ public final class DashboardUiMapper {
                 if (item.occurrence != null)
                     completed.add(item.occurrence.state
                             == OccurrenceState.ENDED_FOR_TODAY
-                            ? CompletedTaskUiModel.endedForToday(item.occurrence.id, item.task.title, item.awardedXp)
-                            : CompletedTaskUiModel.of(item.occurrence.id, item.task.title, item.awardedXp, true));
+                            ? CompletedTaskUiModel.endedForToday(item.occurrence.id, item.task.title, item.awardedXp, item.undoAvailable)
+                            : CompletedTaskUiModel.of(item.occurrence.id, item.task.title, item.awardedXp, item.undoAvailable));
             }
         }
         List<TodayUiModel.OpenTask> other = new ArrayList<>();

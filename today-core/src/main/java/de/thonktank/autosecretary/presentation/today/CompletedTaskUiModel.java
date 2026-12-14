@@ -24,7 +24,8 @@ public final class CompletedTaskUiModel {
                                            boolean undoAvailable) {
         return new CompletedTaskUiModel(occurrenceId, title, awardedXp, undoAvailable, false);
     }
-    public static CompletedTaskUiModel endedForToday(String occurrenceId, String title, int xp) {
-        return new CompletedTaskUiModel(occurrenceId, title, xp, true, true);
+    public static CompletedTaskUiModel endedForToday(String occurrenceId, String title, int xp,
+                                                      boolean undoAvailable) {
+        return new CompletedTaskUiModel(occurrenceId, title, xp, undoAvailable, true);
     }
 }
