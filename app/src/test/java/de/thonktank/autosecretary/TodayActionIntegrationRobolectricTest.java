@@ -169,6 +169,91 @@ public final class TodayActionIntegrationRobolectricTest {
         }
     }
 
+    @Test public void recordedSetBlocksAnotherWriteBeforeTimerExecutorRuns() {
+        Deque<Runnable> timerQueue = new ArrayDeque<>();
+        List<String> scheduled = new ArrayList<>();
+        TimerManager timers = queuedRestManager(timerQueue::addLast, scheduled);
+        String stepId = mountRestTraining(timers);
+        viewModel.dispatch(TodayAction.adjustRepetition(stepId, 1));
+        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+        assertEquals(List.of(13),
+                repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+        assertTrue(viewModel.state().getValue().runningActions.isEmpty());
+        assertTrue(scheduled.isEmpty());
+
+        Map<String, List<String>> afterFirst = domainSnapshot();
+        var second = useCases.today.recordSetResult.execute(stepId, new SetResult(12));
+        assertFalse("Persisted rest must reject even a direct command before platform work", second.changed());
+        assertEquals(afterFirst, domainSnapshot());
+        List<TimerSession> persisted = new RoomTimerSessionStore(database).forStep(stepId);
+        assertEquals(1, persisted.size());
+        assertEquals(TimerSession.Kind.REST, persisted.get(0).kind);
+        assertEquals(TimerSession.State.RUNNING, persisted.get(0).state);
+        assertEquals(30, persisted.get(0).totalSeconds);
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        assertEquals(List.of(persisted.get(0).id), scheduled);
+        assertEquals(persisted.get(0).id, timers.snapshot().forStep(stepId).id);
+    }
+
+    @Test public void recordedSetRestCanBeReconstructedWithoutExecutingOldTimerQueue() {
+        Deque<Runnable> abandonedQueue = new ArrayDeque<>();
+        List<String> oldAlarms = new ArrayList<>();
+        String stepId = mountRestTraining(queuedRestManager(abandonedQueue::addLast, oldAlarms));
+        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+        assertEquals(List.of(12),
+                repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+        assertTrue(viewModel.state().getValue().runningActions.isEmpty());
+        assertTrue(oldAlarms.isEmpty());
+        List<TimerSession> before = new RoomTimerSessionStore(database).forStep(stepId);
+        Map<String, List<String>> afterFirst = domainSnapshot();
+
+        closeDatabase();
+        abandonedQueue.clear();
+        openDatabase();
+        List<String> recoveredAlarms = new ArrayList<>();
+        TimerManager recovered = queuedRestManager(Runnable::run, recoveredAlarms);
+        useCases = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
+                () -> "integration-" + ++sequence, ComboPolicySource.defaults(), recovered);
+        List<TimerSession> reopened = new RoomTimerSessionStore(database).forStep(stepId);
+        assertEquals("Required rest must survive reopening without platform work", 1, reopened.size());
+        assertEquals(1, before.size());
+        assertEquals(before.get(0).id, reopened.get(0).id);
+        assertFalse(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+        recovered.reconcile();
+        assertEquals(List.of(reopened.get(0).id), recoveredAlarms);
+        assertEquals(reopened.get(0).id, recovered.snapshot().forStep(stepId).id);
+        assertFalse(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+        assertEquals(afterFirst, domainSnapshot());
+    }
+
+    private TimerManager queuedRestManager(java.util.concurrent.Executor serial, List<String> scheduled) {
+        TimerScheduler scheduler = new TimerScheduler() {
+            @Override public boolean schedule(TimerSession session) {
+                scheduled.add(session.id);
+                return true;
+            }
+            @Override public void cancel(TimerSession session) { }
+            @Override public boolean exactAlarmsAvailable() { return true; }
+        };
+        TimerClock timerClock = new TimerClock() {
+            @Override public long elapsedRealtime() { return 100_000L; }
+            @Override public long epochMillis() { return 1_800_000_000_000L; }
+        };
+        return new TimerManager(new RoomTimerSessionStore(database), scheduler,
+                new TimerNotificationPublisher(context), timerClock, serial, logger);
+    }
+
+    private String mountRestTraining(TimerManager timers) {
+        useCases = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
+                () -> "integration-" + ++sequence, ComboPolicySource.defaults(), timers);
+        var step = StepTestFixtures.definition(null, 0, "Kniebeugen", 0, 0,
+                StepAmount.setsReps(3, 12), RestTimerPolicy.custom(30), "");
+        var task = useCases.catalog.create.execute(definition("Training", TaskSlot.MORNING, List.of(step)));
+        mount(timers);
+        title("Training");
+        return repository.steps.occurrenceSteps(repository.today.openOccurrence(task).id).get(0).id;
+    }
+
     @Test public void openingDetailLeavesQueueIntactAcrossDatabaseReopen() {
         add("A", TaskSlot.MORNING);
         add("B", TaskSlot.MIDDAY);
