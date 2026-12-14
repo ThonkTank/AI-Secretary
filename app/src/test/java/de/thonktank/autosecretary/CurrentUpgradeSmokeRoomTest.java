@@ -629,7 +629,7 @@ public final class CurrentUpgradeSmokeRoomTest {
         for (int i = 0; i < 3; i++) {
             String id = String.valueOf((char) ('a' + i));
             templates.put(positionRow(template, "template-" + id, "taskId", task, 2 + i * 2)
-                    .put("text", id));
+                    .put("text", id).put("intervalDays", 0));
             snapshots.put(positionRow(snapshot, "snapshot-" + order[i], "occurrenceId", target, 2 + i * 2)
                     .put("text", order[i]).put("sourceTemplateId", "template-" + order[i])
                     .put("comboOwnerId", "step:template-" + order[i]));
