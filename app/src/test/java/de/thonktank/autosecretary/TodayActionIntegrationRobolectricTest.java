@@ -565,6 +565,87 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
     }
 
+    @Test public void defensiveCollapseConflictBlocksHistoryUndo() {
+        TaskId task = useCases.catalog.create.execute(new TaskDefinition("COLLAPSE-Konflikt", null,
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit,
+                TaskBoundKind.FOREVER, null, null, null, null, "",
+                MissedOccurrenceMode.COLLAPSE, List.of()));
+        useCases.today.materializeDue.execute();
+        Occurrence target = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        assertTrue(useCases.today.harvest.execute(target.id).xp > 0);
+        // Defensive legacy/corrupt snapshot, not a state produced by regular COLLAPSE planning.
+        Occurrence conflict = new Occurrence("defensive-collapse-open", task, day.plusDays(1),
+                TaskSlot.MORNING, OccurrenceState.OPEN, 0, null);
+        repository.today.insertOccurrence(conflict);
+        assertEquals(conflict.id, repository.today.openOccurrence(task, TaskSlot.MORNING).id);
+        var mapper = new DashboardUiMapper(new AndroidUiTextProvider(context));
+        var history = mapper.mapOverview(useCases.today.loadDashboard.execute(day), day).completedToday
+                .stream().filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
+        assertFalse(history.undoAvailable);
+        var before = domainSnapshot();
+        useCases.today.undoOccurrence.execute(target.id);
+        assertEquals(before, domainSnapshot());
+        assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
+    }
+
+    @Test public void conditionUndoRetainsTaskWideConflictGuard() {
+        TaskId task = add("Vorhaben", TaskSlot.MORNING);
+        Task created = repository.catalog.findTask(task);
+        // Restore a legacy ongoing task; current task creation has no condition editor.
+        repository.catalog.updateTask(Task.restore(task, created.title, Recurrence.ONCE, 1, 0,
+                true, "Bedingung erfüllt", false, false, day, null, null, day,
+                created.catalogOrder, false, null, TaskBoundKind.FOREVER, null, null, null,
+                null, ""));
+        assertNull(repository.today.openOccurrence(task));
+        RewardReceipt closed = useCases.today.closeOngoing.execute(task);
+        assertTrue(closed.xp > 0);
+        Occurrence target = repository.today.occurrences(task).get(0);
+        assertEquals(OccurrenceKind.CONDITION, target.kind);
+        assertTrue(repository.catalog.findTask(task).conditionDone);
+        // Explicit persisted conflict in a different slot; the condition is task-wide.
+        Occurrence conflict = new Occurrence("defensive-condition-open", task, day,
+                TaskSlot.EVENING, OccurrenceState.OPEN, 0, null);
+        repository.today.insertOccurrence(conflict);
+        assertNotNull(repository.today.findOccurrence(conflict.id));
+        var mapper = new DashboardUiMapper(new AndroidUiTextProvider(context));
+        var history = mapper.mapOverview(useCases.today.loadDashboard.execute(day), day).completedToday
+                .stream().filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
+        assertFalse(history.undoAvailable);
+        var before = domainSnapshot();
+        useCases.today.undoOccurrence.execute(target.id);
+        assertEquals(before, domainSnapshot());
+        repository.today.deleteOccurrence(conflict.id);
+        assertTrue(mapper.mapOverview(useCases.today.loadDashboard.execute(day), day).completedToday
+                .stream().filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow()
+                .undoAvailable);
+        assertEquals(-closed.xp, useCases.today.undoOccurrence.execute(target.id).xp);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(target.id).state);
+        assertFalse(repository.catalog.findTask(task).conditionDone);
+        assertFalse(repository.catalog.findTask(task).archived);
+    }
+
+    @Test public void flowOccurrenceUndoRemainsOwnedByFlowRuntime() {
+        TaskId task = add("Flow-Schutz", TaskSlot.MORNING);
+        useCases.today.materializeDue.execute();
+        Occurrence target = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        RewardReceipt harvested = useCases.today.harvest.execute(target.id);
+        assertTrue(harvested.xp > 0);
+        // Defensive persisted FLOW_STEP fixture with a reversible original booking.
+        // Regular graph execution has its own lifecycle and does not create this harvest.
+        Occurrence flow = Occurrence.flowStep(target.id, task, day, target.slot,
+                target.sortOrder, "defensive-flow-run", 1).complete(day);
+        repository.today.updateOccurrence(flow);
+        assertEquals(OccurrenceKind.FLOW_STEP, repository.today.findOccurrence(target.id).kind);
+        assertNull(repository.today.openOccurrence(task, target.slot));
+        var mapper = new DashboardUiMapper(new AndroidUiTextProvider(context));
+        assertFalse(mapper.mapOverview(useCases.today.loadDashboard.execute(day), day).completedToday
+                .stream().anyMatch(row -> target.id.equals(row.occurrenceId)));
+        var before = domainSnapshot();
+        useCases.today.undoOccurrence.execute(target.id);
+        assertEquals(before, domainSnapshot());
+        assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
+    }
+
     @Test public void confirmedDayEndRemainsInHistoryAfterDatabaseReopen() {
         TaskId id = add("Anrufen", TaskSlot.MORNING);
         mount();
