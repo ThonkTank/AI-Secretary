@@ -312,6 +312,11 @@ final class TodayProductInteractionScenario {
     }
 
     void edgeDrag() {
+        edgeDrag(false);
+        edgeDrag(true);
+    }
+
+    private void edgeDrag(boolean preview) {
         Context context = instrumentation.getTargetContext();
         assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
         var app = AutoSecretaryApplication.from(context).container();
@@ -324,36 +329,72 @@ final class TodayProductInteractionScenario {
             app.today.materializeDue.execute();
             var initial = queue(app);
             var first = initial.stream().filter(e -> e.task != null && e.task.task.id.equals(created.get(0))).findFirst().get();
-            var activity = session.launch();
+            var activity = preview ? session.launchComposeTodayPreview() : session.launch();
             var device = UiDevice.getInstance(instrumentation);
             object(device, By.res(context.getPackageName(), "task_list_filter")).click();
             object(device, By.res(context.getPackageName(), "task_filter_query")).setText(prefix);
             object(device, By.res("android", "button1")).click();
             View root = activity.getWindow().getDecorView();
-            View title = titleView(root, first.task.task.title);
-            View sheet = ancestorSheet(title);
-            android.widget.ScrollView scroll = activity.findViewById(R.id.dashboard_scroll);
-            ViewportColumn column = activity.findViewById(R.id.dashboard_timeline);
-            Rect viewport = new Rect();
-            instrumentation.runOnMainSync(() -> scroll.getGlobalVisibleRect(viewport));
-            var bounds = object(device, By.descStartsWith(context.getString(R.string.today_open_task,
-                    first.task.task.title))).getVisibleBounds();
-            TouchGestureDriver finger = new TouchGestureDriver(instrumentation, title);
-            try {
-                finger.down(new int[]{bounds.centerX(), bounds.centerY()});
-                finger.holdForLongPress();
-                PresentationAwaiter.await(instrumentation, "Vor Randscrollen muss die Zeile angehoben sein",
-                        () -> sheet.getAlpha() == 0f, sheet);
-                app.clockInvalidations.materializeForeground();
-                finger.moveTo(new int[]{bounds.centerX(), viewport.bottom - 5});
-                PresentationAwaiter.await(instrumentation, "Randscrollen hat das Startfenster nicht verlassen",
-                        () -> !sheet.isAttachedToWindow(), column, scroll);
-                finger.moveTo(new int[]{bounds.centerX(), viewport.centerY()});
-                assertEquals(keys(initial), keys(queue(app)));
-            } finally { finger.up(); }
-            PresentationAwaiter.await(instrumentation, "Beim Drop muss die Aufgabe im neuen Fenster erscheinen",
-                    () -> !((TodayOverviewView) column.getParent()).hasPendingDrop()
-                            && column.row(first.key()) != null && column.index(first.key()) > 1, column);
+            if (preview) {
+                var filtered = initial.stream()
+                        .filter(e -> e.task != null && created.contains(e.task.task.id))
+                        .collect(java.util.stream.Collectors.toList());
+                int firstIndex = filtered.indexOf(first);
+                assertTrue("Fixture must have enough tasks below the source",
+                        firstIndex >= 0 && firstIndex + 16 < filtered.size());
+                var far = filtered.get(firstIndex + 16);
+                var crossed = filtered.get(firstIndex + 2);
+                var source = By.descStartsWith(context.getString(R.string.today_open_task,
+                        first.task.task.title));
+                var distant = By.descStartsWith(context.getString(R.string.today_open_task,
+                        far.task.task.title));
+                var bounds = object(device, source).getVisibleBounds();
+                assertFalse("Far anchor must start outside the viewport", device.hasObject(distant));
+                View host = root.findViewById(R.id.today_compose_host);
+                assertNotNull("Compose preview host", host);
+                Rect viewport = new Rect();
+                instrumentation.runOnMainSync(() -> assertTrue(host.getGlobalVisibleRect(viewport)));
+                var finger = new TouchGestureDriver(instrumentation, host);
+                try {
+                    finger.down(new int[]{bounds.centerX(), bounds.centerY()});
+                    finger.holdForLongPress();
+                    app.clockInvalidations.materializeForeground();
+                    finger.moveTo(new int[]{bounds.centerX(), viewport.bottom - 5});
+                    assertTrue("Held Compose task must scroll beyond the original viewport",
+                            device.wait(Until.hasObject(distant), 12_000));
+                    finger.moveTo(new int[]{bounds.centerX(), viewport.centerY()});
+                    assertEquals(keys(initial), keys(queue(app)));
+                } finally { finger.up(); }
+                awaitAuthoritativeTaskOrder(activity, false, first.key(), crossed.key());
+                object(device, source);
+                activity = session.recreate();
+                awaitAuthoritativeTaskOrder(activity, false, first.key(), crossed.key());
+            } else {
+                View title = titleView(root, first.task.task.title);
+                View sheet = ancestorSheet(title);
+                android.widget.ScrollView scroll = activity.findViewById(R.id.dashboard_scroll);
+                ViewportColumn column = activity.findViewById(R.id.dashboard_timeline);
+                Rect viewport = new Rect();
+                instrumentation.runOnMainSync(() -> scroll.getGlobalVisibleRect(viewport));
+                var bounds = object(device, By.descStartsWith(context.getString(R.string.today_open_task,
+                        first.task.task.title))).getVisibleBounds();
+                TouchGestureDriver finger = new TouchGestureDriver(instrumentation, title);
+                try {
+                    finger.down(new int[]{bounds.centerX(), bounds.centerY()});
+                    finger.holdForLongPress();
+                    PresentationAwaiter.await(instrumentation, "Vor Randscrollen muss die Zeile angehoben sein",
+                            () -> sheet.getAlpha() == 0f, sheet);
+                    app.clockInvalidations.materializeForeground();
+                    finger.moveTo(new int[]{bounds.centerX(), viewport.bottom - 5});
+                    PresentationAwaiter.await(instrumentation, "Randscrollen hat das Startfenster nicht verlassen",
+                            () -> !sheet.isAttachedToWindow(), column, scroll);
+                    finger.moveTo(new int[]{bounds.centerX(), viewport.centerY()});
+                    assertEquals(keys(initial), keys(queue(app)));
+                } finally { finger.up(); }
+                PresentationAwaiter.await(instrumentation, "Beim Drop muss die Aufgabe im neuen Fenster erscheinen",
+                        () -> !((TodayOverviewView) column.getParent()).hasPendingDrop()
+                                && column.row(first.key()) != null && column.index(first.key()) > 1, column);
+            }
             var persisted = keys(queue(app));
             assertTrue(persisted.indexOf(first.key()) > keys(initial).indexOf(first.key()) + 1);
             persisted.remove(first.key());
