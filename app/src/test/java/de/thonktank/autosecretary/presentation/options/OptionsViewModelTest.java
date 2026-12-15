@@ -433,7 +433,38 @@ public final class OptionsViewModelTest {
         assertEquals(UpdateUiState.Status.READY, state().update.status);
     }
 
-    @Test public void pendingRestoreSurvivesSecondRecreationAndHoldsLaterHostWork()
+    @Test public void restoredInstallKeepsIdentityAndQueueWhenRepositoryReturnsBoundPath()
+            throws Exception {
+        OptionsRequest original = prepareInstall();
+        viewModel.dispatch(OptionsAction.openFlowSetupSelected());
+        File adopted = new File(context.getCacheDir(), "options-test-bound-update.apk");
+        assertTrue(adopted.isFile() || adopted.createNewFile());
+        repository.restoreResultFile = adopted;
+        viewModel.onCleared();
+        QueuedUpdateExecutor first = new QueuedUpdateExecutor();
+        viewModel = create(savedState, first);
+        assertNull(state().firstRequest());
+        first.runPending();
+        assertEquals(original.id, state().firstRequest().id);
+        assertEquals(adopted, state().firstRequest().verified.apk);
+        assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().requests.get(1).kind);
+        assertEquals(original.verified.apk, repository.lastRestoredPath);
+
+        // The next owner reads the now-bound path from the existing checkpoint.
+        repository.restoreResultFile = null;
+        viewModel.onCleared();
+        QueuedUpdateExecutor second = new QueuedUpdateExecutor();
+        viewModel = create(savedState, second);
+        assertNull(state().firstRequest());
+        second.runPending();
+        assertEquals(original.id, state().firstRequest().id);
+        assertEquals(adopted, repository.lastRestoredPath);
+        assertEquals(adopted, state().firstRequest().verified.apk);
+        assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().requests.get(1).kind);
+        assertEquals(2, repository.revalidations);
+    }
+
+
             throws Exception {
         OptionsRequest install = prepareInstall();
         String id = install.id;
@@ -606,6 +637,8 @@ public final class OptionsViewModelTest {
         boolean downloaded;
         int revalidations;
         UpdateFailure restoreFailure;
+        File restoreResultFile;
+        File lastRestoredPath;
 
         FakeRepository(Context context) { this.context = context; }
 
@@ -619,8 +652,10 @@ public final class OptionsViewModelTest {
         @Override public VerifiedUpdate revalidate(UpdateInfo update, File apk)
                 throws UpdateFailure {
             revalidations++;
+            lastRestoredPath = apk;
             if (restoreFailure != null) throw restoreFailure;
-            return VerifiedUpdate.fromVerifiedFile(update, apk);
+            return VerifiedUpdate.fromVerifiedFile(update,
+                    restoreResultFile == null ? apk : restoreResultFile);
         }
 
         @Override public VerifiedUpdate download(UpdateInfo update, IntConsumer progress)

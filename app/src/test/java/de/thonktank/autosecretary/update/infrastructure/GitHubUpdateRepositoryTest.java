@@ -331,6 +331,120 @@ public final class GitHubUpdateRepositoryTest {
         return false;
     }
 
+    @Test public void matchingLegacyDownloadAdoptsAndBindsCompleteIdentity()
+            throws Exception {
+        byte[] apk = "signed".getBytes(StandardCharsets.UTF_8);
+        FakeHttp http = feed(9, apk, PACKAGE, SIGNER, COMMIT);
+        GitHubUpdateRepository repository = repository(http,
+                new FakePackages(2, 9, PACKAGE, SIGNER));
+        UpdateInfo info = repository.check().availableUpdate();
+        File legacy = new File(temporary.getRoot(), "update-9.apk");
+        Files.write(legacy.toPath(), apk);
+
+        VerifiedUpdate first = repository.download(info, ignored -> { });
+        assertFalse("a new installer request must use a bound path", legacy.equals(first.apk));
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(first.apk.toPath())));
+        GitHubUpdateRepository recreated = repository(http, new FakePackages(2, 9, PACKAGE, SIGNER));
+        assertEquals(first.apk, recreated.download(info, ignored -> { }).apk);
+        assertEquals(first.apk, recreated.revalidate(info, legacy).apk);
+        assertEquals(2, temporary.getRoot().listFiles().length);
+
+        UpdateInfo differentUri = UpdateInfo.from(info.metadata(), "https://github.com/other-app");
+        assertDownloadFails(recreated, differentUri, UpdateFailure.Kind.INVALID_RELEASE);
+        assertRevalidationFails(recreated, differentUri, legacy, UpdateFailure.Kind.INVALID_RELEASE);
+        UpdateInfo differentCommit = UpdateInfo.from(ReleaseMetadata.create(9, "0.2.1",
+                PACKAGE, "AutoSecretary.apk", apk.length, sha256(apk), SIGNER,
+                repeat('d', 40)), APK_URL);
+        assertDownloadFails(recreated, differentCommit, UpdateFailure.Kind.INVALID_RELEASE);
+        assertRevalidationFails(recreated, differentCommit, legacy, UpdateFailure.Kind.INVALID_RELEASE);
+
+        // A bad bound path is never repaired in place. The matching legacy bytes
+        // can be adopted again under the same already-bound contract without HTTP.
+        byte[] damaged = "forged".getBytes(StandardCharsets.UTF_8);
+        Files.write(first.apk.toPath(), damaged);
+        VerifiedUpdate recovered = recreated.download(info, ignored -> { });
+        assertFalse(first.apk.equals(recovered.apk));
+        assertFalse(legacy.equals(recovered.apk));
+        assertEquals(sha256(damaged), sha256(Files.readAllBytes(first.apk.toPath())));
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(recovered.apk.toPath())));
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(legacy.toPath())));
+        assertEquals(recovered.apk, recreated.revalidate(info, legacy).apk);
+        assertEquals(3, temporary.getRoot().listFiles().length);
+        assertEquals(0, http.downloads.get());
+    }
+
+    @Test public void mismatchingUnboundLegacyFailsWithoutReplacingOrDownloading()
+            throws Exception {
+        byte[] apk = "signed".getBytes(StandardCharsets.UTF_8);
+        byte[] damaged = "forged".getBytes(StandardCharsets.UTF_8);
+        FakeHttp http = feed(9, apk, PACKAGE, SIGNER, COMMIT);
+        GitHubUpdateRepository repository = repository(http,
+                new FakePackages(2, 9, PACKAGE, SIGNER));
+        UpdateInfo info = repository.check().availableUpdate();
+        File legacy = new File(temporary.getRoot(), "update-9.apk");
+        Files.write(legacy.toPath(), damaged);
+
+        assertDownloadFails(repository, info, UpdateFailure.Kind.CHECKSUM_MISMATCH);
+        assertRevalidationFails(repository, info, legacy, UpdateFailure.Kind.CHECKSUM_MISMATCH);
+        assertEquals(sha256(damaged), sha256(Files.readAllBytes(legacy.toPath())));
+        assertEquals(1, temporary.getRoot().listFiles().length);
+        assertEquals(0, http.downloads.get());
+    }
+
+    @Test public void legacyAdoptionRequiresSpaceAndKeepsOldInstallerPath()
+            throws Exception {
+        byte[] apk = "signed".getBytes(StandardCharsets.UTF_8);
+        FakeHttp http = feed(9, apk, PACKAGE, SIGNER, COMMIT);
+        File legacy = new File(temporary.getRoot(), "update-9.apk");
+        Files.write(legacy.toPath(), apk);
+        GitHubUpdateRepository repository = new GitHubUpdateRepository(PACKAGE, "ThonkTank",
+                "AI-Secretary", "release-metadata.json", "AutoSecretary.apk", "forest-android-",
+                temporary.getRoot(), http, new FakePackages(2, 9, PACKAGE, SIGNER),
+                UpdateTrustPolicy.github(), () -> 1L);
+        UpdateInfo info = repository.check().availableUpdate();
+
+        assertDownloadFails(repository, info, UpdateFailure.Kind.STORAGE);
+        assertRevalidationFails(repository, info, legacy, UpdateFailure.Kind.STORAGE);
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(legacy.toPath())));
+        assertEquals(1, temporary.getRoot().listFiles().length);
+        assertEquals(0, http.downloads.get());
+    }
+
+    @Test public void damagedBoundCandidateCanRedownloadDespiteMismatchingLegacy()
+            throws Exception {
+        byte[] apk = "signed".getBytes(StandardCharsets.UTF_8);
+        byte[] damaged = "forged".getBytes(StandardCharsets.UTF_8);
+        FakeHttp http = feed(9, apk, PACKAGE, SIGNER, COMMIT);
+        GitHubUpdateRepository repository = repository(http,
+                new FakePackages(2, 9, PACKAGE, SIGNER));
+        UpdateInfo info = repository.check().availableUpdate();
+        VerifiedUpdate first = repository.download(info, ignored -> { });
+        File legacy = new File(temporary.getRoot(), "update-9.apk");
+        Files.write(legacy.toPath(), damaged);
+        Files.write(first.apk.toPath(), damaged);
+
+        VerifiedUpdate recovered = repository.download(info, ignored -> { });
+        assertFalse(first.apk.equals(recovered.apk));
+        assertFalse(legacy.equals(recovered.apk));
+        assertEquals(sha256(damaged), sha256(Files.readAllBytes(first.apk.toPath())));
+        assertEquals(sha256(damaged), sha256(Files.readAllBytes(legacy.toPath())));
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(recovered.apk.toPath())));
+        assertEquals(2, http.downloads.get());
+        assertEquals(recovered.apk, repository.revalidate(info, recovered.apk).apk);
+        assertRevalidationFails(repository, info, legacy, UpdateFailure.Kind.CHECKSUM_MISMATCH);
+    }
+
+    private static void assertDownloadFails(GitHubUpdateRepository repository,
+                                            UpdateInfo info, UpdateFailure.Kind kind)
+            throws Exception {
+        try {
+            repository.download(info, ignored -> { });
+            fail("unverified download must not reach installer");
+        } catch (UpdateFailure error) {
+            assertEquals(kind, error.kind());
+        }
+    }
+
     @Test public void revalidationChecksPrivatePathAndExactBytesIncludingLegacyFile()
             throws Exception {
         byte[] apk = "signed".getBytes(StandardCharsets.UTF_8);
@@ -340,7 +454,15 @@ public final class GitHubUpdateRepositoryTest {
         UpdateInfo info = repository.check().availableUpdate();
         File legacy = new File(temporary.getRoot(), "update-9.apk");
         Files.write(legacy.toPath(), apk);
-        assertEquals(legacy, repository.revalidate(info, legacy).apk);
+        FakeHttp offline = new FakeHttp();
+        GitHubUpdateRepository restored = repository(offline, new FakePackages(2, 9, PACKAGE, SIGNER));
+        VerifiedUpdate adopted = restored.revalidate(info, legacy);
+        assertFalse("restored installer request must use a bound path", legacy.equals(adopted.apk));
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(adopted.apk.toPath())));
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(legacy.toPath())));
+        assertEquals(adopted.apk, restored.revalidate(info, legacy).apk);
+        assertEquals(2, temporary.getRoot().listFiles().length);
+        assertEquals(0, offline.downloads.get());
         File foreign = new File(temporary.getRoot(), "foreign.apk");
         Files.write(foreign.toPath(), apk);
         assertRevalidationFails(repository, info, foreign, UpdateFailure.Kind.STORAGE);
@@ -349,6 +471,8 @@ public final class GitHubUpdateRepositoryTest {
         assertTrue(legacy.delete());
         assertRevalidationFails(repository, info, legacy, UpdateFailure.Kind.STORAGE);
         VerifiedUpdate downloaded = repository.download(info, ignored -> { });
+        assertEquals(adopted.apk, downloaded.apk);
+        assertEquals(0, http.downloads.get());
         assertEquals(downloaded.apk, repository.revalidate(info, downloaded.apk).apk);
         assertRevalidationFails(repository, UpdateInfo.from(ReleaseMetadata.create(9, "changed",
                 PACKAGE, "AutoSecretary.apk", apk.length, sha256(apk), SIGNER, COMMIT), APK_URL),
