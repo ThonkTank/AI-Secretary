@@ -51,7 +51,8 @@ public final class TodayDialogHost {
         if (savedState != null) handledRequestId = savedState.getString(VISIBLE_TODAY_REQUEST);
     }
 
-    public void render(boolean available, DayPalette palette, TaskListCatalog catalog, boolean all) {
+    public void render(boolean available, DayPalette palette, TaskListCatalog catalog,
+                       boolean catalogLoading, boolean all) {
         todayViewModel.setStepDialogsAvailable(available);
         TodayScreenState current = todayViewModel.state().getValue();
         TodayRequest first = current.firstRequest();
@@ -64,15 +65,20 @@ public final class TodayDialogHost {
         }
         boolean showDraft = available && current.stepDialog != null && handledRequestId == null;
         stepEditor.bind(showDraft ? current.stepDialog : null, palette, todayViewModel);
-        if (!showDraft) handleTodayRequest(first, current, catalog, all);
+        if (!showDraft) handleTodayRequest(first, current, catalog, catalogLoading, all);
     }
 
     private void handleTodayRequest(TodayRequest request, TodayScreenState todayState,
-                                    TaskListCatalog catalog, boolean all) {
+                                    TaskListCatalog catalog, boolean catalogLoading, boolean all) {
         if (request == null) return;
         // A restored request retains its place in front, but needs a window from the new host.
         if (request.id.equals(handledRequestId) && todayRequestWindow != null
                 && todayRequestWindow.isShowing()) return;
+        // Do not freeze actions from an initial placeholder. Both owners publish
+        // their terminal read state; an empty or failed read is not a permanent wait.
+        if (request.kind == TodayRequest.Kind.TASK_MENU
+                && request.target.item.kind == TodayItemTarget.Kind.OCCURRENCE
+                && (todayState.loading || (catalog.filter.active() && catalogLoading))) return;
         handledRequestId = request.id;
         if (request.kind == TodayRequest.Kind.ERROR) {
             rejectPendingDrop.run();

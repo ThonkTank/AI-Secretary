@@ -555,7 +555,7 @@ public final class TodayViewModel extends ViewModel {
         synchronized (stateLock) {
             Set<UiCommand> actions = new LinkedHashSet<>(current.runningActions);
             actions.remove(key);
-            publish(current.withRunningActions(actions).withLoading(false));
+            publish(current.withRunningActions(actions));
         }
     }
 
@@ -593,6 +593,10 @@ public final class TodayViewModel extends ViewModel {
         synchronized (stateLock) { loadedDate = content.date; }
         if (flowDeadlines != null) flowDeadlines.update(composed.flowRuns);
         taskList.overviewChanged(composed);
+        // Selection and command publications must not masquerade as a content read.
+        synchronized (stateLock) {
+            if (current.loading) publish(current.withLoading(false));
+        }
     }
 
     private void fail(UiCommand key, String message, RuntimeException error) {
@@ -604,7 +608,7 @@ public final class TodayViewModel extends ViewModel {
             actions.remove(key);
             TodayRequest request = TodayRequest.feedback(nextRequestId(),
                     TodayRequest.Kind.ERROR, feedback);
-            publish(current.withRunningActions(actions).withLoading(false).enqueue(request));
+            publish(current.withRunningActions(actions).enqueue(request));
         }
     }
 

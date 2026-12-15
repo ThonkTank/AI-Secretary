@@ -103,7 +103,8 @@ public final class TaskManagementViewModel extends ViewModel {
         requestSequence = restoredSequence == null ? 0L : restoredSequence;
         for (TaskManagementRequest request : requests)
             requestSequence = Math.max(requestSequence, sequenceOf(request.id));
-        current = new TaskManagementScreenState(TaskManagementUiState.from(null, presentation), requests);
+        current = new TaskManagementScreenState(TaskManagementUiState.from(null, presentation), requests)
+                .withCatalogLoading(true);
         state = StateFlowKt.MutableStateFlow(current);
         taskList.bindControls(presentation.filter, presentation.priorityOrder,
                 presentation.mode == TaskManagementUiState.Mode.SORT,
@@ -111,13 +112,11 @@ public final class TaskManagementViewModel extends ViewModel {
         if (collectionExecutor == null)
             reads = LatestReadPipeline.reading(invalidations.getCatalogChanges(), worker,
                     ignored -> catalog.execute(), this::publishCatalog,
-                    ignored -> enqueueMessage(TaskManagementRequest.Kind.ERROR,
-                            texts.text(R.string.error_catalog_load)));
+                    this::catalogReadFailed);
         else
             reads = LatestReadPipeline.reading(invalidations.getCatalogChanges(), worker,
                     collectionExecutor, ignored -> catalog.execute(), this::publishCatalog,
-                    ignored -> enqueueMessage(TaskManagementRequest.Kind.ERROR,
-                            texts.text(R.string.error_catalog_load)));
+                    this::catalogReadFailed);
     }
 
     public StateFlow<TaskManagementScreenState> state() { return state; }
@@ -265,7 +264,16 @@ public final class TaskManagementViewModel extends ViewModel {
 
     private void publishCatalog(TaskCatalog value) {
         synchronized (lock) {
-            current = current.withContent(current.content.withCatalog(value));
+            current = current.withContent(current.content.withCatalog(value)).withCatalogLoading(false);
+            state.setValue(current);
+        }
+    }
+
+    private void catalogReadFailed(Throwable error) {
+        synchronized (lock) {
+            current = current.withCatalogLoading(false);
+            enqueueMessage(TaskManagementRequest.Kind.ERROR, texts.text(R.string.error_catalog_load));
+            // Even deduplicated feedback must release a waiting restored menu.
             state.setValue(current);
         }
     }

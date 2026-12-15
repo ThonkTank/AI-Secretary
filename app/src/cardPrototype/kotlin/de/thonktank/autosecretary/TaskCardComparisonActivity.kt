@@ -143,7 +143,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
             taskEditor.render(it, palette, session.clock.today())
             editorRequests.show(it.firstRequest())
             // The comparison renders the unfiltered Today dashboard, never the All/catalog list.
-            dialogs.render(!it.content.open, palette, TaskListCatalog.empty(), false)
+            dialogs.render(!it.content.open, palette, TaskListCatalog.empty(), false, false)
         }
         LifecycleFlowBinder.observe(this, session.management.state()) {
             managementRequests.show(it.firstRequest())
@@ -310,7 +310,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
             status.text = "Keine offene Testaufgabe · ${fingerprint(state)}"
             status.contentDescription = "card-prototype:$renderer:${session.scenario}:closed"
         }
-        dialogs.render(!session.editor.state().value.content.open, palette, TaskListCatalog.empty(), false)
+        dialogs.render(!session.editor.state().value.content.open, palette, TaskListCatalog.empty(), false, false)
         state.rewards.first()?.let { effect ->
             if (effect.id != activeReward) {
                 activeReward = effect.id

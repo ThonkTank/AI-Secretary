@@ -90,9 +90,23 @@ Der im Menüumbau neu eingeführte Java-Record `NormalTaskActions.Choice`
 ist eine plausible Ursache. Die reine Label-/Action-Paarung verwendet nun
 eine gewöhnliche unveränderliche Klasse mit denselben Accessoren; keine
 Änderung der Ableitung, der Menü-/Gesture-Assertions oder der Build-Konfiguration.
-Der bestehende A/B-Menütest und die vollständige Android-/Soak-Prüfung
-müssen die Korrektur bestätigen; bis dahin keine gesicherte Ursachenfeststellung
-und kein Grün- oder Gerätenachweis.
+[Vollgate cac5cc4f, Versuch 2](https://github.com/ThonkTank/AI-Secretary/actions/runs/49512680797/attempts/2)
+bestätigt App-Start und Menüparität im Emulator. Nur der vor Tests an HTTP 429
+gescheiterte Soak wurde wiederholt; kein physischer Nachweis.
+
+Restore-Grenze: [Host-Rotnachweis f398987b](https://github.com/ThonkTank/AI-Secretary/actions/runs/49533258360/job/152503008006)
+zeigt, dass das wiederhergestellte Menü vor dem ersten Read eingefroren wird.
+Der Host wartet nun auf das Ende des initialen Today-Reads und bei aktivem
+Filter auch des initialen Katalog-Reads. Beide Zustände gehören den bestehenden
+Read-Ownern; Auswahl-/Schreibpublikationen beenden nicht den Today-Read.
+Katalog-Publikation und Fehler beenden das initiale Warten, Filteränderungen
+und Requests nicht. Kein zusätzlicher persistierter Zustand, kein Polling.
+Bei abgeschlossenem Read ohne Treffer bleiben nur die bisherigen Grundaktionen;
+Fehler werden über die bestehenden Requests angezeigt. MainActivity nutzt für
+beide Dialog-Aufrufstellen denselben atomaren Katalog-Snapshot. Die Hostprobe
+mit frisch konstruierten Ownern prüft beide Read-Reihenfolgen sowie fehlende
+Treffer und Read-Fehler ohne zusätzliche Fortschritts-/Reward-Writes.
+Grünnachweis dieses Schnitts und physischer Prozesskill stehen aus.
 
 Noch offen: Schnitt 2B (Flow-/TASK-Zeilen, vollständiger
 Task-Level-Reorder und Pending-Drop-Reconciliation, gemeinsame Menü-/Swipe-Aktionen
