@@ -389,6 +389,50 @@ public final class OptionsViewModelTest {
         assertEquals(UpdateUiState.Status.READY, state().update.status);
     }
 
+    @Test public void dueResumeDoesNotConsumeOfferBehindOtherHostWork() throws Exception {
+        viewModel.onCleared();
+        QueuedUpdateExecutor queued = new QueuedUpdateExecutor();
+        viewModel = create(savedState, queued);
+        repository.available = updateInfo(9L, "0.2.9", 1L);
+        viewModel.dispatch(OptionsAction.openFlowSetupSelected());
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        queued.runPending();
+        OptionsRequest offer = state().requests.get(1);
+        assertEquals(OptionsRequest.Kind.UPDATE_AVAILABLE, offer.kind);
+        viewModel.dispatch(OptionsAction.resumed());
+        assertEquals("a declined automatic check must not mark the interval",
+                0L, updatePreferences.lastCheck);
+        viewModel.dispatch(OptionsAction.acknowledgeRequest(state().firstRequest().id));
+        viewModel.dispatch(OptionsAction.updateAccepted(offer.id, offer.update));
+        assertEquals(UpdateUiState.Status.DOWNLOADING, state().update.status);
+        queued.runPending();
+        assertEquals(1, repository.downloads.get());
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
+    }
+
+    @Test public void sameVersionDifferentContractCannotConsumeOffer() throws Exception {
+        repository.available = updateInfo(9L, "0.2.9", 1L);
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        OptionsRequest offer = state().firstRequest();
+        viewModel.dispatch(OptionsAction.updateAccepted(offer.id,
+                updateInfo(9L, "different", 1L)));
+        assertSame(offer, state().firstRequest());
+        assertEquals(0, repository.downloads.get());
+    }
+
+    @Test public void restoredInstallIsNotPublishedUntilWorkerRevalidates() throws Exception {
+        OptionsRequest install = prepareInstall();
+        String id = install.id;
+        viewModel.onCleared();
+        QueuedUpdateExecutor queued = new QueuedUpdateExecutor();
+        viewModel = create(savedState, queued);
+        assertNull("unverified restore must not reach host", state().request(id));
+        assertEquals(UpdateUiState.Status.CHECKING, state().update.status);
+        queued.runPending();
+        assertEquals(id, state().firstRequest().id);
+        assertEquals(UpdateUiState.Status.READY, state().update.status);
+    }
+
     @Test public void clearedOwnerRejectsLateUpdateResultWithoutAbortingStartedWork() {
         viewModel.onCleared();
         QueuedUpdateExecutor queued = new QueuedUpdateExecutor();

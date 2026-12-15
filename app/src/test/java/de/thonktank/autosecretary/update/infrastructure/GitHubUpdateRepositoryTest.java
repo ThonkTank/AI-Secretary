@@ -149,6 +149,64 @@ public final class GitHubUpdateRepositoryTest {
         }
     }
 
+    @Test public void failedSecondDownloadDoesNotDeleteAlreadyVerifiedCandidate()
+            throws Exception {
+        byte[] firstBytes = "first".getBytes(StandardCharsets.UTF_8);
+        FakeHttp http = feed(9, firstBytes, PACKAGE, SIGNER, COMMIT);
+        GitHubUpdateRepository repository = repository(http,
+                new FakePackages(2, 9, PACKAGE, SIGNER));
+        UpdateInfo first = repository.check().availableUpdate();
+        VerifiedUpdate verified = repository.download(first, progress -> { });
+        UpdateInfo second = UpdateInfo.from(ReleaseMetadata.create(10, "0.2.2",
+                PACKAGE, "AutoSecretary.apk", 5,
+                sha256("other".getBytes(StandardCharsets.UTF_8)), SIGNER, COMMIT), APK_URL);
+        try {
+            repository.download(second, progress -> { });
+            fail("second download must fail verification");
+        } catch (UpdateFailure error) {
+            assertEquals(UpdateFailure.Kind.CHECKSUM_MISMATCH, error.kind());
+        }
+        assertTrue("earlier installer path must remain valid", verified.apk.isFile());
+        assertEquals(sha256(firstBytes), sha256(Files.readAllBytes(verified.apk.toPath())));
+    }
+
+    @Test public void identicalCandidateIsReusedWithoutSecondHttpDownload()
+            throws Exception {
+        byte[] apk = "first".getBytes(StandardCharsets.UTF_8);
+        FakeHttp http = feed(9, apk, PACKAGE, SIGNER, COMMIT);
+        GitHubUpdateRepository repository = repository(http,
+                new FakePackages(2, 9, PACKAGE, SIGNER));
+        UpdateInfo info = repository.check().availableUpdate();
+        VerifiedUpdate first = repository.download(info, progress -> { });
+        // Network content no longer matches; the valid private candidate is sufficient.
+        http.download = "other".getBytes(StandardCharsets.UTF_8);
+        VerifiedUpdate reused = repository.download(info, progress -> { });
+        assertEquals(first.apk, reused.apk);
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(reused.apk.toPath())));
+    }
+
+    @Test public void conflictingStableReleaseCannotOverwriteVerifiedCandidate()
+            throws Exception {
+        byte[] apk = "first".getBytes(StandardCharsets.UTF_8);
+        byte[] changed = "other".getBytes(StandardCharsets.UTF_8);
+        FakeHttp http = feed(9, apk, PACKAGE, SIGNER, COMMIT);
+        GitHubUpdateRepository repository = repository(http,
+                new FakePackages(2, 9, PACKAGE, SIGNER));
+        VerifiedUpdate first = repository.download(repository.check().availableUpdate(),
+                progress -> { });
+        UpdateInfo conflicting = UpdateInfo.from(ReleaseMetadata.create(9, "0.2.1",
+                PACKAGE, "AutoSecretary.apk", changed.length,
+                sha256(changed), SIGNER, COMMIT), APK_URL);
+        http.download = changed;
+        try {
+            repository.download(conflicting, progress -> { });
+            fail("different stable identity must be rejected");
+        } catch (UpdateFailure error) {
+            assertEquals(UpdateFailure.Kind.INVALID_RELEASE, error.kind());
+        }
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(first.apk.toPath())));
+    }
+
     @Test public void metadataParserRejectsUnknownSchemaAndOversizedContracts()
             throws Exception {
         String valid = metadata(3, new byte[]{1}, PACKAGE, SIGNER, COMMIT);
