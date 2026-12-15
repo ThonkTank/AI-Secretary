@@ -101,8 +101,8 @@ public final class TodayDialogHost {
                         gestures.add(new SwipeHeader.Action(choice.label(),
                                 () -> todayViewModel.dispatch(choice.action())));
                 }
-            } else {
-                // Special cards still use their native contract until the 2B/2C migration.
+            } else if (request.target.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET) {
+                // Only Flow sheets still need the native header until their 2B migration.
                 var header = taskHeader.apply(request.target.item.key());
                 if (header != null && header.right() != null) gestures.add(header.right());
                 if (header != null && header.left() != null) gestures.add(header.left());

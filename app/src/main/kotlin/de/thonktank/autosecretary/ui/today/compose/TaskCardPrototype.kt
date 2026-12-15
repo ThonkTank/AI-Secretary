@@ -79,7 +79,7 @@ import de.thonktank.autosecretary.ui.today.XpVesselView
 import java.util.Locale
 import kotlin.math.min
 
-/** Experimental presentation of a normal execution. The caller owns all Today state and writes. */
+/** Shared card for normal executions and task targets. The caller owns all Today state and writes. */
 @Composable
 fun TaskCardPrototype(
     row: TimelineTaskUiModel?,
@@ -96,18 +96,19 @@ fun TaskCardPrototype(
     val removals = rememberPrototypeRemovalAnimations("prototype:task",
         listOfNotNull(row?.actionTarget?.item?.key()))
     if (row == null) return
-    require(row.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE) {
-        "The card experiment supports normal occurrences only"
+    require(row.actionTarget.item.kind != TodayItemTarget.Kind.FLOW_TASK_SHEET) {
+        "Flow sheets still require the native renderer"
     }
     require(detail == null || detail.task.itemId() == row.itemId)
-    val rightChoice = NormalTaskActions.right(row)
-    val leftChoice = NormalTaskActions.left(row)
-    val right = PrototypeSwipeAction(stringResource(rightChoice.label())) {
-        actions.emit(rightChoice.action())
-    }
-    val left = PrototypeSwipeAction(stringResource(leftChoice.label())) {
-        actions.emit(leftChoice.action())
-    }
+    val hasSwipes = NormalTaskActions.hasHeaderSwipes(row)
+    val right = if (hasSwipes) {
+        val choice = NormalTaskActions.right(row)
+        PrototypeSwipeAction(stringResource(choice.label())) { actions.emit(choice.action()) }
+    } else null
+    val left = if (hasSwipes) {
+        val choice = NormalTaskActions.left(row)
+        PrototypeSwipeAction(stringResource(choice.label())) { actions.emit(choice.action()) }
+    } else null
     key(row.actionTarget.item.key()) {
         PrototypeSwipeSurface(row.actionTarget.item.key(), palette, right, left,
             modifier.fillMaxWidth().padding(
@@ -121,7 +122,8 @@ fun TaskCardPrototype(
                 else if (rowIndex % 2 == 0) LeafShape(20f, 6f, 22f, 5f)
                 else LeafShape(6f, 23f, 5f, 24f)) {
                 Column(Modifier.fillMaxWidth()) {
-                    TaskHeader(row, detail != null, headerDetail, headerQualifier, palette, actions, right, left, swipeHeader, rewardAnchors)
+                    TaskHeader(row, detail != null, headerDetail, headerQualifier, palette, actions, right, left,
+                        if (hasSwipes) swipeHeader else Modifier, rewardAnchors)
                     if (detail != null) {
                         Spacer(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp)
                             .background(Color(palette.leaf1Edge)))
@@ -142,8 +144,8 @@ private fun ComposeGrainScope.TaskHeader(
     qualifier: String,
     palette: DayPalette,
     actions: TodayActionSink,
-    right: PrototypeSwipeAction,
-    left: PrototypeSwipeAction,
+    right: PrototypeSwipeAction?,
+    left: PrototypeSwipeAction?,
     swipe: Modifier,
     registry: RewardAnchorRegistry?,
 ) {
@@ -175,10 +177,9 @@ private fun ComposeGrainScope.TaskHeader(
             .clickable(role = Role.Button) { actions.emit(TodayAction.selectTask(row.actionTarget)) }
             .semantics {
                 contentDescription = headerDescription
-                customActions = listOf(
-                    CustomAccessibilityAction(right.label) { right.perform(); true },
-                    CustomAccessibilityAction(left.label) { left.perform(); true },
-                )
+                customActions = listOfNotNull(right, left).map { choice ->
+                    CustomAccessibilityAction(choice.label) { choice.perform(); true }
+                }
             }.testTag("prototype:task-header").padding(top = 7.dp, bottom = 7.dp, end = 6.dp),
             verticalArrangement = Arrangement.Center) {
             CardText("task:title", row.title, palette.ink, if (expanded) if (narrow) 21 else 24 else 18,
@@ -193,7 +194,8 @@ private fun ComposeGrainScope.TaskHeader(
             stringResource(R.string.journal_fraction, done, row.steps.size)
         else stringResource(R.string.journal_tau, row.reward.resultXp)
         val summary = if (shortQualifier && baseSummary != null) "$qualifier · $baseSummary" else baseSummary
-        val canEnd = !row.terminalCondition && !ready
+        val canEnd = !row.terminalCondition && !ready &&
+            row.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE
         val tap = {
             actions.emit(when {
                 row.terminalCondition -> TodayAction.requestClose(row.taskId, row.title)
@@ -305,9 +307,11 @@ private fun ComposeGrainScope.TaskSteps(
             }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 9.dp), horizontalArrangement = Arrangement.End) {
-        PrototypeButton("task:add-step", stringResource(R.string.today_add_step), palette,
-            onClick = { actions.emit(TodayAction.createStep(itemId)) })
+    if (detail.task.occurrenceTarget()) {
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 9.dp), horizontalArrangement = Arrangement.End) {
+            PrototypeButton("task:add-step", stringResource(R.string.today_add_step), palette,
+                onClick = { actions.emit(TodayAction.createStep(itemId)) })
+        }
     }
 }
 

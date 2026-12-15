@@ -136,6 +136,9 @@ class TodayComposeHostRobolectricTest {
                     config[SemanticsActions.CustomActions].isEmpty())
             }
             assertNoHeaderSwipes()
+            compose.onNodeWithTag("prototype:task-header").performTouchInput { swipeLeft() }
+            compose.onNodeWithTag("prototype:task-header").performTouchInput { swipeRight() }
+            compose.runOnIdle { assertTrue(actions.isEmpty()) }
             compose.onNodeWithTag("prototype:vessel").performClick()
             compose.runOnIdle {
                 assertEquals(TodayAction.Kind.REQUEST_CLOSE, actions.single().kind)
@@ -157,6 +160,16 @@ class TodayComposeHostRobolectricTest {
             compose.runOnIdle {
                 assertEquals(TodayAction.Kind.OPEN_TASK_MENU, actions.single().kind)
                 assertEquals(key, actions.single().target.item.key())
+                actions.clear()
+            }
+            bind(host, selected, catalog, all = true)
+            row(key).assertIsDisplayed()
+            assertNoHeaderSwipes()
+            compose.onNodeWithTag("prototype:task:add-step").assertDoesNotExist()
+            compose.onNodeWithTag("prototype:vessel").performClick()
+            compose.runOnIdle {
+                assertEquals(TodayAction.Kind.REQUEST_CLOSE, actions.single().kind)
+                assertEquals("condition", actions.single().id)
             }
         }
     }

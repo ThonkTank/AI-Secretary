@@ -464,10 +464,10 @@ public final class TodayOverviewView extends LinearLayout {
                     : getContext().getString(R.string.journal_fraction, done, item.steps.size());
             bindVessel(item, detail, palette);
             boolean flow = item.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET;
-            SwipeHeader.Action right = item.actionTarget.item.kind == TodayItemTarget.Kind.TASK ? null
+            SwipeHeader.Action right = !NormalTaskActions.hasHeaderSwipes(item) ? null
                     : flow ? flowSwipe(item, detail, expanded)
                     : swipe(NormalTaskActions.right(item));
-            var left = item.actionTarget.item.kind == TodayItemTarget.Kind.TASK ? null
+            var left = !NormalTaskActions.hasHeaderSwipes(item) ? null
                     : swipe(NormalTaskActions.left(item));
             header.bind(item.actionTarget.item.key(), palette, right, left);
             accessibleSwipe(R.id.action_swipe_left, left);

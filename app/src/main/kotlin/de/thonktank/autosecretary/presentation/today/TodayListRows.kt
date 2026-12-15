@@ -61,15 +61,15 @@ internal object TodayListRows {
     /** Preview is intentionally opt-in and must never drop an unsupported card. */
     fun supports(dashboard: TodayUiModel, all: Boolean): Boolean {
         if (dashboard.timeline.any { it.task?.actionTarget?.item?.kind?.let { kind ->
-                kind != TodayItemTarget.Kind.OCCURRENCE
+                kind == TodayItemTarget.Kind.FLOW_TASK_SHEET
             } == true }) return false
         val candidates = if (all) dashboard.openTasks + dashboard.otherTasks else dashboard.openTasks
         if (candidates.any {
-                it.row.actionTarget.item.kind != TodayItemTarget.Kind.OCCURRENCE ||
+                it.row.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET ||
                     it.detail.chains.isNotEmpty()
             }) return false
         return dashboard.focus?.let {
-            it.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE && it.chains.isEmpty() &&
+            it.actionTarget.item.kind != TodayItemTarget.Kind.FLOW_TASK_SHEET && it.chains.isEmpty() &&
                 candidates.any { candidate -> candidate.row.actionTarget.item.key() == it.actionTarget.item.key() }
         } ?: true
     }

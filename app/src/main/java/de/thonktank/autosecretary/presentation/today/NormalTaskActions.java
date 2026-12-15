@@ -21,6 +21,11 @@ public final class NormalTaskActions {
         public TodayAction action() { return action; }
     }
 
+    /** TASK cards use their vessel and menu, never header swipes. */
+    public static boolean hasHeaderSwipes(TimelineTaskUiModel row) {
+        return row.actionTarget.item.kind != TodayItemTarget.Kind.TASK;
+    }
+
     public static Choice right(TimelineTaskUiModel row) {
         if (row.terminalCondition)
             return new Choice(R.string.condition_met, TodayAction.requestClose(row.taskId, row.title));

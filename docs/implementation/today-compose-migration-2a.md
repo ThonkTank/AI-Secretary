@@ -27,7 +27,7 @@ Aufgabenkarte zusammen. Er erteilt keine Freigabe zur produktiven Umstellung.
 - Die normale App behält den nativen Renderer. Ausschließlich ein expliziter Intent
   auf der isolierten, debuggable App-ID `de.thonktank.autosecretary.test` aktiviert
   den neuen Pfad im echten DashboardRenderer. Ein nicht unterstützter Scope
-  (FLOW_TASK_SHEET/TASK, Flow-Ketten oder nicht zuordenbare
+  (FLOW_TASK_SHEET, Flow-Ketten oder nicht zuordenbare
   Standalone-Focus-Karte) fällt vollständig auf die alte Darstellung zurück.
   Es wird keine Sonderkarte verschluckt und kein zweiter Persistenzweg eingeführt.
 
@@ -106,9 +106,11 @@ Fehler werden über die bestehenden Requests angezeigt. MainActivity nutzt für
 beide Dialog-Aufrufstellen denselben atomaren Katalog-Snapshot. Die Hostprobe
 mit frisch konstruierten Ownern prüft beide Read-Reihenfolgen sowie fehlende
 Treffer und Read-Fehler ohne zusätzliche Fortschritts-/Reward-Writes.
-Grünnachweis dieses Schnitts und physischer Prozesskill stehen aus.
+[Vollgate 6e11061f](https://github.com/ThonkTank/AI-Secretary/actions/runs/49545732407) grün; physischer Prozesskill steht aus.
 
-Noch offen: Schnitt 2B (Flow-/TASK-Zeilen, vollständiger
+TASK-Schnitt: [Host-Rotnachweis 024bf64f](https://github.com/ThonkTank/AI-Secretary/actions/runs/49556463992/job/152584382420) an der Scope-Unterstützung. TASK-Zeilen behalten den echten Item-Key in derselben LazyColumn; der vorhandene Gefäß-Tap löst bei Bedingungsaufgaben REQUEST_CLOSE mit Task-ID aus. Beide Renderer verwenden dieselbe Ausschlussregel für Header-Swipes; der Dialog benötigt für TASK keinen nativen Header. Add-Step und langer Gefäß-Tap bleiben auf Occurrence-Ziele begrenzt. Hostprobe für Heute/Alle, tatsächliche Header-Swipes ohne Aktion, Auswahl, Gefäß und Menü. Grünnachweis und echte Geräteparität ausstehend; Flow und Standalone-Fokus bleiben Fallbacks.
+
+Noch offen: Schnitt 2B (Flow-Zeilen, vollständiger
 Task-Level-Reorder und Pending-Drop-Reconciliation, gemeinsame Menü-/Swipe-Aktionen
 für Sonderkarten und Rückbau der SwipeHeader-Referenz, History-/Filtermigration, listenweite Exit-Animation und
 vollständige Scroll-/Lifecycle-/Reward-Abnahme) sowie 2C (Altpfad/Experiment entfernen,
