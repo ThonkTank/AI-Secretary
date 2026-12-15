@@ -268,6 +268,64 @@ class TodayComposeHostRobolectricTest {
         }
     }
 
+    @Test fun standaloneFocusAndInlineFocusUseTheSameExecutionIdentity() {
+        val focus = FocusTaskFixtures.task("task", "Gleicher Titel").occurrence("selected-run")
+            .steps(listOf(FocusTaskFixtures.simpleStep("selected-step", "Ausgewählter Schritt", false))).build()
+        val other = FocusTaskFixtures.task("task", "Gleicher Titel").occurrence("other-run")
+            .steps(listOf(FocusTaskFixtures.simpleStep("other-step", "Anderer Schritt", false))).build()
+        val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
+        val otherTimeline = FocusTaskFixtures.timeline(other, "", 2L)
+        val key = focus.actionTarget.item.key()
+        val catalog = TaskListCatalog.empty()
+        val standalone = TodayUiModel(XpProgress(0), focus, emptyList(), emptyList())
+        val inline = TodayUiModel(XpProgress(0), focus, listOf(TimelineItemUiModel.task(timeline)),
+            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList())
+        val unrelated = TodayUiModel(XpProgress(0), focus, listOf(TimelineItemUiModel.task(otherTimeline)),
+            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(otherTimeline, other)), emptyList())
+        val otherScope = TodayUiModel(XpProgress(0), focus, emptyList(), emptyList(), emptyList(),
+            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(otherTimeline, other)))
+
+        withHost { host ->
+            fun assertMenuTarget() {
+                compose.onNodeWithTag("prototype:task-menu").performClick()
+                compose.runOnIdle {
+                    assertEquals(1, actions.size)
+                    assertEquals(TodayAction.Kind.OPEN_TASK_MENU, actions.single().kind)
+                    assertEquals(key, actions.single().target.item.key())
+                    actions.clear()
+                }
+            }
+            assertTrue("A legitimate standalone focus must not force a renderer switch",
+                TodayComposeHostView.supports(TodayScreenStateFixtures.today(
+                    standalone, FocusStepLimit.AUTO, TimerManager.Snapshot.empty()), false))
+            assertTrue(TodayListRows.supports(standalone, true))
+            bind(host, standalone, catalog, all = false)
+            row("focus:$key").assertIsDisplayed()
+            row(key).assertDoesNotExist()
+            compose.onNodeWithText("Ausgewählter Schritt").assertIsDisplayed()
+            assertMenuTarget()
+
+            bind(host, inline, catalog, all = false)
+            row(key).assertIsDisplayed()
+            row("focus:$key").assertDoesNotExist()
+            compose.onNodeWithText("Ausgewählter Schritt").assertIsDisplayed()
+            assertMenuTarget()
+
+            // The same title/task id is not a matching execution. A nonempty
+            // execution list also prevents a standalone card in the other scope.
+            for (model in listOf(unrelated, otherScope)) {
+                for (all in listOf(false, true)) {
+                    assertTrue(TodayListRows.supports(model, all))
+                    bind(host, model, catalog, all)
+                    row("focus:$key").assertDoesNotExist()
+                    compose.onNodeWithText("Ausgewählter Schritt").assertDoesNotExist()
+                    compose.onNodeWithTag("prototype:task-menu").assertDoesNotExist()
+                    compose.runOnIdle { assertTrue(actions.isEmpty()) }
+                }
+            }
+        }
+    }
+
     // The expanded group renders Android vector drawables through Compose's VectorPainter.
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun hiddenGroupRestoresByIdentityWithoutFallingBackOrOfferingRewardActions() {
