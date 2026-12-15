@@ -254,9 +254,6 @@ public final class DashboardRenderer {
         }
     }
 
-    public SwipeHeader taskHeader(String key) {
-        return composeMounted || overview == null ? null : (SwipeHeader) overview.header(key);
-    }
 
     public void rejectPendingDrop() {
         if (!composeMounted && overview != null) overview.rejectPendingDrop();

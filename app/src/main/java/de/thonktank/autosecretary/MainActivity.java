@@ -143,7 +143,7 @@ public class MainActivity extends ComponentActivity {
                 id -> editorViewModel.dispatch(TaskEditorAction.acknowledgeRequest(id)));
         taskManagementRequests = new TaskManagementRequestHost(this, taskManagementViewModel::dispatch, renderer::rejectPendingDrop);
         todayDialogs = new TodayDialogHost(this, findViewById(R.id.step_quick_editor_host),
-                todayViewModel, taskManagementViewModel::dispatch, renderer::taskHeader,
+                todayViewModel, taskManagementViewModel::dispatch,
                 renderer::rejectPendingDrop, this::requestTimerPermissions, savedInstanceState);
         editorState = editorViewModel.state().getValue();
         editorCoordinator = new TaskEditorCoordinator(this, root, dashboardScreen, editorViewModel::dispatch);

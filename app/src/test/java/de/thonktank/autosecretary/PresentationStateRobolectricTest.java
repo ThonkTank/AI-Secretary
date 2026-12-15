@@ -1251,7 +1251,7 @@ public final class PresentationStateRobolectricTest {
             var activity = controller.get();
             var host = new de.thonktank.autosecretary.ui.today.TodayDialogHost(activity,
                     new de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView(activity),
-                    viewModel, management::dispatch, key -> null, () -> { }, () -> { }, null);
+                    viewModel, management::dispatch, () -> { }, () -> { }, null);
             var palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);
             Runnable render = () -> {
                 var managementState = management.state().getValue();

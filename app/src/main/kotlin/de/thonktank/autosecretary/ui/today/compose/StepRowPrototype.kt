@@ -119,9 +119,7 @@ internal fun ComposeGrainScope.StepRowPrototype(
         stringResource(when {
             progress?.kind == RepetitionProgressUiModel.Kind.SINGLE -> R.string.swipe_record_reps
             progress == null && row.action.kind == StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> R.string.action_complete
-            row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION ||
-                row.action.kind == StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> R.string.swipe_record_set
-            else -> R.string.action_complete
+            else -> de.thonktank.autosecretary.presentation.today.NormalTaskActions.stepLabel(row.action)
         })) {
         if (row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION)
             actions.emit(TodayAction.submitNextRepetition(step.id))
@@ -398,11 +396,14 @@ private fun ComposeGrainScope.StepMenu(
                 fun choose(action: () -> Unit) { open = false; action() }
                 if (right != null) MenuItem(right.label, palette) { choose(right.perform) }
                 MenuItem(left.label, palette) { choose(left.perform) }
-                MenuItem(stringResource(R.string.action_edit_step), palette) {
-                    choose { actions.emit(TodayAction.editStep(step.noteTargetId)) }
-                }
-                MenuItem(stringResource(R.string.action_remove_step), palette) {
-                    choose { confirmingRemoval = true }
+                if (step.activeAction.kind != StepExecutionUiAction.Kind.COLLECT_FLOW) {
+                    MenuItem(stringResource(R.string.action_edit_step), palette) {
+                        choose { actions.emit(TodayAction.editStep(step.noteTargetId)) }
+                    }
+                    if (!step.activeAction.isFlowExecution && !step.isDone)
+                        MenuItem(stringResource(R.string.action_remove_step), palette) {
+                            choose { confirmingRemoval = true }
+                        }
                 }
                 step.repetitionProgress?.let { progress ->
                     progress.repetitions.indices.forEach { index ->
@@ -468,21 +469,14 @@ private fun rewardDescription(row: FocusStepRowUiModel, input: RepetitionInputSt
                 progress.plannedRepetitions, step.reward.resultXp)
             else "${step.reward.resultXp} XP, " + stringResource(R.string.action_complete),
         ).joinToString(", ")
+        StepExecutionUiAction.Kind.TOGGLE_WITH_DELAY,
+        StepExecutionUiAction.Kind.TOGGLE_FLOW_RUN_STEP_WITH_DELAY,
+        StepExecutionUiAction.Kind.START_FLOW_CANDIDATE_WITH_DELAY ->
+            stringResource(R.string.content_complete_step_with_delay, step.title, step.reward.resultXp)
         else -> stringResource(R.string.content_complete_step, step.title, step.reward.resultXp)
     }
 }
 
 /** The projected action decides execution. UI never derives completion from row position. */
-internal fun emitStepAction(context: Context, action: StepExecutionUiAction, actions: TodayActionSink) {
-    when (action.kind) {
-        StepExecutionUiAction.Kind.TOGGLE -> actions.emit(TodayAction.toggleStep(action.stepId))
-        StepExecutionUiAction.Kind.SUBMIT_REPETITION -> actions.emit(TodayAction.submitRepetition(action.stepId))
-        StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> actions.emit(TodayAction.advanceStep(action.stepId))
-        StepExecutionUiAction.Kind.TOGGLE_WITH_DELAY -> FlowDurationDialog.show(context,
-            context.getString(R.string.flow_delay_prompt_title), action.proposedDelayMillis) {
-            actions.emit(TodayAction.toggleStep(action.stepId, it))
-        }
-        StepExecutionUiAction.Kind.NONE -> Unit
-        else -> error("A normal-occurrence prototype cannot render a flow action: ${action.kind}")
-    }
-}
+internal fun emitStepAction(context: Context, action: StepExecutionUiAction, actions: TodayActionSink) =
+    de.thonktank.autosecretary.ui.today.StepActionDispatch.emit(context, action, actions)

@@ -21,7 +21,6 @@ import de.thonktank.autosecretary.presentation.today.TodayViewModel;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Function;
 
 /** Owns the visible Android window for the current Today draft or request. */
 public final class TodayDialogHost {
@@ -30,7 +29,6 @@ public final class TodayDialogHost {
     private final StepEditorComposeHostView stepEditor;
     private final TodayViewModel todayViewModel;
     private final TaskManagementActionSink taskManagementActions;
-    private final Function<String, SwipeHeader> taskHeader;
     private final Runnable rejectPendingDrop;
     private final Runnable requestTimerPermissions;
     private String handledRequestId;
@@ -38,14 +36,13 @@ public final class TodayDialogHost {
 
     public TodayDialogHost(Activity activity, StepEditorComposeHostView stepEditor,
                            TodayViewModel todayViewModel, TaskManagementActionSink taskManagementActions,
-                           Function<String, SwipeHeader> taskHeader, Runnable rejectPendingDrop,
+                           Runnable rejectPendingDrop,
                            Runnable requestTimerPermissions,
                            Bundle savedState) {
         this.activity = activity;
         this.stepEditor = stepEditor;
         this.todayViewModel = todayViewModel;
         this.taskManagementActions = taskManagementActions;
-        this.taskHeader = taskHeader;
         this.rejectPendingDrop = rejectPendingDrop;
         this.requestTimerPermissions = requestTimerPermissions;
         if (savedState != null) handledRequestId = savedState.getString(VISIBLE_TODAY_REQUEST);
@@ -77,7 +74,7 @@ public final class TodayDialogHost {
         // Do not freeze actions from an initial placeholder. Both owners publish
         // their terminal read state; an empty or failed read is not a permanent wait.
         if (request.kind == TodayRequest.Kind.TASK_MENU
-                && request.target.item.kind == TodayItemTarget.Kind.OCCURRENCE
+                && request.target.item.kind != TodayItemTarget.Kind.TASK
                 && (todayState.loading || (catalog.filter.active() && catalogLoading))) return;
         handledRequestId = request.id;
         if (request.kind == TodayRequest.Kind.ERROR) {
@@ -94,18 +91,18 @@ public final class TodayDialogHost {
             var entries = new ArrayList<>(List.of(activity.getString(R.string.task_edit),
                     activity.getString(R.string.task_move), activity.getString(R.string.task_delete), activity.getString(R.string.task_priority)));
             var gestures = new ArrayList<SwipeHeader.Action>();
-            if (request.target.item.kind == TodayItemTarget.Kind.OCCURRENCE) {
-                var row = NormalTaskActions.menuRow(todayState.today(), catalog, all, request.target.item.key());
-                if (row != null) {
-                    for (var choice : List.of(NormalTaskActions.right(row), NormalTaskActions.left(row)))
-                        gestures.add(new SwipeHeader.Action(choice.label(),
-                                () -> todayViewModel.dispatch(choice.action())));
-                }
-            } else if (request.target.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET) {
-                // Only Flow sheets still need the native header until their 2B migration.
-                var header = taskHeader.apply(request.target.item.key());
-                if (header != null && header.right() != null) gestures.add(header.right());
-                if (header != null && header.left() != null) gestures.add(header.left());
+            var row = NormalTaskActions.menuRow(todayState.today(), catalog, all, request.target.item.key());
+            if (row != null) {
+                var key = row.actionTarget.item.key();
+                var detail = NormalTaskActions.menuDetail(todayState.today(), all, key);
+                var focus = todayState.today().focus;
+                boolean expanded = focus != null && focus.actionTarget.item.key().equals(key);
+                if (expanded) detail = focus;
+                var right = NormalTaskActions.right(row, detail, expanded);
+                var left = NormalTaskActions.left(row);
+                for (var choice : new NormalTaskActions.Choice[]{right, left})
+                    if (choice != null) gestures.add(new SwipeHeader.Action(choice.label(),
+                            () -> StepActionDispatch.perform(activity, choice, todayViewModel::dispatch)));
             }
             for (var gesture : gestures) entries.add(activity.getString(gesture.label()));
             todayRequestWindow = new AlertDialog.Builder(activity).setTitle(request.title)

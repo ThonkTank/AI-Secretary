@@ -10,11 +10,12 @@ import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.FlowEditorDraft
 import de.thonktank.autosecretary.FlowEditorForm
 import de.thonktank.autosecretary.FlowEditorViewModel
+import de.thonktank.autosecretary.FlowStepPosition
 import de.thonktank.autosecretary.domain.model.FlowTileGraph.Placement
 
 /** The dialog offers the same legal placements as dragging and commits them with the other fields. */
 @Composable
-internal fun FlowStepArrangement(form: FlowEditorForm, draft: FlowEditorDraft, palette: DayPalette,
+internal fun FlowStepArrangement(form: FlowEditorForm.Step, draft: FlowEditorDraft, palette: DayPalette,
                                  editor: FlowEditorViewModel, close: () -> Unit) {
     val source = requireNotNull(form.id)
     val graph = draft.graph
@@ -40,7 +41,7 @@ internal fun FlowStepArrangement(form: FlowEditorForm, draft: FlowEditorDraft, p
             if (tileWidthProposal(graph, source, parents) == null) continue
             val label = "Nach " + parents.joinToString(" und ") { draft.step(it).text }
             EditorButton(label, palette, {
-                editor.stageStepPosition("WIDTH", label, parents = parents)
+                editor.stageStepPosition(FlowStepPosition.After(parents, label))
                 close()
             }, modifier = Modifier.fillMaxWidth().testTag("flow-editor:width:${parents.joinToString(",")}"))
         }
@@ -63,11 +64,14 @@ internal fun FlowStepArrangement(form: FlowEditorForm, draft: FlowEditorDraft, p
                     Placement.RIGHT -> "Rechts neben $name"
                     else -> "$name als gemeinsamen Folgeschritt"
                 }
-                val action = option.placement?.name ?: "JOIN"
+                val placementTag = option.placement?.name ?: "JOIN"
                 EditorButton(label, palette, {
-                    editor.stageStepPosition(action, label, id, kind == FlowTileMove.BRANCH)
+                    val position = option.placement?.let {
+                        FlowStepPosition.Relative(id, it, kind == FlowTileMove.BRANCH, label)
+                    } ?: FlowStepPosition.Join(id, label)
+                    editor.stageStepPosition(position)
                     close()
-                }, modifier = Modifier.fillMaxWidth().testTag("flow-editor:placement:$id:$action"))
+                }, modifier = Modifier.fillMaxWidth().testTag("flow-editor:placement:$id:$placementTag"))
             }
         }
     }

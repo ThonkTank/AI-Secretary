@@ -101,10 +101,37 @@ class TodayListRowsTest {
         val row = TimelineTaskUiModel.of(target, "flow", "Ablauf", TaskSlot.MORNING, "",
             emptyList(), false, false, 1L, focus.row.reward)
         val model = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(row)), emptyList())
-        assertFalse(TodayListRows.supports(model, false))
-        assertFalse(TodayListRows.supports(model, true))
+        assertTrue(TodayListRows.supports(model, false))
+        assertTrue(TodayListRows.supports(model, true))
+        assertNull(NormalTaskActions.right(row, null, false))
+        assertEquals(TodayAction.Kind.TOMORROW, NormalTaskActions.left(row).action().kind)
         assertEquals("FLOW_TASK_SHEET:flow-run",
             TodayListRows.project(model, TaskListCatalog.empty(), false).single().key)
+    }
+
+    @Test fun flowMenuResolvesScopeAndRunIdentityWithoutHeaderView() {
+        val target = TaskActionTarget.of("flow", TodayItemTarget.flowTaskSheet("flow-run"),
+            "Ablauf", TaskSlot.MORNING, true, false)
+        val reward = RewardBreakdown.fromStage(10, 0)
+        val vessel = XpVesselUiModel.of(reward, 0, 1, false,
+            RewardTextFormatter(java.util.Locale.GERMANY))
+        val candidate = FocusStepUiModel.executable("candidate-1", "Start", "", "", false,
+            StepExecutionUiAction.startFlowCandidate("candidate-1"), null, reward, 0)
+        val focus = FocusTaskUiModel.builder(target).steps(listOf(candidate), 1)
+            .allowBulkComplete(false).reward(reward, vessel).build()
+        val row = FocusTaskFixtures.timeline(focus, "", 1L)
+        val model = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(row)),
+            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(row, focus)), emptyList())
+        val key = row.actionTarget.item.key()
+        assertSame(row, NormalTaskActions.menuRow(model, TaskListCatalog.empty(), false, key))
+        assertSame(focus, NormalTaskActions.menuDetail(model, false, key))
+        assertNull(NormalTaskActions.menuRow(model, TaskListCatalog.empty(), false, "FLOW_TASK_SHEET:other"))
+        assertNull(NormalTaskActions.menuRow(model,
+            TaskListCatalog(TaskListFilter.defaults().withQuery("excluded"), false, emptyList()), false, key))
+        val choice = NormalTaskActions.right(row, NormalTaskActions.menuDetail(model, false, key), false)
+        assertEquals(R.string.swipe_start_flow, choice.label())
+        assertEquals("candidate-1", choice.stepAction().stepId)
+        assertNull(choice.action())
     }
 
     @Test fun largeCatalogKeepsEveryPlacementWithoutCreatingViewState() {

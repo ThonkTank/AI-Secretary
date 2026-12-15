@@ -116,7 +116,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
         val stepEditor = StepEditorComposeHostView(this).also { it.id = R.id.step_quick_editor_host }
         root.addView(stepEditor, FrameLayout.LayoutParams(0, 0))
         dialogs = TodayDialogHost(this, stepEditor, session.today,
-            session.management::dispatch, ::taskHeader, { native?.rejectPendingDrop() },
+            session.management::dispatch, { native?.rejectPendingDrop() },
             ::requestTimerPermission, savedInstanceState)
         taskEditor = TaskEditorCoordinator(this, root, screen, session.editor::dispatch)
         val editorRequests = TaskEditorRequestHost(this) { id ->
@@ -395,11 +395,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
         graphicsTimeout = null
     }
 
-    private fun taskHeader(key: String): SwipeHeader? {
-        if (renderer == "native") return native?.header(key) as? SwipeHeader
-        val value = card ?: return null
-        return PrototypeGraphicViews.menuHeader(this, value.row, palette, session.actions)
-    }
+
 
     private fun advanceFirstStep() {
         val first = currentState().feature.focus.rows.firstOrNull() ?: return

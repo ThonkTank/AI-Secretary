@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -96,19 +97,19 @@ fun TaskCardPrototype(
     val removals = rememberPrototypeRemovalAnimations("prototype:task",
         listOfNotNull(row?.actionTarget?.item?.key()))
     if (row == null) return
-    require(row.actionTarget.item.kind != TodayItemTarget.Kind.FLOW_TASK_SHEET) {
-        "Flow sheets still require the native renderer"
-    }
     require(detail == null || detail.task.itemId() == row.itemId)
     val hasSwipes = NormalTaskActions.hasHeaderSwipes(row)
-    val right = if (hasSwipes) {
-        val choice = NormalTaskActions.right(row)
-        PrototypeSwipeAction(stringResource(choice.label())) { actions.emit(choice.action()) }
-    } else null
-    val left = if (hasSwipes) {
-        val choice = NormalTaskActions.left(row)
-        PrototypeSwipeAction(stringResource(choice.label())) { actions.emit(choice.action()) }
-    } else null
+    val context = LocalContext.current
+    val right = NormalTaskActions.right(row, headerDetail, detail != null)?.let { choice ->
+        PrototypeSwipeAction(stringResource(choice.label())) {
+            de.thonktank.autosecretary.ui.today.StepActionDispatch.perform(context, choice, actions)
+        }
+    }
+    val left = NormalTaskActions.left(row)?.let { choice ->
+        PrototypeSwipeAction(stringResource(choice.label())) {
+            de.thonktank.autosecretary.ui.today.StepActionDispatch.perform(context, choice, actions)
+        }
+    }
     key(row.actionTarget.item.key()) {
         PrototypeSwipeSurface(row.actionTarget.item.key(), palette, right, left,
             modifier.fillMaxWidth().padding(
@@ -187,6 +188,10 @@ private fun ComposeGrainScope.TaskHeader(
             if (progress.isNotEmpty())
                 CardText("task:status", progress, if (row.overdue) palette.bad else palette.hint, 12, palette)
         }
+        val flow = row.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET
+        if (flow && expanded) {
+            PrototypeGraphicViews.FlowChains(detail?.chains ?: emptyList(), palette, actions, registry, Modifier.weight(1f))
+        } else {
         val vessel = detail?.vessel?.withReady(ready) ?: remember(row.reward, row.steps.size) {
             XpVesselUiModel.of(row.reward, 0, row.steps.size, false, RewardTextFormatter(Locale.GERMANY))
         }
@@ -198,12 +203,14 @@ private fun ComposeGrainScope.TaskHeader(
             row.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE
         val tap = {
             actions.emit(when {
+                flow -> TodayAction.selectTask(row.actionTarget)
                 row.terminalCondition -> TodayAction.requestClose(row.taskId, row.title)
                 !hasSteps || ready -> TodayAction.collectReady(row.itemId)
                 else -> TodayAction.endDayHint(row.itemId)
             })
         }
-        val description = if (!hasSteps) stringResource(R.string.content_complete_task, row.title, row.reward.resultXp)
+        val description = if (flow) stringResource(R.string.today_open_task, row.title)
+        else if (!hasSteps) stringResource(R.string.content_complete_task, row.title, row.reward.resultXp)
         else row.title + ", " + if (vessel.ready)
             stringResource(R.string.vessel_ready_breakdown, vessel.reward.resultXp,
                 vessel.reward.baseXp, vessel.multiplierLabel)
@@ -225,12 +232,13 @@ private fun ComposeGrainScope.TaskHeader(
                     view.isClickable = false
                     view.isLongClickable = false
                     view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    registry?.register(RewardAnchorKey(when {
+                    if (!flow) registry?.register(RewardAnchorKey(when {
                         row.terminalCondition -> RewardAnchorKey.Kind.TASK
                         hasSteps -> RewardAnchorKey.Kind.VESSEL
                         else -> RewardAnchorKey.Kind.OCCURRENCE
                     }, if (row.terminalCondition) row.taskId else row.itemId), view)
                 })
+        }
         }
         if (expanded) {
             val label = stringResource(R.string.content_task_menu)

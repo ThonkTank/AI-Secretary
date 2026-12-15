@@ -17,26 +17,18 @@ object PrototypeGraphicViews {
 
     fun createDew(context: Context): DewDotView = DewDotView(context)
 
-    /** The existing task dialog reads these actions; this header is never mounted or rendered. */
-    fun menuHeader(context: Context, row: TimelineTaskUiModel, palette: DayPalette,
-                   actions: TodayActionSink): SwipeHeader = SwipeHeader(context).apply {
-        val right = when {
-            row.actionTarget.item.kind == TodayItemTarget.Kind.TASK -> null
-            row.terminalCondition -> SwipeHeader.Action(R.string.condition_met) {
-                actions.emit(TodayAction.requestClose(row.taskId, row.title))
-            }
-            row.steps.all { it.done } -> SwipeHeader.Action(R.string.action_complete) {
-                actions.emit(TodayAction.collectReady(row.itemId))
-            }
-            else -> SwipeHeader.Action(R.string.today_end_day) {
-                actions.emit(TodayAction.requestEndDay(row.actionTarget))
-            }
-        }
-        val left = if (row.actionTarget.item.kind == TodayItemTarget.Kind.TASK) null
-            else SwipeHeader.Action(R.string.swipe_tomorrow) {
-                actions.emit(TodayAction.tomorrow(row.actionTarget, null))
-            }
-        bind(row.actionTarget.item.key(), palette, right, left)
+    @androidx.compose.runtime.Composable
+    fun FlowChains(chains: List<de.thonktank.autosecretary.presentation.today.FlowChainUiModel>,
+                   palette: DayPalette, actions: TodayActionSink,
+                   registry: de.thonktank.autosecretary.RewardAnchorRegistry?,
+                   modifier: androidx.compose.ui.Modifier) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { FlowChainStripView(it) }, modifier = modifier,
+            onRelease = { it.bind(emptyList(), palette, actions) },
+            update = {
+                it.bind(chains, palette, actions)
+                if (registry != null) it.registerRewardAnchors(registry)
+            })
     }
 
     fun bindDew(view: DewDotView, on: Boolean, dim: Boolean, palette: DayPalette,

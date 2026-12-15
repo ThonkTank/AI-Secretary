@@ -343,61 +343,13 @@ public final class FocusStepRowView extends LinearLayout {
     }
 
     private void emitExecution(StepExecutionUiAction action, TodayActionSink events) {
-        emitExecution(getContext(), action, events);
-    }
-
-    static void emitExecution(Context context, StepExecutionUiAction action, TodayActionSink events) {
-        switch (action.kind) {
-            case TOGGLE:
-                events.emit(TodayAction.toggleStep(action.stepId));
-                return;
-            case TOGGLE_FLOW_RUN_STEP:
-                events.emit(TodayAction.completeFlowStep(action.stepId)); return;
-            case COLLECT_FLOW:
-                events.emit(TodayAction.collectFlow(action.stepId)); return;
-            case TOGGLE_WITH_DELAY:
-                FlowDurationDialog.show(context, context.getString(
-                                R.string.flow_delay_prompt_title), action.proposedDelayMillis,
-                        delay -> events.emit(TodayAction.toggleStep(action.stepId, delay)));
-                return;
-            case TOGGLE_FLOW_RUN_STEP_WITH_DELAY:
-                FlowDurationDialog.show(context, context.getString(R.string.flow_delay_prompt_title),
-                        action.proposedDelayMillis, delay -> events.emit(TodayAction.completeFlowStep(action.stepId, delay)));
-                return;
-            case START_FLOW_CANDIDATE:
-                events.emit(TodayAction.startFlowCandidate(action.stepId));
-                return;
-            case START_FLOW_CANDIDATE_WITH_DELAY:
-                FlowDurationDialog.show(context, context.getString(
-                                R.string.flow_delay_prompt_title), action.proposedDelayMillis,
-                        delay -> events.emit(TodayAction.startFlowCandidate(
-                                action.stepId, delay)));
-                return;
-            case SUBMIT_REPETITION:
-                events.emit(TodayAction.submitRepetition(action.stepId));
-                return;
-            case ADVANCE_PLANNED_REPETITIONS:
-                events.emit(TodayAction.advanceStep(action.stepId));
-                return;
-            case NONE:
-                return;
-        }
-        throw new AssertionError("Unhandled step action " + action.kind);
-    }
-
-    static int label(StepExecutionUiAction action) {
-        return switch (action.kind) {
-            case ADVANCE_PLANNED_REPETITIONS, SUBMIT_REPETITION -> R.string.swipe_record_set;
-            case START_FLOW_CANDIDATE, START_FLOW_CANDIDATE_WITH_DELAY -> R.string.swipe_start_flow;
-            case COLLECT_FLOW -> R.string.swipe_collect;
-            default -> R.string.action_complete;
-        };
+        StepActionDispatch.emit(getContext(), action, events);
     }
 
     void bindSwipe(de.thonktank.autosecretary.presentation.today.TaskActionTarget owner,
                    FocusStepRowUiModel row, DayPalette palette, TodayActionSink events) {
         int label = row.step.repetitionProgress == null && row.action.kind == StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS
-                ? R.string.action_complete : label(row.action);
+                ? R.string.action_complete : de.thonktank.autosecretary.presentation.today.NormalTaskActions.stepLabel(row.action);
         if (row.step.repetitionProgress != null && row.step.repetitionProgress.kind == RepetitionProgressUiModel.Kind.SINGLE)
             label = R.string.swipe_record_reps;
         Runnable complete = row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION
