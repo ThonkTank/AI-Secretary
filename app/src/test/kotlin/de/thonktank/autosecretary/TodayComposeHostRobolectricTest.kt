@@ -111,6 +111,50 @@ class TodayComposeHostRobolectricTest {
         }
     }
 
+    @Test fun hiddenGroupRestoresByIdentityWithoutFallingBackOrOfferingRewardActions() {
+        val focus = FocusTaskFixtures.task("task", "Verborgene Routine").occurrence("hidden-run")
+            .steps(listOf(FocusTaskFixtures.simpleStep("step", "Verborgener Schritt", false))).build()
+        val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
+        val execution = TodayUiModel.OpenTask(timeline, focus)
+        val hidden = TodayUiModel(XpProgress(0), null, emptyList(), emptyList(), emptyList(),
+            emptyList(), listOf(timeline), listOf(execution))
+        val restored = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(timeline)),
+            emptyList(), emptyList(), listOf(execution), emptyList())
+        val hiddenKey = "hidden:OCCURRENCE:hidden-run"
+        val executionKey = "OCCURRENCE:hidden-run"
+        withHost { host ->
+            assertTrue(TodayComposeHostView.supports(
+                TodayScreenStateFixtures.today(hidden, FocusStepLimit.AUTO, TimerManager.Snapshot.empty()), false))
+            bind(host, hidden, TaskListCatalog.empty(), all = false)
+            compose.onNodeWithTag("today:hidden").assertIsDisplayed()
+            row(hiddenKey).assertDoesNotExist()
+            compose.onNodeWithTag("today:hidden").performClick()
+            row(hiddenKey).assertIsDisplayed()
+            compose.onNodeWithTag("prototype:vessel").assertDoesNotExist()
+            compose.onNodeWithTag("prototype:task-header").assertDoesNotExist()
+
+            bind(host, hidden, TaskListCatalog.empty(), all = true)
+            compose.onNodeWithTag("today:hidden").assertDoesNotExist()
+            row(executionKey).assertIsDisplayed()
+            bind(host, hidden, TaskListCatalog.empty(), all = false)
+            row(hiddenKey).assertIsDisplayed()
+
+            compose.onNodeWithContentDescription(host.context.getString(R.string.today_restore_task, timeline.title))
+                .performClick()
+            compose.runOnIdle {
+                assertEquals(1, actions.size)
+                assertEquals(TodayAction.Kind.RESTORE_TASK, actions.single().kind)
+                assertEquals(executionKey, actions.single().target.item.key())
+            }
+            // No local write: it remains hidden until the authoritative model changes.
+            row(hiddenKey).assertIsDisplayed()
+            bind(host, restored, TaskListCatalog.empty(), all = false)
+            compose.onNodeWithTag("today:hidden").assertDoesNotExist()
+            row(hiddenKey).assertDoesNotExist()
+            row(executionKey).assertIsDisplayed()
+        }
+    }
+
     @Test fun activeRestBlocksExpandedAndCompactActionsEvenWhenAnotherTimerIsDisplayed() {
         val progress = RepetitionProgressUiModel.sets(3, 12, listOf(12))
         val focus = FocusTaskFixtures.task("task", "Training").occurrence("execution")

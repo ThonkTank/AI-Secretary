@@ -58,9 +58,8 @@ internal object TodayListRows {
         }
     }
 
-    /** Stage 2A is intentionally opt-in and must never drop an unsupported card. */
+    /** Preview is intentionally opt-in and must never drop an unsupported card. */
     fun supports(dashboard: TodayUiModel, all: Boolean): Boolean {
-        if (!all && dashboard.hiddenTasks.isNotEmpty()) return false
         if (dashboard.timeline.any { it.task?.actionTarget?.item?.kind?.let { kind ->
                 kind != TodayItemTarget.Kind.OCCURRENCE
             } == true }) return false

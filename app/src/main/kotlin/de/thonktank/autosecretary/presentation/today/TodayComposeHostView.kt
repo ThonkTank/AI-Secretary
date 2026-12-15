@@ -37,7 +37,7 @@ class TodayComposeHostView @JvmOverloads constructor(
         navigate: Consumer<NavigationDestination>,
         rewardAnchors: RewardAnchorRegistry,
     ) {
-        require(supports(state, all)) { "Stage 2A cannot silently omit unsupported Today rows" }
+        require(supports(state, all)) { "Preview cannot silently omit unsupported Today rows" }
         input = Input(state, palette, catalog, all, actions, catalogActions, listActions, navigate, rewardAnchors)
     }
 

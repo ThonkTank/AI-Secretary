@@ -1,6 +1,8 @@
 package de.thonktank.autosecretary.presentation.today
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -10,16 +12,20 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -50,6 +56,8 @@ import kotlinx.coroutines.flow.collect
 private const val CONTROLS = "today:controls"
 private const val EMPTY = "today:empty"
 private const val HISTORY = "today:history"
+private const val HIDDEN = "today:hidden"
+private fun hiddenKey(row: TimelineTaskUiModel) = "hidden:${row.actionTarget.item.key()}"
 
 /** One scroll container for the controls, open rows and history; only visible rows compose. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -68,10 +76,17 @@ internal fun TodayComposeScreen(
     val dashboard = state.today()
     // Timer/repetition publications must not re-project the entire catalog.
     val rows = remember(dashboard, catalog, all) { TodayListRows.project(dashboard, catalog, all) }
-    val keys = remember(rows, dashboard.completedToday.isNotEmpty()) {
+    // Only the presentation's disclosure is local; restoration still uses TodayAction.
+    var hiddenExpanded by rememberSaveable { mutableStateOf(false) }
+    val hidden = if (all) emptyList() else dashboard.hiddenTasks
+    val keys = remember(rows, hidden, hiddenExpanded, dashboard.completedToday.isNotEmpty()) {
         buildList {
             add(CONTROLS)
             if (rows.isEmpty()) add(EMPTY) else addAll(rows.map { it.key })
+            if (hidden.isNotEmpty()) {
+                add(HIDDEN)
+                if (hiddenExpanded) addAll(hidden.map(::hiddenKey))
+            }
             if (dashboard.completedToday.isNotEmpty()) add(HISTORY)
         }
     }
@@ -158,11 +173,49 @@ internal fun TodayComposeScreen(
             }
             Spacer(Modifier.height(if (row is TodayListRow.Calendar) 6.dp else 9.dp))
         }
+        if (hidden.isNotEmpty()) {
+            item(key = HIDDEN, contentType = "hidden-group") {
+                Row(Modifier.fillMaxWidth().padding(top = 7.dp).mobileLeaf(palette, level = 2)
+                    .clickable(role = Role.Button) { hiddenExpanded = !hiddenExpanded }
+                    .semantics { selected = hiddenExpanded }.testTag(HIDDEN)
+                    .heightIn(min = 48.dp).padding(horizontal = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    MobileText(stringResource(R.string.today_hidden_group, hidden.size),
+                        Color(palette.ink2), 16, Modifier.weight(1f))
+                    Image(painterResource(if (hiddenExpanded) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
+                        contentDescription = null, modifier = Modifier.size(24.dp),
+                        colorFilter = ColorFilter.tint(Color(palette.hint)))
+                }
+            }
+            if (hiddenExpanded) itemsIndexed(hidden, key = { _, row -> hiddenKey(row) },
+                contentType = { _, _ -> "hidden-row" }) { _, row ->
+                HiddenRow(row, palette, actions)
+                Spacer(Modifier.height(9.dp))
+            }
+        }
         if (dashboard.completedToday.isNotEmpty()) item(key = HISTORY, contentType = "history") {
             // History and Undo still use their original, tested view in this slice.
             AndroidView(factory = { CompletedTodayView(it, actions) },
                 modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
                 update = { it.bind(dashboard.completedToday, palette) })
+        }
+    }
+}
+
+/** Hidden rows are restore-only, never selectable or eligible for a reward action. */
+@Composable
+private fun HiddenRow(row: TimelineTaskUiModel, palette: DayPalette, actions: TodayActionSink) {
+    val description = stringResource(R.string.today_restore_task, row.title)
+    Row(Modifier.fillMaxWidth().testTag("today:row:${hiddenKey(row)}")
+        .mobileLeaf(palette, level = 1).padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        MobileText(row.title, Color(palette.ink), 18,
+            Modifier.weight(1f).padding(vertical = 7.dp), serif = true)
+        Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp)
+            .clickable(role = Role.Button) { actions.emit(TodayAction.restoreTask(row.actionTarget)) }
+            .semantics { contentDescription = description }.padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center) {
+            MobileText(stringResource(R.string.today_restore), Color(palette.hint), 15)
         }
     }
 }

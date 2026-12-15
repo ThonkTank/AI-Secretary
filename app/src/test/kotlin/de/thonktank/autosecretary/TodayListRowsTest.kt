@@ -49,12 +49,14 @@ class TodayListRowsTest {
         assertEquals(first, second.drop(1))
     }
 
-    @Test fun unsupportedHiddenRowsStayOnNativeTodayInsteadOfDisappearing() {
+    @Test fun hiddenRowsNoLongerForceAFallbackAndRemainOutsideTheNormalTodayProjection() {
         val hidden = task("hidden", "hidden-1", 1)
         val model = TodayUiModel(XpProgress(0), null, emptyList(), emptyList(), emptyList(),
             emptyList(), listOf(hidden.row), listOf(hidden))
-        assertFalse(TodayListRows.supports(model, false))
+        assertTrue(TodayListRows.supports(model, false))
         assertTrue(TodayListRows.supports(model, true))
+        assertTrue(TodayListRows.project(model, TaskListCatalog.empty(), false).isEmpty())
+        assertEquals(listOf("OCCURRENCE:hidden-1"), TodayListRows.project(model, TaskListCatalog.empty(), true).map { it.key })
     }
 
     @Test fun flowSheetIsNotAccidentallyTreatedAsANormalExecution() {

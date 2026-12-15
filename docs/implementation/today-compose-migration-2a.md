@@ -27,7 +27,7 @@ Aufgabenkarte zusammen. Er erteilt keine Freigabe zur produktiven Umstellung.
 - Die normale App behält den nativen Renderer. Ausschließlich ein expliziter Intent
   auf der isolierten, debuggable App-ID `de.thonktank.autosecretary.test` aktiviert
   den neuen Pfad im echten DashboardRenderer. Ein nicht unterstützter Scope
-  (versteckte Heute-Zeilen, FLOW_TASK_SHEET/TASK, Flow-Ketten oder nicht zuordenbare
+  (FLOW_TASK_SHEET/TASK, Flow-Ketten oder nicht zuordenbare
   Standalone-Focus-Karte) fällt vollständig auf die alte Darstellung zurück.
   Es wird keine Sonderkarte verschluckt und kein zweiter Persistenzweg eingeführt.
 
@@ -51,7 +51,17 @@ Der Hosttest prüft außerdem aktive REST hinter einem DURATION-Timer (laufend/p
 kompakt/expandiert) sowie Freigabe bei beendeter oder fremder REST.
 Die bisherigen nativen Produkt- und Prototypprüfungen bleiben unverändert bestehen.
 
-Noch offen: tatsächlich grüne CI, Schnitt 2B (Flow-/TASK-/Hidden-Zeilen, vollständiger
+Basis 2A: reguläres Gate und Explorationsbenchmark an [573e8909](https://github.com/ThonkTank/AI-Secretary/commit/573e8909e790f5be6e4fd85517ad40c79ceea6aa) grün (keine physische Abnahme).
+Erster 2B-Schnitt: versteckte Heute-Zeilen bleiben in derselben LazyColumn, nach
+den normalen Zeilen und vor der History. Nur die Anzeige der Gruppe ist lokaler
+Saveable-UI-Zustand; die Wiederherstellung verwendet TodayAction.restoreTask mit
+unveränderter Identität und wartet auf die autoritative Projektion. In Alle gibt
+es keine versteckte Gruppe. Keine Reward-/Auswahl-/Reorder-Aktion für verborgene
+Zeilen. Der vorherige Fallback allein wegen vorhandener versteckter Zeilen entfällt;
+die übrigen Fallback-Bedingungen bleiben bis zur jeweiligen Parität bestehen.
+Hostgegenprobe: Gruppe, Restore-Identität, autoritative Publikation, Scopewechsel.
+
+Noch offen: CI des 2B-Schnitts, Schnitt 2B (Flow-/TASK-Zeilen, vollständiger
 Task-Level-Reorder und Pending-Drop-Reconciliation, gemeinsame Menü-/Swipe-Aktionen
 statt SwipeHeader-Referenz, History-/Filtermigration, listenweite Exit-Animation und
 vollständige Scroll-/Lifecycle-/Reward-Abnahme) sowie 2C (Altpfad/Experiment entfernen,
