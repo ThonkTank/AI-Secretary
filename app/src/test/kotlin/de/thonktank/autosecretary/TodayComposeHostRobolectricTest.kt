@@ -311,6 +311,12 @@ class TodayComposeHostRobolectricTest {
             compose.onNodeWithText("Ausgewählter Schritt").assertIsDisplayed()
             assertMenuTarget()
 
+            val filtered = TaskListCatalog(TaskListFilter.defaults().withQuery("kein Treffer"), null, emptyList())
+            bind(host, inline, filtered, all = false)
+            row(key).assertDoesNotExist()
+            row("focus:$key").assertDoesNotExist()
+            compose.onNodeWithTag("prototype:task-menu").assertDoesNotExist()
+
             // The same title/task id is not a matching execution. A nonempty
             // execution list also prevents a standalone card in the other scope.
             for (model in listOf(unrelated, otherScope)) {
@@ -323,6 +329,76 @@ class TodayComposeHostRobolectricTest {
                     compose.runOnIdle { assertTrue(actions.isEmpty()) }
                 }
             }
+        }
+    }
+
+    @Test fun standaloneFocusUsesOriginalRewardAndActionTargets() {
+        val open = FocusTaskFixtures.task("task", "Routine").occurrence("run")
+            .steps(listOf(FocusTaskFixtures.simpleStep("step", "Offen", false))).allowDefer(true).build()
+        val ready = FocusTaskFixtures.task("task", "Routine").occurrence("run")
+            .steps(listOf(FocusTaskFixtures.simpleStep("step", "Fertig", true))).harvestReady(true).build()
+        val noSteps = FocusTaskFixtures.task("task", "Einzelaufgabe").occurrence("run").build()
+        val condition = FocusTaskUiModel.builder(TaskActionTarget.of("condition",
+            TodayItemTarget.task("condition"), "Bedingung", TaskSlot.MORNING, false, true))
+            .reward(noSteps.reward, noSteps.vessel).build()
+        withHost { host ->
+            fun show(task: FocusTaskUiModel) = bind(host,
+                TodayUiModel(XpProgress(0), task, emptyList(), emptyList()), TaskListCatalog.empty(), false)
+            fun expect(tag: String, kind: TodayAction.Kind, id: String) {
+                compose.onNodeWithTag(tag).performClick()
+                compose.runOnIdle {
+                    assertEquals(1, actions.size)
+                    assertEquals(kind, actions.single().kind)
+                    assertEquals(id, actions.single().id)
+                    actions.clear()
+                }
+            }
+            show(open)
+            compose.onNodeWithTag("prototype:vessel").assertIsNotEnabled()
+            expect("prototype:task:complete-rest", TodayAction.Kind.COMPLETE_REMAINING, "run")
+            expect("prototype:task:later", TodayAction.Kind.DEFER, "run")
+            expect("prototype:task:add-step", TodayAction.Kind.CREATE_STEP, "run")
+            show(ready)
+            compose.onNodeWithTag("prototype:vessel").assertIsEnabled()
+            compose.runOnIdle { assertNotNull(anchors.find(RewardAnchorKey(RewardAnchorKey.Kind.VESSEL, "run"))) }
+            expect("prototype:vessel", TodayAction.Kind.HARVEST, "run")
+            show(noSteps)
+            compose.runOnIdle { assertNotNull(anchors.find(RewardAnchorKey(RewardAnchorKey.Kind.OCCURRENCE, "run"))) }
+            expect("prototype:focus-dew", TodayAction.Kind.COMPLETE_OCCURRENCE, "run")
+            show(condition)
+            compose.onNodeWithTag("prototype:task:add-step").assertDoesNotExist()
+            compose.runOnIdle { assertNotNull(anchors.find(RewardAnchorKey(RewardAnchorKey.Kind.TASK, "condition"))) }
+            expect("prototype:focus-dew", TodayAction.Kind.REQUEST_CLOSE, "condition")
+        }
+    }
+
+    @Test fun standaloneFocusAnchorWaitsForBothInitialReads() {
+        val focus = FocusTaskFixtures.task("selected", "Fokus").occurrence("focus-run")
+            .steps((0 until 24).map { FocusTaskFixtures.simpleStep("step-$it", "Schritt $it", false) }).build()
+        val model = TodayUiModel(XpProgress(0), focus, emptyList(), emptyList())
+        val placements = (0 until 40).map { index ->
+            val definition = TaskDefinition.basic("Aufgabe $index", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, emptyList())
+            val task = Task.create(TaskId.of("catalog-$index"), definition, LocalDate.of(2026, 12, 9), index.toLong())
+            object : TaskListCatalog.Placement(task, TaskSlot.MORNING) {}
+        }
+        val filter = TaskListFilter.defaults().withQuery("Aufgabe")
+        val catalog = TaskListCatalog(filter, false, placements)
+        val placeholder = TaskListCatalog(filter, false, emptyList())
+        val focusKey = "focus:" + focus.actionTarget.item.key()
+        withHost { host ->
+            bind(host, model, catalog, all = true)
+            compose.onNodeWithTag("today:list").performScrollToIndex(41)
+            row(focusKey).assertIsDisplayed()
+            row("template:catalog-0|MORNING").assertDoesNotExist()
+            compose.runOnUiThread { host.closeTransientState() }
+            compose.waitForIdle()
+            bind(host, TodayUiModel.empty(), placeholder, all = true, todayLoading = true, catalogLoading = true)
+            bind(host, model, placeholder, all = true, catalogLoading = true)
+            bind(host, model, catalog, all = true)
+            row(focusKey).assertIsDisplayed()
+            row("template:catalog-0|MORNING").assertDoesNotExist()
+            compose.runOnIdle { assertTrue(actions.isEmpty()) }
         }
     }
 
@@ -431,12 +507,13 @@ class TodayComposeHostRobolectricTest {
     private fun row(key: String) = compose.onNodeWithTag("today:row:$key", useUnmergedTree = true)
 
     private fun bind(host: TodayComposeHostView, model: TodayUiModel, catalog: TaskListCatalog, all: Boolean,
-                     timers: TimerManager.Snapshot = TimerManager.Snapshot.empty()) {
+                     timers: TimerManager.Snapshot = TimerManager.Snapshot.empty(),
+                     todayLoading: Boolean = false, catalogLoading: Boolean = false) {
         compose.runOnUiThread {
-            host.bind(TodayScreenStateFixtures.today(model, FocusStepLimit.AUTO, timers), palette, catalog, all,
+            host.bind(TodayScreenStateFixtures.today(model, FocusStepLimit.AUTO, timers).withLoading(todayLoading), palette, catalog, all,
                 TodayActionSink { actions.add(it) }, TaskManagementActionSink { },
                 BiConsumer<TaskListFilter, Boolean?> { _, _ -> },
-                Consumer<NavigationDestination> { }, anchors)
+                Consumer<NavigationDestination> { }, anchors, catalogLoading)
         }
         compose.waitForIdle()
     }

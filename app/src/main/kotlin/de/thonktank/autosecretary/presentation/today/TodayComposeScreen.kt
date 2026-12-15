@@ -72,6 +72,7 @@ internal fun TodayComposeScreen(
     listActions: BiConsumer<TaskListFilter, Boolean?>,
     navigate: Consumer<NavigationDestination>,
     rewardAnchors: RewardAnchorRegistry,
+    catalogLoading: Boolean,
 ) {
     val dashboard = state.today()
     // Timer/repetition publications must not re-project the entire catalog.
@@ -79,7 +80,8 @@ internal fun TodayComposeScreen(
     // Only the presentation's disclosure is local; restoration still uses TodayAction.
     var hiddenExpanded by rememberSaveable { mutableStateOf(false) }
     val hidden = if (all) emptyList() else dashboard.hiddenTasks
-    val keys = remember(rows, hidden, hiddenExpanded, dashboard.completedToday.isNotEmpty()) {
+    val standaloneKey = remember(dashboard, rows) { TodayListRows.standaloneFocusKey(dashboard, rows) }
+    val keys = remember(rows, hidden, hiddenExpanded, standaloneKey, dashboard.completedToday.isNotEmpty()) {
         buildList {
             add(CONTROLS)
             if (rows.isEmpty()) add(EMPTY) else addAll(rows.map { it.key })
@@ -87,6 +89,7 @@ internal fun TodayComposeScreen(
                 add(HIDDEN)
                 if (hiddenExpanded) addAll(hidden.map(::hiddenKey))
             }
+            standaloneKey?.let { add(it) }
             if (dashboard.completedToday.isNotEmpty()) add(HISTORY)
         }
     }
@@ -96,8 +99,9 @@ internal fun TodayComposeScreen(
     var restored by remember { mutableStateOf(false) }
     // LazyListState keeps live stable keys. Across disposal/recreation, prefer the
     // saved key over its old index, after the authoritative rows are available.
-    LaunchedEffect(keys, state.loading) {
-        if (!restored && !state.loading) {
+    val waitingForRows = state.loading || (catalog.filter.active() && catalogLoading)
+    LaunchedEffect(keys, waitingForRows) {
+        if (!restored && !waitingForRows) {
             val index = anchorKey?.let(keys::indexOf) ?: -1
             if (index >= 0) listState.scrollToItem(index, anchorOffset)
             else if (anchorKey != null) listState.scrollToItem(0)
@@ -190,6 +194,15 @@ internal fun TodayComposeScreen(
             if (hiddenExpanded) itemsIndexed(hidden, key = { _, row -> hiddenKey(row) },
                 contentType = { _, _ -> "hidden-row" }) { _, row ->
                 HiddenRow(row, palette, actions)
+                Spacer(Modifier.height(9.dp))
+            }
+        }
+        if (standaloneKey != null && detail != null) {
+            item(key = standaloneKey, contentType = "focus") {
+                Box(Modifier.fillMaxWidth().testTag("today:row:$standaloneKey")) {
+                    TaskCardPrototype(null, detail, palette, actions,
+                        scrollHost = stepScrollHost, rewardAnchors = rewardAnchors)
+                }
                 Spacer(Modifier.height(9.dp))
             }
         }

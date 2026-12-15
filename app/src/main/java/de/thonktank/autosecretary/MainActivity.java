@@ -7,7 +7,6 @@ import de.thonktank.autosecretary.presentation.editor.TaskEditorRequestHost;
 
 import de.thonktank.autosecretary.presentation.management.TaskManagementRequestHost;
 import de.thonktank.autosecretary.presentation.management.TaskManagementScreenState;
-import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
 import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
 import de.thonktank.autosecretary.presentation.legacy.LegacyStateFlowBinder;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
@@ -81,7 +80,6 @@ public class MainActivity extends ComponentActivity {
     private FrameLayout root;
     private LinearLayout dashboardScreen;
     private LinearLayout dashboardContent;
-    private TaskManagementUiState taskManagementState = TaskManagementUiState.empty();
     private TaskEditorScreenState editorState;
     private TaskManagementRequestHost taskManagementRequests;
     private TaskEditorRequestHost editorRequests;
@@ -306,7 +304,7 @@ public class MainActivity extends ComponentActivity {
             header.bind(container.clock.time(), shellState.palette, todayState.today().xpProgress);
         }
         footer.bind(shellState.navigation, shellState.palette);
-        renderer.render(shellState, todayState, taskManagementState, optionsState);
+        renderer.render(shellState, todayState, taskManagementViewModel.state().getValue(), optionsState);
         if (shellState.navigation == NavigationDestination.ASSISTANT) {
             if (secretaryScreen == null) {
                 SecretaryViewModel model = new ViewModelProvider(this, new SecretaryViewModel.Factory(container))
@@ -366,7 +364,6 @@ public class MainActivity extends ComponentActivity {
 
     private void renderTaskManagementState(TaskManagementScreenState state) {
         if (state == null) return;
-        taskManagementState = state.content;
         render();
         taskManagementRequests.show(state.firstRequest());
     }

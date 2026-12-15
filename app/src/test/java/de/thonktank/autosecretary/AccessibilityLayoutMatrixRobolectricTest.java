@@ -3,6 +3,7 @@ package de.thonktank.autosecretary;
 import de.thonktank.autosecretary.ui.today.*;
 
 import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
+import de.thonktank.autosecretary.presentation.management.TaskManagementScreenState;
 
 import de.thonktank.autosecretary.presentation.today.FocusStepUiModel;
 import de.thonktank.autosecretary.presentation.today.RepetitionProgressUiModel;
@@ -138,7 +139,7 @@ public final class AccessibilityLayoutMatrixRobolectricTest {
                 action -> { }, (filter, order) -> { });
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette),
                 TodayScreenStateFixtures.today(DashboardFixtures.fullDashboard()),
-                TaskManagementUiState.empty(), options(palette));
+                new TaskManagementScreenState(TaskManagementUiState.empty(), java.util.List.of()), options(palette));
         measure(scroll, dp(context, widthDp), dp(context, 8_000));
         View focus = content.findViewById(R.id.dashboard_focus);
         assertNotNull(label(widthDp, fontScale), focus);

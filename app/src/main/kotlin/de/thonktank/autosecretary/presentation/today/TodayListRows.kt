@@ -58,11 +58,16 @@ internal object TodayListRows {
         }
     }
 
-    /** Preview is intentionally opt-in and must never drop an unsupported card. */
-    fun supports(dashboard: TodayUiModel, all: Boolean): Boolean {
-        val candidates = if (all) dashboard.openTasks + dashboard.otherTasks else dashboard.openTasks
-        return dashboard.focus?.let {
-            candidates.any { candidate -> candidate.row.actionTarget.item.key() == it.actionTarget.item.key() }
-        } ?: true
+    /** A missing visible execution is standalone only if neither execution list exists.
+     * Filtered or other-scope executions must not turn into a standalone card. */
+    fun standaloneFocusKey(dashboard: TodayUiModel, rows: List<TodayListRow>): String? {
+        val key = dashboard.focus?.actionTarget?.item?.key() ?: return null
+        if (rows.any { it is TodayListRow.Execution && it.key == key }) return null
+        if (dashboard.openTasks.isNotEmpty() || dashboard.otherTasks.isNotEmpty()) return null
+        return "focus:$key"
     }
+
+    /** All known row/focus variants now use the same preview list; remove with the preview switch in 2C. */
+    @Suppress("UNUSED_PARAMETER")
+    fun supports(dashboard: TodayUiModel, all: Boolean): Boolean = true
 }

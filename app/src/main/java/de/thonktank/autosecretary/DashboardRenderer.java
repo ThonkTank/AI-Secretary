@@ -97,8 +97,9 @@ public final class DashboardRenderer {
     }
 
     public void render(AppShellScreenState shell, TodayScreenState todayState,
-                       TaskManagementUiState taskManagementState,
+                       de.thonktank.autosecretary.presentation.management.TaskManagementScreenState managementState,
                        OptionsScreenState optionsState) {
+        TaskManagementUiState taskManagementState = managementState == null ? null : managementState.content;
         boolean all = shell.navigation == NavigationDestination.ALL_TASKS;
         boolean useCompose = previewRequested && shell.navigation.isTaskList()
                 && TodayComposeHostView.supports(todayState, all);
@@ -109,7 +110,8 @@ public final class DashboardRenderer {
                 selectedKey = todayState.today().focus == null ? null
                         : todayState.today().focus.actionTarget.item.key();
                 composeToday.bind(todayState, shell.palette, catalog, all, todayActions,
-                        taskManagementActions, listActions, navigate, rewardAnchors);
+                        taskManagementActions, listActions, navigate, rewardAnchors,
+                        managementState != null && managementState.catalogLoading);
             } else bindToday(todayState, shell.palette, catalog);
         }
         else if (shell.navigation == NavigationDestination.MANAGEMENT)

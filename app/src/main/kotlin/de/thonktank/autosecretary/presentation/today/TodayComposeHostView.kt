@@ -36,9 +36,10 @@ class TodayComposeHostView @JvmOverloads constructor(
         listActions: BiConsumer<TaskListFilter, Boolean?>,
         navigate: Consumer<NavigationDestination>,
         rewardAnchors: RewardAnchorRegistry,
+        catalogLoading: Boolean,
     ) {
         require(supports(state, all)) { "Preview cannot silently omit unsupported Today rows" }
-        input = Input(state, palette, catalog, all, actions, catalogActions, listActions, navigate, rewardAnchors)
+        input = Input(state, palette, catalog, all, actions, catalogActions, listActions, navigate, rewardAnchors, catalogLoading)
     }
 
     fun closeTransientState() { input = null }
@@ -55,7 +56,7 @@ class TodayComposeHostView @JvmOverloads constructor(
         // Both tabs retain independent saved scroll anchors and transient display state.
         scopes.SaveableStateProvider(if (value.all) "all" else "today") {
             TodayComposeScreen(value.state, value.palette, value.catalog, value.all,
-                value.actions, value.catalogActions, value.listActions, value.navigate, value.rewardAnchors)
+                value.actions, value.catalogActions, value.listActions, value.navigate, value.rewardAnchors, value.catalogLoading)
         }
     }
 
@@ -69,6 +70,7 @@ class TodayComposeHostView @JvmOverloads constructor(
         val listActions: BiConsumer<TaskListFilter, Boolean?>,
         val navigate: Consumer<NavigationDestination>,
         val rewardAnchors: RewardAnchorRegistry,
+        val catalogLoading: Boolean,
     )
 
     companion object {

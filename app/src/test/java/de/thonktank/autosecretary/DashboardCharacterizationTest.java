@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.presentation.today.CalendarEventSnapshot;
 import de.thonktank.autosecretary.ui.today.CompletedTodayView;
 
 import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
+import de.thonktank.autosecretary.presentation.management.TaskManagementScreenState;
 import de.thonktank.autosecretary.presentation.management.TaskManagementAction;
 import de.thonktank.autosecretary.presentation.management.TaskManagementComposeFixture;
 import de.thonktank.autosecretary.presentation.management.TaskManagementComposeHostView;
@@ -88,7 +89,7 @@ public final class DashboardCharacterizationTest {
         DayPalette palette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.LIGHT);
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.MANAGEMENT, palette),
-                TodayScreenStateFixtures.today(DashboardFixtures.fullDashboard()), state,
+                TodayScreenStateFixtures.today(DashboardFixtures.fullDashboard()), new TaskManagementScreenState(state, List.of()),
                 options(palette));
 
         assertEquals(View.GONE, scroll.getVisibility());
@@ -121,7 +122,7 @@ public final class DashboardCharacterizationTest {
         DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.MANAGEMENT, palette),
-                TodayScreenStateFixtures.today(withFlow), TaskManagementUiState.empty(),
+                TodayScreenStateFixtures.today(withFlow), new TaskManagementScreenState(TaskManagementUiState.empty(), List.of()),
                 options(palette));
 
         TaskManagementComposeHostView host = (TaskManagementComposeHostView) shell.getChildAt(1);
@@ -152,7 +153,7 @@ public final class DashboardCharacterizationTest {
         DayPalette palette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.AUTO);
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette),
                 TodayScreenStateFixtures.today(TodayUiModel.compose(dashboardState, events)),
-                TaskManagementUiState.empty(), options(palette));
+                new TaskManagementScreenState(TaskManagementUiState.empty(), List.of()), options(palette));
 
         LinearLayout timeline = content.findViewById(R.id.dashboard_timeline);
         List<String> text = new ArrayList<>();
@@ -213,7 +214,7 @@ public final class DashboardCharacterizationTest {
         try (var subscription = PresentationTrace.subscribe(event -> {
             if (event.owner.equals("task-list") && event.kind.equals("projected")) projections.add(event.detail);
         })) {
-            renderer.render(shell, day, catalog, options(palette));
+            renderer.render(shell, day, new TaskManagementScreenState(catalog, List.of()), options(palette));
             View card = content.findViewById(R.id.dashboard_focus);
             org.junit.Assert.assertNotNull(card);
             scroll.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
@@ -225,7 +226,7 @@ public final class DashboardCharacterizationTest {
             assertEquals(35, scroll.getScrollY());
             for (int tick = 1; tick <= 10; tick++) {
                 var snapshot = TimerManager.Snapshot.of(List.of(timer), tick * 1000L, true, true);
-                renderer.render(shell, day.withTimers(snapshot), catalog, options(palette));
+                renderer.render(shell, day.withTimers(snapshot), new TaskManagementScreenState(catalog, List.of()), options(palette));
                 var labels = new ArrayList<String>();
                 collectText(card, labels);
                 assertTrue("Timer tick " + tick + ": " + labels, labels.contains("0:" + (60 - tick)));
@@ -242,7 +243,7 @@ public final class DashboardCharacterizationTest {
             var menuAction = recorded.lastToday(TodayAction.Kind.OPEN_TASK_MENU);
             org.junit.Assert.assertNotNull(menuAction);
             assertEquals(focus.actionTarget.item.key(), menuAction.target.item.key());
-            renderer.render(shell, day, catalog.withQuery("kein Treffer"), options(palette));
+            renderer.render(shell, day, new TaskManagementScreenState(catalog.withQuery("kein Treffer"), List.of()), options(palette));
             assertEquals(List.of("rows=1200", "rows=0"), projections);
             menus.clear();
             content.findViewsWithText(menus, context.getString(R.string.content_task_menu),
@@ -268,7 +269,7 @@ public final class DashboardCharacterizationTest {
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette),
                 TodayScreenStateFixtures.today(today.withCalendar(Collections.emptyList())),
-                TaskManagementUiState.empty(), options(palette));
+                new TaskManagementScreenState(TaskManagementUiState.empty(), List.of()), options(palette));
 
         View empty = findDirectChild(content, de.thonktank.autosecretary.ui.today.TodayOverviewView.class);
         CompletedTodayView completed = content.findViewById(R.id.dashboard_completed_today);

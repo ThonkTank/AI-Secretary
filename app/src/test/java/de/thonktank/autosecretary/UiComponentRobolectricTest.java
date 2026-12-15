@@ -7,6 +7,7 @@ import de.thonktank.autosecretary.ui.leaf.WoodGrainView;
 
 import de.thonktank.autosecretary.presentation.management.TaskManagementAction;
 import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
+import de.thonktank.autosecretary.presentation.management.TaskManagementScreenState;
 import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
 import de.thonktank.autosecretary.presentation.editor.TaskEditorComposeHostView;
 import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
@@ -331,14 +332,14 @@ public final class UiComponentRobolectricTest {
         de.thonktank.autosecretary.presentation.today.TodayScreenState first = state();
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, morning),
-                first, TaskManagementUiState.empty(), options(morning));
+                first, new TaskManagementScreenState(TaskManagementUiState.empty(), java.util.List.of()), options(morning));
         View focus = content.findViewById(R.id.dashboard_focus);
         focus.setFocusableInTouchMode(true);
         focus.requestFocus();
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY,
                         DayPalette.at(LocalTime.of(8, 1), DayPalette.Mode.AUTO)),
-                state(), TaskManagementUiState.empty(), options(morning));
+                state(), new TaskManagementScreenState(TaskManagementUiState.empty(), java.util.List.of()), options(morning));
 
         assertSame(focus, content.findViewById(R.id.dashboard_focus));
         assertSame(focus, content.findFocus());
