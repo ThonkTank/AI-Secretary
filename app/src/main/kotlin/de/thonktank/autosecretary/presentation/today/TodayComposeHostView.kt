@@ -21,6 +21,7 @@ class TodayComposeHostView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : AbstractComposeView(context, attrs) {
     private var input by mutableStateOf<Input?>(null)
+    private var rejectionGeneration by mutableIntStateOf(0)
 
     init {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
@@ -42,6 +43,8 @@ class TodayComposeHostView @JvmOverloads constructor(
         input = Input(state, palette, catalog, all, actions, catalogActions, listActions, navigate, rewardAnchors, catalogLoading)
     }
 
+    fun rejectPendingDrop() { rejectionGeneration++ }
+
     fun closeTransientState() { input = null }
 
     fun dispose() {
@@ -56,7 +59,8 @@ class TodayComposeHostView @JvmOverloads constructor(
         // Both tabs retain independent saved scroll anchors and transient display state.
         scopes.SaveableStateProvider(if (value.all) "all" else "today") {
             TodayComposeScreen(value.state, value.palette, value.catalog, value.all,
-                value.actions, value.catalogActions, value.listActions, value.navigate, value.rewardAnchors, value.catalogLoading)
+                value.actions, value.catalogActions, value.listActions, value.navigate, value.rewardAnchors,
+                value.catalogLoading, rejectionGeneration)
         }
     }
 

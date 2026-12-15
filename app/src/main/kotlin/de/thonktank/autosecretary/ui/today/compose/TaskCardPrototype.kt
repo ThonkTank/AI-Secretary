@@ -93,6 +93,7 @@ fun TaskCardPrototype(
     headerDetail: FocusTaskUiModel? = detail?.task,
     headerQualifier: String = "",
     rowIndex: Int = 0,
+    headerHandle: Modifier = Modifier,
 ) {
     val removals = rememberPrototypeRemovalAnimations("prototype:task",
         listOfNotNull(row?.actionTarget?.item?.key()))
@@ -135,7 +136,7 @@ fun TaskCardPrototype(
                 else LeafShape(6f, 23f, 5f, 24f)) {
                 Column(Modifier.fillMaxWidth()) {
                     TaskHeader(row, detail != null, headerDetail, headerQualifier, palette, actions, right, left,
-                        if (hasSwipes) swipeHeader else Modifier, rewardAnchors)
+                        if (hasSwipes) swipeHeader else Modifier, rewardAnchors, headerHandle)
                     if (detail != null)
                         ExpandedTaskContent(detail, palette, actions, scrollHost, rewardAnchors)
                 }
@@ -157,6 +158,7 @@ private fun ComposeGrainScope.TaskHeader(
     left: PrototypeSwipeAction?,
     swipe: Modifier,
     registry: RewardAnchorRegistry?,
+    headerHandle: Modifier,
 ) {
     val narrow = LocalConfiguration.current.screenWidthDp < 365
     val done = row.steps.count { it.done }
@@ -183,6 +185,7 @@ private fun ComposeGrainScope.TaskHeader(
             end = if (expanded) 8.dp else 12.dp, top = if (expanded) 6.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).heightIn(min = 48.dp)
+            .then(headerHandle)
             .clickable(role = Role.Button) { actions.emit(TodayAction.selectTask(row.actionTarget)) }
             .semantics {
                 contentDescription = headerDescription

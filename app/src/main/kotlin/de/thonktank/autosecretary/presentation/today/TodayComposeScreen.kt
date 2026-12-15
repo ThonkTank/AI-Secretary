@@ -16,7 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
@@ -26,9 +28,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.NavigationDestination
 import de.thonktank.autosecretary.R
@@ -40,6 +44,9 @@ import de.thonktank.autosecretary.presentation.mobile.MobileText
 import de.thonktank.autosecretary.presentation.mobile.mobileLeaf
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog
 import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter
+import de.thonktank.autosecretary.presentation.tasklist.TaskListDrop
+import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection
+import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner
 import de.thonktank.autosecretary.ui.today.CalendarLeafView
 import de.thonktank.autosecretary.ui.today.CompletedTodayView
 import de.thonktank.autosecretary.ui.today.EdgeAutoScroller
@@ -73,10 +80,28 @@ internal fun TodayComposeScreen(
     navigate: Consumer<NavigationDestination>,
     rewardAnchors: RewardAnchorRegistry,
     catalogLoading: Boolean,
+    rejectionGeneration: Int = 0,
 ) {
     val dashboard = state.today()
+    val listState = rememberLazyListState()
+    val view = LocalView.current
+    val density = LocalDensity.current.density
+    val priority = TaskListStateOwner.priorityFor(all, catalog.priorityOrder)
     // Timer/repetition publications must not re-project the entire catalog.
-    val rows = remember(dashboard, catalog, all) { TodayListRows.project(dashboard, catalog, all) }
+    val order = remember(dashboard, catalog, all, priority) {
+        TaskListDrop.Order(TaskListProjection.rows(dashboard, catalog, all, priority),
+            dashboard.timeline.mapNotNull { it.task?.actionTarget?.item?.key() }.toSet(), priority)
+    }
+    val drag = remember(view, listState, all, priority, density) {
+        TodayTaskDrag(view, listState, density)
+    }
+    SideEffect { drag.bind(order, actions, catalogActions) }
+    DisposableEffect(drag) { onDispose { drag.cancel() } }
+    LaunchedEffect(drag, rejectionGeneration) { drag.reject() }
+    val pending = drag.pending
+    val rows = remember(dashboard, order, all, pending) {
+        TodayListRows.project(dashboard, all, order.ordered(pending))
+    }
     // Only the presentation's disclosure is local; restoration still uses TodayAction.
     var hiddenExpanded by rememberSaveable { mutableStateOf(false) }
     val hidden = if (all) emptyList() else dashboard.hiddenTasks
@@ -93,7 +118,6 @@ internal fun TodayComposeScreen(
             if (dashboard.completedToday.isNotEmpty()) add(HISTORY)
         }
     }
-    val listState = rememberLazyListState()
     var anchorKey by rememberSaveable { mutableStateOf<String?>(null) }
     var anchorOffset by rememberSaveable { mutableIntStateOf(0) }
     var restored by remember { mutableStateOf(false) }
@@ -119,8 +143,7 @@ internal fun TodayComposeScreen(
             if (key != null) { anchorKey = key; anchorOffset = offset }
         }
     }
-    val view = LocalView.current
-    // Transitional adapter: only the existing held-step gesture calls this.
+    // Transitional adapter for the existing held-step gesture.
     // No outer ScrollView or second independently scrolling list is introduced.
     val stepScrollHost = remember(view, listState) {
         object : EdgeAutoScroller.ScrollHost {
@@ -138,7 +161,7 @@ internal fun TodayComposeScreen(
     }
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().testTag("today:list")
+        modifier = Modifier.fillMaxSize().taskDragContainer(drag).testTag("today:list")
             .semantics { testTagsAsResourceId = true },
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
     ) {
@@ -160,7 +183,12 @@ internal fun TodayComposeScreen(
                 Modifier.fillMaxWidth().mobileLeaf(palette, level = 1).padding(12.dp))
         }
         itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, row -> row.contentType }) { index, row ->
-            Box(Modifier.fillMaxWidth().testTag("today:row:${row.key}")) {
+            Box(Modifier.fillMaxWidth().testTag("today:row:${row.key}")
+                .zIndex(if (drag.lifting(row.key)) 1f else 0f)
+                .graphicsLayer {
+                    translationY = drag.translation(row.key, index)
+                    shadowElevation = if (drag.lifting(row.key)) 8 * density else 0f
+                }) {
                 when (row) {
                     is TodayListRow.Execution -> {
                         val selected = if (focusedKey == row.key) detail else null
@@ -168,9 +196,11 @@ internal fun TodayComposeScreen(
                         TaskCardPrototype(row.task, selected, palette, actions,
                             scrollHost = stepScrollHost, rewardAnchors = rewardAnchors,
                             headerDetail = selected?.task ?: row.execution?.detail,
-                            headerQualifier = qualifier, rowIndex = index)
+                            headerQualifier = qualifier, rowIndex = index,
+                            headerHandle = if (order.eligible(row.key)) Modifier.taskDragHandle(row.key, drag)
+                                else Modifier)
                     }
-                    is TodayListRow.Template -> TemplateRow(row, palette, catalogActions)
+                    is TodayListRow.Template -> TemplateRow(row, palette, catalogActions, drag, order.eligible(row.key))
                     is TodayListRow.Calendar -> AndroidView(factory = { CalendarLeafView(it) },
                         modifier = Modifier.fillMaxWidth(), update = { it.bind(row.event, palette) })
                 }
@@ -255,16 +285,21 @@ private fun dateAndSlot(date: LocalDate?, slot: TaskSlot): String {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TemplateRow(row: TodayListRow.Template, palette: DayPalette, actions: TaskManagementActionSink) {
+private fun TemplateRow(row: TodayListRow.Template, palette: DayPalette, actions: TaskManagementActionSink,
+                        drag: TodayTaskDrag, draggable: Boolean) {
     val context = LocalContext.current
     val placement = row.placement
     val task = placement.task
     val status = if (placement.archived) stringResource(R.string.all_archived)
         else stringResource(R.string.task_next_due, dateAndSlot(task.nextDueOn, placement.slot))
+    val hold = { TaskListControls.choosePriority(context, task.id, actions) }
+    val edit = { actions.emit(TaskManagementAction.editTask(task.id)) }
+    val interaction = if (draggable) Modifier.taskDragHandle(row.key, drag, hold)
+        .clickable(role = Role.Button, onClick = edit)
+        .semantics { onLongClick { hold(); true } }
+    else Modifier.combinedClickable(role = Role.Button, onLongClick = hold, onClick = edit)
     Column(Modifier.fillMaxWidth().mobileLeaf(palette, level = 1)
-        .combinedClickable(role = Role.Button,
-            onLongClick = { TaskListControls.choosePriority(context, task.id, actions) },
-            onClick = { actions.emit(TaskManagementAction.editTask(task.id)) })
+        .then(interaction)
         .semantics { contentDescription = task.title + ", " + status }
         .heightIn(min = 48.dp).padding(horizontal = 15.dp, vertical = 7.dp)) {
         MobileText(task.title, Color(palette.ink), 18, serif = true)

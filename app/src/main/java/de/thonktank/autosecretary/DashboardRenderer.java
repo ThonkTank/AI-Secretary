@@ -258,7 +258,8 @@ public final class DashboardRenderer {
 
 
     public void rejectPendingDrop() {
-        if (!composeMounted && overview != null) overview.rejectPendingDrop();
+        if (composeMounted && composeToday != null) composeToday.rejectPendingDrop();
+        else if (overview != null) overview.rejectPendingDrop();
     }
 
     public void dispose() {

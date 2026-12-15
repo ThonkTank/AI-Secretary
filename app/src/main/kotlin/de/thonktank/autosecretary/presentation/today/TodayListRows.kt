@@ -30,14 +30,17 @@ internal sealed interface TodayListRow {
 }
 
 internal object TodayListRows {
-    fun project(dashboard: TodayUiModel, catalog: TaskListCatalog, all: Boolean): List<TodayListRow> {
+    fun project(dashboard: TodayUiModel, catalog: TaskListCatalog, all: Boolean): List<TodayListRow> =
+        project(dashboard, all, TaskListProjection.rows(dashboard, catalog, all,
+            TaskListStateOwner.priorityFor(all, catalog.priorityOrder)))
+
+    fun project(dashboard: TodayUiModel, all: Boolean, projected: List<TaskListProjection.Row>): List<TodayListRow> {
         val executions = LinkedHashMap<String, TodayUiModel.OpenTask>()
         for (item in dashboard.openTasks) executions[item.row.actionTarget.item.key()] = item
         if (all) for (item in dashboard.otherTasks) executions[item.row.actionTarget.item.key()] = item
         val occurrences = executions.values.groupingBy { it.row.taskId }.eachCount()
         val calendarDuplicates = mutableMapOf<String, Int>()
-        val priority = TaskListStateOwner.priorityFor(all, catalog.priorityOrder)
-        return TaskListProjection.rows(dashboard, catalog, all, priority).map { row ->
+        return projected.map { row ->
             val entry = row.entry()
             when {
                 entry == null -> TodayListRow.Template(requireNotNull(row.definition()))
