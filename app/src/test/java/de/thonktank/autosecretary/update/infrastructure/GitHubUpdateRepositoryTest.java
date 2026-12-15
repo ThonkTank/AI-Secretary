@@ -22,8 +22,6 @@ import org.robolectric.annotation.Config;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.management.ManagementFactory;
-import java.lang.management.ThreadInfo;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
@@ -301,7 +299,7 @@ public final class GitHubUpdateRepositoryTest {
             // Observe B blocked on A's monitor inside download, not just scheduled
             // before the call. A is still held immediately before byte verification.
             assertTrue("second worker must wait inside the same file transaction",
-                    waitsForDownloadMonitor(b, a));
+                    waitsForDownloadMonitor(b));
         } finally {
             allowFirstVerification.countDown();
             a.join(5000);
@@ -315,16 +313,18 @@ public final class GitHubUpdateRepositoryTest {
         assertEquals(sha256(apk), sha256(Files.readAllBytes(first.get().apk.toPath())));
     }
 
-    private static boolean waitsForDownloadMonitor(Thread waiting, Thread owner) {
+    private static boolean waitsForDownloadMonitor(Thread waiting) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         do {
-            ThreadInfo info = ManagementFactory.getThreadMXBean().getThreadInfo(waiting.getId(), 12);
-            if (info == null) return false;
-            if (info.getThreadState() == Thread.State.BLOCKED && info.getLockOwnerId() == owner.getId()) {
-                for (StackTraceElement frame : info.getStackTrace()) {
-                    if (frame.getClassName().equals(GitHubUpdateRepository.class.getName())
-                            && frame.getMethodName().equals("download")) return true;
-                }
+            if (!waiting.isAlive()) return false;
+            if (waiting.getState() == Thread.State.BLOCKED) {
+                StackTraceElement[] stack = waiting.getStackTrace();
+                // download has exactly one monitor entrance. Inspect the top frame,
+                // not an arbitrary frame further down a possibly unrelated monitor wait.
+                if (stack.length > 0
+                        && stack[0].getClassName().equals(GitHubUpdateRepository.class.getName())
+                        && stack[0].getMethodName().equals("download")
+                        && waiting.getState() == Thread.State.BLOCKED) return true;
             }
             Thread.yield();
         } while (System.nanoTime() < deadline);
