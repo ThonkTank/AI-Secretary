@@ -60,8 +60,15 @@ es keine versteckte Gruppe. Keine Reward-/Auswahl-/Reorder-Aktion für verborgen
 Zeilen. Der vorherige Fallback allein wegen vorhandener versteckter Zeilen entfällt;
 die übrigen Fallback-Bedingungen bleiben bis zur jeweiligen Parität bestehen.
 Hostgegenprobe: Gruppe, Restore-Identität, autoritative Publikation, Scopewechsel.
+Das Vollgate inklusive Host, Android und Soak am [c9f8deb4](https://github.com/ThonkTank/AI-Secretary/actions/runs/49466782605) ist grün; die Vektor-Gruppenprobe nutzt ausschließlich im Test den nativen Grafikmodus.
+`TaskListViewportTest.isolatedComposePreviewRestoresHiddenExecutionWithoutSwitchingRenderer`
+prüft zusätzlich den echten isolierten App-Einstieg: Hide-Setup über den bestehenden
+TodayAction-Eingang, sichtbare Nachbarzeile, dieselbe Ausführung in Alle,
+Rückkehr zur Gruppe und Einblenden über die echte Oberfläche mit persistierter
+Identität. Kein Nachweis der Hide-Geste oder eines mittleren Scrollankers; diese
+bleiben Teil der weiteren 2B-Parität. Neues Gate noch ausstehend.
 
-Noch offen: CI des 2B-Schnitts, Schnitt 2B (Flow-/TASK-Zeilen, vollständiger
+Noch offen: Schnitt 2B (Flow-/TASK-Zeilen, vollständiger
 Task-Level-Reorder und Pending-Drop-Reconciliation, gemeinsame Menü-/Swipe-Aktionen
 statt SwipeHeader-Referenz, History-/Filtermigration, listenweite Exit-Animation und
 vollständige Scroll-/Lifecycle-/Reward-Abnahme) sowie 2C (Altpfad/Experiment entfernen,

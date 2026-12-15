@@ -25,6 +25,8 @@ import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.data.local.TaskScheduleEntity;
 import de.thonktank.autosecretary.data.local.TaskStepEntity;
 import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
+import de.thonktank.autosecretary.presentation.today.TodayAction;
+import de.thonktank.autosecretary.presentation.today.TodayViewModel;
 import de.thonktank.autosecretary.presentation.legacy.LegacyStateFlowBinder;
 import de.thonktank.autosecretary.ui.today.ProductActivitySession;
 
@@ -102,6 +104,78 @@ public final class TaskListViewportTest {
                     .stream().anyMatch(e -> e.key().equals(execution.key())));
         } finally {
             app.catalog.delete.execute(id);
+        }
+    }
+
+    @Test public void isolatedComposePreviewRestoresHiddenExecutionWithoutSwitchingRenderer() {
+        assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
+        var app = AutoSecretaryApplication.from(context).container();
+        String title = prefix + "Verbergen";
+        String anchorTitle = prefix + "Anker";
+        var created = new ArrayList<de.thonktank.autosecretary.domain.model.TaskId>();
+        try {
+            var id = app.catalog.create.execute(TaskDefinition.basic(title, TaskSlot.MORNING,
+                    Recurrence.ONCE, 1, 0, Collections.singletonList("Verborgener Schritt")));
+            created.add(id);
+            created.add(app.catalog.create.execute(TaskDefinition.basic(anchorTitle, TaskSlot.MORNING,
+                    Recurrence.ONCE, 1, 0, Collections.singletonList("Ankerschritt"))));
+            app.today.materializeDue.execute();
+            var execution = TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
+                    .stream().filter(e -> e.task != null && e.task.task.id.equals(id))
+                    .findFirst().orElseThrow(AssertionError::new);
+            var open = By.descStartsWith(context.getString(R.string.today_open_task, title));
+            var anchor = By.descStartsWith(context.getString(R.string.today_open_task, anchorTitle));
+            var group = By.res("today:hidden");
+            var restore = By.desc(context.getString(R.string.today_restore_task, title));
+            try (var session = new ProductActivitySession(instrumentation)) {
+                MainActivity activity = session.launchComposeTodayPreview();
+                node(By.text(context.getString(R.string.task_list_today)).clickable(true)).click();
+                awaitRenderer(activity, true);
+                node(By.res(context.getPackageName(), "task_list_filter")).click();
+                node(By.res(context.getPackageName(), "task_filter_query")).setText(prefix);
+                node(By.res("android", "button1")).click();
+                node(open);
+                node(anchor);
+
+                // Use the real action input for setup, not a second fake UI model.
+                // This probe covers the hidden group/restore, not the hide gesture.
+                instrumentation.runOnMainSync(() -> {
+                    var model = new ViewModelProvider(activity).get(TodayViewModel.class);
+                    var target = model.state().getValue().today().openTasks.stream()
+                            .filter(item -> item.row.actionTarget.item.key().equals(execution.key()))
+                            .findFirst().orElseThrow(AssertionError::new).row.actionTarget;
+                    model.dispatch(TodayAction.hideTask(target));
+                });
+                node(group);
+                awaitRenderer(activity, true);
+                assertTrue(device.wait(Until.gone(open), 12_000));
+                node(anchor);
+                assertTrue(TodayQueue.hidden(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
+                        .stream().anyMatch(e -> e.key().equals(execution.key())));
+                node(group).click();
+                node(restore);
+
+                node(By.res(context.getPackageName(), "navigation_all_tasks")).click();
+                node(By.res(context.getPackageName(), "navigation_all_tasks").selected(true));
+                node(open);
+                awaitRenderer(activity, true);
+                assertTrue(device.wait(Until.gone(group), 12_000));
+                node(By.text(context.getString(R.string.task_list_today)).clickable(true)).click();
+                node(restore);
+                awaitRenderer(activity, true);
+                node(restore).click();
+                node(open);
+                node(anchor);
+                awaitRenderer(activity, true);
+                assertTrue(device.wait(Until.gone(restore), 12_000));
+                var dashboard = app.today.loadDashboard.execute(app.clock.today());
+                assertTrue(TodayQueue.visible(dashboard, app.clock.today()).stream()
+                        .anyMatch(e -> e.key().equals(execution.key())));
+                assertFalse(TodayQueue.hidden(dashboard, app.clock.today()).stream()
+                        .anyMatch(e -> e.key().equals(execution.key())));
+            }
+        } finally {
+            for (var id : created) app.catalog.delete.execute(id);
         }
     }
 
