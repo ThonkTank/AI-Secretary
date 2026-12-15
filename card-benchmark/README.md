@@ -14,9 +14,12 @@ The three scenarios are `training`, `routine` and `stress`. Each scenario runs w
   visible native `WoodGrainView`. The read-only readiness signal checks publication into the view,
   not merely an empty background queue. A missing result remains a visible startup failure. Room
   fixture setup is part of startup. Later warm updates keep their regular first-render marker.
-- **Warm interactions:** after a fresh fixture launch, the driver starts a real duration timer,
-  acknowledges the existing capability notice and resets the timer. It verifies that the committed
-  task/step fingerprint is unchanged. After this unmeasured preparation and a collapse/expand/scroll
+- **Warm interactions:** after a fresh fixture launch, the training driver first skips the REST
+  persisted by its seeded first set through the regular reset action and waits for the released
+  timer snapshot. Then the driver starts a real duration timer, acknowledges the existing capability
+  notice and resets the timer. It verifies that the committed task/step fingerprint is unchanged
+  across both preparations. Comparisons before the atomic set/rest contract (#518) do not share
+  this exact timer baseline. After this unmeasured preparation and a collapse/expand/scroll
   warmup, the driver collapses/expands three times, performs two identical scroll round trips and
   advances one real step. `FrameTimingMetric` records rendering; `MemoryUsageMetric(Max)` records
   sampled anonymous/file-backed process RSS peaks. Startup is excluded. GC-dependent ART heap
@@ -129,7 +132,7 @@ these native resource IDs:
 |---|---|
 | `card_prototype_toggle` | Collapse/expand through the shared owner |
 | `card_prototype_advance` | Dispatch the first actionable real step through the shared action sink |
-| `card_prototype_timer_probe` | Start/reset a real duration timer; description `card-prototype-timer:idle\|running\|paused\|finished` follows the owner |
+| `card_prototype_timer_probe` | Reset a blocking rest of the first step, otherwise start/reset a real duration timer; description `card-prototype-timer:rest-blocked\|idle\|running\|paused\|finished` follows the owner |
 | `card_prototype_scroll` | Common outer viewport for identical gestures |
 | `card_prototype_state` | Persistent TextView; description `card-prototype:<renderer>:<scenario>:open\|closed` only after a ready render; text contains the projection fingerprint |
 

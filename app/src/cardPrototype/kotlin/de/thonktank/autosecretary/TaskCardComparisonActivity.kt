@@ -288,8 +288,10 @@ class TaskCardComparisonActivity : ComponentActivity() {
         advance.isEnabled = detail?.steps?.rows?.isNotEmpty() == true && state.runningActions.isEmpty()
         val duration = selected?.detail?.steps?.firstOrNull { it.durationSeconds > 0 && !it.done }
         val probe = duration?.let { state.timers.forStep(it.id) }
-        timerProbe.isEnabled = duration != null
-        timerProbe.contentDescription = "card-prototype-timer:" + (probe?.state?.name?.lowercase() ?: "idle")
+        val firstRest = activeFirstRest(state)
+        timerProbe.isEnabled = firstRest != null || duration != null
+        timerProbe.contentDescription = "card-prototype-timer:" +
+            (if (firstRest != null) "rest-blocked" else probe?.state?.name?.lowercase() ?: "idle")
         val value = selected?.let { Card(it.row, detail, it.detail, fingerprint(state), ++generation) }
         card = value
         native?.let { view ->
@@ -409,11 +411,21 @@ class TaskCardComparisonActivity : ComponentActivity() {
         session.actions.emit(action)
     }
 
-    /** Real timer capability warmup; its warning is acknowledged in the UI before measurement. */
+    private fun activeFirstRest(state: TodayScreenState): de.thonktank.autosecretary.timer.TimerSession? {
+        val first = state.feature.focus.rows.firstOrNull() ?: return null
+        return state.timers.sessions.firstOrNull { it.stepId == first.id() && it.activeRest() }
+    }
+
+    /** Real timer warmup: first skip a seeded set rest, then probe duration capability. */
     private fun probeTimer() {
-        val duration = currentState().today().openTasks.firstOrNull()?.detail?.steps
+        val state = currentState()
+        activeFirstRest(state)?.let {
+            session.actions.emit(TodayAction.resetTimer(it.id))
+            return
+        }
+        val duration = state.today().openTasks.firstOrNull()?.detail?.steps
             ?.firstOrNull { it.durationSeconds > 0 && !it.done } ?: return
-        val timer = currentState().timers.forStep(duration.id)
+        val timer = state.timers.forStep(duration.id)
         session.actions.emit(if (timer == null)
             TodayAction.startDurationTimer(duration.id, duration.title, duration.durationSeconds)
         else TodayAction.resetTimer(timer.id))
