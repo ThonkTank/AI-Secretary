@@ -36,6 +36,7 @@ import de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView
 import de.thonktank.autosecretary.presentation.editor.TaskEditorRequestHost
 import de.thonktank.autosecretary.presentation.legacy.LifecycleFlowBinder
 import de.thonktank.autosecretary.presentation.management.TaskManagementRequestHost
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog
 import de.thonktank.autosecretary.presentation.today.StepExecutionUiAction
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel
@@ -141,7 +142,8 @@ class TaskCardComparisonActivity : ComponentActivity() {
         LifecycleFlowBinder.observe(this, session.editor.state()) {
             taskEditor.render(it, palette, session.clock.today())
             editorRequests.show(it.firstRequest())
-            dialogs.render(!it.content.open, palette)
+            // The comparison renders the unfiltered Today dashboard, never the All/catalog list.
+            dialogs.render(!it.content.open, palette, TaskListCatalog.empty(), false)
         }
         LifecycleFlowBinder.observe(this, session.management.state()) {
             managementRequests.show(it.firstRequest())
@@ -308,7 +310,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
             status.text = "Keine offene Testaufgabe · ${fingerprint(state)}"
             status.contentDescription = "card-prototype:$renderer:${session.scenario}:closed"
         }
-        dialogs.render(!session.editor.state().value.content.open, palette)
+        dialogs.render(!session.editor.state().value.content.open, palette, TaskListCatalog.empty(), false)
         state.rewards.first()?.let { effect ->
             if (effect.id != activeReward) {
                 activeReward = effect.id

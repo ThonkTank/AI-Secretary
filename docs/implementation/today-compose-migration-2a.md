@@ -80,7 +80,10 @@ bis zu deren Migration in #487/2B und dem Rückbau in #489. Bestätigung,
 Acknowledge-Reihenfolge und TodayAction-Eingang bleiben bestehen. Die
 Scope-/Identitätsprobe im Host und die bestehende A/B-Menüprobe sind die
 Prüfwege; tatsächliche zurückgestellte Room-Ausführung und Restore des
-Menürequests bleiben gesondert zu prüfen. Noch kein Grün- oder Gerätenachweis.
+Menürequests bleiben gesondert zu prüfen. Der isolierte A/B-Vergleich übergibt
+bei beiden Dialogaufrufen explizit den ungefilterten Heute-Scope (leerer Katalog,
+kein Alle-Override), passend zu seiner direkt gebundenen Dashboard-Projektion.
+Noch kein Grün- oder Gerätenachweis.
 
 Noch offen: Schnitt 2B (Flow-/TASK-Zeilen, vollständiger
 Task-Level-Reorder und Pending-Drop-Reconciliation, gemeinsame Menü-/Swipe-Aktionen
