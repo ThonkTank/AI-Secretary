@@ -27,8 +27,7 @@ Aufgabenkarte zusammen. Er erteilt keine Freigabe zur produktiven Umstellung.
 - Die normale App behält den nativen Renderer. Ausschließlich ein expliziter Intent
   auf der isolierten, debuggable App-ID `de.thonktank.autosecretary.test` aktiviert
   den neuen Pfad im echten DashboardRenderer. Ein nicht unterstützter Scope
-  (FLOW_TASK_SHEET, Flow-Ketten oder nicht zuordenbare
-  Standalone-Focus-Karte) fällt vollständig auf die alte Darstellung zurück.
+  (nicht zuordenbare Standalone-Focus-Karte) fällt vollständig auf die alte Darstellung zurück.
   Es wird keine Sonderkarte verschluckt und kein zweiter Persistenzweg eingeführt.
 
 Testzugang nach Installation des isolierten Instrumentation-APK:
@@ -110,7 +109,7 @@ Treffer und Read-Fehler ohne zusätzliche Fortschritts-/Reward-Writes.
 
 TASK-Schnitt: [Host-Rotnachweis 024bf64f](https://github.com/ThonkTank/AI-Secretary/actions/runs/49556463992/job/152584382420) an der Scope-Unterstützung. TASK-Zeilen behalten den echten Item-Key in derselben LazyColumn; der vorhandene Gefäß-Tap löst bei Bedingungsaufgaben REQUEST_CLOSE mit Task-ID aus. Beide Renderer verwenden dieselbe Ausschlussregel für Header-Swipes; der Dialog benötigt für TASK keinen nativen Header. Add-Step und langer Gefäß-Tap bleiben auf Occurrence-Ziele begrenzt. Hostprobe für Heute/Alle, tatsächliche Header-Swipes ohne Aktion, Auswahl, Gefäß und Menü. [Vollgate 46735800](https://github.com/ThonkTank/AI-Secretary/actions/runs/49568811595) grün; echte Geräteparität ausstehend.
 
-FLOW: [Rotnachweis 23546106](https://github.com/ThonkTank/AI-Secretary/actions/runs/49580639104/job/152670902985) an supports. Gemeinsame Karten-Choice trägt TodayAction oder StepExecutionUiAction; nur StepActionDispatch führt den vorhandenen Delay-Dialog und die projektierten Aktionen aus. Native und Compose Header sowie Menü leiten dieselben Choices ab; kein synthetischer oder gemounteter Menüheader mehr. Flow-Karte nutzt das vorhandene Kettengrafik-Interop mit Run-/Step-Ankern; geschlossen öffnet das Gefäß, expanded zeigt Ketten. Kein neuer Fachzustand. Grünnachweis, Restore-Flow-Geräteprobe und visuelle Abnahme offen; Standalone-Fokus bleibt Fallback.
+FLOW: [Rotnachweis 23546106](https://github.com/ThonkTank/AI-Secretary/actions/runs/49580639104/job/152670902985) an supports. Gemeinsame Karten-Choice trägt TodayAction oder StepExecutionUiAction; nur StepActionDispatch führt den vorhandenen Delay-Dialog und die projektierten Aktionen aus. Native und Compose Header sowie Menü leiten dieselben Choices ab; kein synthetischer oder gemounteter Menüheader mehr. Flow-Karte nutzt das vorhandene Kettengrafik-Interop mit Run-/Step-Ankern; geschlossen öffnet das Gefäß, expanded zeigt Ketten. Kein neuer Fachzustand. [Gate 22e21536](https://github.com/ThonkTank/AI-Secretary/actions/runs/49607172974): Host kompiliert nicht, weil DashboardCharacterizationTest noch den entfernten Renderer-Accessor taskHeader aufruft; Android scheitert vor Tests an HTTP 429 (protobuf-java 4.28.3), Soak grün. Die Hostprobe prüft nun nach dem Filterwechsel tatsächlich die Abwesenheit sichtbarer Menücontrols und der zuvor gebundenen Detailkarte; die vorherige Menüaktion mit exaktem Item-Key und die Projektionsassertions bleiben erhalten. Kein Wiederaufbau des Accessors. Grünnachweis am korrigierten Stand, Restore-Flow-Geräteprobe und visuelle Abnahme offen; Standalone-Fokus bleibt Fallback.
 
 Noch offen: Schnitt 2B (Flow-Zeilen, vollständiger
 Task-Level-Reorder und Pending-Drop-Reconciliation, gemeinsame Menü-/Swipe-Aktionen

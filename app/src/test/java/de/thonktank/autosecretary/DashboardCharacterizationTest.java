@@ -22,7 +22,6 @@ import de.thonktank.autosecretary.presentation.today.FocusStepUiModel;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
@@ -245,7 +244,11 @@ public final class DashboardCharacterizationTest {
             assertEquals(focus.actionTarget.item.key(), menuAction.target.item.key());
             renderer.render(shell, day, catalog.withQuery("kein Treffer"), options(palette));
             assertEquals(List.of("rows=1200", "rows=0"), projections);
-            assertNull(renderer.taskHeader(focus.actionTarget.item.key()));
+            menus.clear();
+            content.findViewsWithText(menus, context.getString(R.string.content_task_menu),
+                    View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            assertTrue("Filtered execution must not expose a menu", menus.stream().noneMatch(View::isShown));
+            assertFalse("Filtered execution must not expose its details", card.isShown());
         }
     }
 
