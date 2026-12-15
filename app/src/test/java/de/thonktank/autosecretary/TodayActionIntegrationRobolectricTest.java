@@ -50,9 +50,23 @@ public final class TodayActionIntegrationRobolectricTest {
         public LocalDate today() { return day; }
         public LocalTime time() { return LocalTime.NOON; }
     };
+    private RuntimeException expectedCapabilityFailure;
+    private int capabilityFailureLogs;
+    private RuntimeException expectedSchedulerFailure;
+    private int schedulerFailureLogs;
     private final AppLogger logger = new AppLogger() {
         public void info(String tag, String message) { }
         public void error(String tag, String message, Throwable error) {
+            if (expectedCapabilityFailure != null && error == expectedCapabilityFailure
+                    && "TodayViewModel".equals(tag) && "Could not check timer permissions".equals(message)) {
+                capabilityFailureLogs++;
+                return;
+            }
+            if (expectedSchedulerFailure != null && error == expectedSchedulerFailure
+                    && "TaskTimers".equals(tag) && "Could not adopt the committed timer".equals(message)) {
+                schedulerFailureLogs++;
+                return;
+            }
             throw new AssertionError(tag + ": " + message, error);
         }
     };
@@ -106,13 +120,11 @@ public final class TodayActionIntegrationRobolectricTest {
         assertNotNull(timers.snapshot().forStep(secondStep));
     }
 
-    @Test public void recordingStartsRestBeforeCommandCompletionButCorrectionAndAdvanceDoNot() {
+    @Test public void recordingCommitsRestWithProgressButCorrectionAndAdvanceDoNot() {
         List<String> scheduled = new ArrayList<>();
         TimerScheduler scheduler = new TimerScheduler() {
             @Override public boolean schedule(TimerSession session) {
-                assertTrue(viewModel.state().getValue().isRunning(
-                        new UiCommand(UiCommand.Kind.RECORD_REPETITION_RESULT, session.stepId)));
-                assertTrue(viewModel.state().getValue().rewards.pending.isEmpty());
+                assertNotNull(database.timers().find(session.id));
                 assertEquals(List.of(13),
                         repository.steps.findOccurrenceStep(session.stepId).repetitionProgress.repetitions());
                 scheduled.add(session.id);
@@ -167,6 +179,424 @@ public final class TodayActionIntegrationRobolectricTest {
             if (remaining != null) timers.reset(remaining.id);
             ShadowLooper.idleMainLooper();
         }
+    }
+
+    @Test public void recordedSetBlocksAnotherWriteBeforeTimerExecutorRuns() {
+        Deque<Runnable> timerQueue = new ArrayDeque<>();
+        List<String> scheduled = new ArrayList<>();
+        TimerManager timers = queuedRestManager(timerQueue::addLast, scheduled);
+        String stepId = mountRestTraining(timers);
+        viewModel.dispatch(TodayAction.adjustRepetition(stepId, 1));
+        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+        assertEquals(List.of(13),
+                repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+        assertTrue(viewModel.state().getValue().runningActions.isEmpty());
+        assertTrue(scheduled.isEmpty());
+
+        Map<String, List<String>> afterFirst = domainSnapshot();
+        var second = useCases.today.recordSetResult.execute(stepId, new SetResult(12));
+        assertFalse("Persisted rest must reject even a direct command before platform work", second.changed());
+        assertEquals(afterFirst, domainSnapshot());
+        List<TimerSession> persisted = new RoomTimerSessionStore(database).forStep(stepId);
+        assertEquals(1, persisted.size());
+        assertEquals(TimerSession.Kind.REST, persisted.get(0).kind);
+        assertEquals(TimerSession.State.RUNNING, persisted.get(0).state);
+        assertEquals(30, persisted.get(0).totalSeconds);
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        assertEquals(List.of(persisted.get(0).id), scheduled);
+        assertEquals(persisted.get(0).id, timers.snapshot().forStep(stepId).id);
+        assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
+                useCases.today.recordRepetitionResult.execute(stepId, 12).status);
+        assertEquals(afterFirst, domainSnapshot());
+
+        timers.reset(persisted.get(0).id);
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        assertTrue(useCases.today.recordRepetitionResult.execute(stepId, 12).changed());
+        assertEquals(List.of(13, 12),
+                repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+        Map<String, List<String>> afterSecond = domainSnapshot();
+        assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
+                useCases.today.recordSetResult.execute(stepId, new SetResult(12)).status);
+        assertEquals(afterSecond, domainSnapshot());
+        List<TimerSession> nextRest = new RoomTimerSessionStore(database).forStep(stepId);
+        assertEquals(1, nextRest.size());
+        assertNotEquals(persisted.get(0).id, nextRest.get(0).id);
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        assertEquals(List.of(persisted.get(0).id, nextRest.get(0).id), scheduled);
+    }
+
+    @Test public void recordedSetRestCanBeReconstructedWithoutExecutingOldTimerQueue() {
+        Deque<Runnable> abandonedQueue = new ArrayDeque<>();
+        List<String> oldAlarms = new ArrayList<>();
+        String stepId = mountRestTraining(queuedRestManager(abandonedQueue::addLast, oldAlarms));
+        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+        assertEquals(List.of(12),
+                repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+        assertTrue(viewModel.state().getValue().runningActions.isEmpty());
+        assertTrue(oldAlarms.isEmpty());
+        List<TimerSession> before = new RoomTimerSessionStore(database).forStep(stepId);
+        Map<String, List<String>> afterFirst = domainSnapshot();
+
+        closeDatabase();
+        abandonedQueue.clear();
+        openDatabase();
+        List<String> recoveredAlarms = new ArrayList<>();
+        TimerManager recovered = queuedRestManager(Runnable::run, recoveredAlarms);
+        useCases = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
+                () -> "integration-" + ++sequence, ComboPolicySource.defaults(), recovered);
+        List<TimerSession> reopened = new RoomTimerSessionStore(database).forStep(stepId);
+        assertEquals("Required rest must survive reopening without platform work", 1, reopened.size());
+        assertEquals(1, before.size());
+        assertEquals(before.get(0).id, reopened.get(0).id);
+        assertFalse(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+        recovered.reconcile();
+        assertEquals(List.of(reopened.get(0).id), recoveredAlarms);
+        assertEquals(reopened.get(0).id, recovered.snapshot().forStep(stepId).id);
+        assertFalse(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+        assertEquals(afterFirst, domainSnapshot());
+    }
+
+    @Test public void permissionQueryFailureAfterCommitDoesNotRejectRecordedSet() {
+        Deque<Runnable> timerQueue = new ArrayDeque<>();
+        List<String> scheduled = new ArrayList<>();
+        String[] target = {null};
+        expectedCapabilityFailure = new IllegalStateException("test capability failure");
+        TimerScheduler scheduler = new TimerScheduler() {
+            @Override public boolean schedule(TimerSession session) {
+                scheduled.add(session.id);
+                return true;
+            }
+            @Override public void cancel(TimerSession session) { }
+            @Override public boolean exactAlarmsAvailable() {
+                if (target[0] != null && capabilityFailureLogs == 0
+                        && !database.timers().forStep(target[0]).isEmpty())
+                    throw expectedCapabilityFailure;
+                return true;
+            }
+        };
+        TimerManager timers = queuedRestManager(timerQueue::addLast, scheduler);
+        String stepId = mountRestTraining(timers);
+        target[0] = stepId;
+        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+
+        assertEquals(1, capabilityFailureLogs);
+        assertTrue(viewModel.state().getValue().runningActions.isEmpty());
+        assertTrue(viewModel.state().getValue().requests.isEmpty());
+        RewardEffect reward = viewModel.state().getValue().rewards.first();
+        assertNotNull(reward);
+        assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, stepId), reward.source);
+        assertEquals(List.of(12),
+                repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+        Map<String, List<String>> committed = domainSnapshot();
+        var store = new RoomTimerSessionStore(database);
+        List<TimerSession> rest = store.forStep(stepId);
+        assertEquals(1, rest.size());
+        assertEquals(TimerSession.Kind.REST, rest.get(0).kind);
+        assertTrue(scheduled.isEmpty());
+        assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
+                useCases.today.recordSetResult.execute(stepId, new SetResult(12)).status);
+        assertEquals(committed, domainSnapshot());
+        assertEquals(rest, store.forStep(stepId));
+
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        assertEquals(List.of(rest.get(0).id), scheduled);
+        assertEquals(rest.get(0).id, timers.snapshot().forStep(stepId).id);
+    }
+
+    @Test public void failedRestReplacementRollsBackSetAndPreservesObservedSession() {
+        Deque<Runnable> timerQueue = new ArrayDeque<>();
+        List<String> scheduled = new ArrayList<>();
+        List<String> cancelled = new ArrayList<>();
+        TimerScheduler scheduler = new TimerScheduler() {
+            @Override public boolean schedule(TimerSession session) {
+                scheduled.add(session.id);
+                return true;
+            }
+            @Override public void cancel(TimerSession session) { cancelled.add(session.id); }
+            @Override public boolean exactAlarmsAvailable() { return true; }
+        };
+        long[] elapsed = {100_000L};
+        TimerClock timerClock = new TimerClock() {
+            @Override public long elapsedRealtime() { return elapsed[0]; }
+            @Override public long epochMillis() { return 1_800_000_000_000L + elapsed[0]; }
+        };
+        var store = new RoomTimerSessionStore(database);
+        var timers = new TimerManager(store, scheduler, new TimerNotificationPublisher(context),
+                timerClock, timerQueue::addLast, logger);
+        String stepId = mountRestTraining(timers);
+        assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        TimerSession first = store.forStep(stepId).get(0);
+        assertEquals(List.of(first.id), scheduled);
+
+        timers.pause(first.id);
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        Map<String, List<String>> afterFirst = domainSnapshot();
+        TimerSession paused = store.find(first.id);
+        assertEquals(TimerSession.State.PAUSED, paused.state);
+        assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
+                useCases.today.recordRepetitionResult.execute(stepId, 12).status);
+        assertEquals(afterFirst, domainSnapshot());
+        assertEquals(paused, store.find(first.id));
+
+        timers.resume(first.id);
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        elapsed[0] += 30_000L;
+        timers.finishIfDue(first.id, null, null);
+        timers.observeCompletion(first.id);
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        TimerSession finished = store.find(first.id);
+        assertEquals(TimerSession.State.FINISHED, finished.state);
+        assertTrue(finished.completionObserved);
+        assertEquals(finished, timers.snapshot().forStep(stepId));
+        Map<String, List<String>> before = domainSnapshot();
+        scheduled.clear();
+        cancelled.clear();
+
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER reject_rest_insert BEFORE INSERT ON timer_sessions "
+                + "WHEN NEW.kind='REST' BEGIN SELECT RAISE(ABORT,'test rest failure'); END");
+        try {
+            assertThrows(RuntimeException.class,
+                    () -> useCases.today.recordSetResult.execute(stepId, new SetResult(13)));
+            assertEquals(before, domainSnapshot());
+            assertEquals(List.of(finished), store.forStep(stepId));
+            assertEquals(finished, timers.snapshot().forStep(stepId));
+            assertTrue(timerQueue.isEmpty());
+            assertTrue(scheduled.isEmpty());
+            assertTrue(cancelled.isEmpty());
+        } finally {
+            sql.execSQL("DROP TRIGGER reject_rest_insert");
+        }
+
+        assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(13)).changed());
+        assertEquals(List.of(12, 13),
+                repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+        List<TimerSession> replacement = store.forStep(stepId);
+        assertEquals(1, replacement.size());
+        assertNotEquals(first.id, replacement.get(0).id);
+        assertEquals(TimerSession.State.RUNNING, replacement.get(0).state);
+        assertEquals(List.of(first.id), cancelled);
+        assertTrue(scheduled.isEmpty());
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        assertEquals(List.of(replacement.get(0).id), scheduled);
+        assertEquals(replacement.get(0), timers.snapshot().forStep(stepId));
+    }
+
+    @Test public void failedPlatformAdoptionDoesNotUndoSetAndCanBeReconstructed() {
+        org.robolectric.shadows.ShadowApplication application =
+                org.robolectric.shadow.api.Shadow.extract(context);
+        application.denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        Deque<Runnable> timerQueue = new ArrayDeque<>();
+        List<String> attempted = new ArrayList<>();
+        expectedSchedulerFailure = new IllegalStateException("test alarm failure");
+        TimerScheduler scheduler = new TimerScheduler() {
+            @Override public boolean schedule(TimerSession session) {
+                attempted.add(session.id);
+                throw expectedSchedulerFailure;
+            }
+            @Override public void cancel(TimerSession session) { }
+            @Override public boolean exactAlarmsAvailable() { return true; }
+        };
+        TimerManager timers = queuedRestManager(timerQueue::addLast, scheduler);
+        String stepId = mountRestTraining(timers);
+        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+        assertEquals(List.of(12),
+                repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+        assertTrue(viewModel.state().getValue().runningActions.isEmpty());
+        assertEquals(1, viewModel.state().getValue().requests.size());
+        assertEquals(TodayRequest.Kind.REQUEST_TIMER_PERMISSIONS,
+                viewModel.state().getValue().firstRequest().kind);
+        assertNotNull(viewModel.state().getValue().rewards.first());
+        var store = new RoomTimerSessionStore(database);
+        List<TimerSession> rest = store.forStep(stepId);
+        assertEquals(1, rest.size());
+        Map<String, List<String>> committed = domainSnapshot();
+
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        assertEquals(1, schedulerFailureLogs);
+        assertEquals(List.of(rest.get(0).id), attempted);
+        assertEquals(rest, store.forStep(stepId));
+        assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
+                useCases.today.recordSetResult.execute(stepId, new SetResult(12)).status);
+        assertEquals(committed, domainSnapshot());
+
+        List<String> recoveredAlarms = new ArrayList<>();
+        TimerManager recovered = queuedRestManager(Runnable::run, recoveredAlarms);
+        recovered.reconcile();
+        assertEquals(List.of(rest.get(0).id), recoveredAlarms);
+        assertEquals(rest.get(0).id, recovered.snapshot().forStep(stepId).id);
+        assertEquals(committed, domainSnapshot());
+    }
+
+    @Test public void completingOwnerBeforeQueuedAdoptionDoesNotReviveRest() {
+        Deque<Runnable> timerQueue = new ArrayDeque<>();
+        List<String> scheduled = new ArrayList<>();
+        TimerManager timers = queuedRestManager(timerQueue::addLast, scheduled);
+        String stepId = mountRestTraining(timers);
+        var store = new RoomTimerSessionStore(database);
+        assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+        assertEquals(1, store.forStep(stepId).size());
+        assertFalse(timerQueue.isEmpty());
+
+        useCases.today.finishStepForToday.execute(stepId);
+        assertTrue(repository.steps.findOccurrenceStep(stepId).done);
+        assertTrue(store.forStep(stepId).isEmpty());
+        Map<String, List<String>> completed = domainSnapshot();
+        while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
+        assertTrue(scheduled.isEmpty());
+        assertNull(timers.snapshot().forStep(stepId));
+        assertTrue(store.forStep(stepId).isEmpty());
+        assertEquals(completed, domainSnapshot());
+    }
+
+    @Test public void nestedSetAndOwnerCompletionDoNotPublishUncommittedRest() {
+        Deque<Runnable> timerQueue = new ArrayDeque<>();
+        List<String> scheduled = new ArrayList<>();
+        TimerManager timers = queuedRestManager(timerQueue::addLast, scheduled);
+        String stepId = mountRestTraining(timers);
+        var store = new RoomTimerSessionStore(database);
+        Map<String, List<String>> before = domainSnapshot();
+
+        assertThrows(IllegalStateException.class, () -> useCases.transactions.inTransaction(() -> {
+            assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+            assertEquals(1, store.forStep(stepId).size());
+            assertTrue(timerQueue.isEmpty());
+            throw new IllegalStateException("test outer rollback");
+        }));
+        assertEquals(before, domainSnapshot());
+        assertTrue(store.forStep(stepId).isEmpty());
+        assertTrue(timerQueue.isEmpty());
+
+        useCases.transactions.inTransaction(() -> {
+            assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+            assertEquals(1, store.forStep(stepId).size());
+            assertTrue(timerQueue.isEmpty());
+            useCases.today.finishStepForToday.execute(stepId);
+            return null;
+        });
+        assertTrue(repository.steps.findOccurrenceStep(stepId).done);
+        assertTrue(store.forStep(stepId).isEmpty());
+        assertTrue(timerQueue.isEmpty());
+        assertTrue(scheduled.isEmpty());
+        assertNull(timers.snapshot().forStep(stepId));
+    }
+
+    @Test public void concurrentDurationSchedulingDoesNotHoldUpInheritedRestCommit() throws Exception {
+        var timerExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        var writer = java.util.concurrent.Executors.newSingleThreadExecutor();
+        var schedulingDuration = new java.util.concurrent.CountDownLatch(1);
+        var releaseDuration = new java.util.concurrent.CountDownLatch(1);
+        List<String> scheduled = new java.util.concurrent.CopyOnWriteArrayList<>();
+        var defaultSeconds = new java.util.concurrent.atomic.AtomicInteger(25);
+        TimerScheduler scheduler = new TimerScheduler() {
+            @Override public boolean schedule(TimerSession session) {
+                if (session.kind == TimerSession.Kind.DURATION) {
+                    schedulingDuration.countDown();
+                    try {
+                        if (!releaseDuration.await(30, TimeUnit.SECONDS))
+                            throw new AssertionError("Duration scheduling was not released");
+                    } catch (InterruptedException error) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(error);
+                    }
+                }
+                scheduled.add(session.id);
+                return true;
+            }
+            @Override public void cancel(TimerSession session) { }
+            @Override public boolean exactAlarmsAvailable() { return true; }
+        };
+        try {
+            TimerManager timers = queuedRestManager(timerExecutor, scheduler);
+            useCases = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
+                    () -> "integration-" + ++sequence, ComboPolicySource.defaults(), timers, defaultSeconds::get);
+            var step = StepTestFixtures.definition(null, 0, "Training", 0, 0,
+                    StepAmount.setsReps(3, 12), RestTimerPolicy.inherit(), "");
+            var task = useCases.catalog.create.execute(definition("Training", TaskSlot.MORNING, List.of(step)));
+            useCases.today.materializeDue.execute();
+            String stepId = repository.steps.occurrenceSteps(repository.today.openOccurrence(task).id).get(0).id;
+            var store = new RoomTimerSessionStore(database);
+            timers.start(stepId, "Training", TimerSession.Kind.DURATION, 60);
+            assertTrue("Timer worker must hold its monitor", schedulingDuration.await(10, TimeUnit.SECONDS));
+
+            // The timer worker is still inside the platform scheduler with its monitor held.
+            // A direct set command must commit without needing that monitor or the timer queue.
+            assertTrue(writer.submit(() -> useCases.today.recordSetResult.execute(stepId, new SetResult(12)))
+                    .get(10, TimeUnit.SECONDS).changed());
+            assertEquals(List.of(12), repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
+            List<TimerSession> sessions = store.forStep(stepId);
+            assertEquals(2, sessions.size());
+            TimerSession duration = sessions.stream().filter(s -> s.kind == TimerSession.Kind.DURATION)
+                    .findFirst().orElseThrow();
+            TimerSession rest = sessions.stream().filter(s -> s.kind == TimerSession.Kind.REST)
+                    .findFirst().orElseThrow();
+            assertEquals(25, rest.totalSeconds);
+            Map<String, List<String>> committed = domainSnapshot();
+            assertFalse(writer.submit(() -> useCases.today.recordRepetitionResult.execute(stepId, 12))
+                    .get(10, TimeUnit.SECONDS).changed());
+            assertEquals(committed, domainSnapshot());
+            assertTrue(scheduled.isEmpty());
+
+            releaseDuration.countDown();
+            timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
+            assertEquals(List.of(duration.id, rest.id), scheduled);
+            timers.reset(rest.id);
+            timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
+            defaultSeconds.set(45);
+            assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+            timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
+            TimerSession next = store.forStep(stepId).stream().filter(s -> s.kind == TimerSession.Kind.REST)
+                    .findFirst().orElseThrow();
+            assertNotEquals(rest.id, next.id);
+            assertEquals(45, next.totalSeconds);
+            assertEquals(duration, store.find(duration.id));
+            timers.reset(next.id);
+            timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
+            assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+            timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
+            assertTrue(repository.steps.findOccurrenceStep(stepId).done);
+            assertTrue(store.forStep(stepId).isEmpty());
+            assertEquals(List.of(duration.id, rest.id, next.id), scheduled);
+        } finally {
+            releaseDuration.countDown();
+            writer.shutdownNow();
+            timerExecutor.shutdownNow();
+            assertTrue(writer.awaitTermination(15, TimeUnit.SECONDS));
+            assertTrue(timerExecutor.awaitTermination(15, TimeUnit.SECONDS));
+        }
+    }
+
+    private TimerManager queuedRestManager(java.util.concurrent.Executor serial, List<String> scheduled) {
+        TimerScheduler scheduler = new TimerScheduler() {
+            @Override public boolean schedule(TimerSession session) {
+                scheduled.add(session.id);
+                return true;
+            }
+            @Override public void cancel(TimerSession session) { }
+            @Override public boolean exactAlarmsAvailable() { return true; }
+        };
+        return queuedRestManager(serial, scheduler);
+    }
+
+    private TimerManager queuedRestManager(java.util.concurrent.Executor serial, TimerScheduler scheduler) {
+        TimerClock timerClock = new TimerClock() {
+            @Override public long elapsedRealtime() { return 100_000L; }
+            @Override public long epochMillis() { return 1_800_000_000_000L; }
+        };
+        return new TimerManager(new RoomTimerSessionStore(database), scheduler,
+                new TimerNotificationPublisher(context), timerClock, serial, logger);
+    }
+
+    private String mountRestTraining(TimerManager timers) {
+        useCases = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
+                () -> "integration-" + ++sequence, ComboPolicySource.defaults(), timers);
+        var step = StepTestFixtures.definition(null, 0, "Kniebeugen", 0, 0,
+                StepAmount.setsReps(3, 12), RestTimerPolicy.custom(30), "");
+        var task = useCases.catalog.create.execute(definition("Training", TaskSlot.MORNING, List.of(step)));
+        mount(timers);
+        title("Training");
+        return repository.steps.occurrenceSteps(repository.today.openOccurrence(task).id).get(0).id;
     }
 
     @Test public void openingDetailLeavesQueueIntactAcrossDatabaseReopen() {

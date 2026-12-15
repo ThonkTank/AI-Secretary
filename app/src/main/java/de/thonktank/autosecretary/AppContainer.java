@@ -102,7 +102,7 @@ public final class AppContainer {
                 new AndroidTimerScheduler(app), new TimerNotificationPublisher(app),
                 new AndroidTimerClock(), executors.timerSerial, logger);
         ApplicationUseCaseComposition useCases = new ApplicationUseCaseComposition(database,
-                clock, moments, ids, uiPreferences, timers);
+                clock, moments, ids, uiPreferences, timers, uiPreferences::restTimerDefaultSeconds);
         this.catalog = useCases.catalog;
         this.today = useCases.today;
         this.flows = useCases.flows;

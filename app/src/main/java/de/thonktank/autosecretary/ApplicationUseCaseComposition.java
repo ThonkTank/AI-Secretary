@@ -7,6 +7,9 @@ import de.thonktank.autosecretary.data.local.RoomTodayRepository;
 import de.thonktank.autosecretary.data.local.RoomTodayPlacementRepository;
 import de.thonktank.autosecretary.data.local.RoomTodayMovementReader;
 import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
+import de.thonktank.autosecretary.data.local.RoomSetRest;
+import de.thonktank.autosecretary.data.preferences.UiPreferences;
+import java.util.function.IntSupplier;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
@@ -70,8 +73,17 @@ final class ApplicationUseCaseComposition {
     ApplicationUseCaseComposition(AppDatabase database, Clock clock, MomentSource moments,
                                   IdGenerator ids, ComboPolicySource policies,
                                   de.thonktank.autosecretary.timer.TimerManager timers) {
+        this(database, clock, moments, ids, policies, timers,
+                () -> UiPreferences.DEFAULT_REST_TIMER_SECONDS);
+    }
+
+    ApplicationUseCaseComposition(AppDatabase database, Clock clock, MomentSource moments,
+                                  IdGenerator ids, ComboPolicySource policies,
+                                  de.thonktank.autosecretary.timer.TimerManager timers,
+                                  IntSupplier restDefaultSeconds) {
         this.clock = clock;
-        transactions = new RoomTransactionRunner(database, timers);
+        RoomTransactionRunner roomTransactions = new RoomTransactionRunner(database, timers);
+        transactions = roomTransactions;
         CatalogRepository catalogRepository = new RoomCatalogRepository(database);
         StepRepository stepRepository = new RoomStepRepository(database, transactions);
         TodayRepository todayRepository = new RoomTodayRepository(database);
@@ -115,16 +127,17 @@ final class ApplicationUseCaseComposition {
                 todayRepository, transactions, clock, policies, flowRuntime);
         LoadDashboard dashboard = new LoadDashboard(catalogRepository, stepRepository, todayRepository, placements,
                 transactions, graphSheets);
+        StepExecutionService.RestPause restPause = timers == null
+                ? StepExecutionService.RestPause.NONE
+                : new RoomSetRest(database, roomTransactions, timers.sessionStarter(), restDefaultSeconds);
         StepExecutionService setExecution = new StepExecutionService(catalogRepository, stepRepository,
-                todayRepository, transactions, clock, policies, flowRuntime);
+                todayRepository, transactions, clock, policies, flowRuntime, restPause);
         today = new TodayUseCases(toggleStep,
                 new AdvanceTodayStep(catalogRepository, stepRepository, todayRepository,
                         transactions, clock, policies,
                         flowRuntime),
                 new MoveTodayStep(stepRepository, todayRepository, transactions),
-                new RecordRepetitionResult(catalogRepository, stepRepository, todayRepository,
-                        transactions, clock, policies,
-                        flowRuntime),
+                new RecordRepetitionResult(setExecution),
                 new CorrectRepetitionResult(catalogRepository, stepRepository, todayRepository,
                         transactions, clock, policies),
                 new RecordSetResult(setExecution), new CorrectSetResult(setExecution),
