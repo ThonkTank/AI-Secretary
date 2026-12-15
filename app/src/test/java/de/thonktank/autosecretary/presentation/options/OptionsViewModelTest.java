@@ -464,7 +464,7 @@ public final class OptionsViewModelTest {
         assertEquals(2, repository.revalidations);
     }
 
-
+    @Test public void pendingRestoreSurvivesSecondRecreationAndHoldsLaterHostWork()
             throws Exception {
         OptionsRequest install = prepareInstall();
         String id = install.id;
