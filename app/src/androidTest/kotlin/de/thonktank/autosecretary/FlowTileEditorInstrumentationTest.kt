@@ -168,9 +168,9 @@ class FlowTileEditorInstrumentationTest {
         assertNotNull(button("Beim Start nachfragen"))
         assertNotNull(button("Start alle … Tage"))
         activityRule.scenario.onActivity {
-            val form = requireNotNull(it.editor.state.value.form)
+            val form = it.editor.state.value.form as FlowEditorForm.Step
             assertEquals(ids.first(), form.id)
-            assertEquals("1", form.fields["days"])
+            assertEquals("1", form.daysText)
             assertEquals(FlowWaitInput("0", FlowWaitUnit.MINUTES, false), form.waitInput)
         }
         assertFalse(device.hasObject(By.textContains("Zeitoptionen")))
@@ -285,7 +285,9 @@ class FlowTileEditorInstrumentationTest {
         assertEquals("Buntwäsche", nameInput().text)
         assertEquals("0,", durationInput().text)
         assertNotNull(button("Beim Start nachfragen"))
-        activityRule.scenario.onActivity { assertEquals("Buntwäsche", it.editor.state.value.form!!.fields["name"]) }
+        activityRule.scenario.onActivity {
+            assertEquals("Buntwäsche", (it.editor.state.value.form as FlowEditorForm.Step).nameText)
+        }
 
         durationInput().click()
         durationInput().text = "1,5"
@@ -433,7 +435,7 @@ class FlowTileEditorInstrumentationTest {
         var actual: String? = null
         do {
             instrumentation.waitForIdleSync()
-            activityRule.scenario.onActivity { actual = it.editor.state.value.form?.fields?.get("name") }
+            activityRule.scenario.onActivity { actual = (it.editor.state.value.form as? FlowEditorForm.Step)?.nameText }
             if (actual == expected) return
             SystemClock.sleep(20)
         } while (SystemClock.uptimeMillis() < deadline)
@@ -445,7 +447,7 @@ class FlowTileEditorInstrumentationTest {
         var actual: FlowWaitInput? = null
         do {
             instrumentation.waitForIdleSync()
-            activityRule.scenario.onActivity { actual = it.editor.state.value.form?.waitInput }
+            activityRule.scenario.onActivity { actual = (it.editor.state.value.form as? FlowEditorForm.Step)?.waitInput }
             if (actual == expected) return
             SystemClock.sleep(20)
         } while (SystemClock.uptimeMillis() < deadline)
