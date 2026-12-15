@@ -213,6 +213,43 @@ public final class GitHubUpdateRepositoryTest {
         assertEquals(sha256(apk), sha256(Files.readAllBytes(first.apk.toPath())));
     }
 
+    @Test public void damagedBoundRestoreCanDownloadSameStableReleaseWithoutReplacingPath()
+            throws Exception {
+        byte[] apk = "signed".getBytes(StandardCharsets.UTF_8);
+        byte[] damaged = "forged".getBytes(StandardCharsets.UTF_8);
+        FakeHttp http = feed(9, apk, PACKAGE, SIGNER, COMMIT);
+        GitHubUpdateRepository repository = repository(http,
+                new FakePackages(2, 9, PACKAGE, SIGNER));
+        UpdateInfo info = repository.check().availableUpdate();
+        VerifiedUpdate earlier = repository.download(info, ignored -> { });
+        Files.write(earlier.apk.toPath(), damaged);
+        assertRevalidationFails(repository, info, earlier.apk, UpdateFailure.Kind.CHECKSUM_MISMATCH);
+
+        // A new check and explicit download use the same release identity after restore failure.
+        UpdateInfo offeredAgain = repository.check().availableUpdate();
+        VerifiedUpdate recovered = repository.download(offeredAgain, ignored -> { });
+        assertFalse("a previously handed-off path must never be replaced", earlier.apk.equals(recovered.apk));
+        assertEquals(sha256(damaged), sha256(Files.readAllBytes(earlier.apk.toPath())));
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(recovered.apk.toPath())));
+        assertEquals(2, http.downloads.get());
+        assertEquals(recovered.apk, repository.revalidate(offeredAgain, recovered.apk).apk);
+        assertRevalidationFails(repository, offeredAgain, earlier.apk, UpdateFailure.Kind.CHECKSUM_MISMATCH);
+
+        // A fresh repository recognizes the replacement's identity without a separate registry.
+        GitHubUpdateRepository recreated = repository(http, new FakePackages(2, 9, PACKAGE, SIGNER));
+        assertEquals(recovered.apk, recreated.download(offeredAgain, ignored -> { }).apk);
+        assertEquals(2, http.downloads.get());
+        UpdateInfo conflicting = UpdateInfo.from(ReleaseMetadata.create(9, "changed",
+                PACKAGE, "AutoSecretary.apk", apk.length, sha256(apk), SIGNER, COMMIT), APK_URL);
+        try {
+            recreated.download(conflicting, ignored -> { });
+            fail("recovery path must not weaken conflicting stable identity rejection");
+        } catch (UpdateFailure error) {
+            assertEquals(UpdateFailure.Kind.INVALID_RELEASE, error.kind());
+        }
+        assertEquals(2, http.downloads.get());
+    }
+
     @Test public void overlappingOwnersReuseOneVerifiedCandidate() throws Exception {
         byte[] apk = "signed".getBytes(StandardCharsets.UTF_8);
         FakeHttp http = feed(9, apk, PACKAGE, SIGNER, COMMIT);
