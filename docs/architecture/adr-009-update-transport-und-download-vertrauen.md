@@ -37,7 +37,12 @@ Paket-ID-, Versions- und APK-Signaturprüfung per `ATOMIC_MOVE` ohne Ersetzen fi
 Die Release-Commit-Bindung wird beim Check geprüft. Der fertige Name bindet Version, APK-Hash
 und einen Fingerabdruck des vollständigen Releasevertrags einschließlich APK-URI. Widersprüche
 derselben stabilen Version werden abgelehnt; übereinstimmende Kandidaten werden nach erneuter
-Prüfung ohne HTTP wiederverwendet.
+Prüfung ohne HTTP wiederverwendet. Bei nachweislich falscher Länge oder SHA-256 eines bereits
+gebundenen Kandidaten wird dieselbe Releaseidentität nach erneuter Vertrauensprüfung auf einem
+noch freien, zusätzlich nummerierten Pfad finalisiert. Der beschädigte Pfad bleibt unverändert;
+auch nummerierte Pfade bleiben an denselben vollständigen Vertrag gebunden und werden bei
+Restore sowie Wiederverwendung identisch geprüft. Andere Identitäten derselben Version
+bleiben unzulässig; Lese-/Pfad- oder Signaturfehler werden nicht als Freigabe umgedeutet.
 
 Unter derselben Grenze werden nur eigene verwaiste temporäre Dateien und nach installierter
 Version obsolete Kandidaten entfernt. Hostbestätigung, Ownerende oder neuer Download geben

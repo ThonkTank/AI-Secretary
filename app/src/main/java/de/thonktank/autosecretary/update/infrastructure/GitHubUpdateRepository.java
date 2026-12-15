@@ -25,6 +25,8 @@ import java.nio.file.LinkOption;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.IntConsumer;
 import java.util.function.LongSupplier;
@@ -37,9 +39,9 @@ public final class GitHubUpdateRepository implements UpdateRepository {
     private static final int MAX_METADATA_BYTES = 16_384;
 
     private static final Pattern COMPLETE_NAME = Pattern.compile(
-            "update-([1-9][0-9]*)(?:-[0-9a-f]{64}-[0-9a-f]{64})?\\.apk");
+            "update-([1-9][0-9]*)(?:-[0-9a-f]{64}-[0-9a-f]{64}(?:-[1-9][0-9]*)?)?\\.apk");
     private static final Pattern PARTIAL_NAME = Pattern.compile(
-            "update-([1-9][0-9]*)(?:-[0-9a-f]{64}-[0-9a-f]{64})?\\.partial");
+            "update-([1-9][0-9]*)(?:-[0-9a-f]{64}-[0-9a-f]{64}(?:-[1-9][0-9]*)?)?\\.partial");
 
     private final Object fileLock = new Object();
     private final LongSupplier usableSpace;
@@ -132,19 +134,25 @@ public final class GitHubUpdateRepository implements UpdateRepository {
             PackageEvidence installed = packages.installed();
             requireUpgrade(update, installed);
             cleanObsoleteFiles(installed.versionCode);
-            File complete = new File(updateDirectory, candidateName(update));
+            File base = new File(updateDirectory, candidateName(update));
             File legacy = new File(updateDirectory, legacyName(update));
-            rejectConflictingCandidate(update, complete, legacy);
-            if (exists(complete)) {
-                VerifiedUpdate result = verifyCandidate(update, complete, installed);
-                progress.accept(100);
-                return result;
+            for (File candidate : boundCandidates(update, base, legacy)) {
+                try {
+                    VerifiedUpdate result = verifyCandidate(update, candidate, installed);
+                    progress.accept(100);
+                    return result;
+                } catch (UpdateFailure error) {
+                    // Only proven incorrect bytes permit a new path for the same identity.
+                    // A previously issued path is never repaired in place.
+                    if (error.kind() != UpdateFailure.Kind.CHECKSUM_MISMATCH) throw error;
+                }
             }
             if (exists(legacy)) {
                 throw new UpdateFailure(UpdateFailure.Kind.INVALID_RELEASE,
                         "Legacy update candidate has no independently bound release identity");
             }
             requireSpace(update.sizeBytes);
+            File complete = unusedCandidatePath(base);
             File partial = new File(updateDirectory, complete.getName().replace(".apk", ".partial"));
             if (exists(partial)) throw storage("Update partial path is not available", null);
             try {
@@ -171,11 +179,12 @@ public final class GitHubUpdateRepository implements UpdateRepository {
             requireContract(update);
             PackageEvidence installed = packages.installed();
             requireUpgrade(update, installed);
-            File complete = new File(updateDirectory, candidateName(update));
+            File base = new File(updateDirectory, candidateName(update));
             File legacy = new File(updateDirectory, legacyName(update));
-            rejectConflictingCandidate(update, complete, legacy);
-            if (apk == null || (!apk.getAbsoluteFile().equals(complete.getAbsoluteFile())
-                    && !apk.getAbsoluteFile().equals(legacy.getAbsoluteFile())))
+            boundCandidates(update, base, legacy);
+            if (apk == null || !apk.getAbsoluteFile().equals(
+                    new File(updateDirectory, apk.getName()).getAbsoluteFile())
+                    || (!isBoundCandidate(apk, base) && !apk.getName().equals(legacy.getName())))
                 throw storage("Restored update path is not a matching cache candidate", null);
             return verifyCandidate(update, apk, installed);
         }
@@ -235,17 +244,40 @@ public final class GitHubUpdateRepository implements UpdateRepository {
                 + "-" + identity + ".apk";
     }
 
-    private void rejectConflictingCandidate(UpdateInfo update, File complete, File legacy)
+    private List<File> boundCandidates(UpdateInfo update, File base, File legacy)
             throws UpdateFailure {
+        List<File> matching = new ArrayList<>();
         for (File file : cacheFiles()) {
-            if (candidateVersion(file, COMPLETE_NAME) == update.versionCode
-                    && !file.equals(complete) && !file.equals(legacy))
+            if (candidateVersion(file, COMPLETE_NAME) != update.versionCode || file.equals(legacy))
+                continue;
+            if (!isBoundCandidate(file, base))
                 throw new UpdateFailure(UpdateFailure.Kind.INVALID_RELEASE,
                         "Conflicting stable update identity already exists");
+            matching.add(file);
         }
-        if (exists(complete) && exists(legacy))
+        if (!matching.isEmpty() && exists(legacy))
             throw new UpdateFailure(UpdateFailure.Kind.INVALID_RELEASE,
                     "Ambiguous stable update candidate");
+        return matching;
+    }
+
+    private static boolean isBoundCandidate(File file, File base) {
+        String name = file.getName();
+        String baseName = base.getName();
+        return name.equals(baseName) || (name.startsWith(stem(baseName) + "-")
+                && COMPLETE_NAME.matcher(name).matches());
+    }
+
+    private File unusedCandidatePath(File base) {
+        File candidate = base;
+        int suffix = 1;
+        while (exists(candidate))
+            candidate = new File(updateDirectory, stem(base.getName()) + "-" + suffix++ + ".apk");
+        return candidate;
+    }
+
+    private static String stem(String apkName) {
+        return apkName.substring(0, apkName.length() - ".apk".length());
     }
 
     private VerifiedUpdate verifyCandidate(UpdateInfo update, File apk, PackageEvidence installed)

@@ -477,6 +477,30 @@ public final class OptionsViewModelTest {
         assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().firstRequest().kind);
     }
 
+    @Test public void failedRestoreAllowsFreshCheckAndManualDownload() throws Exception {
+        OptionsRequest previous = prepareInstall();
+        repository.restoreFailure = new UpdateFailure(UpdateFailure.Kind.CHECKSUM_MISMATCH,
+                "tampered restored file");
+        viewModel.onCleared();
+        QueuedUpdateExecutor queued = new QueuedUpdateExecutor();
+        viewModel = create(savedState, queued);
+        queued.runPending();
+        assertEquals(OptionsRequest.Kind.UPDATE_ERROR, state().firstRequest().kind);
+        viewModel.dispatch(OptionsAction.acknowledgeRequest(previous.id));
+
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        queued.runPending();
+        OptionsRequest offer = state().firstRequest();
+        assertEquals(OptionsRequest.Kind.UPDATE_AVAILABLE, offer.kind);
+        assertTrue(previous.update.sameRelease(offer.update));
+        viewModel.dispatch(OptionsAction.updateAccepted(offer.id, offer.update));
+        queued.runPending();
+        assertEquals(2, repository.downloads.get());
+        assertEquals(UpdateUiState.Status.READY, state().update.status);
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
+        assertNotEquals(previous.id, state().firstRequest().id);
+    }
+
     @Test public void permissionResultBeforeRestoreVerifiesCandidateAndRekeysOnce()
             throws Exception {
         OptionsRequest install = prepareInstall();

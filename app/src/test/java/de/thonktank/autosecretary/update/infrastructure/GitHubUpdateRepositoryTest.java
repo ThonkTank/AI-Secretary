@@ -22,6 +22,8 @@ import org.robolectric.annotation.Config;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadInfo;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
@@ -248,6 +250,18 @@ public final class GitHubUpdateRepositoryTest {
             assertEquals(UpdateFailure.Kind.INVALID_RELEASE, error.kind());
         }
         assertEquals(2, http.downloads.get());
+
+        // Repeated damage must not reuse either previously issued pathname.
+        Files.write(recovered.apk.toPath(), damaged);
+        VerifiedUpdate third = recreated.download(offeredAgain, ignored -> { });
+        assertFalse(third.apk.equals(recovered.apk));
+        assertFalse(third.apk.equals(earlier.apk));
+        assertEquals(sha256(damaged), sha256(Files.readAllBytes(earlier.apk.toPath())));
+        assertEquals(sha256(damaged), sha256(Files.readAllBytes(recovered.apk.toPath())));
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(third.apk.toPath())));
+        assertEquals(third.apk, recreated.revalidate(offeredAgain, third.apk).apk);
+        assertEquals(third.apk, recreated.download(offeredAgain, ignored -> { }).apk);
+        assertEquals(3, http.downloads.get());
     }
 
     @Test public void overlappingOwnersReuseOneVerifiedCandidate() throws Exception {
@@ -258,7 +272,6 @@ public final class GitHubUpdateRepositoryTest {
         UpdateInfo info = repository.check().availableUpdate();
         CountDownLatch firstAtVerification = new CountDownLatch(1);
         CountDownLatch allowFirstVerification = new CountDownLatch(1);
-        CountDownLatch secondAttempt = new CountDownLatch(1);
         AtomicReference<VerifiedUpdate> first = new AtomicReference<>();
         AtomicReference<VerifiedUpdate> second = new AtomicReference<>();
         AtomicReference<Throwable> failure = new AtomicReference<>();
@@ -268,7 +281,7 @@ public final class GitHubUpdateRepositoryTest {
                     if (progress != 99) return;
                     firstAtVerification.countDown();
                     try {
-                        if (!allowFirstVerification.await(5, TimeUnit.SECONDS))
+                        if (!allowFirstVerification.await(10, TimeUnit.SECONDS))
                             throw new AssertionError("verification not released");
                     } catch (InterruptedException error) {
                         Thread.currentThread().interrupt();
@@ -278,7 +291,6 @@ public final class GitHubUpdateRepositoryTest {
             } catch (Throwable error) { failure.compareAndSet(null, error); }
         });
         Thread b = new Thread(() -> {
-            secondAttempt.countDown();
             try { second.set(repository.download(info, progress -> { })); }
             catch (Throwable error) { failure.compareAndSet(null, error); }
         });
@@ -286,9 +298,10 @@ public final class GitHubUpdateRepositoryTest {
         try {
             assertTrue(firstAtVerification.await(5, TimeUnit.SECONDS));
             b.start();
-            assertTrue(secondAttempt.await(5, TimeUnit.SECONDS));
-            // Both lifecycle workers have begun; the first has not reached verification.
-            // Final byte identity and the exact HTTP count distinguish reuse from replacement.
+            // Observe B blocked on A's monitor inside download, not just scheduled
+            // before the call. A is still held immediately before byte verification.
+            assertTrue("second worker must wait inside the same file transaction",
+                    waitsForDownloadMonitor(b, a));
         } finally {
             allowFirstVerification.countDown();
             a.join(5000);
@@ -300,6 +313,22 @@ public final class GitHubUpdateRepositoryTest {
         assertEquals(first.get().apk, second.get().apk);
         assertEquals(1, http.downloads.get());
         assertEquals(sha256(apk), sha256(Files.readAllBytes(first.get().apk.toPath())));
+    }
+
+    private static boolean waitsForDownloadMonitor(Thread waiting, Thread owner) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        do {
+            ThreadInfo info = ManagementFactory.getThreadMXBean().getThreadInfo(waiting.getId(), 12);
+            if (info == null) return false;
+            if (info.getThreadState() == Thread.State.BLOCKED && info.getLockOwnerId() == owner.getId()) {
+                for (StackTraceElement frame : info.getStackTrace()) {
+                    if (frame.getClassName().equals(GitHubUpdateRepository.class.getName())
+                            && frame.getMethodName().equals("download")) return true;
+                }
+            }
+            Thread.yield();
+        } while (System.nanoTime() < deadline);
+        return false;
     }
 
     @Test public void revalidationChecksPrivatePathAndExactBytesIncludingLegacyFile()
