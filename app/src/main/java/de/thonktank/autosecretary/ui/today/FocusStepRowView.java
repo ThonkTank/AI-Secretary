@@ -146,9 +146,7 @@ public final class FocusStepRowView extends LinearLayout {
         bindSurface(step, active, palette);
         bindText(step, active, palette);
         TimerSession timer = timers.forStep(step.id);
-        boolean restBlocks = timer != null && timer.kind == TimerSession.Kind.REST
-                && (timer.state == TimerSession.State.RUNNING
-                || timer.state == TimerSession.State.PAUSED);
+        boolean restBlocks = timers.restBlocks(step.id);
         bindRepetition(row, step, input, palette, events, restBlocks);
         bindAction(row.action, step, input, events, restBlocks);
         bindTimer(step, timer, timers.elapsedRealtime, palette, events);

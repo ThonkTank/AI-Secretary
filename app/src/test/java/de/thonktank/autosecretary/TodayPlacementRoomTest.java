@@ -911,9 +911,17 @@ public final class TodayPlacementRoomTest {
         app.today.recordRepetitionResult.execute(otherStep, 4);
         app.today.recordRepetitionResult.execute(a, 5);
         timers.start(otherStep, "Timer", TimerSession.Kind.DURATION, 30);
-        String otherTimer = timers.snapshot().forStep(otherStep).id;
         timers.start(a, "Timer", TimerSession.Kind.DURATION, 30);
-        String retainedTimer = timers.snapshot().forStep(a).id;
+        var timerStore = new RoomTimerSessionStore(database);
+        var otherTimers = timerStore.forStep(otherStep);
+        var retainedTimers = timerStore.forStep(a);
+        assertEquals(2, otherTimers.size());
+        assertEquals(2, retainedTimers.size());
+        assertEquals(Set.of(TimerSession.Kind.REST, TimerSession.Kind.DURATION),
+                otherTimers.stream().map(s -> s.kind).collect(Collectors.toSet()));
+        assertEquals(Set.of(TimerSession.Kind.REST, TimerSession.Kind.DURATION),
+                retainedTimers.stream().map(s -> s.kind).collect(Collectors.toSet()));
+        var otherIds = otherTimers.stream().map(s -> s.id).collect(Collectors.toSet());
         assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, retained.id, a));
         int xp = repository.today.xp(), wakeCount = wakes.get();
         var oldBookings = repository.today.rewardBookings(independent.id).stream()
@@ -948,8 +956,8 @@ public final class TodayPlacementRoomTest {
                 assertEquals(Integer.valueOf(2), repository.catalog.findTask(retainedId).remainingCount);
                 assertEquals(date, repository.catalog.findTask(retainedId).nextDueOn);
                 assertEquals(xp, repository.today.xp());
-                assertNotNull(database.timers().find(otherTimer));
-                assertNotNull(database.timers().find(retainedTimer));
+                assertEquals(otherTimers, timerStore.forStep(otherStep));
+                assertEquals(retainedTimers, timerStore.forStep(a));
                 assertTrue(cancelled.isEmpty());
                 assertEquals(wakeCount, wakes.get());
             } finally {
@@ -961,9 +969,10 @@ public final class TodayPlacementRoomTest {
         assertEquals(List.of("A", "B"), repository.steps.occurrenceSteps(retained.id).stream()
                 .map(s -> s.text).collect(Collectors.toList()));
         assertEquals(Integer.valueOf(1), repository.catalog.findTask(retainedId).remainingCount);
-        assertNull(database.timers().find(otherTimer));
-        assertNotNull(database.timers().find(retainedTimer));
-        assertEquals(List.of(otherTimer), cancelled);
+        assertTrue(timerStore.forStep(otherStep).isEmpty());
+        assertEquals(retainedTimers, timerStore.forStep(a));
+        assertEquals(otherIds, new HashSet<>(cancelled));
+        assertEquals(otherIds.size(), cancelled.size());
         assertEquals(wakeCount + 1, wakes.get());
         assertTrue(repository.today.xp() > xp);
         int settledXp = repository.today.xp();
@@ -974,7 +983,8 @@ public final class TodayPlacementRoomTest {
         assertEquals(insertedIds, repository.steps.occurrenceSteps(retained.id).stream()
                 .map(s -> s.id).collect(Collectors.toList()));
         assertEquals(Integer.valueOf(1), repository.catalog.findTask(retainedId).remainingCount);
-        assertEquals(List.of(otherTimer), cancelled);
+        assertEquals(otherIds, new HashSet<>(cancelled));
+        assertEquals(otherIds.size(), cancelled.size());
     }
 
     @Test public void wholeOccurrenceReturnsWithOriginalStepsAfterDayPlanning() {

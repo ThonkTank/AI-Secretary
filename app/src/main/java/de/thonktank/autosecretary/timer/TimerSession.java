@@ -40,6 +40,10 @@ public final class TimerSession {
         this.completionObserved = completionObserved;
     }
 
+    public boolean activeRest() {
+        return kind == Kind.REST && (state == State.RUNNING || state == State.PAUSED);
+    }
+
     public long remainingAt(long elapsedRealtime) {
         return state == State.RUNNING
                 ? Math.max(0, targetElapsedRealtime - elapsedRealtime) : remainingMillis;

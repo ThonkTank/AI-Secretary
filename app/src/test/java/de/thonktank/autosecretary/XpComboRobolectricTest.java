@@ -542,7 +542,7 @@ public final class XpComboRobolectricTest {
                 new AndroidTimerScheduler(context), new TimerNotificationPublisher(context),
                 new AndroidTimerClock(), Runnable::run, new AndroidAppLogger());
         app = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
-                () -> "id-" + ++id, ComboPolicySource.defaults(), timers);
+                () -> "id-" + ++id, ComboPolicySource.defaults(), timers, () -> 3600);
         commands = app.today;
         clock.date = today.minusDays(1);
         createQuantitativeTask(() -> "id-" + ++id, StepAmount.setsReps(3, 10));
@@ -550,7 +550,6 @@ public final class XpComboRobolectricTest {
         OccurrenceStep step = repository.steps.occurrenceSteps(source.id).get(0);
         commands.recordRepetitionResult.execute(step.id, 5);
         assertTrue(vesselXp(source.id, step.id) > 0);
-        timers.start(step.id, "Satzpause", TimerSession.Kind.REST, 3600);
         TimerSession previousTimer = timers.snapshot().forStep(step.id);
         assertNotNull(previousTimer);
         PendingIntent previousAlarm = timerAlarm(context, previousTimer);
@@ -784,14 +783,13 @@ public final class XpComboRobolectricTest {
         app = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(), () -> {
             if (failPlanning.get()) throw new IllegalStateException("planned materialization failure");
             return "id-" + ++id;
-        }, ComboPolicySource.defaults(), timers);
+        }, ComboPolicySource.defaults(), timers, () -> 3600);
         commands = app.today;
         clock.date = today.minusDays(1);
         createQuantitativeTask(() -> "id-" + ++id, StepAmount.setsReps(3, 10));
         Occurrence source = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(source.id).get(0);
         commands.recordRepetitionResult.execute(step.id, 5);
-        timers.start(step.id, "Satzpause", TimerSession.Kind.REST, 3600);
         TimerSession timer = timers.snapshot().forStep(step.id);
         assertNotNull(timer);
         PendingIntent alarm = timerAlarm(context, timer);

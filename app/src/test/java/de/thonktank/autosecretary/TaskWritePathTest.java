@@ -255,16 +255,20 @@ public final class TaskWritePathTest {
         var occurrence = training();
         String step = repository.steps.occurrenceSteps(occurrence.id).get(0).id;
         String timer = startTimer(step);
-        app.today.recordSetResult.execute(step, new SetResult(5));
+        assertTrue(app.today.recordSetResult.execute(step, new SetResult(5)).restStarted);
         assertNotNull(database.timers().find(timer));
+        TimerSession rest = new RoomTimerSessionStore(database).forStep(step).stream()
+                .filter(TimerSession::activeRest).findFirst().orElseThrow();
         app.today.correctSetResult.execute(step, 0, new SetResult(6));
         assertNotNull(database.timers().find(timer));
+        assertFalse(app.today.recordSetResult.execute(step, new SetResult(8)).changed());
+        timers.reset(rest.id);
         app.today.recordSetResult.execute(step, new SetResult(8));
         assertNull(database.timers().find(timer));
         int bookings = repository.today.rewardBookings(occurrence.id).size();
         app.today.recordSetResult.execute(step, new SetResult(8));
         assertEquals(bookings, repository.today.rewardBookings(occurrence.id).size());
-        assertEquals(List.of(timer), cancelled);
+        assertEquals(List.of(rest.id, timer), cancelled);
     }
 
     @Test public void balanceFromYesterdayRollsBackEveryStepAndTimerOnFailure() {
@@ -273,6 +277,8 @@ public final class TaskWritePathTest {
         String quantitative = rows.get(0).id;
         String other = rows.get(1).id;
         app.today.recordSetResult.execute(quantitative, new SetResult(4));
+        String rest = new RoomTimerSessionStore(database).forStep(quantitative).stream()
+                .filter(TimerSession::activeRest).findFirst().orElseThrow().id;
         String firstTimer = startTimer(quantitative);
         String otherTimer = startTimer(other);
         int before = repository.today.rewardBookings(occurrence.id).size();
@@ -286,13 +292,15 @@ public final class TaskWritePathTest {
         assertEquals(before, repository.today.rewardBookings(occurrence.id).size());
         assertNotNull(database.timers().find(firstTimer));
         assertNotNull(database.timers().find(otherTimer));
+        assertNotNull(database.timers().find(rest));
         assertTrue(cancelled.isEmpty());
         database.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_harvest");
         assertTrue(app.today.settlePreviousPartialOccurrences.execute());
         assertNull(database.timers().find(firstTimer));
         assertNull(database.timers().find(otherTimer));
+        assertNull(database.timers().find(rest));
         assertFalse(app.today.settlePreviousPartialOccurrences.execute());
-        assertEquals(2, cancelled.size());
+        assertEquals(3, cancelled.size());
     }
 
     @Test public void completeRemainingAndEndDayKeepOnlyTheDeferredExecution() {
@@ -451,7 +459,9 @@ public final class TaskWritePathTest {
 
     private String startTimer(String stepId) {
         timers.start(stepId, "Timer", TimerSession.Kind.DURATION, 30);
-        return timers.snapshot().forStep(stepId).id;
+        return timers.snapshot().sessions.stream()
+                .filter(session -> session.stepId.equals(stepId) && session.kind == TimerSession.Kind.DURATION)
+                .findFirst().orElseThrow().id;
     }
 
     private String openStep() {

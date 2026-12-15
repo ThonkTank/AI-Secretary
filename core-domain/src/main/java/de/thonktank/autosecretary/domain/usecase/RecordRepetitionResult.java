@@ -37,6 +37,10 @@ public final class RecordRepetitionResult {
                 flows);
     }
 
+    public RecordRepetitionResult(StepExecutionService completion) {
+        this.completion = java.util.Objects.requireNonNull(completion);
+    }
+
     public StepExecutionResult execute(String stepId, int repetitions) {
         return completion.recordRepetitionResult(stepId, repetitions);
     }
