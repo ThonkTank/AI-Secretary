@@ -21,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.function.BiConsumer
@@ -111,6 +112,8 @@ class TodayComposeHostRobolectricTest {
         }
     }
 
+    // The expanded group renders Android vector drawables through Compose's VectorPainter.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun hiddenGroupRestoresByIdentityWithoutFallingBackOrOfferingRewardActions() {
         val focus = FocusTaskFixtures.task("task", "Verborgene Routine").occurrence("hidden-run")
             .steps(listOf(FocusTaskFixtures.simpleStep("step", "Verborgener Schritt", false))).build()
