@@ -10,6 +10,8 @@ import android.view.*;
 import android.widget.TextView;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.work.WorkInfo;
+import androidx.work.WorkManager;
 import de.thonktank.autosecretary.*;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
@@ -45,6 +47,7 @@ final class FlowDeadlineProductScenario {
             String waitId = dashboard(container).flowRuns.stream().filter(run -> run.id.equals(runId))
                     .findFirst().orElseThrow(AssertionError::new).steps.get(0).waitId;
             int initialXp = dashboard(container).xp;
+            if (!background) assertConcurrentWakeups(container, context);
             try (ProductActivitySession session = new ProductActivitySession(instrumentation)) {
                 MainActivity activity = session.launch();
                 View root = activity.getWindow().getDecorView();
@@ -72,6 +75,11 @@ final class FlowDeadlineProductScenario {
                 PresentationAwaiter.await(instrumentation, "Elapsed wait did not reveal its next action", () ->
                         hasText(root, next), root);
                 assertEquals(initialXp, dashboard(container).xp);
+                if (!background) {
+                    // The product read already activated the flow; do not activate it
+                    // again here just to make the background scheduling assertion pass.
+                    assertWakeupState(context, container.flows.activateReadyFlows.nextReadyAtEpochMillis());
+                }
                 assertTrue(dashboard(container).flowRuns.stream().filter(run -> run.id.equals(runId))
                         .flatMap(run -> run.steps.stream()).anyMatch(step -> next.equals(step.title)
                                 && step.state == FlowGraphRun.State.AVAILABLE));
@@ -82,6 +90,74 @@ final class FlowDeadlineProductScenario {
                 assertEquals(initialXp, dashboard(container).xp);
             }
         } finally { container.catalog.delete.execute(task); }
+    }
+
+    private void assertConcurrentWakeups(AppContainer container, Context context) {
+        Long deadline = container.flows.activateReadyFlows.nextReadyAtEpochMillis();
+        assertNotNull("Fixture must have a durable wakeup", deadline);
+        assertTrue(deadline > System.currentTimeMillis());
+        Set<UUID> before = new HashSet<>();
+        for (WorkInfo work : activeWakeups(context)) before.add(work.getId());
+
+        // The deterministic Room/clock race lives in XpComboRobolectricTest.
+        // Here use the actual platform adapter and its asynchronous unique-work store.
+        ExecutorService workers = Executors.newFixedThreadPool(3);
+        CyclicBarrier start = new CyclicBarrier(3);
+        try {
+            var today = workers.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return container.currentDay.prepareDate();
+            });
+            var chat = workers.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return container.currentDay.readCurrent();
+            });
+            var wake = workers.submit(() -> {
+                start.await(10, TimeUnit.SECONDS);
+                return container.currentDay.activateReadyFlows();
+            });
+            assertEquals(await(today), await(chat).date());
+            await(wake);
+        } finally {
+            workers.shutdownNow();
+        }
+        assertEquals(deadline, container.flows.activateReadyFlows.nextReadyAtEpochMillis());
+        WorkInfo scheduled = assertWakeupState(context, deadline);
+        assertNotNull(scheduled);
+        assertFalse("Preparation must replace, not leave the old unique work", before.contains(scheduled.getId()));
+    }
+
+    private WorkInfo assertWakeupState(Context context, Long deadline) {
+        List<WorkInfo> active = activeWakeups(context);
+        if (deadline == null) {
+            assertTrue("No durable wait may leave a pending wakeup", active.isEmpty());
+            return null;
+        }
+        assertEquals("Exactly one unfinished unique wakeup", 1, active.size());
+        WorkInfo work = active.get(0);
+        assertEquals(WorkInfo.State.ENQUEUED, work.getState());
+        long scheduledAt = work.getNextScheduleTimeMillis();
+        assertTrue("Wakeup must not precede the durable deadline", scheduledAt >= deadline);
+        // WorkManager persists its enqueue time asynchronously, after delay calculation.
+        assertTrue("Wakeup must target the earliest durable deadline", scheduledAt <= deadline + 30_000);
+        return work;
+    }
+
+    private List<WorkInfo> activeWakeups(Context context) {
+        return await(WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork("step-flow-earliest-ready")).stream()
+                .filter(work -> !work.getState().isFinished()).toList();
+    }
+
+    private static <T> T await(Future<T> future) {
+        try {
+            return future.get(10, TimeUnit.SECONDS);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(error);
+        } catch (ExecutionException | TimeoutException error) {
+            throw new AssertionError(error);
+        }
     }
 
     private TodayViewModel model(MainActivity activity) {

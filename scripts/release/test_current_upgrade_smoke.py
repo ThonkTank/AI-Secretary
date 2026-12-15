@@ -8,11 +8,12 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from zipfile import ZipFile
 
 from current_upgrade_smoke import fixture, published_schema, select_source, select_sources
 from room_schema import database_version, latest_export, local_schema_version
 from upgrade_fixture_tool import (UpgradeFixtureError,
-                                  validate_current_smoke, verify_source)
+                                  validate_current_smoke, verify_source, verify_upgrade_evidence)
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -49,6 +50,66 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
                          target_version=self.target_version, template=self.template)
         arguments.update(overrides)
         return fixture(**arguments)
+
+
+    def test_upgrade_evidence_binds_producer_probe_and_exact_fixture(self):
+        with patch("current_upgrade_smoke.datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime(2031, 6, 17, tzinfo=timezone.utc)
+            fixture_data = self.build()
+        external = self.root / f"{fixture_data['id']}.json"
+        original = json.dumps(fixture_data).encode()
+        external.write_bytes(original)
+        asset = f"assets/{external.name}"
+        probe = self.root / "probe.apk"
+        context = dict(run_id="42", run_attempt="1", commit="a" * 40,
+                       candidate_apk_sha256="b" * 64)
+
+        def write_probe(entries):
+            with ZipFile(probe, "w") as archive:
+                for name, value in entries:
+                    archive.writestr(name, value)
+
+        def binding():
+            return dict(run_id=context["run_id"], run_attempt=context["run_attempt"],
+                        commit_sha=context["commit"],
+                        candidate_apk_sha256=context["candidate_apk_sha256"],
+                        probe_apk_sha256=hashlib.sha256(probe.read_bytes()).hexdigest())
+
+        write_probe([(asset, original)])
+        valid = binding()
+        verify_upgrade_evidence(valid, probe, external, **context)
+        for field in valid:
+            for wrong in (None, "2" if field == "run_attempt" else "wrong"):
+                with self.subTest(field=field, wrong=wrong), self.assertRaises(UpgradeFixtureError):
+                    invalid = dict(valid)
+                    if wrong is None:
+                        del invalid[field]
+                    else:
+                        invalid[field] = wrong
+                    verify_upgrade_evidence(invalid, probe, external, **context)
+
+        with self.assertRaises(UpgradeFixtureError):
+            verify_upgrade_evidence(valid, probe, external, **dict(context, run_attempt="2"))
+
+        with patch("current_upgrade_smoke.datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime(2031, 6, 18, tzinfo=timezone.utc)
+            different_day = json.dumps(self.build()).encode()
+        self.assertNotEqual(original, different_day)
+        external.write_bytes(different_day)
+        with self.assertRaises(UpgradeFixtureError):
+            verify_upgrade_evidence(valid, probe, external, **context)
+        external.write_bytes(original)
+        for entries in ([], [(asset, different_day)]):
+            write_probe(entries)
+            with self.assertRaises(UpgradeFixtureError):
+                verify_upgrade_evidence(binding(), probe, external, **context)
+        with self.assertWarns(UserWarning):
+            write_probe([(asset, original), (asset, original)])
+        with self.assertRaises(UpgradeFixtureError):
+            verify_upgrade_evidence(binding(), probe, external, **context)
+        write_probe([(asset, original), ("extra", b"different probe")])
+        with self.assertRaises(UpgradeFixtureError):
+            verify_upgrade_evidence(valid, probe, external, **context)
 
     def test_current_work_and_placement_share_the_bound_day_without_rewriting_history(self):
         before = deepcopy(self.template)
@@ -161,9 +222,20 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
             path.write_bytes(original)
 
     def test_current_fixture_is_valid_in_real_sqlite_and_preserves_all_seed_values(self):
-        result = self.build()
-        schema = json.loads(next(
-            (ROOT / "app/schemas").rglob(f"{self.source_version}.json")).read_text())["database"]
+        for version in range(self.source_version, self.target_version + 1):
+            with self.subTest(source_version=version):
+                template = json.loads((ROOT / f"release/current-smoke/schema-{version}.json").read_text())
+                self.verify_seed_and_target_contract(version, self.build(source_version=version, template=template))
+
+    def verify_seed_and_target_contract(self, version, result):
+        def exported_schema(number):
+            return json.loads(next((ROOT / "app/schemas").rglob(f"{number}.json")).read_text())["database"]
+
+        schema = exported_schema(version)
+        target_columns = {
+            entity["tableName"]: {field["columnName"] for field in entity["fields"]}
+            for entity in exported_schema(self.target_version)["entities"]
+        }
         database = sqlite3.connect(":memory:")
         self.addCleanup(database.close)
         database.execute("PRAGMA foreign_keys=ON")
@@ -177,20 +249,50 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
                 self.assertEqual(columns[entry["table"]], set(row))
                 names = ",".join('"' + key + '"' for key in row)
                 marks = ",".join("?" for _ in row)
-                database.execute(f'INSERT INTO "{entry["table"]}" ({names}) VALUES ({marks})', list(row.values()))
+                inserted = database.execute(f'INSERT INTO "{entry["table"]}" ({names}) VALUES ({marks})', list(row.values()))
+                actual = database.execute(f'SELECT {names} FROM "{entry["table"]}" WHERE rowid=?',
+                                          (inserted.lastrowid,)).fetchone()
+                self.assertEqual(tuple(row.values()), actual)
         self.assertEqual([], database.execute("PRAGMA foreign_key_check").fetchall())
+        # These four sentinels deliberately have independent, gapped source orders
+        # on 36/37. Only their position is allowed to change in the 38 cutover.
+        positions = {
+            ("task_steps", "upgrade-position-template-a"): (6, 0),
+            ("task_steps", "upgrade-position-template-b"): (8, 1),
+            ("occurrence_steps", "upgrade-position-snapshot-b"): (6, 0),
+            ("occurrence_steps", "upgrade-position-snapshot-a"): (8, 1),
+        }
+        checked_positions = set()
         for expected in result["expectedTarget"]:
+            table = expected["table"]
+            self.assertIn(table, target_columns)
+            self.assertTrue(set(expected["where"]) <= target_columns[table])
             if expected.get("absent"):
                 self.assertEqual(("timer_sessions", {"id": "diagnostic-timer"}),
-                                 (expected["table"], expected["where"]))
+                                 (table, expected["where"]))
                 self.assertEqual(1, database.execute(
                     "SELECT COUNT(*) FROM timer_sessions ts JOIN occurrence_steps s ON s.id=ts.stepId "
                     "WHERE ts.id=? AND s.done=1", (expected["where"]["id"],)).fetchone()[0])
                 continue
-            names = ",".join('"' + key + '"' for key in expected["values"])
+            self.assertTrue(set(expected["values"]) <= target_columns[table])
+            # The old source cannot contain new target columns. The registered Room
+            # migration and signed upgrade probe assert those values on the real target.
+            # Unchanged sentinel columns still have to match the physical source.
+            shared = {key: value for key, value in expected["values"].items() if key in columns[table]}
+            self.assertTrue(shared)
+            self.assertTrue(set(expected["where"]) <= columns[table])
+            sentinel = (table, expected["where"].get("id"))
+            if sentinel in positions:
+                source_position, target_position = positions[sentinel]
+                self.assertEqual(target_position, shared["position"])
+                shared["position"] = source_position if version < 38 else target_position
+                self.assertNotIn(sentinel, checked_positions)
+                checked_positions.add(sentinel)
+            names = ",".join('"' + key + '"' for key in shared)
             where = " AND ".join('"' + key + '" = ?' for key in expected["where"])
-            actual = database.execute(f'SELECT {names} FROM "{expected["table"]}" WHERE {where}',
+            actual = database.execute(f'SELECT {names} FROM "{table}" WHERE {where}',
                                       list(expected["where"].values())).fetchall()
-            self.assertEqual([tuple(expected["values"].values())], actual)
+            self.assertEqual([tuple(shared.values())], actual)
+        self.assertEqual(set(positions), checked_positions)
         self.assertEqual(1, database.execute("SELECT count(*) FROM occurrences WHERE state='COMPLETED'").fetchone()[0])
         self.assertEqual(1, database.execute("SELECT count(*) FROM today_placements").fetchone()[0])

@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.timer.RoomTimerSessionStore;
 import de.thonktank.autosecretary.timer.TimerManager;
 import de.thonktank.autosecretary.timer.TimerSession;
+import de.thonktank.autosecretary.timer.TimerSessionStarter;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -20,6 +21,7 @@ public final class RoomTransactionRunner implements TransactionRunner {
     private final RoomIdQueries idQueries;
     private static final class Commit {
         final Map<String, TimerSession> candidates = new LinkedHashMap<>();
+        final Map<String, TimerSession> created = new LinkedHashMap<>();
         Throwable failure;
     }
 
@@ -44,6 +46,16 @@ public final class RoomTransactionRunner implements TransactionRunner {
             commit.candidates.putIfAbsent(session.id, session);
     }
 
+    public void trackCreatedTimer(TimerSessionStarter.Start start) {
+        Commit commit = active.get();
+        if (commit == null) throw new IllegalStateException("Timer creation requires an execution transaction");
+        for (TimerSession replaced : start.replaced())
+            commit.candidates.putIfAbsent(replaced.id, replaced);
+        TimerSession created = start.created();
+        commit.candidates.put(created.id, created);
+        commit.created.put(created.id, created);
+    }
+
     @Override public <T> T inTransaction(Transaction<T> operation) {
         Commit nested = active.get();
         if (nested != null) {
@@ -66,7 +78,10 @@ public final class RoomTransactionRunner implements TransactionRunner {
                     for (String id : idQueries.byId(new ArrayList<>(removed.keySet()),
                             ids -> database.timers().liveSessionIds(ids, TaskResumption.SKIPPED_STEP.toString())))
                         removed.remove(id);
-                    for (String id : removed.keySet()) store.delete(id);
+                    for (String id : new ArrayList<>(removed.keySet())) {
+                        store.delete(id);
+                        if (commit.created.remove(id) != null) removed.remove(id);
+                    }
                 }
                 return value;
             } finally {
@@ -75,7 +90,8 @@ public final class RoomTransactionRunner implements TransactionRunner {
             }
         });
         // Never acquire the timer manager's monitor while holding the SQLite writer.
-        if (timers != null && !removed.isEmpty()) timers.executionCommitted(removed.values());
+        if (timers != null && (!removed.isEmpty() || !commit.created.isEmpty()))
+            timers.executionCommitted(removed.values(), commit.created.values());
         return result;
     }
 }

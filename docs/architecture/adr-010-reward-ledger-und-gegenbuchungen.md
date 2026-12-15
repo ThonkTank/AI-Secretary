@@ -20,7 +20,8 @@ die stornierte Originalbuchung.
 
 Undo verändert oder löscht keine Originalbuchung. Es fügt genau eine `REVERSAL`-Buchung mit den
 exakt negierten Deltas hinzu. Ein eindeutiger Index auf `reversesBookingId` verhindert eine zweite
-Gegenbuchung für dasselbe Original auch bei einem Retry. Ein späterer erneuter Abschluss erzeugt
+Gegenbuchung für dasselbe Original auch bei einem Retry, solange der vorhandene
+Gegenbeleg besteht. Ein späterer erneuter Abschluss erzeugt
 eine neue Originalbuchung und eine neue Transaktions-ID.
 
 `stats.xp` und `combo_progress` bleiben materialisierte Projektionen für schnelle Lesezugriffe.
@@ -34,12 +35,35 @@ Anschließend entfernt sie die Rewardfelder aus den aktiven Tabellen und Domäne
 Dashboard und UI lesen eingesammelte beziehungsweise vergebene XP aus gebündelten
 Ledger-Projektionen.
 
-Schema 14 ergänzt `reward_assignments` als veränderliche Zuordnungsprojektion außerhalb des
-Ledgers. Sie ordnet eine bestehende Buchung optional einem aktuell anderen Vorkommen zu. Fehlt
-eine Zeile, bleibt `reward_bookings.occurrenceId` wirksam. Alle Reward-Abfragen projizieren die
+Schema 14 ergänzte `reward_assignments` als veränderliche Zuordnungsprojektion außerhalb des
+Ledgers. Sie ordnete eine bestehende Buchung optional einem anderen Vorkommen zu. Fehlte
+eine Zeile, blieb `reward_bookings.occurrenceId` wirksam. Die Reward-Abfragen projizierten die
 effektive Occurrence mit `COALESCE(reward_assignments.occurrenceId,
-reward_bookings.occurrenceId)`. Ein Schritttransfer ändert ausschließlich diese Zuordnung und
+reward_bookings.occurrenceId)`. Ein Schritttransfer änderte ausschließlich diese Zuordnung und
 niemals Buchungs-ID, Transaktions-ID, Deltas, Owner oder ursprüngliche Occurrence der Ledgerzeile.
+
+Die historische Zuordnung aus Schema 14 wird mit Schema 37 abgelöst: `occurrenceId`
+bleibt der unveränderliche Entstehungsort ohne löschenden Fremdschlüssel.
+`effectiveOccurrenceId` ist der einzige Occurrence-Lebensdaueranker mit CASCADE-FK und Index;
+der Schritt-FK bleibt erhalten. Domänenleser erhalten beide Identitäten explizit und unverändert.
+Ein Transfer aktualisiert in derselben Snapshot-Transaktion ausschließlich den wirksamen
+Anker aller Schrittbuchungen einschließlich Stornos. Eine nach Transfer neu erstellte Gegenbuchung
+entsteht am dann wirksamen Ort. Die bisherige Zuordnungstabelle und ihre Projektion entfallen.
+Schrittlose Buchungen behalten ihren wirksamen Anker; Löschen einer früheren Quelle entfernt
+keinen transferierten Beleg. Tatsächliche Besitzer- oder Schrittlöschung bleibt zulässig.
+Die Migration 36→37 übernimmt auch FK-gültige widersprüchliche historische Zuordnungen
+unverändert nach der bisherigen COALESCE-Regel. Abweichende Schritt- oder Stornobesitzer
+sind keine Start-Gates; sie werden weder normalisiert noch als neue fachliche Wahrheit
+interpretiert. Fehlende Originale und negative Rohsalden bleiben erhalten. Nur die
+verlustfreie, strukturell gültige Kopie ist Migrationsvoraussetzung. Reguläre neue
+Transfers müssen weiterhin Snapshot und Schrittbuchungen atomar gemeinsam zuordnen.
+Reguläre Original-/Stornopaare eines Schritts teilen damit ihre Lebensdauer. Bei bereits
+getrennten Altzuordnungen gilt auch nach dem Upgrade der tatsächliche Löschvertrag:
+Die autorisierte Löschung des wirksamen Besitzers entfernt dessen Beleg ohne Rückfall auf
+die historische Herkunft. Wird so ein getrenntes Storno gelöscht, kann sich der Saldo des
+verbleibenden Besitzers ändern und der Unique-Index schützt nicht mehr vor einer weiteren
+Gegenbuchung des Originals. Das Upgrade selbst erhält beide Belege; es korrigiert keine
+widersprüchliche Historie.
 
 Schema 18 ergänzt `COMBO_DECAY` als unveränderliche Ledgerart. Sie enthält nur das tatsächlich
 angewandte negative Kombodelta; die zugehörige Owner-/Datums-Auswertung liegt unabhängig davon
@@ -62,6 +86,17 @@ Belege zu überschreiben. Eine Widget-Komplettaktion kann mehrere Schrittbuchung
 Kopf-Buchung mit derselben Transaktions-ID atomar ausführen. Das Dashboard benötigt dafür eine
 zusätzliche, aber gebündelte Ledger-Abfrage. Tests prüfen sowohl den effektiven neuen Besitzer als
 auch die Byte-für-Byte unveränderten fachlichen Felder der ursprünglichen Ledgerbuchung.
+
+Die reine Auswertung `RewardLedger` unterscheidet den vorzeichenbehafteten Netto-VESSEL-
+und HEAD-Saldo von der verbleibenden Erntebasis (Netto-VESSEL abzüglich der in
+`PARTIAL_HARVEST.plannedXp` belegten Basis, erst danach auf null begrenzt).
+Tageswechsel und Nullabschluss behalten ihre Rohsaldo-Prädikate. Der letzte eingefrorene
+VESSEL-Plan für Mengen-Korrekturen wird unabhängig von der Auswahl aktiver Originale
+gelesen; die bisherige Anzeige-Leseordnung bleibt erhalten. Abschluss- und Schritt-Undo
+verwenden dieselbe Storno-Erkennung mit ihren unterschiedlichen Originalfiltern.
+`DashboardTask` transportiert die vollständige Erntebasis und Routineklassifikation auch
+bei gefilterten Schrittzeilen; Fokus und Timeline übernehmen sie, während sichtbarer
+Füllstand und Aktionsbindung getrennte Präsentationswerte bleiben.
 
 Das Ledger ist noch kein vollständiges Event-Sourcing: Occurrence-Zustand, Gesamt-XP und Kombos
 bleiben gespeicherte Projektionen. `CompletionService` koordiniert sie atomar und verwendet

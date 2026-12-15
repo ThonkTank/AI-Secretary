@@ -34,6 +34,37 @@ public final class AgentJsonCodecRobolectricTest {
         assertEquals(75, operation.definition.steps.get(0).prescription.rest.customSeconds.intValue());
     }
 
+    @Test public void largeCanonicalProposalRoundTripsButMissingAndBlankStepTextsRemainInvalid() throws Exception {
+        var steps = new java.util.ArrayList<TaskStepDefinition>();
+        for (int i = 0; i < 101; i++) {
+            StepPrescription prescription = switch (i) {
+                case 0 -> new StepPrescription(StepAmount.setsReps(3, 8), RestTimerPolicy.custom(75));
+                case 1 -> StepPrescription.forAmount(StepAmount.duration(90));
+                case 2 -> StepPrescription.forAmount(StepAmount.repetitions(5));
+                default -> StepPrescription.forAmount(StepAmount.none());
+            };
+            steps.add(new TaskStepDefinition("step-" + i, i, i == 0 ? "a".repeat(241) : "Schritt " + i,
+                    0, 0, prescription, "Notiz " + i, StepActivationKind.SCHEDULED));
+        }
+        var definition = new TaskDefinition("Training", 20, TaskSlot.EVENING,
+                Recurrence.WEEKDAYS, 1, 0b0001001, TimeOfDay.EVENING.bit,
+                TaskBoundKind.N_TIMES, null, null, 12, null, "zu Hause", steps);
+        var original = new AgentTaskChangeSet("large", "Training anpassen", List.of(
+                AgentTaskOperation.update(TaskId.of("task-1"), "a".repeat(64), definition)));
+        String payload = codec.proposal(original);
+        var decoded = codec.proposal(payload);
+        assertEquals(steps, decoded.operations.get(0).definition.steps);
+        assertEquals(payload, codec.proposal(decoded));
+
+        var invalid = new org.json.JSONObject(payload);
+        var step = invalid.getJSONArray("operations").getJSONObject(0)
+                .getJSONObject("definition").getJSONArray("steps").getJSONObject(0);
+        step.remove("text");
+        assertThrows(IllegalArgumentException.class, () -> codec.proposal(invalid.toString()));
+        step.put("text", "   ");
+        assertThrows(IllegalArgumentException.class, () -> codec.proposal(invalid.toString()));
+    }
+
     @Test public void followUpStepsAndMalformedFingerprintsAreRejected() {
         String invalid = "{\"id\":\"p\",\"summary\":\"x\",\"operations\":[{"
                 + "\"kind\":\"DELETE\",\"taskId\":\"t\","

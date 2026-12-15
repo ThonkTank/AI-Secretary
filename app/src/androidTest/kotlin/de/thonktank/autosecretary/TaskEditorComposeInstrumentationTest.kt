@@ -1,51 +1,44 @@
 package de.thonktank.autosecretary
 
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.test.filters.SdkSuppress
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import de.thonktank.autosecretary.domain.model.Recurrence
 import de.thonktank.autosecretary.domain.model.TaskEditConflict
 import de.thonktank.autosecretary.domain.model.TaskDefinitionMerge
 import de.thonktank.autosecretary.editor.TaskEditorStateReducer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import kotlin.math.abs
 
-@SdkSuppress(maxSdkVersion = 36)
 class TaskEditorComposeInstrumentationTest {
     @get:Rule
-    val compose = createAndroidComposeRule<TaskEditorComposeHarnessActivity>()
+    val activityRule = ActivityScenarioRule(TaskEditorComposeHarnessActivity::class.java)
+    private val ui by lazy { NativeScreen(activityRule.scenario) }
 
     @Before
     fun renderReferenceState() {
-        compose.runOnUiThread { compose.activity.render(taskEditorComposeReferenceState()) }
-        compose.waitForIdle()
+        render(taskEditorComposeReferenceState())
+        ui.find(By.res("task:title"))
     }
 
     @Test
     fun titleAndWizardNavigationPublishThroughTheSingleEditorState() {
-        compose.onNodeWithTag("task:title").performTextReplacement("Abendroutine")
-        compose.waitUntil { compose.activity.state.draft.title == "Abendroutine" }
-        assertEquals(EditorUiState.Page.TITLE, compose.activity.state.navigation.page)
+        ui.replaceText(By.res("task:title"), "Abendroutine")
+        ui.await("title edit") { it.state.draft.title == "Abendroutine" }
+        assertEquals(EditorUiState.Page.TITLE, state().navigation.page)
 
-        compose.onNodeWithText("weiter").performClick()
-        compose.waitUntil { compose.activity.state.navigation.page == EditorUiState.Page.SCHEDULE }
-        compose.onNodeWithText("Wann kommt das dran?").assertExists()
-        compose.onNodeWithText("täglich").performClick()
-        assertEquals(Recurrence.DAILY, compose.activity.state.draft.recurrence)
+        next(EditorUiState.Page.SCHEDULE)
+        ui.find(By.text("Wann kommt das dran?"))
+        ui.click(By.text("täglich"), scroll())
+        ui.await("daily cadence") { it.state.draft.recurrence == Recurrence.DAILY }
     }
 
     @Test
@@ -59,36 +52,31 @@ class TaskEditorComposeInstrumentationTest {
         } catch (conflict: TaskEditConflict) {
             conflict
         }
-        compose.runOnUiThread { compose.activity.render(mine.withConflict(TaskEditorConflict.from(error))) }
-        compose.onNodeWithText("Eigener Titel").assertExists()
-        compose.onNodeWithText("Geänderter Titel").assertExists()
-        compose.onNodeWithText("Speichern").assertIsNotEnabled()
-        compose.onNodeWithTag("task-editor:conflict:TITLE:true").performScrollTo().performClick()
-        compose.onNodeWithText("Speichern").performScrollTo().performClick()
-        compose.waitUntil { compose.activity.saveCount == 1 }
+        render(mine.withConflict(TaskEditorConflict.from(error)))
+        ui.find(By.text("Eigener Titel"), scroll())
+        ui.find(By.text("Geänderter Titel"), scroll())
+        assertDisabled("task-editor:conflict-save", "Speichern", scroll())
+        assertEquals(0, ui.read { it.saveCount })
+        ui.click(By.res("task-editor:conflict:TITLE:true"), scroll())
+        ui.click(By.res("task-editor:conflict-save"), scroll())
+        ui.await("conflict resolved and save requested") { it.saveCount == 1 }
     }
 
     @Test
     fun completeCreateJourneyVisitsEveryPageAndSavesOnce() {
-        compose.onNodeWithText("weiter").performClick()
-        compose.waitUntil { compose.activity.state.navigation.page == EditorUiState.Page.SCHEDULE }
-        compose.onNodeWithText("weiter").performClick()
-        compose.waitUntil { compose.activity.state.navigation.page == EditorUiState.Page.STEPS }
-        compose.onNodeWithText("weiter").performClick()
-        compose.waitUntil { compose.activity.state.navigation.page == EditorUiState.Page.SUMMARY }
-        compose.onNodeWithText("Speichern").performClick()
-
-        compose.waitUntil { compose.activity.saveCount == 1 && compose.activity.state.saving }
-        assertEquals("Morgenroutine", compose.activity.state.draft.title)
-        compose.onNodeWithText("Bitte kurz warten …").assertIsNotEnabled()
+        next(EditorUiState.Page.SCHEDULE)
+        next(EditorUiState.Page.STEPS)
+        next(EditorUiState.Page.SUMMARY)
+        ui.click(By.text("Speichern"))
+        ui.await("one save") { it.saveCount == 1 && it.state.saving }
+        assertEquals("Morgenroutine", state().draft.title)
+        assertDisabled("task-editor:primary", "Bitte kurz warten …")
+        assertEquals(1, ui.read { it.saveCount })
     }
 
     @Test
     fun everySummaryChangeRowPublishesItsDeclaredReturnTarget() {
-        val summary = taskEditorComposeEditReferenceState().withPage(
-            EditorUiState.Page.SUMMARY,
-            false,
-        )
+        val summary = taskEditorComposeEditReferenceState().withPage(EditorUiState.Page.SUMMARY, false)
         val targets = listOf(
             "Titel" to EditorUiState.Page.TITLE,
             "Rhythmus" to EditorUiState.Page.SCHEDULE,
@@ -98,184 +86,185 @@ class TaskEditorComposeInstrumentationTest {
             "Schritte" to EditorUiState.Page.STEPS,
             "Notiz" to EditorUiState.Page.TITLE,
         )
-
-        targets.forEach { (label, target) ->
-            compose.runOnUiThread { compose.activity.render(summary) }
-            compose.waitForIdle()
-            compose.onNode(hasContentDescription(label, substring = true))
-                .performScrollTo()
-                .performClick()
-            compose.waitUntil {
-                compose.activity.state.navigation.page == target && compose.activity.state.navigation.returnToSummary
+        for ((label, target) in targets) {
+            val previous = state()
+            render(summary)
+            // The outgoing page is still composed during AnimatedContent's transition.
+            if (previous.navigation.page != EditorUiState.Page.SUMMARY) {
+                ui.gone(By.res(pageTag(previous)))
+            }
+            ui.find(By.res(pageTag(summary)))
+            ui.click(By.descContains(label), scroll())
+            ui.await("summary return target $label") {
+                it.state.navigation.page == target && it.state.navigation.returnToSummary
             }
         }
     }
 
     @Test
     fun stepsCanBeAddedEditedMovedAndRemovedThroughCompose() {
-        compose.runOnUiThread {
-            compose.activity.render(
-                taskEditorComposeReferenceState().withPage(EditorUiState.Page.STEPS, false),
-            )
-        }
-        compose.waitForIdle()
-        compose.onNodeWithTag("task-editor:add-step").performClick()
-        compose.waitUntil { compose.activity.state.navigation.expandedStepId != null }
-        val addedId = checkNotNull(compose.activity.state.navigation.expandedStepId)
-
-        compose.onNodeWithTag("step:$addedId:title").performTextReplacement("Dritter Schritt")
-        compose.waitUntil {
-            compose.activity.state.draft.steps.last().text == "Dritter Schritt"
-        }
-        compose.onNodeWithText("übernehmen").performClick()
-        compose.waitUntil { compose.activity.state.navigation.expandedStepId == null }
-
-        compose.onNodeWithContentDescription("Dehnen nach unten verschieben").performClick()
-        compose.waitUntil { compose.activity.state.draft.steps.first().text == "Atmen" }
-
-        compose.onNodeWithTag("task-editor:step:$addedId").performClick()
-        compose.waitUntil { compose.activity.state.navigation.expandedStepId == addedId }
-        compose.onNodeWithText("entfernen").performClick()
-        compose.waitUntil { compose.activity.state.draft.steps.none { it.id == addedId } }
+        render(taskEditorComposeReferenceState().withPage(EditorUiState.Page.STEPS, false))
+        ui.click(By.res("task-editor:add-step"), scroll())
+        ui.await("new expanded step") { it.state.navigation.expandedStepId != null }
+        val addedId = checkNotNull(state().navigation.expandedStepId)
+        ui.replaceText(By.res("step:$addedId:title"), "Dritter Schritt", scroll())
+        ui.await("edited new step") { it.state.draft.steps.last().text == "Dritter Schritt" }
+        ui.click(By.text("übernehmen"), scroll())
+        ui.await("step detail closed") { it.state.navigation.expandedStepId == null }
+        ui.click(By.desc("Dehnen nach unten verschieben"), scroll())
+        ui.await("step moved") { it.state.draft.steps.first().text == "Atmen" }
+        ui.click(By.res("task-editor:step:$addedId"), scroll())
+        ui.await("step detail opened") { it.state.navigation.expandedStepId == addedId }
+        ui.click(By.text("entfernen"), scroll())
+        ui.await("step removed") { it.state.draft.steps.none { step -> step.id == addedId } }
     }
 
     @Test
     fun normalStepsHaveNoCompetingFlowEditorEntry() {
-        compose.runOnUiThread {
-            compose.activity.render(
-                taskEditorComposeReferenceState().withPage(EditorUiState.Page.STEPS, false),
-            )
-        }
-        compose.waitForIdle()
-
-        compose.onNodeWithTag("task-editor:flow-open").assertDoesNotExist()
-        compose.activityRule.scenario.recreate()
-        compose.waitForIdle()
-        assertEquals(EditorUiState.Page.STEPS, compose.activity.state.navigation.page)
-        compose.onNodeWithTag("task-editor:flow-open").assertDoesNotExist()
+        render(taskEditorComposeReferenceState().withPage(EditorUiState.Page.STEPS, false))
+        ui.find(By.res("task-editor:step:step-1"))
+        ui.gone(By.res("task-editor:flow-open"))
+        activityRule.scenario.recreate()
+        ui.find(By.res("task-editor:step:step-1"))
+        assertEquals(EditorUiState.Page.STEPS, state().navigation.page)
+        ui.gone(By.res("task-editor:flow-open"))
     }
 
     @Test
     fun recreationKeepsTheAuthoritativeDraftAndCurrentPage() {
-        compose.onNodeWithTag("task:title").performTextReplacement("Nach Recreation")
-        compose.onNodeWithText("weiter").performClick()
-        compose.waitUntil { compose.activity.state.navigation.page == EditorUiState.Page.SCHEDULE }
-
-        compose.activityRule.scenario.recreate()
-        compose.waitForIdle()
-
-        compose.onNodeWithText("Wann kommt das dran?").assertExists()
-        assertEquals("Nach Recreation", compose.activity.state.draft.title)
-        assertEquals(EditorUiState.Page.SCHEDULE, compose.activity.state.navigation.page)
+        ui.replaceText(By.res("task:title"), "Nach Recreation")
+        ui.await("title edit") { it.state.draft.title == "Nach Recreation" }
+        next(EditorUiState.Page.SCHEDULE)
+        activityRule.scenario.recreate()
+        ui.find(By.text("Wann kommt das dran?"))
+        assertEquals("Nach Recreation", state().draft.title)
+        assertEquals(EditorUiState.Page.SCHEDULE, state().navigation.page)
     }
 
     @Test
     fun focusedInputAndPageScrollSurviveRecreation() {
-        val detail = taskEditorComposeReferenceState()
-            .withPage(EditorUiState.Page.STEPS, false)
-            .withExpandedStep("step-1")
-        compose.runOnUiThread { compose.activity.render(detail) }
-        compose.waitForIdle()
-        val note = compose.onNodeWithTag("step:step-1:note")
-        note.performScrollTo()
-        note.performTextReplacement("nach Recreation weiter")
-        compose.waitUntil { compose.activity.state.draft.steps.first().note == "nach Recreation weiter" }
-        val before = scrollPosition("task-editor:scroll:STEPS:step-1")
-        assertTrue(before > 0f)
+        render(taskEditorComposeReferenceState().withPage(EditorUiState.Page.STEPS, false)
+            .withExpandedStep("step-1"))
+        val note = By.res("step:step-1:note")
+        val scrollTag = "task-editor:scroll:STEPS:step-1"
+        val viewport = By.res(scrollTag)
+        ui.click(note, viewport)
+        ui.replaceText(note, "nach Recreation weiter", viewport)
+        ui.await("note draft") { it.state.draft.steps.first().note == "nach Recreation weiter" }
+        hideKeyboard()
+        val focused = ui.find(By.res("step:step-1:note").focused(true), viewport)
+        val before = focused.visibleBounds.top - ui.find(viewport).visibleBounds.top
+        assertTrue("The page must actually be scrolled before recreation",
+            ui.accessibilityNode(scrollTag).actionList.any {
+                it.id == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD ||
+                    it.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_UP.id
+            })
 
-        compose.activityRule.scenario.recreate()
-        compose.waitForIdle()
-
-        compose.onNodeWithTag("step:step-1:note").assertIsFocused()
-        assertEquals("nach Recreation weiter", compose.activity.state.draft.steps.first().note)
-        val restored = scrollPosition("task-editor:scroll:STEPS:step-1")
-        assertTrue("scroll $restored did not restore $before", restored >= before - 1f)
+        activityRule.scenario.recreate()
+        hideKeyboard()
+        // No scroll-to-element here: it would hide a restoration failure.
+        val restored = ui.find(By.res("step:step-1:note").focused(true))
+        assertEquals("nach Recreation weiter", state().draft.steps.first().note)
+        val after = restored.visibleBounds.top - ui.find(viewport).visibleBounds.top
+        val tolerance = ui.read { 2f * it.resources.displayMetrics.density }
+        assertTrue("Visible note position changed: $before -> $after", abs(after - before) <= tolerance)
     }
-
-
-
-
 
     @Test
     fun discardPromptSurvivesRecreationAndNeedsAnExplicitChoice() {
-        compose.onNodeWithContentDescription("abbrechen").performClick()
-        compose.onNodeWithTag("task-editor:prompt").assertExists()
-        assertEquals(EditorUiState.Prompt.DISCARD, compose.activity.state.feedback.prompt)
-        compose.onNodeWithContentDescription("abbrechen").assertDoesNotExist()
-
-        compose.activityRule.scenario.recreate()
-        compose.waitForIdle()
-        compose.onNodeWithTag("task-editor:prompt").assertExists()
-        assertEquals(EditorUiState.Prompt.DISCARD, compose.activity.state.feedback.prompt)
-
-        compose.onNodeWithText("weiter bearbeiten").performClick()
-        compose.waitUntil { compose.activity.state.feedback.prompt == EditorUiState.Prompt.NONE }
-        assertEquals(0, compose.activity.dismissCount)
+        ui.click(By.desc("abbrechen"))
+        ui.find(By.res("task-editor:prompt"))
+        assertEquals(EditorUiState.Prompt.DISCARD, state().feedback.prompt)
+        ui.gone(By.desc("abbrechen"))
+        activityRule.scenario.recreate()
+        ui.find(By.res("task-editor:prompt"))
+        assertEquals(EditorUiState.Prompt.DISCARD, state().feedback.prompt)
+        ui.click(By.text("weiter bearbeiten"))
+        ui.await("discard dismissed") { it.state.feedback.prompt == EditorUiState.Prompt.NONE }
+        assertEquals(0, ui.read { it.dismissCount })
     }
 
     @Test
     fun hostBackDispatcherUsesTheSameStateDrivenPromptPath() {
-        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.waitUntil { compose.activity.state.feedback.prompt == EditorUiState.Prompt.DISCARD }
-        compose.onNodeWithTag("task-editor:prompt").assertExists()
-
-        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.waitUntil { compose.activity.state.feedback.prompt == EditorUiState.Prompt.NONE }
-        compose.onNodeWithTag("task-editor:prompt").assertDoesNotExist()
-        assertEquals(0, compose.activity.dismissCount)
+        ui.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        ui.await("discard prompt") { it.state.feedback.prompt == EditorUiState.Prompt.DISCARD }
+        ui.find(By.res("task-editor:prompt"))
+        ui.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        ui.await("discard canceled") { it.state.feedback.prompt == EditorUiState.Prompt.NONE }
+        ui.gone(By.res("task-editor:prompt"))
+        assertEquals(0, ui.read { it.dismissCount })
     }
 
     @Test
     fun saveDeleteAndConfirmedCloseRebindBeforeTheyCanRepeat() {
-        compose.runOnUiThread {
-            compose.activity.render(taskEditorComposeReferenceState().withPage(
-                EditorUiState.Page.SUMMARY,
-                false,
-            ))
+        render(taskEditorComposeReferenceState().withPage(EditorUiState.Page.SUMMARY, false))
+        ui.click(By.text("Speichern"))
+        ui.await("save") { it.saveCount == 1 && it.state.saving }
+        assertDisabled("task-editor:primary", "Bitte kurz warten …")
+        assertEquals(1, ui.read { it.saveCount })
+        render(taskEditorComposeEditReferenceState().withPage(EditorUiState.Page.SUMMARY, false))
+        ui.click(By.text("Löschen"))
+        ui.find(By.res("task-editor:prompt"))
+        ui.click(By.res("task-editor:prompt-confirm").enabled(true))
+        ui.await("delete") {
+            it.deleteCount == 1 && it.state.saving &&
+                it.state.feedback.prompt == EditorUiState.Prompt.DELETE
         }
-        compose.waitForIdle()
-        compose.onNodeWithText("Speichern").performClick()
-        compose.waitUntil { compose.activity.saveCount == 1 && compose.activity.state.saving }
-        compose.onNodeWithText("Bitte kurz warten …").assertIsNotEnabled()
-
-        compose.runOnUiThread {
-            compose.activity.render(taskEditorComposeEditReferenceState().withPage(
-                EditorUiState.Page.SUMMARY,
-                false,
-            ))
-        }
-        compose.waitForIdle()
-        compose.onNodeWithText("Löschen").performClick()
-        compose.onNodeWithTag("task-editor:prompt").assertExists()
-        compose.onNodeWithText("Löschen").performClick()
-        compose.waitUntil { compose.activity.deleteCount == 1 && compose.activity.state.saving }
-        compose.onNodeWithText("Bitte kurz warten …").assertIsNotEnabled()
-
-        compose.runOnUiThread { compose.activity.render(taskEditorComposeReferenceState()) }
-        compose.waitForIdle()
-        compose.onNodeWithContentDescription("abbrechen").performClick()
-        compose.activityRule.scenario.recreate()
-        compose.waitForIdle()
-        compose.onNodeWithText("Verwerfen").performClick()
-        compose.waitUntil { compose.activity.dismissCount == 1 && !compose.activity.state.open }
-        compose.onNodeWithTag("task-editor:compose").assertDoesNotExist()
+        // The confirmation pane hides the footer from accessibility. Test the
+        // actual blocked control and try the same press a second time.
+        assertDisabled("task-editor:prompt-confirm", "Bitte kurz warten …")
+        assertEquals(1, ui.read { it.deleteCount })
+        assertEquals(1, ui.read { it.saveCount })
+        render(taskEditorComposeReferenceState())
+        ui.gone(By.res("task-editor:prompt"))
+        ui.click(By.desc("abbrechen"))
+        activityRule.scenario.recreate()
+        ui.click(By.res("task-editor:prompt-confirm").enabled(true))
+        ui.await("confirmed dismissal") { it.dismissCount == 1 && !it.state.open }
+        ui.gone(By.res("task-editor:compose"))
     }
 
     @Test
     fun controlsExposeMinimumTargetsAndStepMoveActions() {
-        val cancelBounds = compose.onNodeWithContentDescription("abbrechen")
-            .fetchSemanticsNode().boundsInRoot
-        val minimum = with(compose.density) { 48f * density }
-        assertTrue(cancelBounds.width >= minimum)
-        assertTrue(cancelBounds.height >= minimum)
-
-        compose.onNodeWithText("weiter").performClick()
-        compose.onNodeWithText("weiter").performClick()
-        compose.waitUntil { compose.activity.state.navigation.page == EditorUiState.Page.STEPS }
-        compose.onNodeWithTag("task-editor:step:step-1").assertExists()
-        compose.onNodeWithContentDescription("Dehnen nach unten verschieben").assertExists()
+        val bounds = ui.find(By.desc("abbrechen")).visibleBounds
+        val minimum = ui.read { 48f * it.resources.displayMetrics.density }
+        assertTrue(bounds.width() >= minimum)
+        assertTrue(bounds.height() >= minimum)
+        next(EditorUiState.Page.SCHEDULE)
+        next(EditorUiState.Page.STEPS)
+        ui.find(By.res("task-editor:step:step-1"))
+        ui.find(By.desc("Dehnen nach unten verschieben"), scroll())
     }
 
-    private fun scrollPosition(tag: String): Float = compose.onNodeWithTag(tag)
-        .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+    private fun assertDisabled(tag: String, label: String, viewport: BySelector? = null) {
+        // Text children can be enabled although the real button is disabled.
+        ui.find(By.text(label), viewport)
+        val button = ui.find(By.res(tag).enabled(false), viewport)
+        assertFalse("The actual button must be disabled: $tag", button.isEnabled)
+        // Also prove an attempted repeat press cannot cross the host boundary.
+        ui.click(By.res(tag).enabled(false), viewport)
+    }
+
+    private fun pageTag(state: EditorUiState): String =
+        "task-editor:scroll:${state.navigation.page}:${state.navigation.expandedStepId ?: "list"}"
+
+    private fun render(state: EditorUiState) = ui.onActivity { it.render(state) }
+    private fun state() = ui.read { it.state }
+    private fun next(target: EditorUiState.Page) {
+        ui.click(By.text("weiter"))
+        ui.await("wizard page $target") { it.state.navigation.page == target }
+    }
+    private fun scroll(): BySelector {
+        val state = state()
+        return if (state.conflict != null) By.res("task-editor:conflict")
+        else By.res(pageTag(state))
+    }
+    private fun hideKeyboard() {
+        ui.onActivity {
+            ViewCompat.getWindowInsetsController(it.window.decorView)?.hide(WindowInsetsCompat.Type.ime())
+        }
+        ui.await("IME hidden") {
+            ViewCompat.getRootWindowInsets(it.window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) != true
+        }
+    }
 }

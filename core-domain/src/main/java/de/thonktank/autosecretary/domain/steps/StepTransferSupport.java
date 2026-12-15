@@ -74,14 +74,18 @@ final class StepTransferSupport {
                 value.prescription, value.note, value.activationKind);
     }
 
-    static boolean resequenceOpen(StepRepository repository, TodayRepository today,
-                                  TaskId taskId) {
+    /** Resequences only the explicitly selected occurrences after a definition change. */
+    static boolean resequenceSnapshots(StepRepository repository, TaskId taskId,
+                                       List<Occurrence> occurrences) {
+        if (occurrences.isEmpty()) return false;
         Map<String, Integer> templateOrder = new HashMap<>();
         List<TaskStepTemplate> templates = repository.templates(taskId);
         for (int index = 0; index < templates.size(); index++)
             templateOrder.put(templates.get(index).id, index);
         boolean changed = false;
-        for (Occurrence occurrence : today.openOccurrences(taskId)) {
+        Set<String> seen = new HashSet<>();
+        for (Occurrence occurrence : occurrences) {
+            if (!seen.add(occurrence.id)) continue;
             List<OccurrenceStep> steps = repository.occurrenceSteps(occurrence.id);
             steps.sort((left, right) -> {
                 int leftOrder = templateOrder.getOrDefault(left.sourceTemplateId,

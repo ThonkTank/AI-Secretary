@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the current signed upgrade with the API 35 emulator on the pinned fixture day."""
+"""Run the signed upgrade on the API-37 emulator and pinned fixture day."""
 
 from datetime import date, timedelta
 import json
@@ -23,10 +23,10 @@ def fixture_day(path: Path) -> date:
 
 
 def run_current_upgrade(day: date, upgrade_arguments: list[str], fixture_id: str = "current-production") -> None:
-    # Keep the signed-upgrade lane restricted to its existing API 35 fixture contract.
-    with isolated_emulator_clock("35") as clock:
+    # Reject every other device API before any clock or package mutation.
+    with isolated_emulator_clock("37") as clock:
         clock.set_noon(day)
-        print(f"Current signed upgrade starts on fixture day {day} (UTC)", flush=True)
+        print(f"Current signed upgrade starts on API 37.0, fixture day {day} (UTC)", flush=True)
         runner = Path(__file__).with_name("run-upgrade-test.sh")
         subprocess.run([str(runner), *upgrade_arguments, fixture_id], check=True,
                        env={**os.environ, "ANDROID_SERIAL": clock.serial})

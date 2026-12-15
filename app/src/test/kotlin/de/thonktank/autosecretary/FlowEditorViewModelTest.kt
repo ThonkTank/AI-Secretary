@@ -118,6 +118,91 @@ class FlowEditorViewModelTest {
         } finally { parcel.recycle() }
     }
 
+    @Test fun restoredPositionAndInvalidRawWaitSurviveUntilOneConfirmedUndoableEdit() {
+        val saved = SavedStateHandle()
+        val initial = FlowEditorDraft.empty().rename("Ablauf")
+            .addStep("A", FlowDelayPolicy.fixed(0))
+            .addStep("B", FlowDelayPolicy.fixed(60_000L))
+        val (source, target) = initial.graph.stepIds
+        val original = initial.cadence(source, 7)
+        val position = FlowStepPosition.Relative(target, FlowTileGraph.Placement.AFTER, false, "Nach B")
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val vm = FlowEditorViewModel(context, original, saved)
+
+        fun assertOriginalDraft(draft: FlowEditorDraft) {
+            assertEquals(original.taskId, draft.taskId)
+            assertEquals(original.name, draft.name)
+            assertEquals(original.nextIdentity, draft.nextIdentity)
+            assertEquals(original.steps, draft.steps)
+            assertEquals(listOf(source, target), draft.graph.stepIds)
+            assertEquals(listOf(source, target), draft.graph.roots())
+            assertTrue(draft.graph.links.isEmpty())
+            assertEquals(original.waits, draft.waits)
+            assertEquals(original.capacities.resources, draft.capacities.resources)
+            assertEquals(original.capacities.leases, draft.capacities.leases)
+            assertEquals(original.releaseAfterWait, draft.releaseAfterWait)
+        }
+
+        vm.openStep(source)
+        vm.changeStepName("Start")
+        vm.stageStepPosition(position)
+        vm.changeWaitAmount("-")
+        vm.submitForm()
+        val failed = vm.state.value
+        val form = failed.form as FlowEditorForm.Step
+        assertEquals(position, form.position)
+        assertEquals("Start", form.nameText)
+        assertEquals(FlowWaitInput("-", FlowWaitUnit.MINUTES, false), form.waitInput)
+        assertNull(form.daysText)
+        assertNotNull(failed.error)
+        assertFalse(failed.canUndo)
+        assertFalse(failed.savePending)
+        assertOriginalDraft(failed.draft)
+        vm.checkpoint()
+        assertEquals(failed.error, vm.state.value.error)
+
+        val parcel = Parcel.obtain()
+        try {
+            parcel.writeBundle(saved.get<Bundle>("flow_tile_editor"))
+            parcel.setDataPosition(0)
+            val copy = parcel.readBundle(javaClass.classLoader)
+            val restored = FlowEditorViewModel(context, FlowEditorDraft.empty(), SavedStateHandle(mapOf("flow_tile_editor" to copy)))
+            val recovered = restored.state.value
+            assertFalse(recovered.restoringSession)
+            assertFalse(recovered.loadFailed)
+            assertFalse(recovered.savePending)
+            assertFalse(recovered.canUndo)
+            assertEquals(failed.error, recovered.error)
+            assertEquals(form, recovered.form)
+            assertOriginalDraft(recovered.draft)
+
+            restored.changeWaitAmount("1,5")
+            restored.submitForm()
+            val committed = restored.state.value
+            assertNull(committed.error)
+            assertNull(committed.form)
+            assertTrue(committed.canUndo)
+            val draft = committed.draft
+            assertEquals(setOf(source, target), draft.graph.stepIds.toSet())
+            assertEquals(listOf(target), draft.graph.roots())
+            assertEquals(listOf(FlowTileGraph.Link(target, source)), draft.graph.links)
+            assertEquals(original.step(source).withText("Start"), draft.step(source))
+            assertEquals(original.step(target), draft.step(target))
+            assertEquals(original.waits + (source to FlowDelayPolicy.fixed(90_000L)), draft.waits)
+            assertEquals(original.taskId, draft.taskId)
+            assertEquals(original.name, draft.name)
+            assertEquals(original.nextIdentity, draft.nextIdentity)
+            assertEquals(original.capacities.resources, draft.capacities.resources)
+            assertEquals(original.capacities.leases, draft.capacities.leases)
+            assertEquals(original.releaseAfterWait, draft.releaseAfterWait)
+
+            restored.undo()
+            assertFalse(restored.state.value.canUndo)
+            assertOriginalDraft(restored.state.value.draft)
+            assertTrue(restored.discardSession())
+        } finally { parcel.recycle() }
+    }
+
     @Test fun invalidTimeDoesNotCommitAndSubMinuteTimeCanBeEdited() {
         val initial = FlowEditorDraft.empty().addStep("Test", FlowDelayPolicy.fixed(1234L))
         val vm = FlowEditorViewModel(ApplicationProvider.getApplicationContext(), initial, SavedStateHandle())

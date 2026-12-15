@@ -14,14 +14,14 @@ import java.util.function.Supplier;
  */
 final class TodayContentReader {
     private final Supplier<LocalDate> currentDate;
-    private final Runnable reconcile;
+    private final Supplier<LocalDate> reconcile;
     private final Function<LocalDate, TodayUiModel> dashboard;
     private final Supplier<CalendarResult> calendar;
     private LocalDate preparedDate;
     private TodayUiModel publishedDashboard;
     private CalendarResult publishedCalendar;
 
-    TodayContentReader(Supplier<LocalDate> currentDate, Runnable reconcile,
+    TodayContentReader(Supplier<LocalDate> currentDate, Supplier<LocalDate> reconcile,
                        Function<LocalDate, TodayUiModel> dashboard, Supplier<CalendarResult> calendar) {
         this.currentDate = currentDate;
         this.reconcile = reconcile;
@@ -32,19 +32,22 @@ final class TodayContentReader {
     void prepare(PresentationInvalidation change) {
         LocalDate date = change.getClock() == null ? currentDate.get() : change.getClock().getDate();
         boolean newDay = !date.equals(preparedDate);
-        preparedDate = date;
         PresentationInvalidationCause cause = change.getCause();
         if (newDay || cause != PresentationInvalidationCause.DATABASE) publishedCalendar = null;
         if (newDay || (cause != PresentationInvalidationCause.CALENDAR &&
                 cause != PresentationInvalidationCause.CALENDAR_POLICY)) {
             publishedDashboard = null;
-            reconcile.run();
+            preparedDate = null;
+            LocalDate actualDate = reconcile.get();
+            if (!actualDate.equals(date)) publishedCalendar = null;
+            preparedDate = actualDate;
         }
     }
 
     Content read() {
-        return new Content(preparedDate,
-                publishedDashboard == null ? dashboard.apply(preparedDate) : publishedDashboard,
+        LocalDate date = java.util.Objects.requireNonNull(preparedDate);
+        return new Content(date,
+                publishedDashboard == null ? dashboard.apply(date) : publishedDashboard,
                 publishedCalendar == null ? calendar.get() : publishedCalendar);
     }
 

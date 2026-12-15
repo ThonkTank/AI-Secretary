@@ -1,5 +1,7 @@
 # ADR-037: Risikobasierte Verifikation und aktuelles signiertes Upgrade
 
+Die hier dokumentierten Prüfprofile der Policy 2 sind historisch. Die neue Prüfauswahl und das persönliche Zielprofil stehen in [ADR-042](adr-042-persoenliches-android-zielprofil.md). Die historischen Release- und Datenrisiken bleiben relevant.
+
 - Status: angenommen. Die unterstützte Datenbasis ist in den [Produktzielen](../produktziele.md#bestehende-installation) festgelegt.
 - Datum: 2026-09-12
 - Ergänzt: ADR-005 und ADR-035 bezüglich Prüfauswahl und Wiederverwendung

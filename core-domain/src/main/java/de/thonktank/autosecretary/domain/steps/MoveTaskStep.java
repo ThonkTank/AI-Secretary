@@ -81,8 +81,11 @@ public final class MoveTaskStep {
 
         boolean todayMoved = false;
         if (sourceTask.id.equals(targetTask.id)) {
-            todayMoved = StepTransferSupport.resequenceOpen(steps, today, sourceTask.id);
+            todayMoved = StepTransferSupport.resequenceSnapshots(steps, sourceTask.id,
+                    today.openOccurrences(sourceTask.id));
         } else {
+            List<Occurrence> affectedSource = new ArrayList<>();
+            List<Occurrence> affectedTarget = new ArrayList<>();
             for (Occurrence sourceOccurrence : today.openOccurrences(sourceTask.id)) {
                 Occurrence targetOccurrence = today.openOccurrence(targetTask.id,
                         sourceOccurrence.slot);
@@ -92,10 +95,12 @@ public final class MoveTaskStep {
                 if (sourceStep == null) continue;
                 steps.relocateOccurrenceStep(sourceStep.id, targetOccurrence.id, sourceStep.position);
                 today.assignRewardBookings(sourceStep.id, targetOccurrence.id);
-                todayMoved = true;
+                affectedSource.add(sourceOccurrence);
+                affectedTarget.add(targetOccurrence);
             }
-            StepTransferSupport.resequenceOpen(steps, today, sourceTask.id);
-            StepTransferSupport.resequenceOpen(steps, today, targetTask.id);
+            todayMoved = !affectedSource.isEmpty();
+            StepTransferSupport.resequenceSnapshots(steps, sourceTask.id, affectedSource);
+            StepTransferSupport.resequenceSnapshots(steps, targetTask.id, affectedTarget);
         }
         return todayMoved ? StepTransferResult.DEFINITION_AND_TODAY_MOVED
                 : StepTransferResult.DEFINITION_ONLY_FOR_FUTURE;

@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 
 /** Owned by the serial widget executor. Invalidation precedes each interruptible read. */
 final class WidgetContentReader {
-    private final Runnable reconcile;
+    private final Supplier<LocalDate> reconcile;
     private final Function<LocalDate, Dashboard> dashboard;
     private final Supplier<CalendarResult> calendar;
     private final WidgetDashboardMapper mapper;
@@ -21,7 +21,7 @@ final class WidgetContentReader {
     private CalendarResult currentCalendar;
     private Long nextDeadline;
 
-    WidgetContentReader(Runnable reconcile, Function<LocalDate, Dashboard> dashboard,
+    WidgetContentReader(Supplier<LocalDate> reconcile, Function<LocalDate, Dashboard> dashboard,
                         Supplier<CalendarResult> calendar, WidgetDashboardMapper mapper) {
         this.reconcile = reconcile;
         this.dashboard = dashboard;
@@ -39,9 +39,14 @@ final class WidgetContentReader {
                 || (nextDeadline != null && nowMillis >= nextDeadline)) {
             currentDashboard = null;
             preparedDay = null;
-            reconcile.run();
-            preparedDay = day;
+            LocalDate actualDay = reconcile.get();
+            if (!actualDay.equals(day)) currentCalendar = null;
+            preparedDay = actualDay;
         }
+    }
+
+    WidgetPresenter.CycleData loadPrepared(DayPalette palette) {
+        return load(java.util.Objects.requireNonNull(preparedDay), palette);
     }
 
     WidgetPresenter.CycleData load(LocalDate day, DayPalette palette) {

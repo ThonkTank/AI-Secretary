@@ -214,7 +214,7 @@ class PresentationInvalidationSource internal constructor(
         // Widgets display the queue, step states and flow offers. XP and result details
         // change the dashboard independently of that queue.
         val dashboardOnlyTables = setOf("stats", "combo_progress", "reward_bookings",
-            "reward_assignments", "repetition_results")
+            "repetition_results")
 
         fun databaseTargets(tables: Set<String>) = buildSet {
             add(PresentationInvalidationTarget.DASHBOARD)

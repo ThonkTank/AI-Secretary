@@ -5,21 +5,28 @@
 Timer gehören zu einem konkreten Occurrence-Schritt. Ein Dauer-Schritt verwendet weiterhin
 `StepAmount.Duration`; der Benutzer startet seinen Countdown in der Today-Fokuskarte und schließt
 den Schritt nach Ablauf weiterhin manuell ab. Ein `SETS_REPS`-Schritt startet nach jedem
-gespeicherten, noch nicht letzten Satz eine Pause. Korrekturen vorhandener Satzwerte starten keine
-Pause. Während einer laufenden oder pausierten Satzpause ist die Eingabe des nächsten Satzes
+regulär gespeicherten, noch nicht letzten Satz eine Pause, sofern die Pausenpolicy nicht `OFF` ist.
+Korrekturen vorhandener Satzwerte und die kompakte Planwert-Advance-Aktion starten keine Pause. Während einer laufenden oder pausierten Satzpause ist die Eingabe des nächsten Satzes
 gesperrt; die Pause kann jederzeit übersprungen werden.
 
 Die Pausenlänge ist pro Schritt `INHERIT`, `CUSTOM` oder `OFF`. Neue und migrierte
-`SETS_REPS`-Schritte erben die globale Options-Vorgabe von 60 Sekunden. Andere Mengenarten sind
+`SETS_REPS`-Schritte verwenden beim Neusatz die jeweils aktuelle globale Options-Vorgabe
+(Initialwert 60 Sekunden). Andere Mengenarten sind
 immer `OFF`. Dauerwerte werden im Editor als Minuten und Sekunden eingegeben.
 
 ## Laufzeitvertrag
 
 Jeder Countdown wird als unabhängige `timer_sessions`-Zeile in Room gespeichert. Mehrere Schritte
-können parallel laufen; ein zweiter Start desselben Timer-Typs auf demselben Schritt ist
-idempotent. Laufende Timer verwenden `elapsedRealtime` im aktuellen Boot und zusätzlich eine
+können parallel laufen; ein zweiter Start desselben Timer-Typs auf demselben Schritt lässt eine
+laufende oder pausierte Sitzung unverändert. Eine beendete Sitzung wird beim Neustart durch eine
+neue Sitzungs-ID ersetzt. Laufende Timer verwenden `elapsedRealtime` im aktuellen Boot und zusätzlich eine
 Epoch-Deadline zur Rekonstruktion nach Prozessende, Paketaktualisierung oder Neustart. Pause,
-Fortsetzen, Zurücksetzen und Überspringen werden ebenfalls persistiert.
+Fortsetzen, Zurücksetzen und Überspringen werden ebenfalls persistiert. Der reguläre Neusatzbefehl
+prüft laufende oder pausierte REST-Sitzungen in seiner Ausführungstransaktion und schreibt die
+notwendige neue Pause gemeinsam mit Fortschritt und XP. Erst der erfolgreiche äußerste Commit
+übergibt die konkrete Sitzungs-ID für die Plattformplanung; die Übernahme prüft erneut den
+persistierten Zustand und die lebende Ausführungs-ID. Eine verzögerte Plattformqueue ändert daher
+weder die fachliche Zulassung noch die Wiederanlaufbarkeit.
 
 Android `AlarmManager` übernimmt das Ende außerhalb des Vordergrunds. Exakte Alarme werden genutzt,
 wenn die Sonderfreigabe vorhanden ist; ansonsten wird ein weniger genauer Alarm geplant und im

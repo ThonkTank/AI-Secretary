@@ -999,8 +999,8 @@ public final class PresentationStateRobolectricTest {
 
     @Test public void failedDraftCheckpointKeepsTheDraftAndBlocksCreationUntilRetry() throws Exception {
         java.io.File root = java.io.File.createTempFile("editor-storage", ".tmp", context.getCacheDir());
-        editorViewModel = new TaskEditorViewModel(tasks.catalog, tasks.flows, tasks.today, clock, logger,
-                new AndroidUiTextProvider(context), new SavedStateHandle(), new DirectExecutor(), null, root);
+        editorViewModel = new TaskEditorViewModel(tasks.catalog, tasks.currentDay(() -> { }), clock, logger,
+                new AndroidUiTextProvider(context), new SavedStateHandle(), new DirectExecutor(), root);
         createEditorDraft("Speicherfehler");
         addEditorStep("Schritt");
 
@@ -1332,8 +1332,8 @@ public final class PresentationStateRobolectricTest {
                 java.util.EnumSet.of(TaskSlot.EVENING)));
         management.dispatch(TaskManagementAction.recurrencesChanged(
                 java.util.EnumSet.of(Recurrence.WEEKDAYS)));
-        management.dispatch(TaskManagementAction.weekdayChanged(4));
         management.dispatch(TaskManagementAction.modeChanged(TaskManagementUiState.Mode.SORT));
+        management.dispatch(TaskManagementAction.weekdayChanged(4));
         String cardKey = TaskListCatalog.cardKey("rotation-task", TaskSlot.MORNING);
         management.dispatch(TaskManagementAction.cardToggled(cardKey));
 
@@ -1344,7 +1344,8 @@ public final class PresentationStateRobolectricTest {
         assertEquals(TaskListFilter.Status.ACTIVE, filters.status);
         assertEquals(java.util.EnumSet.of(TaskSlot.EVENING), filters.slots);
         assertEquals(java.util.EnumSet.of(Recurrence.WEEKDAYS), filters.recurrences);
-        assertEquals(4, filters.weekday);
+        assertEquals(4, restored.sortWeekday);
+        assertFalse(((Bundle) handle.get("task_list_controls")).containsKey("weekday"));
         assertEquals(TaskManagementUiState.Mode.SORT, restored.mode);
         assertTrue(restored.expandedCardKeys.contains(cardKey));
         assertNotNull(management.state().getValue());
@@ -1353,8 +1354,51 @@ public final class PresentationStateRobolectricTest {
         TaskManagementViewModel afterRotation = newTaskManagementViewModel(handle);
         assertEquals("Gym", afterRotation.state().getValue().content.query);
         assertEquals(TaskManagementUiState.Mode.SORT, afterRotation.state().getValue().content.mode);
+        assertEquals(4, afterRotation.state().getValue().content.weekday);
         assertTrue(afterRotation.state().getValue().content.expandedCardKeys.contains(cardKey));
         afterRotation.onCleared();
+    }
+
+    @Test public void legacySharedWeekdayMigratesLocallyBeforeControlsAreRewritten() {
+        for (TaskManagementUiState.Mode mode : TaskManagementUiState.Mode.values()) {
+            for (Integer local : java.util.Arrays.asList(null, 0, 6)) {
+                SavedStateHandle handle = new SavedStateHandle();
+                Bundle presentation = new Bundle();
+                presentation.putString("mode", mode.name());
+                presentation.putInt("weekday", 3);
+                if (local != null) presentation.putInt("sort_weekday", local);
+                handle.set("all_tasks_filter", presentation);
+                Bundle shared = new Bundle();
+                shared.putInt("weekday", 4);
+                shared.putString("query", "Gym");
+                shared.putBoolean("priorityOrder", false);
+                handle.set("task_list_controls", shared);
+                TaskManagementViewModel management = newTaskManagementViewModel(handle);
+                int expected = local == null ? 4 : local;
+                var content = management.state().getValue().content;
+                assertEquals(expected, content.presentation.sortWeekday);
+                assertEquals(mode == TaskManagementUiState.Mode.SORT ? expected : 0, content.weekday);
+                assertEquals("Gym", content.query);
+                assertEquals(Boolean.FALSE, content.presentation.priorityOrder);
+                assertFalse(((Bundle) handle.get("task_list_controls")).containsKey("weekday"));
+                management.dispatch(TaskManagementAction.modeChanged(TaskManagementUiState.Mode.LIST));
+                management.dispatch(TaskManagementAction.resetFilters());
+                management.dispatch(TaskManagementAction.modeChanged(TaskManagementUiState.Mode.SORT));
+                assertEquals(expected, management.state().getValue().content.weekday);
+                management.dispatch(TaskManagementAction.resetFilters());
+                assertEquals(0, management.state().getValue().content.weekday);
+                management.onCleared();
+            }
+        }
+        SavedStateHandle oldest = new SavedStateHandle();
+        Bundle presentation = new Bundle();
+        presentation.putInt("weekday", 3);
+        oldest.set("all_tasks_filter", presentation);
+        TaskManagementViewModel management = newTaskManagementViewModel(oldest);
+        assertEquals(0, management.state().getValue().content.weekday);
+        management.dispatch(TaskManagementAction.modeChanged(TaskManagementUiState.Mode.SORT));
+        assertEquals(3, management.state().getValue().content.weekday);
+        management.onCleared();
     }
 
     @Test public void managementCommandIsReprojectedThroughRoomWithoutABrokerSignal() {
@@ -1647,8 +1691,8 @@ public final class PresentationStateRobolectricTest {
 
     private TaskEditorViewModel newEditorViewModel(SavedStateHandle handle,
                                                     AbstractExecutorService worker) {
-        return new TaskEditorViewModel(tasks.catalog, tasks.flows, tasks.today, clock, logger,
-                new AndroidUiTextProvider(context), handle, worker, null, sessionDirectory());
+        return new TaskEditorViewModel(tasks.catalog, tasks.currentDay(() -> { }), clock, logger,
+                new AndroidUiTextProvider(context), handle, worker, sessionDirectory());
     }
 
     private java.io.File sessionDirectory() {

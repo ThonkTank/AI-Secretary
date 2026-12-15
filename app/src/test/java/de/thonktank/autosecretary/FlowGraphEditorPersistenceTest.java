@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config;
 
 /** Real catalog/step/capacity adapters against the prepared graph schema, not a production upgrade. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = {26, 35})
+@Config(sdk = 35)
 public final class FlowGraphEditorPersistenceTest {
     private AppDatabase database;
     private SupportSQLiteDatabase sql;

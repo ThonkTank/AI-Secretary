@@ -4,7 +4,11 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import de.thonktank.autosecretary.AppDatabase
+import de.thonktank.autosecretary.data.local.OccurrenceEntity
+import de.thonktank.autosecretary.data.local.OccurrenceStepEntity
+import de.thonktank.autosecretary.data.local.RewardBookingEntity
 import de.thonktank.autosecretary.data.local.StatsEntity
+import de.thonktank.autosecretary.data.local.TaskEntity
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.runBlocking
@@ -35,7 +39,6 @@ class DatabaseInvalidationSourceTest {
         "stats",
         "combo_progress",
         "reward_bookings",
-        "reward_assignments",
         "capacity_resources",
         "step_transitions",
         "flow_step_waits",
@@ -111,6 +114,58 @@ class DatabaseInvalidationSourceTest {
 
             assertTrue(emissions.tryReceive().isFailure)
             assertNull(database.today().stats())
+        } finally {
+            emissions.cancel()
+        }
+    }
+
+    @Test
+    fun rewardTransferInvalidatesBothTablesOnlyAfterCommit() = runBlocking {
+        val day = "2026-09-12"
+        database.runInTransaction {
+            database.catalog().insertTask(TaskEntity(
+                "task", "Task", "DAILY", 1, 0, false, "", false, false,
+                day, null, null, null, 0L, false, null, "NONE",
+                null, null, null, null, ""
+            ))
+            database.today().insertOccurrence(OccurrenceEntity("source", "task", day, "OPEN", 0, null))
+            database.today().insertOccurrence(OccurrenceEntity("target", "task", "2026-09-13", "OPEN", 1, null))
+            database.steps().insertOccurrenceSteps(listOf(OccurrenceStepEntity(
+                "step", "source", 0, "Step", true, "NONE", null, null, null,
+                "", "", null, "task"
+            )))
+            database.today().insertRewardBooking(RewardBookingEntity(
+                "booking", "transaction", "source", "source", "step", "task",
+                "STEP_COMPLETION", "VESSEL", 5, 1, day, null, 5
+            ))
+        }
+
+        val emissions = DatabaseInvalidationSource(database).changes.produceIn(this)
+        emissions.next()
+        try {
+            try {
+                database.runInTransaction {
+                    database.steps().relocateOccurrenceStep("step", "target", 0)
+                    database.today().assignRewardBookings("step", "target")
+                    throw ExpectedRollback()
+                }
+            } catch (_: ExpectedRollback) {
+                // Both the snapshot and the ledger anchor must remain at the source.
+            }
+            yield()
+            assertTrue(emissions.tryReceive().isFailure)
+            assertEquals("source", database.today().ledgerRewardBooking("booking").effectiveOccurrenceId)
+
+            database.runInTransaction {
+                database.steps().relocateOccurrenceStep("step", "target", 0)
+                database.today().assignRewardBookings("step", "target")
+            }
+            assertEquals(setOf("occurrence_steps", "reward_bookings"), emissions.next())
+            val booking = database.today().ledgerRewardBooking("booking")
+            assertEquals("source", booking.occurrenceId)
+            assertEquals("target", booking.effectiveOccurrenceId)
+            assertTrue(database.today().rewardBookings("source").isEmpty())
+            assertEquals("booking", database.today().rewardBookings("target").single().id)
         } finally {
             emissions.cancel()
         }

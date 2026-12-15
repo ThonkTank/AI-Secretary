@@ -36,7 +36,7 @@ class FlowRunsViewModelTest {
                 release.awaitChecked()
                 runs.take(1)
             } else runs
-        }, { _, _, _ -> error("Unexpected write") }, logger, worker, 1_000L)
+        }, {}, { _, _, _ -> error("Unexpected write") }, logger, worker, 1_000L, null)
         try {
             snapshotTaken.awaitChecked()
             vm.dispatch(FlowRunsAction.presentAt(61_000L))
@@ -66,13 +66,13 @@ class FlowRunsViewModelTest {
             initialRead.countDown()
             releaseRead.awaitChecked()
             snapshot
-        }, { run, wait, readyAt ->
+        }, {}, { run, wait, readyAt ->
             if (writes.isEmpty()) {
                 firstWrite.countDown()
                 releaseWrite.awaitChecked()
             }
             writes.add("$run/$wait/$readyAt")
-        }, logger, worker, 0)
+        }, logger, worker, 0, null)
         try {
             initialRead.awaitChecked()
             val confirmed = FlowRunsAction.readyAt("run", "wait-a", 12_000)
@@ -102,7 +102,7 @@ class FlowRunsViewModelTest {
         val vm = FlowRunsViewModel({
             if (reads.incrementAndGet() == 1) throw IllegalStateException("Lesefehler")
             runs
-        }, { _, _, _ -> throw IllegalStateException("Schreibfehler") }, logger, worker, 0)
+        }, {}, { _, _, _ -> throw IllegalStateException("Schreibfehler") }, logger, worker, 0, null)
         try {
             val readError = vm.awaitState { !it.loading && it.errorMessage == "Lesefehler" }
             vm.dispatch(FlowRunsAction.refresh())
@@ -124,11 +124,11 @@ class FlowRunsViewModelTest {
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
         val written = CopyOnWriteArrayList<String>()
-        val vm = FlowRunsViewModel({ runs }, { _, wait, _ ->
+        val vm = FlowRunsViewModel({ runs }, {}, { _, wait, _ ->
             entered.countDown()
             release.awaitChecked()
             written.add(wait)
-        }, logger, worker, 0)
+        }, logger, worker, 0, null)
         try {
             vm.awaitState { !it.loading }
             vm.dispatch(FlowRunsAction.readyAt("run", "wait-a", 1_000))

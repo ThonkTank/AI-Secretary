@@ -4,7 +4,6 @@ import de.thonktank.autosecretary.data.local.ComboEntity;
 import de.thonktank.autosecretary.data.local.OccurrenceEntity;
 import de.thonktank.autosecretary.data.local.OccurrenceStepEntity;
 import de.thonktank.autosecretary.data.local.RepetitionResultEntity;
-import de.thonktank.autosecretary.data.local.RewardAssignmentEntity;
 import de.thonktank.autosecretary.data.local.RewardBookingEntity;
 import de.thonktank.autosecretary.data.local.StatsEntity;
 import de.thonktank.autosecretary.data.local.CatalogDao;
@@ -34,7 +33,7 @@ import androidx.room.RoomDatabase;
 
 @Database(entities = {de.thonktank.autosecretary.data.local.TaskResumptionEntity.class, de.thonktank.autosecretary.data.local.TodayHiddenItemEntity.class, de.thonktank.autosecretary.data.local.MigrationRecoveryEntity.class, de.thonktank.autosecretary.data.local.TodayPlacementEntity.class, TaskEntity.class, TaskStepEntity.class, OccurrenceEntity.class,
         OccurrenceStepEntity.class, StatsEntity.class, ComboEntity.class,
-        RewardBookingEntity.class, RewardAssignmentEntity.class,
+        RewardBookingEntity.class,
         RepetitionResultEntity.class, TaskScheduleEntity.class,
         TimerSessionEntity.class, ComboObligationEntity.class, ComboDecayEventEntity.class,
         CapacityResourceEntity.class, de.thonktank.autosecretary.data.local.FlowDefinitionEdgeEntity.class,

@@ -37,7 +37,8 @@ final class OccurrenceAssembler {
                      Map<TaskSlot, Integer> globalNextOrders,
                      OccurrenceCarryForward.Result carry,
                      DueDatePlanner.Plan planned, TaskSchedule schedule,
-                     Map<String, Integer> scheduleRanks) {
+                     Map<String, Integer> scheduleRanks,
+                     Map<String, List<OccurrenceStep>> stepsByOccurrence) {
         Set<TaskSlot> targetSlots = new LinkedHashSet<>();
         Map<TaskSlot, Occurrence> active = new java.util.HashMap<>(carry.open);
         List<TaskSlot> configuredSlots = schedule.slots(task.id);
@@ -51,12 +52,18 @@ final class OccurrenceAssembler {
 
         boolean changed = false;
         for (TaskSlot slot : targetSlots) {
-            if (carry.open.containsKey(slot) || history.stream().anyMatch(value ->
+            Occurrence retained = carry.open.get(slot);
+            if (retained != null && !retained.scheduledOn.isBefore(today)
+                    || history.stream().anyMatch(value ->
                     value.slot == slot && value.state == OccurrenceState.ENDED_FOR_TODAY
                             && today.equals(value.completedOn))) continue;
-            Set<String> sourceIds = new HashSet<>();
             List<OccurrenceStep> carried = carry.carry.get(slot);
-            if (carried != null) for (OccurrenceStep step : carried) {
+            // Older open owners are included in the batched snapshot read by addStepSources.
+            // Include done and held steps when deduplicating; never rewrite their snapshots.
+            List<OccurrenceStep> existing = retained == null
+                    ? carried : stepsByOccurrence.getOrDefault(retained.id, Collections.emptyList());
+            Set<String> sourceIds = new HashSet<>();
+            if (existing != null) for (OccurrenceStep step : existing) {
                 if (step.sourceTemplateId != null) sourceIds.add(step.sourceTemplateId);
             }
             List<TaskStepTemplate> freshSnapshots = new ArrayList<>();
@@ -65,6 +72,17 @@ final class OccurrenceAssembler {
                 if (sourceIds.contains(template.id)) continue;
                 freshSnapshots.add(template);
                 sourceIds.add(template.id);
+            }
+            if (retained != null) {
+                if (!freshSnapshots.isEmpty()) {
+                    int position = existing.stream().mapToInt(step -> step.position).max().orElse(-1) + 1;
+                    List<OccurrenceStep> appended = new ArrayList<>();
+                    for (TaskStepTemplate template : freshSnapshots)
+                        appended.add(snapshots.fromTemplate(template, retained.id, position++));
+                    steps.insertOccurrenceSteps(appended);
+                    changed = true;
+                }
+                continue;
             }
             boolean hasSnapshots = carried != null && !carried.isEmpty()
                     || !freshSnapshots.isEmpty();
