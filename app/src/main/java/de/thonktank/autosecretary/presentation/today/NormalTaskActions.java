@@ -6,7 +6,20 @@ import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
 
 /** Normal execution actions shared by both renderers, accessibility and the task menu. */
 public final class NormalTaskActions {
-    public record Choice(int label, TodayAction action) {}
+    // Use the ordinary presentation value type: the Android test APK must not
+    // require D8's generated RecordTag for this UI-only pair.
+    public static final class Choice {
+        private final int label;
+        private final TodayAction action;
+
+        private Choice(int label, TodayAction action) {
+            this.label = label;
+            this.action = action;
+        }
+
+        public int label() { return label; }
+        public TodayAction action() { return action; }
+    }
 
     public static Choice right(TimelineTaskUiModel row) {
         if (row.terminalCondition)

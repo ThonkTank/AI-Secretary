@@ -83,7 +83,16 @@ Prüfwege; tatsächliche zurückgestellte Room-Ausführung und Restore des
 Menürequests bleiben gesondert zu prüfen. Der isolierte A/B-Vergleich übergibt
 bei beiden Dialogaufrufen explizit den ungefilterten Heute-Scope (leerer Katalog,
 kein Alle-Override), passend zu seiner direkt gebundenen Dashboard-Projektion.
-Noch kein Grün- oder Gerätenachweis.
+[Gate 5ee53041](https://github.com/ThonkTank/AI-Secretary/actions/runs/49501784148):
+Host grün, Android und Soak brechen beim echten App-Start mit fehlendem
+`com.android.tools.r8.RecordTag` ab (MainActivity:145, Dialoghost).
+Der im Menüumbau neu eingeführte Java-Record `NormalTaskActions.Choice`
+ist eine plausible Ursache. Die reine Label-/Action-Paarung verwendet nun
+eine gewöhnliche unveränderliche Klasse mit denselben Accessoren; keine
+Änderung der Ableitung, der Menü-/Gesture-Assertions oder der Build-Konfiguration.
+Der bestehende A/B-Menütest und die vollständige Android-/Soak-Prüfung
+müssen die Korrektur bestätigen; bis dahin keine gesicherte Ursachenfeststellung
+und kein Grün- oder Gerätenachweis.
 
 Noch offen: Schnitt 2B (Flow-/TASK-Zeilen, vollständiger
 Task-Level-Reorder und Pending-Drop-Reconciliation, gemeinsame Menü-/Swipe-Aktionen
