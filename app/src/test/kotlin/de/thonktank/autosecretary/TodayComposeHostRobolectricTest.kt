@@ -174,6 +174,100 @@ class TodayComposeHostRobolectricTest {
         }
     }
 
+    @Test fun flowSheetKeepsCandidateAndRunActionsWithoutChangingRenderer() {
+        val target = TaskActionTarget.of("laundry", TodayItemTarget.flowTaskSheet("laundry-sheet"),
+            "Wäsche", TaskSlot.MORNING, true, false)
+        val reward = RewardBreakdown.fromStage(10, 0)
+        val vessel = XpVesselUiModel.of(reward, 0, 1, false,
+            RewardTextFormatter(java.util.Locale.GERMANY))
+        val catalog = TaskListCatalog.empty()
+        val key = target.item.key()
+        fun step(id: String, action: StepExecutionUiAction) =
+            FocusStepUiModel.executable(id, "Wäsche", "", "", false, action, null, reward, 0)
+        fun model(steps: List<FocusStepUiModel>, chains: List<FlowChainUiModel> = emptyList()): TodayUiModel {
+            val focus = FocusTaskUiModel.builder(target).steps(steps, steps.size)
+                .allowBulkComplete(false).chains(chains).reward(reward, vessel).build()
+            val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
+            return TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(timeline)),
+                emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList())
+        }
+        val candidate = step("candidate-1", StepExecutionUiAction.startFlowCandidate("candidate-1"))
+        val delayed = step("candidate-2", StepExecutionUiAction.startFlowCandidateWithDelay("candidate-2", 60_000L))
+        val ready = FlowChainFixtures.chain("ready-run", "Wäsche", FlowChainUiModel.Mode.READY, 4_000_000L)
+        val readyStep = step(ready.runId, StepExecutionUiAction.collectFlow(ready.runId))
+        val single = model(listOf(candidate))
+        withHost { host ->
+            val start = host.context.getString(R.string.swipe_start_flow)
+            val open = host.context.getString(R.string.swipe_open_steps)
+            val collect = host.context.getString(R.string.swipe_collect)
+            val tomorrow = host.context.getString(R.string.swipe_tomorrow)
+            fun headerActions() = compose.onNodeWithTag("prototype:task-header")
+                .fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            fun headerAction(label: String) {
+                val action = headerActions().single { it.label == label }
+                compose.runOnIdle { assertTrue(action.action()) }
+            }
+            fun expect(kind: TodayAction.Kind, id: String) {
+                compose.runOnIdle {
+                    assertEquals(1, actions.size)
+                    assertEquals(kind, actions.single().kind)
+                    assertEquals(id, actions.single().id)
+                    actions.clear()
+                }
+            }
+
+            assertTrue("A flow sheet must not force a renderer switch",
+                TodayComposeHostView.supports(TodayScreenStateFixtures.today(
+                    single, FocusStepLimit.AUTO, TimerManager.Snapshot.empty()), false))
+            assertTrue(TodayListRows.supports(single, true))
+            bind(host, single, catalog, all = false)
+            row(key).assertIsDisplayed()
+            assertEquals(setOf(start, tomorrow), headerActions().map { it.label }.toSet())
+            headerAction(start)
+            expect(TodayAction.Kind.START_FLOW_CANDIDATE, "candidate-1")
+            compose.onNodeWithTag("prototype:vessel").performClick()
+            compose.runOnIdle {
+                assertEquals(TodayAction.Kind.SELECT_TASK, actions.single().kind)
+                assertEquals(key, actions.single().target.item.key())
+                actions.clear()
+            }
+
+            bind(host, model(listOf(delayed)), catalog, all = false)
+            headerAction(start)
+            compose.runOnIdle {
+                val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+                assertNotNull(dialog)
+                assertTrue(dialog.isShowing)
+                dialog.cancel()
+                assertTrue(actions.isEmpty())
+            }
+
+            val multiple = model(listOf(candidate, delayed))
+            bind(host, multiple, catalog, all = false)
+            assertEquals(setOf(open, tomorrow), headerActions().map { it.label }.toSet())
+            headerAction(open)
+            compose.runOnIdle {
+                assertEquals(TodayAction.Kind.SELECT_TASK, actions.single().kind)
+                assertEquals(key, actions.single().target.item.key())
+                actions.clear()
+            }
+            bind(host, multiple.select(key), catalog, all = false)
+            assertEquals(listOf(tomorrow), headerActions().map { it.label })
+            compose.onNodeWithTag("prototype:vessel").assertDoesNotExist()
+            compose.onNodeWithTag("prototype:task:add-step").assertDoesNotExist()
+
+            // A READY chain already represented by its step must not create a
+            // second choice. A chain without that row still offers collection.
+            for (steps in listOf(listOf(readyStep), emptyList())) {
+                bind(host, model(steps, listOf(ready)), catalog, all = true)
+                row(key).assertIsDisplayed()
+                assertEquals(setOf(collect, tomorrow), headerActions().map { it.label }.toSet())
+                headerAction(collect)
+                expect(TodayAction.Kind.COLLECT_FLOW, ready.runId)
+            }
+        }
+    }
+
     // The expanded group renders Android vector drawables through Compose's VectorPainter.
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun hiddenGroupRestoresByIdentityWithoutFallingBackOrOfferingRewardActions() {
