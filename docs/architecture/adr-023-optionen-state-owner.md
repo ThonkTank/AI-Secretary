@@ -29,11 +29,22 @@ Shellowner. Today enthält keinen Optionen- oder Updatestatus. Der laufende
 
 Updateangebot, Installation, Fehler und Android-Systemnavigation sind bestätigbare Requests mit
 stabilen IDs. Sie werden unmittelbar im `SavedStateHandle` gespeichert und erst nach einer
-expliziten Hostantwort entfernt. Angebotannahme, Aufschub und Installerfehler konsumieren atomar
-genau den referenzierten passenden Request; verspätete Dialogcallbacks bleiben wirkungslos.
-Metadaten und ein noch vorhandenes verifiziertes APK werden über eine validierende Bundle-Grenze
-rekonstruiert. Ein bei Prozessverlust laufender, noch nicht verifizierter Download wird nicht als
-scheinbar laufend restauriert und kann sicher neu angestoßen werden.
+expliziten Hostantwort entfernt. Checkzulassung, Angebotsannahme und manueller Download
+entscheiden unter derselben State-Grenze: Ein gültiges Angebot oder ein Installationsauftrag
+blockiert einen neuen Check; die automatische Zeitmarke wird erst bei Zulassung gesetzt.
+Annahme und manueller Download konsumieren den passenden Request nach vollständiger
+Releaseidentität nur gemeinsam mit dem Übergang zu DOWNLOADING. Workerresultat, Requestliste
+und SavedState werden als ein Folgezustand publiziert; verspätete Dialogcallbacks bleiben
+wirkungslos.
+
+Der Bundle-Codec restauriert einen Installationsauftrag zunächst nur als unverifizierte
+Metadaten und privaten Kandidatenpfad. Der Updateworker benutzt den Repository-Nachweis
+nach [ADR-009](adr-009-update-transport-und-download-vertrauen.md); bis dahin bleibt der
+Auftrag intern an seiner Queueposition gespeichert, aber für den Host unsichtbar.
+Erst nach Prüfung erscheint er unter derselben ID als installierbar, bei Fehler der
+typisierte Fehlerweg. Vorangestellte Systemaufträge bleiben verfügbar. Ein bei Prozessverlust
+laufender, noch nicht verifizierter Download wird nicht als scheinbar laufend restauriert und
+kann sicher neu angestoßen werden.
 
 `MainActivity` bleibt Host für Runtime-Permission, App-Einstellungen, Dialogadapter,
 Installationsberechtigung und Systeminstaller. Sie rendert ausschließlich den ersten Request und

@@ -30,12 +30,24 @@ stellt das Flag wieder her.
 
 Releasefeed, Metadaten und APK haben getrennte Obergrenzen. Deklarierte und tatsächlich
 gelesene Größen werden geprüft; die APK muss zusätzlich exakt der in den Release-Metadaten
-angegebenen Größe entsprechen. Der Download entsteht als `.partial` im
-privaten Cache. Erst nach SHA-256-, Paket-ID-, Versions-, Commit- und APK-Signaturprüfung wird er
-im selben Verzeichnis mit `ATOMIC_MOVE` in eine installierbare `.apk` umbenannt. Vorherige
-temporäre Dateien werden kontrolliert entfernt; fehlschlagende Bereinigung oder atomische
-Finalisierung bricht den Ablauf ab. Nur ein `VerifiedUpdate` kann den Installer-Port erreichen.
-Die installierte und heruntergeladene APK müssen vom gleichen Zertifikat signiert sein.
+angegebenen Größe entsprechen. Das anwendungsweit vorhandene Repository serialisiert Download,
+Wiederverwendung, Restore-Verifikation und Dateibereinigung; Releasechecks bleiben unabhängig.
+Die Datei entsteht als eigene `.partial` im privaten Cache und wird erst nach Längen-, SHA-256-,
+Paket-ID-, Versions- und APK-Signaturprüfung per `ATOMIC_MOVE` ohne Ersetzen finalisiert.
+Die Release-Commit-Bindung wird beim Check geprüft. Der fertige Name bindet Version, APK-Hash
+und einen Fingerabdruck des vollständigen Releasevertrags einschließlich APK-URI. Widersprüche
+derselben stabilen Version werden abgelehnt; übereinstimmende Kandidaten werden nach erneuter
+Prüfung ohne HTTP wiederverwendet.
+
+Unter derselben Grenze werden nur eigene verwaiste temporäre Dateien und nach installierter
+Version obsolete Kandidaten entfernt. Hostbestätigung, Ownerende oder neuer Download geben
+noch installierbare Pfade nicht frei. Der real nutzbare Cacheplatz muss vor neuem Download
+mindestens der deklarierten APK-Größe entsprechen; Knappheit oder Fehler beim Schreiben/
+Finalisieren ergeben einen typisierten Fehler, ohne frühere Kandidaten zu löschen. Android darf
+den Cache weiterhin räumen. Ein restaurierter Pfad ist kein Nachweis: Der Repository-Eingang
+`revalidate` prüft Pfad, Vertrag, Länge, Hash, Paket, Version und Signer erneut. Legacy-
+Versionspfade werden nur bei Restore mit vollständig gespeicherten Metadaten geprüft, nicht
+umbenannt oder überschrieben. Nur ein `VerifiedUpdate` erreicht den Installer-Port.
 
 ## Konsequenzen
 

@@ -2,7 +2,6 @@ package de.thonktank.autosecretary.presentation.options;
 
 import android.os.Bundle;
 
-import de.thonktank.autosecretary.update.application.VerifiedUpdate;
 import de.thonktank.autosecretary.update.domain.ReleaseMetadata;
 import de.thonktank.autosecretary.update.domain.UpdateFailure;
 import de.thonktank.autosecretary.update.domain.UpdateInfo;
@@ -41,8 +40,8 @@ final class OptionsRequestSavedStateAdapter {
             item.putString(ERROR_KIND, request.errorKind == null
                     ? null : request.errorKind.name());
             if (request.update != null) encodeUpdate(item, request.update);
-            if (request.verified != null)
-                item.putString(VERIFIED_PATH, request.verified.apk.getAbsolutePath());
+            if (request.candidatePath() != null)
+                item.putString(VERIFIED_PATH, request.candidatePath());
             items.add(item);
         }
         result.putParcelableArrayList(ITEMS, items);
@@ -69,8 +68,9 @@ final class OptionsRequestSavedStateAdapter {
                     result.add(OptionsRequest.available(id, decodeUpdate(item)));
                 } else if (kind == OptionsRequest.Kind.INSTALL_UPDATE) {
                     UpdateInfo update = decodeUpdate(item);
-                    result.add(OptionsRequest.install(id, VerifiedUpdate.fromVerifiedFile(
-                            update, new File(item.getString(VERIFIED_PATH)))));
+                    String path = item.getString(VERIFIED_PATH);
+                    result.add(OptionsRequest.restoredInstall(id, update,
+                            new File(path == null ? "" : path)));
                 } else if (kind == OptionsRequest.Kind.UPDATE_ERROR) {
                     result.add(OptionsRequest.error(id, UpdateFailure.Kind.valueOf(
                             item.getString(ERROR_KIND)), item.getString(MESSAGE)));

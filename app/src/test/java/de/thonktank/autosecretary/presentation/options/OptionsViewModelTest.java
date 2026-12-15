@@ -433,6 +433,86 @@ public final class OptionsViewModelTest {
         assertEquals(UpdateUiState.Status.READY, state().update.status);
     }
 
+    @Test public void pendingRestoreSurvivesSecondRecreationAndHoldsLaterHostWork()
+            throws Exception {
+        OptionsRequest install = prepareInstall();
+        String id = install.id;
+        viewModel.dispatch(OptionsAction.openFlowSetupSelected());
+        viewModel.onCleared();
+        QueuedUpdateExecutor first = new QueuedUpdateExecutor();
+        viewModel = create(savedState, first);
+        assertNull(state().firstRequest());
+        viewModel.dispatch(OptionsAction.openFlowRunsSelected());
+        viewModel.dispatch(OptionsAction.resumed());
+        assertEquals(0L, updatePreferences.lastCheck);
+        viewModel.onCleared();
+
+        QueuedUpdateExecutor second = new QueuedUpdateExecutor();
+        viewModel = create(savedState, second);
+        first.runPending();
+        assertNull(state().firstRequest());
+        second.runPending();
+        assertEquals(id, state().firstRequest().id);
+        assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().requests.get(1).kind);
+        assertEquals(OptionsRequest.Kind.OPEN_FLOW_RUNS, state().requests.get(2).kind);
+        assertEquals(UpdateUiState.Status.READY, state().update.status);
+    }
+
+    @Test public void failedRestoreReleasesQueueWithoutInstallerWork() throws Exception {
+        OptionsRequest install = prepareInstall();
+        viewModel.dispatch(OptionsAction.openFlowSetupSelected());
+        repository.restoreFailure = new UpdateFailure(UpdateFailure.Kind.CHECKSUM_MISMATCH,
+                "tampered restored file");
+        viewModel.onCleared();
+        QueuedUpdateExecutor queued = new QueuedUpdateExecutor();
+        viewModel = create(savedState, queued);
+        assertNull(state().firstRequest());
+        queued.runPending();
+        assertEquals(UpdateUiState.Status.ERROR, state().update.status);
+        assertEquals(UpdateFailure.Kind.CHECKSUM_MISMATCH, state().update.errorKind);
+        assertEquals(install.id, state().firstRequest().id);
+        assertEquals(OptionsRequest.Kind.UPDATE_ERROR, state().firstRequest().kind);
+        assertNull(state().firstRequest().verified);
+        viewModel.dispatch(OptionsAction.acknowledgeRequest(install.id));
+        assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().firstRequest().kind);
+    }
+
+    @Test public void permissionResultBeforeRestoreVerifiesCandidateAndRekeysOnce()
+            throws Exception {
+        OptionsRequest install = prepareInstall();
+        viewModel.onCleared();
+        QueuedUpdateExecutor queued = new QueuedUpdateExecutor();
+        viewModel = create(savedState, queued);
+        viewModel.dispatch(OptionsAction.installPermissionResult(true));
+        assertNull(state().firstRequest());
+        queued.runPending();
+        assertNotEquals(install.id, state().firstRequest().id);
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
+        assertEquals(1, repository.revalidations);
+        InstallHost host = new InstallHost();
+        host.permissionGranted = true;
+        host.installerStarted = true;
+        host.host(viewModel).show(state().firstRequest());
+        assertEquals(1, host.installerLaunches.get());
+        assertNull(state().firstRequest());
+    }
+
+    @Test public void manualDownloadConsumesMatchingOfferAndPostponeDoesNotMarkCheck()
+            throws Exception {
+        repository.available = updateInfo(9L, "0.2.9", 1L);
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        OptionsRequest offer = state().firstRequest();
+        viewModel.dispatch(OptionsAction.updatePostponed(offer.id, offer.update));
+        assertNull(state().firstRequest());
+        assertEquals(0L, updatePreferences.lastCheck);
+        viewModel.dispatch(OptionsAction.resumed());
+        assertEquals(now.get(), updatePreferences.lastCheck);
+        assertNull(state().firstRequest()); // automatic prompt is postponed
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        assertEquals(1, repository.downloads.get());
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
+    }
+
     @Test public void clearedOwnerRejectsLateUpdateResultWithoutAbortingStartedWork() {
         viewModel.onCleared();
         QueuedUpdateExecutor queued = new QueuedUpdateExecutor();
@@ -500,6 +580,8 @@ public final class OptionsViewModelTest {
         UpdateInfo available;
         UpdateFailure failure;
         boolean downloaded;
+        int revalidations;
+        UpdateFailure restoreFailure;
 
         FakeRepository(Context context) { this.context = context; }
 
@@ -508,6 +590,13 @@ public final class OptionsViewModelTest {
             if (failure != null) throw failure;
             return available == null ? UpdateCheckResult.current()
                     : UpdateCheckResult.available(available);
+        }
+
+        @Override public VerifiedUpdate revalidate(UpdateInfo update, File apk)
+                throws UpdateFailure {
+            revalidations++;
+            if (restoreFailure != null) throw restoreFailure;
+            return VerifiedUpdate.fromVerifiedFile(update, apk);
         }
 
         @Override public VerifiedUpdate download(UpdateInfo update, IntConsumer progress)

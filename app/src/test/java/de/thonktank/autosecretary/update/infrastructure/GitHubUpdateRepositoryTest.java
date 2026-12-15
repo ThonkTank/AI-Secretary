@@ -11,6 +11,7 @@ import de.thonktank.autosecretary.update.domain.ReleaseMetadata;
 import de.thonktank.autosecretary.update.domain.UpdateCheckResult;
 import de.thonktank.autosecretary.update.domain.UpdateFailure;
 import de.thonktank.autosecretary.update.domain.UpdateInfo;
+import de.thonktank.autosecretary.update.domain.UpdateTrustPolicy;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -30,6 +31,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.IntConsumer;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = {26, 35})
@@ -182,6 +187,7 @@ public final class GitHubUpdateRepositoryTest {
         http.download = "other".getBytes(StandardCharsets.UTF_8);
         VerifiedUpdate reused = repository.download(info, progress -> { });
         assertEquals(first.apk, reused.apk);
+        assertEquals(1, http.downloads.get());
         assertEquals(sha256(apk), sha256(Files.readAllBytes(reused.apk.toPath())));
     }
 
@@ -205,6 +211,166 @@ public final class GitHubUpdateRepositoryTest {
             assertEquals(UpdateFailure.Kind.INVALID_RELEASE, error.kind());
         }
         assertEquals(sha256(apk), sha256(Files.readAllBytes(first.apk.toPath())));
+    }
+
+    @Test public void overlappingOwnersReuseOneVerifiedCandidate() throws Exception {
+        byte[] apk = "signed".getBytes(StandardCharsets.UTF_8);
+        FakeHttp http = feed(9, apk, PACKAGE, SIGNER, COMMIT);
+        GitHubUpdateRepository repository = repository(http,
+                new FakePackages(2, 9, PACKAGE, SIGNER));
+        UpdateInfo info = repository.check().availableUpdate();
+        CountDownLatch firstAtVerification = new CountDownLatch(1);
+        CountDownLatch allowFirstVerification = new CountDownLatch(1);
+        CountDownLatch secondAttempt = new CountDownLatch(1);
+        AtomicReference<VerifiedUpdate> first = new AtomicReference<>();
+        AtomicReference<VerifiedUpdate> second = new AtomicReference<>();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread a = new Thread(() -> {
+            try {
+                first.set(repository.download(info, progress -> {
+                    if (progress != 99) return;
+                    firstAtVerification.countDown();
+                    try {
+                        if (!allowFirstVerification.await(5, TimeUnit.SECONDS))
+                            throw new AssertionError("verification not released");
+                    } catch (InterruptedException error) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(error);
+                    }
+                }));
+            } catch (Throwable error) { failure.compareAndSet(null, error); }
+        });
+        Thread b = new Thread(() -> {
+            secondAttempt.countDown();
+            try { second.set(repository.download(info, progress -> { })); }
+            catch (Throwable error) { failure.compareAndSet(null, error); }
+        });
+        a.start();
+        try {
+            assertTrue(firstAtVerification.await(5, TimeUnit.SECONDS));
+            b.start();
+            assertTrue(secondAttempt.await(5, TimeUnit.SECONDS));
+            // Both lifecycle workers have begun; the first has not reached verification.
+            // Final byte identity and the exact HTTP count distinguish reuse from replacement.
+        } finally {
+            allowFirstVerification.countDown();
+            a.join(5000);
+            b.join(5000);
+        }
+        assertFalse(a.isAlive());
+        assertFalse(b.isAlive());
+        if (failure.get() != null) throw new AssertionError(failure.get());
+        assertEquals(first.get().apk, second.get().apk);
+        assertEquals(1, http.downloads.get());
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(first.get().apk.toPath())));
+    }
+
+    @Test public void revalidationChecksPrivatePathAndExactBytesIncludingLegacyFile()
+            throws Exception {
+        byte[] apk = "signed".getBytes(StandardCharsets.UTF_8);
+        FakeHttp http = feed(9, apk, PACKAGE, SIGNER, COMMIT);
+        GitHubUpdateRepository repository = repository(http,
+                new FakePackages(2, 9, PACKAGE, SIGNER));
+        UpdateInfo info = repository.check().availableUpdate();
+        File legacy = new File(temporary.getRoot(), "update-9.apk");
+        Files.write(legacy.toPath(), apk);
+        assertEquals(legacy, repository.revalidate(info, legacy).apk);
+        File foreign = new File(temporary.getRoot(), "foreign.apk");
+        Files.write(foreign.toPath(), apk);
+        assertRevalidationFails(repository, info, foreign, UpdateFailure.Kind.STORAGE);
+        Files.write(legacy.toPath(), "forged".getBytes(StandardCharsets.UTF_8));
+        assertRevalidationFails(repository, info, legacy, UpdateFailure.Kind.CHECKSUM_MISMATCH);
+        assertTrue(legacy.delete());
+        assertRevalidationFails(repository, info, legacy, UpdateFailure.Kind.STORAGE);
+        VerifiedUpdate downloaded = repository.download(info, ignored -> { });
+        assertEquals(downloaded.apk, repository.revalidate(info, downloaded.apk).apk);
+        assertRevalidationFails(repository, UpdateInfo.from(ReleaseMetadata.create(9, "changed",
+                PACKAGE, "AutoSecretary.apk", apk.length, sha256(apk), SIGNER, COMMIT), APK_URL),
+                downloaded.apk, UpdateFailure.Kind.INVALID_RELEASE);
+        GitHubUpdateRepository wrongSigner = repository(http,
+                new FakePackages(2, 9, PACKAGE, repeat('c', 64)));
+        assertRevalidationFails(wrongSigner, info, downloaded.apk,
+                UpdateFailure.Kind.SIGNATURE_MISMATCH);
+    }
+
+    private static void assertRevalidationFails(GitHubUpdateRepository repository,
+                                                UpdateInfo info, File path,
+                                                UpdateFailure.Kind kind) throws Exception {
+        try {
+            repository.revalidate(info, path);
+            fail("unverified restore must not reach installer");
+        } catch (UpdateFailure error) {
+            assertEquals(kind, error.kind());
+        }
+    }
+
+    @Test public void insufficientSpaceKeepsCurrentAndUnknownFilesButRemovesObsolete()
+            throws Exception {
+        byte[] apk = "signed".getBytes(StandardCharsets.UTF_8);
+        FakeHttp http = feed(9, apk, PACKAGE, SIGNER, COMMIT);
+        File obsolete = new File(temporary.getRoot(), "update-2.apk");
+        File oldPartial = new File(temporary.getRoot(), "update-8.partial");
+        File valid = new File(temporary.getRoot(), "update-8.apk");
+        File unknown = new File(temporary.getRoot(), "foreign.apk");
+        for (File file : new File[]{obsolete, oldPartial, valid, unknown})
+            Files.write(file.toPath(), apk);
+        GitHubUpdateRepository repository = new GitHubUpdateRepository(PACKAGE, "ThonkTank",
+                "AI-Secretary", "release-metadata.json", "AutoSecretary.apk", "forest-android-",
+                temporary.getRoot(), http, new FakePackages(2, 9, PACKAGE, SIGNER),
+                UpdateTrustPolicy.github(), () -> 1L);
+        try {
+            repository.download(repository.check().availableUpdate(), ignored -> { });
+            fail("insufficient space must not start HTTP");
+        } catch (UpdateFailure error) {
+            assertEquals(UpdateFailure.Kind.STORAGE, error.kind());
+        }
+        assertEquals(0, http.downloads.get());
+        assertFalse(obsolete.exists());
+        assertFalse(oldPartial.exists());
+        assertTrue(valid.isFile());
+        assertTrue(unknown.isFile());
+    }
+
+    @Test public void newerCandidateAndWriteFailureNeverInvalidateEarlierInstallerPath()
+            throws Exception {
+        byte[] firstBytes = "first".getBytes(StandardCharsets.UTF_8);
+        byte[] nextBytes = "other".getBytes(StandardCharsets.UTF_8);
+        FakeHttp http = feed(9, firstBytes, PACKAGE, SIGNER, COMMIT);
+        AtomicInteger archiveVersion = new AtomicInteger(9);
+        PackageEvidenceReader packages = new PackageEvidenceReader() {
+            @Override public PackageEvidence installed() throws UpdateFailure {
+                return PackageEvidence.of(PACKAGE, 2, Collections.singleton(SIGNER));
+            }
+            @Override public PackageEvidence archive(File apk) throws UpdateFailure {
+                return PackageEvidence.of(PACKAGE, archiveVersion.get(), Collections.singleton(SIGNER));
+            }
+        };
+        GitHubUpdateRepository repository = repository(http, packages);
+        VerifiedUpdate first = repository.download(repository.check().availableUpdate(), ignored -> { });
+        // This is the path already handed to the Android installer, not an active UI request.
+        archiveVersion.set(10);
+        http.download = nextBytes;
+        UpdateInfo second = UpdateInfo.from(ReleaseMetadata.create(10, "0.2.2",
+                PACKAGE, "AutoSecretary.apk", nextBytes.length, sha256(nextBytes),
+                SIGNER, COMMIT), APK_URL);
+        VerifiedUpdate newer = repository.download(second, ignored -> { });
+        assertFalse(first.apk.equals(newer.apk));
+        assertEquals(sha256(firstBytes), sha256(Files.readAllBytes(first.apk.toPath())));
+        assertEquals(sha256(nextBytes), sha256(Files.readAllBytes(newer.apk.toPath())));
+
+        http.downloadFailure = new UpdateFailure(UpdateFailure.Kind.STORAGE, "write failed");
+        UpdateInfo third = UpdateInfo.from(ReleaseMetadata.create(11, "0.2.3",
+                PACKAGE, "AutoSecretary.apk", nextBytes.length, sha256(nextBytes),
+                SIGNER, COMMIT), APK_URL);
+        try {
+            repository.download(third, ignored -> { });
+            fail("write failure must be returned");
+        } catch (UpdateFailure error) {
+            assertEquals(UpdateFailure.Kind.STORAGE, error.kind());
+        }
+        assertEquals(sha256(firstBytes), sha256(Files.readAllBytes(first.apk.toPath())));
+        assertEquals(sha256(nextBytes), sha256(Files.readAllBytes(newer.apk.toPath())));
+        assertEquals(2, temporary.getRoot().listFiles().length);
     }
 
     @Test public void metadataParserRejectsUnknownSchemaAndOversizedContracts()
@@ -279,7 +445,9 @@ public final class GitHubUpdateRepositoryTest {
     private static final class FakeHttp implements HttpTransport {
         final Map<String, byte[]> responses = new HashMap<>();
         byte[] download;
+        UpdateFailure downloadFailure;
         boolean requestedMetadata;
+        final AtomicInteger downloads = new AtomicInteger();
 
         @Override public byte[] get(String url, int maxBytes) {
             if (METADATA_URL.equals(url)) requestedMetadata = true;
@@ -290,6 +458,7 @@ public final class GitHubUpdateRepositoryTest {
 
         @Override public void download(String url, File destination, long expectedBytes,
                                        long maxBytes, IntConsumer progress) throws UpdateFailure {
+            downloads.incrementAndGet();
             assertEquals(APK_URL, url);
             try {
                 Files.write(destination.toPath(), download);
@@ -297,6 +466,7 @@ public final class GitHubUpdateRepositoryTest {
                 throw new UpdateFailure(UpdateFailure.Kind.STORAGE,
                         "Could not write fake download", error);
             }
+            if (downloadFailure != null) throw downloadFailure;
             progress.accept(99);
         }
     }
