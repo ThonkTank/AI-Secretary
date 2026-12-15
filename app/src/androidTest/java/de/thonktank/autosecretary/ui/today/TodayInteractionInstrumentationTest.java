@@ -107,6 +107,10 @@ public final class TodayInteractionInstrumentationTest {
         new TodayProductInteractionScenario().dragTasks();
     }
 
+    @Test public void composeDraggingTaskSheetsPersistsTheActiveSortOrder() {
+        new TodayProductInteractionScenario().dragTasks(true);
+    }
+
     @Test public void swipingTheSecondStepOnlyChangesThatExecutionInBothFilters() {
         new TodayProductInteractionScenario().swipes();
     }

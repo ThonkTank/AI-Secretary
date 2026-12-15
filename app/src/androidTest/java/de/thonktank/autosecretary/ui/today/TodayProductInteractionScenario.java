@@ -19,6 +19,10 @@ import de.thonktank.autosecretary.*;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
+import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListDrop;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner;
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState;
 import de.thonktank.autosecretary.presentation.today.TodayViewModel;
 import java.util.*;
@@ -162,6 +166,10 @@ final class TodayProductInteractionScenario {
     }
 
     void dragTasks() {
+        dragTasks(false);
+    }
+
+    void dragTasks(boolean preview) {
         Context context = instrumentation.getTargetContext();
         assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
         var app = AutoSecretaryApplication.from(context).container();
@@ -178,7 +186,7 @@ final class TodayProductInteractionScenario {
             app.today.moveItem.execute(bEntry.kind, bEntry.id, MoveTodayItem.Action.FIRST);
             app.today.moveItem.execute(aEntry.kind, aEntry.id, MoveTodayItem.Action.FIRST);
             var device = UiDevice.getInstance(instrumentation);
-            var activity = session.launch();
+            var activity = preview ? session.launchComposeTodayPreview() : session.launch();
             for (boolean all : new boolean[]{false, true}) {
                 View root = activity.getWindow().getDecorView();
                 if (all) {
@@ -188,6 +196,31 @@ final class TodayProductInteractionScenario {
                 device.waitForIdle();
                 Rect aBounds = object(device, By.descStartsWith(context.getString(R.string.today_open_task, first))).getVisibleBounds();
                 Rect bBounds = object(device, By.descStartsWith(context.getString(R.string.today_open_task, second))).getVisibleBounds();
+                if (preview) {
+                    assertTrue("Unexpected initial task order", aBounds.centerY() < bBounds.centerY());
+                    View host = root.findViewById(R.id.today_compose_host);
+                    assertNotNull("Compose preview host", host);
+                    assertTrue("Compose preview must stay mounted", host.isShown());
+                    var finger = new TouchGestureDriver(instrumentation, host);
+                    try {
+                        finger.down(new int[]{aBounds.centerX(), aBounds.centerY()});
+                        finger.holdForLongPress();
+                        finger.moveTo(new int[]{bBounds.centerX(), bBounds.bottom - 3});
+                        if (!all) {
+                            assertEquals(aEntry.key(), keys(queue(app)).get(0));
+                            withDatabaseBusy(app, () -> {
+                                finger.up();
+                                assertComposeTaskOrder(device, context, first, second);
+                            });
+                        }
+                    } finally { finger.up(); }
+                    awaitAuthoritativeTaskOrder(activity, all, aEntry.key(), bEntry.key());
+                    assertComposeTaskOrder(device, context, first, second);
+                    activity = session.recreate();
+                    awaitAuthoritativeTaskOrder(activity, all, aEntry.key(), bEntry.key());
+                    assertComposeTaskOrder(device, context, first, second);
+                    continue;
+                }
                 var aTitle = titleView(root, first);
                 var bTitle = titleView(root, second);
                 View aSheet = ancestorSheet(aTitle), bSheet = ancestorSheet(bTitle);
@@ -223,7 +256,39 @@ final class TodayProductInteractionScenario {
         }
     }
 
+    private void assertComposeTaskOrder(UiDevice device, Context context, String moved, String anchor) {
+        device.waitForIdle(2_000);
+        var source = device.findObject(By.descStartsWith(context.getString(R.string.today_open_task, moved)));
+        var destination = device.findObject(By.descStartsWith(context.getString(R.string.today_open_task, anchor)));
+        assertNotNull("Moved task remains visible", source);
+        assertNotNull("Drop anchor remains visible", destination);
+        assertTrue("Dropped task must be shown below its anchor",
+                source.getVisibleBounds().centerY() > destination.getVisibleBounds().centerY());
+    }
+
+    private void awaitAuthoritativeTaskOrder(MainActivity activity, boolean all, String moved, String anchor) {
+        PresentationAwaiter.await(instrumentation, "Authoritative task order was not published", () -> {
+            var provider = new ViewModelProvider(activity);
+            var today = provider.get(TodayViewModel.class).state().getValue().today();
+            var catalog = provider.get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class)
+                    .state().getValue().content.listCatalog;
+            var rows = TaskListProjection.rows(today, catalog, all,
+                    TaskListStateOwner.priorityFor(all, catalog.priorityOrder));
+            var order = new ArrayList<String>();
+            for (var row : rows) order.add(TaskListDrop.rowKey(row));
+            return order.indexOf(anchor) >= 0 && order.indexOf(moved) > order.indexOf(anchor);
+        }, activity.getWindow().getDecorView());
+    }
+
     private void verifyDropWhileDatabaseIsBusy(AppContainer app, TouchGestureDriver finger, View source, View target) {
+        withDatabaseBusy(app, () -> {
+            finger.up();
+            PresentationAwaiter.await(instrumentation, "Abgelegte Aufgabe muss schon vor dem Speichern am Ziel stehen",
+                    () -> source.getTop() > target.getTop() && source.getAlpha() == 1f, source, target);
+        });
+    }
+
+    private void withDatabaseBusy(AppContainer app, Runnable drop) {
         var locked = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
         var transaction = new Thread(() -> app.database.runInTransaction(() -> {
@@ -233,9 +298,7 @@ final class TodayProductInteractionScenario {
         transaction.start();
         try {
             awaitLatch(locked);
-            finger.up();
-            PresentationAwaiter.await(instrumentation, "Abgelegte Aufgabe muss schon vor dem Speichern am Ziel stehen",
-                    () -> source.getTop() > target.getTop() && source.getAlpha() == 1f, source, target);
+            drop.run();
         } finally { release.countDown(); }
     }
 
