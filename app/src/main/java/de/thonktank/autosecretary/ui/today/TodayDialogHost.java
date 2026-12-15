@@ -12,6 +12,9 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink;
 import de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
+import de.thonktank.autosecretary.presentation.today.NormalTaskActions;
+import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.today.TodayRequest;
 import de.thonktank.autosecretary.presentation.today.TodayScreenState;
 import de.thonktank.autosecretary.presentation.today.TodayViewModel;
@@ -48,7 +51,7 @@ public final class TodayDialogHost {
         if (savedState != null) handledRequestId = savedState.getString(VISIBLE_TODAY_REQUEST);
     }
 
-    public void render(boolean available, DayPalette palette) {
+    public void render(boolean available, DayPalette palette, TaskListCatalog catalog, boolean all) {
         todayViewModel.setStepDialogsAvailable(available);
         TodayScreenState current = todayViewModel.state().getValue();
         TodayRequest first = current.firstRequest();
@@ -61,10 +64,11 @@ public final class TodayDialogHost {
         }
         boolean showDraft = available && current.stepDialog != null && handledRequestId == null;
         stepEditor.bind(showDraft ? current.stepDialog : null, palette, todayViewModel);
-        if (!showDraft) handleTodayRequest(first, current);
+        if (!showDraft) handleTodayRequest(first, current, catalog, all);
     }
 
-    private void handleTodayRequest(TodayRequest request, TodayScreenState todayState) {
+    private void handleTodayRequest(TodayRequest request, TodayScreenState todayState,
+                                    TaskListCatalog catalog, boolean all) {
         if (request == null) return;
         // A restored request retains its place in front, but needs a window from the new host.
         if (request.id.equals(handledRequestId) && todayRequestWindow != null
@@ -81,12 +85,22 @@ public final class TodayDialogHost {
             Toast.makeText(activity, request.message, Toast.LENGTH_LONG).show();
             acknowledgeRequest(request.id);
         } else if (request.kind == TodayRequest.Kind.TASK_MENU) {
-            var header = taskHeader.apply(request.target.item.key());
             var entries = new ArrayList<>(List.of(activity.getString(R.string.task_edit),
                     activity.getString(R.string.task_move), activity.getString(R.string.task_delete), activity.getString(R.string.task_priority)));
             var gestures = new ArrayList<SwipeHeader.Action>();
-            if (header != null && header.right() != null) gestures.add(header.right());
-            if (header != null && header.left() != null) gestures.add(header.left());
+            if (request.target.item.kind == TodayItemTarget.Kind.OCCURRENCE) {
+                var row = NormalTaskActions.menuRow(todayState.today(), catalog, all, request.target.item.key());
+                if (row != null) {
+                    for (var choice : List.of(NormalTaskActions.right(row), NormalTaskActions.left(row)))
+                        gestures.add(new SwipeHeader.Action(choice.label(),
+                                () -> todayViewModel.dispatch(choice.action())));
+                }
+            } else {
+                // Special cards still use their native contract until the 2B/2C migration.
+                var header = taskHeader.apply(request.target.item.key());
+                if (header != null && header.right() != null) gestures.add(header.right());
+                if (header != null && header.left() != null) gestures.add(header.left());
+            }
             for (var gesture : gestures) entries.add(activity.getString(gesture.label()));
             todayRequestWindow = new AlertDialog.Builder(activity).setTitle(request.title)
                     .setItems(entries.toArray(new String[0]),

@@ -64,6 +64,7 @@ import de.thonktank.autosecretary.presentation.today.RewardTextFormatter
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TodayAction
+import de.thonktank.autosecretary.presentation.today.NormalTaskActions
 import de.thonktank.autosecretary.presentation.today.TodayActionSink
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState
 import de.thonktank.autosecretary.presentation.today.TodayItemTarget
@@ -99,19 +100,13 @@ fun TaskCardPrototype(
         "The card experiment supports normal occurrences only"
     }
     require(detail == null || detail.task.itemId() == row.itemId)
-    val right = when {
-        row.terminalCondition -> PrototypeSwipeAction(stringResource(R.string.condition_met)) {
-            actions.emit(TodayAction.requestClose(row.taskId, row.title))
-        }
-        row.steps.all { it.done } -> PrototypeSwipeAction(stringResource(R.string.action_complete)) {
-            actions.emit(TodayAction.collectReady(row.itemId))
-        }
-        else -> PrototypeSwipeAction(stringResource(R.string.today_end_day)) {
-            actions.emit(TodayAction.requestEndDay(row.actionTarget))
-        }
+    val rightChoice = NormalTaskActions.right(row)
+    val leftChoice = NormalTaskActions.left(row)
+    val right = PrototypeSwipeAction(stringResource(rightChoice.label())) {
+        actions.emit(rightChoice.action())
     }
-    val left = PrototypeSwipeAction(stringResource(R.string.swipe_tomorrow)) {
-        actions.emit(TodayAction.tomorrow(row.actionTarget, null))
+    val left = PrototypeSwipeAction(stringResource(leftChoice.label())) {
+        actions.emit(leftChoice.action())
     }
     key(row.actionTarget.item.key()) {
         PrototypeSwipeSurface(row.actionTarget.item.key(), palette, right, left,

@@ -39,6 +39,41 @@ class TodayListRowsTest {
         assertTrue(TodayListRows.supports(model, true))
     }
 
+    @Test fun normalMenuUsesCurrentScopeRowAndExactExecutionIdentity() {
+        val first = task("same", "run-1", 1)
+        val second = task("same", "run-2", 2)
+        val row = first.row
+        // The shared projection replaces a partial Today row with its full All row.
+        val todayRow = TimelineTaskUiModel.of(row.actionTarget, row.taskId, row.title, row.slot,
+            row.softTime, listOf(TimelineStepUiModel.completion(false)), false, false, 1L, row.reward)
+        val fullRow = TimelineTaskUiModel.of(row.actionTarget, row.taskId, row.title, row.slot,
+            row.softTime, listOf(TimelineStepUiModel.completion(false), TimelineStepUiModel.completion(false)),
+            false, false, 1L, row.reward)
+        val model = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(todayRow)),
+            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(todayRow, first.detail)),
+            emptyList(), listOf(TodayUiModel.OpenTask(fullRow, first.detail), second))
+        val catalog = TaskListCatalog.empty()
+        val key = row.actionTarget.item.key()
+        assertSame(todayRow, NormalTaskActions.menuRow(model, catalog, false, key))
+        assertSame(fullRow, NormalTaskActions.menuRow(model, catalog, true, key))
+        assertNull(NormalTaskActions.menuRow(model, catalog, false, second.row.actionTarget.item.key()))
+        assertSame(second.row, NormalTaskActions.menuRow(model, catalog, true, second.row.actionTarget.item.key()))
+        assertNull(NormalTaskActions.menuRow(model, catalog, true, "OCCURRENCE:missing"))
+        assertNull(NormalTaskActions.menuRow(model,
+            TaskListCatalog(TaskListFilter.defaults().withQuery("excluded"), false, emptyList()), true, key))
+        assertEquals(TodayAction.Kind.REQUEST_END_DAY, NormalTaskActions.right(todayRow).action().kind)
+        val completed = TimelineTaskUiModel.of(row.actionTarget, row.taskId, row.title, row.slot,
+            row.softTime, listOf(TimelineStepUiModel.completion(true)), false, false, 1L, row.reward)
+        assertEquals(R.string.action_complete, NormalTaskActions.right(completed).label())
+        assertEquals(TodayAction.Kind.COLLECT_READY, NormalTaskActions.right(completed).action().kind)
+        assertEquals("run-1", NormalTaskActions.right(completed).action().id)
+        assertEquals(R.string.today_end_day, NormalTaskActions.right(fullRow).label())
+        assertEquals(TodayAction.Kind.REQUEST_END_DAY, NormalTaskActions.right(fullRow).action().kind)
+        assertSame(row.actionTarget, NormalTaskActions.right(fullRow).action().target)
+        assertEquals(R.string.swipe_tomorrow, NormalTaskActions.left(second.row).label())
+        assertEquals("run-2", NormalTaskActions.left(second.row).action().id)
+    }
+
     @Test fun calendarKeysSurviveUnrelatedInsertionsAndDistinguishDuplicates() {
         val event = CalendarEventSnapshot("09:00", "Termin", 540)
         val before = TodayUiModel.empty().withCalendar(listOf(event, event))

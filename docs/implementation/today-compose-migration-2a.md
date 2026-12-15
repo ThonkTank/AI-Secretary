@@ -66,11 +66,25 @@ prüft zusätzlich den echten isolierten App-Einstieg: Hide-Setup über den best
 TodayAction-Eingang, sichtbare Nachbarzeile, dieselbe Ausführung in Alle,
 Rückkehr zur Gruppe und Einblenden über die echte Oberfläche mit persistierter
 Identität. Kein Nachweis der Hide-Geste oder eines mittleren Scrollankers; diese
-bleiben Teil der weiteren 2B-Parität. Neues Gate noch ausstehend.
+bleiben Teil der weiteren 2B-Parität. [Vollgate 81038d3d](https://github.com/ThonkTank/AI-Secretary/actions/runs/49474739715) grün.
+
+Menü-/Swipe-Schnitt 2B: [Android-Rotnachweis e4a0fb4c](https://github.com/ThonkTank/AI-Secretary/actions/runs/49483238607/job/152331723182)
+für fehlendes „Auf morgen“ im Compose-Menü. `NormalTaskActions` ersetzt beide
+normalen Swipe-Regeln durch eine Label-/Action-Ableitung; beide Renderer und
+deren Accessibility nutzen diese. Das Menü löst die aktuelle Zeile über
+`TaskListProjection.rows` anhand des exakten Item-Keys und des aktuellen Scopes
+auf, einschließlich All-Override und Filter; ohne Treffer keine normalen
+Swipe-Einträge. Keine Bindung an einen gemounteten normalen View, kein
+zusätzlicher Zustand. Der native Header-Lookup bleibt nur für Sonderkarten
+bis zu deren Migration in #487/2B und dem Rückbau in #489. Bestätigung,
+Acknowledge-Reihenfolge und TodayAction-Eingang bleiben bestehen. Die
+Scope-/Identitätsprobe im Host und die bestehende A/B-Menüprobe sind die
+Prüfwege; tatsächliche zurückgestellte Room-Ausführung und Restore des
+Menürequests bleiben gesondert zu prüfen. Noch kein Grün- oder Gerätenachweis.
 
 Noch offen: Schnitt 2B (Flow-/TASK-Zeilen, vollständiger
 Task-Level-Reorder und Pending-Drop-Reconciliation, gemeinsame Menü-/Swipe-Aktionen
-statt SwipeHeader-Referenz, History-/Filtermigration, listenweite Exit-Animation und
+für Sonderkarten und Rückbau der SwipeHeader-Referenz, History-/Filtermigration, listenweite Exit-Animation und
 vollständige Scroll-/Lifecycle-/Reward-Abnahme) sowie 2C (Altpfad/Experiment entfernen,
 visuelle und physische Pixel-8/API-37-Performanceabnahme). Der Übergang
 verwendet vorerst den vorhandenen Host-/Step-Reorder-Adapter; er beweist noch keine

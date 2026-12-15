@@ -21,6 +21,7 @@ import de.thonktank.autosecretary.UiStyle;
 import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
+import de.thonktank.autosecretary.presentation.today.NormalTaskActions;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.ui.leaf.GrainOcclusion;
@@ -465,16 +466,16 @@ public final class TodayOverviewView extends LinearLayout {
             boolean flow = item.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET;
             SwipeHeader.Action right = item.actionTarget.item.kind == TodayItemTarget.Kind.TASK ? null
                     : flow ? flowSwipe(item, detail, expanded)
-                    : item.terminalCondition
-                    ? new SwipeHeader.Action(R.string.condition_met, () -> actions.emit(TodayAction.requestClose(item.taskId, item.title)))
-                    : item.steps.stream().allMatch(step -> step.done)
-                    ? new SwipeHeader.Action(R.string.action_complete, () -> actions.emit(TodayAction.collectReady(item.itemId)))
-                    : new SwipeHeader.Action(R.string.today_end_day, () -> actions.emit(TodayAction.requestEndDay(item.actionTarget)));
+                    : swipe(NormalTaskActions.right(item));
             var left = item.actionTarget.item.kind == TodayItemTarget.Kind.TASK ? null
-                    : new SwipeHeader.Action(R.string.swipe_tomorrow, () -> actions.emit(TodayAction.tomorrow(item.actionTarget, null)));
+                    : swipe(NormalTaskActions.left(item));
             header.bind(item.actionTarget.item.key(), palette, right, left);
             accessibleSwipe(R.id.action_swipe_left, left);
             accessibleSwipe(R.id.action_swipe_right, right);
+        }
+
+        private SwipeHeader.Action swipe(NormalTaskActions.Choice choice) {
+            return new SwipeHeader.Action(choice.label(), () -> actions.emit(choice.action()));
         }
 
         private void accessibleSwipe(int id, SwipeHeader.Action action) {

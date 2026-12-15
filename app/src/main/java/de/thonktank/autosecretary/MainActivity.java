@@ -298,7 +298,9 @@ public class MainActivity extends ComponentActivity {
                 "navigation=" + shellState.navigation + " loading=" + todayState.loading
                         + " editorOpen=" + editorState.content.open);
         forest.setPalette(shellState.palette);
-        todayDialogs.render(shellState.navigation.isTaskList() && !editorState.content.open, shellState.palette);
+        todayDialogs.render(shellState.navigation.isTaskList() && !editorState.content.open,
+                shellState.palette, taskManagementViewModel.state().getValue().content.listCatalog,
+                shellState.navigation == NavigationDestination.ALL_TASKS);
         header.setVisibility(shellState.navigation == NavigationDestination.ASSISTANT ? View.GONE : View.VISIBLE);
         if (shellState.navigation.isTaskList()) {
             header.bindOverview(container.clock.now().toLocalDate(), shellState.palette, todayState.today().xpProgress);
@@ -375,7 +377,9 @@ public class MainActivity extends ComponentActivity {
         if (state == null) return;
         editorState = state;
         if (shellState != null) {
-            todayDialogs.render(shellState.navigation.isTaskList() && !editorState.content.open, shellState.palette);
+            todayDialogs.render(shellState.navigation.isTaskList() && !editorState.content.open,
+                shellState.palette, taskManagementViewModel.state().getValue().content.listCatalog,
+                shellState.navigation == NavigationDestination.ALL_TASKS);
             editorCoordinator.render(state, shellState.palette, container.clock.today());
         }
         editorRequests.show(state.firstRequest());
