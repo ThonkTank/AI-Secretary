@@ -61,6 +61,45 @@ class TaskCardComparisonInstrumentationTest {
         }
     }
 
+    @Test fun trainingWarmupSkipsOnlyTheSeededRestAndRecordsOneNewSet() {
+        for (renderer in listOf("native", "compose")) {
+            launch(renderer, "training").use { scenario ->
+                val activity = activity(scenario)
+                ready(activity, renderer, true)
+                val probe = activity.findViewById<View>(R.id.card_prototype_timer_probe)
+                await(activity, "Seeded training rest is published") {
+                    probe.contentDescription == "card-prototype-timer:rest-blocked"
+                }
+                val first = activity.currentState().feature.focus.rows.first().step
+                val initialRest = activity.currentState().timers.sessions.single {
+                    it.stepId == first.id && it.activeRest()
+                }
+                val before = TaskCardComparisonActivity.fingerprint(activity.currentState())
+                val count = activity.session.records.size
+                val sets = first.repetitionProgress!!.repetitions.size
+                scenario.onActivity { it.findViewById<View>(R.id.card_prototype_timer_probe).performClick() }
+                await(activity, "Regular timer reset releases the seeded rest") {
+                    !activity.currentState().timers.restBlocks(first.id) &&
+                        probe.contentDescription == "card-prototype-timer:idle"
+                }
+                assertEquals(before, TaskCardComparisonActivity.fingerprint(activity.currentState()))
+                val reset = activity.session.records.drop(count).single()
+                assertEquals(TodayAction.Kind.RESET_TIMER, reset.kind)
+                assertEquals(initialRest.id, reset.id)
+                scenario.onActivity { it.findViewById<View>(R.id.card_prototype_advance).performClick() }
+                await(activity, "Exactly one additional set and its new rest reach the shared owner") {
+                    val state = activity.currentState()
+                    val step = state.today().openTasks.single().detail.steps.first { it.id == first.id }
+                    step.repetitionProgress!!.repetitions.size == sets + 1 &&
+                        state.timers.sessions.any { it.stepId == first.id && it.id != initialRest.id && it.activeRest() }
+                }
+                assertEquals(1, activity.session.records.drop(count).count {
+                    it.kind == TodayAction.Kind.SUBMIT_REPETITION && it.id == first.id
+                })
+            }
+        }
+    }
+
     @Test fun editorDraftSurvivesRecreationAndCancelNeverWrites() {
         launch("compose", "routine").use { scenario ->
             var activity = activity(scenario)
