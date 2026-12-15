@@ -115,8 +115,8 @@ class TodayComposeHostRobolectricTest {
         val progress = RepetitionProgressUiModel.sets(3, 12, listOf(12))
         val focus = FocusTaskFixtures.task("task", "Training").occurrence("execution")
             .steps(listOf(
-                FocusTaskFixtures.step("expanded", "Rudern").repetition(progress).build(),
-                FocusTaskFixtures.step("compact", "Kniebeugen").repetition(progress).build(),
+                FocusTaskFixtures.step("expanded", "Rudern").amount("3 × 12").repetition(progress).build(),
+                FocusTaskFixtures.step("compact", "Kniebeugen").amount("3 × 12").repetition(progress).build(),
             )).build()
         val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
         val model = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(timeline)),
