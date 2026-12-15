@@ -112,6 +112,55 @@ class TodayComposeHostRobolectricTest {
         }
     }
 
+    @Test fun conditionTaskKeepsItsOwnIdentityAndVesselWithoutOccurrenceGestures() {
+        val normal = FocusTaskFixtures.task("condition", "Bedingung").terminal(true).build()
+        val target = TaskActionTarget.of("condition", TodayItemTarget.task("condition"),
+            "Bedingung", TaskSlot.MORNING, false, true)
+        val focus = FocusTaskUiModel.builder(target).reward(normal.reward, normal.vessel).build()
+        val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
+        val model = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(timeline)),
+            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList())
+        val key = "TASK:condition"
+        val catalog = TaskListCatalog.empty()
+        withHost { host ->
+            assertTrue("A condition TASK must not force a renderer switch",
+                TodayComposeHostView.supports(
+                    TodayScreenStateFixtures.today(model, FocusStepLimit.AUTO, TimerManager.Snapshot.empty()), false))
+            assertTrue(TodayListRows.supports(model, true))
+            bind(host, model, catalog, all = false)
+            row(key).assertIsDisplayed()
+            fun assertNoHeaderSwipes() {
+                val config = compose.onNodeWithTag("prototype:task-header")
+                    .fetchSemanticsNode().config
+                assertTrue(!config.contains(SemanticsActions.CustomActions) ||
+                    config[SemanticsActions.CustomActions].isEmpty())
+            }
+            assertNoHeaderSwipes()
+            compose.onNodeWithTag("prototype:vessel").performClick()
+            compose.runOnIdle {
+                assertEquals(TodayAction.Kind.REQUEST_CLOSE, actions.single().kind)
+                assertEquals("condition", actions.single().id)
+                actions.clear()
+            }
+            compose.onNodeWithTag("prototype:task-header").performClick()
+            compose.runOnIdle {
+                assertEquals(TodayAction.Kind.SELECT_TASK, actions.single().kind)
+                assertEquals(key, actions.single().target.item.key())
+                actions.clear()
+            }
+            val selected = model.select(key)
+            assertNotNull(selected.focus)
+            bind(host, selected, catalog, all = false)
+            assertNoHeaderSwipes()
+            compose.onNodeWithTag("prototype:task:add-step").assertDoesNotExist()
+            compose.onNodeWithTag("prototype:task-menu").performClick()
+            compose.runOnIdle {
+                assertEquals(TodayAction.Kind.OPEN_TASK_MENU, actions.single().kind)
+                assertEquals(key, actions.single().target.item.key())
+            }
+        }
+    }
+
     // The expanded group renders Android vector drawables through Compose's VectorPainter.
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun hiddenGroupRestoresByIdentityWithoutFallingBackOrOfferingRewardActions() {
