@@ -179,6 +179,50 @@ public final class TaskListViewportTest {
         }
     }
 
+    @Test public void isolatedComposeTaskMenuExposesTheSameSwipeActionsAsNative() {
+        assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
+        var app = AutoSecretaryApplication.from(context).container();
+        String title = prefix + "Menü";
+        var id = app.catalog.create.execute(TaskDefinition.basic(title, TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, Collections.singletonList("Offener Schritt")));
+        try {
+            app.today.materializeDue.execute();
+            var execution = TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
+                    .stream().filter(e -> e.task != null && e.task.task.id.equals(id))
+                    .findFirst().orElseThrow(AssertionError::new);
+            var open = By.descStartsWith(context.getString(R.string.today_open_task, title));
+            var collapse = By.descStartsWith(context.getString(R.string.today_collapse_task, title));
+            String endDay = context.getString(R.string.today_end_day);
+            String tomorrow = context.getString(R.string.swipe_tomorrow);
+            for (boolean preview : new boolean[]{false, true}) {
+                try (var session = new ProductActivitySession(instrumentation)) {
+                    MainActivity activity = preview ? session.launchComposeTodayPreview() : session.launch();
+                    node(By.text(context.getString(R.string.task_list_today)).clickable(true)).click();
+                    awaitRenderer(activity, preview);
+                    node(By.res(context.getPackageName(), "task_list_filter")).click();
+                    node(By.res(context.getPackageName(), "task_filter_query")).setText(title);
+                    node(By.res("android", "button1")).click();
+                    node(open).click();
+                    node(collapse);
+                    node(By.desc(context.getString(R.string.content_task_menu))).click();
+
+                    // The menu must offer both of the same actions as the normal card's swipes.
+                    node(By.text(tomorrow));
+                    node(By.text(endDay)).click();
+                    node(By.text(context.getString(R.string.today_end_day_question)));
+                    node(By.text(context.getString(R.string.cancel))).click();
+                    node(collapse);
+                    awaitRenderer(activity, preview);
+                    // Opening and cancelling the confirmation must not move this execution.
+                    assertTrue(TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
+                            .stream().anyMatch(e -> e.key().equals(execution.key())));
+                }
+            }
+        } finally {
+            app.catalog.delete.execute(id);
+        }
+    }
+
     private void awaitRenderer(MainActivity activity, boolean preview) {
         View root = activity.getWindow().getDecorView();
         PresentationAwaiter.await(instrumentation, "Expected isolated renderer: " + preview, () -> {
