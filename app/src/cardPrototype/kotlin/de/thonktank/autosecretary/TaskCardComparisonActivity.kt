@@ -399,9 +399,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
 
     private fun advanceFirstStep() {
         val first = currentState().feature.focus.rows.firstOrNull() ?: return
-        val timer = currentState().timers.forStep(first.id())
-        if (timer != null && timer.kind == de.thonktank.autosecretary.timer.TimerSession.Kind.REST &&
-            timer.state != de.thonktank.autosecretary.timer.TimerSession.State.FINISHED) return
+        if (currentState().timers.restBlocks(first.id())) return
         val action = when (first.action.kind) {
             StepExecutionUiAction.Kind.TOGGLE -> TodayAction.toggleStep(first.id())
             StepExecutionUiAction.Kind.SUBMIT_REPETITION -> TodayAction.submitRepetition(first.id())

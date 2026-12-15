@@ -102,6 +102,7 @@ internal fun ComposeGrainScope.StepRowPrototype(
     palette: DayPalette,
     input: RepetitionInputState,
     timer: TimerSession?,
+    restBlocks: Boolean,
     elapsedRealtime: Long,
     actions: TodayActionSink,
     reorder: StepReorderGesture,
@@ -113,8 +114,6 @@ internal fun ComposeGrainScope.StepRowPrototype(
     val context = LocalContext.current
     val step = row.step
     val progress = step.repetitionProgress
-    val restBlocks = timer?.kind == TimerSession.Kind.REST &&
-        (timer.state == TimerSession.State.RUNNING || timer.state == TimerSession.State.PAUSED)
     val canExecute = row.action.kind != StepExecutionUiAction.Kind.NONE && !restBlocks
     val right = if (!canExecute) null else PrototypeSwipeAction(
         stringResource(when {

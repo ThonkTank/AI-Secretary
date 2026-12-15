@@ -271,8 +271,9 @@ private fun ComposeGrainScope.TaskSteps(
                 Modifier.heightIn(min = 48.dp).padding(vertical = 12.dp), font = Alegreya)
         rows.take(shownCount).forEachIndexed { index, row ->
             key(itemId, row.id()) {
+                val timer = detail.timers.forStep(row.id())
                 StepRowPrototype(row, detail.task.actionTarget, palette, detail.repetitionInput,
-                    detail.timers.forStep(row.id()), if (detail.timers.forStep(row.id()) == null) 0L else detail.timers.elapsedRealtime,
+                    timer, detail.timers.restBlocks(row.id()), if (timer == null) 0L else detail.timers.elapsedRealtime,
                     actions, reorder, index, rows.size, registry, removals)
             }
         }

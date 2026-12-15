@@ -15,7 +15,10 @@ Aufgabenkarte zusammen. Er erteilt keine Freigabe zur produktiven Umstellung.
 - Eine `LazyColumn` enthält normale Ausführungen, Vorlagen und Kalender sowie die
   vorerst unveränderten Filter-/History-Views. Stabile Keys und ContentTypes;
   separate speicherbare Scrollanker pro Scope. Reine Timerpublikationen verwenden
-  dieselbe gemerkte Listenprojektion. Die vorhandene Step-Reorder-Geste erhält einen
+  dieselbe gemerkte Listenprojektion. `Snapshot.restBlocks(stepId)` sperrt wie im
+  nativen Renderer Repetitionseingabe und Advance unabhängig vom angezeigten Timer;
+  `forStep` bleibt ausschließlich die Anzeigeauswahl. Auch das Vergleichscontrol
+  verwendet diese Sperre. Die vorhandene Step-Reorder-Geste erhält einen
   ScrollHost-Adapter zur LazyList; Task-Level-Drag bleibt Teil von 2B.
 - Sieben wiederverwendbare Kotlin-Dateien aus cardPrototype wurden nach main
   verschoben, nicht kopiert. Der Benchmark nutzt dieselbe Karte und dieselben
@@ -44,6 +47,8 @@ TodayListRowsTest prüft unterschiedliche Ausführungen/Platzierungen derselben 
 Scope/Sortierung, Kalenderidentität und alle 1.200 Platzierungen. TodayComposeHostRobolectricTest
 prüft die tatsächlich lazy gerenderte 1.200er-Liste, getrennte Scrollanker,
 Disposal/Wiederbetreten sowie eine Karte, die erst nach autoritativer Auswahl aufklappt.
+Der Hosttest prüft außerdem aktive REST hinter einem DURATION-Timer (laufend/pausiert,
+kompakt/expandiert) sowie Freigabe bei beendeter oder fremder REST.
 Die bisherigen nativen Produkt- und Prototypprüfungen bleiben unverändert bestehen.
 
 Noch offen: tatsächlich grüne CI, Schnitt 2B (Flow-/TASK-/Hidden-Zeilen, vollständiger
