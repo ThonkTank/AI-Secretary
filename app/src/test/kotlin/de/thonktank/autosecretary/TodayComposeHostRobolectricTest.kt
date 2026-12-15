@@ -4,7 +4,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import de.thonktank.autosecretary.data.preferences.FocusStepLimit
 import de.thonktank.autosecretary.domain.model.*
+import de.thonktank.autosecretary.timer.TimerManager
+import de.thonktank.autosecretary.timer.TimerSession
 import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog
 import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter
@@ -108,11 +111,68 @@ class TodayComposeHostRobolectricTest {
         }
     }
 
+    @Test fun activeRestBlocksExpandedAndCompactActionsEvenWhenAnotherTimerIsDisplayed() {
+        val progress = RepetitionProgressUiModel.sets(3, 12, listOf(12))
+        val focus = FocusTaskFixtures.task("task", "Training").occurrence("execution")
+            .steps(listOf(
+                FocusTaskFixtures.step("expanded", "Rudern").repetition(progress).build(),
+                FocusTaskFixtures.step("compact", "Kniebeugen").repetition(progress).build(),
+            )).build()
+        val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
+        val model = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(timeline)),
+            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList())
+            .select("OCCURRENCE:execution")
+        fun timer(id: String, step: String, kind: TimerSession.Kind, state: TimerSession.State, notification: Int) =
+            TimerSession(id, step, "Training", kind, state, 30,
+                if (state == TimerSession.State.FINISHED) 0L else 30_000L,
+                if (state == TimerSession.State.RUNNING) 31_000L else 0L,
+                if (state == TimerSession.State.RUNNING) 61_000L else 0L,
+                notification, true)
+        val duration = timer("duration", "expanded", TimerSession.Kind.DURATION, TimerSession.State.RUNNING, 1)
+        val finished = timer("finished", "compact", TimerSession.Kind.DURATION, TimerSession.State.FINISHED, 2)
+        val running = timer("running", "expanded", TimerSession.Kind.REST, TimerSession.State.RUNNING, 3)
+        val paused = timer("paused", "compact", TimerSession.Kind.REST, TimerSession.State.PAUSED, 4)
+        val finishedRest = running.finished().observed()
+        val otherRest = timer("other", "other-step", TimerSession.Kind.REST, TimerSession.State.RUNNING, 5)
+        fun snapshot(vararg timers: TimerSession) = TimerManager.Snapshot.of(timers.toList(), 1_000L, true, true)
+        fun reward(id: String) = compose.onNodeWithTag("prototype:step:$id:reward", useUnmergedTree = true)
+        fun hasRecordAction(id: String, label: String) =
+            compose.onNodeWithTag("prototype:step:$id", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsActions.CustomActions].any { it.label == label }
+
+        withHost { host ->
+            val recordLabel = host.context.getString(R.string.swipe_record_set)
+            bind(host, model, TaskListCatalog.empty(), all = false, timers = snapshot(finishedRest, otherRest))
+            for (id in listOf("expanded", "compact")) {
+                reward(id).assertIsEnabled()
+                assertTrue(hasRecordAction(id, recordLabel))
+            }
+            compose.onNodeWithTag("prototype:step:expanded:plus", useUnmergedTree = true).assertExists()
+
+            // forStep returns a duration, but the same step also has an active REST.
+            bind(host, model, TaskListCatalog.empty(), all = false,
+                timers = snapshot(duration, finished, running, paused))
+            for (id in listOf("expanded", "compact")) {
+                reward(id).assertIsNotEnabled()
+                assertFalse(hasRecordAction(id, recordLabel))
+            }
+            compose.onNodeWithTag("prototype:step:expanded:plus", useUnmergedTree = true).assertDoesNotExist()
+
+            bind(host, model, TaskListCatalog.empty(), all = false, timers = snapshot(finishedRest, otherRest))
+            for (id in listOf("expanded", "compact")) {
+                reward(id).assertIsEnabled()
+                assertTrue(hasRecordAction(id, recordLabel))
+            }
+            compose.onNodeWithTag("prototype:step:expanded:plus", useUnmergedTree = true).assertExists()
+        }
+    }
+
     private fun row(key: String) = compose.onNodeWithTag("today:row:$key", useUnmergedTree = true)
 
-    private fun bind(host: TodayComposeHostView, model: TodayUiModel, catalog: TaskListCatalog, all: Boolean) {
+    private fun bind(host: TodayComposeHostView, model: TodayUiModel, catalog: TaskListCatalog, all: Boolean,
+                     timers: TimerManager.Snapshot = TimerManager.Snapshot.empty()) {
         compose.runOnUiThread {
-            host.bind(TodayScreenStateFixtures.today(model), palette, catalog, all,
+            host.bind(TodayScreenStateFixtures.today(model, FocusStepLimit.AUTO, timers), palette, catalog, all,
                 TodayActionSink { actions.add(it) }, TaskManagementActionSink { },
                 BiConsumer<TaskListFilter, Boolean?> { _, _ -> },
                 Consumer<NavigationDestination> { }, anchors)
