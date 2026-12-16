@@ -223,8 +223,8 @@ public final class GraphFlowRuntimePersistenceTest {
         ComboProgress combo = new ComboProgress(ComboProgress.stepOwner(template), task,
                 ComboProgress.Kind.STEP, 6, DATE);
         repository.today.putCombo(combo);
-        de.thonktank.autosecretary.presentation.DashboardUiMapper mapper =
-                new de.thonktank.autosecretary.presentation.DashboardUiMapper(
+        var mapper =
+                de.thonktank.autosecretary.presentation.DashboardTexts.projection(
                         new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(ApplicationProvider.getApplicationContext()));
         LoadGraphFlowSheets.Result before = projection();
         var candidateModel = mapper.map(new Dashboard(0, List.of(), Map.of(combo.ownerId, combo),
@@ -253,7 +253,7 @@ public final class GraphFlowRuntimePersistenceTest {
         String second = runtime.start(candidate(task, "Start"), null).runId;
         now += 100;
         runtime.activateReady();
-        var mapper = new de.thonktank.autosecretary.presentation.DashboardUiMapper((key, args) -> "Text");
+        var mapper = de.thonktank.autosecretary.presentation.DashboardTexts.projection((key, args) -> "Text");
         var dashboard = app.today.loadDashboard.execute(DATE);
         var details = mapper.mapOverview(dashboard, DATE).openTasks.get(0).detail;
         assertEquals(Set.of(first, second), new HashSet<>(details.steps.stream()

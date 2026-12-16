@@ -40,6 +40,7 @@ public final class RewardLedgerTest {
         assertEquals(0, reversed.stepVesselCombo("a"));
         assertEquals(Integer.valueOf(10), reversed.stepVesselPlan("a"));
         assertNull(reversed.activeStepOriginal("a"));
+        assertFalse(reversed.hasActiveStepBookingOn(DAY));
         assertNull(reversed.activeCompletionOriginal());
 
         var again = row("again", "a", RewardBooking.Kind.STEP_ADJUSTMENT, RewardBooking.Target.VESSEL, 5, 1, null, 10);
@@ -47,6 +48,8 @@ public final class RewardLedgerTest {
                 again, completion,
                 row("partial", null, RewardBooking.Kind.PARTIAL_HARVEST, RewardBooking.Target.HEAD, 3, 0, null, 2)));
         assertSame(again, current.activeStepOriginal("a"));
+        assertTrue(current.hasActiveStepBookingOn(DAY));
+        assertFalse(current.hasActiveStepBookingOn(DAY.plusDays(1)));
         assertSame(completion, current.activeCompletionOriginal());
     }
 

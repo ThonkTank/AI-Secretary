@@ -13,6 +13,10 @@ import de.thonktank.autosecretary.ui.today.ProductActivitySession
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
@@ -26,7 +30,8 @@ class SecretaryHistoryInstrumentationTest {
     @Test
     fun loadingOlderMessagesKeepsTheVisibleMessageInPlace() {
         assertEquals("de.thonktank.autosecretary.test", context.packageName)
-        val db = AutoSecretaryApplication.from(context).container().database
+        val container = AutoSecretaryApplication.from(context).container()
+        val db = container.database
         assertEquals(0, db.agent().latestMessages(1).size)
         try {
             db.runInTransaction {
@@ -45,6 +50,26 @@ class SecretaryHistoryInstrumentationTest {
                 loadOlderPage("Verlaufsnachricht 4")
                 scrollTo(By.text("Verlaufsnachricht 1"))
                 assertFalse(device.hasObject(By.text(LOAD_OLDER)))
+
+                val owner = container.secretary()
+                assertEquals(83, owner.state().value.messages.size)
+                session.recreate()
+                visible(By.text("Assistent"))
+                assertSame(owner, container.secretary())
+                assertEquals(83, owner.state().value.messages.size)
+            }
+            // Finishing the last activity releases expanded pages, unlike recreate.
+            val owner = container.secretary()
+            assertEquals(40, owner.state().value.messages.size)
+            ProductActivitySession(instrumentation).use { session ->
+                session.launch()
+                visible(By.res(context.packageName, "navigation_assistant")).click()
+                visible(By.text("Verlaufsnachricht 83"))
+                assertSame(owner, container.secretary())
+                val ready = runBlocking {
+                    withTimeout(TIMEOUT_MS) { owner.state().first { !it.sending && !it.loadingOlderMessages } }
+                }
+                assertEquals((44L..83L).toList(), ready.messages.map { it.sequence })
             }
         } finally {
             db.openHelper.writableDatabase.execSQL(

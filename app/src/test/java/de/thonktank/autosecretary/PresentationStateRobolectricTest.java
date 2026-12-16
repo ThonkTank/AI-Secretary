@@ -78,7 +78,7 @@ import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveRequest;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.DashboardPresenter;
-import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.presentation.DashboardTexts;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationSource;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
@@ -152,8 +152,8 @@ public final class PresentationStateRobolectricTest {
                     if (failure != null) throw failure;
                     return de.thonktank.autosecretary.domain.model.ComboPolicy.defaults();
                 });
-        presenter = new DashboardPresenter(clock, tasks.today.loadDashboard, tasks.today.materializeDue,
-                new DashboardUiMapper(new AndroidUiTextProvider(context)));
+        presenter = new DashboardPresenter(clock, tasks.today.loadDashboard,
+                DashboardTexts.projection(new AndroidUiTextProvider(context)), tasks.currentDay(() -> { }));
         preferences = new UiPreferences(context, logger);
     }
 
