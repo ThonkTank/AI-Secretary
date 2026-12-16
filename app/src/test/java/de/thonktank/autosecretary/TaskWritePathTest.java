@@ -474,6 +474,46 @@ public final class TaskWritePathTest {
         return TaskDefinition.basic(title, TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Schritt"));
     }
 
+    private long wallShift;
+    private Integer boot = 7;
+
+    @Test public void forwardWallJumpDoesNotFinishSameBootCountdown() {
+        reopenWithWallShift(120_000L);
+    }
+
+    @Test public void backwardWallJumpDoesNotExtendSameBootCountdown() {
+        reopenWithWallShift(-120_000L);
+    }
+
+    private void reopenWithWallShift(long shift) {
+        String name = "timer-" + java.util.UUID.randomUUID();
+        database.close();
+        try {
+            database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+            repository = new RoomRepositoryFixture(database);
+            timers = timers();
+            app = composition(timers);
+            String step = openStep();
+            timers.start(step, "Timer", TimerSession.Kind.DURATION, 60);
+            TimerSession started = timers.snapshot().forStep(step);
+            database.close();
+            millis += 10_000;
+            wallShift = shift;
+            database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
+            TimerManager restarted = timers();
+            restarted.reconcile();
+            restarted.reconcile();
+            TimerSession recovered = restarted.snapshot().forStep(step);
+            assertEquals(50_000, recovered.remainingAt(millis));
+            assertEquals(started, recovered);
+            assertEquals(started, new RoomTimerSessionStore(database).find(started.id));
+            assertTrue(cancelled.isEmpty());
+        } finally {
+            database.close();
+            context.deleteDatabase(name);
+        }
+    }
+
     private TimerManager timers() {
         TimerScheduler scheduler = new TimerScheduler() {
             public boolean schedule(TimerSession session) { return true; }
@@ -484,8 +524,9 @@ public final class TaskWritePathTest {
             public boolean exactAlarmsAvailable() { return true; }
         };
         TimerClock clock = new TimerClock() {
+            public Integer bootCount() { return boot; }
             public long elapsedRealtime() { return millis; }
-            public long epochMillis() { return millis + 5_000; }
+            public long epochMillis() { return millis + 5_000 + wallShift; }
         };
         return new TimerManager(new RoomTimerSessionStore(database), scheduler,
                 new TimerNotificationPublisher(context), clock, Runnable::run, new AndroidAppLogger());
