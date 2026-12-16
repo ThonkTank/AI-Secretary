@@ -368,7 +368,45 @@ public final class TaskListViewportTest {
 
     private UiObject2 node(BySelector selector) {
         UiObject2 result = device.wait(Until.findObject(selector), 12_000);
-        assertNotNull("Missing " + selector, result);
+        if (result == null) {
+            fail("Missing " + selector + "\nScope accessibility nodes: " + scopeAccessibilityNodes());
+        }
         return result;
+    }
+
+    /** Diagnose the real Android accessibility bridge, not just Compose's semantics tree. */
+    private String scopeAccessibilityNodes() {
+        try {
+            var bytes = new java.io.ByteArrayOutputStream();
+            device.dumpWindowHierarchy(bytes);
+            var parser = android.util.Xml.newPullParser();
+            parser.setInput(new java.io.ByteArrayInputStream(bytes.toByteArray()), "UTF-8");
+            String today = context.getString(R.string.task_list_today);
+            String all = context.getString(R.string.task_list_all);
+            var found = new StringBuilder("window=" + device.getCurrentPackageName());
+            int count = 0;
+            for (int event = parser.getEventType();
+                 event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT; event = parser.next()) {
+                if (event != org.xmlpull.v1.XmlPullParser.START_TAG || !"node".equals(parser.getName())) continue;
+                String id = parser.getAttributeValue(null, "resource-id");
+                String text = parser.getAttributeValue(null, "text");
+                String desc = parser.getAttributeValue(null, "content-desc");
+                boolean control = id != null && (id.contains("navigation_") || id.contains("task_list_filter")
+                        || id.contains("today:scope:") || id.equals("today:list")
+                        || id.contains("today_compose_host") || id.contains("dashboard_scroll"));
+                if (!control && !today.equals(text) && !all.equals(text)
+                        && !today.equals(desc) && !all.equals(desc)) continue;
+                if (++count > 24) break;
+                found.append("\n id=").append(id)
+                        .append(" text=").append(text).append(" desc=").append(desc)
+                        .append(" class=").append(parser.getAttributeValue(null, "class"))
+                        .append(" clickable=").append(parser.getAttributeValue(null, "clickable"))
+                        .append(" selected=").append(parser.getAttributeValue(null, "selected"))
+                        .append(" bounds=").append(parser.getAttributeValue(null, "bounds"));
+            }
+            return found.toString();
+        } catch (Exception diagnosticFailure) {
+            return "hierarchy unavailable: " + diagnosticFailure;
+        }
     }
 }
