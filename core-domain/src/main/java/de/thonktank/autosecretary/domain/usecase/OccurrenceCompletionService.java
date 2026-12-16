@@ -17,7 +17,6 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
@@ -50,38 +49,9 @@ public final class OccurrenceCompletionService {
 
     OccurrenceCompletionService(CatalogRepository catalog, StepRepository steps,
                                 TodayRepository today, TodayPlacementRepository placements,
-                                TransactionRunner transactions, Clock clock) {
-        this(catalog, steps, today, placements, transactions, clock, new RewardCalculator(),
-                new CompletionStateMachine(), new ScheduleProjector(),
-                FlowProgression.NONE);
-    }
-
-    OccurrenceCompletionService(CatalogRepository catalog, StepRepository steps,
-                                TodayRepository today, TodayPlacementRepository placements,
-                                TransactionRunner transactions, Clock clock,
-                                ComboPolicySource policies) {
-        this(catalog, steps, today, placements, transactions, clock,
-                new RewardCalculator(policies),
-                new CompletionStateMachine(), new ScheduleProjector(),
-                FlowProgression.NONE);
-    }
-
-    OccurrenceCompletionService(CatalogRepository catalog, StepRepository steps,
-                                TodayRepository today, TodayPlacementRepository placements,
-                                TransactionRunner transactions, Clock clock,
-                                ComboPolicySource policies,
-                                FlowProgression flows) {
-        this(catalog, steps, today, placements, transactions, clock,
-                new RewardCalculator(policies),
-                new CompletionStateMachine(), new ScheduleProjector(), flows);
-    }
-
-    OccurrenceCompletionService(CatalogRepository catalog, StepRepository steps,
-                      TodayRepository today, TodayPlacementRepository placements,
-                      TransactionRunner transactions,
-                      Clock clock, RewardCalculator rewards,
-                      CompletionStateMachine states, ScheduleProjector schedules,
-                      FlowProgression flows) {
+                                TransactionRunner transactions, Clock clock, RewardCalculator rewards,
+                                CompletionStateMachine states, FlowProgression flows,
+                                StepExecutionService stepExecution) {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
@@ -90,10 +60,9 @@ public final class OccurrenceCompletionService {
         this.clock = clock;
         this.rewards = rewards;
         this.states = states;
-        this.schedules = schedules;
-        this.flows = flows == null ? FlowProgression.NONE : flows;
-        this.stepExecution = new StepExecutionService(catalog, steps, today,
-                transactions, clock, rewards, states, this.flows);
+        this.schedules = new ScheduleProjector();
+        this.flows = flows;
+        this.stepExecution = stepExecution;
         this.obligationResolver = new ComboObligationResolver(today);
     }
 
@@ -130,9 +99,14 @@ public final class OccurrenceCompletionService {
         List<RewardBooking> bookings = new ArrayList<>();
         LocalDate day = clock.today();
         Set<String> unavailable = resumptionStepIds(occurrence.id, row -> row.isHeldOn(day));
+        // Each step ID is visited once. Its prior balance cannot change when a sibling
+        // is booked. Harvest reads the new occurrence-wide balance after the writes.
+        RewardLedger before = null;
         for (OccurrenceStep step : steps.occurrenceSteps(occurrence.id)) {
-            if (!step.done && !unavailable.contains(step.id))
-                bookings.addAll(stepExecution.completeWithPlannedResults(occurrence, step, transactionId).bookings);
+            if (step.done || unavailable.contains(step.id)) continue;
+            if (before == null) before = new RewardLedger(today.rewardBookings(occurrence.id));
+            bookings.addAll(stepExecution.completeWithPlannedResults(
+                    occurrence, step, transactionId, before).bookings);
         }
         return bookings;
     }
@@ -190,17 +164,18 @@ public final class OccurrenceCompletionService {
             String transactionId = newId();
             Set<String> held = resumptionStepIds(occurrenceId, row -> row.isDeferredStepOn(day));
             boolean continuing = current.stream().anyMatch(step -> !step.done && held.contains(step.id));
+            RewardLedger before = null;
             for (OccurrenceStep step : current) {
                 if (continuing && held.contains(step.id)) continue;
-                if (!step.done && step.repetitionProgress != null
-                        && step.repetitionProgress.results.stream().anyMatch(value -> value.repetitions > 0))
-                    stepExecution.settleRecordedStep(occurrence, step, transactionId);
-                else if (continuing && !step.done)
+                if (step.hasPositivePartialResult()) {
+                    if (before == null) before = new RewardLedger(today.rewardBookings(occurrenceId));
+                    stepExecution.settleRecordedStep(occurrence, step, transactionId, before);
+                } else if (continuing && !step.done)
                     placements.putResumption(TaskResumption.skipOccurrenceStep(occurrenceId, step.id), day);
             }
             int collected = new RewardLedger(today.rewardBookings(occurrenceId)).remainingVesselXp();
             List<RewardBooking> bookings = collected > 0
-                    ? bookHarvest(task, occurrence, true, collected, transactionId, day, continuing)
+                    ? bookHarvest(task, occurrence, true, collected, transactionId, day, continuing, rewards)
                     : Collections.emptyList();
             if (!continuing) today.updateOccurrence(occurrence.endForToday(day));
             return RewardReceipt.of(transactionId, bookings, RewardReceipt.Target.HEAD);
@@ -232,7 +207,8 @@ public final class OccurrenceCompletionService {
                 open = new Occurrence(open.id, open.taskId, open.scheduledOn, open.slot,
                         open.state, open.sortOrder, open.completedOn, OccurrenceKind.CONDITION);
             }
-            RewardReceipt receipt = harvest(open, task, newId());
+            // Explicit condition closure historically awards the default combo gain.
+            RewardReceipt receipt = harvest(open, task, newId(), new RewardCalculator());
             Task projected = catalog.findTask(task.id);
             catalog.updateTask(projected.closeCondition(clock.today()));
             return receipt;
@@ -240,16 +216,22 @@ public final class OccurrenceCompletionService {
     }
 
     private RewardReceipt harvest(Occurrence occurrence, Task task, String transactionId) {
-        if (occurrence == null || task == null || occurrence.state != OccurrenceState.OPEN
-                || new RewardLedger(today.rewardBookings(occurrence.id)).activeCompletionOriginal() != null)
+        return harvest(occurrence, task, transactionId, rewards);
+    }
+
+    private RewardReceipt harvest(Occurrence occurrence, Task task, String transactionId,
+                                  RewardCalculator calculator) {
+        if (occurrence == null || task == null || occurrence.state != OccurrenceState.OPEN)
             return RewardReceipt.none();
-        if (!flows.canHarvestOccurrence(occurrence)) return RewardReceipt.none();
+        RewardLedger ledger = new RewardLedger(today.rewardBookings(occurrence.id));
+        if (ledger.activeCompletionOriginal() != null || !flows.canHarvestOccurrence(occurrence))
+            return RewardReceipt.none();
         List<OccurrenceStep> occurrenceSteps = steps.occurrenceSteps(occurrence.id);
         LocalDate day = clock.today();
         Set<String> deferred = resumptionStepIds(occurrence.id, row -> row.isDeferredStepOn(day));
         if (occurrenceSteps.stream().anyMatch(step -> !step.done && deferred.contains(step.id)))
             return RewardReceipt.none();
-        int collected = new RewardLedger(today.rewardBookings(occurrence.id)).remainingVesselXp();
+        int collected = ledger.remainingVesselXp();
         boolean routine = !occurrenceSteps.isEmpty();
         boolean hasMissedSteps = false;
         for (OccurrenceStep step : occurrenceSteps) if (!step.done) {
@@ -261,7 +243,7 @@ public final class OccurrenceCompletionService {
             if (occurrenceSteps.stream().anyMatch(step -> !step.done && !skipped.contains(step.id)))
                 return RewardReceipt.none();
         }
-        List<RewardBooking> bookings = bookHarvest(task, occurrence, routine, collected, transactionId, day, false);
+        List<RewardBooking> bookings = bookHarvest(task, occurrence, routine, collected, transactionId, day, false, calculator);
         Occurrence harvested = hasMissedSteps
                 ? states.harvestWithMissedSteps(occurrence, day)
                 : states.completeOccurrence(occurrence, day);
@@ -272,10 +254,10 @@ public final class OccurrenceCompletionService {
 
     private List<RewardBooking> bookHarvest(Task task, Occurrence occurrence, boolean routine,
                                              int collected, String transactionId,
-                                             java.time.LocalDate day, boolean partial) {
+                                             LocalDate day, boolean partial, RewardCalculator calculator) {
         ComboProgress settled = combo(ComboProgress.taskOwner(task.id), task.id,
                 ComboProgress.Kind.TASK);
-        RewardCalculator.HarvestReward calculated = rewards.harvest(task, occurrence, routine,
+        RewardCalculator.HarvestReward calculated = calculator.harvest(task, occurrence, routine,
                 collected, settled, day);
         ComboProgress.Change change = settled.change(calculated.requestedComboDelta, day);
         if (calculated.xp == 0 && change.appliedDelta == 0) return Collections.emptyList();
@@ -302,11 +284,12 @@ public final class OccurrenceCompletionService {
         };
         if (blocked) return RewardReceipt.none();
         boolean endedToday = occurrence.state == OccurrenceState.ENDED_FOR_TODAY;
-        RewardBooking original = new RewardLedger(today.rewardBookings(occurrence.id)).activeCompletionOriginal();
+        RewardLedger ledger = new RewardLedger(today.rewardBookings(occurrence.id));
+        RewardBooking original = ledger.activeCompletionOriginal();
         if (original == null) {
             boolean completedWithZeroXp = occurrence.state.isHarvested()
                     && !steps.occurrenceSteps(occurrence.id).isEmpty()
-                    && new RewardLedger(today.rewardBookings(occurrence.id)).remainingVesselXp() == 0;
+                    && ledger.remainingVesselXp() == 0;
             if (!endedToday && !completedWithZeroXp) return RewardReceipt.none();
             reopenOccurrence(occurrence, task);
             if (!endedToday) projectSchedule(task.id);

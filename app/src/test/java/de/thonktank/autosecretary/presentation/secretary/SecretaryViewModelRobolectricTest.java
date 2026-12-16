@@ -323,7 +323,7 @@ public final class SecretaryViewModelRobolectricTest {
         RoomRepositoryFixture repository = new RoomRepositoryFixture(database);
         Occurrence previous = repository.today.openOccurrence(task, TaskSlot.MORNING);
         assertNotNull(previous);
-        app.today.complete.execute(previous.id);
+        app.today.occurrences.completeOccurrence(previous.id);
         assertTrue(AssistantDay.from(app.today.loadDashboard.execute(DATE), DATE, null).items.isEmpty());
 
         startDayViewModel();

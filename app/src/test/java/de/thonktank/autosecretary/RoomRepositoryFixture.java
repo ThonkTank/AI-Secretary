@@ -1,5 +1,9 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
+import de.thonktank.autosecretary.domain.usecase.FlowProgression;
+import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
+import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.data.local.RoomCatalogRepository;
 import de.thonktank.autosecretary.data.local.RoomFlowRepository;
 import de.thonktank.autosecretary.data.local.RoomStepRepository;
@@ -35,6 +39,15 @@ final class RoomRepositoryFixture {
                 () -> database.getOpenHelper().getWritableDatabase(), steps);
         graphRuns = new de.thonktank.autosecretary.data.local.SqlFlowGraphRunRepository(
                 () -> database.getOpenHelper().getWritableDatabase());
+    }
+
+    TodayExecution execution(Clock clock) {
+        return execution(clock, ComboPolicySource.defaults());
+    }
+
+    TodayExecution execution(Clock clock, ComboPolicySource policies) {
+        return new TodayExecution(catalog, steps, today, placements, transactions, clock,
+                policies, FlowProgression.NONE, StepExecutionService.RestPause.NONE);
     }
 
     de.thonktank.autosecretary.domain.usecase.LoadDashboard dashboard() {
