@@ -12,6 +12,10 @@ import de.thonktank.autosecretary.domain.steps.StepMoveRequest;
 import de.thonktank.autosecretary.domain.steps.StepTransferResult;
 import de.thonktank.autosecretary.infrastructure.AndroidAppLogger;
 import de.thonktank.autosecretary.timer.*;
+import de.thonktank.autosecretary.presentation.today.FocusStepRowUiModel;
+import de.thonktank.autosecretary.presentation.today.RepetitionProgressUiModel;
+import de.thonktank.autosecretary.presentation.today.TodayAction;
+import de.thonktank.autosecretary.ui.today.FocusStepRowView;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -584,6 +588,98 @@ public final class TaskWritePathTest {
         millis += 20_000;
         cold.pause(id);
         assertEquals(TimerSession.State.FINISHED, store.find(id).state);
+    }
+
+    @Test public void unresolvedRestKeepsItsSkipAndBlocksInputAlongsideDuration() {
+        var occurrence = training();
+        String step = repository.steps.occurrenceSteps(occurrence.id).get(0).id;
+        String duration = startTimer(step);
+        assertTrue(app.today.steps.recordSetResult(step, new SetResult(5)).restStarted);
+        var store = new RoomTimerSessionStore(database);
+        TimerSession rest = store.forStep(step).stream().filter(TimerSession::activeRest).findFirst().orElseThrow();
+        TimerSession other = store.find(duration);
+        int bookings = repository.today.rewardBookings(occurrence.id).size();
+        boot = null;
+        millis += 120_000;
+        TimerManager cold = timers();
+        cold.reconcile();
+        var snapshot = cold.snapshot();
+        assertTrue(snapshot.restBlocks(step));
+        assertEquals(rest, snapshot.forStep(step));
+        assertFalse(composition(cold).today.steps.recordSetResult(step, new SetResult(8)).changed());
+        assertEquals(bookings, repository.today.rewardBookings(occurrence.id).size());
+        assertEquals(rest, store.find(rest.id));
+        assertEquals(2, scheduled.size());
+        assertTrue(cancelled.isEmpty());
+
+        var model = FocusStepRowUiModel.expanded(FocusTaskFixtures.step(step, "Sätze")
+                .amount("2 × 8").repetition(RepetitionProgressUiModel.sets(2, 8, List.of(5))).build());
+        var row = new FocusStepRowView(context);
+        var events = new TodayActionRecorder();
+        var palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO);
+        row.bind(model, palette, RepetitionInputState.idle(), snapshot, events);
+        assertFalse(row.rewardAnchor().isClickable());
+        assertNull(visibleText(row, "0:00"));
+        assertTrue(visibleText(row, context.getString(R.string.timer_skip_rest)).performClick());
+        var skip = events.lastToday(TodayAction.Kind.RESET_TIMER);
+        assertEquals(rest.id, skip.id);
+        cold.reset(skip.id);
+        assertNull(store.find(rest.id));
+        assertEquals(other, store.find(duration));
+        assertEquals(List.of(rest.id), cancelled);
+        assertFalse(cold.snapshot().restBlocks(step));
+        assertTrue(snapshot.restBlocks(step));
+        row.bind(model, palette, RepetitionInputState.idle(), cold.snapshot(), events);
+        assertTrue(row.rewardAnchor().isClickable());
+        assertNull(visibleText(row, context.getString(R.string.timer_skip_rest)));
+    }
+
+    private static android.view.View visibleText(android.view.View view, String text) {
+        if (view.getVisibility() != android.view.View.VISIBLE) return null;
+        if (view instanceof android.widget.TextView label && text.contentEquals(label.getText())) return view;
+        if (view instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                var found = visibleText(group.getChildAt(i), text);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    @Test public void refreshRestoresSameBootRestOnceAndOnlyRealExpiryNotifies() {
+        org.robolectric.Shadows.shadowOf((android.app.Application) context)
+                .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        var notices = context.getSystemService(android.app.NotificationManager.class);
+        String step = repository.steps.occurrenceSteps(training().id).get(0).id;
+        assertTrue(app.today.steps.recordSetResult(step, new SetResult(5)).restStarted);
+        var store = new RoomTimerSessionStore(database);
+        TimerSession rest = store.forStep(step).get(0);
+        scheduled.clear();
+        boot = null;
+        wallShift = 120_000;
+        TimerManager cold = timers();
+        cold.reconcile();
+        cold.refreshCapabilities();
+        assertTrue(cold.snapshot().restBlocks(step));
+        assertEquals(rest, store.find(rest.id));
+        assertTrue(scheduled.isEmpty());
+        assertEquals(0, notices.getActiveNotifications().length);
+        boot = 7;
+        cold.refreshCapabilities();
+        cold.refreshCapabilities();
+        assertEquals(List.of(rest.id), scheduled);
+        assertEquals(rest, cold.snapshot().forStep(step));
+        assertEquals(0, notices.getActiveNotifications().length);
+        millis = rest.targetElapsedRealtime;
+        cold.finishIfDue(rest.id, rest.targetEpochMillis, null);
+        assertFalse(cold.snapshot().restBlocks(step));
+        assertEquals(List.of(rest.id), cancelled);
+        assertEquals(TimerSession.State.FINISHED, store.find(rest.id).state);
+        assertEquals(1, notices.getActiveNotifications().length);
+        assertEquals(rest.notificationId, notices.getActiveNotifications()[0].getId());
+        notices.cancel(rest.notificationId);
+        cold.finishIfDue(rest.id, rest.targetEpochMillis, null);
+        assertEquals(0, notices.getActiveNotifications().length);
     }
 
     @Test public void unavailableBootDefersRecoveryAndRollsBackRequiredRest() {
