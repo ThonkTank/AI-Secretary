@@ -32,6 +32,8 @@ import java.util.function.Consumer
 /** Real host and shared card, without a second UI state owner or a database fixture. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w412dp-h892dp-mdpi")
+// The shared toolbar now also renders a vector icon on every host bind.
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TodayComposeHostRobolectricTest {
     @get:Rule val compose = createEmptyComposeRule()
     private val palette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.LIGHT)
@@ -85,6 +87,49 @@ class TodayComposeHostRobolectricTest {
             compose.onNodeWithTag("today:list").assertDoesNotExist()
             bind(host, empty, catalog, all = true)
             row("template:task-1199|MORNING").assertIsDisplayed()
+        }
+    }
+
+    @Test fun listToolbarUsesAuthoritativeScopeAndPreservesFilterOnTodaySelection() {
+        val filter = TaskListFilter.defaults().withQuery("Test").withStatus(TaskListFilter.Status.ARCHIVED)
+        val catalog = TaskListCatalog(filter, false, emptyList())
+        val changes = mutableListOf<Pair<TaskListFilter, Boolean?>>()
+        val navigation = mutableListOf<NavigationDestination>()
+        val sequence = mutableListOf<String>()
+        val apply = BiConsumer<TaskListFilter, Boolean?> { next, order ->
+            changes.add(next to order)
+            sequence.add("filter")
+        }
+        val navigate = Consumer<NavigationDestination> { destination ->
+            navigation.add(destination)
+            sequence.add("navigation")
+        }
+        withHost { host ->
+            val today = compose.onNodeWithTag("today:scope:today")
+            val all = compose.onNodeWithTag("${host.context.packageName}:id/navigation_all_tasks")
+            bind(host, TodayUiModel.empty(), catalog, all = true, listActions = apply, navigate = navigate)
+            all.assertIsSelected()
+            today.assertIsNotSelected()
+            compose.onNodeWithText(host.context.getString(R.string.journal_filter_active)).assertIsDisplayed()
+            all.performClick()
+            compose.runOnIdle { assertTrue(sequence.isEmpty()) }
+            today.performClick()
+            compose.runOnIdle {
+                assertEquals(listOf("filter", "navigation"), sequence)
+                assertEquals(listOf(filter.withStatus(TaskListFilter.Status.ACTIVE) to false), changes)
+                assertEquals(listOf(NavigationDestination.TODAY), navigation)
+            }
+            all.assertIsSelected() // navigation request is not an optimistic scope change.
+            bind(host, TodayUiModel.empty(), TaskListCatalog.empty(), all = false,
+                listActions = apply, navigate = navigate)
+            today.assertIsSelected()
+            all.assertIsNotSelected()
+            compose.onNodeWithText(host.context.getString(R.string.task_list_filter)).assertIsDisplayed()
+            all.performClick()
+            compose.runOnIdle {
+                assertEquals(1, changes.size)
+                assertEquals(listOf(NavigationDestination.TODAY, NavigationDestination.ALL_TASKS), navigation)
+            }
         }
     }
 
@@ -670,12 +715,13 @@ class TodayComposeHostRobolectricTest {
 
     private fun bind(host: TodayComposeHostView, model: TodayUiModel, catalog: TaskListCatalog, all: Boolean,
                      timers: TimerManager.Snapshot = TimerManager.Snapshot.empty(),
-                     todayLoading: Boolean = false, catalogLoading: Boolean = false) {
+                     todayLoading: Boolean = false, catalogLoading: Boolean = false,
+                     listActions: BiConsumer<TaskListFilter, Boolean?> = BiConsumer { _, _ -> },
+                     navigate: Consumer<NavigationDestination> = Consumer { }) {
         compose.runOnUiThread {
             host.bind(TodayScreenStateFixtures.today(model, FocusStepLimit.AUTO, timers).withLoading(todayLoading), palette, catalog, all,
                 TodayActionSink { actions.add(it) }, TaskManagementActionSink { catalogActions.add(it) },
-                BiConsumer<TaskListFilter, Boolean?> { _, _ -> },
-                Consumer<NavigationDestination> { }, anchors, catalogLoading)
+                listActions, navigate, anchors, catalogLoading)
         }
         compose.waitForIdle()
     }

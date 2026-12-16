@@ -13,7 +13,7 @@ Aufgabenkarte zusammen. Er erteilt keine Freigabe zur produktiven Umstellung.
   und Palette-Snapshots sowie die bestehenden ActionSinks entgegen. Es ist kein neuer
   ViewModel, Reducer oder Speicherpfad.
 - Eine `LazyColumn` enthält normale Ausführungen, Vorlagen und Kalender sowie die
-  vorerst unveränderten Filter-Views sowie den einzeln lazy gebundenen History-Zeilen. Stabile Keys und ContentTypes;
+  Compose-Listencontrols mit dem vorhandenen gemeinsamen Filterdialog sowie den einzeln lazy gebundenen History-Zeilen. Stabile Keys und ContentTypes;
   separate speicherbare Scrollanker pro Scope. Reine Timerpublikationen verwenden
   dieselbe gemerkte Listenprojektion. `Snapshot.restBlocks(stepId)` sperrt wie im
   nativen Renderer Repetitionseingabe und Advance unabhängig vom angezeigten Timer;
@@ -124,8 +124,17 @@ Einklappen, Virtualisierung, gesperrtes Undo, identische Titel, exakte Occurrenc
 Entfernung erst nach autoritativem Read. Der native Vergleichspfad bleibt bis 2C.
 Neue CI, visuelle Typografie-/Unterstreichungsparität und Geräteabnahme stehen aus.
 
+Filter-Controls: Der bisher als AndroidView gebundene Listenheader ist jetzt Teil
+der Compose-Liste; die Statuskorrektur bei Heute-Wechsel und der vorhandene
+Filterdialog bleiben gemeinsame Aufrufgrenzen, ohne zweiten Filterzustand.
+Scope-Auswahl bleibt autoritativ; Ressource-IDs für die bestehende
+Gerätereise bleiben als Semantics-Tags erhalten. Eine Hostprobe prüft die
+Reihenfolge Statuskorrektur → Navigation, unveränderte Suche/Sortierwahl und
+den autoritativen Scopewechsel. Der bestehende Filterdialog bleibt unverändert
+in Verhalten und Form; kein Pixel- oder Gerätenachweis aus der statischen Änderung.
+
 Noch offen: Schnitt 2B (unabhängige Sonderkarten-/Menü-/Restore-Paritätsprüfung, vollständiger
-Task-Level-Reorder und Pending-Drop-Reconciliation, Filtermigration, listenweite Exit-Animation und
+Task-Level-Reorder und Pending-Drop-Reconciliation, Filterdialog-/Toolbar-Parität, listenweite Exit-Animation und
 vollständige Scroll-/Lifecycle-/Reward-Abnahme) sowie 2C (Altpfad/Experiment entfernen,
 visuelle und physische Pixel-8/API-37-Performanceabnahme). Der Übergang
 verwendet vorerst den vorhandenen Host-/Step-Reorder-Adapter; er beweist noch keine

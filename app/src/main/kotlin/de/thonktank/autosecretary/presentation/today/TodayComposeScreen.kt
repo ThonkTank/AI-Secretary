@@ -4,6 +4,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -35,7 +38,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import de.thonktank.autosecretary.DayPalette
@@ -180,15 +186,7 @@ internal fun TodayComposeScreen(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
     ) {
         item(key = CONTROLS, contentType = "controls") {
-            // Keep the existing filter dialog/action contract until section 2B.
-            AndroidView(factory = { TaskListControls(it, listActions) },
-                modifier = Modifier.fillMaxWidth(),
-                update = { controls ->
-                    controls.bind(all, catalog.priorityOrder, catalog.filter, palette,
-                        { target -> navigate.accept(if (target) NavigationDestination.ALL_TASKS
-                            else NavigationDestination.TODAY) },
-                        { navigate.accept(NavigationDestination.MANAGEMENT) })
-                })
+            TaskListToolbar(all, catalog, palette, listActions, navigate)
             Spacer(Modifier.fillMaxWidth().padding(bottom = 8.dp).height(1.dp)
                 .background(colorResource(R.color.journal_canopy_edge).copy(alpha = .6f)))
         }
@@ -271,6 +269,62 @@ internal fun TodayComposeScreen(
             if (historyExpanded) itemsIndexed(completed, key = { _, row -> historyKey(row) },
                 contentType = { _, _ -> "history-row" }) { _, row ->
                 CompletedRow(row, palette, actions)
+            }
+        }
+    }
+}
+
+/** List controls belong to the same lazy list; the filter form and scope rule stay shared. */
+@Composable
+private fun TaskListToolbar(
+    all: Boolean,
+    catalog: TaskListCatalog,
+    palette: DayPalette,
+    actions: BiConsumer<TaskListFilter, Boolean?>,
+    navigate: Consumer<NavigationDestination>,
+) {
+    val context = LocalContext.current
+    val foreground = colorResource(R.color.journal_canopy_ink)
+    val selectScope = Consumer<Boolean> { target ->
+        navigate.accept(if (target) NavigationDestination.ALL_TASKS else NavigationDestination.TODAY)
+    }
+    val priority = TaskListStateOwner.priorityFor(all, catalog.priorityOrder)
+    val filtered = catalog.filter.active() || priority != all
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        for (targetAll in listOf(false, true)) {
+            val active = targetAll == all
+            val shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
+            val tag = if (targetAll) "${context.packageName}:id/navigation_all_tasks" else "today:scope:today"
+            Box(Modifier.height(48.dp).widthIn(min = 58.dp)
+                .clickable(role = Role.Tab) {
+                    TaskListControls.selectTab(all, targetAll, catalog.priorityOrder, catalog.filter, actions, selectScope)
+                }
+                .semantics { selected = active }.testTag(tag)
+                .padding(top = 9.dp)
+                .then(if (active) Modifier.background(Color(palette.leaf1), shape)
+                    .border(1.dp, Color(palette.leaf1Edge), shape) else Modifier)
+                .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center) {
+                BasicText(stringResource(if (targetAll) R.string.task_list_all else R.string.task_list_today),
+                    style = TextStyle(color = if (active) Color(palette.ink) else foreground,
+                        fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal))
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.height(48.dp).widthIn(min = 58.dp)
+            .clickable(role = Role.Button) {
+                TaskListControls.showFilter(context, all, catalog.priorityOrder, catalog.filter,
+                    palette, actions, selectScope) { navigate.accept(NavigationDestination.MANAGEMENT) }
+            }
+            .testTag("${context.packageName}:id/task_list_filter").padding(vertical = 5.dp)
+            .background(colorResource(R.color.journal_canopy_surface), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Image(painterResource(R.drawable.nav_options), contentDescription = null,
+                    modifier = Modifier.size(18.dp), colorFilter = ColorFilter.tint(foreground))
+                BasicText(stringResource(if (filtered) R.string.journal_filter_active else R.string.task_list_filter),
+                    style = TextStyle(color = foreground, fontSize = 13.sp))
             }
         }
     }
