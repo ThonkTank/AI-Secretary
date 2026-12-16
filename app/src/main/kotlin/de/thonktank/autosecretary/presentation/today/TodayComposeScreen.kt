@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -295,15 +296,14 @@ private fun TaskListToolbar(
             val active = targetAll == all
             val shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
             val tag = if (targetAll) "${context.packageName}:id/navigation_all_tasks" else "today:scope:today"
-            // Match the native toggle-button contract: even a selected scope may correct its filter.
-            // Android can omit the click action for an already selected Role.Tab.
+            // Expose the native checked-button contract, not Tab's selected-only action.
+            // A tap selects the scope; the authoritative snapshot still owns the checked value.
             BasicText(
                 text = stringResource(if (targetAll) R.string.task_list_all else R.string.task_list_today),
                 modifier = Modifier.height(48.dp).widthIn(min = 58.dp)
-                    .clickable(role = Role.Button) {
+                    .toggleable(value = active, role = Role.Button, onValueChange = {
                         TaskListControls.selectTab(all, targetAll, catalog.priorityOrder, catalog.filter, actions, selectScope)
-                    }
-                    .semantics { selected = active }.testTag(tag)
+                    }).testTag(tag)
                     .padding(top = 9.dp)
                     .then(if (active) Modifier.background(Color(palette.leaf1), shape)
                         .border(1.dp, Color(palette.leaf1Edge), shape) else Modifier)

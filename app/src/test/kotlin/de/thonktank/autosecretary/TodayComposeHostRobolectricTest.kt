@@ -110,17 +110,23 @@ class TodayComposeHostRobolectricTest {
             val today = compose.onNodeWithTag("today:scope:today")
             val all = compose.onNodeWithTag("${host.context.packageName}:id/navigation_all_tasks")
             bind(host, TodayUiModel.empty(), catalog, all = true, listActions = apply, navigate = navigate)
-            all.assertIsSelected()
-            today.assertIsNotSelected()
-            // The label, selection and click must belong to one node before merging.
+            all.assertIsOn()
+            today.assertIsOff()
+            // Label, checked state and the single click action belong to one unmerged node.
             compose.onNodeWithTag("today:scope:today", useUnmergedTree = true)
                 .assertTextEquals(host.context.getString(R.string.task_list_today))
-                .assertIsNotSelected().assertHasClickAction()
+                .assertIsOff().assertHasClickAction()
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             compose.onNodeWithTag("${host.context.packageName}:id/navigation_all_tasks", useUnmergedTree = true)
                 .assertTextEquals(host.context.getString(R.string.task_list_all))
-                .assertIsSelected().assertHasClickAction()
+                .assertIsOn().assertHasClickAction()
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            for (tag in listOf("today:scope:today", "${host.context.packageName}:id/navigation_all_tasks")) {
+                val config = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config
+                assertTrue(config.contains(SemanticsActions.OnClick))
+                assertTrue(!config.contains(SemanticsActions.CustomActions) ||
+                    config[SemanticsActions.CustomActions].isEmpty())
+            }
             compose.onNodeWithText(host.context.getString(R.string.journal_filter_active)).assertIsDisplayed()
             all.performClick()
             compose.runOnIdle { assertTrue(sequence.isEmpty()) }
@@ -130,11 +136,11 @@ class TodayComposeHostRobolectricTest {
                 assertEquals(listOf(filter.withStatus(TaskListFilter.Status.ACTIVE) to false), changes)
                 assertEquals(listOf(NavigationDestination.TODAY), navigation)
             }
-            all.assertIsSelected() // navigation request is not an optimistic scope change.
+            all.assertIsOn() // navigation request is not an optimistic scope change.
             bind(host, TodayUiModel.empty(), TaskListCatalog.empty(), all = false,
                 listActions = apply, navigate = navigate)
-            today.assertIsSelected()
-            all.assertIsNotSelected()
+            today.assertIsOn()
+            all.assertIsOff()
             compose.onNodeWithText(host.context.getString(R.string.task_list_filter)).assertIsDisplayed()
             all.performClick()
             compose.runOnIdle {
@@ -143,7 +149,7 @@ class TodayComposeHostRobolectricTest {
             }
             // The selected Today control still has a meaningful status-repair action.
             bind(host, TodayUiModel.empty(), catalog, all = false, listActions = apply, navigate = navigate)
-            today.assertIsSelected().assertHasClickAction().performClick()
+            today.assertIsOn().assertHasClickAction().performClick()
             compose.runOnIdle {
                 assertEquals(listOf("filter", "navigation", "navigation", "filter"), sequence)
                 assertEquals(listOf(filter.withStatus(TaskListFilter.Status.ACTIVE) to false,

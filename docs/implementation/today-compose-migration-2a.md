@@ -124,14 +124,25 @@ Einklappen, Virtualisierung, gesperrtes Undo, identische Titel, exakte Occurrenc
 Entfernung erst nach autoritativem Read. Der native Vergleichspfad bleibt bis 2C.
 Neue CI, visuelle Typografie-/Unterstreichungsparität und Geräteabnahme stehen aus.
 
-Filter-Controls: Der bisher als AndroidView gebundene Listenheader ist jetzt Teil
-der Compose-Liste; die Statuskorrektur bei Heute-Wechsel und der vorhandene
-Filterdialog bleiben gemeinsame Aufrufgrenzen, ohne zweiten Filterzustand.
-Scope-Auswahl bleibt autoritativ; Ressource-IDs für die bestehende
-Gerätereise bleiben als Semantics-Tags erhalten. Eine Hostprobe prüft die
-Reihenfolge Statuskorrektur → Navigation, unveränderte Suche/Sortierwahl und
-den autoritativen Scopewechsel. Der bestehende Filterdialog bleibt unverändert
-in Verhalten und Form. [API37-Rotnachweis 767f0145](https://github.com/ThonkTank/AI-Secretary/actions/runs/49824777961/job/153516937086): 3/100 Geräteproben scheitern am klickbaren Text „Heute“. Der Scope-Tab trägt nun Text, Klick, Auswahl und Tag auf demselben BasicText-Knoten statt auf verschachtelten Knoten; Größe, Innenabstand und gemeinsame Aktionsregel bleiben. Die Hostprobe prüft auch den ungemergten Knoten. [Android-Hierarchie 85b80037](https://github.com/ThonkTank/AI-Secretary/actions/runs/49852586644/job/153615795755): derselbe sichtbare Heute-Knoten trägt Tag und Text, ist selected=true, aber clickable=false; Alle ist unselektiert und klickbar. Kein Locator- oder Scrollproblem. Der native Vergleich verwendet AccessibilityRoles.toggleButton; Compose verwendet jetzt Role.Button statt Role.Tab und behält die autoritative selected-Semantik sowie dieselbe Aktion. Auch ein erneuter Heute-Tap kann einen unpassenden Filterstatus korrigieren. Die drei bestehenden Preview-Reisen prüfen die stabilen Tags mit Text und Klickbarkeit vor dem echten Tap sowie beide Auswahlzustände und Klickbarkeit danach; native Textsuche und fachliche Menü-/Restore-/Recreation-Assertions bleiben erhalten. Die Hostprobe prüft zusätzlich Rolle und Statuskorrektur ohne Navigation beim bereits ausgewählten Heute. Grün- und Pixelnachweis offen.
+Filter-Controls: Der Listenheader gehört zur Compose-Liste; die Statuskorrektur
+bei Heute-Anwahl und der vorhandene Filterdialog bleiben gemeinsame Aufrufgrenzen,
+ohne zweiten Filterzustand. Zwei tatsächliche Android-Rotbefunde: [Role.Tab](https://github.com/ThonkTank/AI-Secretary/actions/runs/49852586644/job/153615795755)
+exponiert die aktive Auswahl ohne Klickaktion; [Role.Button mit selected](https://github.com/ThonkTank/AI-Secretary/actions/runs/49889619668/job/153746966850)
+exponiert beide Klickaktionen, aber keinen ausgewählten Scope. Entsprechend der
+[Bauanleitung in #487](https://github.com/ThonkTank/AI-Secretary/issues/487) nutzt
+der Scope-Button jetzt `toggleable(value = active, role = Role.Button)` statt
+`clickable + selected`, passend zum checkable/checked-Vertrag der nativen
+`AccessibilityRoles.toggleButton`. Das Callback wählt wie bisher den Scope an,
+auch beim bereits aktiven Heute; kein optimistischer Boolean oder zweiter Klick.
+Hostprobe: ToggleableState On/Off, Beschriftung, Rolle, genau eine Klickaktion,
+Statuskorrektur auch ohne Navigation, unveränderte Suche/Sortierwahl.
+Die vorhandenen Preview- und Reorder-Reisen prüfen beide beschrifteten
+ID-Knoten mit Checkable, Checked und Klickbarkeit vor/nach realem Tap sowie
+die tatsächlich exponierte ACTION_CLICK; der native Vergleich behält Selected
+und prüft zusätzlich Checked. Die gemeinsame Fehlerdiagnose liest die wirklichen
+Android-Knoten inkl. Zustand und Aktionsliste. Alle Fachassertions bleiben;
+Grün- und physischer Pixelnachweis offen. Falls die gezielte Toggle-Gegenprobe
+erneut fehlschlägt, keine weitere Rollenvariation ohne neue Node-Evidenz.
 
 Noch offen: Schnitt 2B (unabhängige Sonderkarten-/Menü-/Restore-Paritätsprüfung, vollständiger
 Task-Level-Reorder und Pending-Drop-Reconciliation, Filterdialog-/Toolbar-Parität, listenweite Exit-Animation und

@@ -189,9 +189,15 @@ final class TodayProductInteractionScenario {
             var activity = preview ? session.launchComposeTodayPreview() : session.launch();
             for (boolean all : new boolean[]{false, true}) {
                 View root = activity.getWindow().getDecorView();
-                if (all) {
+                if (preview) {
+                    if (all) ScopeAccessibility.select(instrumentation, true);
+                    else ScopeAccessibility.assertScope(instrumentation, false);
+                } else if (all) {
                     object(device, By.res(context.getPackageName(), "navigation_all_tasks")).click();
-                    object(device, By.res(context.getPackageName(), "navigation_all_tasks").selected(true));
+                    object(device, By.res(context.getPackageName(), "navigation_all_tasks")
+                            .selected(true).checkable(true).checked(true));
+                    object(device, By.text(context.getString(R.string.task_list_today))
+                            .clickable(true).checkable(true).checked(false));
                 }
                 device.waitForIdle();
                 Rect aBounds = object(device, By.descStartsWith(context.getString(R.string.today_open_task, first))).getVisibleBounds();
