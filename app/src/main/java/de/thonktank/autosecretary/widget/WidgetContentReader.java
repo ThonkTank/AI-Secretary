@@ -18,7 +18,6 @@ final class WidgetContentReader {
     private final WidgetDashboardMapper mapper;
     private LocalDate preparedDay;
     private WidgetDashboardUiModel currentDashboard;
-    private CalendarResult currentCalendar;
     private Long nextDeadline;
 
     WidgetContentReader(Supplier<LocalDate> reconcile, Function<LocalDate, Dashboard> dashboard,
@@ -32,16 +31,11 @@ final class WidgetContentReader {
     void prepare(PresentationInvalidationCause cause, LocalDate day, long nowMillis) {
         boolean newDay = !day.equals(preparedDay);
         boolean initial = cause == PresentationInvalidationCause.INITIAL;
-        if (newDay || initial || cause == PresentationInvalidationCause.CALENDAR
-                || cause == PresentationInvalidationCause.CALENDAR_POLICY)
-            currentCalendar = null;
         if (newDay || initial || cause == PresentationInvalidationCause.DATABASE
                 || (nextDeadline != null && nowMillis >= nextDeadline)) {
             currentDashboard = null;
             preparedDay = null;
-            LocalDate actualDay = reconcile.get();
-            if (!actualDay.equals(day)) currentCalendar = null;
-            preparedDay = actualDay;
+            preparedDay = reconcile.get();
         }
     }
 
@@ -60,7 +54,6 @@ final class WidgetContentReader {
             nextDeadline = next;
             currentDashboard = mapper.map(fresh, day);
         }
-        if (currentCalendar == null) currentCalendar = calendar.get();
-        return new WidgetPresenter.CycleData(currentDashboard, currentCalendar, palette);
+        return new WidgetPresenter.CycleData(currentDashboard, calendar.get(), palette);
     }
 }
