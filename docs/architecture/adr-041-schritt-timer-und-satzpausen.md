@@ -26,7 +26,11 @@ Altzeilen wird die Restzeit einmal aus der Epoch-Deadline bestimmt. Ist sie posi
 neue monotone Deadline und Bootkennung gemeinsam gespeichert. Die Epoch-Deadline bleibt
 zur Erkennung verspäteter Alarme unverändert. Bei Fälligkeit endet die Sitzung genau einmal.
 Ohne lesbare aktuelle Kennung oder erfolgreichen Prozesscache bleibt die Wiederherstellung
-ausstehend. Ein neuer Satz mit notwendiger Pause kann dann nicht gebucht werden. Pause,
+ausstehend. Die Fokuskarte zeigt dann einen Prüfstatus statt einer Restzeit. Die Sitzung
+tickt nicht und bleibt zurücksetzbar. Eine solche Satzpause hat bei der Anzeige Vorrang,
+sperrt die nächste Eingabe und lässt sich weiterhin überspringen. Beim Wechsel in den
+Vordergrund versucht der TimerManager die ausstehende Wiederherstellung erneut.
+Ein neuer Satz mit notwendiger Pause kann dann nicht gebucht werden. Pause,
 Fortsetzen, Zurücksetzen und Überspringen werden ebenfalls persistiert. Der reguläre Neusatzbefehl
 prüft laufende oder pausierte REST-Sitzungen in seiner Ausführungstransaktion und schreibt die
 notwendige neue Pause gemeinsam mit Fortschritt und XP. Erst der erfolgreiche äußerste Commit

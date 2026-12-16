@@ -606,6 +606,8 @@ public final class TaskWritePathTest {
         var snapshot = cold.snapshot();
         assertTrue(snapshot.restBlocks(step));
         assertEquals(rest, snapshot.forStep(step));
+        assertTrue(snapshot.recoveryPending(rest));
+        assertTrue(snapshot.recoveryPending(other));
         assertFalse(composition(cold).today.steps.recordSetResult(step, new SetResult(8)).changed());
         assertEquals(bookings, repository.today.rewardBookings(occurrence.id).size());
         assertEquals(rest, store.find(rest.id));
@@ -619,6 +621,8 @@ public final class TaskWritePathTest {
         var palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO);
         row.bind(model, palette, RepetitionInputState.idle(), snapshot, events);
         assertFalse(row.rewardAnchor().isClickable());
+        assertNotNull(visibleText(row, context.getString(R.string.timer_recovery_pending)));
+        assertNull(visibleText(row, context.getString(R.string.timer_pause)));
         assertNull(visibleText(row, "0:00"));
         assertTrue(visibleText(row, context.getString(R.string.timer_skip_rest)).performClick());
         var skip = events.lastToday(TodayAction.Kind.RESET_TIMER);
@@ -628,10 +632,15 @@ public final class TaskWritePathTest {
         assertEquals(other, store.find(duration));
         assertEquals(List.of(rest.id), cancelled);
         assertFalse(cold.snapshot().restBlocks(step));
+        assertFalse(cold.snapshot().recoveryPending(rest));
+        assertTrue(snapshot.recoveryPending(rest));
         assertTrue(snapshot.restBlocks(step));
+        assertEquals(bookings, repository.today.rewardBookings(occurrence.id).size());
         row.bind(model, palette, RepetitionInputState.idle(), cold.snapshot(), events);
         assertTrue(row.rewardAnchor().isClickable());
         assertNull(visibleText(row, context.getString(R.string.timer_skip_rest)));
+        assertTrue(visibleText(row, context.getString(R.string.timer_reset)).performClick());
+        assertEquals(duration, events.lastToday(TodayAction.Kind.RESET_TIMER).id);
     }
 
     private static android.view.View visibleText(android.view.View view, String text) {
@@ -659,6 +668,8 @@ public final class TaskWritePathTest {
         wallShift = 120_000;
         TimerManager cold = timers();
         cold.reconcile();
+        cold.finishIfDue(rest.id, rest.targetEpochMillis + 1, null);
+        assertTrue(cold.snapshot().recoveryPending(rest));
         cold.refreshCapabilities();
         assertTrue(cold.snapshot().restBlocks(step));
         assertEquals(rest, store.find(rest.id));
@@ -669,6 +680,7 @@ public final class TaskWritePathTest {
         cold.refreshCapabilities();
         assertEquals(List.of(rest.id), scheduled);
         assertEquals(rest, cold.snapshot().forStep(step));
+        assertFalse(cold.snapshot().recoveryPending(rest));
         assertEquals(0, notices.getActiveNotifications().length);
         millis = rest.targetElapsedRealtime;
         cold.finishIfDue(rest.id, rest.targetEpochMillis, null);
@@ -692,10 +704,16 @@ public final class TaskWritePathTest {
         boot = null;
         millis += 31_000;
         TimerManager cold = timers();
-        cold.reconcile();
         cold.finishIfDue(id, before.targetEpochMillis, null);
+        assertTrue(cold.snapshot().recoveryPending(before));
+        assertEquals(before, store.find(id));
+        cold = timers();
+        cold.executionCommitted(List.of(), List.of(before));
+        assertTrue(cold.snapshot().recoveryPending(before));
+        cold = timers();
         cold.pause(id);
-        assertNull(cold.snapshot().forStep(step));
+        assertEquals(before, cold.snapshot().forStep(step));
+        assertTrue(cold.snapshot().recoveryPending(before));
         assertEquals(before, store.find(id));
         assertTrue(cancelled.isEmpty());
         assertThrows(IllegalStateException.class,
