@@ -143,7 +143,8 @@ public final class TodayViewModel extends ViewModel {
         this.flows = flows;
         this.flowDeadlines = flowDeadlines;
         this.catalog = catalog;
-        this.contents = new TodayContentReader(clock::today, dashboard::prepareDate, dashboard::loadOverview, calendar::loadToday);
+        this.contents = new TodayContentReader(clock::today, dashboard::prepareDate,
+                dashboard::loadOverview, calendar::loadToday, calendar::isCurrent);
         this.preferences = preferences;
         this.clock = clock;
         this.logger = logger;
@@ -175,7 +176,7 @@ public final class TodayViewModel extends ViewModel {
         taskList = new TaskListStateOwner(savedState, todayCoordinator::rebind);
         if (timers != null) timers.addListener(timerListener);
         DashboardInvalidationRouting routing = new DashboardInvalidationRouting(
-                invalidations, this::loadedDashboardDate);
+                invalidations, this::loadedDashboardDate, contents::calendarExpired);
         if (collectionExecutor == null) {
             contentReads = LatestReadPipeline.prepared(routing.getContentChanges(), worker,
                     contents::prepare, ignored -> contents.read(), this::publishContent,
