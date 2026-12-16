@@ -240,7 +240,7 @@ public final class TimerManager {
                 else apply(change);
             }
         } catch (RuntimeException error) {
-            logger.error(TAG, "Could not recover the persisted timer", error);
+            logger.error(TAG, "Could not adopt the committed timer", error);
         }
     }
 
