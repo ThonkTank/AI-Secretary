@@ -25,7 +25,7 @@ public final class FlowGraphEdit {
         this.resources = Collections.unmodifiableList(new ArrayList<>(resources));
         this.bindings = Collections.unmodifiableList(new ArrayList<>(bindings));
         if (steps.isEmpty() || steps.size() != graph.stepIds.size()
-                || !waits.keySet().equals(new HashSet<>(graph.stepIds)) || waits.containsValue(null))
+                || !waits.keySet().equals(new HashSet<>(graph.stepIds)) || this.waits.containsValue(null))
             throw new IllegalArgumentException("Schritte, Kacheln und Wartezeiten passen nicht zusammen");
         Set<String> identities = new HashSet<>();
         for (int i = 0; i < steps.size(); i++) {
