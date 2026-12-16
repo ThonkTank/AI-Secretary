@@ -14,7 +14,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
@@ -25,6 +27,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,7 +53,6 @@ import de.thonktank.autosecretary.presentation.tasklist.TaskListDrop
 import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection
 import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner
 import de.thonktank.autosecretary.ui.today.CalendarLeafView
-import de.thonktank.autosecretary.ui.today.CompletedTodayView
 import de.thonktank.autosecretary.ui.today.EdgeAutoScroller
 import de.thonktank.autosecretary.ui.today.FocusCardUiModel
 import de.thonktank.autosecretary.ui.today.TaskListControls
@@ -67,6 +69,7 @@ private const val EMPTY = "today:empty"
 private const val HISTORY = "today:history"
 private const val HIDDEN = "today:hidden"
 private fun hiddenKey(row: TimelineTaskUiModel) = "hidden:${row.actionTarget.item.key()}"
+private fun historyKey(row: CompletedTaskUiModel) = "history:${row.occurrenceId}"
 
 /** One scroll container for the controls, open rows and history; only visible rows compose. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -108,8 +111,10 @@ internal fun TodayComposeScreen(
     // Only the presentation's disclosure is local; restoration still uses TodayAction.
     var hiddenExpanded by rememberSaveable { mutableStateOf(false) }
     val hidden = if (all) emptyList() else dashboard.hiddenTasks
+    val completed = dashboard.completedToday
+    var historyExpanded by rememberSaveable { mutableStateOf(false) }
     val standaloneKey = remember(dashboard, rows) { TodayListRows.standaloneFocusKey(dashboard, rows) }
-    val keys = remember(rows, hidden, hiddenExpanded, standaloneKey, dashboard.completedToday.isNotEmpty()) {
+    val keys = remember(rows, hidden, hiddenExpanded, standaloneKey, completed, historyExpanded) {
         buildList {
             add(CONTROLS)
             if (rows.isEmpty()) add(EMPTY) else addAll(rows.map { it.key })
@@ -118,7 +123,10 @@ internal fun TodayComposeScreen(
                 if (hiddenExpanded) addAll(hidden.map(::hiddenKey))
             }
             standaloneKey?.let { add(it) }
-            if (dashboard.completedToday.isNotEmpty()) add(HISTORY)
+            if (completed.isNotEmpty()) {
+                add(HISTORY)
+                if (historyExpanded) addAll(completed.map(::historyKey))
+            }
         }
     }
     var anchorKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -242,11 +250,55 @@ internal fun TodayComposeScreen(
                 Spacer(Modifier.height(9.dp))
             }
         }
-        if (dashboard.completedToday.isNotEmpty()) item(key = HISTORY, contentType = "history") {
-            // History and Undo still use their original, tested view in this slice.
-            AndroidView(factory = { CompletedTodayView(it, actions) },
-                modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
-                update = { it.bind(dashboard.completedToday, palette) })
+        if (completed.isNotEmpty()) {
+            item(key = HISTORY, contentType = "history-group") {
+                val description = stringResource(if (historyExpanded)
+                    R.string.completed_today_collapse else R.string.completed_today_expand)
+                Row(Modifier.fillMaxWidth().padding(top = 7.dp).height(48.dp)
+                    .clickable(role = Role.Button) { historyExpanded = !historyExpanded }
+                    .semantics {
+                        selected = historyExpanded
+                        contentDescription = description
+                    }.testTag(HISTORY).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    MobileText(pluralStringResource(R.plurals.completed_today, completed.size, completed.size),
+                        Color(palette.muted), 16, Modifier.weight(1f), serif = true, italic = true)
+                    Image(painterResource(if (historyExpanded) R.drawable.ic_expand_less else R.drawable.ic_expand_more),
+                        contentDescription = null, modifier = Modifier.size(24.dp),
+                        colorFilter = ColorFilter.tint(Color(palette.dot)))
+                }
+            }
+            if (historyExpanded) itemsIndexed(completed, key = { _, row -> historyKey(row) },
+                contentType = { _, _ -> "history-row" }) { _, row ->
+                CompletedRow(row, palette, actions)
+            }
+        }
+    }
+}
+
+/** Render only the projected historical occurrence; never derive Undo from a title or a balance. */
+@Composable
+private fun CompletedRow(row: CompletedTaskUiModel, palette: DayPalette, actions: TodayActionSink) {
+    Row(Modifier.fillMaxWidth().testTag("today:row:${historyKey(row)}")
+        .heightIn(min = 48.dp).padding(start = 12.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        MobileText(if (row.endedForToday) stringResource(R.string.today_ended_row, row.title) else row.title,
+            Color(palette.done), 16, Modifier.weight(1f), maxLines = if (row.endedForToday) 2 else 1)
+        MobileText("${row.awardedXp} XP", Color(palette.muted), 14)
+        if (row.undoAvailable) {
+            val description = stringResource(R.string.content_undo_task, row.title, row.awardedXp)
+            Box(Modifier.padding(start = 14.dp).height(48.dp).widthIn(min = 48.dp)
+                .clickable(role = Role.Button) { actions.emit(TodayAction.undoOccurrence(row.occurrenceId)) }
+                .semantics { contentDescription = description }
+                .testTag("today:history:undo:${row.occurrenceId}"),
+                contentAlignment = Alignment.Center) {
+                MobileText(stringResource(R.string.action_undo), Color(palette.hint), 17,
+                    Modifier.drawBehind {
+                        val y = size.height - 1.dp.toPx()
+                        drawLine(Color(palette.dot), Offset(0f, y), Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx())
+                    })
+            }
         }
     }
 }

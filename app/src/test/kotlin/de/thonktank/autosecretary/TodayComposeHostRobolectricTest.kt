@@ -88,6 +88,52 @@ class TodayComposeHostRobolectricTest {
         }
     }
 
+    @Test fun historyDisclosesOnlyVisibleRowsAndUndoesTheExactOccurrence() {
+        val history = (0 until 100).map { index ->
+            if (index == 99) CompletedTaskUiModel.endedForToday("run-$index", "Gleicher Titel", 8, true)
+            else CompletedTaskUiModel.of("run-$index", "Gleicher Titel", 8, index != 0)
+        }
+        fun model(entries: List<CompletedTaskUiModel>) =
+            TodayUiModel(XpProgress(0), null, emptyList(), entries)
+        val catalog = TaskListCatalog.empty()
+        val list = compose.onNodeWithTag("today:list")
+        val toggle = compose.onNodeWithTag("today:history")
+        withHost { host ->
+            bind(host, model(history), catalog, all = false)
+            toggle.assertIsDisplayed().assertIsNotSelected()
+            row("history:run-0").assertDoesNotExist()
+            toggle.performClick()
+            toggle.assertIsSelected()
+            row("history:run-0").assertIsDisplayed()
+            compose.onNodeWithTag("today:history:undo:run-0").assertDoesNotExist()
+            row("history:run-99").assertDoesNotExist()
+            // Controls, empty state and header precede the individually keyed history rows.
+            list.performScrollToIndex(102)
+            row("history:run-99").assertIsDisplayed()
+            row("history:run-0").assertDoesNotExist()
+            compose.onNodeWithText(host.context.getString(R.string.today_ended_row, "Gleicher Titel"))
+                .assertIsDisplayed()
+            val undo = compose.onNodeWithTag("today:history:undo:run-99")
+            undo.assertContentDescriptionEquals(host.context.getString(R.string.content_undo_task,
+                "Gleicher Titel", 8)).performClick()
+            compose.runOnIdle {
+                assertEquals(TodayAction.Kind.UNDO_OCCURRENCE, actions.single().kind)
+                assertEquals("run-99", actions.single().id)
+            }
+            // No speculative removal: the authoritative model decides when Undo has taken effect.
+            row("history:run-99").assertIsDisplayed()
+            bind(host, model(history.dropLast(1)), catalog, all = false)
+            row("history:run-99").assertDoesNotExist()
+            list.performScrollToIndex(2)
+            toggle.assertIsSelected()
+            row("history:run-0").assertIsDisplayed()
+            toggle.performClick()
+            toggle.assertIsNotSelected()
+            row("history:run-0").assertDoesNotExist()
+            compose.runOnIdle { assertEquals(1, actions.size) }
+        }
+    }
+
     @Test fun normalCardOnlyOpensAfterTheAuthoritativeSelectionIsPublished() {
         val focus = FocusTaskFixtures.task("task", "Morgenroutine")
             .occurrence("execution")
