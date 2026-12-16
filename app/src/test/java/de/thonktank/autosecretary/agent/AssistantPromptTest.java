@@ -12,7 +12,10 @@ import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
-import de.thonktank.autosecretary.domain.usecase.ToggleStep;
+import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
+import de.thonktank.autosecretary.domain.usecase.FlowProgression;
+import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
+import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.domain.usecase.UpdateTask;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
 import java.time.LocalDate;
@@ -213,14 +216,17 @@ public class AssistantPromptTest {
         TaskId id = create.execute(new TaskDefinition("Routine", 30, TaskSlot.MORNING, Recurrence.DAILY,
                 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null,
                 "Aufgabennotiz", definitions));
-        new MaterializeDueOccurrences(tasks, steps, today, new RoomTodayPlacementRepository(database.todayPlacements()),
+        var placements = new RoomTodayPlacementRepository(database.todayPlacements());
+        new MaterializeDueOccurrences(tasks, steps, today, placements,
                 new RoomFlowRepository(database), transactions, clock, ids).execute();
         var occurrence = today.openOccurrence(id, TaskSlot.MORNING);
         assertNotNull(occurrence);
         List<OccurrenceStep> execution = steps.occurrenceSteps(occurrence.id);
         assertEquals(101, execution.size());
         String completedId = execution.get(0).id;
-        new ToggleStep(tasks, steps, today, transactions, clock).execute(completedId);
+        new TodayExecution(tasks, steps, today, placements, transactions, clock,
+                ComboPolicySource.defaults(), FlowProgression.NONE, StepExecutionService.RestPause.NONE)
+                .steps.toggleStep(completedId);
         assertTrue(steps.findOccurrenceStep(completedId).done);
         int xp = today.xp();
 

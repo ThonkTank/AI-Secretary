@@ -194,7 +194,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertTrue(scheduled.isEmpty());
 
         Map<String, List<String>> afterFirst = domainSnapshot();
-        var second = useCases.today.recordSetResult.execute(stepId, new SetResult(12));
+        var second = useCases.today.steps.recordSetResult(stepId, new SetResult(12));
         assertFalse("Persisted rest must reject even a direct command before platform work", second.changed());
         assertEquals(afterFirst, domainSnapshot());
         List<TimerSession> persisted = new RoomTimerSessionStore(database).forStep(stepId);
@@ -206,17 +206,17 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(List.of(persisted.get(0).id), scheduled);
         assertEquals(persisted.get(0).id, timers.snapshot().forStep(stepId).id);
         assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
-                useCases.today.recordRepetitionResult.execute(stepId, 12).status);
+                useCases.today.steps.recordRepetitionResult(stepId, 12).status);
         assertEquals(afterFirst, domainSnapshot());
 
         timers.reset(persisted.get(0).id);
         while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
-        assertTrue(useCases.today.recordRepetitionResult.execute(stepId, 12).changed());
+        assertTrue(useCases.today.steps.recordRepetitionResult(stepId, 12).changed());
         assertEquals(List.of(13, 12),
                 repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
         Map<String, List<String>> afterSecond = domainSnapshot();
         assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
-                useCases.today.recordSetResult.execute(stepId, new SetResult(12)).status);
+                useCases.today.steps.recordSetResult(stepId, new SetResult(12)).status);
         assertEquals(afterSecond, domainSnapshot());
         List<TimerSession> nextRest = new RoomTimerSessionStore(database).forStep(stepId);
         assertEquals(1, nextRest.size());
@@ -248,11 +248,11 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals("Required rest must survive reopening without platform work", 1, reopened.size());
         assertEquals(1, before.size());
         assertEquals(before.get(0).id, reopened.get(0).id);
-        assertFalse(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+        assertFalse(useCases.today.steps.recordSetResult(stepId, new SetResult(12)).changed());
         recovered.reconcile();
         assertEquals(List.of(reopened.get(0).id), recoveredAlarms);
         assertEquals(reopened.get(0).id, recovered.snapshot().forStep(stepId).id);
-        assertFalse(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+        assertFalse(useCases.today.steps.recordSetResult(stepId, new SetResult(12)).changed());
         assertEquals(afterFirst, domainSnapshot());
     }
 
@@ -294,7 +294,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(TimerSession.Kind.REST, rest.get(0).kind);
         assertTrue(scheduled.isEmpty());
         assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
-                useCases.today.recordSetResult.execute(stepId, new SetResult(12)).status);
+                useCases.today.steps.recordSetResult(stepId, new SetResult(12)).status);
         assertEquals(committed, domainSnapshot());
         assertEquals(rest, store.forStep(stepId));
 
@@ -324,7 +324,7 @@ public final class TodayActionIntegrationRobolectricTest {
         var timers = new TimerManager(store, scheduler, new TimerNotificationPublisher(context),
                 timerClock, timerQueue::addLast, logger);
         String stepId = mountRestTraining(timers);
-        assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+        assertTrue(useCases.today.steps.recordSetResult(stepId, new SetResult(12)).changed());
         while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
         TimerSession first = store.forStep(stepId).get(0);
         assertEquals(List.of(first.id), scheduled);
@@ -335,7 +335,7 @@ public final class TodayActionIntegrationRobolectricTest {
         TimerSession paused = store.find(first.id);
         assertEquals(TimerSession.State.PAUSED, paused.state);
         assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
-                useCases.today.recordRepetitionResult.execute(stepId, 12).status);
+                useCases.today.steps.recordRepetitionResult(stepId, 12).status);
         assertEquals(afterFirst, domainSnapshot());
         assertEquals(paused, store.find(first.id));
 
@@ -358,7 +358,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 + "WHEN NEW.kind='REST' BEGIN SELECT RAISE(ABORT,'test rest failure'); END");
         try {
             assertThrows(RuntimeException.class,
-                    () -> useCases.today.recordSetResult.execute(stepId, new SetResult(13)));
+                    () -> useCases.today.steps.recordSetResult(stepId, new SetResult(13)));
             assertEquals(before, domainSnapshot());
             assertEquals(List.of(finished), store.forStep(stepId));
             assertEquals(finished, timers.snapshot().forStep(stepId));
@@ -369,7 +369,7 @@ public final class TodayActionIntegrationRobolectricTest {
             sql.execSQL("DROP TRIGGER reject_rest_insert");
         }
 
-        assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(13)).changed());
+        assertTrue(useCases.today.steps.recordSetResult(stepId, new SetResult(13)).changed());
         assertEquals(List.of(12, 13),
                 repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
         List<TimerSession> replacement = store.forStep(stepId);
@@ -418,7 +418,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(List.of(rest.get(0).id), attempted);
         assertEquals(rest, store.forStep(stepId));
         assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
-                useCases.today.recordSetResult.execute(stepId, new SetResult(12)).status);
+                useCases.today.steps.recordSetResult(stepId, new SetResult(12)).status);
         assertEquals(committed, domainSnapshot());
 
         List<String> recoveredAlarms = new ArrayList<>();
@@ -435,11 +435,11 @@ public final class TodayActionIntegrationRobolectricTest {
         TimerManager timers = queuedRestManager(timerQueue::addLast, scheduled);
         String stepId = mountRestTraining(timers);
         var store = new RoomTimerSessionStore(database);
-        assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+        assertTrue(useCases.today.steps.recordSetResult(stepId, new SetResult(12)).changed());
         assertEquals(1, store.forStep(stepId).size());
         assertFalse(timerQueue.isEmpty());
 
-        useCases.today.finishStepForToday.execute(stepId);
+        useCases.today.steps.finishStepForToday(stepId);
         assertTrue(repository.steps.findOccurrenceStep(stepId).done);
         assertTrue(store.forStep(stepId).isEmpty());
         Map<String, List<String>> completed = domainSnapshot();
@@ -459,7 +459,7 @@ public final class TodayActionIntegrationRobolectricTest {
         Map<String, List<String>> before = domainSnapshot();
 
         assertThrows(IllegalStateException.class, () -> useCases.transactions.inTransaction(() -> {
-            assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+            assertTrue(useCases.today.steps.recordSetResult(stepId, new SetResult(12)).changed());
             assertEquals(1, store.forStep(stepId).size());
             assertTrue(timerQueue.isEmpty());
             throw new IllegalStateException("test outer rollback");
@@ -469,10 +469,10 @@ public final class TodayActionIntegrationRobolectricTest {
         assertTrue(timerQueue.isEmpty());
 
         useCases.transactions.inTransaction(() -> {
-            assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+            assertTrue(useCases.today.steps.recordSetResult(stepId, new SetResult(12)).changed());
             assertEquals(1, store.forStep(stepId).size());
             assertTrue(timerQueue.isEmpty());
-            useCases.today.finishStepForToday.execute(stepId);
+            useCases.today.steps.finishStepForToday(stepId);
             return null;
         });
         assertTrue(repository.steps.findOccurrenceStep(stepId).done);
@@ -522,7 +522,7 @@ public final class TodayActionIntegrationRobolectricTest {
 
             // The timer worker is still inside the platform scheduler with its monitor held.
             // A direct set command must commit without needing that monitor or the timer queue.
-            assertTrue(writer.submit(() -> useCases.today.recordSetResult.execute(stepId, new SetResult(12)))
+            assertTrue(writer.submit(() -> useCases.today.steps.recordSetResult(stepId, new SetResult(12)))
                     .get(10, TimeUnit.SECONDS).changed());
             assertEquals(List.of(12), repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
             List<TimerSession> sessions = store.forStep(stepId);
@@ -533,7 +533,7 @@ public final class TodayActionIntegrationRobolectricTest {
                     .findFirst().orElseThrow();
             assertEquals(25, rest.totalSeconds);
             Map<String, List<String>> committed = domainSnapshot();
-            assertFalse(writer.submit(() -> useCases.today.recordRepetitionResult.execute(stepId, 12))
+            assertFalse(writer.submit(() -> useCases.today.steps.recordRepetitionResult(stepId, 12))
                     .get(10, TimeUnit.SECONDS).changed());
             assertEquals(committed, domainSnapshot());
             assertTrue(scheduled.isEmpty());
@@ -544,7 +544,7 @@ public final class TodayActionIntegrationRobolectricTest {
             timers.reset(rest.id);
             timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
             defaultSeconds.set(45);
-            assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+            assertTrue(useCases.today.steps.recordSetResult(stepId, new SetResult(12)).changed());
             timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
             TimerSession next = store.forStep(stepId).stream().filter(s -> s.kind == TimerSession.Kind.REST)
                     .findFirst().orElseThrow();
@@ -553,7 +553,7 @@ public final class TodayActionIntegrationRobolectricTest {
             assertEquals(duration, store.find(duration.id));
             timers.reset(next.id);
             timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
-            assertTrue(useCases.today.recordSetResult.execute(stepId, new SetResult(12)).changed());
+            assertTrue(useCases.today.steps.recordSetResult(stepId, new SetResult(12)).changed());
             timerExecutor.submit(() -> { }).get(10, TimeUnit.SECONDS);
             assertTrue(repository.steps.findOccurrenceStep(stepId).done);
             assertTrue(store.forStep(stepId).isEmpty());
@@ -675,7 +675,7 @@ public final class TodayActionIntegrationRobolectricTest {
         useCases.today.materializeDue.execute();
         String occurrence = repository.today.openOccurrences().stream()
                 .filter(item -> item.taskId.equals(completed)).findFirst().orElseThrow().id;
-        useCases.today.complete.execute(occurrence);
+        useCases.today.occurrences.completeOccurrence(occurrence);
         add("Aufgabe", TaskSlot.MORNING);
         List<TaskStepDefinition> steps = Arrays.asList(
                 StepTestFixtures.definition("start", 0, "Waschen", 0, 0,
@@ -739,7 +739,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 .filter(item -> item.taskId.equals(id)).findFirst().orElseThrow().id;
         List<de.thonktank.autosecretary.domain.model.OccurrenceStep> current =
                 repository.steps.occurrenceSteps(occurrence);
-        for (int i = 0; i < 5; i++) useCases.today.toggleStep.execute(current.get(i).id);
+        for (int i = 0; i < 5; i++) useCases.today.steps.toggleStep(current.get(i).id);
         mount();
         title("Lange Aufgabe");
         assertEquals(9, viewModel.state().getValue().feature.focus.rows.size());
@@ -1020,10 +1020,10 @@ public final class TodayActionIntegrationRobolectricTest {
         assertNotNull(other);
         String targetStep = repository.steps.occurrenceSteps(target.id).get(0).id;
         String otherStep = repository.steps.occurrenceSteps(other.id).get(0).id;
-        useCases.today.toggleStep.execute(targetStep);
+        useCases.today.steps.toggleStep(targetStep);
         int xpBeforeHarvest = repository.today.xp();
         String owner = ComboProgress.taskOwner(task);
-        RewardReceipt harvest = useCases.today.harvest.execute(target.id);
+        RewardReceipt harvest = useCases.today.occurrences.harvestOccurrence(target.id);
         assertTrue(harvest.xp > 0);
         RewardBooking original = harvest.bookings.get(0);
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
@@ -1068,11 +1068,11 @@ public final class TodayActionIntegrationRobolectricTest {
 
         reopen();
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(target.id).state);
-        useCases.today.undoOccurrence.execute(target.id);
+        useCases.today.occurrences.undoOccurrence(target.id);
         assertEquals(xpBeforeHarvest, repository.today.xp());
         assertEquals(1L, repository.today.rewardBookings(target.id).stream()
                 .filter(row -> original.id.equals(row.reversesBookingId)).count());
-        RewardReceipt again = useCases.today.harvest.execute(target.id);
+        RewardReceipt again = useCases.today.occurrences.harvestOccurrence(target.id);
         assertTrue(again.xp > 0);
         assertNotEquals(original.transactionId, again.transactionId);
         assertEquals(xpBeforeHarvest + again.xp, repository.today.xp());
@@ -1082,7 +1082,7 @@ public final class TodayActionIntegrationRobolectricTest {
         // A stale history command from yesterday must not reverse the new harvest.
         day = day.plusDays(1);
         var beforeLateUndo = domainSnapshot();
-        useCases.today.undoOccurrence.execute(target.id);
+        useCases.today.occurrences.undoOccurrence(target.id);
         assertEquals(beforeLateUndo, domainSnapshot());
     }
 
@@ -1098,7 +1098,7 @@ public final class TodayActionIntegrationRobolectricTest {
         Occurrence target = repository.today.openOccurrence(task, TaskSlot.MORNING);
         Occurrence other = repository.today.openOccurrence(task, TaskSlot.EVENING);
         String step = repository.steps.occurrenceSteps(target.id).get(0).id;
-        assertEquals(0, useCases.today.recordRepetitionResult.execute(step, 0).xp);
+        assertEquals(0, useCases.today.steps.recordRepetitionResult(step, 0).xp);
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
         assertTrue(repository.today.rewardBookings(target.id).isEmpty());
         int xp = repository.today.xp();
@@ -1115,7 +1115,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(other.id, repository.today.openOccurrence(task, TaskSlot.EVENING).id);
         assertEquals(other.sortOrder, repository.today.findOccurrence(other.id).sortOrder);
         var after = domainSnapshot();
-        useCases.today.undoOccurrence.execute(target.id);
+        useCases.today.occurrences.undoOccurrence(target.id);
         assertEquals(after, domainSnapshot());
     }
 
@@ -1128,7 +1128,7 @@ public final class TodayActionIntegrationRobolectricTest {
         day = day.plusDays(1);
         useCases.today.materializeDue.execute();
         Occurrence target = repository.today.openOccurrence(task, TaskSlot.MORNING);
-        RewardReceipt harvested = useCases.today.harvest.execute(target.id);
+        RewardReceipt harvested = useCases.today.occurrences.harvestOccurrence(target.id);
         assertTrue(harvested.xp > 0);
         Occurrence conflict = repository.today.openOccurrence(task, TaskSlot.MORNING);
         assertNotNull(conflict);
@@ -1167,18 +1167,18 @@ public final class TodayActionIntegrationRobolectricTest {
                 MissedOccurrenceMode.COLLAPSE, List.of()));
         useCases.today.materializeDue.execute();
         Occurrence target = repository.today.openOccurrence(task, TaskSlot.MORNING);
-        assertTrue(useCases.today.harvest.execute(target.id).xp > 0);
+        assertTrue(useCases.today.occurrences.harvestOccurrence(target.id).xp > 0);
         // Defensive legacy/corrupt snapshot, not a state produced by regular COLLAPSE planning.
         Occurrence conflict = new Occurrence("defensive-collapse-open", task, day.plusDays(1),
                 TaskSlot.MORNING, OccurrenceState.OPEN, 0, null);
         repository.today.insertOccurrence(conflict);
         assertEquals(conflict.id, repository.today.openOccurrence(task, TaskSlot.MORNING).id);
-        var mapper = new DashboardUiMapper(new AndroidUiTextProvider(context));
+        var mapper = DashboardTexts.projection(new AndroidUiTextProvider(context));
         var history = mapper.mapOverview(useCases.today.loadDashboard.execute(day), day).completedToday
                 .stream().filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
         assertFalse(history.undoAvailable);
         var before = domainSnapshot();
-        useCases.today.undoOccurrence.execute(target.id);
+        useCases.today.occurrences.undoOccurrence(target.id);
         assertEquals(before, domainSnapshot());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
     }
@@ -1192,7 +1192,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 created.catalogOrder, false, null, TaskBoundKind.FOREVER, null, null, null,
                 null, ""));
         assertNull(repository.today.openOccurrence(task));
-        RewardReceipt closed = useCases.today.closeOngoing.execute(task);
+        RewardReceipt closed = useCases.today.occurrences.closeCondition(task);
         assertTrue(closed.xp > 0);
         Occurrence target = repository.today.occurrences(task).get(0);
         assertEquals(OccurrenceKind.CONDITION, target.kind);
@@ -1202,18 +1202,18 @@ public final class TodayActionIntegrationRobolectricTest {
                 TaskSlot.EVENING, OccurrenceState.OPEN, 0, null);
         repository.today.insertOccurrence(conflict);
         assertNotNull(repository.today.findOccurrence(conflict.id));
-        var mapper = new DashboardUiMapper(new AndroidUiTextProvider(context));
+        var mapper = DashboardTexts.projection(new AndroidUiTextProvider(context));
         var history = mapper.mapOverview(useCases.today.loadDashboard.execute(day), day).completedToday
                 .stream().filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
         assertFalse(history.undoAvailable);
         var before = domainSnapshot();
-        useCases.today.undoOccurrence.execute(target.id);
+        useCases.today.occurrences.undoOccurrence(target.id);
         assertEquals(before, domainSnapshot());
         repository.today.deleteOccurrence(conflict.id);
         assertTrue(mapper.mapOverview(useCases.today.loadDashboard.execute(day), day).completedToday
                 .stream().filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow()
                 .undoAvailable);
-        assertEquals(-closed.xp, useCases.today.undoOccurrence.execute(target.id).xp);
+        assertEquals(-closed.xp, useCases.today.occurrences.undoOccurrence(target.id).xp);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(target.id).state);
         assertFalse(repository.catalog.findTask(task).conditionDone);
         assertFalse(repository.catalog.findTask(task).archived);
@@ -1223,7 +1223,7 @@ public final class TodayActionIntegrationRobolectricTest {
         TaskId task = add("Flow-Schutz", TaskSlot.MORNING);
         useCases.today.materializeDue.execute();
         Occurrence target = repository.today.openOccurrence(task, TaskSlot.MORNING);
-        RewardReceipt harvested = useCases.today.harvest.execute(target.id);
+        RewardReceipt harvested = useCases.today.occurrences.harvestOccurrence(target.id);
         assertTrue(harvested.xp > 0);
         // Defensive persisted FLOW_STEP fixture with a reversible original booking.
         // Regular graph execution has its own lifecycle and does not create this harvest.
@@ -1232,11 +1232,11 @@ public final class TodayActionIntegrationRobolectricTest {
         repository.today.updateOccurrence(flow);
         assertEquals(OccurrenceKind.FLOW_STEP, repository.today.findOccurrence(target.id).kind);
         assertNull(repository.today.openOccurrence(task, target.slot));
-        var mapper = new DashboardUiMapper(new AndroidUiTextProvider(context));
+        var mapper = DashboardTexts.projection(new AndroidUiTextProvider(context));
         assertFalse(mapper.mapOverview(useCases.today.loadDashboard.execute(day), day).completedToday
                 .stream().anyMatch(row -> target.id.equals(row.occurrenceId)));
         var before = domainSnapshot();
-        useCases.today.undoOccurrence.execute(target.id);
+        useCases.today.occurrences.undoOccurrence(target.id);
         assertEquals(before, domainSnapshot());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
     }
@@ -1283,7 +1283,7 @@ public final class TodayActionIntegrationRobolectricTest {
         useCases.today.materializeDue.execute();
         Occurrence target = repository.today.openOccurrence(task, TaskSlot.MORNING);
         int xp = repository.today.xp();
-        assertEquals(0, useCases.today.harvest.endForToday(target.id, day).xp);
+        assertEquals(0, useCases.today.occurrences.endForToday(target.id, day).xp);
         assertEquals(OccurrenceState.ENDED_FOR_TODAY, repository.today.findOccurrence(target.id).state);
         Occurrence backlog = repository.today.openOccurrence(task, TaskSlot.MORNING);
         assertNotNull(backlog);
@@ -1319,7 +1319,7 @@ public final class TodayActionIntegrationRobolectricTest {
         mount();
         var target = viewModel.state().getValue().today().openTasks.get(0).row.actionTarget;
         var current = repository.steps.occurrenceSteps(target.item.id);
-        useCases.today.toggleStep.execute(current.get(0).id);
+        useCases.today.steps.toggleStep(current.get(0).id);
 
         viewModel.dispatch(TodayAction.requestEndDay(target));
         viewModel.dispatch(TodayAction.confirmEndDay(viewModel.state().getValue().firstRequest().id));
@@ -1401,7 +1401,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 new ClockInvalidationSource(clock, observer -> () -> { }), Runnable::run);
         AndroidUiTextProvider texts = new AndroidUiTextProvider(context);
         DashboardPresenter presenter = new DashboardPresenter(clock, useCases.today.loadDashboard,
-                useCases.today.materializeDue, new DashboardUiMapper(texts));
+                DashboardTexts.projection(texts), useCases.currentDay(() -> { }));
         viewModel = new TodayViewModel(useCases.today, useCases.catalog, presenter,
                 calendar, preferences, clock, logger, texts, invalidations, timers, destination -> { }, new SavedStateHandle(),
                 new DirectExecutor(), Runnable::run);

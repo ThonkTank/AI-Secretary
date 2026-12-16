@@ -69,7 +69,7 @@ public final class TaskWritePathTest {
         assertTrue(stored.ongoing);
         assertEquals("Abnahme erfolgt", stored.conditionText);
         assertEquals("Agent", stored.title);
-        app.today.closeOngoing.execute(id);
+        app.today.occurrences.closeCondition(id);
         assertTrue(repository.catalog.findTask(id).conditionDone);
     }
 
@@ -101,7 +101,7 @@ public final class TaskWritePathTest {
         assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, app.catalog.moveTaskStep.execute(
                 new StepMoveRequest(TaskStepId.of(original.id), target, Optional.empty())));
         assertEquals(repository.today.openOccurrence(target).id, database.steps().occurrenceStep(stepId).occurrenceId);
-        app.today.toggleStep.execute(stepId, null);
+        app.today.steps.toggleStep(stepId, null);
         assertTrue(database.steps().occurrenceStep(stepId).done);
         assertEquals(archive, database.steps().occurrenceStep(stepId).legacyActualRepetitions);
         assertTrue(database.steps().repetitionResults(stepId).isEmpty());
@@ -115,7 +115,7 @@ public final class TaskWritePathTest {
                 StepPrescription.forAmount(StepAmount.setsReps(2, 8)), original.note, original.activationKind));
         database.getOpenHelper().getWritableDatabase().execSQL(
                 "UPDATE occurrence_steps SET actualRepetitions=? WHERE id=?", new Object[]{"original", stepId});
-        app.today.recordSetResult.execute(stepId, new SetResult(6));
+        app.today.steps.recordSetResult(stepId, new SetResult(6));
         assertEquals("original", database.steps().occurrenceStep(stepId).legacyActualRepetitions);
         var existing = repository.steps.findOccurrenceStep(stepId);
         assertThrows(android.database.sqlite.SQLiteConstraintException.class,
@@ -154,7 +154,7 @@ public final class TaskWritePathTest {
         app.today.materializeDue.execute();
         String stepId = repository.steps.occurrenceSteps(repository.today.openOccurrence(id).id).get(0).id;
         timers.start(stepId, "Satzpause", TimerSession.Kind.REST, 20);
-        assertTrue(app.today.toggleStep.execute(stepId, null).bookings.isEmpty());
+        assertTrue(app.today.steps.toggleStep(stepId, null).bookings.isEmpty());
         assertEquals(1, database.timers().forStep(stepId).size());
         assertTrue(cancelled.isEmpty());
     }
@@ -164,7 +164,7 @@ public final class TaskWritePathTest {
         timers.start(stepId, "Schritt", TimerSession.Kind.DURATION, 10);
         TimerSession obsolete = timers.snapshot().forStep(stepId);
         rejectAlarmCancellation = true;
-        assertFalse(app.today.toggleStep.execute(stepId, null).bookings.isEmpty());
+        assertFalse(app.today.steps.toggleStep(stepId, null).bookings.isEmpty());
         assertTrue(repository.steps.findOccurrenceStep(stepId).done);
         assertTrue(database.timers().forStep(stepId).isEmpty());
         millis += 10_000;
@@ -178,7 +178,7 @@ public final class TaskWritePathTest {
         database.getOpenHelper().getWritableDatabase().execSQL(
                 "CREATE TRIGGER reject_timer_delete BEFORE DELETE ON timer_sessions "
                         + "BEGIN SELECT RAISE(ABORT,'test failure'); END");
-        assertThrows(RuntimeException.class, () -> app.today.toggleStep.execute(stepId, null));
+        assertThrows(RuntimeException.class, () -> app.today.steps.toggleStep(stepId, null));
         var stored = repository.steps.findOccurrenceStep(stepId);
         assertFalse(stored.done);
         assertTrue(repository.today.rewardBookings(stored.occurrenceId).isEmpty());
@@ -255,18 +255,18 @@ public final class TaskWritePathTest {
         var occurrence = training();
         String step = repository.steps.occurrenceSteps(occurrence.id).get(0).id;
         String timer = startTimer(step);
-        assertTrue(app.today.recordSetResult.execute(step, new SetResult(5)).restStarted);
+        assertTrue(app.today.steps.recordSetResult(step, new SetResult(5)).restStarted);
         assertNotNull(database.timers().find(timer));
         TimerSession rest = new RoomTimerSessionStore(database).forStep(step).stream()
                 .filter(TimerSession::activeRest).findFirst().orElseThrow();
-        app.today.correctSetResult.execute(step, 0, new SetResult(6));
+        app.today.steps.correctSetResult(step, 0, new SetResult(6));
         assertNotNull(database.timers().find(timer));
-        assertFalse(app.today.recordSetResult.execute(step, new SetResult(8)).changed());
+        assertFalse(app.today.steps.recordSetResult(step, new SetResult(8)).changed());
         timers.reset(rest.id);
-        app.today.recordSetResult.execute(step, new SetResult(8));
+        app.today.steps.recordSetResult(step, new SetResult(8));
         assertNull(database.timers().find(timer));
         int bookings = repository.today.rewardBookings(occurrence.id).size();
-        app.today.recordSetResult.execute(step, new SetResult(8));
+        app.today.steps.recordSetResult(step, new SetResult(8));
         assertEquals(bookings, repository.today.rewardBookings(occurrence.id).size());
         assertEquals(List.of(rest.id, timer), cancelled);
     }
@@ -276,7 +276,7 @@ public final class TaskWritePathTest {
         var rows = repository.steps.occurrenceSteps(occurrence.id);
         String quantitative = rows.get(0).id;
         String other = rows.get(1).id;
-        app.today.recordSetResult.execute(quantitative, new SetResult(4));
+        app.today.steps.recordSetResult(quantitative, new SetResult(4));
         String rest = new RoomTimerSessionStore(database).forStep(quantitative).stream()
                 .filter(TimerSession::activeRest).findFirst().orElseThrow().id;
         String firstTimer = startTimer(quantitative);
@@ -311,15 +311,15 @@ public final class TaskWritePathTest {
         String deferredTimer = startTimer(deferred);
         String currentTimer = startTimer(current);
         assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, deferred));
-        assertFalse(app.today.completeRemainingSteps.execute(occurrence.id).bookings.isEmpty());
+        assertFalse(app.today.occurrences.completeRemainingSteps(occurrence.id).bookings.isEmpty());
         assertNull(database.timers().find(currentTimer));
         assertNotNull(database.timers().find(deferredTimer));
-        app.today.harvest.endForToday(occurrence.id, day);
+        app.today.occurrences.endForToday(occurrence.id, day);
         day = day.plusDays(1);
         assertFalse(app.today.settlePreviousPartialOccurrences.execute());
         app.today.materializeDue.execute();
         assertNotNull(database.timers().find(deferredTimer));
-        app.today.finishStepForToday.execute(deferred);
+        app.today.steps.finishStepForToday(deferred);
         assertNull(database.timers().find(deferredTimer));
     }
 
@@ -331,7 +331,7 @@ public final class TaskWritePathTest {
         String deferredTimer = startTimer(deferred);
         String skippedTimer = startTimer(skipped);
         assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, deferred));
-        app.today.harvest.endForToday(occurrence.id, day);
+        app.today.occurrences.endForToday(occurrence.id, day);
         assertNull(database.timers().find(skippedTimer));
         assertNotNull(database.timers().find(deferredTimer));
         timers.start(skipped, "Alter Auftrag", TimerSession.Kind.REST, 2);
@@ -364,7 +364,7 @@ public final class TaskWritePathTest {
         database.getOpenHelper().getWritableDatabase().execSQL(
                 "UPDATE tasks SET ongoing=1, conditionText='Freigabe' WHERE id=?",
                 new Object[]{occurrence.taskId.value});
-        app.today.closeOngoing.execute(occurrence.taskId);
+        app.today.occurrences.closeCondition(occurrence.taskId);
         assertNull(database.timers().find(timer));
         assertTrue(repository.catalog.findTask(occurrence.taskId).conditionDone);
         assertTrue(cancelled.contains(timer));

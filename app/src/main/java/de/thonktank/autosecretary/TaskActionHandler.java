@@ -21,7 +21,7 @@ final class TaskActionHandler {
     TaskActionHandler(TodayUseCases today, Runnable prepareCurrentDay) {
         this(new Actions() {
             @Override public void complete(String occurrenceId) {
-                today.complete.execute(occurrenceId);
+                today.occurrences.completeOccurrence(occurrenceId);
             }
             @Override public void defer(String occurrenceId) {
                 today.moveItem.execute(
@@ -29,7 +29,7 @@ final class TaskActionHandler {
                         occurrenceId, de.thonktank.autosecretary.domain.usecase.MoveTodayItem.Action.LATER);
             }
             @Override public void toggleStep(String stepId) {
-                today.toggleStep.execute(stepId, null);
+                today.steps.toggleStep(stepId, null);
             }
             @Override public void prepareCurrentDay() {
                 prepareCurrentDay.run();

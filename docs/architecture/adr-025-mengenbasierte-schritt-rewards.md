@@ -34,6 +34,13 @@ Beim Tageswechsel werden positive Teilmengen alter offener Vorkommen automatisch
 Ist-Werten abgeschlossen. Bereits positive Gefäß-XP werden anschließend automatisch geerntet.
 Null- und unberührte Arbeit erzeugt dadurch weder XP noch Kombo. Der Ablauf ist idempotent.
 
+Beim Modus `ACCUMULATE` bleibt ein nachgeholter Termin absichtlich auf sein ursprüngliches
+Datum datiert. Eine aktive Schrittbuchung des heutigen Tages hält ihn bei wiederholter
+Tagesvorbereitung offen. So bleiben weitere Sätze und „Für heute beenden“ möglich.
+Beim nächsten Tageswechsel greift wieder die reguläre Abrechnung. Im Modus `COLLAPSE`
+bleibt die Abrechnung einer noch akzeptierten Widget-Aktion vor dem Ersetzen des alten
+Termins erhalten.
+
 Das Gefäß zeigt die tatsächlich erntbaren XP. Sein Wasserstand verwendet dagegen die Summe der
 Ist-Schritt-XP relativ zur Summe der eingefrorenen beziehungsweise noch projizierten Plan-XP und
 ist bei 100 Prozent gedeckelt.
