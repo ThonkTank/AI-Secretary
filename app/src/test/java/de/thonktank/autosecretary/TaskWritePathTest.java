@@ -647,7 +647,7 @@ public final class TaskWritePathTest {
     }
 
     @Test public void refreshRestoresSameBootRestOnceAndOnlyRealExpiryNotifies() {
-        org.robolectric.Shadows.shadowOf((android.app.Application) context)
+        org.robolectric.shadow.api.Shadow.<org.robolectric.shadows.ShadowApplication>extract(context.getApplicationContext())
                 .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
         var notices = context.getSystemService(android.app.NotificationManager.class);
         String step = repository.steps.occurrenceSteps(training().id).get(0).id;
