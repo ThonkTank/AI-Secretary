@@ -8,6 +8,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
+import de.thonktank.autosecretary.domain.model.RewardPolicy;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.SetResult;
 import de.thonktank.autosecretary.domain.model.StepAmount;
@@ -277,23 +278,16 @@ public final class StepExecutionService {
 
     private RewardReceipt adjustQuantitativeReward(Occurrence occurrence, OccurrenceStep step,
                                                     String transactionId, RewardLedger ledger) {
-        int currentXp = ledger.stepVesselXp(step.id);
         int currentCombo = ledger.stepVesselCombo(step.id);
-        Integer frozenPlan = ledger.stepVesselPlan(step.id);
-        boolean hasPlanBooking = frozenPlan != null;
         ComboProgress settled = combo(step.comboOwnerId, occurrence.taskId,
                 ComboProgress.Kind.STEP);
         RewardCalculator.StepReward calculated = rewards.step(settled,
                 occurrence.scheduledOn.equals(clock.today()));
-        int plannedXp = frozenPlan == null ? calculated.xp : frozenPlan;
-        long numerator = 0;
-        for (SetResult actual : step.repetitionProgress.results) numerator += actual.repetitions;
-        long denominator = plannedTotal(step.prescription.amount);
-        int desiredXp = numerator == 0 || denominator <= 0 ? 0
-                : Math.toIntExact((plannedXp * numerator + denominator - 1) / denominator);
+        RewardPolicy.RecordedStep reward = RewardPolicy.recordedStep(step, ledger, calculated.xp);
+        int desiredXp = reward.totalXp;
         int desiredCombo = desiredXp <= 0 ? 0
-                : hasPlanBooking ? currentCombo : calculated.requestedComboDelta;
-        int xpDelta = desiredXp - currentXp;
+                : reward.frozen ? currentCombo : calculated.requestedComboDelta;
+        int xpDelta = reward.deltaXp;
         int requestedComboDelta = desiredCombo - currentCombo;
         if (xpDelta == 0 && requestedComboDelta == 0) {
             if (desiredXp > 0) obligationResolver.resolve(step.comboOwnerId,
@@ -303,9 +297,9 @@ public final class StepExecutionService {
         }
         ComboProgress.Change comboChange = settled.change(requestedComboDelta, clock.today());
         RewardBooking booking = new RewardBooking(newId(), transactionId, occurrence.id, step.id,
-                step.comboOwnerId, hasPlanBooking ? RewardBooking.Kind.STEP_ADJUSTMENT
+                step.comboOwnerId, reward.frozen ? RewardBooking.Kind.STEP_ADJUSTMENT
                 : RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL,
-                xpDelta, comboChange.appliedDelta, clock.today(), null, plannedXp);
+                xpDelta, comboChange.appliedDelta, clock.today(), null, reward.plannedXp);
         today.putCombo(comboChange.progress);
         today.insertRewardBooking(booking);
         if (desiredXp > 0) obligationResolver.resolve(step.comboOwnerId,
@@ -313,16 +307,6 @@ public final class StepExecutionService {
         else obligationResolver.reopen(step.comboOwnerId, occurrence, clock.today());
         return RewardReceipt.of(transactionId, Collections.singletonList(booking),
                 RewardReceipt.Target.VESSEL);
-    }
-
-    private static long plannedTotal(StepAmount amount) {
-        if (amount instanceof StepAmount.SetsReps) {
-            StepAmount.SetsReps value = (StepAmount.SetsReps) amount;
-            return (long) value.sets * value.repetitions;
-        }
-        if (amount instanceof StepAmount.Repetitions)
-            return ((StepAmount.Repetitions) amount).repetitions;
-        return 0;
     }
 
     private void finalizeZeroOccurrenceIfComplete(Occurrence occurrence) {

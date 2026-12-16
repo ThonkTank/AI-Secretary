@@ -437,11 +437,19 @@ public final class InMemoryExecutionRepository {
     public synchronized RewardBooking findRewardBooking(String id) { return bookings.get(id); }
 
     public synchronized long vesselXpForFlowStep(String runId, String ownerId) {
-        return bookings.values().stream().filter(value -> {
+        return vesselXpForFlowSteps(Map.of(runId, ownerId)).get(runId);
+    }
+
+    public synchronized Map<String, Long> vesselXpForFlowSteps(Map<String, String> ownersByRun) {
+        Map<String, Long> totals = new LinkedHashMap<>();
+        for (String id : ownersByRun.keySet()) totals.put(id, 0L);
+        for (RewardBooking value : bookings.values()) {
             Occurrence occurrence = occurrences.get(value.effectiveOccurrenceId);
-            return occurrence != null && runId.equals(occurrence.flowRunId)
-                    && ownerId.equals(value.ownerId) && value.target == RewardBooking.Target.VESSEL;
-        }).mapToLong(value -> value.xpDelta).sum();
+            if (occurrence != null && occurrence.flowRunId != null && value.target == RewardBooking.Target.VESSEL
+                    && value.ownerId.equals(ownersByRun.get(occurrence.flowRunId)))
+                totals.merge(occurrence.flowRunId, (long) value.xpDelta, Long::sum);
+        }
+        return totals;
     }
 
     public synchronized List<RewardBooking> rewardBookings(String occurrenceId) {
