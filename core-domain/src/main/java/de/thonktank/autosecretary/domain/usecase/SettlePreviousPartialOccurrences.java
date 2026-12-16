@@ -6,8 +6,6 @@ import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
-import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
@@ -20,21 +18,20 @@ public final class SettlePreviousPartialOccurrences {
     private final TodayPlacementRepository placements;
     private final Clock clock;
     private final TransactionRunner transactions;
-    private final FinishStepForToday finishStep;
+    private final StepExecutionService execution;
     private final OccurrenceCompletionService completion;
 
-    public SettlePreviousPartialOccurrences(CatalogRepository catalog, StepRepository steps,
+    SettlePreviousPartialOccurrences(StepRepository steps,
             TodayRepository today, TodayPlacementRepository placements,
             TransactionRunner transactions, Clock clock,
-            ComboPolicySource policies) {
+            StepExecutionService execution, OccurrenceCompletionService completion) {
         this.steps = steps;
         this.today = today;
         this.placements = placements;
         this.clock = clock;
         this.transactions = transactions;
-        finishStep = new FinishStepForToday(catalog, steps, today, transactions, clock, policies);
-        completion = new OccurrenceCompletionService(catalog, steps, today, placements, transactions, clock,
-                policies);
+        this.execution = execution;
+        this.completion = completion;
     }
 
     public boolean execute() {
@@ -60,21 +57,11 @@ public final class SettlePreviousPartialOccurrences {
             return false;
         boolean changed = false;
         for (OccurrenceStep step : steps.occurrenceSteps(occurrenceId)) {
-            if (!step.done && positivePartial(step))
-                changed |= !finishStep.execute(step.id).bookings.isEmpty();
+            if (step.hasPositivePartialResult())
+                changed |= !execution.finishStepForToday(step.id).bookings.isEmpty();
         }
         if (new RewardLedger(today.rewardBookings(occurrenceId)).netVesselXp() > 0)
             changed |= !completion.harvestOccurrence(occurrenceId).bookings.isEmpty();
         return changed;
     }
-
-    private static boolean positivePartial(OccurrenceStep step) {
-        if (step.repetitionProgress == null || step.repetitionProgress.results.isEmpty())
-            return false;
-        int total = 0;
-        for (de.thonktank.autosecretary.domain.model.SetResult value
-                : step.repetitionProgress.results) total += value.repetitions;
-        return total > 0;
-    }
-
 }

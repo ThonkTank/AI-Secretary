@@ -84,7 +84,7 @@ public final class StepQuickEditRobolectricTest {
         seed();
         EditableStep opened = cases.today.editStep.load(execution);
         assertFalse(opened.prescriptionProtected);
-        cases.today.recordSetResult.execute(execution, new SetResult(10));
+        cases.today.steps.recordSetResult(execution, new SetResult(10));
         List<String> before = snapshot("repetition_results", "reward_bookings", "stats", "combo_progress");
         assertTrue(cases.today.editStep.save(execution, opened.definition(),
                 definition(opened.definition(), "Neu", StepAmount.duration(75), RestTimerPolicy.off(), "Neue Notiz", 0, 0)));
@@ -97,7 +97,7 @@ public final class StepQuickEditRobolectricTest {
     }
 
     @Test public void completedExecutionKeepsItsCompletionAndPrescription() {
-        seed(); cases.today.finishStepForToday.execute(execution);
+        seed(); cases.today.steps.finishStepForToday(execution);
         EditableStep opened = cases.today.editStep.load(execution);
         assertTrue(opened.prescriptionProtected);
         assertTrue(cases.today.editStep.save(execution, opened.definition(),
@@ -173,8 +173,8 @@ public final class StepQuickEditRobolectricTest {
 
     @Test public void editActionFallsBackForCompletedOrphanAndSavesOnlyItsNote() {
         seed();
-        cases.today.recordSetResult.execute(execution, new SetResult(10));
-        cases.today.finishStepForToday.execute(execution);
+        cases.today.steps.recordSetResult(execution, new SetResult(10));
+        cases.today.steps.finishStepForToday(execution);
         db.steps().deleteTemplate(source);
         assertThrows(IllegalArgumentException.class, () -> cases.today.editStep.load(execution));
         OccurrenceStep before = repository.steps.findOccurrenceStep(execution);
@@ -569,7 +569,7 @@ public final class StepQuickEditRobolectricTest {
         mount(new SavedStateHandle());
         model.dispatch(TodayAction.createStep(occurrence)); idle();
         changeStep(createDraft(), EditorStepChange.title("Noch nicht speichern"));
-        cases.today.complete.execute(occurrence);
+        cases.today.occurrences.completeOccurrence(occurrence);
         List<String> before = snapshot("task_steps", "occurrence_steps", "occurrences", "task_write_receipts");
         model.saveStepDialog(); idle();
         assertEquals("Noch nicht speichern", createDraft().step.text);

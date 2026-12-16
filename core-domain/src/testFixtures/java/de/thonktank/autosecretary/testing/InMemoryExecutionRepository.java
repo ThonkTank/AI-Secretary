@@ -1,5 +1,10 @@
 package de.thonktank.autosecretary.testing;
 
+import de.thonktank.autosecretary.Clock;
+import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
+import de.thonktank.autosecretary.domain.usecase.FlowProgression;
+import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
+import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
@@ -63,6 +68,15 @@ public final class InMemoryExecutionRepository {
     public void pruneTodayPlacements() { /* This execution fixture has no placements. */ }
 
     public Set<String> hiddenToday(LocalDate day) { return java.util.Collections.emptySet(); }
+
+    public TodayExecution execution(Clock clock) {
+        return execution(clock, ComboPolicySource.defaults());
+    }
+
+    public TodayExecution execution(Clock clock, ComboPolicySource policies) {
+        return new TodayExecution(catalog, steps, today, placements, transactions, clock,
+                policies, FlowProgression.NONE, StepExecutionService.RestPause.NONE);
+    }
 
     public LoadDashboard dashboard() {
         LoadGraphFlowSheets graph = new LoadGraphFlowSheets(catalog, steps, today, flows,

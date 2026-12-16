@@ -86,8 +86,8 @@ public final class CurrentUpgradeSmokeRoomTest {
                                 .findFirst().orElseThrow();
                         assertEquals("upgrade-deferred-step", deferred.task.steps.get(0).id);
                         assertFalse(useCases.flows.runtime.activateReady());
-                        assertTrue(useCases.today.complete.execute(deferred.id).xp > 0);
-                        assertEquals(0, useCases.today.complete.execute(deferred.id).xp);
+                        assertTrue(useCases.today.occurrences.completeOccurrence(deferred.id).xp > 0);
+                        assertEquals(0, useCases.today.occurrences.completeOccurrence(deferred.id).xp);
                         continue;
                     }
                     assertFalse(activated);
@@ -358,7 +358,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                 assertEquals(1, count(sql, "SELECT done FROM occurrence_steps WHERE id='" + step + "'"));
                 assertEquals(initialNet, repo.rewardBookings(target).stream().mapToInt(b -> b.xpDelta).sum());
 
-                var undo = useCases.today.toggleStep.execute(step);
+                var undo = useCases.today.steps.toggleStep(step);
                 assertEquals(-8, undo.xp);
                 assertEquals(1, undo.bookings.size());
                 var counter = undo.bookings.get(0);
@@ -371,7 +371,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                 assertEquals(initialNet - 8, repo.rewardBookings(target).stream().mapToInt(b -> b.xpDelta).sum());
                 assertEquals(41, repo.xp());
 
-                var repeat = useCases.today.toggleStep.execute(step);
+                var repeat = useCases.today.steps.toggleStep(step);
                 assertEquals(10, repeat.xp);
                 assertEquals(1, repeat.bookings.size());
                 newEarned = repeat.bookings.get(0).id;
@@ -382,12 +382,12 @@ public final class CurrentUpgradeSmokeRoomTest {
                 assertEquals(expected, rows(sql, evidence));
 
                 // Same collect-ready command as the overview, not the focus vessel button.
-                var harvest = useCases.today.harvest.collectReady(target);
+                var harvest = useCases.today.occurrences.collectReadyOccurrence(target);
                 assertEquals(harvestXp, harvest.xp);
                 assertEquals(zeroHarvest ? 0 : 1, harvest.bookings.size());
                 assertEquals("COMPLETED", repo.findOccurrence(target).state.name());
                 assertEquals(41 + harvestXp, repo.xp());
-                assertEquals(0, useCases.today.harvest.collectReady(target).xp);
+                assertEquals(0, useCases.today.occurrences.collectReadyOccurrence(target).xp);
                 assertEquals(expected, rows(sql, evidence));
             } finally { migrated.close(); }
 
@@ -402,14 +402,14 @@ public final class CurrentUpgradeSmokeRoomTest {
                 assertEquals(10, repo.findRewardBooking(newEarned).xpDelta);
                 assertEquals("COMPLETED", repo.findOccurrence(target).state.name());
                 assertEquals(41 + harvestXp, repo.xp());
-                var undo = useCases.today.undoOccurrence.execute(target);
+                var undo = useCases.today.occurrences.undoOccurrence(target);
                 assertEquals(-harvestXp, undo.xp);
                 assertEquals(zeroHarvest ? 0 : 1, undo.bookings.size());
                 assertEquals("OPEN", repo.findOccurrence(target).state.name());
                 assertEquals(1, count(sql, "SELECT done FROM occurrence_steps WHERE id='" + step + "'"));
                 assertEquals(41, repo.xp());
                 assertEquals(0, repo.combo(taskOwner).points);
-                assertEquals(harvestXp, useCases.today.harvest.collectReady(target).xp);
+                assertEquals(harvestXp, useCases.today.occurrences.collectReadyOccurrence(target).xp);
                 assertEquals("COMPLETED", repo.findOccurrence(target).state.name());
                 assertEquals(41 + harvestXp, repo.xp());
                 assertEquals(zeroHarvest ? 0 : 3, count(sql, "SELECT COUNT(*) FROM reward_bookings "
@@ -727,7 +727,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                         .map(row -> row.position).toList());
                 assertEquals(expectedTarget, rows(sql, targetRows));
                 assertEquals(expectedOther, rows(sql, otherRows));
-                var undo = useCases.today.undoOccurrence.execute(target);
+                var undo = useCases.today.occurrences.undoOccurrence(target);
                 assertEquals(positive ? -7 : 0, undo.xp);
                 assertEquals(positive ? 1 : 0, undo.bookings.size());
                 if (positive) assertEquals("old-harvest", undo.bookings.get(0).reversesBookingId);

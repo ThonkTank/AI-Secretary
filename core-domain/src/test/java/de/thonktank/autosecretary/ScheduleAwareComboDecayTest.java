@@ -18,9 +18,7 @@ import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.usecase.ApplyComboDecay;
 import de.thonktank.autosecretary.domain.usecase.CreateTask;
-import de.thonktank.autosecretary.domain.usecase.CompleteOccurrence;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
-import de.thonktank.autosecretary.domain.usecase.ToggleStep;
 import de.thonktank.autosecretary.testing.InMemoryExecutionRepository;
 
 import org.junit.Test;
@@ -35,7 +33,7 @@ public final class ScheduleAwareComboDecayTest {
     @Test public void plannedOffDayDoesNotDecayAResolvedIntervalStep() {
         Fixture fixture = new Fixture(ComboPolicy.defaults());
         OccurrenceStep step = fixture.createIntervalTaskAndMaterialize();
-        new ToggleStep(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today, fixture.repository.transactions, fixture.clock).execute(step.id);
+        fixture.repository.execution(fixture.clock).steps.toggleStep(step.id);
 
         fixture.clock.date = MONDAY.plusDays(1);
         fixture.materialize.execute();
@@ -116,8 +114,7 @@ public final class ScheduleAwareComboDecayTest {
         fixture.decay.execute();
         Occurrence carried = fixture.repository.openOccurrences().get(0);
 
-        assertTrue(new CompleteOccurrence(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today, fixture.repository.placements, fixture.repository.transactions, fixture.clock)
-                .execute(carried.id).xp > 0);
+        assertTrue(fixture.repository.execution(fixture.clock).occurrences.completeOccurrence(carried.id).xp > 0);
         assertEquals(11, fixture.repository.combo(ComboProgress.taskOwner(first.taskId)).points);
     }
 
@@ -139,8 +136,7 @@ public final class ScheduleAwareComboDecayTest {
         assertEquals(MONDAY, first.tasks.get(0).occurrence.scheduledOn);
         assertEquals(2, first.tasks.get(0).backlogCount);
 
-        new CompleteOccurrence(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today, fixture.repository.placements, fixture.repository.transactions, fixture.clock)
-                .execute(first.tasks.get(0).occurrence.id);
+        fixture.repository.execution(fixture.clock).occurrences.completeOccurrence(first.tasks.get(0).occurrence.id);
         de.thonktank.autosecretary.domain.model.Dashboard next =
                 fixture.repository.dashboard().execute(fixture.clock.today());
         assertEquals(MONDAY.plusDays(1), next.tasks.stream().filter(value -> !value.done)
@@ -151,8 +147,7 @@ public final class ScheduleAwareComboDecayTest {
         // Completing a later execution must leave the older outstanding date open.
         Occurrence latest = fixture.repository.openOccurrences().stream()
                 .filter(value -> value.scheduledOn.equals(MONDAY.plusDays(2))).findFirst().orElseThrow();
-        new CompleteOccurrence(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today, fixture.repository.placements,
-                fixture.repository.transactions, fixture.clock).execute(latest.id);
+        fixture.repository.execution(fixture.clock).occurrences.completeOccurrence(latest.id);
         var outstanding = fixture.repository.openComboObligations(ComboProgress.taskOwner(latest.taskId), latest.slot);
         assertEquals(1, outstanding.size());
         assertEquals(MONDAY.plusDays(1), outstanding.get(0).scheduledOn);
