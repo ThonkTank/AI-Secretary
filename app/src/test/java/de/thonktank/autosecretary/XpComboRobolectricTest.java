@@ -42,7 +42,7 @@ import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
 import de.thonktank.autosecretary.presentation.DashboardPresenter;
-import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.presentation.DashboardTexts;
 import de.thonktank.autosecretary.infrastructure.AndroidAppLogger;
 import de.thonktank.autosecretary.timer.AndroidTimerClock;
 import de.thonktank.autosecretary.timer.AndroidTimerScheduler;
@@ -230,7 +230,7 @@ public final class XpComboRobolectricTest {
                 .filter(booking -> second.id.equals(booking.occurrenceStepId))
                 .mapToInt(booking -> booking.xpDelta).sum());
 
-        var mapper = new DashboardUiMapper((key, args) -> "Test");
+        var mapper = DashboardTexts.projection((key, args) -> "Test");
         var before = mapper.mapOverview(repository.dashboard().execute(today), today)
                 .openTasks.stream().filter(row -> occurrence.id.equals(row.row.itemId))
                 .findFirst().orElseThrow();
@@ -410,7 +410,7 @@ public final class XpComboRobolectricTest {
         assertEquals(12, vesselXp(occurrence.id, step.id));
         assertTrue(repository.steps.findOccurrenceStep(step.id).done);
         de.thonktank.autosecretary.presentation.today.FocusTaskUiModel focus =
-                new de.thonktank.autosecretary.presentation.DashboardUiMapper(
+                de.thonktank.autosecretary.presentation.DashboardTexts.projection(
                         new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(
                                 ApplicationProvider.getApplicationContext()))
                         .map(repository.dashboard()
@@ -612,7 +612,7 @@ public final class XpComboRobolectricTest {
                     wakeups.incrementAndGet();
                 });
         var presenter = new DashboardPresenter(clock, commands.loadDashboard,
-                new DashboardUiMapper(new AndroidUiTextProvider(context)), preparation);
+                DashboardTexts.projection(new AndroidUiTextProvider(context)), preparation);
         var assistant = new BundledAssistant(context,
                 new RoomAssistantTaskLookup(database.catalog(), app.catalog.loadAgentTaskCatalog));
         var workers = Executors.newFixedThreadPool(3);
@@ -919,9 +919,10 @@ public final class XpComboRobolectricTest {
         }
 
         DashboardPresenter presenter = new DashboardPresenter(clock, commands.loadDashboard,
-                materialization, new DashboardUiMapper(new AndroidUiTextProvider(
-                        ApplicationProvider.getApplicationContext())), commands.applyComboDecay,
-                commands.settlePreviousPartialOccurrences, app.flows.activateReadyFlows, () -> { });
+                DashboardTexts.projection(new AndroidUiTextProvider(ApplicationProvider.getApplicationContext())),
+                new CurrentDayPreparation(clock, commands.loadDashboard, materialization,
+                        commands.settlePreviousPartialOccurrences, commands.applyComboDecay,
+                        app.flows.activateReadyFlows, () -> { }));
         if (widget) {
             if (counterexample) {
                 new TaskActionHandler(commands, presenter::prepare).handle(new Intent()

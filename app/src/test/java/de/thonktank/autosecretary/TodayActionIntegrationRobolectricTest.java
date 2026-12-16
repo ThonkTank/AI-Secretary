@@ -1173,7 +1173,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 TaskSlot.MORNING, OccurrenceState.OPEN, 0, null);
         repository.today.insertOccurrence(conflict);
         assertEquals(conflict.id, repository.today.openOccurrence(task, TaskSlot.MORNING).id);
-        var mapper = new DashboardUiMapper(new AndroidUiTextProvider(context));
+        var mapper = DashboardTexts.projection(new AndroidUiTextProvider(context));
         var history = mapper.mapOverview(useCases.today.loadDashboard.execute(day), day).completedToday
                 .stream().filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
         assertFalse(history.undoAvailable);
@@ -1202,7 +1202,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 TaskSlot.EVENING, OccurrenceState.OPEN, 0, null);
         repository.today.insertOccurrence(conflict);
         assertNotNull(repository.today.findOccurrence(conflict.id));
-        var mapper = new DashboardUiMapper(new AndroidUiTextProvider(context));
+        var mapper = DashboardTexts.projection(new AndroidUiTextProvider(context));
         var history = mapper.mapOverview(useCases.today.loadDashboard.execute(day), day).completedToday
                 .stream().filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
         assertFalse(history.undoAvailable);
@@ -1232,7 +1232,7 @@ public final class TodayActionIntegrationRobolectricTest {
         repository.today.updateOccurrence(flow);
         assertEquals(OccurrenceKind.FLOW_STEP, repository.today.findOccurrence(target.id).kind);
         assertNull(repository.today.openOccurrence(task, target.slot));
-        var mapper = new DashboardUiMapper(new AndroidUiTextProvider(context));
+        var mapper = DashboardTexts.projection(new AndroidUiTextProvider(context));
         assertFalse(mapper.mapOverview(useCases.today.loadDashboard.execute(day), day).completedToday
                 .stream().anyMatch(row -> target.id.equals(row.occurrenceId)));
         var before = domainSnapshot();
@@ -1401,7 +1401,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 new ClockInvalidationSource(clock, observer -> () -> { }), Runnable::run);
         AndroidUiTextProvider texts = new AndroidUiTextProvider(context);
         DashboardPresenter presenter = new DashboardPresenter(clock, useCases.today.loadDashboard,
-                useCases.today.materializeDue, new DashboardUiMapper(texts));
+                DashboardTexts.projection(texts), useCases.currentDay(() -> { }));
         viewModel = new TodayViewModel(useCases.today, useCases.catalog, presenter,
                 calendar, preferences, clock, logger, texts, invalidations, timers, destination -> { }, new SavedStateHandle(),
                 new DirectExecutor(), Runnable::run);

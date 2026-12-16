@@ -36,7 +36,7 @@ import de.thonktank.autosecretary.domain.usecase.IdGenerator
 import de.thonktank.autosecretary.infrastructure.AppLogger
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider
 import de.thonktank.autosecretary.presentation.DashboardPresenter
-import de.thonktank.autosecretary.presentation.DashboardUiMapper
+import de.thonktank.autosecretary.presentation.DashboardTexts
 import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel
 import de.thonktank.autosecretary.presentation.navigation.AppDestination
 import de.thonktank.autosecretary.presentation.navigation.AppNavigator
@@ -130,7 +130,7 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
         }
     }
     val today = TodayViewModel(cases.today, cases.catalog,
-        DashboardPresenter(clock, cases.today.loadDashboard, DashboardUiMapper(texts), currentDay), calendar, preferences, clock, logger, texts,
+        DashboardPresenter(clock, cases.today.loadDashboard, DashboardTexts.projection(texts), currentDay), calendar, preferences, clock, logger, texts,
         invalidations, timers, navigator, SavedStateHandle(), todayWorker, mainExecutor)
     val management = TaskManagementViewModel(cases.catalog.loadTaskCatalog, cases.catalog.update,
         cases.catalog.moveScheduleEntry, cases.catalog.moveTaskStep, cases.catalog.swapTaskSteps, cases.catalog.delete,

@@ -31,7 +31,7 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
-import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.presentation.DashboardTexts;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
@@ -77,7 +77,7 @@ public final class DashboardRewardProjectionTest {
         DashboardTask sameOccurrenceDifferentObject = new DashboardTask(task, occurrence,
                 java.util.Arrays.asList(done, open), false, earned, TaskSlot.MORNING, 0, false);
 
-        TodayUiModel model = new DashboardUiMapper(new ResourceNames()).map(
+        TodayUiModel model = DashboardTexts.projection(new ResourceNames()).map(
                 new Dashboard(0, java.util.Arrays.asList(
                         completed, item, sameOccurrenceDifferentObject), combos), TODAY);
 
@@ -116,7 +116,7 @@ public final class DashboardRewardProjectionTest {
             items.add(new DashboardTask(task, occurrence, steps, false));
         }
         var formatted = new AtomicInteger();
-        DashboardUiMapper mapper = new DashboardUiMapper((resource, arguments) -> {
+        var mapper = DashboardTexts.projection((resource, arguments) -> {
             if (resource == R.string.step_amount_reps_summary) formatted.incrementAndGet();
             return Integer.toString(resource);
         });
@@ -126,6 +126,8 @@ public final class DashboardRewardProjectionTest {
         for (var entry : day.openTasks) {
             assertEquals(7, entry.detail.steps.size());
             assertEquals(7, entry.row.steps.size());
+            org.junit.Assert.assertSame(entry.row.actionTarget, entry.detail.actionTarget);
+            org.junit.Assert.assertSame(entry.row.reward, entry.detail.reward);
         }
         assertEquals(128, day.otherTasks.size());
         for (var entry : day.otherTasks) {
@@ -152,7 +154,7 @@ public final class DashboardRewardProjectionTest {
         var sheet = new FlowTaskSheet(placement, task, entries);
         var tomorrow = TaskResumption.deferUntil(TodayPlacement.Kind.FLOW_TASK_SHEET,
                 placement.id, "Morgen", TODAY.plusDays(1));
-        var day = new DashboardUiMapper(new ResourceNames()).mapOverview(new Dashboard(0, List.of(),
+        var day = DashboardTexts.projection(new ResourceNames()).mapOverview(new Dashboard(0, List.of(),
                 Map.of(), List.of(), List.of(sheet), List.of(), Set.of(), List.of(), List.of(tomorrow)), TODAY);
         var visible = day.openTasks.get(0).detail.steps;
         var all = day.otherTasks.get(0).detail.steps;
