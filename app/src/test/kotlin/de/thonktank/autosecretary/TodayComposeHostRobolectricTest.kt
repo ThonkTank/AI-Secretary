@@ -654,29 +654,6 @@ class TodayComposeHostRobolectricTest {
             val anchorY = row(anchor).fetchSemanticsNode().boundsInRoot.center.y
             assertTrue("Unexpected visible order: $source / $anchor", if (after) sourceY > anchorY else sourceY < anchorY)
         }
-        fun gesture(source: String, anchor: String, template: Boolean, abort: Boolean,
-                    duringHold: (() -> Unit)? = null) {
-            val list = compose.onNodeWithTag("today:list", useUnmergedTree = true)
-            val origin = list.fetchSemanticsNode().boundsInRoot.topLeft
-            val header = if (template) row(source) else compose.onNode(
-                hasTestTag("prototype:task-header") and hasAnyAncestor(hasTestTag("today:row:$source")),
-                useUnmergedTree = true)
-            val start = header.fetchSemanticsNode().boundsInRoot.center - origin
-            val destination = row(anchor).fetchSemanticsNode().boundsInRoot
-            val end = Offset(destination.center.x, destination.bottom - 3f) - origin
-            list.performTouchInput {
-                down(start)
-                advanceEventTime(700)
-                moveTo(start)
-                for (i in 1..12) moveTo(start + (end - start) * (i / 12f))
-            }
-            if (duringHold != null) {
-                compose.waitForIdle()
-                duringHold()
-            }
-            list.performTouchInput { if (abort) cancel() else up() }
-            compose.waitForIdle()
-        }
         withHost { host ->
             for (all in listOf(false, true)) {
                 val source = if (all) "template:template-a|MORNING" else "OCCURRENCE:run-a"
@@ -684,7 +661,7 @@ class TodayComposeHostRobolectricTest {
                 bind(host, if (all) TodayUiModel.empty() else model,
                     if (all) catalog else TaskListCatalog.empty(), all)
                 assertOrder(source, anchor, after = false)
-                gesture(source, anchor, all, abort = true)
+                dragTaskBetween(source, anchor, all, abort = true)
                 assertOrder(source, anchor, after = false)
                 compose.runOnIdle {
                     assertTrue(actions.isEmpty())
@@ -694,7 +671,7 @@ class TodayComposeHostRobolectricTest {
                     val inserted = Task.create(TaskId.of("template-before"), definition, due, 0L)
                     val changed = TaskListCatalog(TaskListFilter.defaults(), true,
                         listOf(object : TaskListCatalog.Placement(inserted, TaskSlot.MORNING) {}) + catalog.placements)
-                    gesture(source, anchor, all, abort = false) {
+                    dragTaskBetween(source, anchor, all, abort = false) {
                         bind(host, TodayUiModel.empty(), changed, all = true)
                     }
                     assertOrder(source, anchor, after = false)
@@ -704,7 +681,7 @@ class TodayComposeHostRobolectricTest {
                     }
                     bind(host, TodayUiModel.empty(), catalog, all = true)
                 }
-                gesture(source, anchor, all, abort = false)
+                dragTaskBetween(source, anchor, all, abort = false)
                 assertOrder(source, anchor, after = true)
                 compose.runOnIdle {
                     if (all) {
@@ -735,6 +712,94 @@ class TodayComposeHostRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test fun priorityDragMovesBothPlacementsOfEachDefinitionAsOneGroup() {
+        val definition = TaskDefinition.basic("Vorlage", TaskSlot.MORNING, Recurrence.DAILY,
+            1, 0, emptyList())
+        val due = LocalDate.of(2026, 12, 17)
+        val a = Task.create(TaskId.of("group-a"), definition, due, 1L)
+        val b = Task.create(TaskId.of("group-b"), definition, due, 2L)
+        val catalog = TaskListCatalog(TaskListFilter.defaults(), true, listOf(
+            object : TaskListCatalog.Placement(a, TaskSlot.MORNING) {},
+            object : TaskListCatalog.Placement(a, TaskSlot.EVENING) {},
+            object : TaskListCatalog.Placement(b, TaskSlot.MORNING) {},
+            object : TaskListCatalog.Placement(b, TaskSlot.EVENING) {},
+        ))
+        val aFirst = "template:group-a|MORNING"
+        val aLast = "template:group-a|EVENING"
+        val bFirst = "template:group-b|MORNING"
+        val bLast = "template:group-b|EVENING"
+        val original = listOf(aFirst, aLast, bFirst, bLast)
+        val moved = listOf(bFirst, bLast, aFirst, aLast)
+        fun assertOrder(expected: List<String>) {
+            val positions = expected.map { key ->
+                row(key).assertIsDisplayed()
+                row(key).fetchSemanticsNode().boundsInRoot.center.y
+            }
+            assertTrue("All placements must retain their relative order: $expected / $positions",
+                positions.zipWithNext().all { (first, second) -> first < second })
+        }
+        fun assertOnlyPriorityAction(source: TaskId, target: TaskId, after: Boolean) {
+            compose.runOnIdle {
+                assertTrue(actions.isEmpty())
+                val action = catalogActions.single() as TaskManagementAction.ReorderPriority
+                assertEquals(source, action.source)
+                assertEquals(target, action.target)
+                assertEquals(after, action.after)
+                catalogActions.clear()
+            }
+        }
+        withHost { host ->
+            bind(host, TodayUiModel.empty(), catalog, all = true)
+            assertOrder(original)
+            // Dropping one placement over another of the same definition is not a write.
+            dragTaskBetween(aFirst, aLast, template = true, abort = false)
+            assertOrder(original)
+            compose.runOnIdle {
+                assertTrue(actions.isEmpty())
+                assertTrue(catalogActions.isEmpty())
+            }
+            // Lift the second placement, but move the entire group after the target group.
+            dragTaskBetween(aLast, bLast, template = true, abort = false)
+            assertOrder(moved)
+            assertOnlyPriorityAction(a.id, b.id, after = true)
+            compose.runOnUiThread { host.rejectPendingDrop() }
+            compose.waitForIdle()
+            assertOrder(original)
+            // The opposite direction must use the first target boundary, not split the group.
+            dragTaskBetween(bLast, aFirst, template = true, abort = false, after = false)
+            assertOrder(moved)
+            assertOnlyPriorityAction(b.id, a.id, after = false)
+            compose.runOnUiThread { host.rejectPendingDrop() }
+            compose.waitForIdle()
+            assertOrder(original)
+        }
+    }
+
+    private fun dragTaskBetween(source: String, anchor: String, template: Boolean, abort: Boolean,
+                after: Boolean = true, duringHold: (() -> Unit)? = null) {
+        val list = compose.onNodeWithTag("today:list", useUnmergedTree = true)
+        val origin = list.fetchSemanticsNode().boundsInRoot.topLeft
+        val header = if (template) row(source) else compose.onNode(
+            hasTestTag("prototype:task-header") and hasAnyAncestor(hasTestTag("today:row:$source")),
+            useUnmergedTree = true)
+        val start = header.fetchSemanticsNode().boundsInRoot.center - origin
+        val destination = row(anchor).fetchSemanticsNode().boundsInRoot
+        val end = Offset(destination.center.x,
+            if (after) destination.bottom - 3f else destination.top + 3f) - origin
+        list.performTouchInput {
+            down(start)
+            advanceEventTime(700)
+            moveTo(start)
+            for (i in 1..12) moveTo(start + (end - start) * (i / 12f))
+        }
+        if (duringHold != null) {
+            compose.waitForIdle()
+            duringHold()
+        }
+        list.performTouchInput { if (abort) cancel() else up() }
+        compose.waitForIdle()
     }
 
     private fun row(key: String) = compose.onNodeWithTag("today:row:$key", useUnmergedTree = true)
