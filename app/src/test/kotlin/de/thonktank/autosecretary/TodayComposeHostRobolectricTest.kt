@@ -88,6 +88,8 @@ class TodayComposeHostRobolectricTest {
         }
     }
 
+    // History renders the same Android vector drawables as the hidden group.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun historyDisclosesOnlyVisibleRowsAndUndoesTheExactOccurrence() {
         val history = (0 until 100).map { index ->
             if (index == 99) CompletedTaskUiModel.endedForToday("run-$index", "Gleicher Titel", 8, true)
