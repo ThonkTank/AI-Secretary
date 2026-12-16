@@ -176,6 +176,8 @@ public final class GitHubUpdateRepository implements UpdateRepository {
             verifyBytes(update, apk, installed);
             VerifiedUpdate reusable = reusableCandidate(update, installed, candidates);
             if (reusable != null) return reusable;
+            // A process exit during adoption can leave the destination partial behind.
+            cleanObsoleteFiles(installed.versionCode);
             return publishCandidate(update, base, partial -> copyLegacy(apk, partial));
         }
     }

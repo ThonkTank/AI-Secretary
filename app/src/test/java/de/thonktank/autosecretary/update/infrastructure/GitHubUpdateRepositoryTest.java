@@ -391,6 +391,35 @@ public final class GitHubUpdateRepositoryTest {
         assertEquals(0, http.downloads.get());
     }
 
+    @Test public void offlineRestoreReclaimsInterruptedAdoptionBeforeCheckingSpace()
+            throws Exception {
+        byte[] apk = "signed".getBytes(StandardCharsets.UTF_8);
+        FakePackages packages = new FakePackages(2, 9, PACKAGE, SIGNER);
+        GitHubUpdateRepository original = repository(feed(9, apk, PACKAGE, SIGNER, COMMIT), packages);
+        UpdateInfo info = original.check().availableUpdate();
+        File legacy = new File(temporary.getRoot(), "update-9.apk");
+        Files.write(legacy.toPath(), apk);
+
+        // Recreate the disk state just before the atomic move, using the real bound name.
+        File bound = original.revalidate(info, legacy).apk;
+        File partial = new File(temporary.getRoot(), bound.getName().replace(".apk", ".partial"));
+        Files.move(bound.toPath(), partial.toPath());
+        File foreign = new File(temporary.getRoot(), "foreign.partial");
+        Files.write(foreign.toPath(), apk);
+        FakeHttp offline = new FakeHttp();
+        GitHubUpdateRepository restarted = new GitHubUpdateRepository(PACKAGE, "ThonkTank",
+                "AI-Secretary", "release-metadata.json", "AutoSecretary.apk", "forest-android-",
+                temporary.getRoot(), offline, packages, UpdateTrustPolicy.github(),
+                () -> partial.exists() ? 0L : apk.length);
+
+        assertEquals(bound, restarted.revalidate(info, legacy).apk);
+        assertFalse(partial.exists());
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(bound.toPath())));
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(legacy.toPath())));
+        assertEquals(sha256(apk), sha256(Files.readAllBytes(foreign.toPath())));
+        assertEquals(0, offline.downloads.get());
+    }
+
     @Test public void legacyAdoptionRequiresSpaceAndKeepsOldInstallerPath()
             throws Exception {
         byte[] apk = "signed".getBytes(StandardCharsets.UTF_8);
