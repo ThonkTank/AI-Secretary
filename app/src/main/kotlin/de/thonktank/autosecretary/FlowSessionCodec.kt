@@ -1,6 +1,6 @@
 package de.thonktank.autosecretary
 
-import de.thonktank.autosecretary.domain.model.FlowDelayPolicy
+import de.thonktank.autosecretary.domain.model.FlowTileGraph
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -18,8 +18,8 @@ internal object FlowSessionCodec : EditorSessionCodec() {
         writeInt(state.page)
         writeBoolean(state.form != null)
         state.form?.let { form ->
-            val fields = storedFields(form)
-            string(form.kind); nullable(form.id); writeInt(fields.size)
+            val (kind, fields) = storedForm(form)
+            string(kind); nullable(form.id); writeInt(fields.size)
             fields.forEach { (key, value) -> string(key); string(value) }
         }
         nullable(state.error); writeBoolean(state.loading); writeBoolean(state.loadFailed)
@@ -60,34 +60,85 @@ internal object FlowSessionCodec : EditorSessionCodec() {
 
     private fun DataOutputStream.ref(value: FlowSessionRevision) { string(value.id); string(value.draft.name) }
 
-    // Keep the version-1 checkpoint layout. Only this boundary knows the old wait field keys.
-    private fun storedFields(form: FlowEditorForm): Map<String, String> {
-        if (form.kind != "step" && form.kind != "cadence") return form.fields
-        val wait = requireNotNull(form.waitInput)
-        require(form.fields.keys.none { it in WAIT_FIELDS })
-        return form.fields + mapOf(
-            "duration" to wait.amountText,
-            "unit" to wait.unit.millis.toString(),
-            "ask" to wait.askOnStart.toString(),
+    // Keep the version-1 checkpoint layout. Form kinds and field keys belong only to this boundary.
+    private fun storedForm(form: FlowEditorForm): Pair<String, Map<String, String>> = when (form) {
+        is FlowEditorForm.Step -> "step" to buildMap {
+            put("name", form.nameText)
+            form.daysText?.let { put("days", it) }
+            put("duration", form.waitInput.amountText)
+            put("unit", form.waitInput.unit.millis.toString())
+            put("ask", form.waitInput.askOnStart.toString())
+            when (val position = form.position) {
+                null -> Unit
+                is FlowStepPosition.Relative -> {
+                    put("position.action", position.placement.name)
+                    put("position.target", position.targetId)
+                    put("position.label", position.label)
+                    if (position.branch) put("position.branch", "true")
+                }
+                is FlowStepPosition.Join -> {
+                    put("position.action", "JOIN")
+                    put("position.target", position.targetId)
+                    put("position.label", position.label)
+                }
+                is FlowStepPosition.After -> {
+                    put("position.action", "WIDTH")
+                    put("position.label", position.label)
+                    position.parents.forEach { put("position.after.$it", "true") }
+                }
+            }
+        }
+        is FlowEditorForm.Resource -> "resource" to mapOf(
+            "name" to form.nameText,
+            "total" to form.totalText,
+        )
+        is FlowEditorForm.Lease -> "lease" to mapOf(
+            "resource" to form.resourceId,
+            "quantity" to form.quantityText,
+            "from" to form.fromStepId,
+            "to" to form.toStepId,
+            "afterWait" to form.releaseAfterWait.toString(),
         )
     }
 
     private fun restoreForm(kind: String, id: String?, stored: Map<String, String>,
-                            draft: FlowEditorDraft): FlowEditorForm {
-        if (kind != "step" && kind != "cadence") return FlowEditorForm(kind, id, stored)
-        val defaults = FlowWaitInput.fromPolicy(id?.let { draft.waits.getValue(it) } ?: FlowDelayPolicy.fixed(0))
-        val fields = stored.toMutableMap()
-        val amount = fields.remove("duration") ?: defaults.amountText
-        val unit = fields.remove("unit")?.let { raw ->
+                            draft: FlowEditorDraft): FlowEditorForm = when (kind) {
+        "step", "cadence" -> restoreStep(id, stored, draft, legacyCadence = kind == "cadence")
+        "resource" -> FlowEditorForm.Resource(id, stored.getValue("name"), stored.getValue("total"))
+        "lease" -> FlowEditorForm.Lease(id, stored.getValue("resource"), stored.getValue("quantity"),
+            stored.getValue("from"), stored.getValue("to"), stored["afterWait"] == "true")
+        else -> error("Unbekannte gespeicherte Bearbeitung")
+    }
+
+    private fun restoreStep(id: String?, stored: Map<String, String>, draft: FlowEditorDraft,
+                            legacyCadence: Boolean): FlowEditorForm.Step {
+        val defaults = FlowEditorForm.Step.open(draft, id)
+        val unit = stored["unit"]?.let { raw ->
             requireNotNull(FlowWaitUnit.entries.find { it.millis.toString() == raw }) {
                 "Unbekannte gespeicherte Wartezeiteinheit"
             }
-        } ?: defaults.unit
-        val ask = fields.remove("ask")?.let { it == "true" } ?: defaults.askOnStart
-        return FlowEditorForm(kind, id, fields, FlowWaitInput(amount, unit, ask))
+        } ?: defaults.waitInput.unit
+        val position = restorePosition(stored, draft)
+        // Old cadence forms and unpositioned steps were completed from the current draft by the
+        // ViewModel. A positioned step deliberately omits days when it stops being a root.
+        val days = stored["days"] ?: if (position == null || legacyCadence) defaults.daysText else null
+        return FlowEditorForm.Step(id, stored["name"] ?: defaults.nameText,
+            FlowWaitInput(stored["duration"] ?: defaults.waitInput.amountText, unit,
+                stored["ask"]?.let { it == "true" } ?: defaults.waitInput.askOnStart),
+            days, position)
     }
 
-    private val WAIT_FIELDS = setOf("duration", "unit", "ask")
+    private fun restorePosition(stored: Map<String, String>, draft: FlowEditorDraft): FlowStepPosition? {
+        val action = stored["position.action"] ?: return null
+        val label = stored.getValue("position.label")
+        return when (action) {
+            "JOIN" -> FlowStepPosition.Join(stored.getValue("position.target"), label)
+            "WIDTH" -> FlowStepPosition.After(
+                draft.graph.stepIds.filter { "position.after.$it" in stored }, label)
+            else -> FlowStepPosition.Relative(stored.getValue("position.target"),
+                FlowTileGraph.Placement.valueOf(action), stored["position.branch"] == "true", label)
+        }
+    }
 
     fun encodeDraft(draft: FlowEditorDraft) = encode(DRAFT) {
         val fields = draft.toBundle()

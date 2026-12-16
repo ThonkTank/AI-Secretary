@@ -98,8 +98,17 @@ verwenden dieselbe Storno-Erkennung mit ihren unterschiedlichen Originalfiltern.
 bei gefilterten Schrittzeilen; Fokus und Timeline übernehmen sie, während sichtbarer
 Füllstand und Aktionsbindung getrennte Präsentationswerte bleiben.
 
-Das Ledger ist noch kein vollständiges Event-Sourcing: Occurrence-Zustand, Gesamt-XP und Kombos
-bleiben gespeicherte Projektionen. `CompletionService` koordiniert sie atomar und verwendet
-dafür den reinen `RewardCalculator`, `CompletionStateMachine` und `ScheduleProjector`. Ein
-späteres Reparaturwerkzeug müsste Projektionen dennoch explizit aus dem Ledger validieren oder
-neu aufbauen; diese Reconciliation ist noch nicht implementiert.
+[TodayExecution](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/TodayExecution.java)
+verbindet Schrittaktionen, Abschluss und Vortagsabrechnung mit denselben Transaktionen,
+Komboregeln und Ablaufprüfungen. App und Widget rufen die fachlichen Methoden von
+`StepExecutionService` und `OccurrenceCompletionService` auf. Der explizite
+Bedingungsabschluss verwendet weiterhin den Standard-Kombogewinn.
+
+Beim Sammelabschluss verarbeitet die Transaktion jede offene Schritt-ID höchstens einmal.
+Deshalb genügt für deren bisherige Buchungen eine gemeinsame Auswertung. Die Ernte liest
+danach den aktualisierten Saldo einschließlich aller neuen Schrittbuchungen.
+[Room-Gegenprobe](../../app/src/test/java/de/thonktank/autosecretary/XpComboRobolectricTest.java)
+prüft die zwei Ledger-Abfragen, Gegenbuchung, Teilmenge, XP und gemeinsame Transaktions-ID.
+
+Ausführungszustand, Gesamt-XP und Kombos bleiben gespeicherte Projektionen. Ein späteres
+Reparaturwerkzeug müsste sie explizit aus dem Ledger validieren oder neu aufbauen.

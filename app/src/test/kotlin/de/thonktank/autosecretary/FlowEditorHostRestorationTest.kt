@@ -19,10 +19,10 @@ class FlowEditorHostRestorationTest {
         try {
             val original = controller.get().editor
             original.openStep(original.state.value.draft.steps.first().id)
-            original.field("name", "Buntwäsche")
+            original.changeStepName("Buntwäsche")
             controller.recreate()
             assertSame(original, controller.get().editor)
-            assertEquals("Buntwäsche", controller.get().editor.state.value.form!!.fields["name"])
+            assertEquals("Buntwäsche", (controller.get().editor.state.value.form as FlowEditorForm.Step).nameText)
         } finally { controller.pause().stop().destroy() }
     }
 
@@ -37,11 +37,11 @@ class FlowEditorHostRestorationTest {
         val original = first.get().editor
         repeat(105) { index ->
             original.openStep(editedId)
-            original.field("name", "Schritt $index")
+            original.changeStepName("Schritt $index")
             original.submitForm()
         }
         original.openStep(editedId)
-        original.field("name", "Buntwäsche")
+        original.changeStepName("Buntwäsche")
         original.changeWaitAmount("0,")
         original.changeWaitUnit(FlowWaitUnit.HOURS)
         original.changeAskOnStart(true)
@@ -73,9 +73,9 @@ class FlowEditorHostRestorationTest {
             assertEquals(draft.graph.stepIds, editor.state.value.draft.graph.stepIds)
             assertEquals(draft.graph.links, editor.state.value.draft.graph.links)
             assertEquals(draft.waits, editor.state.value.draft.waits)
-            val form = requireNotNull(editor.state.value.form)
+            val form = editor.state.value.form as FlowEditorForm.Step
             assertEquals(editedId, form.id)
-            assertEquals("Buntwäsche", form.fields["name"])
+            assertEquals("Buntwäsche", form.nameText)
             assertEquals(FlowWaitInput("0,", FlowWaitUnit.HOURS, true), form.waitInput)
             editor.closeForm()
             assertEquals("Schritt 104", editor.state.value.draft.step(editedId).text)

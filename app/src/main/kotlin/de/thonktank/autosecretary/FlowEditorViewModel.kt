@@ -7,7 +7,6 @@ import android.os.Looper
 import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import de.thonktank.autosecretary.domain.model.FlowDelayPolicy
 import de.thonktank.autosecretary.domain.model.FlowTileGraph
 import de.thonktank.autosecretary.domain.model.FlowGraphEditProblem
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,16 +15,6 @@ import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-data class FlowEditorForm(
-    val kind: String,
-    val id: String?,
-    val fields: Map<String, String>,
-    val waitInput: FlowWaitInput? = null,
-) {
-    init {
-        require((kind == "step" || kind == "cadence") == (waitInput != null))
-    }
-}
 data class FlowEditorState(
     val draft: FlowEditorDraft,
     val page: Int = 1,
@@ -95,7 +84,7 @@ class FlowEditorViewModel(
                 recovering = false
                 restored = null
                 rememberSession()
-                mutableState.value = FlowEditorState(revision.draft, saved.page, restoreForm(saved.form), saved.error,
+                mutableState.value = FlowEditorState(revision.draft, saved.page, saved.form, saved.error,
                     history.isNotEmpty(), loading = saved.loading, loadFailed = saved.loadFailed,
                     savePending = pendingKey != null, savedTaskId = saved.savedTaskId)
                 if (gateway != null && saved.savedTaskId == null) {
@@ -131,29 +120,12 @@ class FlowEditorViewModel(
         open(stepForm(id))
     }
 
-    private fun stepForm(id: String?): FlowEditorForm {
-        val draft = revision.draft
-        val wait = id?.let { draft.waits.getValue(it) } ?: FlowDelayPolicy.fixed(0)
-        val fields = mutableMapOf(
-            "name" to (id?.let { draft.step(it).text } ?: ""),
-        )
-        if (id in draft.graph.roots() || id == null && draft.steps.isEmpty())
-            fields["days"] = (id?.let { draft.step(it).intervalDays } ?: 1).toString()
-        return FlowEditorForm("step", id, fields, FlowWaitInput.fromPolicy(wait))
-    }
-
-    private fun restoreForm(form: FlowEditorForm?): FlowEditorForm? = when (form?.kind) {
-        "step" -> if ("position.action" in form.fields) form
-            else stepForm(form.id).let { it.copy(fields = it.fields + form.fields, waitInput = form.waitInput) }
-        "cadence" -> stepForm(form.id).let { it.copy(fields = it.fields + form.fields, waitInput = form.waitInput) }
-        else -> form
-    }
+    private fun stepForm(id: String?) = FlowEditorForm.Step.open(revision.draft, id)
 
     fun openResource(id: String?) {
         if (!canEdit()) return
         val resource = id?.let { state.value.draft.capacities.resource(it) }
-        open(FlowEditorForm("resource", id, mapOf("name" to (resource?.name ?: ""),
-            "total" to (resource?.capacity ?: 1).toString())))
+        open(FlowEditorForm.Resource(id, resource?.name.orEmpty(), (resource?.capacity ?: 1).toString()))
     }
 
     fun openLease(id: String? = null) {
@@ -161,104 +133,92 @@ class FlowEditorViewModel(
         val draft = state.value.draft
         if (draft.steps.isEmpty() || draft.capacities.resources.isEmpty()) return
         val lease = draft.capacities.leases.find { it.key == id }
-        open(FlowEditorForm("lease", id, mapOf(
-            "resource" to (lease?.resourceKey ?: draft.capacities.resources.first().key),
-            "quantity" to (lease?.units ?: 1).toString(),
-            "from" to (lease?.acquireStepId ?: draft.steps.first().id),
-            "to" to (lease?.releaseStepId ?: draft.steps.last().id),
-            "afterWait" to (draft.releaseAfterWait[id] == true).toString(),
-        )))
+        open(FlowEditorForm.Lease(id,
+            lease?.resourceKey ?: draft.capacities.resources.first().key,
+            (lease?.units ?: 1).toString(),
+            lease?.acquireStepId ?: draft.steps.first().id,
+            lease?.releaseStepId ?: draft.steps.last().id,
+            draft.releaseAfterWait[id] == true,
+        ))
     }
 
-    fun stageStepPosition(action: String, label: String, target: String? = null,
-                          branch: Boolean = false, parents: List<String> = emptyList()) {
+    fun stageStepPosition(position: FlowStepPosition) {
         if (!canEdit()) return
-        val form = state.value.form?.takeIf { it.kind == "step" } ?: return
+        val form = state.value.form as? FlowEditorForm.Step ?: return
         val source = form.id ?: return
         val draft = state.value.draft
-        val fields = form.fields.filterKeys { !it.startsWith("position.") }.toMutableMap()
-        fields["position.action"] = action
-        fields["position.label"] = label
-        target?.let { fields["position.target"] = it }
-        if (branch) fields["position.branch"] = "true"
-        parents.forEach { fields["position.after.$it"] = "true" }
-        if (source in positionedGraph(draft.graph, source, fields).roots())
-            fields.putIfAbsent("days", (draft.step(source).intervalDays ?: 1).toString())
-        else fields.remove("days")
-        publish(state.value.copy(form = form.copy(fields = fields), error = null))
+        val days = if (source in position.applyTo(draft.graph, source).roots())
+            form.daysText ?: (draft.step(source).intervalDays ?: 1).toString() else null
+        publish(state.value.copy(form = form.copy(position = position, daysText = days), error = null))
     }
 
-    fun field(key: String, value: String) {
+    fun changeStepName(value: String) = changeForm<FlowEditorForm.Step> { it.copy(nameText = value) }
+    fun changeStepDays(value: String) = changeForm<FlowEditorForm.Step> {
+        if (it.daysText == null) it else it.copy(daysText = value)
+    }
+    fun changeResourceName(value: String) = changeForm<FlowEditorForm.Resource> { it.copy(nameText = value) }
+    fun changeResourceTotal(value: String) = changeForm<FlowEditorForm.Resource> { it.copy(totalText = value) }
+    fun changeLeaseResource(value: String) = changeForm<FlowEditorForm.Lease> { it.copy(resourceId = value) }
+    fun changeLeaseQuantity(value: String) = changeForm<FlowEditorForm.Lease> { it.copy(quantityText = value) }
+    fun changeLeaseFrom(value: String) = changeForm<FlowEditorForm.Lease> { it.copy(fromStepId = value) }
+    fun changeLeaseTo(value: String) = changeForm<FlowEditorForm.Lease> { it.copy(toStepId = value) }
+    fun changeReleaseAfterWait(value: Boolean) = changeForm<FlowEditorForm.Lease> { it.copy(releaseAfterWait = value) }
+
+    private inline fun <reified T : FlowEditorForm> changeForm(change: (T) -> T) {
         if (!canEdit()) return
-        val form = state.value.form ?: return
-        publish(state.value.copy(form = form.copy(fields = form.fields + (key to value)), error = null))
+        val form = state.value.form as? T ?: return
+        publish(state.value.copy(form = change(form), error = null))
     }
 
     fun changeWaitAmount(value: String) = changeWait { it.copy(amountText = value) }
-
     fun changeWaitUnit(value: FlowWaitUnit) = changeWait { it.copy(unit = value) }
-
     fun changeAskOnStart(value: Boolean) = changeWait { it.copy(askOnStart = value) }
 
-    private fun changeWait(change: (FlowWaitInput) -> FlowWaitInput) {
-        if (!canEdit()) return
-        val form = state.value.form ?: return
-        val input = form.waitInput ?: return
-        publish(state.value.copy(form = form.copy(waitInput = change(input)), error = null))
-    }
+    private fun changeWait(change: (FlowWaitInput) -> FlowWaitInput) =
+        changeForm<FlowEditorForm.Step> { it.copy(waitInput = change(it.waitInput)) }
 
     fun closeForm() { if (canEdit()) publish(state.value.copy(form = null, error = null)) }
 
     fun submitForm() = guarded {
         val form = state.value.form ?: return@guarded
-        val fields = form.fields
         val draft = state.value.draft
-        val next = when (form.kind) {
-            "step" -> applyStepForm(draft, form)
-            "resource" -> draft.withCapacities(if (form.id == null)
-                draft.capacities.addResource(fields.getValue("name"), fields.getValue("total").toInt())
-                else draft.capacities.updateResource(form.id, fields.getValue("name"), fields.getValue("total").toInt()))
-            "lease" -> {
-                val from = fields.getValue("from")
-                val to = fields.getValue("to")
-                require(draft.graph.reaches(from, to)) { "Freigabe muss am selben oder einem folgenden Schritt liegen" }
-                val resource = fields.getValue("resource")
-                val quantity = fields.getValue("quantity").toInt()
-                require(quantity in 1..draft.capacities.resource(resource).capacity) { "Benötigte Menge überschreitet die Kapazität" }
-                val capacities = if (form.id == null) draft.capacities.addLease(resource, from, to, quantity)
-                    else draft.capacities.updateLease(form.id, resource, from, to, quantity)
+        val next = when (form) {
+            is FlowEditorForm.Step -> applyStepForm(draft, form)
+            is FlowEditorForm.Resource -> draft.withCapacities(if (form.id == null)
+                draft.capacities.addResource(form.nameText, form.totalText.toInt())
+                else draft.capacities.updateResource(form.id, form.nameText, form.totalText.toInt()))
+            is FlowEditorForm.Lease -> {
+                require(draft.graph.reaches(form.fromStepId, form.toStepId)) {
+                    "Freigabe muss am selben oder einem folgenden Schritt liegen"
+                }
+                val quantity = form.quantityText.toInt()
+                require(quantity in 1..draft.capacities.resource(form.resourceId).capacity) {
+                    "Benötigte Menge überschreitet die Kapazität"
+                }
+                val capacities = if (form.id == null) draft.capacities.addLease(
+                    form.resourceId, form.fromStepId, form.toStepId, quantity)
+                else draft.capacities.updateLease(form.id, form.resourceId, form.fromStepId, form.toStepId, quantity)
                 val leaseId = form.id ?: capacities.leases.last().key
-                draft.withCapacities(capacities).releaseAfter(leaseId, fields["afterWait"] == "true")
+                draft.withCapacities(capacities).releaseAfter(leaseId, form.releaseAfterWait)
             }
-            else -> error("Unbekannte Bearbeitung")
         }
         commit(next)
     }
 
-    private fun applyStepForm(draft: FlowEditorDraft, form: FlowEditorForm): FlowEditorDraft {
-        val fields = form.fields
+    private fun applyStepForm(draft: FlowEditorDraft, form: FlowEditorForm.Step): FlowEditorDraft {
         val previous = form.id?.let { draft.waits.getValue(it) }
-        val wait = requireNotNull(form.waitInput).toPolicy(previous)
-        val edited = if (form.id == null) draft.appendStep(fields.getValue("name"), wait)
-            else draft.editStep(form.id, fields.getValue("name"), wait)
+        val wait = form.waitInput.toPolicy(previous)
+        val edited = if (form.id == null) draft.appendStep(form.nameText, wait)
+            else draft.editStep(form.id, form.nameText, wait)
         val id = form.id ?: edited.steps.last().id
-        val positioned = if ("position.action" in fields)
-            edited.withGraph(positionedGraph(edited.graph, id, fields)) else edited
-        val days = fields["days"]
+        val positioned = form.position?.let { edited.withGraph(it.applyTo(edited.graph, id)) } ?: edited
+        val days = form.daysText
         return if (days == null || id !in positioned.graph.roots()) positioned else {
             val interval = days.toIntOrNull()
             require(interval != null && interval >= 1) { "Startrhythmus in ganzen Tagen ab 1 eingeben" }
             if (interval == (edited.step(id).intervalDays ?: 1)) positioned else positioned.cadence(id, interval)
         }
     }
-
-    private fun positionedGraph(graph: FlowTileGraph, id: String, fields: Map<String, String>): FlowTileGraph =
-        when (val action = fields.getValue("position.action")) {
-            "JOIN" -> graph.join(listOf(id), fields.getValue("position.target"))
-            "WIDTH" -> graph.after(id, graph.stepIds.filter { "position.after.$it" in fields })
-            else -> graph.place(id, fields.getValue("position.target"),
-                FlowTileGraph.Placement.valueOf(action), fields["position.branch"] == "true")
-        }
 
     fun place(source: String, target: String, placement: FlowTileGraph.Placement, branch: Boolean = false) = guarded {
         commit(state.value.draft.withGraph(state.value.draft.graph.place(source, target, placement, branch)))

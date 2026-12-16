@@ -12,9 +12,7 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
-import de.thonktank.autosecretary.domain.usecase.AdvanceTodayStep;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayStep;
-import de.thonktank.autosecretary.domain.usecase.RecordRepetitionResult;
 import de.thonktank.autosecretary.domain.today.AdvanceTodayStepResult;
 import de.thonktank.autosecretary.domain.today.StepExecutionResult;
 import de.thonktank.autosecretary.testing.InMemoryExecutionRepository;
@@ -53,9 +51,9 @@ public final class TodayStepExecutionTest {
     }
 
     @Test public void plannedSetIsRecordedAndIncompleteFutureStepMovesToFirstOpenSlot() {
-        AdvanceTodayStep advance = new AdvanceTodayStep(repository.catalog, repository.steps, repository.today, repository.transactions, clock);
+        var advance = repository.execution(clock).steps;
 
-        AdvanceTodayStepResult firstAdvance = advance.execute("sets");
+        AdvanceTodayStepResult firstAdvance = advance.advanceStepWithPlannedResult("sets");
         assertEquals(AdvanceTodayStepResult.Status.PROGRESS_RECORDED, firstAdvance.status);
         assertEquals(Integer.valueOf(12), firstAdvance.recordedPlanValue);
         assertEquals(Arrays.asList("sets", "first", "last"), firstAdvance.openStepIds);
@@ -66,10 +64,10 @@ public final class TodayStepExecutionTest {
         assertEquals(Collections.singletonList(12), changed.repetitionProgress.repetitions());
         assertEquals(Arrays.asList("sets", "done", "first", "last"), ids());
 
-        advance.execute("sets");
+        advance.advanceStepWithPlannedResult("sets");
         assertEquals(Arrays.asList(12, 12), repository.findOccurrenceStep("sets")
                 .repetitionProgress.repetitions());
-        AdvanceTodayStepResult completed = advance.execute("sets");
+        AdvanceTodayStepResult completed = advance.advanceStepWithPlannedResult("sets");
         assertEquals(AdvanceTodayStepResult.Status.STEP_COMPLETED, completed.status);
         assertEquals(Integer.valueOf(12), completed.recordedPlanValue);
         assertEquals(Arrays.asList("first", "last"), completed.openStepIds);
@@ -124,7 +122,7 @@ public final class TodayStepExecutionTest {
     }
 
     @Test public void plainFutureStepCompletesImmediately() {
-        AdvanceTodayStepResult result = new AdvanceTodayStep(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute("last");
+        AdvanceTodayStepResult result = repository.execution(clock).steps.advanceStepWithPlannedResult("last");
         assertEquals(AdvanceTodayStepResult.Status.STEP_COMPLETED, result.status);
         assertEquals(null, result.recordedPlanValue);
         assertEquals(10, result.xp);
@@ -132,8 +130,7 @@ public final class TodayStepExecutionTest {
     }
 
     @Test public void incompleteRepetitionWriteImmediatelyRewardsTheActualRatio() {
-        StepExecutionResult result = new RecordRepetitionResult(repository.catalog, repository.steps, repository.today, repository.transactions, clock)
-                .execute("sets", 11);
+        StepExecutionResult result = repository.execution(clock).steps.recordRepetitionResult("sets", 11);
 
         assertEquals(StepExecutionResult.Status.RECORDED, result.status);
         assertTrue(result.changed());

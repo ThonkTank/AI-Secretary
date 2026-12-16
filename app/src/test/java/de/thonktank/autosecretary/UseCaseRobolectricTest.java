@@ -35,8 +35,6 @@ import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.StepAmount;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
-import de.thonktank.autosecretary.domain.usecase.CloseOngoingTask;
-import de.thonktank.autosecretary.domain.usecase.CompleteOccurrence;
 import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
@@ -48,8 +46,6 @@ import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskDetails;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.schedule.MoveTaskPlacement;
-import de.thonktank.autosecretary.domain.usecase.ToggleStep;
-import de.thonktank.autosecretary.domain.usecase.UndoOccurrence;
 import de.thonktank.autosecretary.domain.usecase.UpdateTask;
 
 import org.junit.After;
@@ -438,12 +434,12 @@ public final class UseCaseRobolectricTest {
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         String stepId = repository.steps.occurrenceSteps(occurrence.id).get(0).id;
 
-        new ToggleStep(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(stepId);
+        repository.execution(clock).steps.toggleStep(stepId);
         assertTrue(repository.steps.findOccurrenceStep(stepId).done);
 
-        CompleteOccurrence complete = new CompleteOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock);
-        complete.execute(occurrence.id);
-        complete.execute(occurrence.id);
+        var complete = repository.execution(clock).occurrences;
+        complete.completeOccurrence(occurrence.id);
+        complete.completeOccurrence(occurrence.id);
 
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
         assertEquals(10, repository.today.xp());
@@ -479,10 +475,10 @@ public final class UseCaseRobolectricTest {
         repository.catalog.putScheduleEntries(Collections.singletonList(
                 new de.thonktank.autosecretary.domain.model.TaskScheduleEntry(
                         "ongoing-schedule", ongoing.id, TaskSlot.LATER, 1_024L)));
-        CloseOngoingTask close = new CloseOngoingTask(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock);
+        var close = repository.execution(clock).occurrences;
 
-        close.execute(ongoing.id);
-        close.execute(ongoing.id);
+        close.closeCondition(ongoing.id);
+        close.closeCondition(ongoing.id);
 
         assertTrue(repository.catalog.findTask(ongoing.id).archived);
         assertTrue(repository.catalog.findTask(ongoing.id).conditionDone);
@@ -496,7 +492,7 @@ public final class UseCaseRobolectricTest {
                 .filter(value -> value.target
                         == de.thonktank.autosecretary.domain.model.RewardBooking.Target.HEAD)
                 .mapToInt(value -> value.xpDelta).sum());
-        new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(completion.id);
+        repository.execution(clock).occurrences.undoOccurrence(completion.id);
 
         assertFalse(repository.catalog.findTask(ongoing.id).archived);
         assertFalse(repository.catalog.findTask(ongoing.id).conditionDone);
@@ -515,13 +511,13 @@ public final class UseCaseRobolectricTest {
         Occurrence newer = new Occurrence("newer", task.id, TODAY,
                 TaskSlot.MORNING, OccurrenceState.OPEN, 2, null);
         repository.today.insertOccurrence(older); repository.today.insertOccurrence(newer);
-        CompleteOccurrence complete = new CompleteOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock);
-        complete.execute(older.id); complete.execute(newer.id);
+        var complete = repository.execution(clock).occurrences;
+        complete.completeOccurrence(older.id); complete.completeOccurrence(newer.id);
         assertEquals(30, repository.today.xp());
         assertEquals(TODAY.plusDays(1), repository.catalog.findTask(task.id).nextDueOn);
 
         queries.clear();
-        RewardReceipt undo = new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(older.id);
+        RewardReceipt undo = repository.execution(clock).occurrences.undoOccurrence(older.id);
 
         assertEquals(-15, undo.xp);
         assertEquals(15, repository.today.xp());

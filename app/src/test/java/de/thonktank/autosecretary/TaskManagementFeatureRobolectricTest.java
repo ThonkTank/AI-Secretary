@@ -37,7 +37,6 @@ import de.thonktank.autosecretary.domain.steps.StepMoveRequest;
 import de.thonktank.autosecretary.domain.steps.StepTransferResult;
 import de.thonktank.autosecretary.domain.steps.StepSwapRequest;
 import de.thonktank.autosecretary.domain.steps.SwapTaskSteps;
-import de.thonktank.autosecretary.domain.usecase.ToggleStep;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayStep;
 
 import org.junit.After;
@@ -130,7 +129,7 @@ public final class TaskManagementFeatureRobolectricTest {
         OccurrenceStep snapshot = repository.steps.occurrenceSteps(sourceOccurrence.id).stream()
                 .filter(value -> moving.id.equals(value.sourceTemplateId)).findFirst().orElseThrow();
         de.thonktank.autosecretary.domain.model.RewardReceipt receipt =
-                new ToggleStep(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(snapshot.id);
+                repository.execution(clock).steps.toggleStep(snapshot.id);
         String bookingId = receipt.bookings.get(0).id;
         int xpBefore = repository.today.xp();
         int comboBefore = repository.today.combo("step:" + moving.id).points;
@@ -183,16 +182,15 @@ public final class TaskManagementFeatureRobolectricTest {
         Occurrence sourceOccurrence = occurrence(source.id);
         OccurrenceStep snapshot = repository.steps.occurrenceSteps(sourceOccurrence.id).stream()
                 .filter(value -> moving.id.equals(value.sourceTemplateId)).findFirst().orElseThrow();
-        ToggleStep toggle = new ToggleStep(repository.catalog, repository.steps, repository.today,
-                repository.transactions, clock);
-        RewardBooking earned = toggle.execute(snapshot.id).bookings.get(0);
+        var toggle = repository.execution(clock).steps;
+        RewardBooking earned = toggle.toggleStep(snapshot.id).bookings.get(0);
         assertTrue(earned.xpDelta > 0);
         MoveTaskStep move = new MoveTaskStep(repository.catalog, repository.steps, repository.today,
                 repository.transactions);
         assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, move.execute(
                 new StepMoveRequest(TaskStepId.of(moving.id), target.id, java.util.Optional.empty())));
         String reversalOrigin = occurrence(target.id).id;
-        RewardBooking reversal = undo ? toggle.execute(snapshot.id).bookings.get(0) : null;
+        RewardBooking reversal = undo ? toggle.toggleStep(snapshot.id).bookings.get(0) : null;
         if (undo) {
             assertEquals(earned.id, reversal.reversesBookingId);
             assertEquals(-earned.xpDelta, reversal.xpDelta);
@@ -539,7 +537,7 @@ public final class TaskManagementFeatureRobolectricTest {
         Occurrence leftOccurrence = occurrence(left.id);
         Occurrence rightOccurrence = occurrence(right.id);
         OccurrenceStep firstSnapshot = repository.steps.occurrenceSteps(leftOccurrence.id).get(0);
-        String bookingId = new ToggleStep(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(firstSnapshot.id)
+        String bookingId = repository.execution(clock).steps.toggleStep(firstSnapshot.id)
                 .bookings.get(0).id;
 
         assertEquals(StepTransferResult.STEPS_SWAPPED,

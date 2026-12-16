@@ -167,9 +167,9 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
         cases.today.materializeDue.execute()
         val occurrence = requireNotNull(database.today().openForTask(task.value, "OPEN"))
         val first = database.steps().occurrenceSteps(occurrence.id).first()
-        if (scenario == "routine") cases.today.toggleStep.execute(first.id)
+        if (scenario == "routine") cases.today.steps.toggleStep(first.id)
         else repeat(if (scenario == "stress") 8 else 1) {
-            cases.today.recordSetResult.execute(first.id, SetResult.repetitions(if (it == 0) 12 else 10))
+            cases.today.steps.recordSetResult(first.id, SetResult.repetitions(if (it == 0) 12 else 10))
         }
         return task
     }
