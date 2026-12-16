@@ -210,6 +210,66 @@ public final class CalendarIntegrationRobolectricTest {
         assertEquals(4, provider.queries);
     }
 
+    @Test public void concurrentExpiredReadsShareOneProviderRetry() throws Exception {
+        CalendarRepository repository = repository(ZoneId.of("UTC"));
+        provider.returnNull = true;
+        assertTrue(repository.loadToday() instanceof CalendarResult.ProviderUnavailable);
+        assertEquals(1, provider.queries);
+        time = time.plusMinutes(1);
+        provider.returnNull = false;
+        provider.add("Zurück", 0L, true);
+
+        CountDownLatch captured = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        provider.afterSnapshot = () -> {
+            captured.countDown();
+            try {
+                assertTrue(release.await(15, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(interrupted);
+            }
+        };
+        var worker = Executors.newFixedThreadPool(2);
+        var secondThread = new java.util.concurrent.atomic.AtomicReference<Thread>();
+        try {
+            var first = worker.submit(repository::loadToday);
+            assertTrue(captured.await(5, TimeUnit.SECONDS));
+            var second = worker.submit(() -> {
+                secondThread.set(Thread.currentThread());
+                return repository.loadToday();
+            });
+            // Prove actual overlap at the retry monitor while the provider holds the
+            // first read. Merely submitting two tasks can pass even without coalescing.
+            boolean waitingForRetry = false;
+            for (int attempt = 0; attempt < 500 && !second.isDone(); attempt++) {
+                Thread thread = secondThread.get();
+                if (thread != null && thread.getState() == Thread.State.BLOCKED) {
+                    StackTraceElement[] frames = thread.getStackTrace();
+                    if (frames.length > 0
+                            && frames[0].getClassName().equals(CalendarRepository.class.getName())
+                            && frames[0].getMethodName().contains("retryExpired")) {
+                        waitingForRetry = true;
+                        break;
+                    }
+                }
+                Thread.sleep(10);
+            }
+            assertTrue("Second reader must wait for the in-flight provider retry", waitingForRetry);
+            release.countDown();
+
+            CalendarResult recovered = first.get(5, TimeUnit.SECONDS);
+            assertTrue(recovered instanceof CalendarResult.Success);
+            assertEquals("Zurück", recovered.events().get(0).title);
+            org.junit.Assert.assertSame(recovered, second.get(5, TimeUnit.SECONDS));
+            org.junit.Assert.assertSame(recovered, repository.loadToday());
+            assertEquals(2, provider.queries);
+        } finally {
+            release.countDown();
+            worker.shutdownNow();
+        }
+    }
+
     @Test public void unobservedSnapshotIsReplacedWhenRegistrationRecovers() {
         ShadowContentResolver resolver = Shadow.extract(context.getContentResolver());
         Uri events = CalendarContract.Events.CONTENT_URI;
