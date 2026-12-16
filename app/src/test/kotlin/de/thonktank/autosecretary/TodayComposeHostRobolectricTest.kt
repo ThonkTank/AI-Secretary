@@ -110,6 +110,13 @@ class TodayComposeHostRobolectricTest {
             bind(host, TodayUiModel.empty(), catalog, all = true, listActions = apply, navigate = navigate)
             all.assertIsSelected()
             today.assertIsNotSelected()
+            // The label, selection and click must belong to one node before merging.
+            compose.onNodeWithTag("today:scope:today", useUnmergedTree = true)
+                .assertTextEquals(host.context.getString(R.string.task_list_today))
+                .assertIsNotSelected().assertHasClickAction()
+            compose.onNodeWithTag("${host.context.packageName}:id/navigation_all_tasks", useUnmergedTree = true)
+                .assertTextEquals(host.context.getString(R.string.task_list_all))
+                .assertIsSelected().assertHasClickAction()
             compose.onNodeWithText(host.context.getString(R.string.journal_filter_active)).assertIsDisplayed()
             all.performClick()
             compose.runOnIdle { assertTrue(sequence.isEmpty()) }

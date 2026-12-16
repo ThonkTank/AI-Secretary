@@ -131,7 +131,7 @@ Scope-Auswahl bleibt autoritativ; Ressource-IDs für die bestehende
 Gerätereise bleiben als Semantics-Tags erhalten. Eine Hostprobe prüft die
 Reihenfolge Statuskorrektur → Navigation, unveränderte Suche/Sortierwahl und
 den autoritativen Scopewechsel. Der bestehende Filterdialog bleibt unverändert
-in Verhalten und Form; kein Pixel- oder Gerätenachweis aus der statischen Änderung.
+in Verhalten und Form. [API37-Rotnachweis 767f0145](https://github.com/ThonkTank/AI-Secretary/actions/runs/49824777961/job/153516937086): 3/100 Geräteproben scheitern am klickbaren Text „Heute“. Der Scope-Tab trägt nun Text, Klick, Auswahl und Tag auf demselben BasicText-Knoten statt auf verschachtelten Knoten; Größe, Innenabstand und gemeinsame Aktionsregel bleiben. Die vorhandene Hostprobe prüft auch den ungemergten Knoten, alle drei Geräteproben bleiben unverändert. Grün- und Pixelnachweis offen. Soak scheiterte am überholten Stand vor Tests an HTTP 429; kein Retry des alten Kandidaten.
 
 Noch offen: Schnitt 2B (unabhängige Sonderkarten-/Menü-/Restore-Paritätsprüfung, vollständiger
 Task-Level-Reorder und Pending-Drop-Reconciliation, Filterdialog-/Toolbar-Parität, listenweite Exit-Animation und

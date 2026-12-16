@@ -295,20 +295,21 @@ private fun TaskListToolbar(
             val active = targetAll == all
             val shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
             val tag = if (targetAll) "${context.packageName}:id/navigation_all_tasks" else "today:scope:today"
-            Box(Modifier.height(48.dp).widthIn(min = 58.dp)
-                .clickable(role = Role.Tab) {
-                    TaskListControls.selectTab(all, targetAll, catalog.priorityOrder, catalog.filter, actions, selectScope)
-                }
-                .semantics { selected = active }.testTag(tag)
-                .padding(top = 9.dp)
-                .then(if (active) Modifier.background(Color(palette.leaf1), shape)
-                    .border(1.dp, Color(palette.leaf1Edge), shape) else Modifier)
-                .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center) {
-                BasicText(stringResource(if (targetAll) R.string.task_list_all else R.string.task_list_today),
-                    style = TextStyle(color = if (active) Color(palette.ink) else foreground,
-                        fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal))
-            }
+            // The accessibility node itself owns the label, click action and selection.
+            BasicText(
+                text = stringResource(if (targetAll) R.string.task_list_all else R.string.task_list_today),
+                modifier = Modifier.height(48.dp).widthIn(min = 58.dp)
+                    .clickable(role = Role.Tab) {
+                        TaskListControls.selectTab(all, targetAll, catalog.priorityOrder, catalog.filter, actions, selectScope)
+                    }
+                    .semantics { selected = active }.testTag(tag)
+                    .padding(top = 9.dp)
+                    .then(if (active) Modifier.background(Color(palette.leaf1), shape)
+                        .border(1.dp, Color(palette.leaf1Edge), shape) else Modifier)
+                    .padding(horizontal = 12.dp).wrapContentSize(Alignment.Center),
+                style = TextStyle(color = if (active) Color(palette.ink) else foreground,
+                    fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal),
+            )
         }
         Spacer(Modifier.weight(1f))
         Box(Modifier.height(48.dp).widthIn(min = 58.dp)
