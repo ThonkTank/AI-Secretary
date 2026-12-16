@@ -3,6 +3,8 @@ package de.thonktank.autosecretary
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import de.thonktank.autosecretary.data.preferences.FocusStepLimit
@@ -114,9 +116,11 @@ class TodayComposeHostRobolectricTest {
             compose.onNodeWithTag("today:scope:today", useUnmergedTree = true)
                 .assertTextEquals(host.context.getString(R.string.task_list_today))
                 .assertIsNotSelected().assertHasClickAction()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             compose.onNodeWithTag("${host.context.packageName}:id/navigation_all_tasks", useUnmergedTree = true)
                 .assertTextEquals(host.context.getString(R.string.task_list_all))
                 .assertIsSelected().assertHasClickAction()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             compose.onNodeWithText(host.context.getString(R.string.journal_filter_active)).assertIsDisplayed()
             all.performClick()
             compose.runOnIdle { assertTrue(sequence.isEmpty()) }
@@ -135,6 +139,15 @@ class TodayComposeHostRobolectricTest {
             all.performClick()
             compose.runOnIdle {
                 assertEquals(1, changes.size)
+                assertEquals(listOf(NavigationDestination.TODAY, NavigationDestination.ALL_TASKS), navigation)
+            }
+            // The selected Today control still has a meaningful status-repair action.
+            bind(host, TodayUiModel.empty(), catalog, all = false, listActions = apply, navigate = navigate)
+            today.assertIsSelected().assertHasClickAction().performClick()
+            compose.runOnIdle {
+                assertEquals(listOf("filter", "navigation", "navigation", "filter"), sequence)
+                assertEquals(listOf(filter.withStatus(TaskListFilter.Status.ACTIVE) to false,
+                    filter.withStatus(TaskListFilter.Status.ACTIVE) to false), changes)
                 assertEquals(listOf(NavigationDestination.TODAY, NavigationDestination.ALL_TASKS), navigation)
             }
         }

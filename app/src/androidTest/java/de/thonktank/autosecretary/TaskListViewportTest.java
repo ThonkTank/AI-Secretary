@@ -66,7 +66,7 @@ public final class TaskListViewportTest {
                     .findFirst().orElseThrow(AssertionError::new);
             try (var session = new ProductActivitySession(instrumentation)) {
                 MainActivity activity = session.launchComposeTodayPreview();
-                node(By.text(context.getString(R.string.task_list_today)).clickable(true)).click();
+                selectComposeScope(false);
                 awaitRenderer(activity, true);
                 node(By.res(context.getPackageName(), "task_list_filter")).click();
                 node(By.res(context.getPackageName(), "task_filter_query")).setText(title);
@@ -84,15 +84,14 @@ public final class TaskListViewportTest {
                 node(By.descStartsWith(open));
                 assertTrue(device.wait(Until.gone(By.descContains(step)), 12_000));
 
-                node(By.res(context.getPackageName(), "navigation_all_tasks")).click();
-                node(By.res(context.getPackageName(), "navigation_all_tasks").selected(true));
+                selectComposeScope(true);
                 node(By.descStartsWith(open)).click();
                 node(By.descStartsWith(collapse));
                 node(By.descContains(step));
                 awaitRenderer(activity, true);
                 assertTrue(device.pressBack());
                 node(By.descStartsWith(open));
-                node(By.text(context.getString(R.string.task_list_today)).clickable(true)).click();
+                selectComposeScope(false);
                 node(By.descStartsWith(open));
                 awaitRenderer(activity, true);
             }
@@ -129,7 +128,7 @@ public final class TaskListViewportTest {
             var restore = By.desc(context.getString(R.string.today_restore_task, title));
             try (var session = new ProductActivitySession(instrumentation)) {
                 MainActivity activity = session.launchComposeTodayPreview();
-                node(By.text(context.getString(R.string.task_list_today)).clickable(true)).click();
+                selectComposeScope(false);
                 awaitRenderer(activity, true);
                 node(By.res(context.getPackageName(), "task_list_filter")).click();
                 node(By.res(context.getPackageName(), "task_filter_query")).setText(prefix);
@@ -155,12 +154,11 @@ public final class TaskListViewportTest {
                 node(group).click();
                 node(restore);
 
-                node(By.res(context.getPackageName(), "navigation_all_tasks")).click();
-                node(By.res(context.getPackageName(), "navigation_all_tasks").selected(true));
+                selectComposeScope(true);
                 node(open);
                 awaitRenderer(activity, true);
                 assertTrue(device.wait(Until.gone(group), 12_000));
-                node(By.text(context.getString(R.string.task_list_today)).clickable(true)).click();
+                selectComposeScope(false);
                 node(restore);
                 awaitRenderer(activity, true);
                 node(restore).click();
@@ -197,7 +195,8 @@ public final class TaskListViewportTest {
             for (boolean preview : new boolean[]{false, true}) {
                 try (var session = new ProductActivitySession(instrumentation)) {
                     MainActivity activity = preview ? session.launchComposeTodayPreview() : session.launch();
-                    node(By.text(context.getString(R.string.task_list_today)).clickable(true)).click();
+                    if (preview) selectComposeScope(false);
+                    else node(By.text(context.getString(R.string.task_list_today)).clickable(true)).click();
                     awaitRenderer(activity, preview);
                     node(By.res(context.getPackageName(), "task_list_filter")).click();
                     node(By.res(context.getPackageName(), "task_filter_query")).setText(title);
@@ -221,6 +220,19 @@ public final class TaskListViewportTest {
         } finally {
             app.catalog.delete.execute(id);
         }
+    }
+
+    /** Assert real Android node identity, label, action and authoritative selection for both scopes. */
+    private void selectComposeScope(boolean all) {
+        String todayId = "today:scope:today";
+        String allId = context.getPackageName() + ":id/navigation_all_tasks";
+        String targetId = all ? allId : todayId;
+        String otherId = all ? todayId : allId;
+        String targetLabel = context.getString(all ? R.string.task_list_all : R.string.task_list_today);
+        String otherLabel = context.getString(all ? R.string.task_list_today : R.string.task_list_all);
+        node(By.res(targetId).text(targetLabel).clickable(true)).click();
+        node(By.res(targetId).text(targetLabel).clickable(true).selected(true));
+        node(By.res(otherId).text(otherLabel).clickable(true).selected(false));
     }
 
     private void awaitRenderer(MainActivity activity, boolean preview) {

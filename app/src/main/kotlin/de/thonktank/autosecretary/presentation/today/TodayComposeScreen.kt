@@ -295,11 +295,12 @@ private fun TaskListToolbar(
             val active = targetAll == all
             val shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
             val tag = if (targetAll) "${context.packageName}:id/navigation_all_tasks" else "today:scope:today"
-            // The accessibility node itself owns the label, click action and selection.
+            // Match the native toggle-button contract: even a selected scope may correct its filter.
+            // Android can omit the click action for an already selected Role.Tab.
             BasicText(
                 text = stringResource(if (targetAll) R.string.task_list_all else R.string.task_list_today),
                 modifier = Modifier.height(48.dp).widthIn(min = 58.dp)
-                    .clickable(role = Role.Tab) {
+                    .clickable(role = Role.Button) {
                         TaskListControls.selectTab(all, targetAll, catalog.priorityOrder, catalog.filter, actions, selectScope)
                     }
                     .semantics { selected = active }.testTag(tag)
