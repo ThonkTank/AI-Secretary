@@ -41,6 +41,11 @@ if [ "$build_only" = false ]; then
   fi
 fi
 if [ "$profile" = full ]; then
+  if [ "$build_only" = true ] && [ "${GITHUB_ACTIONS:-}" = true ] && [ "${INSTRUMENTATION_API_LEVEL:-}" = 37.0 ]; then
+    ./gradlew :app:assembleInstrumentation -PversionCode=1
+    mkdir -p build
+    cp app/build/outputs/apk/instrumentation/app-instrumentation.apk build/boot523-v1.apk
+  fi
   # Measure freshly packaged artifacts, not stale dex space in an old ZIP.
   rm -f app/build/outputs/apk/debug/app-debug.apk \
     app/build/outputs/apk/release/app-release-unsigned.apk
