@@ -687,7 +687,7 @@ public final class GraphFlowRuntimePersistenceTest {
             assertTrue(store.canStartForStep(occurrenceStep));
             database.timers().put(new de.thonktank.autosecretary.data.local.TimerSessionEntity(
                     "timer:" + runtimeId, occurrenceStep, "Ende", "DURATION", "RUNNING",
-                    1, 1000, now + 1000, now + 1000, notificationId++, false));
+                    1, 1000, now + 1000, now + 1000, notificationId++, false, 7));
         }
         assertEquals(GraphFlowRuntime.Status.NOT_FOUND, runtime.complete(offers.get(firstRuntimeStep).id, null).status);
         assertNotNull(database.timers().find("timer:" + firstRuntimeStep));

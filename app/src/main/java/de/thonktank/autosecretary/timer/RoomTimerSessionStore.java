@@ -48,7 +48,7 @@ public final class RoomTimerSessionStore implements TimerSessionStore {
                 session.kind.name(), session.state.name(), session.totalSeconds,
                 session.remainingMillis, session.targetElapsedRealtime,
                 session.targetEpochMillis, session.notificationId,
-                session.completionObserved));
+                session.completionObserved, session.bootCount));
     }
 
     @Override public List<TimerSession> all() {
@@ -74,6 +74,6 @@ public final class RoomTimerSessionStore implements TimerSessionStore {
         return new TimerSession(entity.id, entity.stepId, entity.title,
                 TimerSession.Kind.valueOf(entity.kind), TimerSession.State.valueOf(entity.state),
                 entity.totalSeconds, entity.remainingMillis, entity.targetElapsedRealtime,
-                entity.targetEpochMillis, entity.notificationId, entity.completionObserved);
+                entity.targetEpochMillis, entity.notificationId, entity.completionObserved, entity.bootCount);
     }
 }

@@ -102,7 +102,7 @@ public final class AppContainer {
         this.executors = new AppExecutors();
         this.timers = new TimerManager(new RoomTimerSessionStore(database),
                 new AndroidTimerScheduler(app), new TimerNotificationPublisher(app),
-                new AndroidTimerClock(), executors.timerSerial, logger);
+                new AndroidTimerClock(app), executors.timerSerial, logger);
         ApplicationUseCaseComposition useCases = new ApplicationUseCaseComposition(database,
                 clock, moments, ids, uiPreferences, timers, uiPreferences::restTimerDefaultSeconds);
         this.catalog = useCases.catalog;

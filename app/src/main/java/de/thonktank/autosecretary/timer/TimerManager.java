@@ -96,29 +96,21 @@ public final class TimerManager {
     public void reconcile(Runnable completion) {
         serial.execute(() -> {
             try {
-                long elapsed = clock.elapsedRealtime();
-                long epoch = clock.epochMillis();
                 synchronized (sessions) {
                     sessions.clear();
                     for (TimerSession stored : store.all()) {
-                        Change change = updateLive(stored.id, current -> {
-                            if (current.state != TimerSession.State.RUNNING) return current;
-                            long remaining = Math.max(0, current.targetEpochMillis - epoch);
-                            return remaining == 0 ? current.finished()
-                                    : new TimerSession(current.id, current.stepId, current.title,
-                                    current.kind, current.state, current.totalSeconds, remaining,
-                                    elapsed + remaining, epoch + remaining, current.notificationId,
-                                    current.completionObserved);
-                        });
+                        Change change;
+                        try {
+                            change = updateLive(stored.id, current -> recover(current, false));
+                        } catch (TimerClock.BootUnavailable unavailable) {
+                            logger.error(TAG, "Postponing running timer recovery", unavailable);
+                            continue;
+                        }
                         if (change.after == null) {
                             clearPlatformState(stored);
                             continue;
                         }
-                        sessions.put(stored.id, change.after);
-                        if (change.before.state == TimerSession.State.RUNNING) {
-                            if (change.after.state == TimerSession.State.RUNNING) scheduler.schedule(change.after);
-                            else notifications.publish(change.after);
-                        }
+                        apply(change);
                     }
                 }
                 publish();
@@ -134,8 +126,13 @@ public final class TimerManager {
         if (seconds < 1) throw new IllegalArgumentException("Timer must be positive");
         serial.execute(() -> {
             synchronized (sessions) {
-                TimerSessionStarter.Start start = store.inTransaction(
-                        () -> starter.start(store, stepId, title, kind, seconds));
+                TimerSessionStarter.Start start;
+                try {
+                    start = store.inTransaction(() -> starter.start(store, stepId, title, kind, seconds));
+                } catch (TimerClock.BootUnavailable unavailable) {
+                    logger.error(TAG, "Cannot start timer", unavailable);
+                    return;
+                }
                 if (start == null) return;
                 for (TimerSession old : start.replaced()) clearPlatformState(old);
                 TimerSession created = start.created();
@@ -147,12 +144,14 @@ public final class TimerManager {
     }
 
     public void pause(String id) {
-        serial.execute(() -> mutate(id, session -> session.paused(clock.elapsedRealtime()), true));
+        serial.execute(() -> mutate(id, session -> recover(session, true)));
     }
 
     public void resume(String id) {
         serial.execute(() -> mutate(id,
-                session -> session.resumed(clock.elapsedRealtime(), clock.epochMillis()), false));
+                session -> session.state == TimerSession.State.PAUSED
+                        ? session.resumed(clock.elapsedRealtime(), clock.epochMillis(), clock.requireBootCount())
+                        : session));
     }
 
     public void reset(String id) {
@@ -227,42 +226,41 @@ public final class TimerManager {
 
     private void adoptCreated(String id) {
         synchronized (sessions) {
-            Change change = updateLive(id, current -> finishDue(current, null));
+            Change change = updateLive(id, current -> recover(current, false));
             if (change.after == null) {
                 clearMissing(id, change.before);
                 return;
             }
-            TimerSession cached = sessions.put(id, change.after);
-            if (change.after.state == TimerSession.State.RUNNING) {
-                if (!change.after.equals(cached)) scheduler.schedule(change.after);
-            } else if (change.before.state == TimerSession.State.RUNNING) {
-                scheduler.cancel(change.after);
-                notifications.publish(change.after);
-            }
+            apply(change);
         }
     }
 
-    private TimerSession finishDue(TimerSession current, Long expectedTargetEpochMillis) {
-        if (current.state != TimerSession.State.RUNNING
-                || (expectedTargetEpochMillis != null && current.targetEpochMillis != expectedTargetEpochMillis)
-                || current.remainingAt(clock.elapsedRealtime()) > 0) return current;
-        return current.finished();
+    private TimerSession recover(TimerSession current, boolean pause) {
+        if (current.state != TimerSession.State.RUNNING) return current;
+        int boot = clock.requireBootCount();
+        long elapsed = clock.elapsedRealtime();
+        TimerSession resolved = current.recover(boot, elapsed, clock.epochMillis());
+        return pause ? resolved.paused(elapsed) : resolved;
+    }
+
+    /** Called under the session monitor only after the store transaction commits. */
+    private void apply(Change change) {
+        TimerSession after = change.after;
+        TimerSession cached = sessions.put(after.id, after);
+        if (after.state == TimerSession.State.RUNNING) {
+            if (!after.equals(cached)) scheduler.schedule(after);
+        } else if (change.before.state == TimerSession.State.RUNNING) {
+            scheduler.cancel(change.before);
+            if (after.state == TimerSession.State.FINISHED) notifications.publish(after);
+        }
     }
 
     public void finishIfDue(String id, Long expectedTargetEpochMillis, Runnable completion) {
         serial.execute(() -> {
             try {
-                synchronized (sessions) {
-                    Change change = updateLive(id, current -> finishDue(current, expectedTargetEpochMillis));
-                    if (change.after == null) {
-                        clearMissing(id, change.before);
-                    } else if (change.after != change.before) {
-                        sessions.put(id, change.after);
-                        scheduler.cancel(change.after);
-                        notifications.publish(change.after);
-                    } else return;
-                }
-                publish();
+                mutate(id, current -> expectedTargetEpochMillis != null
+                        && current.targetEpochMillis != expectedTargetEpochMillis
+                        ? current : recover(current, false));
             } finally {
                 if (completion != null) completion.run();
             }
@@ -270,7 +268,8 @@ public final class TimerManager {
     }
 
     public void observeCompletion(String id) {
-        serial.execute(() -> mutate(id, TimerSession::observed, false));
+        serial.execute(() -> mutate(id, session -> session.state == TimerSession.State.FINISHED
+                ? session.observed() : session));
     }
 
     public void addListener(Listener listener) {
@@ -296,15 +295,19 @@ public final class TimerManager {
                 notifications.notificationsAvailable());
     }
 
-    private void mutate(String id, Mutation mutation, boolean cancelAlarm) {
+    private void mutate(String id, Mutation mutation) {
         synchronized (sessions) {
-            Change change = updateLive(id, mutation);
+            Change change;
+            try {
+                change = updateLive(id, mutation);
+            } catch (TimerClock.BootUnavailable unavailable) {
+                logger.error(TAG, "Postponing timer mutation", unavailable);
+                return;
+            }
             if (change.after == null) {
                 clearMissing(id, change.before);
             } else if (change.after != change.before) {
-                sessions.put(id, change.after);
-                if (cancelAlarm) scheduler.cancel(change.before);
-                if (change.after.state == TimerSession.State.RUNNING) scheduler.schedule(change.after);
+                apply(change);
             } else return;
         }
         publish();
