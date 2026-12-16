@@ -253,7 +253,7 @@ public final class TodayViewModel extends ViewModel {
             case COMPLETE_REMAINING -> completeRemaining(action.id);
             case HARVEST -> harvest(action.id);
             case COLLECT_READY -> runTodayReward(command(UiCommand.Kind.HARVEST, action.id),
-                    () -> today.harvest.collectReady(action.id));
+                    () -> today.occurrences.collectReadyOccurrence(action.id));
             case END_DAY_HINT -> enqueue(TodayRequest.feedback(nextRequestId(),
                     TodayRequest.Kind.INFO, texts.text(R.string.today_end_hint)));
             case REQUEST_END_DAY -> enqueue(TodayRequest.endDay(nextRequestId(), action.target, clock.today()));
@@ -372,12 +372,12 @@ public final class TodayViewModel extends ViewModel {
 
     private void recordRepetitionResult(RepetitionInputReducer.Submission submission) {
         runTodayStepResult(command(UiCommand.Kind.RECORD_REPETITION_RESULT, submission.stepId),
-                () -> today.recordSetResult.execute(submission.stepId,
+                () -> today.steps.recordSetResult(submission.stepId,
                         repetitionResult(submission)));
     }
     private void correctRepetitionResult(RepetitionInputReducer.Submission submission) {
         runTodayStepResult(command(UiCommand.Kind.CORRECT_REPETITION_RESULT, submission.stepId),
-                () -> today.correctSetResult.execute(submission.stepId,
+                () -> today.steps.correctSetResult(submission.stepId,
                         submission.editingIndex, repetitionResult(submission)));
     }
 
@@ -386,7 +386,7 @@ public final class TodayViewModel extends ViewModel {
     }
     private void close(String taskId) {
         runTodayReward(command(UiCommand.Kind.CLOSE, taskId),
-                () -> today.closeOngoing.execute(TaskId.of(taskId)));
+                () -> today.occurrences.closeCondition(TaskId.of(taskId)));
     }
     private void move(String taskId, @Nullable TaskSlot sourceSlot, TaskSlot targetSlot) {
         run(command(UiCommand.Kind.MOVE, taskId), () -> {
@@ -403,23 +403,23 @@ public final class TodayViewModel extends ViewModel {
 
     private void completeOccurrence(String occurrenceId) {
         runTodayReward(command(UiCommand.Kind.COMPLETE, occurrenceId),
-                () -> today.complete.execute(occurrenceId));
+                () -> today.occurrences.completeOccurrence(occurrenceId));
     }
 
     private void completeRemaining(String occurrenceId) {
         runTodayReward(command(UiCommand.Kind.COMPLETE_REMAINING, occurrenceId),
-                () -> today.completeRemainingSteps.execute(occurrenceId));
+                () -> today.occurrences.completeRemainingSteps(occurrenceId));
     }
 
     private void harvest(String occurrenceId) {
         runTodayReward(command(UiCommand.Kind.HARVEST, occurrenceId),
-                () -> today.harvest.execute(occurrenceId));
+                () -> today.occurrences.harvestOccurrence(occurrenceId));
     }
 
     private void endDay(TodayRequest request) {
         String occurrenceId = request.target.item.id;
         runTodayReward(command(UiCommand.Kind.HARVEST, occurrenceId),
-                () -> today.harvest.endForToday(occurrenceId, request.requestedDay));
+                () -> today.occurrences.endForToday(occurrenceId, request.requestedDay));
     }
 
     private void moveTodayItem(TodayItemTarget target, MoveTodayItem.Action action) {
@@ -453,17 +453,17 @@ public final class TodayViewModel extends ViewModel {
 
     private void toggleStep(String stepId, Long chosenDelayMillis) {
         runTodayReward(command(UiCommand.Kind.TOGGLE_STEP, stepId),
-                () -> today.toggleStep.execute(stepId, chosenDelayMillis));
+                () -> today.steps.toggleStep(stepId, chosenDelayMillis));
     }
 
     private void finishStep(String stepId) {
         runTodayReward(command(UiCommand.Kind.FINISH_STEP, stepId),
-                () -> today.finishStepForToday.execute(stepId));
+                () -> today.steps.finishStepForToday(stepId));
     }
 
     private void undoOccurrence(String occurrenceId) {
         runTodayReward(command(UiCommand.Kind.UNDO, occurrenceId),
-                () -> today.undoOccurrence.execute(occurrenceId));
+                () -> today.occurrences.undoOccurrence(occurrenceId));
     }
 
     private void startDurationTimer(String stepId, String title, int seconds) {
@@ -496,7 +496,7 @@ public final class TodayViewModel extends ViewModel {
 
     private void runTodayAdvance(UiCommand key, String stepId) {
         // Advance reports a general save error even for invalid input.
-        runCommand(key, () -> today.advanceTodayStep.execute(stepId).rewardReceipt, false);
+        runCommand(key, () -> today.steps.advanceStepWithPlannedResult(stepId).rewardReceipt, false);
     }
 
     private void runTodayStepResult(UiCommand key, Supplier<StepExecutionResult> action) {

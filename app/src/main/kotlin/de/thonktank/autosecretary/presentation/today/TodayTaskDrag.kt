@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary.presentation.today
 
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -12,19 +13,34 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.GraphicsContext
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.IntSize
+import de.thonktank.autosecretary.PresentationTrace
 import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink
 import de.thonktank.autosecretary.presentation.tasklist.TaskListDrop
 import de.thonktank.autosecretary.ui.today.EdgeAutoScroller
+import de.thonktank.autosecretary.ui.today.compose.freezeCardFrame
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /** Viewport-only gesture state; TaskListDrop owns every ordering and writing decision. */
 @Stable
@@ -32,6 +48,7 @@ internal class TodayTaskDrag(
     private val view: View,
     private val list: LazyListState,
     private val density: Float,
+    private val graphics: GraphicsContext,
 ) {
     private class Handle(val coordinates: LayoutCoordinates, val stationary: () -> Unit)
     private val handles = mutableMapOf<String, Handle>()
@@ -48,13 +65,26 @@ internal class TodayTaskDrag(
     private var originalOffset = 0
     private var liftedHeight = 0
     private var stationary: (() -> Unit)? = null
+    private data class Lift(val image: ImageBitmap, val origin: Offset)
+    private var lift by mutableStateOf<Lift?>(null)
+    private var captureAttempted = false
+    private var tracedWindow = emptyList<String>()
+    private var tracedDetachedLift = false
     var pending by mutableStateOf<TaskListDrop.Pending?>(null)
         private set
 
     private val edge = EdgeAutoScroller(object : EdgeAutoScroller.ScrollHost {
         override fun scrollBy(dy: Int) {
-            list.dispatchRawDelta(dy.toFloat())
+            val consumed = list.dispatchRawDelta(dy.toFloat())
             refreshTarget()
+            if (PresentationTrace.enabled()) {
+                val window = visibleKeys()
+                if (window != tracedWindow) {
+                    trace("edge-window", "consumed=$consumed first=${window.firstOrNull()} last=${window.lastOrNull()}")
+                    window.filterNot { it in tracedWindow }.forEach { trace("edge-visible", it) }
+                    tracedWindow = window
+                }
+            }
         }
         override fun postOnAnimation(frame: Runnable) { view.postOnAnimation(frame) }
         override fun removeCallbacks(frame: Runnable) { view.removeCallbacks(frame) }
@@ -106,6 +136,9 @@ internal class TodayTaskDrag(
             .filter { it.index - 1 in group.first()..group.last() }.sumOf { it.size }
         moved = false
         target = null
+        captureAttempted = false
+        tracedDetachedLift = false
+        tracedWindow = emptyList()
         view.parent?.requestDisallowInterceptTouchEvent(true)
         view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
         return true
@@ -150,11 +183,75 @@ internal class TodayTaskDrag(
         return current.group(key) === group
     }
 
+    fun liveLift(key: String): Boolean = lifting(key) && lift == null
+
+    private fun visibleKeys(): List<String> {
+        val layout = list.layoutInfo
+        return layout.visibleItemsInfo.filter {
+            it.offset < layout.viewportEndOffset && it.offset + it.size > layout.viewportStartOffset
+        }.mapNotNull { it.key as? String }
+    }
+
+    private fun trace(kind: String, detail: String) {
+        if (PresentationTrace.enabled()) PresentationTrace.emit("compose-task-drag", kind, detail)
+    }
+
+    /** Freeze just the held card, not the whole list or a second composition of it. */
+    fun drawRow(key: String, coordinates: LayoutCoordinates?, scope: ContentDrawScope) = with(scope) {
+        if (!lifting(key)) {
+            drawContent()
+            return@with
+        }
+        val host = viewport?.takeIf { it.isAttached }
+        if (source == key && lift == null && !captureAttempted &&
+            host != null && coordinates != null && coordinates.isAttached) {
+            val x = host.localPositionOf(coordinates, Offset.Zero).x
+            val crop = Rect(
+                floor((-x).coerceAtLeast(0f)),
+                floor((-originalOffset.toFloat()).coerceAtLeast(0f)),
+                ceil((host.size.width - x).coerceAtMost(size.width)),
+                ceil((host.size.height - originalOffset.toFloat()).coerceAtMost(size.height)),
+            )
+            if (!crop.isEmpty) {
+                captureAttempted = true
+                val layer = graphics.createGraphicsLayer()
+                try {
+                    layer.record(IntSize(size.width.roundToInt(), size.height.roundToInt())) {
+                        scope.drawContent()
+                    }
+                    val image = freezeCardFrame(layer, this, layoutDirection, size, crop).asImageBitmap()
+                    lift = Lift(image, Offset(x + crop.left, originalOffset + crop.top))
+                } catch (failure: RuntimeException) {
+                    Log.e("TodayTaskDrag", "Could not freeze held card", failure)
+                    trace("capture-failed", key)
+                } finally {
+                    graphics.releaseGraphicsLayer(layer)
+                }
+            }
+        }
+        // While frozen, leave the original lazy item in layout, but draw the pixels only once.
+        if (lift == null) drawContent()
+    }
+
+    /** Draw in the viewport, independently of whether the source lazy item is still composed. */
+    fun drawLift(scope: DrawScope) = with(scope) {
+        val image = lift ?: return@with
+        val top = image.origin + Offset(0f, pointerY - downY)
+        clipRect { drawImage(image.image, topLeft = top) }
+        val key = source
+        if (PresentationTrace.enabled() && !tracedDetachedLift && key != null &&
+            key !in visibleKeys() && top.y < size.height && top.y + image.image.height > 0f) {
+            tracedDetachedLift = true
+            trace("lift-outside-source-window", key)
+        }
+    }
+
     fun translation(key: String, index: Int): Float {
         val current = order ?: return 0f
         val moving = source ?: return 0f
         val from = current.group(moving) ?: return 0f
         if (lifting(key)) {
+            if (lift != null) return 0f
             val currentOffset = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == moving }?.offset
                 ?: originalOffset
             return pointerY - downY + originalOffset - currentOffset
@@ -185,6 +282,10 @@ internal class TodayTaskDrag(
         source = null
         target = null
         stationary = null
+        lift = null
+        captureAttempted = false
+        tracedWindow = emptyList()
+        tracedDetachedLift = false
         edge.stop()
     }
 }
@@ -220,4 +321,12 @@ internal fun Modifier.taskDragHandle(key: String, drag: TodayTaskDrag,
     val current by rememberUpdatedState(stationary)
     DisposableEffect(key, drag) { onDispose { drag.unregister(key) } }
     return this.onGloballyPositioned { drag.register(key, it) { current() } }
+}
+
+/** The row records a single frame on demand; the viewport owns the lifted pixels. */
+@Composable
+internal fun Modifier.taskDragRow(key: String, drag: TodayTaskDrag): Modifier {
+    val coordinates = remember(key, drag) { arrayOfNulls<LayoutCoordinates>(1) }
+    return this.onGloballyPositioned { coordinates[0] = it }
+        .drawWithContent { drag.drawRow(key, coordinates[0], this) }
 }

@@ -355,16 +355,30 @@ final class TodayProductInteractionScenario {
                 Rect viewport = new Rect();
                 instrumentation.runOnMainSync(() -> assertTrue(host.getGlobalVisibleRect(viewport)));
                 var finger = new TouchGestureDriver(instrumentation, host);
-                try {
-                    finger.down(new int[]{bounds.centerX(), bounds.centerY()});
-                    finger.holdForLongPress();
-                    app.clockInvalidations.materializeForeground();
-                    finger.moveTo(new int[]{bounds.centerX(), viewport.bottom - 5});
-                    assertTrue("Held Compose task must scroll beyond the original viewport",
-                            device.wait(Until.hasObject(distant), 12_000));
-                    finger.moveTo(new int[]{bounds.centerX(), viewport.centerY()});
-                    assertEquals(keys(initial), keys(queue(app)));
-                } finally { finger.up(); }
+                var farVisible = new java.util.concurrent.atomic.AtomicBoolean();
+                var liftOutsideSource = new java.util.concurrent.atomic.AtomicBoolean();
+                // Do not wait for global accessibility idleness during a frame-driven scroll.
+                // Observe actual placed LazyList keys and the separately drawn held card.
+                try (var trace = PresentationTrace.subscribe(event -> {
+                    if (!"compose-task-drag".equals(event.owner)) return;
+                    if ("edge-visible".equals(event.kind) && far.key().equals(event.detail))
+                        farVisible.set(true);
+                    if ("lift-outside-source-window".equals(event.kind) && first.key().equals(event.detail))
+                        liftOutsideSource.set(true);
+                })) {
+                    try {
+                        finger.down(new int[]{bounds.centerX(), bounds.centerY()});
+                        finger.holdForLongPress();
+                        app.clockInvalidations.materializeForeground();
+                        finger.moveTo(new int[]{bounds.centerX(), viewport.bottom - 5});
+                        PresentationAwaiter.await(instrumentation, "Held Compose task must scroll beyond the original viewport",
+                                farVisible::get, host);
+                        PresentationAwaiter.await(instrumentation, "Held card must remain drawn outside its source window",
+                                liftOutsideSource::get, host);
+                        finger.moveTo(new int[]{bounds.centerX(), viewport.centerY()});
+                        assertEquals(keys(initial), keys(queue(app)));
+                    } finally { finger.up(); }
+                }
                 awaitAuthoritativeTaskOrder(activity, false, first.key(), crossed.key());
                 object(device, source);
                 activity = session.recreate();

@@ -736,9 +736,9 @@ public final class GraphFlowRuntimePersistenceTest {
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         assertEquals(StepExecutionResult.Status.RECORDED,
-                app.today.recordSetResult.execute(step.id, new SetResult(8)).status);
+                app.today.steps.recordSetResult(step.id, new SetResult(8)).status);
         assertEquals(StepExecutionResult.Status.CORRECTED,
-                app.today.correctSetResult.execute(step.id, 0, new SetResult(9)).status);
+                app.today.steps.correctSetResult(step.id, 0, new SetResult(9)).status);
         List<String> ledgerBefore = repository.today.rewardBookings(occurrence.id).stream()
                 .map(booking -> booking.id).toList();
         long tauBefore = run(runId).earnedTau();
@@ -746,7 +746,7 @@ public final class GraphFlowRuntimePersistenceTest {
 
         rejectHeadBooking();
         assertThrows(RuntimeException.class,
-                () -> app.today.recordSetResult.execute(step.id, new SetResult(10)));
+                () -> app.today.steps.recordSetResult(step.id, new SetResult(10)));
         assertEquals(List.of(9), repository.steps.findOccurrenceStep(step.id).repetitionProgress.repetitions());
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
         assertEquals(FlowGraphRun.State.AVAILABLE, step(runId, "Sätze").state);
@@ -758,13 +758,13 @@ public final class GraphFlowRuntimePersistenceTest {
 
         database.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_graph_head");
         assertEquals(StepExecutionResult.Status.COMPLETED,
-                app.today.recordSetResult.execute(step.id, new SetResult(10)).status);
+                app.today.steps.recordSetResult(step.id, new SetResult(10)).status);
         assertEquals(List.of(9, 10), repository.steps.findOccurrenceStep(step.id).repetitionProgress.repetitions());
         assertEquals(FlowResourceState.RELEASED, run(runId).leases.get(0).state);
         int paid = repository.today.xp();
         assertTrue(paid > 0);
         assertEquals(StepExecutionResult.Status.OCCURRENCE_CLOSED,
-                app.today.recordSetResult.execute(step.id, new SetResult(10)).status);
+                app.today.steps.recordSetResult(step.id, new SetResult(10)).status);
         assertEquals(paid, repository.today.xp());
     }
 

@@ -1,12 +1,10 @@
 package de.thonktank.autosecretary.domain.model;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 /** Pure evaluation of the ordered ledger rows of one effective occurrence.
@@ -14,8 +12,8 @@ import java.util.Set;
  * No reordering, reconstruction of missing originals or change to persisted evidence.
  */
 public final class RewardLedger {
-    private final List<RewardBooking> bookings;
-    private final Set<String> reversed = new HashSet<>();
+    private final Map<String, RewardBooking> activeSteps = new HashMap<>();
+    private final RewardBooking activeCompletion;
     private final Map<String, Integer> vesselXpByStep = new HashMap<>();
     private final Map<String, Integer> vesselComboByStep = new HashMap<>();
     private final Map<String, Integer> vesselPlanByStep = new HashMap<>();
@@ -25,10 +23,21 @@ public final class RewardLedger {
     private final int collectedStepXp;
 
     public RewardLedger(List<RewardBooking> bookings) {
-        this.bookings = new ArrayList<>(bookings);
-        int vessel = 0, head = 0, collected = 0;
-        for (RewardBooking booking : this.bookings) {
+        // Rows are ordered by day and ID. A reversal may precede its original.
+        Set<String> reversed = new HashSet<>();
+        for (RewardBooking booking : bookings)
             if (booking.reversesBookingId != null) reversed.add(booking.reversesBookingId);
+        RewardBooking completion = null;
+        int vessel = 0, head = 0, collected = 0;
+        for (RewardBooking booking : bookings) {
+            if (booking.reversesBookingId == null && !reversed.contains(booking.id)) {
+                if (booking.target == RewardBooking.Target.VESSEL)
+                    activeSteps.put(booking.occurrenceStepId, booking);
+                else if (booking.occurrenceStepId == null
+                        && booking.kind != RewardBooking.Kind.PARTIAL_HARVEST
+                        && booking.kind != RewardBooking.Kind.COMBO_DECAY)
+                    completion = booking;
+            }
             if (booking.kind == RewardBooking.Kind.PARTIAL_HARVEST && booking.plannedXp != null)
                 collected += booking.plannedXp;
             if (booking.target == RewardBooking.Target.VESSEL) vessel += booking.xpDelta;
@@ -41,6 +50,7 @@ public final class RewardLedger {
             vesselComboByStep.merge(step, booking.comboPointDelta, Integer::sum);
             if (booking.plannedXp != null) vesselPlanByStep.put(step, booking.plannedXp);
         }
+        activeCompletion = completion;
         netVesselXp = vessel;
         netHeadXp = head;
         collectedStepXp = collected;
@@ -58,23 +68,10 @@ public final class RewardLedger {
 
     /** Completion undo deliberately excludes partial harvest and combo decay. */
     public RewardBooking activeCompletionOriginal() {
-        return activeOriginal(null, RewardBooking.Target.HEAD, true);
+        return activeCompletion;
     }
 
     public RewardBooking activeStepOriginal(String stepId) {
-        return activeOriginal(stepId, RewardBooking.Target.VESSEL, false);
-    }
-
-    private RewardBooking activeOriginal(String stepId, RewardBooking.Target target, boolean completion) {
-        RewardBooking match = null;
-        for (RewardBooking booking : bookings) {
-            if (booking.reversesBookingId != null || reversed.contains(booking.id)
-                    || booking.target != target || !Objects.equals(stepId, booking.occurrenceStepId))
-                continue;
-            if (completion && (booking.kind == RewardBooking.Kind.PARTIAL_HARVEST
-                    || booking.kind == RewardBooking.Kind.COMBO_DECAY)) continue;
-            match = booking;
-        }
-        return match;
+        return activeSteps.get(stepId);
     }
 }

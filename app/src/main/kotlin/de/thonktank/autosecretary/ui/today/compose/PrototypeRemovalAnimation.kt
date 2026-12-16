@@ -142,15 +142,8 @@ internal class PrototypeRemovalAnimations(
             val right = min(full.width.roundToInt(), ceil(viewport.right - full.left).toInt())
             val bottom = min(full.height.roundToInt(), ceil(viewport.bottom - full.top - placementY - liftY).toInt())
             if (right <= left || bottom <= top) return null
-            val bitmap = Bitmap.createBitmap(right - left, bottom - top, Bitmap.Config.ARGB_8888)
-            val canvas = AndroidCanvas(bitmap)
-            canvas.translate(-left.toFloat(), -top.toFloat())
-            // GraphicsLayer's software path replays drawing commands. DrawScope.record below
-            // binds the original draw node, and this occurs BEFORE any AndroidView detaches.
-            CanvasDrawScope().draw(density, direction, Canvas(canvas), Size(full.width, full.height)) {
-                drawLayer(layer)
-            }
-            return FrozenExit(bitmap, Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()))
+            val crop = Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+            return FrozenExit(freezeCardFrame(layer, density, direction, Size(full.width, full.height), crop), crop)
         }
 
         fun position(coordinates: LayoutCoordinates) {
@@ -305,6 +298,16 @@ internal fun Modifier.recordForRemoval(entry: PrototypeRemovalAnimations.Entry):
     }
     entry.recorded = true
     drawLayer(entry.layer)
+}
+
+/** Replay a recorded card while its AndroidViews are attached; retain only independent pixels. */
+internal fun freezeCardFrame(layer: GraphicsLayer, density: Density, direction: LayoutDirection,
+                             size: Size, crop: Rect): Bitmap {
+    val bitmap = Bitmap.createBitmap(crop.width.roundToInt(), crop.height.roundToInt(), Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(bitmap)
+    canvas.translate(-crop.left, -crop.top)
+    CanvasDrawScope().draw(density, direction, Canvas(canvas), size) { drawLayer(layer) }
+    return bitmap
 }
 
 private data class FrozenExit(val bitmap: Bitmap, val localBounds: Rect)

@@ -14,11 +14,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
@@ -86,14 +88,15 @@ internal fun TodayComposeScreen(
     val listState = rememberLazyListState()
     val view = LocalView.current
     val density = LocalDensity.current.density
+    val graphics = LocalGraphicsContext.current
     val priority = TaskListStateOwner.priorityFor(all, catalog.priorityOrder)
     // Timer/repetition publications must not re-project the entire catalog.
     val order = remember(dashboard, catalog, all, priority) {
         TaskListDrop.Order(TaskListProjection.rows(dashboard, catalog, all, priority),
             dashboard.timeline.mapNotNull { it.task?.actionTarget?.item?.key() }.toSet(), priority)
     }
-    val drag = remember(view, listState, all, priority, density) {
-        TodayTaskDrag(view, listState, density)
+    val drag = remember(view, listState, all, priority, density, graphics) {
+        TodayTaskDrag(view, listState, density, graphics)
     }
     SideEffect { drag.bind(order, actions, catalogActions) }
     DisposableEffect(drag) { onDispose { drag.cancel() } }
@@ -161,7 +164,10 @@ internal fun TodayComposeScreen(
     }
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().taskDragContainer(drag).testTag("today:list")
+        modifier = Modifier.fillMaxSize().drawWithContent {
+            drawContent()
+            drag.drawLift(this)
+        }.taskDragContainer(drag).testTag("today:list")
             .semantics { testTagsAsResourceId = true },
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
     ) {
@@ -184,11 +190,11 @@ internal fun TodayComposeScreen(
         }
         itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, row -> row.contentType }) { index, row ->
             Box(Modifier.fillMaxWidth().testTag("today:row:${row.key}")
-                .zIndex(if (drag.lifting(row.key)) 1f else 0f)
+                .zIndex(if (drag.liveLift(row.key)) 1f else 0f)
                 .graphicsLayer {
                     translationY = drag.translation(row.key, index)
-                    shadowElevation = if (drag.lifting(row.key)) 8 * density else 0f
-                }) {
+                    shadowElevation = if (drag.liveLift(row.key)) 8 * density else 0f
+                }.then(if (order.eligible(row.key)) Modifier.taskDragRow(row.key, drag) else Modifier)) {
                 when (row) {
                     is TodayListRow.Execution -> {
                         val selected = if (focusedKey == row.key) detail else null
