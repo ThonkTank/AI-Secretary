@@ -2,6 +2,8 @@ package de.thonktank.autosecretary;
 
 
 import android.content.Context;
+import java.util.concurrent.Executors;
+import de.thonktank.autosecretary.presentation.secretary.SecretaryConversation;
 
 import de.thonktank.autosecretary.calendar.CalendarDataSource;
 import de.thonktank.autosecretary.data.local.DatabaseFactory;
@@ -77,9 +79,9 @@ public final class AppContainer {
     public final UpdateExecutorFactory updateExecutors;
     public final UpdateInstaller updateInstaller;
     public final TimerManager timers;
-    public final AgentConversationStore agentConversation;
+    private final AgentConversationStore agentConversation;
     public final AgentInference agentInference;
-    public final AgentJsonCodec agentJson;
+    private SecretaryConversation secretary;
 
     public AppContainer(Context context, Clock clock, ZoneIdProvider zones,
                         IdGenerator ids, AppLogger logger, DatabaseFactory databases) {
@@ -142,7 +144,15 @@ public final class AppContainer {
         this.agentConversation = new RoomAgentConversationStore(database, useCases.transactions);
         this.agentInference = new BundledAssistant(app, new de.thonktank.autosecretary.agent.RoomAssistantTaskLookup(
                 database.catalog(), catalog.loadAgentTaskCatalog));
-        this.agentJson = new AgentJsonCodec();
+    }
+
+    public synchronized SecretaryConversation secretary() {
+        if (secretary == null) {
+            secretary = new SecretaryConversation(agentConversation, catalog, currentDay,
+                    agentInference, new AgentJsonCodec(), ids, logger,
+                    Executors.newSingleThreadExecutor(job -> new Thread(job, "auto-secretary-chat")));
+        }
+        return secretary;
     }
 
     public static AppContainer create(Context context, AppLogger logger) {
