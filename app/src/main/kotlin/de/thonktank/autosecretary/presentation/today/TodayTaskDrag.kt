@@ -58,6 +58,15 @@ internal fun taskDragGroupBounds(
     bottom + (visible.last + 1..group.last).sumOf(heightAt),
 )
 
+/** No additional order state: compare the two authoritative snapshots only during a hold. */
+internal fun sameTaskDragRows(previous: TaskListDrop.Order, current: TaskListDrop.Order): Boolean {
+    val before = previous.ordered(null)
+    val after = current.ordered(null)
+    return before.size == after.size && before.indices.all {
+        TaskListDrop.rowKey(before[it]) == TaskListDrop.rowKey(after[it])
+    }
+}
+
 /** Viewport-only gesture state; TaskListDrop owns every ordering and writing decision. */
 @Stable
 internal class TodayTaskDrag(
@@ -113,13 +122,17 @@ internal class TodayTaskDrag(
     }, { SystemClock.uptimeMillis() }, (48 * density).toInt().coerceAtLeast(1), 520 * density)
 
     fun bind(value: TaskListDrop.Order, today: TodayActionSink, catalog: TaskManagementActionSink) {
+        val previous = order
         order = value
         this.today = today
         this.catalog = catalog
         if (pending != null && !value.pendingStillApplies(pending)) pending = null
         val key = source ?: return
         val anchor = target
-        if (!value.eligible(key) || anchor != null && !value.allows(key, anchor)) cancel()
+        // A structural read changes the meaning of the held layout indices. Do not
+        // commit a gesture against a different row order, even if both IDs survive.
+        if (previous != null && previous !== value && !sameTaskDragRows(previous, value) ||
+            !value.eligible(key) || anchor != null && !value.allows(key, anchor)) cancel()
     }
 
     fun reject() { pending = null }
@@ -210,12 +223,15 @@ internal class TodayTaskDrag(
         // Controls occupy the first LazyColumn item; the order uses projected row indices.
         val range = group.first() + 1..group.last() + 1
         val members = items.filter { it.index in range }
+        val rows = current.ordered(null)
+        // Lazy layout may still describe the previous projection after a read.
+        // Never use a neighbour's height or offset as a group member's geometry.
+        if (members.any { it.key != TaskListDrop.rowKey(rows[it.index - 1]) }) return null
         val first = members.firstOrNull() ?: return null
         val last = members.last()
         members.forEach { item ->
             (item.key as? String)?.let { measured[it] = item.size }
         }
-        val rows = current.ordered(null)
         return taskDragGroupBounds(range, first.index..last.index, first.offset,
             last.offset + last.size) { index ->
             measured[TaskListDrop.rowKey(rows[index - 1])] ?: estimatedHeight
@@ -314,6 +330,7 @@ internal class TodayTaskDrag(
     fun drop() {
         val key = source ?: return
         val current = order ?: run { cancel(); return }
+        if (moved) refreshTarget()
         val candidate = if (moved) current.drop(key, target, after) else null
         val hold = if (moved) null else stationary
         cancel()

@@ -24,13 +24,22 @@ class TaskDragGroupBoundsTest {
         val middle = Task.create(TaskId.of("middle"), definition, due, 2L)
         val anchor = Task.create(TaskId.of("anchor"), definition, due, 3L)
         val catalog = TaskListCatalog(TaskListFilter.defaults(), null, listOf(
-            TaskListCatalog.Placement(source, TaskSlot.MORNING),
-            TaskListCatalog.Placement(middle, TaskSlot.MORNING),
-            TaskListCatalog.Placement(anchor, TaskSlot.MORNING),
-            TaskListCatalog.Placement(anchor, TaskSlot.EVENING),
+            object : TaskListCatalog.Placement(source, TaskSlot.MORNING) {},
+            object : TaskListCatalog.Placement(middle, TaskSlot.MORNING) {},
+            object : TaskListCatalog.Placement(anchor, TaskSlot.MORNING) {},
+            object : TaskListCatalog.Placement(anchor, TaskSlot.EVENING) {},
         ))
         val rows = TaskListProjection.rows(TodayUiModel.empty(), catalog, true, true)
         val order = TaskListDrop.Order(rows, emptySet(), true)
+        val equivalent = TaskListDrop.Order(TaskListProjection.rows(TodayUiModel.empty(), catalog, true, true),
+            emptySet(), true)
+        assertTrue(sameTaskDragRows(order, equivalent))
+        val inserted = Task.create(TaskId.of("inserted"), definition, due, 0L)
+        val changedCatalog = TaskListCatalog(TaskListFilter.defaults(), null,
+            listOf(object : TaskListCatalog.Placement(inserted, TaskSlot.MORNING) {}) + catalog.placements)
+        val changed = TaskListDrop.Order(TaskListProjection.rows(TodayUiModel.empty(), changedCatalog, true, true),
+            emptySet(), true)
+        assertFalse(sameTaskDragRows(order, changed))
         val sourceKey = "template:source|MORNING"
         val anchorKey = "template:anchor|MORNING"
         val group = requireNotNull(order.group(anchorKey))

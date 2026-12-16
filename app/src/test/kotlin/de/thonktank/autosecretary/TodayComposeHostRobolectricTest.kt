@@ -535,7 +535,8 @@ class TodayComposeHostRobolectricTest {
             val anchorY = row(anchor).fetchSemanticsNode().boundsInRoot.center.y
             assertTrue("Unexpected visible order: $source / $anchor", if (after) sourceY > anchorY else sourceY < anchorY)
         }
-        fun gesture(source: String, anchor: String, template: Boolean, abort: Boolean) {
+        fun gesture(source: String, anchor: String, template: Boolean, abort: Boolean,
+                    duringHold: (() -> Unit)? = null) {
             val list = compose.onNodeWithTag("today:list", useUnmergedTree = true)
             val origin = list.fetchSemanticsNode().boundsInRoot.topLeft
             val header = if (template) row(source) else compose.onNode(
@@ -549,8 +550,12 @@ class TodayComposeHostRobolectricTest {
                 advanceEventTime(700)
                 moveTo(start)
                 for (i in 1..12) moveTo(start + (end - start) * (i / 12f))
-                if (abort) cancel() else up()
             }
+            if (duringHold != null) {
+                compose.waitForIdle()
+                duringHold()
+            }
+            list.performTouchInput { if (abort) cancel() else up() }
             compose.waitForIdle()
         }
         withHost { host ->
@@ -565,6 +570,20 @@ class TodayComposeHostRobolectricTest {
                 compose.runOnIdle {
                     assertTrue(actions.isEmpty())
                     assertTrue(catalogActions.isEmpty())
+                }
+                if (all) {
+                    val inserted = Task.create(TaskId.of("template-before"), definition, due, 0L)
+                    val changed = TaskListCatalog(TaskListFilter.defaults(), true,
+                        listOf(object : TaskListCatalog.Placement(inserted, TaskSlot.MORNING) {}) + catalog.placements)
+                    gesture(source, anchor, all, abort = false) {
+                        bind(host, TodayUiModel.empty(), changed, all = true)
+                    }
+                    assertOrder(source, anchor, after = false)
+                    compose.runOnIdle {
+                        assertTrue(actions.isEmpty())
+                        assertTrue(catalogActions.isEmpty())
+                    }
+                    bind(host, TodayUiModel.empty(), catalog, all = true)
                 }
                 gesture(source, anchor, all, abort = false)
                 assertOrder(source, anchor, after = true)
