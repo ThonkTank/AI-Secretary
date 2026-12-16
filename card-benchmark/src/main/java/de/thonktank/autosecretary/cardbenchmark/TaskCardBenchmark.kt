@@ -133,6 +133,17 @@ class TaskCardBenchmark(
 
     private fun MacrobenchmarkScope.prepareTimerCapabilities() {
         val before = view("card_prototype_state").text
+        // The training fixture records set one via the genuine use case, which now persists REST.
+        // Clear it via the same action as the real UI, before either renderer is measured.
+        if (scenario == "training") {
+            awaitTimer("rest-blocked")
+            view("card_prototype_timer_probe").click()
+            awaitTimer("idle")
+            awaitExpansion(open = true)
+            check(view("card_prototype_state").text == before) {
+                "Skipping the seeded rest changed the committed task/step projection"
+            }
+        }
         view("card_prototype_timer_probe").click()
         // The isolated foreground scheduler deliberately has no exact alarm capability. Acknowledge
         // the genuine permission notice before measurement, then return to the original fixture.

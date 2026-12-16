@@ -61,16 +61,32 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
     }
 
     fun click(selector: BySelector, scroll: BySelector? = null) {
-        // AnimatedContent can replace a node between discovery and the tap.
-        // Retry only discovery/bounds, never a click that may already have fired.
+        val tap: (Rect) -> Unit = { bounds ->
+            assertTrue("Native tap failed for $selector", device.click(bounds.centerX(), bounds.centerY()))
+            instrumentation.waitForIdleSync()
+        }
+        if (scroll == null) {
+            // AnimatedContent can replace several nodes after the authoritative state has changed.
+            tapNativeWhenReady(
+                discoverBounds = { device.findObject(selector)?.visibleBounds },
+                tap = tap,
+                failure = {
+                    nativeSearchFailure("Native element has no reachable click bounds: $selector",
+                        "scroll=null, timeoutMs=5000") {
+                        instrumentation.uiAutomation.rootInActiveWindow
+                    }
+                },
+            )
+            return
+        }
+        // Keep the existing bounded scrolling search and its single stale-node retry.
         val bounds = try {
             find(selector, scroll).visibleBounds
         } catch (_: StaleObjectException) {
             find(selector, scroll).visibleBounds
         }
         assertTrue("Empty click bounds for $selector", !bounds.isEmpty)
-        assertTrue("Native tap failed for $selector", device.click(bounds.centerX(), bounds.centerY()))
-        instrumentation.waitForIdleSync()
+        tap(bounds)
     }
 
     /** Scroll the actual tagged native viewport; a missing scroll-finished event is not an end-of-list proof. */
@@ -180,6 +196,32 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
 
     fun actionLabels(tag: String): List<String> =
         accessibilityNode(tag).actionList.mapNotNull { it.label?.toString() }
+}
+
+/** Retry only locating a visible target, within the normal five-second search budget.
+ * A failed or already dispatched tap is never retried. Framework IPC is cooperative. */
+internal fun tapNativeWhenReady(
+    discoverBounds: () -> Rect?,
+    tap: (Rect) -> Unit,
+    failure: () -> AssertionError,
+    now: () -> Long = { SystemClock.uptimeMillis() },
+    pause: () -> Unit = { SystemClock.sleep(40) },
+) {
+    val deadline = now() + 5_000
+    do {
+        val bounds = try {
+            discoverBounds()
+        } catch (_: StaleObjectException) {
+            null
+        }
+        if (bounds != null && !bounds.isEmpty) {
+            tap(bounds)
+            return
+        }
+        if (now() >= deadline) break
+        pause()
+    } while (now() < deadline)
+    throw failure()
 }
 
 internal fun nativeSearchFailure(
