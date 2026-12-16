@@ -6,12 +6,14 @@ import android.view.View
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -42,6 +44,20 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+/** Bounds of only the active group, in the unshifted LazyColumn coordinates. */
+internal data class TaskDragGroupBounds(val top: Int, val bottom: Int) {
+    val height: Int get() = bottom - top
+    fun after(pointerY: Float): Boolean = pointerY >= (top + bottom) / 2f
+}
+
+internal fun taskDragGroupBounds(
+    group: IntRange, visible: IntRange, top: Int, bottom: Int,
+    heightAt: (Int) -> Int,
+): TaskDragGroupBounds = TaskDragGroupBounds(
+    top - (group.first until visible.first).sumOf(heightAt),
+    bottom + (visible.last + 1..group.last).sumOf(heightAt),
+)
+
 /** Viewport-only gesture state; TaskListDrop owns every ordering and writing decision. */
 @Stable
 internal class TodayTaskDrag(
@@ -63,7 +79,13 @@ internal class TodayTaskDrag(
     private var moved = false
     private var downY = 0f
     private var originalOffset = 0
-    private var liftedHeight = 0
+    private var liftedHeight by mutableIntStateOf(0)
+    // Match the native viewport's fallback for a not-yet-measured row. Measurements
+    // are retained only for the two active groups and only until this gesture ends.
+    private val estimatedHeight = (80 * density).roundToInt().coerceAtLeast(1)
+    private val sourceHeights = mutableMapOf<String, Int>()
+    private val targetHeights = mutableMapOf<String, Int>()
+    private var targetGroupKey: String? = null
     private var stationary: (() -> Unit)? = null
     private data class Lift(val image: ImageBitmap, val origin: Offset)
     private var lift by mutableStateOf<Lift?>(null)
@@ -126,14 +148,16 @@ internal class TodayTaskDrag(
         val handle = handles[key] ?: return false
         val info = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return false
         val group = current.group(key) ?: return false
+        sourceHeights.clear()
+        targetHeights.clear()
+        targetGroupKey = null
+        liftedHeight = groupBounds(current, group, list.layoutInfo.visibleItemsInfo, sourceHeights)
+            ?.height ?: return false
         source = key
         stationary = handle.stationary
         downY = y
         pointerY = y
         originalOffset = info.offset
-        // Controls occupy the first LazyColumn item. All projected rows keep their original keys.
-        liftedHeight = list.layoutInfo.visibleItemsInfo
-            .filter { it.index - 1 in group.first()..group.last() }.sumOf { it.size }
         moved = false
         target = null
         captureAttempted = false
@@ -157,6 +181,10 @@ internal class TodayTaskDrag(
         val key = source ?: return
         val current = order ?: return
         val layout = list.layoutInfo
+        val from = current.group(key) ?: return
+        groupBounds(current, from, layout.visibleItemsInfo, sourceHeights)?.let {
+            liftedHeight = it.height
+        }
         target = null
         if (!moved || pointerY < layout.viewportStartOffset || pointerY >= layout.viewportEndOffset) return
         val hit = layout.visibleItemsInfo.firstOrNull {
@@ -165,15 +193,33 @@ internal class TodayTaskDrag(
         val anchor = hit.key as? String ?: return
         if (!current.allows(key, anchor)) return
         val group = current.group(anchor) ?: return
-        val members = layout.visibleItemsInfo.filter { it.index - 1 in group.first()..group.last() }
-        val first = members.firstOrNull() ?: return
-        val last = members.last()
-        after = when {
-            first.index - 1 > group.first() && last.index - 1 == group.last() -> true
-            last.index - 1 < group.last() && first.index - 1 == group.first() -> false
-            else -> pointerY >= (first.offset + last.offset + last.size) / 2f
+        val groupKey = TaskListDrop.rowKey(current.ordered(null)[group.first()])
+        if (groupKey != targetGroupKey) {
+            targetHeights.clear()
+            targetGroupKey = groupKey
         }
+        val bounds = groupBounds(current, group, layout.visibleItemsInfo, targetHeights) ?: return
+        after = bounds.after(pointerY)
         target = anchor
+    }
+
+    private fun groupBounds(
+        current: TaskListDrop.Order, group: TaskListDrop.Group,
+        items: List<LazyListItemInfo>, measured: MutableMap<String, Int>,
+    ): TaskDragGroupBounds? {
+        // Controls occupy the first LazyColumn item; the order uses projected row indices.
+        val range = group.first() + 1..group.last() + 1
+        val members = items.filter { it.index in range }
+        val first = members.firstOrNull() ?: return null
+        val last = members.last()
+        members.forEach { item ->
+            (item.key as? String)?.let { measured[it] = item.size }
+        }
+        val rows = current.ordered(null)
+        return taskDragGroupBounds(range, first.index..last.index, first.offset,
+            last.offset + last.size) { index ->
+            measured[TaskListDrop.rowKey(rows[index - 1])] ?: estimatedHeight
+        }
     }
 
     fun lifting(key: String): Boolean {
@@ -286,6 +332,9 @@ internal class TodayTaskDrag(
         captureAttempted = false
         tracedWindow = emptyList()
         tracedDetachedLift = false
+        sourceHeights.clear()
+        targetHeights.clear()
+        targetGroupKey = null
         edge.stop()
     }
 }
