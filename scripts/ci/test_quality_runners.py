@@ -13,7 +13,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 CORE_TASKS = [":core-domain:test", ":today-core:test"]
 APP_TEST = ":app:testInstrumentationUnitTest"
-FULL_BUILDS = ["lintDebug", "assembleDebug", "assembleInstrumentation",
+FULL_BUILDS = ["--stacktrace", "lintDebug", "assembleDebug", "assembleInstrumentation",
                "assembleInstrumentationAndroidTest", "assembleRelease"]
 
 
