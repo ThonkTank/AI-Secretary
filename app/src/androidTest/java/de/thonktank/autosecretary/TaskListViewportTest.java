@@ -150,7 +150,7 @@ public final class TaskListViewportTest {
                 awaitRenderer(activity, true);
                 assertTrue(device.wait(Until.gone(open), 12_000));
                 node(anchor);
-                assertTrue(TodayQueue.hidden(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
+                assertTrue(new TodayQueue(app.today.loadDashboard.execute(app.clock.today()), app.clock.today()).hidden()
                         .stream().anyMatch(e -> e.key().equals(execution.key())));
                 node(group).click();
                 node(restore);
@@ -171,7 +171,7 @@ public final class TaskListViewportTest {
                 var dashboard = app.today.loadDashboard.execute(app.clock.today());
                 assertTrue(TodayQueue.visible(dashboard, app.clock.today()).stream()
                         .anyMatch(e -> e.key().equals(execution.key())));
-                assertFalse(TodayQueue.hidden(dashboard, app.clock.today()).stream()
+                assertFalse(new TodayQueue(dashboard, app.clock.today()).hidden().stream()
                         .anyMatch(e -> e.key().equals(execution.key())));
             }
         } finally {
