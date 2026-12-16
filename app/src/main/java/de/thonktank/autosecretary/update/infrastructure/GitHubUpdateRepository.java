@@ -136,41 +136,25 @@ public final class GitHubUpdateRepository implements UpdateRepository {
             cleanObsoleteFiles(installed.versionCode);
             File base = new File(updateDirectory, candidateName(update));
             File legacy = new File(updateDirectory, legacyName(update));
-            for (File candidate : boundCandidates(update, base, legacy)) {
-                try {
-                    VerifiedUpdate result = verifyCandidate(update, candidate, installed);
-                    progress.accept(100);
-                    return result;
-                } catch (UpdateFailure error) {
-                    // Only proven incorrect bytes permit a new path for the same identity.
-                    // A previously issued path is never repaired in place.
-                    if (error.kind() != UpdateFailure.Kind.CHECKSUM_MISMATCH) throw error;
+            List<File> candidates = boundCandidates(update, base, legacy);
+            VerifiedUpdate result = reusableCandidate(update, installed, candidates);
+            if (result == null) {
+                CandidateWriter writer = partial -> http.download(update.apkUri().toString(),
+                        partial, update.sizeBytes, ReleaseMetadata.MAX_APK_BYTES, progress);
+                if (exists(legacy)) {
+                    try {
+                        verifyBytes(update, legacy, installed);
+                        writer = partial -> copyLegacy(legacy, partial);
+                    } catch (UpdateFailure error) {
+                        // Only an existing binding disambiguates damage from a conflicting release.
+                        if (candidates.isEmpty() || error.kind() != UpdateFailure.Kind.CHECKSUM_MISMATCH)
+                            throw error;
+                    }
                 }
+                result = publishCandidate(update, base, writer);
             }
-            if (exists(legacy)) {
-                throw new UpdateFailure(UpdateFailure.Kind.INVALID_RELEASE,
-                        "Legacy update candidate has no independently bound release identity");
-            }
-            requireSpace(update.sizeBytes);
-            File complete = unusedCandidatePath(base);
-            File partial = new File(updateDirectory, complete.getName().replace(".apk", ".partial"));
-            if (exists(partial)) throw storage("Update partial path is not available", null);
-            try {
-                http.download(update.apkUri().toString(), partial, update.sizeBytes,
-                        ReleaseMetadata.MAX_APK_BYTES, progress);
-                verifyBytes(update, partial, packages.installed());
-                if (exists(complete)) throw storage("Update candidate already exists", null);
-                try {
-                    Files.move(partial.toPath(), complete.toPath(), StandardCopyOption.ATOMIC_MOVE);
-                } catch (IOException error) {
-                    throw storage("Could not atomically finalize update download", error);
-                }
-                progress.accept(100);
-                return VerifiedUpdate.fromVerifiedFile(update, complete);
-            } finally {
-                // A failed new download never deletes a previously handed-off APK.
-                deleteBestEffort(partial);
-            }
+            progress.accept(100);
+            return result;
         }
     }
 
@@ -181,12 +165,66 @@ public final class GitHubUpdateRepository implements UpdateRepository {
             requireUpgrade(update, installed);
             File base = new File(updateDirectory, candidateName(update));
             File legacy = new File(updateDirectory, legacyName(update));
-            boundCandidates(update, base, legacy);
+            List<File> candidates = boundCandidates(update, base, legacy);
             if (apk == null || !apk.getAbsoluteFile().equals(
                     new File(updateDirectory, apk.getName()).getAbsoluteFile())
                     || (!isBoundCandidate(apk, base) && !apk.getName().equals(legacy.getName())))
                 throw storage("Restored update path is not a matching cache candidate", null);
-            return verifyCandidate(update, apk, installed);
+            if (isBoundCandidate(apk, base)) return verifyCandidate(update, apk, installed);
+
+            // Validate the actual restored reference even when a bound copy exists.
+            verifyBytes(update, apk, installed);
+            VerifiedUpdate reusable = reusableCandidate(update, installed, candidates);
+            if (reusable != null) return reusable;
+            return publishCandidate(update, base, partial -> copyLegacy(apk, partial));
+        }
+    }
+
+    private VerifiedUpdate reusableCandidate(UpdateInfo update, PackageEvidence installed,
+                                             List<File> candidates) throws UpdateFailure {
+        for (File candidate : candidates) {
+            try {
+                return verifyCandidate(update, candidate, installed);
+            } catch (UpdateFailure error) {
+                // Only proven incorrect bytes permit a new path for the same identity.
+                // A previously issued path is never repaired in place.
+                if (error.kind() != UpdateFailure.Kind.CHECKSUM_MISMATCH) throw error;
+            }
+        }
+        return null;
+    }
+
+    private interface CandidateWriter {
+        void write(File partial) throws UpdateFailure;
+    }
+
+    private static void copyLegacy(File legacy, File partial) throws UpdateFailure {
+        try {
+            Files.copy(legacy.toPath(), partial.toPath(), LinkOption.NOFOLLOW_LINKS);
+        } catch (IOException error) {
+            throw storage("Could not copy legacy update", error);
+        }
+    }
+
+    private VerifiedUpdate publishCandidate(UpdateInfo update, File base, CandidateWriter writer)
+            throws UpdateFailure {
+        requireSpace(update.sizeBytes);
+        File complete = unusedCandidatePath(base);
+        File partial = new File(updateDirectory, complete.getName().replace(".apk", ".partial"));
+        if (exists(partial)) throw storage("Update partial path is not available", null);
+        try {
+            writer.write(partial);
+            verifyBytes(update, partial, packages.installed());
+            if (exists(complete)) throw storage("Update candidate already exists", null);
+            try {
+                Files.move(partial.toPath(), complete.toPath(), StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException error) {
+                throw storage("Could not atomically finalize update download", error);
+            }
+            return VerifiedUpdate.fromVerifiedFile(update, complete);
+        } finally {
+            // A failed new download never deletes a previously handed-off APK.
+            deleteBestEffort(partial);
         }
     }
 
@@ -255,9 +293,6 @@ public final class GitHubUpdateRepository implements UpdateRepository {
                         "Conflicting stable update identity already exists");
             matching.add(file);
         }
-        if (!matching.isEmpty() && exists(legacy))
-            throw new UpdateFailure(UpdateFailure.Kind.INVALID_RELEASE,
-                    "Ambiguous stable update candidate");
         return matching;
     }
 

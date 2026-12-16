@@ -50,9 +50,17 @@ noch installierbare Pfade nicht frei. Der real nutzbare Cacheplatz muss vor neue
 mindestens der deklarierten APK-Größe entsprechen; Knappheit oder Fehler beim Schreiben/
 Finalisieren ergeben einen typisierten Fehler, ohne frühere Kandidaten zu löschen. Android darf
 den Cache weiterhin räumen. Ein restaurierter Pfad ist kein Nachweis: Der Repository-Eingang
-`revalidate` prüft Pfad, Vertrag, Länge, Hash, Paket, Version und Signer erneut. Legacy-
-Versionspfade werden nur bei Restore mit vollständig gespeicherten Metadaten geprüft, nicht
-umbenannt oder überschrieben. Nur ein `VerifiedUpdate` erreicht den Installer-Port.
+`revalidate` prüft Pfad, Vertrag, Länge, Hash, Paket, Version und Signer erneut. Ein Restore verlangt auch bei
+vorhandener gebundener Kopie die intakte referenzierte Datei. Für einen alten Versionspfad
+`update-V.apk` gilt der vollständige Vertrag des gespeicherten Auftrags oder des aktuellen
+Checks. Nur dieser Vertrag wird gebunden. Frühere Metadaten lassen sich nicht rekonstruieren.
+
+Fehlt eine gültige gebundene Ausgabe, wird eine passende Altdatei unter derselben Sperre
+offline über eine eigene `.partial` kopiert, erneut geprüft und atomar gebunden. Dafür muss
+zusätzlich Platz für eine APK verfügbar sein. Alte Datei und URI bleiben unverändert.
+Eine abweichende Länge oder Prüfsumme der Altdatei erlaubt einen erneuten HTTP-Download
+nur bei bereits vorhandener Bindung derselben Identität. Restore lädt nie nach. Nur ein
+`VerifiedUpdate` mit gebundenem Pfad erreicht den Installer-Port.
 
 ## Konsequenzen
 
