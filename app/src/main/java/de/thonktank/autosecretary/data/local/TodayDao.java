@@ -4,7 +4,9 @@ import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
+import androidx.room.RawQuery;
 import androidx.room.Update;
+import androidx.sqlite.db.SupportSQLiteQuery;
 
 import java.util.List;
 
@@ -78,11 +80,12 @@ public interface TodayDao {
     void insertRewardBooking(RewardBookingEntity booking);
     @Query("SELECT * FROM reward_bookings WHERE id = :id LIMIT 1")
     RewardBookingEntity ledgerRewardBooking(String id);
-    @Query("SELECT COALESCE(SUM(xpDelta),0) FROM occurrences o "
-            + "CROSS JOIN reward_bookings rb INDEXED BY index_reward_bookings_effectiveOccurrenceId "
-            + "ON rb.effectiveOccurrenceId=o.id "
-            + "WHERE o.flowRunId=:runId AND rb.ownerId=:ownerId AND rb.target='VESSEL'")
-    long vesselXpForFlowStep(String runId, String ownerId);
+    final class FlowBalance {
+        public String runId;
+        public long xp;
+    }
+
+    @RawQuery List<FlowBalance> flowBalances(SupportSQLiteQuery query);
     @Query("UPDATE reward_bookings SET effectiveOccurrenceId=:occurrenceId WHERE occurrenceStepId=:occurrenceStepId")
     void assignRewardBookings(String occurrenceStepId, String occurrenceId);
     @Query("SELECT * FROM reward_bookings WHERE effectiveOccurrenceId=:occurrenceId ORDER BY bookedOn,id")

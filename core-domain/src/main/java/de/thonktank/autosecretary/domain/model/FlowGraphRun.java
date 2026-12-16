@@ -92,7 +92,16 @@ public final class FlowGraphRun {
     }
 
     public long uncollectedTau() {
-        return collected || cancelled ? 0L : Math.max(0L, earnedTau() - alreadyPaidTau);
+        return uncollectedFrom(earnedTau());
+    }
+
+    /** Completion replaces the snapshot value, including any migrated partial progress. */
+    public long uncollectedAfter(Step action, long finalStepTau) {
+        return uncollectedFrom(Math.addExact(earnedTau() - action.earnedTau, finalStepTau));
+    }
+
+    private long uncollectedFrom(long total) {
+        return collected || cancelled ? 0L : Math.max(0L, total - alreadyPaidTau);
     }
 
     /** Stable ledger identity; storage inserts it and the resulting run in the same transaction. */

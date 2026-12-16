@@ -114,6 +114,9 @@ Eine Zeitänderung verlängert nur die ausgewählte Wartephase. Die Uhr allein s
 - Ein gemeinsames Blatt pro Aufgabe/Zeitplatzierung enthält nur verfügbare Starts/Aktionen,
   bei parallelen Schritten mit eindeutiger Herkunft. Kleine Warteübersicht, kein Tau-Container
   oben rechts, kein redundantes Start-/Läuft-Label. Tau erscheint an der Abschlussaktion.
+  Die Vorschau verwendet die erfassten Ist-Werte und die eingefrorenen Plan-XP aus
+  [ADR-025](adr-025-mengenbasierte-schritt-rewards.md). Ein sofortiger Abschluss ohne
+  Ertrag zeigt „0 Tau“. Bei ausstehender Wartephase entfällt die Abschlussprognose.
 - Reines Warten erzeugt kein Heute-Blatt. Zeitänderungen bleiben unter Alles erreichbar.
   Später ändert nur die persistente Blattposition, niemals Run, Timer oder Reservierungen.
 
