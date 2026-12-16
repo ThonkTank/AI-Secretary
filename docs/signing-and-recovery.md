@@ -9,36 +9,28 @@ Android-Identität.
 
 ## Aktuelle Signing-Eingaben
 
-Der GitHub-Workflow versteht vier voneinander unabhängige Werte:
-
-| Actions-Secret | Bedeutung | Übergangsfallback |
-| --- | --- | --- |
-| `KEYSTORE_BASE64` | Base64-kodierter Produktions-Keystore | keiner |
-| `KEYSTORE_PASSWORD` | Passwort des Keystores | keiner |
-| `KEYSTORE_ALIAS` | Alias des Produktionsschlüssels | `release` |
-| `KEY_PASSWORD` | Passwort des Schlüssel-Eintrags | `KEYSTORE_PASSWORD` |
-
-Die beiden Fallbacks erhalten den bestehenden Betrieb, sind aber kein neuer Zwang. Bei einem
-Keystore mit anderem Alias oder getrenntem Key-Passwort müssen die beiden optionalen Secrets
-explizit gesetzt werden. Der Workflow übergibt Store- und Key-Passwort getrennt an Gradle und
-`apksigner` und prüft Zertifikat sowie fertige APK gegen den festgeschriebenen Fingerprint.
-Secrets oder Repositoryregeln werden nicht aus dem Repository heraus verändert.
+Die vier Actions-Secrets und ihre Übergangsfallbacks sind in der
+[Release-Anleitung](releasing.md#dauerhafter-signaturschlüssel) verbindlich beschrieben.
+Bei abweichendem Alias oder getrenntem Schlüsselpasswort müssen die entsprechenden Secrets
+explizit gesetzt werden. Secrets oder Repositoryregeln werden nicht aus dem Repository heraus
+verändert.
 
 ## Normalen Release nachvollziehen
 
-1. Für jede Phase gilt der Themenbranch- und PR-Prozess aus [AGENTS.md](../AGENTS.md). Der Squash-Merge auf `main` stößt den Releaseworkflow an.
-2. Das Änderungsprofil bestimmt die Qualitäts- und Androidprüfungen. Vor der Veröffentlichung prüft der Workflow den signierten Kandidaten mit der festgeschriebenen Mindestversion und dem zuletzt veröffentlichten Stand. Stimmen die Quellen überein, genügt ein Upgrade. Die [Release-Anleitung](releasing.md) beschreibt die Prüfungen im Einzelnen.
-3. Der veröffentlichte Tag muss auf denselben vollständigen Commit zeigen. Das Release muss
-   stabil, `Latest` und frei von zusätzlichen Assets sein.
-4. Internes Workflow-Artefakt und öffentliches `AutoSecretary.apk` werden mit `cmp` und
-   `sha256sum` verglichen. `release-metadata.json` wird mit
-   `release_tool.py validate` geprüft.
-5. `apksigner verify --verbose --print-certs AutoSecretary.apk` und
-   `aapt dump badging AutoSecretary.apk` müssen Fingerprint, Paketname, Version und mindestens
-   SDK 26 bestätigen.
+Für Prüfprofile, Upgradequellen, Versionsvergabe (einschließlich Draft-Retry) und Publish gilt
+der [automatische Releaseablauf](releasing.md#automatischer-ablauf); der PR-Prozess steht in
+[AGENTS.md](../AGENTS.md). Ein fehlgeschlagener Draft kann einen Retry-Code belegen, nicht die
+nächste Produktversionsnummer verbrauchen.
 
-Ein Workflowfehler vor Publish erzeugt kein stabiles Release. Ein fehlgeschlagener Lauf kann
-eine Versionsnummer überspringen; Versionscodes sind absichtlich monoton, nicht lückenlos.
+Bei einer manuellen Gegenprüfung des veröffentlichten Releases:
+
+- Tag und vollständigen Commit sowie stabilen Latest-Status und die vorgesehenen Assets anhand
+  der Release-Anleitung prüfen.
+- Internes Workflow-Artefakt und öffentliches `AutoSecretary.apk` mit `cmp` und `sha256sum`
+  vergleichen; `release-metadata.json` mit `release_tool.py validate` prüfen.
+- Mit `apksigner verify --verbose --print-certs AutoSecretary.apk` und
+  `aapt dump badging AutoSecretary.apk` Fingerprint, Paketname, Version und Mindest-SDK
+  gegen Releasevertrag und `app/build.gradle.kts` prüfen.
 
 ## Datenbewahrende Gerätewiederherstellung nach einem Startabsturz
 
@@ -185,7 +177,8 @@ sha256sum production.jks
 ```
 
 Der in `keytool` angezeigte Zertifikat-Fingerprint muss nach Entfernen von Doppelpunkten und
-Kleinschreibung exakt `signerSha256` entsprechen. Der Keystore-Dateihash dient nur der
+Kleinschreibung exakt `expectedSignerSha256` aus `release/release.properties` entsprechen
+(`signerSha256` ist das entsprechende Feld in Releaseplan und Metadaten). Der Keystore-Dateihash dient nur der
 Backup-Integrität und ist nicht der Android-Signer-Fingerprint. Für eine Restore-Probe wird eine
 lokale Release-APK mit den vier `SIGNING_*`-Umgebungsvariablen gebaut und anschließend mit
 `apksigner` geprüft; sie wird weder veröffentlicht noch auf einem produktiven Gerät installiert.
@@ -319,4 +312,4 @@ upgrade-kompatibel. Alte Tags werden weder vom Updater ausgewählt noch automati
 
 ## Regeln für main
 
-Jede Implementierungsphase hat einen eigenen Themenbranch und einen Pull Request gegen `main`. GitHub verlangt einen aktuellen Branch und den grünen Pflichtcheck `pull-request-gate` und erlaubt den Squash-Merge. Das Gate umfasst die für das Änderungsprofil vorgesehenen Qualitäts- und Instrumentierungsprüfungen. Packaging, signierte Upgrades und Veröffentlichung laufen auf dem gemergten Stand. Die verbindliche Projektregel einschließlich ihres Notfallverfahrens steht in [AGENTS.md](../AGENTS.md).
+Siehe [AGENTS.md](../AGENTS.md) und den [automatischen Releaseablauf](releasing.md#automatischer-ablauf).

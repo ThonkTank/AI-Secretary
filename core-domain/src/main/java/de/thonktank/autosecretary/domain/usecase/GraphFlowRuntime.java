@@ -39,7 +39,7 @@ public final class GraphFlowRuntime implements FlowProgression {
         execution = new FlowGraphExecution(ids); snapshots = new StepSnapshotFactory(ids);
         rewards = new RewardCalculator(policies);
         actions = new StepExecutionService(catalog, steps, today, transactions, clock, rewards,
-                new CompletionStateMachine(), this);
+                new CompletionStateMachine(), this, StepExecutionService.RestPause.NONE);
     }
 
     public Result start(String candidateId, Long chosenDelayMillis) {

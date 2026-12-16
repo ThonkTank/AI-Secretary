@@ -6,34 +6,35 @@ import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.presentation.legacy.LegacyStateFlowBinder;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 
-import java.time.LocalDate;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** Binds conversation updates only while the assistant tab is visible. */
 public final class SecretaryScreenBinding implements SecretaryComposeHostView.Listener {
-    private final SecretaryViewModel model;
+    private final SecretaryConversation model;
     private final Supplier<TodayUiModel> day;
     private final Consumer<String> openTask;
     private SecretaryComposeHostView view;
     private DayPalette palette;
 
     public SecretaryScreenBinding(LifecycleOwner owner, SecretaryViewModel model,
-                                  Supplier<LocalDate> date, Supplier<TodayUiModel> day,
+                                  Supplier<TodayUiModel> day,
                                   Consumer<String> openTask) {
-        this.model = model;
+        this.model = model.conversation;
         this.day = day;
         this.openTask = openTask;
-        LegacyStateFlowBinder.observe(owner, model.state(), ignored -> render());
+        LegacyStateFlowBinder.observe(owner, this.model.state(), ignored -> render());
     }
 
     public void show(SecretaryComposeHostView view, DayPalette palette) {
+        if (this.view != view) hide();
         this.view = view;
         this.palette = palette;
         render();
     }
 
     public void hide() {
+        if (view != null) view.unbind();
         view = null;
     }
 
@@ -51,7 +52,7 @@ public final class SecretaryScreenBinding implements SecretaryComposeHostView.Li
         return focus == null ? null : focus.actionTarget.item.key();
     }
 
-    @Override public void onSend(String message) { model.send(message, selectedExecution()); }
+    @Override public boolean onSend(String message) { return model.send(message, selectedExecution()); }
     @Override public void onRetry(String id) { model.retry(id, selectedExecution()); }
     @Override public void onLoadOlderMessages() { model.loadOlderMessages(); }
     @Override public void onConfirm(String id) { model.confirm(id); }

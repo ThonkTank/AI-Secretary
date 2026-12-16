@@ -52,7 +52,7 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
         var originalSteps = repository.steps.occurrenceSteps(before.id);
         String step = originalSteps.get(0).id;
         String unfinishedStep = originalSteps.get(1).id;
-        app.today.toggleStep.execute(step);
+        app.today.steps.toggleStep(step);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(before.id).state);
         assertTrue(repository.today.rewardBookings(before.id).stream().anyMatch(
                 booking -> booking.target == RewardBooking.Target.VESSEL && booking.xpDelta > 0));

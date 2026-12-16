@@ -33,7 +33,7 @@ import de.thonktank.autosecretary.domain.usecase.IdGenerator
 import de.thonktank.autosecretary.infrastructure.AppLogger
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider
 import de.thonktank.autosecretary.presentation.DashboardPresenter
-import de.thonktank.autosecretary.presentation.DashboardUiMapper
+import de.thonktank.autosecretary.presentation.DashboardTexts
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationSource
 import de.thonktank.autosecretary.presentation.shell.AppShellAction
 import de.thonktank.autosecretary.presentation.shell.AppShellViewModel
@@ -269,8 +269,8 @@ class StepEditorHostRobolectricTest {
             CalendarInvalidationSource(calendar), PreferenceInvalidationSource(preferences),
             ClockInvalidationSource(clock) { TimeSignalSubscription { } }, direct)
         val texts = AndroidUiTextProvider(context)
-        val presenter = DashboardPresenter(clock, tasks.today.loadDashboard, tasks.today.materializeDue,
-            DashboardUiMapper(texts))
+        val presenter = DashboardPresenter(clock, tasks.today.loadDashboard,
+            DashboardTexts.projection(texts), tasks.currentDay { })
         return TodayViewModel(tasks.today, tasks.catalog, presenter, calendar, preferences, clock,
             logger, texts, invalidations, saved, worker, direct)
     }

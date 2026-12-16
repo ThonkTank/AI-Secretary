@@ -209,6 +209,7 @@ public class MainActivity extends ComponentActivity {
         if (PresentationTrace.enabled()) PresentationTrace.emit("main-host", "destroy", "");
         if (creationDialog != null) creationDialog.dismiss();
         if (todayDialogs != null) todayDialogs.dismiss();
+        if (secretaryScreen != null) secretaryScreen.hide();
         if (renderer != null) renderer.dispose();
         if (rewardAnimator != null) rewardAnimator.dispose();
         if (editorCoordinator != null) editorCoordinator.dispose();
@@ -308,7 +309,7 @@ public class MainActivity extends ComponentActivity {
             if (secretaryScreen == null) {
                 SecretaryViewModel model = new ViewModelProvider(this, new SecretaryViewModel.Factory(container))
                         .get(SecretaryViewModel.class);
-                secretaryScreen = new SecretaryScreenBinding(this, model, container.clock::today,
+                secretaryScreen = new SecretaryScreenBinding(this, model,
                         () -> todayViewModel.state().getValue().today(), this::openChatTask);
             }
             secretaryScreen.show(renderer.assistant(), shellState.palette);

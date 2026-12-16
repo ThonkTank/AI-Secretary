@@ -1,5 +1,10 @@
 package de.thonktank.autosecretary.testing;
 
+import de.thonktank.autosecretary.Clock;
+import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
+import de.thonktank.autosecretary.domain.usecase.FlowProgression;
+import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
+import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
@@ -63,6 +68,15 @@ public final class InMemoryExecutionRepository {
     public void pruneTodayPlacements() { /* This execution fixture has no placements. */ }
 
     public Set<String> hiddenToday(LocalDate day) { return java.util.Collections.emptySet(); }
+
+    public TodayExecution execution(Clock clock) {
+        return execution(clock, ComboPolicySource.defaults());
+    }
+
+    public TodayExecution execution(Clock clock, ComboPolicySource policies) {
+        return new TodayExecution(catalog, steps, today, placements, transactions, clock,
+                policies, FlowProgression.NONE, StepExecutionService.RestPause.NONE);
+    }
 
     public LoadDashboard dashboard() {
         LoadGraphFlowSheets graph = new LoadGraphFlowSheets(catalog, steps, today, flows,
@@ -423,11 +437,19 @@ public final class InMemoryExecutionRepository {
     public synchronized RewardBooking findRewardBooking(String id) { return bookings.get(id); }
 
     public synchronized long vesselXpForFlowStep(String runId, String ownerId) {
-        return bookings.values().stream().filter(value -> {
+        return vesselXpForFlowSteps(Map.of(runId, ownerId)).get(runId);
+    }
+
+    public synchronized Map<String, Long> vesselXpForFlowSteps(Map<String, String> ownersByRun) {
+        Map<String, Long> totals = new LinkedHashMap<>();
+        for (String id : ownersByRun.keySet()) totals.put(id, 0L);
+        for (RewardBooking value : bookings.values()) {
             Occurrence occurrence = occurrences.get(value.effectiveOccurrenceId);
-            return occurrence != null && runId.equals(occurrence.flowRunId)
-                    && ownerId.equals(value.ownerId) && value.target == RewardBooking.Target.VESSEL;
-        }).mapToLong(value -> value.xpDelta).sum();
+            if (occurrence != null && occurrence.flowRunId != null && value.target == RewardBooking.Target.VESSEL
+                    && value.ownerId.equals(ownersByRun.get(occurrence.flowRunId)))
+                totals.merge(occurrence.flowRunId, (long) value.xpDelta, Long::sum);
+        }
+        return totals;
     }
 
     public synchronized List<RewardBooking> rewardBookings(String occurrenceId) {

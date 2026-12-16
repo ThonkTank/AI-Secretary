@@ -9,7 +9,9 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /** Occurrences, materialization state, rewards, combos and obligations. */
 public interface TodayRepository {
@@ -40,7 +42,11 @@ public interface TodayRepository {
     ComboProgress combo(String ownerId);
     void putCombo(ComboProgress combo);
     List<ComboProgress> combos();
-    long vesselXpForFlowStep(String runId, String ownerId);
+    /** Signed VESSEL totals keyed by run, for one selected source owner per run. */
+    Map<String, Long> vesselXpForFlowSteps(Map<String, String> ownersByRun);
+    default long vesselXpForFlowStep(String runId, String ownerId) {
+        return vesselXpForFlowSteps(Collections.singletonMap(runId, ownerId)).get(runId);
+    }
     RewardBooking findRewardBooking(String id);
     void insertRewardBooking(RewardBooking booking);
     List<RewardBooking> rewardBookings(String occurrenceId);

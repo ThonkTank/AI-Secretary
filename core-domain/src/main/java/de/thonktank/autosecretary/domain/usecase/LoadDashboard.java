@@ -58,7 +58,6 @@ public final class LoadDashboard {
     private Dashboard read(LocalDate today) {
         Map<TaskId, Task> tasks = new HashMap<>();
         for (Task task : catalog.allTasks()) tasks.put(task.id, task);
-        LoadGraphFlowSheets.Result graph = graphSheets.execute(today, tasks);
         TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntries());
         List<Occurrence> open = this.today.openOccurrences();
         List<Occurrence> completed = this.today.completedOccurrences(today);
@@ -70,6 +69,9 @@ public final class LoadDashboard {
         Map<String, List<RewardBooking>> rewards = groupRewards(
                 this.today.rewardBookings(occurrenceIds));
 
+        Map<String, ComboProgress> combos = new HashMap<>();
+        for (ComboProgress combo : this.today.combos()) combos.put(combo.ownerId, combo);
+        LoadGraphFlowSheets.Result graph = graphSheets.execute(today, tasks, combos, rewards);
         List<DashboardTask> additional = new ArrayList<>();
         List<DashboardTask> result = new ArrayList<>();
         Set<TaskId> included = new HashSet<>();
@@ -141,8 +143,6 @@ public final class LoadDashboard {
                 .thenComparingInt(item -> item.occurrence == null
                         ? Integer.MAX_VALUE : item.occurrence.sortOrder)
                 .thenComparingLong(item -> item.task.catalogOrder));
-        Map<String, ComboProgress> combos = new HashMap<>();
-        for (ComboProgress combo : this.today.combos()) combos.put(combo.ownerId, combo);
         return new Dashboard(this.today.xp(), result, combos, graph.runs, graph.sheets,
                 this.placements.todayPlacements(), this.placements.hiddenToday(today), additional, this.placements.resumptions());
     }
