@@ -33,6 +33,7 @@ import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.testing.InMemoryExecutionRepository;
+import de.thonktank.autosecretary.testing.StepTestFixtures;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -349,6 +350,8 @@ public final class CompletionInMemoryTest {
         plan.execute();
         var first = repository.occurrenceSteps(oldest.id).get(0);
         int earned = execution.steps.toggleStep(first.id).xp;
+        assertFalse(execution.settlePreviousPartialOccurrences.execute());
+        assertEquals(0, repository.xp());
         execution.occurrences.endForToday(oldest.id, clock.today());
         assertEquals(1, repository.openOccurrences(task).size());
         for (int elapsed = 2; elapsed <= 3; elapsed++) {
@@ -362,6 +365,32 @@ public final class CompletionInMemoryTest {
             assertEquals(List.of("Offen"), texts(carried.id));
             assertEquals(earned, repository.xp());
         }
+    }
+
+    @Test public void oldDueDateDoesNotSettleTodaysPartialSetUntilTomorrow() {
+        var queued = new TaskDefinition("Rückstand", null, TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
+                null, null, null, null, "", de.thonktank.autosecretary.domain.model.MissedOccurrenceMode.ACCUMULATE,
+                List.of(StepTestFixtures.definition(null, 0, "Sätze", 0, StepAmount.setsReps(3, 10), "")));
+        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, this::nextId).execute(queued);
+        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+                repository.placements, repository.flows, repository.transactions, clock, this::nextId);
+        plan.execute();
+        var oldest = repository.earliestOpenOccurrence(task);
+        clock.set(TODAY.plusDays(1));
+        plan.execute();
+        var step = repository.occurrenceSteps(oldest.id).get(0);
+        execution.steps.recordRepetitionResult(step.id, 5);
+        var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+        assertFalse(settlement.execute());
+        assertFalse(repository.occurrenceSteps(oldest.id).get(0).done);
+        assertEquals(0, repository.xp());
+        clock.set(TODAY.plusDays(2));
+        assertTrue(settlement.execute());
+        assertEquals(List.of(5), repository.occurrenceSteps(oldest.id).get(0).repetitionProgress.repetitions());
+        assertFalse(settlement.execute());
+        assertEquals(2, repository.xp());
     }
 
     private Occurrence dailyRoutine(String title, String... steps) {
