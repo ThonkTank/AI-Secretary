@@ -82,6 +82,12 @@ public final class OccurrenceStep {
                 carryForwardReason, flowRunStepId);
     }
 
+    /** Work eligible for settlement without filling unrecorded slots. */
+    public boolean hasPositivePartialResult() {
+        return !done && repetitionProgress != null
+                && repetitionProgress.results.stream().anyMatch(value -> value.repetitions > 0);
+    }
+
     public OccurrenceStep complete() {
         if (done) return this;
         return repetitionProgress == null

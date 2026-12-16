@@ -50,6 +50,17 @@ public final class RewardLedgerTest {
         assertSame(completion, current.activeCompletionOriginal());
     }
 
+    @Test public void reversalBeforeOriginalDoesNotHideAnotherActiveBooking() {
+        var retained = row("retained", "a", RewardBooking.Kind.STEP_ADJUSTMENT,
+                RewardBooking.Target.VESSEL, 3, 0, null, 10);
+        var cancelled = row("later", "a", RewardBooking.Kind.STEP_EARNED,
+                RewardBooking.Target.VESSEL, 10, 2, null, 10);
+        var ledger = new RewardLedger(List.of(cancelled.reverse("early", "undo", DAY), retained, cancelled));
+
+        assertSame(retained, ledger.activeStepOriginal("a"));
+        assertEquals(3, ledger.stepVesselXp("a"));
+    }
+
     private static RewardBooking row(String id, String step, RewardBooking.Kind kind,
                                      RewardBooking.Target target, int xp, int combo,
                                      String reverses, Integer plan) {
