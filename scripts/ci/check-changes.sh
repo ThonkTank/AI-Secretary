@@ -44,7 +44,7 @@ if [ "$profile" = full ]; then
   # Measure freshly packaged artifacts, not stale dex space in an old ZIP.
   rm -f app/build/outputs/apk/debug/app-debug.apk \
     app/build/outputs/apk/release/app-release-unsigned.apk
-  ./gradlew lintDebug assembleDebug assembleInstrumentation \
+  ./gradlew --stacktrace lintDebug assembleDebug assembleInstrumentation \
     assembleInstrumentationAndroidTest assembleRelease
   ./scripts/ci/verify-instrumentation-identity.sh
   python3 scripts/ci/check-assistant-apk.py app/build/outputs/apk/debug/app-debug.apk 10

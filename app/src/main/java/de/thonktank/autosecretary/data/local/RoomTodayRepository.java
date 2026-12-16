@@ -1,5 +1,7 @@
 package de.thonktank.autosecretary.data.local;
 
+import androidx.sqlite.db.SimpleSQLiteQuery;
+
 import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
@@ -13,18 +15,23 @@ import de.thonktank.autosecretary.domain.repository.TodayRepository;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Room adapter for occurrences, materialization, rewards, combos and obligations. */
 public final class RoomTodayRepository implements TodayRepository {
     private final TodayDao dao;
     private final RoomIdQueries idQueries;
+    private final RoomIdQueries runOwnerQueries;
     private final TaskEntityMapper mapper = new TaskEntityMapper();
 
     public RoomTodayRepository(AppDatabase database) {
         this.dao = database.today();
         idQueries = new RoomIdQueries(database);
+        runOwnerQueries = new RoomIdQueries(database, RoomIdQueries.LIMIT / 2);
     }
 
     @Override public LocalDate lastPlannedOn(TaskId taskId) {
@@ -127,8 +134,28 @@ public final class RoomTodayRepository implements TodayRepository {
                 value.target.name(), value.xpDelta, value.comboPointDelta,
                 value.bookedOn.toString(), value.reversesBookingId, value.plannedXp));
     }
-    @Override public long vesselXpForFlowStep(String runId, String ownerId) {
-        return dao.vesselXpForFlowStep(runId, ownerId);
+    @Override public Map<String, Long> vesselXpForFlowSteps(Map<String, String> ownersByRun) {
+        Map<String, Long> totals = new HashMap<>();
+        for (TodayDao.FlowBalance row : runOwnerQueries.byId(new ArrayList<>(ownersByRun.keySet()),
+                ids -> flowBalances(ids, ownersByRun))) totals.put(row.runId, row.xp);
+        return totals;
+    }
+
+    // Bind exact pairs. Independent IN lists would match other steps of the same runs.
+    private List<TodayDao.FlowBalance> flowBalances(List<String> runIds, Map<String, String> ownersByRun) {
+        List<String> args = new ArrayList<>();
+        for (String id : runIds) {
+            args.add(id);
+            args.add(ownersByRun.get(id));
+        }
+        String pairs = String.join(",", Collections.nCopies(runIds.size(), "(?,?)"));
+        return dao.flowBalances(new SimpleSQLiteQuery(
+                "WITH requested(runId, owner) AS (VALUES " + pairs + ") "
+                + "SELECT runId, (SELECT COALESCE(SUM(xpDelta),0) FROM occurrences o "
+                + "CROSS JOIN reward_bookings rb INDEXED BY index_reward_bookings_effectiveOccurrenceId "
+                + "ON rb.effectiveOccurrenceId=o.id "
+                + "WHERE o.flowRunId=requested.runId AND rb.ownerId=requested.owner AND rb.target='VESSEL') AS xp "
+                + "FROM requested ORDER BY runId", args.toArray()));
     }
 
     @Override public RewardBooking findRewardBooking(String id) {

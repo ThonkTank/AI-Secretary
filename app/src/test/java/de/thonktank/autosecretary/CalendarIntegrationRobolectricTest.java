@@ -6,12 +6,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.Manifest;
-import android.content.ContentProvider;
-import android.content.ContentValues;
 import android.content.Context;
-import android.content.pm.ProviderInfo;
-import android.database.Cursor;
-import android.database.MatrixCursor;
 import android.net.Uri;
 import android.provider.CalendarContract;
 
@@ -41,26 +36,20 @@ import java.time.ZonedDateTime;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.ArrayList;
-import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public final class CalendarIntegrationRobolectricTest {
     private static final LocalDate DAY = LocalDate.of(2026, 8, 15);
     private Context context;
-    private RecordingProvider provider;
+    private RecordingCalendarProvider provider;
     private CalendarPolicy policy;
+    private LocalTime time = LocalTime.NOON;
 
     @Before public void setUp() {
         context = ApplicationProvider.getApplicationContext();
         policy = CalendarPolicy.ALL_VISIBLE;
-        provider = new RecordingProvider();
-        ProviderInfo info = new ProviderInfo();
-        info.authority = CalendarContract.AUTHORITY;
-        provider.attachInfo(context, info);
-        ShadowContentResolver.registerProviderInternal(CalendarContract.AUTHORITY, provider);
-        shadowApplication().grantPermissions(Manifest.permission.READ_CALENDAR);
+        provider = RecordingCalendarProvider.install(context);
     }
 
     @After public void tearDown() {
@@ -143,6 +132,15 @@ public final class CalendarIntegrationRobolectricTest {
     }
 
     @Test public void lateProviderReadCannotReplaceAnInvalidatedSnapshot() throws Exception {
+        checkLateRead(true);
+    }
+
+    @Test public void lateFailureReturnsTheConcurrentSuccessEvenWithoutInvalidation() throws Exception {
+        provider.failure = new IllegalStateException("temporary");
+        checkLateRead(false);
+    }
+
+    private void checkLateRead(boolean invalidate) throws Exception {
         CalendarRepository repository = repository(ZoneId.of("UTC"));
         provider.add("Alt", 0L, true);
         CountDownLatch captured = new CountDownLatch(1);
@@ -161,7 +159,8 @@ public final class CalendarIntegrationRobolectricTest {
             assertTrue(captured.await(5, TimeUnit.SECONDS));
             provider.rows.clear();
             provider.add("Neu", 0L, true);
-            context.getContentResolver().notifyChange(CalendarContract.Events.CONTENT_URI, null);
+            provider.failure = null;
+            if (invalidate) context.getContentResolver().notifyChange(CalendarContract.Events.CONTENT_URI, null);
             assertEquals("Neu", repository.loadToday().events().get(0).title);
             release.countDown();
             assertEquals("Neu", oldRead.get(5, TimeUnit.SECONDS).events().get(0).title);
@@ -183,6 +182,162 @@ public final class CalendarIntegrationRobolectricTest {
         assertTrue(repository(ZoneId.of("UTC")).loadToday() instanceof CalendarResult.Error);
     }
 
+    @Test public void unavailableProviderRecoversWithoutNotification() {
+        provider.returnNull = true;
+        checkRecovery(CalendarResult.ProviderUnavailable.class);
+    }
+
+    @Test public void failedProviderRecoversWithoutNotification() {
+        provider.failure = new IllegalStateException("temporary");
+        checkRecovery(CalendarResult.Error.class);
+    }
+
+    private void checkRecovery(Class<? extends CalendarResult> failureType) {
+        CalendarRepository repository = repository(ZoneId.of("UTC"));
+        for (int minute = 0; minute < 3; minute++) {
+            time = LocalTime.NOON.plusMinutes(minute);
+            for (int consumer = 0; consumer < 3; consumer++)
+                assertEquals(failureType, repository.loadToday().getClass());
+            assertEquals(minute + 1, provider.queries);
+        }
+        provider.returnNull = false;
+        provider.failure = null;
+        provider.add("Zurück", 0L, true);
+        for (int minute = 3; minute < 14; minute++) {
+            time = LocalTime.NOON.plusMinutes(minute);
+            assertEquals("Zurück", repository.loadToday().events().get(0).title);
+        }
+        assertEquals(4, provider.queries);
+    }
+
+    @Test public void concurrentExpiredReadsShareOneProviderRetry() throws Exception {
+        CalendarRepository repository = repository(ZoneId.of("UTC"));
+        provider.returnNull = true;
+        assertTrue(repository.loadToday() instanceof CalendarResult.ProviderUnavailable);
+        assertEquals(1, provider.queries);
+        time = time.plusMinutes(1);
+        provider.returnNull = false;
+        provider.add("Zurück", 0L, true);
+
+        CountDownLatch captured = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        provider.afterSnapshot = () -> {
+            captured.countDown();
+            try {
+                assertTrue(release.await(15, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(interrupted);
+            }
+        };
+        var worker = Executors.newFixedThreadPool(2);
+        var secondThread = new java.util.concurrent.atomic.AtomicReference<Thread>();
+        try {
+            var first = worker.submit(repository::loadToday);
+            assertTrue(captured.await(5, TimeUnit.SECONDS));
+            var second = worker.submit(() -> {
+                secondThread.set(Thread.currentThread());
+                return repository.loadToday();
+            });
+            // Prove actual overlap at the retry monitor while the provider holds the
+            // first read. Merely submitting two tasks can pass even without coalescing.
+            boolean waitingForRetry = false;
+            for (int attempt = 0; attempt < 500 && !second.isDone(); attempt++) {
+                Thread thread = secondThread.get();
+                if (thread != null && thread.getState() == Thread.State.BLOCKED) {
+                    StackTraceElement[] frames = thread.getStackTrace();
+                    if (frames.length > 0
+                            && frames[0].getClassName().equals(CalendarRepository.class.getName())
+                            && frames[0].getMethodName().contains("retryExpired")) {
+                        waitingForRetry = true;
+                        break;
+                    }
+                }
+                Thread.sleep(10);
+            }
+            assertTrue("Second reader must wait for the in-flight provider retry", waitingForRetry);
+            release.countDown();
+
+            CalendarResult recovered = first.get(5, TimeUnit.SECONDS);
+            assertTrue(recovered instanceof CalendarResult.Success);
+            assertEquals("Zurück", recovered.events().get(0).title);
+            org.junit.Assert.assertSame(recovered, second.get(5, TimeUnit.SECONDS));
+            org.junit.Assert.assertSame(recovered, repository.loadToday());
+            assertEquals(2, provider.queries);
+        } finally {
+            release.countDown();
+            worker.shutdownNow();
+        }
+    }
+
+    @Test public void unobservedSnapshotIsReplacedWhenRegistrationRecovers() {
+        ShadowContentResolver resolver = Shadow.extract(context.getContentResolver());
+        Uri events = CalendarContract.Events.CONTENT_URI;
+        resolver.setRegisterContentProviderException(events, new IllegalStateException("offline"));
+        CalendarRepository repository = repository(ZoneId.of("UTC"));
+        try {
+            assertTrue(repository.loadToday().events().isEmpty());
+        } finally {
+            resolver.clearRegisterContentProviderException(events);
+        }
+        provider.add("Unbemerkt", 0L, true);
+        time = time.plusMinutes(1);
+        assertEquals("Unbemerkt", repository.loadToday().events().get(0).title);
+        time = time.plusMinutes(1);
+        repository.loadToday();
+        assertEquals(2, provider.queries);
+    }
+
+    @Test public void permissionLostDuringQueryNeverPublishesEvents() {
+        CalendarRepository repository = repository(ZoneId.of("UTC"));
+        provider.add("Privat", 0L, true);
+        provider.afterSnapshot = () -> shadowApplication().denyPermissions(Manifest.permission.READ_CALENDAR);
+        assertTrue(repository.loadToday() instanceof CalendarResult.PermissionMissing);
+        assertTrue(repository.loadToday() instanceof CalendarResult.PermissionMissing);
+        assertEquals(1, provider.queries);
+        provider.rows.clear();
+        shadowApplication().grantPermissions(Manifest.permission.READ_CALENDAR);
+        assertTrue(repository.loadToday().events().isEmpty());
+        assertEquals(2, provider.queries);
+    }
+
+    @Test public void repeatedInvalidationsBoundWorkAndAllowTheNextRead() {
+        CalendarRepository repository = repository(ZoneId.of("UTC"));
+        provider.afterSnapshot = new Runnable() {
+            @Override public void run() {
+                context.getContentResolver().notifyChange(CalendarContract.Events.CONTENT_URI, null);
+                if (provider.queries < 4) provider.afterSnapshot = this;
+            }
+        };
+        assertTrue(repository.loadToday() instanceof CalendarResult.Error);
+        assertEquals(3, provider.queries);
+        provider.afterSnapshot = null;
+        assertTrue(repository.loadToday() instanceof CalendarResult.Success);
+        assertEquals(4, provider.queries);
+    }
+
+    @Test public void policyChangeBeforePublicationDiscardsTheOldSelection() {
+        CalendarRepository repository = repository(ZoneId.of("UTC"));
+        provider.add("Privat", 0L, true);
+        provider.afterSnapshot = () -> {
+            policy = CalendarPolicy.GOOGLE_ONLY;
+            provider.rows.clear();
+        };
+        assertTrue(repository.loadToday().events().isEmpty());
+        assertArrayEquals(new String[]{"com.google"}, provider.selectionArgs);
+        assertEquals(2, provider.queries);
+    }
+
+    @Test public void backwardClockDoesNotFreezeFailureUntilTheOldTime() {
+        CalendarRepository repository = repository(ZoneId.of("UTC"));
+        provider.returnNull = true;
+        assertTrue(repository.loadToday() instanceof CalendarResult.ProviderUnavailable);
+        time = time.minusHours(1);
+        provider.returnNull = false;
+        assertTrue(repository.loadToday() instanceof CalendarResult.Success);
+        assertEquals(2, provider.queries);
+    }
+
     @Test public void dayWindowsRespectDstAndZoneBoundaries() {
         ZoneId berlin = ZoneId.of("Europe/Berlin");
         CalendarDayWindow spring = CalendarDayWindow.of(LocalDate.of(2026, 3, 29), berlin);
@@ -197,46 +352,10 @@ public final class CalendarIntegrationRobolectricTest {
     private CalendarRepository repository(ZoneId zone) {
         Clock clock = new Clock() {
             @Override public LocalDate today() { return DAY; }
-            @Override public LocalTime time() { return LocalTime.NOON; }
+            @Override public LocalTime time() { return time; }
         };
         return new CalendarRepository(context, clock, () -> zone, () -> policy,
                 new NoOpLogger(), new AndroidUiTextProvider(context));
-    }
-
-    private static final class RecordingProvider extends ContentProvider {
-        final List<Object[]> rows = new ArrayList<>();
-        int queries;
-        String selection;
-        String[] selectionArgs;
-        boolean returnNull;
-        RuntimeException failure;
-        Runnable afterSnapshot;
-
-        void add(String title, long begin, boolean allDay) {
-            rows.add(new Object[]{title, begin, allDay ? 1 : 0});
-        }
-
-        @Override public boolean onCreate() { return true; }
-        @Override public Cursor query(Uri uri, String[] projection, String selection,
-                                      String[] selectionArgs, String sortOrder) {
-            queries++;
-            this.selection = selection;
-            this.selectionArgs = selectionArgs;
-            if (failure != null) throw failure;
-            if (returnNull) return null;
-            MatrixCursor cursor = new MatrixCursor(new String[]{CalendarContract.Instances.TITLE,
-                    CalendarContract.Instances.BEGIN, CalendarContract.Instances.ALL_DAY});
-            for (Object[] row : rows) cursor.addRow(row);
-            Runnable pause = afterSnapshot;
-            afterSnapshot = null;
-            if (pause != null) pause.run();
-            return cursor;
-        }
-        @Override public String getType(Uri uri) { return null; }
-        @Override public Uri insert(Uri uri, ContentValues values) { return null; }
-        @Override public int delete(Uri uri, String selection, String[] selectionArgs) { return 0; }
-        @Override public int update(Uri uri, ContentValues values, String selection,
-                                    String[] selectionArgs) { return 0; }
     }
 
     private static final class NoOpLogger implements AppLogger {
