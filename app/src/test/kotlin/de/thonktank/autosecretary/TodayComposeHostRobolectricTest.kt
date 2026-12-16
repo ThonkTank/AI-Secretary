@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -8,6 +9,7 @@ import de.thonktank.autosecretary.data.preferences.FocusStepLimit
 import de.thonktank.autosecretary.domain.model.*
 import de.thonktank.autosecretary.timer.TimerManager
 import de.thonktank.autosecretary.timer.TimerSession
+import de.thonktank.autosecretary.presentation.management.TaskManagementAction
 import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog
 import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter
@@ -35,6 +37,7 @@ class TodayComposeHostRobolectricTest {
     private val palette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.LIGHT)
     private val anchors = RewardAnchorRegistry()
     private val actions = mutableListOf<TodayAction>()
+    private val catalogActions = mutableListOf<TaskManagementAction>()
     private val visibleProperty = "robolectric.areWindowsMarkedVisible"
     private var previousVisibility: String? = null
 
@@ -504,6 +507,98 @@ class TodayComposeHostRobolectricTest {
         }
     }
 
+    // Real title gestures and real host rejection, without a second order owner or a
+    // database write. The two action sinks are deliberately left unacknowledged.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun rejectedTaskDropsRestoreBothAuthoritativeOrdersWithoutWaitingForAnotherRead() {
+        val a = FocusTaskFixtures.task("task-a", "Aufgabe A").occurrence("run-a").build()
+        val b = FocusTaskFixtures.task("task-b", "Aufgabe B").occurrence("run-b").build()
+        val first = FocusTaskFixtures.timeline(a, "", 1L)
+        val second = FocusTaskFixtures.timeline(b, "", 2L)
+        val model = TodayUiModel(XpProgress(0), null,
+            listOf(TimelineItemUiModel.task(first), TimelineItemUiModel.task(second)),
+            emptyList(), emptyList(),
+            listOf(TodayUiModel.OpenTask(first, a), TodayUiModel.OpenTask(second, b)), emptyList())
+        val definition = TaskDefinition.basic("Vorlage", TaskSlot.MORNING, Recurrence.DAILY,
+            1, 0, emptyList())
+        val due = LocalDate.of(2026, 12, 17)
+        val catalog = TaskListCatalog(TaskListFilter.defaults(), true, listOf(
+            object : TaskListCatalog.Placement(
+                Task.create(TaskId.of("template-a"), definition, due, 1L), TaskSlot.MORNING) {},
+            object : TaskListCatalog.Placement(
+                Task.create(TaskId.of("template-b"), definition, due, 2L), TaskSlot.MORNING) {},
+        ))
+        fun assertOrder(source: String, anchor: String, after: Boolean) {
+            row(source).assertIsDisplayed()
+            row(anchor).assertIsDisplayed()
+            val sourceY = row(source).fetchSemanticsNode().boundsInRoot.center.y
+            val anchorY = row(anchor).fetchSemanticsNode().boundsInRoot.center.y
+            assertTrue("Unexpected visible order: $source / $anchor", if (after) sourceY > anchorY else sourceY < anchorY)
+        }
+        fun gesture(source: String, anchor: String, template: Boolean, abort: Boolean) {
+            val list = compose.onNodeWithTag("today:list", useUnmergedTree = true)
+            val origin = list.fetchSemanticsNode().boundsInRoot.topLeft
+            val header = if (template) row(source) else compose.onNode(
+                hasTestTag("prototype:task-header") and hasAnyAncestor(hasTestTag("today:row:$source")),
+                useUnmergedTree = true)
+            val start = header.fetchSemanticsNode().boundsInRoot.center - origin
+            val destination = row(anchor).fetchSemanticsNode().boundsInRoot
+            val end = Offset(destination.center.x, destination.bottom - 3f) - origin
+            list.performTouchInput {
+                down(start)
+                advanceEventTime(700)
+                moveTo(start)
+                for (i in 1..12) moveTo(start + (end - start) * (i / 12f))
+                if (abort) cancel() else up()
+            }
+            compose.waitForIdle()
+        }
+        withHost { host ->
+            for (all in listOf(false, true)) {
+                val source = if (all) "template:template-a|MORNING" else "OCCURRENCE:run-a"
+                val anchor = if (all) "template:template-b|MORNING" else "OCCURRENCE:run-b"
+                bind(host, if (all) TodayUiModel.empty() else model,
+                    if (all) catalog else TaskListCatalog.empty(), all)
+                assertOrder(source, anchor, after = false)
+                gesture(source, anchor, all, abort = true)
+                assertOrder(source, anchor, after = false)
+                compose.runOnIdle {
+                    assertTrue(actions.isEmpty())
+                    assertTrue(catalogActions.isEmpty())
+                }
+                gesture(source, anchor, all, abort = false)
+                assertOrder(source, anchor, after = true)
+                compose.runOnIdle {
+                    if (all) {
+                        assertTrue(actions.isEmpty())
+                        val action = catalogActions.single() as TaskManagementAction.ReorderPriority
+                        assertEquals(TaskId.of("template-a"), action.source)
+                        assertEquals(TaskId.of("template-b"), action.target)
+                        assertTrue(action.after)
+                    } else {
+                        assertTrue(catalogActions.isEmpty())
+                        val action = actions.single()
+                        assertEquals(TodayAction.Kind.REORDER_TASK, action.kind)
+                        assertEquals(source, action.id)
+                        assertEquals(anchor, action.relatedId)
+                        assertEquals(1, action.value)
+                    }
+                }
+                // No bind or database read here: the existing failure callback must
+                // immediately discard the optimistic order on its own.
+                compose.runOnUiThread { host.rejectPendingDrop() }
+                compose.waitForIdle()
+                assertOrder(source, anchor, after = false)
+                compose.runOnIdle {
+                    assertEquals(if (all) 0 else 1, actions.size)
+                    assertEquals(if (all) 1 else 0, catalogActions.size)
+                    actions.clear()
+                    catalogActions.clear()
+                }
+            }
+        }
+    }
+
     private fun row(key: String) = compose.onNodeWithTag("today:row:$key", useUnmergedTree = true)
 
     private fun bind(host: TodayComposeHostView, model: TodayUiModel, catalog: TaskListCatalog, all: Boolean,
@@ -511,7 +606,7 @@ class TodayComposeHostRobolectricTest {
                      todayLoading: Boolean = false, catalogLoading: Boolean = false) {
         compose.runOnUiThread {
             host.bind(TodayScreenStateFixtures.today(model, FocusStepLimit.AUTO, timers).withLoading(todayLoading), palette, catalog, all,
-                TodayActionSink { actions.add(it) }, TaskManagementActionSink { },
+                TodayActionSink { actions.add(it) }, TaskManagementActionSink { catalogActions.add(it) },
                 BiConsumer<TaskListFilter, Boolean?> { _, _ -> },
                 Consumer<NavigationDestination> { }, anchors, catalogLoading)
         }
