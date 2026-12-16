@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.domain.model;
 
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -69,6 +70,12 @@ public final class RewardLedger {
     /** Completion undo deliberately excludes partial harvest and combo decay. */
     public RewardBooking activeCompletionOriginal() {
         return activeCompletion;
+    }
+
+    public boolean hasActiveStepBookingOn(LocalDate day) {
+        for (RewardBooking booking : activeSteps.values())
+            if (booking.bookedOn.equals(day)) return true;
+        return false;
     }
 
     public RewardBooking activeStepOriginal(String stepId) {
