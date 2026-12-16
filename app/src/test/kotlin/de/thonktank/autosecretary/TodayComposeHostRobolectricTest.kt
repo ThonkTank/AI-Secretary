@@ -234,6 +234,79 @@ class TodayComposeHostRobolectricTest {
         }
     }
 
+    @Test fun acceptedHeaderSwipeWaitsForAuthoritativeRemovalAndMovesTheVisibleNeighbour() {
+        val a = FocusTaskFixtures.task("task-a", "Gleicher Titel").occurrence("run-a").build()
+        val b = FocusTaskFixtures.task("task-b", "Gleicher Titel").occurrence("run-b").build()
+        val first = FocusTaskFixtures.timeline(a, "", 1L)
+        val second = FocusTaskFixtures.timeline(b, "", 2L)
+        val openA = TodayUiModel.OpenTask(first, a)
+        val openB = TodayUiModel.OpenTask(second, b)
+        fun model(includeFirst: Boolean) = TodayUiModel(XpProgress(0), null,
+            if (includeFirst) listOf(TimelineItemUiModel.task(first), TimelineItemUiModel.task(second))
+            else listOf(TimelineItemUiModel.task(second)), emptyList(), emptyList(),
+            if (includeFirst) listOf(openA, openB) else listOf(openB), emptyList())
+        val original = model(true)
+        val source = "OCCURRENCE:run-a"
+        val neighbour = "OCCURRENCE:run-b"
+        val events = mutableListOf<PresentationTrace.Event>()
+        val trace = PresentationTrace.subscribe { event ->
+            if (event.owner == "prototype-removal") events.add(event)
+        }
+        try {
+            withHost { host ->
+                bind(host, original, TaskListCatalog.empty(), all = false)
+                row(source).assertIsDisplayed()
+                row(neighbour).assertIsDisplayed()
+                val before = row(neighbour).fetchSemanticsNode().boundsInRoot.top
+                compose.runOnIdle {
+                    assertTrue("Exit probe requires animations", android.animation.ValueAnimator.areAnimatorsEnabled())
+                    val frame = android.graphics.Bitmap.createBitmap(host.width, host.height,
+                        android.graphics.Bitmap.Config.ARGB_8888)
+                    try { host.draw(android.graphics.Canvas(frame)) }
+                    finally { frame.recycle() }
+                }
+                val header = compose.onNode(hasTestTag("prototype:task-header") and
+                    hasAnyAncestor(hasTestTag("today:row:$source")), useUnmergedTree = true)
+                header.performTouchInput { swipeRight() }
+                compose.waitForIdle()
+                compose.runOnIdle {
+                    assertEquals(1, actions.size)
+                    assertEquals(TodayAction.Kind.COLLECT_READY, actions.single().kind)
+                    assertEquals("run-a", actions.single().id)
+                    assertTrue(catalogActions.isEmpty())
+                    assertTrue("No removal before authoritative read", events.none { it.kind == "exit-start" })
+                }
+                // A still-present authoritative snapshot is not a successful removal.
+                bind(host, original, TaskListCatalog.empty(), all = false)
+                row(source).assertIsDisplayed()
+                row(neighbour).assertIsDisplayed()
+                compose.runOnIdle {
+                    assertTrue(events.none { it.kind == "exit-start" || it.kind == "shift" })
+                }
+
+                bind(host, model(false), TaskListCatalog.empty(), all = false)
+                row(source).assertDoesNotExist()
+                row(neighbour).assertIsDisplayed()
+                compose.runOnIdle {
+                    assertEquals("Accepted removed execution needs its own exit",
+                        listOf(source), events.filter { it.kind == "exit-start" }.map { it.detail })
+                    assertTrue("The retained execution must animate its placement",
+                        events.any { it.kind == "shift" && it.detail == neighbour })
+                    assertEquals("No duplicate write after read", 1, actions.size)
+                }
+                // Advance only the decorative animation after the synchronous read.
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+                compose.waitForIdle()
+                assertTrue("Retained row occupies the freed space",
+                    row(neighbour).fetchSemanticsNode().boundsInRoot.top < before)
+                compose.runOnIdle {
+                    assertEquals(listOf(source), events.filter { it.kind == "exit-end" }.map { it.detail })
+                }
+            }
+        } finally { trace.close() }
+    }
+
     @Test fun conditionTaskKeepsItsOwnIdentityAndVesselWithoutOccurrenceGestures() {
         val normal = FocusTaskFixtures.task("condition", "Bedingung").terminal(true).build()
         val target = TaskActionTarget.of("condition", TodayItemTarget.task("condition"),
