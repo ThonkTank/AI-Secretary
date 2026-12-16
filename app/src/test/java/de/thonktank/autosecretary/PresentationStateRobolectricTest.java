@@ -1218,6 +1218,25 @@ public final class PresentationStateRobolectricTest {
         assertSame(dashboardBefore, value().today());
     }
 
+    @Test public void minuteTickRecoversCalendarWithoutReadingOrPreparingTasks() {
+        RecordingCalendarProvider provider = RecordingCalendarProvider.install(context);
+        provider.returnNull = true;
+        CalendarRepository calendar = new CalendarRepository(context, clock, new SystemZoneIdProvider(),
+                preferences::calendarPolicy, logger, new AndroidUiTextProvider(context));
+        viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor(), calendar);
+        assertTrue(value().today().timeline.isEmpty());
+        assertEquals(1, provider.queries);
+        databaseQueries.clear();
+        provider.returnNull = false;
+        provider.add("Zurück", 0L, true);
+        clock.setTime(LocalTime.of(10, 16));
+        clockTick.run();
+
+        assertEquals("Zurück", value().today().timeline.get(0).event.title);
+        assertEquals(2, provider.queries);
+        assertTrue(databaseQueries.toString(), databaseQueries.isEmpty());
+    }
+
     @Test public void todayRefreshDoesNotExecuteTheManagementCatalogQuery() {
         viewModel = newViewModel(new SavedStateHandle());
         databaseQueries.clear();
@@ -1636,6 +1655,11 @@ public final class PresentationStateRobolectricTest {
                 return () -> { };
             }
         };
+        return newViewModel(handle, worker, calendar);
+    }
+
+    private TodayViewModel newViewModel(SavedStateHandle handle, AbstractExecutorService worker,
+                                       CalendarDataSource calendar) {
         if (invalidationSource != null) invalidationSource.close();
         calendarInvalidations = new CalendarInvalidationSource(calendar);
         clockInvalidations = newClockInvalidations();

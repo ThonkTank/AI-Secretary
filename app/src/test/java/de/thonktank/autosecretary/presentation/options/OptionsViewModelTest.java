@@ -17,6 +17,7 @@ import androidx.test.core.app.ApplicationProvider;
 import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.CalendarPermissionStatus;
 import de.thonktank.autosecretary.Clock;
+import de.thonktank.autosecretary.CalendarUiState;
 import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.calendar.CalendarDataSource;
@@ -75,6 +76,8 @@ public final class OptionsViewModelTest {
     private AtomicLong now;
     private AtomicInteger reported;
     private AtomicInteger calendarLoads;
+    private Runnable minuteTick;
+    private CalendarResult calendarResult = new CalendarResult.Success(Collections.emptyList());
     private SavedStateHandle savedState;
     private OptionsViewModel viewModel;
 
@@ -120,6 +123,21 @@ public final class OptionsViewModelTest {
         viewModel.dispatch(OptionsAction.calendarPermissionSelected());
         assertEquals(OptionsRequest.Kind.REQUEST_CALENDAR_PERMISSION,
                 state().firstRequest().kind);
+    }
+
+    @Test public void clockUpdatesExpiredCalendarStatusWithoutPermissionChange() {
+        viewModel.dispatch(OptionsAction.permissionObserved(true, false));
+        calendarResult = new CalendarResult.ProviderUnavailable();
+        calendarInvalidations.materializeExternalChange();
+        assertEquals(CalendarUiState.Status.PROVIDER_UNAVAILABLE, state().calendar.status);
+
+        int before = calendarLoads.get();
+        calendarResult = new CalendarResult.Success(Collections.emptyList());
+        minuteTick.run();
+        assertEquals(CalendarPermissionStatus.GRANTED, state().calendarPermission);
+        assertEquals(CalendarUiState.Status.SUCCESS, state().calendar.status);
+        minuteTick.run();
+        assertEquals(before + 1, calendarLoads.get());
     }
 
     @Test public void automaticCheckIsRateLimitedAndManualActionBypassesIt() {
@@ -592,7 +610,7 @@ public final class OptionsViewModelTest {
         CalendarDataSource calendar = new CalendarDataSource() {
             @Override public CalendarResult loadToday() {
                 calendarLoads.incrementAndGet();
-                return new CalendarResult.Success(Collections.emptyList());
+                return calendarResult;
             }
             @Override public Subscription observeChanges(Runnable observer) {
                 return () -> { };
@@ -602,7 +620,10 @@ public final class OptionsViewModelTest {
         calendarInvalidations = new CalendarInvalidationSource(calendar);
         invalidations = new PresentationInvalidationSource(new DatabaseInvalidationSource(database),
                 calendarInvalidations, new PreferenceInvalidationSource(uiPreferences),
-                new ClockInvalidationSource(new FixedClock(), observer -> () -> { }),
+                new ClockInvalidationSource(new FixedClock(), observer -> {
+                    minuteTick = observer;
+                    return () -> { };
+                }),
                 Runnable::run);
         return new OptionsViewModel(uiPreferences, calendar, new FixedClock(), new NoOpLogger(),
                 (resource, arguments) -> resource == R.string.error_update_download

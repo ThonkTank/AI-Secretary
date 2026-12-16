@@ -46,7 +46,7 @@ class TodayContentReaderTest {
         }, { date ->
             readDay.set(date)
             TodayUiModel.empty()
-        }, { CalendarResult.Success(emptyList()) })
+        }, { CalendarResult.Success(emptyList()) }, { true })
         val worker = Executors.newSingleThreadExecutor()
         val pipeline = LatestReadPipeline.prepared(
             inputs.receiveAsFlow(), worker, reader::prepare, { reader.read() },
@@ -94,7 +94,7 @@ class TodayContentReaderTest {
                     }, {
                         calendarReads++
                         CalendarResult.Success(listOf(CalendarEventSnapshot("", calendarReads.toString(), 0)))
-                    })
+                    }, { true })
                     fun prepare(reason: PresentationInvalidationCause) =
                         reader.prepare(PresentationInvalidation(reason, emptySet()))
                     if (previouslyPrepared) {
@@ -145,7 +145,7 @@ class TodayContentReaderTest {
                 CountDownLatch(1).await() // collectLatest interrupts this read.
             }
             CalendarResult.Success(listOf(CalendarEventSnapshot("", read.toString(), 0)))
-        })
+        }, { true })
         val worker = Executors.newSingleThreadExecutor()
         val pipeline = LatestReadPipeline.prepared(
             inputs.receiveAsFlow(), worker, reader::prepare, { reader.read() },

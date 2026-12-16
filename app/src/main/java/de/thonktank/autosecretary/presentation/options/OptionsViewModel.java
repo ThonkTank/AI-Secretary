@@ -54,7 +54,7 @@ public final class OptionsViewModel extends ViewModel {
     private static final String SAVED_REQUEST_SEQUENCE = "options_request_sequence";
 
     private final UiPreferences preferences;
-    private final CalendarDataSource calendar;
+    private volatile CalendarResult publishedCalendar;
     private final Clock clock;
     private final AppLogger logger;
     private final UiTextProvider texts;
@@ -90,7 +90,7 @@ public final class OptionsViewModel extends ViewModel {
                      UpdateExecutor updateWorker, PresentationInvalidationSource invalidations,
                      @Nullable Executor collectionExecutor) {
         this.preferences = required(preferences);
-        this.calendar = required(calendar);
+        required(calendar);
         this.clock = required(clock);
         this.logger = required(logger);
         this.texts = required(texts);
@@ -127,7 +127,8 @@ public final class OptionsViewModel extends ViewModel {
         if (pending != null) current = current.withUpdate(UpdateUiState.checking());
         state = StateFlowKt.MutableStateFlow(current.forHost());
 
-        OptionsInvalidationRouting routing = new OptionsInvalidationRouting(invalidations);
+        OptionsInvalidationRouting routing = new OptionsInvalidationRouting(invalidations,
+                () -> publishedCalendar != null && !calendar.isCurrent(publishedCalendar));
         if (collectionExecutor == null) {
             appearanceReads = LatestReadPipeline.reading(routing.getAppearanceChanges(), worker,
                     this::loadAppearance, this::publishAppearance, this::appearanceReadFailed);
@@ -449,7 +450,10 @@ public final class OptionsViewModel extends ViewModel {
     }
 
     private void publishCalendar(CalendarResult result) {
-        synchronized (lock) { publish(current.withCalendar(CalendarUiState.from(result))); }
+        synchronized (lock) {
+            publishedCalendar = result;
+            publish(current.withCalendar(CalendarUiState.from(result)));
+        }
     }
 
     private void appearanceReadFailed(Throwable error) {

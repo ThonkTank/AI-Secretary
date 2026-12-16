@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.presentation.observable.PresentationInvalidati
 
 import java.time.LocalDate;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -19,14 +20,22 @@ final class TodayContentReader {
     private final Supplier<CalendarResult> calendar;
     private LocalDate preparedDate;
     private TodayUiModel publishedDashboard;
-    private CalendarResult publishedCalendar;
+    private volatile CalendarResult publishedCalendar;
+    private final Predicate<CalendarResult> isCurrent;
 
     TodayContentReader(Supplier<LocalDate> currentDate, Supplier<LocalDate> reconcile,
-                       Function<LocalDate, TodayUiModel> dashboard, Supplier<CalendarResult> calendar) {
+                       Function<LocalDate, TodayUiModel> dashboard, Supplier<CalendarResult> calendar,
+                       Predicate<CalendarResult> isCurrent) {
         this.currentDate = currentDate;
         this.reconcile = reconcile;
         this.dashboard = dashboard;
         this.calendar = calendar;
+        this.isCurrent = isCurrent;
+    }
+
+    boolean calendarExpired() {
+        CalendarResult last = publishedCalendar;
+        return last != null && !isCurrent.test(last);
     }
 
     void prepare(PresentationInvalidation change) {
@@ -48,7 +57,7 @@ final class TodayContentReader {
         LocalDate date = java.util.Objects.requireNonNull(preparedDate);
         return new Content(date,
                 publishedDashboard == null ? dashboard.apply(date) : publishedDashboard,
-                publishedCalendar == null ? calendar.get() : publishedCalendar);
+                publishedCalendar == null || calendarExpired() ? calendar.get() : publishedCalendar);
     }
 
     void published(Content content) {

@@ -2,8 +2,10 @@ package de.thonktank.autosecretary.presentation.observable
 
 import de.thonktank.autosecretary.data.observable.ClockInvalidationReason
 import java.time.LocalDate
+import java.util.function.BooleanSupplier
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.mapNotNull
 
 fun interface LoadedDashboardDate {
     fun get(): LocalDate?
@@ -13,14 +15,21 @@ fun interface LoadedDashboardDate {
 class DashboardInvalidationRouting internal constructor(
     dashboardChanges: Flow<PresentationInvalidation>,
     loadedDate: LoadedDashboardDate,
+    calendarExpired: BooleanSupplier = BooleanSupplier { false },
 ) {
     constructor(
         invalidations: PresentationInvalidationSource,
         loadedDate: LoadedDashboardDate,
-    ) : this(invalidations.dashboardChanges, loadedDate)
+        calendarExpired: BooleanSupplier,
+    ) : this(invalidations.dashboardChanges, loadedDate, calendarExpired)
 
-    val contentChanges: Flow<PresentationInvalidation> = dashboardChanges.filter { event ->
-        requiresContentRead(event, loadedDate.get())
+    val contentChanges: Flow<PresentationInvalidation> = dashboardChanges.mapNotNull { event ->
+        when {
+            requiresContentRead(event, loadedDate.get()) -> event
+            event.cause == PresentationInvalidationCause.CLOCK && calendarExpired.asBoolean ->
+                event.copy(cause = PresentationInvalidationCause.CALENDAR)
+            else -> null
+        }
     }
 
     val appearanceChanges: Flow<PresentationInvalidation> = dashboardChanges.filter { event ->
