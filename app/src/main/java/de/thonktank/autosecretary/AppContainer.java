@@ -21,7 +21,7 @@ import de.thonktank.autosecretary.domain.usecase.UuidGenerator;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.DashboardPresenter;
 import de.thonktank.autosecretary.presentation.shell.AppAppearance;
-import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.presentation.DashboardTexts;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationSource;
@@ -121,7 +121,7 @@ public final class AppContainer {
         this.flowWakeScheduler = new FlowWakeScheduler(app, flows.activateReadyFlows, logger);
         this.currentDay = useCases.currentDay(flowWakeScheduler::reschedule);
         this.dashboardPresenter = new DashboardPresenter(clock, today.loadDashboard,
-                new DashboardUiMapper(texts), currentDay);
+                DashboardTexts.projection(texts), currentDay);
         this.widgetUpdates = WidgetUpdateCoordinator.create(app, this, executors.widgetSerial);
         this.updateConfiguration = BuildConfig.DEBUG
                 ? UpdateConfiguration.development(BuildConfig.UPDATE_REPOSITORY_OWNER,

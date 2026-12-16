@@ -10,7 +10,8 @@ import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.StartFlowCandidateResult;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
-import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.presentation.DashboardTexts;
+import de.thonktank.autosecretary.presentation.today.DashboardProjection;
 import de.thonktank.autosecretary.presentation.today.StepExecutionUiAction;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.widget.WidgetDashboardMapper;
@@ -346,7 +347,7 @@ public final class StepFlowRuntimeRobolectricTest {
                 .filter(lease -> lease.state.consumesCapacity()).toList();
     }
 
-    private DashboardUiMapper mapper() { return new DashboardUiMapper(texts()); }
+    private DashboardProjection mapper() { return DashboardTexts.projection(texts()); }
     private AndroidUiTextProvider texts() {
         return new AndroidUiTextProvider(ApplicationProvider.getApplicationContext());
     }

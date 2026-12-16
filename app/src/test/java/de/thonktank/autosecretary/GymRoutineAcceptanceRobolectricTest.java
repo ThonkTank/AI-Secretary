@@ -46,7 +46,7 @@ import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
-import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.presentation.DashboardTexts;
 import de.thonktank.autosecretary.testing.InMemoryExecutionRepository;
 
 /** User-value acceptance test from an authored routine to the rendered focus card. */
@@ -75,7 +75,7 @@ public final class GymRoutineAcceptanceRobolectricTest {
 
         new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(gym);
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
-        TodayUiModel dashboard = new DashboardUiMapper(new AndroidUiTextProvider(context)).map(
+        TodayUiModel dashboard = DashboardTexts.projection(new AndroidUiTextProvider(context)).map(
                 repository.dashboard().execute(TODAY), TODAY);
         FocusTaskUiModel focus = dashboard.focus;
         assertTrue("The materialized gym routine must become today's focus", focus != null);
@@ -185,7 +185,7 @@ public final class GymRoutineAcceptanceRobolectricTest {
 
     private static TodayUiModel dashboard(InMemoryExecutionRepository repository, Clock clock,
                                            Context context) {
-        return new DashboardUiMapper(new AndroidUiTextProvider(context)).map(
+        return DashboardTexts.projection(new AndroidUiTextProvider(context)).map(
                 repository.dashboard().execute(clock.today()), clock.today());
     }
 

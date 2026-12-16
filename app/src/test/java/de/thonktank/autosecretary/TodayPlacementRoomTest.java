@@ -6,7 +6,7 @@ import androidx.test.core.app.ApplicationProvider;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.usecase.*;
-import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.presentation.DashboardTexts;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
@@ -106,7 +106,7 @@ public final class TodayPlacementRoomTest {
             assertOrder(c, b);
             Dashboard data = repository.dashboard().execute(date);
             assertEquals(c.id, new WidgetDashboardMapper((id, args) -> "text").map(data, date).focus.itemId);
-            assertEquals(c.id, new DashboardUiMapper((id, args) -> "text").map(data, date).focus.actionTarget.item.id);
+            assertEquals(c.id, DashboardTexts.projection((id, args) -> "text").map(data, date).focus.actionTarget.item.id);
             move(a, MoveTodayItem.Action.RESTORE);
             assertOrder(a, c, b);
         } finally { database.close(); context.deleteDatabase(name); }
@@ -313,7 +313,7 @@ public final class TodayPlacementRoomTest {
         move(c, MoveTodayItem.Action.FIRST); assertOrder(c, a, b);
         Dashboard data = repository.dashboard().execute(date);
         assertEquals(c.id, new WidgetDashboardMapper((id, args) -> "text").map(data, date).focus.itemId);
-        assertEquals(c.id, new DashboardUiMapper((id, args) -> "text").map(data, date).focus.actionTarget.item.id);
+        assertEquals(c.id, DashboardTexts.projection((id, args) -> "text").map(data, date).focus.actionTarget.item.id);
     }
     @Test public void singleItemTraversesEmptySectionsThenHidesUntilTomorrow() {
         Occurrence a = add("A", TaskSlot.MORNING, date.minusDays(2));
@@ -323,7 +323,7 @@ public final class TodayPlacementRoomTest {
         later(a); assertTrue(queue().isEmpty());
         repository = new RoomRepositoryFixture(database);
         assertTrue(queue().isEmpty());
-        assertTrue(new DashboardUiMapper((id, args) -> "text").map(repository.dashboard().execute(date), date).focus == null);
+        assertTrue(DashboardTexts.projection((id, args) -> "text").map(repository.dashboard().execute(date), date).focus == null);
         date = date.plusDays(1);
         assertOrder(a); assertEquals(TaskSlot.MORNING, queue().get(0).slot);
         assertEquals(a.scheduledOn, repository.today.findOccurrence(a.id).scheduledOn);
@@ -416,7 +416,7 @@ public final class TodayPlacementRoomTest {
         List<Integer> expectedHeldBases = new ArrayList<>();
         if (!whole) {
             assertEquals(first, queue().get(0).task.steps.get(0).id);
-            var mapper = new DashboardUiMapper((key, args) -> "Test");
+            var mapper = DashboardTexts.projection((key, args) -> "Test");
             var before = mapper.mapOverview(repository.dashboard().execute(date), date);
             var visible = before.openTasks.stream()
                     .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
@@ -470,7 +470,7 @@ public final class TodayPlacementRoomTest {
         assertTrue(mover().execute(TodayPlacement.Kind.OCCURRENCE, occurrence.id, MoveTodayItem.Action.FIRST));
         assertEquals(5, repository.steps.findOccurrenceStep(second).repetitionProgress.results.get(0).repetitions);
         assertEquals(previousXp, repository.today.xp());
-        var projection = new DashboardUiMapper((key, args) -> "Test")
+        var projection = DashboardTexts.projection((key, args) -> "Test")
                 .map(repository.dashboard().execute(date), date);
         if (!whole) {
             assertEquals(0, projection.focus.reward.resultXp);
@@ -481,7 +481,7 @@ public final class TodayPlacementRoomTest {
         app.today.steps.recordRepetitionResult(second, 8);
         int expectedReward = -1;
         if (!whole) {
-            var overviewModel = new DashboardUiMapper((key, args) -> "Test")
+            var overviewModel = DashboardTexts.projection((key, args) -> "Test")
                     .mapOverview(repository.dashboard().execute(date), date);
             var resumed = overviewModel.openTasks.stream()
                     .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
@@ -1040,7 +1040,7 @@ public final class TodayPlacementRoomTest {
             assertEquals(Map.of(deferred, date.plusDays(1).toString(), skipped, LocalDate.MAX.toString()),
                     database.todayPlacements().resumptions().stream().collect(Collectors.toMap(row -> row.stepId, row -> row.resumeOn)));
 
-            var appMapper = new DashboardUiMapper((id, args) -> id == R.string.task_tomorrow ? "Morgen" : "Text");
+            var appMapper = DashboardTexts.projection((id, args) -> id == R.string.task_tomorrow ? "Morgen" : "Text");
             var widgetMapper = new WidgetDashboardMapper((id, args) -> "Text");
             Dashboard dashboard = repository.dashboard().execute(date);
             assertNull(appMapper.map(dashboard, date).focus);
