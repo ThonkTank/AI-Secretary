@@ -242,6 +242,8 @@ public final class TaskListViewportTest {
                     node(readyHeader);
                     node(anchorHeader);
 
+                    // Reject the actual Room write before testing the successful swipe.
+                    assertRejectedSwipe(app, open, execution, anchorHeader, anchor, false);
                     // A real left swipe must remove only the deferred execution from Today.
                     swipeTaskHeader(open, false);
                     assertTrue(device.wait(Until.gone(open), 12_000));
@@ -258,6 +260,7 @@ public final class TaskListViewportTest {
                     assertFalse(TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
                             .stream().anyMatch(e -> e.key().equals(execution.key())));
 
+                    assertRejectedSwipe(app, readyHeader, ready, anchorHeader, anchor, true);
                     // A real right swipe on the ready execution must collect that identity,
                     // not the remaining neighbour or the previously removed execution.
                     swipeTaskHeader(readyHeader, true);
@@ -282,6 +285,56 @@ public final class TaskListViewportTest {
                 for (var id : created) app.catalog.delete.execute(id);
             }
         }
+    }
+
+    /** Fail only the seeded execution's real Room insert; the regular request/error path stays intact. */
+    private void assertRejectedSwipe(AppContainer app, BySelector sourceHeader, TodayQueue.Entry source,
+                                     BySelector anchorHeader, TodayQueue.Entry anchor, boolean right) {
+        node(sourceHeader);
+        node(anchorHeader);
+        var before = swipePlacements(app, source.id, anchor.id);
+        var trace = new java.util.concurrent.CopyOnWriteArrayList<PresentationTrace.Event>();
+        var sql = app.database.getOpenHelper().getWritableDatabase();
+        String table = right ? "reward_bookings" : "task_resumptions";
+        String column = right ? "effectiveOccurrenceId" : "ownerId";
+        String id = android.database.DatabaseUtils.sqlEscapeString(source.id);
+        // Same scoped trigger approach as the existing Room transaction rollback tests.
+        sql.execSQL("CREATE TRIGGER reject_viewport_swipe BEFORE INSERT ON " + table
+                + " WHEN NEW." + column + "=" + id
+                + " BEGIN SELECT RAISE(ABORT,'test swipe write rejected'); END");
+        try (var subscription = PresentationTrace.subscribe(trace::add)) {
+            swipeTaskHeader(sourceHeader, right);
+            node(By.text(context.getString(R.string.error_change_save)));
+            node(By.res("android", "button1")).click();
+            node(sourceHeader);
+            node(anchorHeader);
+            device.waitForIdle();
+            assertEquals("OPEN", app.database.today().occurrence(source.id).state);
+            assertEquals("OPEN", app.database.today().occurrence(anchor.id).state);
+            for (String occurrence : new String[]{source.id, anchor.id}) {
+                assertTrue(app.database.today().rewardBookings(occurrence).isEmpty());
+                assertTrue(app.database.todayPlacements().resumptions().stream()
+                        .noneMatch(value -> value.ownerId.equals(occurrence)));
+            }
+            assertEquals("Rejected swipe must not change saved placement", before,
+                    swipePlacements(app, source.id, anchor.id));
+            var visible = TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today());
+            assertTrue(visible.stream().anyMatch(e -> e.key().equals(source.key())));
+            assertTrue(visible.stream().anyMatch(e -> e.key().equals(anchor.key())));
+            assertTrue("Rejected swipe must not launch an exit or neighbour shift: " + trace,
+                    trace.stream().noneMatch(event -> event.owner.equals("prototype-removal")
+                            && (event.kind.equals("exit-start") || event.kind.equals("shift"))
+                            && (event.detail.equals(source.key()) || event.detail.equals(anchor.key()))));
+        } finally {
+            sql.execSQL("DROP TRIGGER reject_viewport_swipe");
+        }
+    }
+
+    private static java.util.List<String> swipePlacements(AppContainer app, String source, String anchor) {
+        return app.database.todayPlacements().todayPlacements().stream()
+                .filter(p -> p.id.equals(source) || p.id.equals(anchor))
+                .map(p -> p.kind + ":" + p.id + ":" + p.displayOn + ":" + p.slot + ":" + p.position)
+                .sorted().toList();
     }
 
     private void swipeTaskHeader(BySelector selector, boolean right) {
