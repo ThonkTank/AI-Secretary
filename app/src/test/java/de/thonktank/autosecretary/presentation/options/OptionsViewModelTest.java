@@ -550,6 +550,32 @@ public final class OptionsViewModelTest {
         assertNotEquals(previous.id, state().firstRequest().id);
     }
 
+    @Test public void deniedPermissionSurvivesProcessLossDuringRestore() throws Exception {
+        OptionsRequest install = prepareInstall();
+        viewModel.dispatch(OptionsAction.openFlowSetupSelected());
+        viewModel.onCleared();
+        QueuedUpdateExecutor first = new QueuedUpdateExecutor();
+        viewModel = create(savedState, first);
+        viewModel.dispatch(OptionsAction.installPermissionResult(false));
+        assertNull(state().firstRequest());
+        viewModel.onCleared();
+
+        QueuedUpdateExecutor second = new QueuedUpdateExecutor();
+        viewModel = create(savedState, second);
+        first.runPending();
+        assertNull(state().firstRequest());
+        second.runPending();
+        assertEquals(UpdateUiState.Status.READY, state().update.status);
+        assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().firstRequest().kind);
+        viewModel.dispatch(OptionsAction.acknowledgeRequest(state().firstRequest().id));
+        assertNull(state().firstRequest());
+
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
+        assertNotEquals(install.id, state().firstRequest().id);
+        assertEquals(1, repository.downloads.get());
+    }
+
     @Test public void permissionResultBeforeRestoreVerifiesCandidateAndRekeysOnce()
             throws Exception {
         OptionsRequest install = prepareInstall();

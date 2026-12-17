@@ -548,6 +548,23 @@ class WorkflowContractTest(unittest.TestCase):
             with self.subTest(diagnostic=diagnostic):
                 self.assertIn(diagnostic, INSTRUMENTATION_RUNNER)
 
+    def test_quality_gradle_cache_writes_are_limited_to_main_and_same_repo_pr_merge_refs(self):
+        guard = (
+            "cache-read-only: ${{ github.ref != 'refs/heads/main' && "
+            "!(github.event_name == 'pull_request' && "
+            "github.event.pull_request.head.repo.full_name == github.repository && "
+            "github.ref == format('refs/pull/{0}/merge', github.event.pull_request.number)) }}"
+        )
+        for name, lane in (
+            ("host", job("quality-host")),
+            ("android", job("quality-android")),
+            ("soak", SOAK_WORKFLOW),
+        ):
+            with self.subTest(lane=name):
+                self.assertEqual(lane.count(guard), 1)
+        self.assertNotIn("cache-read-only:", job("package"))
+        self.assertEqual(WORKFLOW.count(guard), 2)
+
     def test_targeted_soak_runs_five_clean_today_gesture_suites(self):
         self.assertIn("workflow_dispatch:", SOAK_WORKFLOW)
         self.assertIn("workflow_call:", SOAK_WORKFLOW)
