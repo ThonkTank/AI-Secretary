@@ -36,6 +36,9 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
+        with:
+          # Reuse downloaded Gradle state within this trusted PR only; main cannot restore PR caches.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.ref == format('refs/pull/{0}/merge', github.event.pull_request.number)) }}
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
