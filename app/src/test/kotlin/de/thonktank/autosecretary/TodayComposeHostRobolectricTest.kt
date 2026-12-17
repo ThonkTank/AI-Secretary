@@ -11,6 +11,11 @@ import de.thonktank.autosecretary.data.preferences.FocusStepLimit
 import de.thonktank.autosecretary.domain.model.*
 import de.thonktank.autosecretary.timer.TimerManager
 import de.thonktank.autosecretary.timer.TimerSession
+import de.thonktank.autosecretary.timer.TimerSessionStore
+import de.thonktank.autosecretary.timer.TimerClock
+import de.thonktank.autosecretary.timer.TimerScheduler
+import de.thonktank.autosecretary.timer.TimerNotificationPublisher
+import de.thonktank.autosecretary.infrastructure.AndroidAppLogger
 import de.thonktank.autosecretary.presentation.management.TaskManagementAction
 import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog
@@ -746,6 +751,112 @@ class TodayComposeHostRobolectricTest {
                 assertTrue(hasRecordAction(id, recordLabel))
             }
             compose.onNodeWithTag("prototype:step:expanded:plus", useUnmergedTree = true).assertExists()
+        }
+    }
+
+    @Test fun missingBootIdentityKeepsRestPendingInInlineAndStandaloneFocus() {
+        val progress = RepetitionProgressUiModel.sets(3, 12, listOf(12))
+        val focus = FocusTaskFixtures.task("task", "Training").occurrence("execution")
+            .steps(listOf(FocusTaskFixtures.step("sets", "Rudern").amount("3 × 12")
+                .repetition(progress).build())).build()
+        val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
+        val inline = TodayUiModel(XpProgress(0), focus, listOf(TimelineItemUiModel.task(timeline)),
+            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList())
+        val standalone = TodayUiModel(XpProgress(0), focus, emptyList(), emptyList())
+        val duration = TimerSession("duration:sets", "sets", "Training", TimerSession.Kind.DURATION,
+            TimerSession.State.RUNNING, 30, 30_000L, 31_000L, 61_000L, 1, false, 7)
+        val rest = TimerSession("rest:sets", "sets", "Training", TimerSession.Kind.REST,
+            TimerSession.State.RUNNING, 30, 30_000L, 31_000L, 61_000L, 2, false, 7)
+        val persisted = linkedMapOf(duration.id to duration, rest.id to rest)
+        val writes = mutableListOf<String>()
+        val store = object : TimerSessionStore {
+            override fun <T : Any?> inTransaction(action: java.util.function.Supplier<T>): T = action.get()
+            override fun canStartForStep(stepId: String) = stepId == "sets"
+            override fun forStep(stepId: String) = all().filter { it.stepId == stepId }
+            override fun all() = persisted.values.toList()
+            override fun find(id: String): TimerSession? = persisted[id]
+            override fun put(session: TimerSession) { writes.add(session.id); persisted[session.id] = session }
+            override fun delete(id: String) { writes.add(id); persisted.remove(id) }
+        }
+        var boot: Int? = null
+        val clock = object : TimerClock {
+            override fun bootCount(): Int? = boot
+            override fun elapsedRealtime() = 1_000L
+            override fun epochMillis() = 31_000L
+        }
+        val scheduled = mutableListOf<String>()
+        val scheduler = object : TimerScheduler {
+            override fun schedule(session: TimerSession): Boolean { scheduled.add(session.id); return true }
+            override fun cancel(session: TimerSession) {}
+            override fun exactAlarmsAvailable() = true
+        }
+        withHost { host ->
+            val owner = TimerManager(store, scheduler, TimerNotificationPublisher(host.context),
+                clock, java.util.concurrent.Executor { it.run() }, AndroidAppLogger())
+            val recordLabel = host.context.getString(R.string.swipe_record_set)
+            val timer = compose.onNodeWithTag("prototype:step:sets:timer", useUnmergedTree = true)
+            val toggle = compose.onNodeWithTag("prototype:step:sets:timer-toggle")
+            val reset = compose.onNodeWithTag("prototype:step:sets:timer-reset")
+            val reward = compose.onNodeWithTag("prototype:step:sets:reward", useUnmergedTree = true)
+            fun assertBlocked() {
+                reward.assertIsNotEnabled()
+                val config = compose.onNodeWithTag("prototype:step:sets", useUnmergedTree = true)
+                    .fetchSemanticsNode().config
+                assertFalse(config[SemanticsActions.CustomActions].any { it.label == recordLabel })
+                compose.onNodeWithTag("prototype:step:sets:plus", useUnmergedTree = true).assertDoesNotExist()
+            }
+            try {
+                compose.runOnUiThread { owner.reconcile() }
+                val pending = owner.snapshot()
+                assertTrue(pending.recoveryPending(duration))
+                assertTrue(pending.recoveryPending(rest))
+                assertEquals(rest.id, pending.forStep("sets").id)
+                assertTrue(scheduled.isEmpty())
+                for (model in listOf(inline, standalone)) {
+                    bind(host, model, TaskListCatalog.empty(), all = false, timers = pending)
+                    timer.assertTextEquals(host.context.getString(R.string.timer_recovery_pending)).assertIsDisplayed()
+                    toggle.assertDoesNotExist()
+                    reset.assertTextEquals(host.context.getString(R.string.timer_skip_rest)).assertIsDisplayed()
+                    assertBlocked()
+                }
+                compose.runOnIdle {
+                    assertTrue(actions.isEmpty())
+                    assertTrue(writes.isEmpty())
+                }
+                // The pending REST, not the earlier DURATION, receives the explicit Skip.
+                reset.performClick()
+                compose.runOnIdle {
+                    assertEquals(TodayAction.Kind.RESET_TIMER, actions.single().kind)
+                    assertEquals(rest.id, actions.single().id)
+                    assertTrue(writes.isEmpty()) // The host only emits the action.
+                }
+                // Return of the boot identity retries through the real foreground contract.
+                compose.runOnUiThread { boot = 7; owner.refreshCapabilities() }
+                val recovered = owner.snapshot()
+                assertFalse(recovered.recoveryPending(duration))
+                assertFalse(recovered.recoveryPending(rest))
+                assertEquals(setOf(duration.id, rest.id), scheduled.toSet())
+                assertEquals(duration.id, recovered.forStep("sets").id)
+                for (model in listOf(inline, standalone)) {
+                    bind(host, model, TaskListCatalog.empty(), all = false, timers = recovered)
+                    timer.assertIsDisplayed()
+                    toggle.assertTextEquals(host.context.getString(R.string.timer_pause)).assertIsDisplayed()
+                    assertBlocked() // The restored active REST still blocks another set.
+                }
+                compose.runOnIdle {
+                    assertEquals(1, actions.size)
+                    assertEquals(listOf(duration, rest), persisted.values.toList())
+                    assertTrue(writes.isEmpty())
+                }
+                // Dispatch the captured explicit Skip, then publish the authoritative snapshot.
+                compose.runOnUiThread { owner.reset(actions.single().id) }
+                bind(host, standalone, TaskListCatalog.empty(), all = false, timers = owner.snapshot())
+                reward.assertIsEnabled()
+                assertEquals(listOf(rest.id), writes)
+                assertEquals(listOf(duration), persisted.values.toList())
+            } finally {
+                compose.runOnUiThread { owner.reset(rest.id); owner.reset(duration.id) }
+            }
         }
     }
 
