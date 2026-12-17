@@ -10,6 +10,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper;
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory;
 import de.thonktank.autosecretary.data.local.RewardLedgerMigration;
 import de.thonktank.autosecretary.data.local.StepPositionMigration;
+import de.thonktank.autosecretary.data.local.TimerBootMigration;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
@@ -75,7 +76,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                             () -> currentDay.atTime(LocalTime.NOON).toInstant(ZoneOffset.UTC).toEpochMilli(),
                             () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
                     new TimerManager(new RoomTimerSessionStore(database), new AndroidTimerScheduler(context),
-                            new TimerNotificationPublisher(context), new AndroidTimerClock(), Runnable::run,
+                            new TimerNotificationPublisher(context), new AndroidTimerClock(context), Runnable::run,
                             new AndroidAppLogger()).reconcile();
                     useCases.today.materializeDue.execute();
                     boolean activated = useCases.flows.runtime.activateReady();
@@ -496,7 +497,8 @@ public final class CurrentUpgradeSmokeRoomTest {
                 }
             };
             AppDatabase failing = Room.databaseBuilder(context, AppDatabase.class, name)
-                    .addMigrations(failingMigration, StepPositionMigration.FROM_37_TO_38).allowMainThreadQueries().build();
+                    .addMigrations(failingMigration, StepPositionMigration.FROM_37_TO_38,
+                        TimerBootMigration.FROM_38_TO_39).allowMainThreadQueries().build();
             try {
                 failing.getOpenHelper().getWritableDatabase();
                 fail("Room upgrade unexpectedly committed");
@@ -792,9 +794,68 @@ public final class CurrentUpgradeSmokeRoomTest {
         return rows.stream().map(row -> row.get(0)).collect(java.util.stream.Collectors.toList());
     }
 
+    @Test public void legacyTimersKeepTheirPayloadAndOnlyRunningDeadlineRebasesOnce() throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        String payload = "SELECT id,stepId,title,kind,state,totalSeconds,remainingMillis,"
+                + "targetElapsedRealtime,targetEpochMillis,notificationId,completionObserved "
+                + "FROM timer_sessions ORDER BY id";
+        for (int version : new int[]{36, 37, 38}) {
+            String name = "timer-upgrade-" + java.util.UUID.randomUUID();
+            JSONObject fixture = readFixture(version, LocalDate.of(2026, 9, 12));
+            JSONArray timers = seedRows(fixture, "timer_sessions");
+            timers.put(new JSONObject(timers.getJSONObject(1).toString())
+                    .put("id", "running").put("kind", "DURATION").put("state", "RUNNING")
+                    .put("remainingMillis", 60000).put("targetElapsedRealtime", 1)
+                    .put("targetEpochMillis", 150000).put("notificationId", 812303));
+            try {
+                List<List<String>> before;
+                try (SupportSQLiteOpenHelper old = source(context, name, version, fixture)) {
+                    before = rows(old.getWritableDatabase(), payload);
+                }
+                AppDatabase database = openMigrated(context, name);
+                try {
+                    var sql = database.getOpenHelper().getWritableDatabase();
+                    assertEquals(39, sql.getVersion());
+                    assertEquals(before, rows(sql, payload));
+                    assertEquals(3, count(sql, "SELECT COUNT(*) FROM timer_sessions WHERE bootCount IS NULL"));
+                    assertTrue(rows(sql, "PRAGMA foreign_key_check").isEmpty());
+                    var store = new RoomTimerSessionStore(database);
+                    var paused = store.find("upgrade-paused-timer");
+                    assertTrue(store.find("diagnostic-timer").completionObserved);
+                    long[] epoch = {100000};
+                    var clock = new de.thonktank.autosecretary.timer.TimerClock() {
+                        public Integer bootCount() { return 7; }
+                        public long elapsedRealtime() { return 2000; }
+                        public long epochMillis() { return epoch[0]; }
+                    };
+                    TimerManager manager = new TimerManager(store, new AndroidTimerScheduler(context),
+                            new TimerNotificationPublisher(context), clock, Runnable::run, new AndroidAppLogger());
+                    manager.reconcile();
+                    var running = store.find("running");
+                    assertEquals(Integer.valueOf(7), running.bootCount);
+                    assertEquals(52000, running.targetElapsedRealtime);
+                    assertEquals(150000, running.targetEpochMillis);
+                    assertEquals(paused, store.find(paused.id));
+                    sql.execSQL("CREATE TRIGGER reject_rewrite BEFORE INSERT ON timer_sessions "
+                            + "BEGIN SELECT RAISE(ABORT,'unexpected timer rewrite'); END");
+                    epoch[0] += 120000;
+                    manager.reconcile();
+                    assertTrue(manager.snapshot().sessions.contains(running));
+                    assertEquals(running, store.find("running"));
+                    manager.reset("running");
+                } finally {
+                    database.close();
+                }
+            } finally {
+                context.deleteDatabase(name);
+            }
+        }
+    }
+
     private static AppDatabase openMigrated(Context context, String name) {
         return Room.databaseBuilder(context, AppDatabase.class, name)
-                .addMigrations(RewardLedgerMigration.FROM_36_TO_37, StepPositionMigration.FROM_37_TO_38)
+                .addMigrations(RewardLedgerMigration.FROM_36_TO_37, StepPositionMigration.FROM_37_TO_38,
+                        TimerBootMigration.FROM_38_TO_39)
                 .allowMainThreadQueries().build();
     }
 

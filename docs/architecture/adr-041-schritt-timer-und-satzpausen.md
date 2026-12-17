@@ -19,8 +19,18 @@ immer `OFF`. Dauerwerte werden im Editor als Minuten und Sekunden eingegeben.
 Jeder Countdown wird als unabhängige `timer_sessions`-Zeile in Room gespeichert. Mehrere Schritte
 können parallel laufen; ein zweiter Start desselben Timer-Typs auf demselben Schritt lässt eine
 laufende oder pausierte Sitzung unverändert. Eine beendete Sitzung wird beim Neustart durch eine
-neue Sitzungs-ID ersetzt. Laufende Timer verwenden `elapsedRealtime` im aktuellen Boot und zusätzlich eine
-Epoch-Deadline zur Rekonstruktion nach Prozessende, Paketaktualisierung oder Neustart. Pause,
+neue Sitzungs-ID ersetzt. Eine laufende Sitzung speichert die monotone Deadline zusammen mit
+`Settings.Global.BOOT_COUNT`. Im selben Boot gilt `elapsedRealtime` auch nach Prozessende,
+Paketaktualisierung und Wandzeitänderungen. Bei anderem Boot oder fehlender Kennung in
+Altzeilen wird die Restzeit einmal aus der Epoch-Deadline bestimmt. Ist sie positiv, werden
+neue monotone Deadline und Bootkennung gemeinsam gespeichert. Die Epoch-Deadline bleibt
+zur Erkennung verspäteter Alarme unverändert. Bei Fälligkeit endet die Sitzung genau einmal.
+Ohne lesbare aktuelle Kennung oder erfolgreichen Prozesscache bleibt die Wiederherstellung
+ausstehend. Die Fokuskarte zeigt dann einen Prüfstatus statt einer Restzeit. Die Sitzung
+tickt nicht und bleibt zurücksetzbar. Eine solche Satzpause hat bei der Anzeige Vorrang,
+sperrt die nächste Eingabe und lässt sich weiterhin überspringen. Beim Wechsel in den
+Vordergrund versucht der TimerManager die ausstehende Wiederherstellung erneut.
+Ein neuer Satz mit notwendiger Pause kann dann nicht gebucht werden. Pause,
 Fortsetzen, Zurücksetzen und Überspringen werden ebenfalls persistiert. Der reguläre Neusatzbefehl
 prüft laufende oder pausierte REST-Sitzungen in seiner Ausführungstransaktion und schreibt die
 notwendige neue Pause gemeinsam mit Fortschritt und XP. Erst der erfolgreiche äußerste Commit

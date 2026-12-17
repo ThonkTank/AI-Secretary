@@ -100,6 +100,8 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
     private val timerScheduler = PrototypeTimerScheduler(main)
     val timers = TimerManager(timerStore, timerScheduler, TimerNotificationPublisher(sandbox),
         object : TimerClock {
+            // This in-memory preview and its database cannot outlive this process.
+            override fun bootCount(): Int = 0
             override fun elapsedRealtime(): Long = SystemClock.elapsedRealtime()
             override fun epochMillis(): Long = System.currentTimeMillis()
         }, timerExecutor, logger)

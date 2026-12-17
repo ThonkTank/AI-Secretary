@@ -709,7 +709,7 @@ class TodayComposeHostRobolectricTest {
                 if (state == TimerSession.State.FINISHED) 0L else 30_000L,
                 if (state == TimerSession.State.RUNNING) 31_000L else 0L,
                 if (state == TimerSession.State.RUNNING) 61_000L else 0L,
-                notification, true)
+                notification, true, 7)
         val duration = timer("duration", "expanded", TimerSession.Kind.DURATION, TimerSession.State.RUNNING, 1)
         val finished = timer("finished", "compact", TimerSession.Kind.DURATION, TimerSession.State.FINISHED, 2)
         val running = timer("running", "expanded", TimerSession.Kind.REST, TimerSession.State.RUNNING, 3)

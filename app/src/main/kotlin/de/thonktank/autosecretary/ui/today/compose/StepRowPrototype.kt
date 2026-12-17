@@ -103,6 +103,7 @@ internal fun ComposeGrainScope.StepRowPrototype(
     input: RepetitionInputState,
     timer: TimerSession?,
     restBlocks: Boolean,
+    recoveryPending: Boolean,
     elapsedRealtime: Long,
     actions: TodayActionSink,
     reorder: StepReorderGesture,
@@ -212,7 +213,7 @@ internal fun ComposeGrainScope.StepRowPrototype(
                         .stepReorderHandle(step.id, reorder), font = Alegreya, maxLines = 2)
             if (row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION && !restBlocks && progress != null)
                 RepetitionControls(step, input, palette, actions)
-            TimerControls(step, timer, elapsedRealtime, palette, actions)
+            TimerControls(step, timer, recoveryPending, elapsedRealtime, palette, actions)
         }
     }
 }
@@ -309,12 +310,14 @@ private fun ComposeGrainScope.RepetitionButton(
 private fun ComposeGrainScope.TimerControls(
     step: FocusStepUiModel,
     timer: TimerSession?,
+    recoveryPending: Boolean,
     elapsed: Long,
     palette: DayPalette,
     actions: TodayActionSink,
 ) {
     if (timer == null && step.durationSeconds <= 0) return
     val label = when {
+        recoveryPending -> stringResource(R.string.timer_recovery_pending)
         timer == null -> formatSeconds(step.durationSeconds)
         timer.state == TimerSession.State.FINISHED -> stringResource(
             if (timer.kind == TimerSession.Kind.REST) R.string.rest_timer_finished else R.string.duration_timer_finished)
@@ -330,10 +333,12 @@ private fun ComposeGrainScope.TimerControls(
             timer == null -> TimerLink("step:${step.id}:timer-start", stringResource(R.string.timer_start), palette,
                 onClick = { actions.emit(TodayAction.startDurationTimer(step.id, step.title, step.durationSeconds)) })
             timer.state != TimerSession.State.FINISHED -> {
-                val running = timer.state == TimerSession.State.RUNNING
-                TimerLink("step:${step.id}:timer-toggle", stringResource(if (running) R.string.timer_pause else R.string.timer_resume),
-                    palette, onClick = { actions.emit(if (running) TodayAction.pauseTimer(timer.id) else TodayAction.resumeTimer(timer.id)) })
-                Spacer(Modifier.width(12.dp))
+                if (!recoveryPending) {
+                    val running = timer.state == TimerSession.State.RUNNING
+                    TimerLink("step:${step.id}:timer-toggle", stringResource(if (running) R.string.timer_pause else R.string.timer_resume),
+                        palette, onClick = { actions.emit(if (running) TodayAction.pauseTimer(timer.id) else TodayAction.resumeTimer(timer.id)) })
+                    Spacer(Modifier.width(12.dp))
+                }
                 TimerLink("step:${step.id}:timer-reset", stringResource(if (timer.kind == TimerSession.Kind.REST)
                     R.string.timer_skip_rest else R.string.timer_reset), palette,
                     onClick = { actions.emit(TodayAction.resetTimer(timer.id)) })

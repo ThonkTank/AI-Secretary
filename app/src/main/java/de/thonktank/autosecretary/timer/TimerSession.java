@@ -18,11 +18,12 @@ public final class TimerSession {
     public final long targetEpochMillis;
     public final int notificationId;
     public final boolean completionObserved;
+    public final Integer bootCount;
 
     public TimerSession(String id, String stepId, String title, Kind kind, State state,
                         int totalSeconds, long remainingMillis, long targetElapsedRealtime,
                         long targetEpochMillis, int notificationId,
-                        boolean completionObserved) {
+                        boolean completionObserved, Integer bootCount) {
         if (id == null || id.isEmpty() || stepId == null || stepId.isEmpty()
                 || title == null || title.trim().isEmpty() || kind == null || state == null
                 || totalSeconds < 1 || remainingMillis < 0 || notificationId < 1)
@@ -38,6 +39,7 @@ public final class TimerSession {
         this.targetEpochMillis = targetEpochMillis;
         this.notificationId = notificationId;
         this.completionObserved = completionObserved;
+        this.bootCount = bootCount;
     }
 
     public boolean activeRest() {
@@ -49,15 +51,26 @@ public final class TimerSession {
                 ? Math.max(0, targetElapsedRealtime - elapsedRealtime) : remainingMillis;
     }
 
+    /** Resolve once on a different boot or for an unstamped legacy row. */
+    TimerSession recover(int boot, long elapsed, long epoch) {
+        if (state != State.RUNNING) return this;
+        if (Objects.equals(bootCount, boot)) return remainingAt(elapsed) == 0 ? finished() : this;
+        long remaining = targetEpochMillis - epoch;
+        if (remaining <= 0) return finished();
+        return new TimerSession(id, stepId, title, kind, state, totalSeconds, remaining,
+                elapsed + remaining, targetEpochMillis, notificationId, completionObserved, boot);
+    }
+
     public TimerSession paused(long elapsedRealtime) {
         if (state != State.RUNNING) return this;
         return copy(State.PAUSED, remainingAt(elapsedRealtime), 0, 0, completionObserved);
     }
 
-    public TimerSession resumed(long elapsedRealtime, long epochMillis) {
+    public TimerSession resumed(long elapsedRealtime, long epochMillis, int boot) {
         if (state != State.PAUSED || remainingMillis <= 0) return this;
-        return copy(State.RUNNING, remainingMillis, elapsedRealtime + remainingMillis,
-                epochMillis + remainingMillis, false);
+        return new TimerSession(id, stepId, title, kind, State.RUNNING, totalSeconds,
+                remainingMillis, elapsedRealtime + remainingMillis, epochMillis + remainingMillis,
+                notificationId, false, boot);
     }
 
     public TimerSession finished() {
@@ -71,7 +84,7 @@ public final class TimerSession {
     private TimerSession copy(State changedState, long changedRemaining, long elapsed, long epoch,
                               boolean observed) {
         return new TimerSession(id, stepId, title, kind, changedState, totalSeconds,
-                changedRemaining, elapsed, epoch, notificationId, observed);
+                changedRemaining, elapsed, epoch, notificationId, observed, bootCount);
     }
 
     @Override public boolean equals(Object other) {
@@ -83,11 +96,11 @@ public final class TimerSession {
                 && targetElapsedRealtime == value.targetElapsedRealtime
                 && targetEpochMillis == value.targetEpochMillis
                 && notificationId == value.notificationId
-                && completionObserved == value.completionObserved;
+                && completionObserved == value.completionObserved && Objects.equals(bootCount, value.bootCount);
     }
 
     @Override public int hashCode() {
         return Objects.hash(id, stepId, title, kind, state, totalSeconds, remainingMillis,
-                targetElapsedRealtime, targetEpochMillis, notificationId, completionObserved);
+                targetElapsedRealtime, targetEpochMillis, notificationId, completionObserved, bootCount);
     }
 }
