@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import de.thonktank.autosecretary.PresentationTrace
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.NavigationDestination
 import de.thonktank.autosecretary.R
@@ -219,7 +220,23 @@ internal fun TodayComposeScreen(
                 Modifier.fillMaxWidth().mobileLeaf(palette, level = 1).padding(12.dp))
         }
         itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, row -> row.contentType }) { index, row ->
-            Box(Modifier.fillMaxWidth().testTag("today:row:${row.key}")
+            // Use the existing opt-in presentation trace for actual composition/draw evidence,
+            // not the size of the projected catalog or a second list owner.
+            val viewportTrace = if (PresentationTrace.enabled()) {
+                DisposableEffect(row.key) {
+                    PresentationTrace.emit("compose-list-viewport", "mount", row.key)
+                    onDispose { PresentationTrace.emit("compose-list-viewport", "unmount", row.key) }
+                }
+                val drawn = remember(row.key) { booleanArrayOf(false) }
+                Modifier.drawWithContent {
+                    drawContent()
+                    if (!drawn[0]) {
+                        drawn[0] = true
+                        PresentationTrace.emit("compose-list-viewport", "draw", row.key)
+                    }
+                }
+            } else Modifier
+            Box(Modifier.fillMaxWidth().testTag("today:row:${row.key}").then(viewportTrace)
                 .zIndex(if (drag.liveLift(row.key)) 1f else 0f)
                 .graphicsLayer {
                     translationY = drag.translation(row.key, index)

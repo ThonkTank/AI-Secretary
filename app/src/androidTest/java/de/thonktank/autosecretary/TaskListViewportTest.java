@@ -39,10 +39,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
+import org.junit.Rule;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class TaskListViewportTest {
+    @Rule public final ComposeCatalogViewport composeViewport = new ComposeCatalogViewport();
     private static final int SIZE = 1200;
     private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     private final Context context = instrumentation.getTargetContext();
@@ -364,37 +366,125 @@ public final class TaskListViewportTest {
     @Test public void openAllFilterAndExpandInLargeCatalog() throws Exception {
         assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
         var app = AutoSecretaryApplication.from(context).container();
-        try {
-            seed(app);
-            try (var session = new ProductActivitySession(instrumentation)) {
-                MainActivity activity = session.launch();
-                openAllExecutions(activity);
-                checkScrollAndReturn(activity);
-                node(By.res(context.getPackageName(), "task_list_filter")).click();
-                node(By.res(context.getPackageName(), "task_filter_query")).setText(target);
-                node(By.res("android", "button1")).click();
-                node(By.descContains(target)).click();
-                node(By.text("Messschritt"));
-                String selected = context.getString(R.string.today_collapse_task, target);
-                Rect header = node(By.descStartsWith(selected)).getVisibleBounds();
-                device.swipe(header.right - header.width() / 5, header.centerY(),
-                        header.left + header.width() / 10, header.centerY(), 14);
-                UiObject2 tomorrow = node(By.desc(Pattern.compile(".*" + Pattern.quote(target) + ".*"
-                        + Pattern.quote(context.getString(R.string.task_tomorrow)) + ".*")));
-                if (!tomorrow.getContentDescription().startsWith(selected)) tomorrow.click();
-                node(By.text("Messschritt"));
+        for (boolean preview : new boolean[]{false, true}) {
+            try {
+                seed(app);
+                var execution = TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
+                        .stream().filter(e -> e.task != null && e.task.task.id.value.equals(prefix + (SIZE - 1)))
+                        .findFirst().orElseThrow(AssertionError::new);
+                var mounted = java.util.concurrent.ConcurrentHashMap.<String>newKeySet();
+                var drawn = new CountDownLatch(1);
+                var start = new AtomicLong();
+                var firstFrame = new AtomicLong();
+                var peakMounted = new AtomicInteger();
+                try (var trace = preview ? PresentationTrace.subscribe(event -> {
+                    if (!event.owner.equals("compose-list-viewport")) return;
+                    if (event.kind.equals("mount")) {
+                        mounted.add(event.detail);
+                        peakMounted.accumulateAndGet(mounted.size(), Math::max);
+                    }
+                    if (event.kind.equals("unmount")) mounted.remove(event.detail);
+                    if (event.kind.equals("draw") && event.detail.startsWith("template:" + prefix)
+                            && start.get() != 0 && firstFrame.compareAndSet(0,
+                            Math.max(1, SystemClock.elapsedRealtime() - start.get()))) drawn.countDown();
+                }) : null; var session = new ProductActivitySession(instrumentation)) {
+                    MainActivity activity = preview ? session.launchComposeTodayPreview() : session.launch();
+                    if (preview) {
+                        selectComposeScope(false);
+                        awaitRenderer(activity, true);
+                        openAllComposeExecutions(activity, mounted, peakMounted, drawn, start, firstFrame);
+                        checkComposeScrollAndReturn(activity);
+                    } else {
+                        openAllExecutions(activity);
+                        checkScrollAndReturn(activity);
+                    }
+                    node(By.res(context.getPackageName(), "task_list_filter")).click();
+                    node(By.res(context.getPackageName(), "task_filter_query")).setText(target);
+                    node(By.res("android", "button1")).click();
+                    node(By.descContains(target)).click();
+                    BySelector step = preview
+                            ? By.descContains(context.getString(R.string.a11y_today_step_row, "Messschritt"))
+                            : By.text("Messschritt");
+                    node(step);
+                    String selected = context.getString(R.string.today_collapse_task, target);
+                    Rect header = node(By.descStartsWith(selected)).getVisibleBounds();
+                    device.swipe(header.right - header.width() / 5, header.centerY(),
+                            header.left + header.width() / 10, header.centerY(), 14);
+                    UiObject2 tomorrow = node(By.desc(Pattern.compile(".*" + Pattern.quote(target) + ".*"
+                            + Pattern.quote(context.getString(R.string.task_tomorrow)) + ".*")));
+                    if (!tomorrow.getContentDescription().startsWith(selected)) tomorrow.click();
+                    node(step);
 
-                node(By.res(context.getPackageName(), "navigation_assistant")).click();
-                node(By.text("Aufgabe öffnen · " + target)).click();
-                node(By.descStartsWith(selected));
-                node(By.text("Messschritt"));
-                assertTrue(node(By.res(context.getPackageName(), "navigation_all_tasks")).isSelected());
+                    node(By.res(context.getPackageName(), "navigation_assistant")).click();
+                    node(By.text("Aufgabe öffnen · " + target)).click();
+                    node(By.descStartsWith(selected));
+                    node(step);
+                    if (preview) {
+                        composeViewport.scrollToKey("today:controls");
+                        ScopeAccessibility.assertScope(instrumentation, true);
+                    } else assertTrue(node(By.res(context.getPackageName(), "navigation_all_tasks")).isSelected());
+                    activity = session.recreate();
+                    awaitRenderer(activity, preview);
+                    node(By.descStartsWith(selected));
+                    node(step);
+                    if (preview) node(By.res("today:row:" + execution.key()));
+                    assertEquals("OPEN", app.database.today().occurrence(execution.id).state);
+                    assertTrue(app.database.todayPlacements().resumptions().stream()
+                            .anyMatch(value -> value.ownerId.equals(execution.id)
+                                    && value.resumeOn.equals(app.clock.today().plusDays(1).toString())));
+                }
+            } finally {
+                app.database.runInTransaction(() -> {
+                    for (int i = 0; i < SIZE; i++) app.database.catalog().deleteTask(prefix + i);
+                });
             }
-        } finally {
-            app.database.runInTransaction(() -> {
-                for (int i = 0; i < SIZE; i++) app.database.catalog().deleteTask(prefix + i);
-            });
         }
+    }
+
+    private void openAllComposeExecutions(MainActivity activity, java.util.Set<String> mounted,
+                                          AtomicInteger peakMounted, CountDownLatch drawn,
+                                          AtomicLong start, AtomicLong firstFrame) throws Exception {
+        awaitCatalog(activity);
+        Rect tab = node(By.res(context.getPackageName(), "navigation_all_tasks").checkable(true)).getVisibleBounds();
+        start.set(SystemClock.elapsedRealtime());
+        device.click(tab.centerX(), tab.centerY());
+        assertTrue("Erster gezeichneter Compose-Katalogframe", drawn.await(90, TimeUnit.SECONDS));
+        ScopeAccessibility.assertScope(instrumentation, true);
+        UiObject2 first = node(By.descStartsWith(prefix).clickable(true));
+        assertTrue("Bedienbare Compose-Zeile", first.getVisibleBounds().height() > 0);
+        int viewportDp = Math.round(node(By.res("today:list")).getVisibleBounds().height()
+                / context.getResources().getDisplayMetrics().density);
+        int active = mounted.size();
+        android.util.Log.i("TaskListViewport", "renderer=compose rows=" + SIZE + " mounted=" + active
+                + " peakMounted=" + peakMounted.get() + " firstFrameMs=" + firstFrame.get()
+                + " firstAccessibleMs=" + (SystemClock.elapsedRealtime() - start.get()));
+        assertTrue("mounted rows: " + active, active > 0);
+        assertTrue("peak mounted rows: " + peakMounted.get(), peakMounted.get() <= 4 * (viewportDp / 48 + 1));
+    }
+
+    private void checkComposeScrollAndReturn(MainActivity activity) {
+        String key = "template:" + prefix + (SIZE - 2) + "|MORNING";
+        composeViewport.scrollToKey(key);
+        node(By.descContains(prefix + (SIZE - 2)));
+        Rect viewport = node(By.res("today:list")).getVisibleBounds();
+        assertTrue(device.swipe(viewport.centerX(), viewport.centerY() - viewport.height() / 4,
+                viewport.centerX(), viewport.centerY() + viewport.height() / 4, 25));
+        device.waitForIdle();
+        var row = device.findObjects(By.descStartsWith(prefix).clickable(true)).stream()
+                .filter(item -> item.getVisibleBounds().top > viewport.top
+                        && item.getVisibleBounds().bottom < viewport.bottom)
+                .findFirst().orElseThrow(() -> new AssertionError("Sichtbare Compose-Katalogzeile"));
+        String label = row.getContentDescription();
+        int before = row.getVisibleBounds().top;
+        node(By.res(context.getPackageName(), "navigation_assistant")).click();
+        node(By.res(context.getPackageName(), "navigation_today")).click();
+        node(By.desc(label));
+        device.waitForIdle();
+        assertEquals("Compose-Zeilenposition nach Tabwechsel", before,
+                node(By.desc(label)).getVisibleBounds().top, 3);
+        awaitRenderer(activity, true);
+        composeViewport.scrollToKey("today:controls");
+        ScopeAccessibility.assertScope(instrumentation, true);
     }
 
     private void seed(AppContainer app) {
@@ -417,7 +507,7 @@ public final class TaskListViewportTest {
         app.today.materializeDue.execute();
     }
 
-    private void openAllExecutions(MainActivity activity) throws Exception {
+    private void awaitCatalog(MainActivity activity) throws Exception {
         var ready = new CountDownLatch(1);
         instrumentation.runOnMainSync(() -> {
             var model = new ViewModelProvider(activity).get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class);
@@ -426,6 +516,10 @@ public final class TaskListViewportTest {
             });
         });
         assertTrue("Katalog geladen", ready.await(45, TimeUnit.SECONDS));
+    }
+
+    private void openAllExecutions(MainActivity activity) throws Exception {
+        awaitCatalog(activity);
         var drawn = new CountDownLatch(1);
         var mounted = new AtomicInteger();
         var viewportDp = new AtomicInteger();
@@ -455,7 +549,7 @@ public final class TaskListViewportTest {
         start.set(SystemClock.elapsedRealtime());
         device.click(tab.centerX(), tab.centerY());
         assertTrue("Erster bedienbarer Listenframe", drawn.await(90, TimeUnit.SECONDS));
-        android.util.Log.i("TaskListViewport", "rows=" + SIZE + " mounted=" + mounted.get()
+        android.util.Log.i("TaskListViewport", "renderer=native rows=" + SIZE + " mounted=" + mounted.get()
                 + " firstFrameMs=" + elapsed.get());
         assertTrue("mounted rows: " + mounted, mounted.get() <= 4 * (viewportDp.get() / 48 + 1));
     }
