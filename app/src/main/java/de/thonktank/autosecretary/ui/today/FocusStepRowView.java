@@ -149,7 +149,7 @@ public final class FocusStepRowView extends LinearLayout {
         boolean restBlocks = timers.restBlocks(step.id);
         bindRepetition(row, step, input, palette, events, restBlocks);
         bindAction(row.action, step, input, events, restBlocks);
-        bindTimer(step, timer, timers.elapsedRealtime, palette, events);
+        bindTimer(step, timer, timers, palette, events);
     }
 
     void setJournalDivider(boolean following) {
@@ -265,7 +265,7 @@ public final class FocusStepRowView extends LinearLayout {
                 && !restBlocks);
     }
 
-    private void bindTimer(FocusStepUiModel step, TimerSession timer, long elapsedRealtime,
+    private void bindTimer(FocusStepUiModel step, TimerSession timer, TimerManager.Snapshot timers,
                            DayPalette palette, TodayActionSink events) {
         boolean durationAvailable = timer == null && step.durationSeconds > 0;
         timerControls.setVisibility(durationAvailable || timer != null ? VISIBLE : GONE);
@@ -310,13 +310,17 @@ public final class FocusStepRowView extends LinearLayout {
             animateTimerFinished(timer, events);
             return;
         }
-        timerPrimary.setVisibility(VISIBLE);
-        timerLabel.setText(formatMillis(timer.remainingAt(elapsedRealtime)));
-        timerPrimary.setText(timer.state == TimerSession.State.RUNNING
-                ? R.string.timer_pause : R.string.timer_resume);
-        timerPrimary.setOnClickListener(view -> events.emit(
-                timer.state == TimerSession.State.RUNNING
-                        ? TodayAction.pauseTimer(timer.id) : TodayAction.resumeTimer(timer.id)));
+        if (timers.recoveryPending(timer)) {
+            timerLabel.setText(R.string.timer_recovery_pending);
+        } else {
+            timerPrimary.setVisibility(VISIBLE);
+            timerLabel.setText(formatMillis(timer.remainingAt(timers.elapsedRealtime)));
+            timerPrimary.setText(timer.state == TimerSession.State.RUNNING
+                    ? R.string.timer_pause : R.string.timer_resume);
+            timerPrimary.setOnClickListener(view -> events.emit(
+                    timer.state == TimerSession.State.RUNNING
+                            ? TodayAction.pauseTimer(timer.id) : TodayAction.resumeTimer(timer.id)));
+        }
         timerSecondary.setText(timer.kind == TimerSession.Kind.REST
                 ? R.string.timer_skip_rest : R.string.timer_reset);
         timerSecondary.setOnClickListener(view -> events.emit(TodayAction.resetTimer(timer.id)));

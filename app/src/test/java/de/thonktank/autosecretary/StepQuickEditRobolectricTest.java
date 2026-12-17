@@ -110,7 +110,7 @@ public final class StepQuickEditRobolectricTest {
         seed();
         for (String state : List.of("RUNNING", "PAUSED", "FINISHED")) {
             db.timers().put(new TimerSessionEntity("timer", execution, "Rudern", "REST", state,
-                    60, 32000, 90000, 120000, 1234, false));
+                    60, 32000, 90000, 120000, 1234, false, 7));
             EditableStep opened = cases.today.editStep.load(execution);
             List<String> before = snapshot("timer_sessions");
             assertTrue(opened.prescriptionProtected);

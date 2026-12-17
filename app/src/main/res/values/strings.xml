@@ -507,6 +507,7 @@
     <string name="timer_permission_open">Freigaben öffnen</string>
     <string name="continue_action">Weiter</string>
     <string name="timer_start">Start</string>
+    <string name="timer_recovery_pending">Prüfe Zeit…</string>
     <string name="timer_pause">Pause</string>
     <string name="timer_resume">Weiter</string>
     <string name="timer_reset">Zurücksetzen</string>

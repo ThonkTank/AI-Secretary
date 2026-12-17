@@ -35,12 +35,13 @@ public final class TimerSessionStarter {
             if (existing.state != TimerSession.State.FINISHED) return null;
             replaced.add(existing);
         }
+        int boot = clock.requireBootCount();
         for (TimerSession old : replaced) store.delete(old.id);
         String id = UUID.randomUUID().toString();
         long duration = seconds * 1000L;
         TimerSession created = new TimerSession(id, stepId, title, kind,
                 TimerSession.State.RUNNING, seconds, duration, clock.elapsedRealtime() + duration,
-                clock.epochMillis() + duration, 10_000 + (id.hashCode() & 0x3fffffff), false);
+                clock.epochMillis() + duration, 10_000 + (id.hashCode() & 0x3fffffff), false, boot);
         store.put(created);
         return new Start(created, List.copyOf(replaced));
     }
