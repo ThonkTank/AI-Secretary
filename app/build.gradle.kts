@@ -238,4 +238,6 @@ dependencies {
     androidTestImplementation("androidx.room:room-testing:2.8.4")
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.08.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    // Compose UI tests initialize Espresso; API 37 removed reflective InputManager.getInstance.
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }
