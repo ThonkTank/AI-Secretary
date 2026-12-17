@@ -362,6 +362,104 @@ class TodayComposeHostRobolectricTest {
         }
     }
 
+    @Test fun acceptedHeaderSwipeDoesNotSurviveLazyDetachmentOrHostRecreation() {
+        val tasks = (0 until 40).map { index ->
+            FocusTaskFixtures.task("task-$index", "Aufgabe $index").occurrence("run-$index").build()
+        }
+        val timeline = tasks.mapIndexed { index, task ->
+            FocusTaskFixtures.timeline(task, "", index.toLong())
+        }
+        val open = tasks.mapIndexed { index, task -> TodayUiModel.OpenTask(timeline[index], task) }
+        fun model(includeFirst: Boolean): TodayUiModel {
+            val start = if (includeFirst) 0 else 1
+            return TodayUiModel(XpProgress(0), null, timeline.drop(start).map { TimelineItemUiModel.task(it) },
+                emptyList(), emptyList(), open.drop(start), emptyList())
+        }
+        val original = model(true)
+        val removed = model(false)
+        val source = "OCCURRENCE:run-0"
+        val events = mutableListOf<PresentationTrace.Event>()
+        val trace = PresentationTrace.subscribe { event ->
+            if (event.owner == "prototype-removal") events.add(event)
+        }
+        try {
+            withHost { host ->
+                fun show(model: TodayUiModel) = bind(host, model, TaskListCatalog.empty(), all = false)
+                fun swipe(expectedCount: Int) {
+                    row(source).assertIsDisplayed()
+                    compose.runOnIdle {
+                        assertTrue(android.animation.ValueAnimator.areAnimatorsEnabled())
+                        val frame = android.graphics.Bitmap.createBitmap(host.width, host.height,
+                            android.graphics.Bitmap.Config.ARGB_8888)
+                        try { host.draw(android.graphics.Canvas(frame)) } finally { frame.recycle() }
+                    }
+                    compose.onNode(hasTestTag("prototype:task-header") and
+                        hasAnyAncestor(hasTestTag("today:row:$source")), useUnmergedTree = true)
+                        .performTouchInput { swipeRight() }
+                    compose.waitForIdle()
+                    compose.runOnIdle {
+                        assertEquals(expectedCount, actions.size)
+                        assertTrue(actions.all { it.kind == TodayAction.Kind.COLLECT_READY && it.id == "run-0" })
+                        assertTrue(catalogActions.isEmpty())
+                        assertTrue(events.none { it.kind == "exit-start" || it.kind == "capture-failed" })
+                    }
+                }
+                fun assertNoOldExit(expectedCount: Int) {
+                    compose.runOnIdle {
+                        assertEquals(expectedCount, actions.size)
+                        assertTrue(events.none { it.kind == "exit-start" || it.kind == "shift" })
+                    }
+                }
+
+                show(original)
+                swipe(1)
+                // No authoritative removal: only the LazyItem leaves composition.
+                compose.onNodeWithTag("today:list").performScrollToIndex(40)
+                row("OCCURRENCE:run-39").assertIsDisplayed()
+                row(source).assertDoesNotExist()
+                assertNoOldExit(1)
+                compose.onNodeWithTag("today:list").performScrollToIndex(0)
+                row(source).assertIsDisplayed()
+                assertNoOldExit(1)
+                // A later read must not animate the remounted card with the old gesture.
+                show(removed)
+                row(source).assertDoesNotExist()
+                assertNoOldExit(1)
+
+                show(original)
+                compose.onNodeWithTag("today:list").performScrollToIndex(0)
+                swipe(2)
+                compose.runOnUiThread { host.closeTransientState() }
+                compose.waitForIdle()
+                compose.onNodeWithTag("today:list").assertDoesNotExist()
+                show(original)
+                compose.onNodeWithTag("today:list").performScrollToIndex(0)
+                row(source).assertIsDisplayed()
+                show(removed)
+                row(source).assertDoesNotExist()
+                assertNoOldExit(2)
+
+                // Positive control: the same execution can receive a new gesture and exit.
+                show(original)
+                compose.onNodeWithTag("today:list").performScrollToIndex(0)
+                swipe(3)
+                show(removed)
+                row(source).assertDoesNotExist()
+                compose.runOnIdle {
+                    assertEquals(listOf(source), events.filter { it.kind == "exit-start" }.map { it.detail })
+                    assertEquals(3, actions.size)
+                }
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+                compose.waitForIdle()
+                compose.runOnIdle {
+                    assertEquals(listOf(source), events.filter { it.kind == "exit-end" }.map { it.detail })
+                    assertEquals(3, actions.size)
+                }
+            }
+        } finally { trace.close() }
+    }
+
     @Test fun conditionTaskKeepsItsOwnIdentityAndVesselWithoutOccurrenceGestures() {
         val normal = FocusTaskFixtures.task("condition", "Bedingung").terminal(true).build()
         val target = TaskActionTarget.of("condition", TodayItemTarget.task("condition"),
