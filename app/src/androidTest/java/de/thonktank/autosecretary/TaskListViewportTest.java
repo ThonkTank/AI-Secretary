@@ -451,7 +451,26 @@ public final class TaskListViewportTest {
         device.click(tab.centerX(), tab.centerY());
         assertTrue("Erster gezeichneter Compose-Katalogframe", drawn.await(90, TimeUnit.SECONDS));
         ScopeAccessibility.assertScope(instrumentation, true);
-        UiObject2 first = node(By.descStartsWith(prefix).clickable(true));
+        UiObject2 first;
+        try {
+            first = node(By.descStartsWith(prefix).clickable(true));
+        } catch (AssertionError failure) {
+            var diagnostic = new StringBuilder("First catalog row absent; drawnMs=")
+                    .append(firstFrame.get()).append(", mounted=").append(mounted.size())
+                    .append(", keys=").append(mounted.stream().sorted().limit(24).toList());
+            try {
+                diagnostic.append("\nCompose list semantics: ").append(composeViewport.describe(activity));
+                diagnostic.append("\nAndroid clickable nodes: ");
+                for (UiObject2 item : device.findObjects(By.clickable(true)).stream().limit(24).toList()) {
+                    diagnostic.append("\n").append(item.getResourceName()).append(" desc=")
+                            .append(item.getContentDescription()).append(" text=").append(item.getText())
+                            .append(" bounds=").append(item.getVisibleBounds());
+                }
+            } catch (RuntimeException | AssertionError diagnosticFailure) {
+                failure.addSuppressed(diagnosticFailure);
+            }
+            throw new AssertionError(diagnostic.toString(), failure);
+        }
         assertTrue("Bedienbare Compose-Zeile", first.getVisibleBounds().height() > 0);
         int viewportDp = Math.round(node(By.res("today:list")).getVisibleBounds().height()
                 / context.getResources().getDisplayMetrics().density);
@@ -510,10 +529,17 @@ public final class TaskListViewportTest {
 
     private void awaitCatalog(MainActivity activity) throws Exception {
         var ready = new CountDownLatch(1);
+        var expected = new java.util.HashSet<String>();
+        for (int i = 0; i < SIZE; i++) expected.add(prefix + i);
         instrumentation.runOnMainSync(() -> {
             var model = new ViewModelProvider(activity).get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class);
             LegacyStateFlowBinder.observe(activity, model.state(), state -> {
-                if (state.content.tasks.size() >= SIZE) ready.countDown();
+                if (!state.catalogLoading && state.content.tasks.stream()
+                        .filter(item -> item.slot == TaskSlot.MORNING)
+                        .map(item -> item.task.id.value)
+                        .collect(java.util.stream.Collectors.toSet()).containsAll(expected)) {
+                    ready.countDown();
+                }
             });
         });
         assertTrue("Katalog geladen", ready.await(45, TimeUnit.SECONDS));

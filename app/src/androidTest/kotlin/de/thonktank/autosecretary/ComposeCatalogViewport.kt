@@ -35,6 +35,32 @@ class ComposeCatalogViewport {
         )
     }
 
+    // Failure-only snapshot: distinguish mounted/drawn rows from Compose and
+    // Android accessibility exposure without changing the measured journey.
+    fun describe(activity: MainActivity): String {
+        val output = StringBuilder()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val host = activity.findViewById<View>(R.id.today_compose_host)
+            val list = host?.let(::findRoot)?.semanticsOwner?.rootSemanticsNode?.let(::findList)
+            if (list == null) {
+                output.append("no list semantics")
+            } else {
+                var remaining = 40
+                fun visit(node: SemanticsNode) {
+                    if (remaining <= 0) return
+                    remaining--
+                    output.append("\n").append(node.config.getOrNull(SemanticsProperties.TestTag))
+                        .append(" desc=").append(node.config.getOrNull(SemanticsProperties.ContentDescription))
+                        .append(" click=").append(node.config.getOrNull(SemanticsActions.OnClick) != null)
+                        .append(" bounds=").append(node.boundsInRoot)
+                    node.children.forEach(::visit)
+                }
+                visit(list)
+            }
+        }
+        return output.toString()
+    }
+
     private fun findRoot(view: View): ViewRootForTest? {
         if (view is ViewRootForTest) return view
         if (view is ViewGroup) {
