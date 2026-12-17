@@ -3,7 +3,7 @@
 - Status: angenommen
 - Datum: 2026-08-25
 - Owner: Reward- und Today-Domäne
-- Source of Truth: `StepExecutionService`, `SettlePreviousPartialOccurrences` und Room-Schema 19
+- Source of Truth: `StepExecutionService`, `SettlePreviousPartialOccurrences` und [ADR-010](adr-010-reward-ledger-und-gegenbuchungen.md) (Einführung: Room-Schema 19)
 
 ## Kontext
 
@@ -54,7 +54,8 @@ die Projektion den aktuellen vollen Schrittwert als Fallback.
 ## Konsequenzen
 
 Mengenarbeit wird sofort, korrigierbar und auch oberhalb des Plans sichtbar. Routine-Ernten
-verwenden weiterhin die Summe der Schritt-XP und wenden anschließend den Aufgabenfaktor an.
+verwenden die verbleibende Erntebasis gemäß [ADR-010](adr-010-reward-ledger-und-gegenbuchungen.md#konsequenzen)
+und wenden anschließend den Aufgabenfaktor an.
 Automatisches Lernen aus historischen Mengen bleibt ausdrücklich ein späteres Analysefeature;
 es ändert weder Planung noch Ziele ohne eine eigene Entscheidung.
 
