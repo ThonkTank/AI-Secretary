@@ -97,6 +97,12 @@ dem ViewModel einen Schreibauftrag mit Command-ID, Schritt-ID und Zielposition.
 die Eingaben an das ViewModel und rendert den Screen State. Die Projektionen für Fokus,
 Tagesfolge und Historie liegen im [Today-Kern](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/today).
 Der Widgetpfad verwendet seine [eigene Projektion](../../app/src/main/java/de/thonktank/autosecretary/widget).
+Die Uhr liefert aus einem Zeitpunkt der gemeinsamen `MomentSource` auch das lokale Datum
+und die Uhrzeit. `PresentationInvalidationSource` ergänzt fehlende Uhrdaten vor der
+Widget-Vorbereitung einmal je Impuls. Vorbereitung, Palette und alle Widgetgrößen
+verwenden dieselbe Aufnahme. `WidgetPresenter` wählt aus dem vollständigen Tageskalender
+den nächsten Start ab der aktuellen Minute nach absoluter Zeit. Ein führender ganztägiger
+Eintrag bleibt sichtbar. Die lokale Sortierung in Heute bleibt davon unabhängig.
 
 [StepExecutionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java)
 führt Schritte aus und erfasst oder korrigiert Ergebnisse.

@@ -130,8 +130,9 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
         WidgetDashboardUiModel dashboard = DebugPreviewFixtures.widgetReference();
         CalendarResult calendar = new CalendarResult.Success(DebugPreviewFixtures.referenceCalendar("full"));
         WidgetPresenter presenter = new WidgetPresenter(this);
+        // Preview the same morning agenda in different palette variants.
         WidgetUiModel model = presenter.present(new WidgetPresenter.CycleData(dashboard, calendar,
-                DayPalette.at(time, DayPalette.Mode.AUTO)), size);
+                DayPalette.at(time, DayPalette.Mode.AUTO), java.time.Instant.parse("2026-11-30T09:40:00Z")), size);
         widgetCache = new WidgetForestCache();
         View widget = new WidgetRemoteViewsFactory(this, widgetCache).create(model)
                 .apply(this, new FrameLayout(this));

@@ -2,9 +2,9 @@ package de.thonktank.autosecretary.data.observable
 
 import android.os.Handler
 import android.os.Looper
-import de.thonktank.autosecretary.Clock
-import de.thonktank.autosecretary.SystemZoneIdProvider
+import de.thonktank.autosecretary.MomentSource
 import de.thonktank.autosecretary.ZoneIdProvider
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.concurrent.atomic.AtomicBoolean
@@ -33,16 +33,17 @@ data class ClockSnapshot(
     companion object {
         @JvmStatic
         fun capture(
-            clock: Clock,
+            moments: MomentSource,
             zones: ZoneIdProvider,
             reason: ClockInvalidationReason,
         ): ClockSnapshot {
-            val now = clock.now()
+            val millis = moments.nowEpochMillis()
+            val now = Instant.ofEpochMilli(millis).atZone(zones.zoneId())
             return ClockSnapshot(
                 date = now.toLocalDate(),
                 time = now.toLocalTime(),
                 reason = reason,
-                epochMillis = now.atZone(zones.zoneId()).toInstant().toEpochMilli(),
+                epochMillis = millis,
             )
         }
     }
@@ -90,15 +91,11 @@ class AndroidMinuteTicker internal constructor(
 
 /** Cold clock snapshots for initial load, minute boundaries and explicit foreground refreshes. */
 class ClockInvalidationSource(
-    private val clock: Clock,
+    private val moments: MomentSource,
     private val zones: ZoneIdProvider,
     private val ticker: MinuteTicker,
 ) {
-    constructor(clock: Clock, ticker: MinuteTicker) : this(
-        clock,
-        SystemZoneIdProvider(),
-        ticker,
-    )
+    fun currentSnapshot(): ClockSnapshot = snapshot(ClockInvalidationReason.INITIAL)
 
     private val foregroundSignals = MutableSharedFlow<Unit>(
         extraBufferCapacity = 1,
@@ -111,7 +108,7 @@ class ClockInvalidationSource(
                 trySend(snapshot(ClockInvalidationReason.FOREGROUND))
             }
         }
-        trySend(snapshot(ClockInvalidationReason.INITIAL))
+        trySend(currentSnapshot())
         val minuteSubscription = ticker.subscribe {
             trySend(snapshot(ClockInvalidationReason.MINUTE_TICK))
         }
@@ -126,5 +123,5 @@ class ClockInvalidationSource(
     }
 
     private fun snapshot(reason: ClockInvalidationReason): ClockSnapshot =
-        ClockSnapshot.capture(clock, zones, reason)
+        ClockSnapshot.capture(moments, zones, reason)
 }

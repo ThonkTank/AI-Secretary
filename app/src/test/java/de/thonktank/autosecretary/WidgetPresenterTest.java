@@ -14,7 +14,13 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
+import java.time.Instant;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.List;
+
+import de.thonktank.autosecretary.presentation.today.CalendarEventSnapshot;
 import java.util.Collections;
 
 import de.thonktank.autosecretary.calendar.CalendarResult;
@@ -28,10 +34,12 @@ public final class WidgetPresenterTest {
     private final WidgetPresenter presenter = new WidgetPresenter(context);
     private final DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO);
 
+    private static final Instant NOON = Instant.parse("2026-11-30T12:00:00Z");
+
     @Test public void everySizeGetsItsDocumentedProjection() {
         WidgetPresenter.CycleData data = new WidgetPresenter.CycleData(
                 DashboardFixtures.widgetDashboard(),
-                new CalendarResult.Success(DashboardFixtures.calendarEvents()), palette);
+                new CalendarResult.Success(DashboardFixtures.calendarEvents()), palette, NOON);
 
         WidgetUiModel small = presenter.present(data, WidgetSizeClassifier.Size.SMALL);
         WidgetUiModel wide = presenter.present(data, WidgetSizeClassifier.Size.WIDE);
@@ -54,7 +62,7 @@ public final class WidgetPresenterTest {
     @Test public void emptyProjectionOnlyOffersSafeEditorNavigation() {
         WidgetPresenter.CycleData data = new WidgetPresenter.CycleData(
                 DashboardFixtures.emptyWidgetDashboard(),
-                new CalendarResult.Success(Collections.emptyList()), palette);
+                new CalendarResult.Success(DashboardFixtures.calendarEvents()), palette, NOON);
 
         WidgetUiModel small = presenter.present(data, WidgetSizeClassifier.Size.SMALL);
         WidgetUiModel large = presenter.present(data, WidgetSizeClassifier.Size.LARGE);
@@ -63,6 +71,7 @@ public final class WidgetPresenterTest {
         assertEquals(WidgetUiModel.PrimaryAction.OPEN_EDITOR, small.primaryAction);
         assertFalse(small.showAdd);
         assertTrue(large.showAdd);
+        assertNull(large.calendar);
         assertEquals(WidgetUiModel.PrimaryAction.NONE, large.primaryAction);
     }
 
@@ -74,5 +83,58 @@ public final class WidgetPresenterTest {
 
         assertEquals(WidgetUiModel.PrimaryAction.CONFIRM_CLOSE, model.primaryAction);
         assertEquals("ongoing", model.primaryActionId);
+    }
+
+    @Test public void showsNextStartFromTheSameDayCalendar() {
+        CalendarResult day = new CalendarResult.Success(List.of(
+                timed("Früh", "2026-11-30T08:00:00Z"),
+                timed("Spät", "2026-11-30T16:00:00Z"),
+                timed("Gleichzeitig", "2026-11-30T16:00:00Z")));
+        assertCalendar("Früh", day, "2026-11-30T07:30:00Z");
+        assertCalendar("Früh", day, "2026-11-30T08:00:59Z");
+        assertCalendar("Spät", day, "2026-11-30T08:01:00Z");
+        assertCalendar("Spät", day, "2026-11-30T12:00:00Z");
+        assertCalendar("Spät", day, "2026-11-30T16:00:00Z");
+        assertCalendar(null, day, "2026-11-30T17:00:00Z");
+    }
+
+    @Test public void midnightIsATimedStartAndYesterdayIsNeverNext() {
+        CalendarResult day = new CalendarResult.Success(List.of(
+                timed("Mitternacht", "2026-11-30T00:00:00Z"),
+                timed("Gestern", "2026-11-29T23:55:00Z")));
+        assertCalendar("Mitternacht", day, "2026-11-30T00:00:00Z");
+        assertCalendar(null, day, "2026-11-30T00:01:00Z");
+    }
+
+    @Test public void usesInstantOrderWhenBerlinRepeatsAnHour() {
+        ZoneId zone = ZoneId.of("Europe/Berlin");
+        CalendarResult day = new CalendarResult.Success(List.of(
+                new CalendarEventSnapshot("02:10", "Winter", Instant.parse("2026-10-25T01:10:00Z").atZone(zone)),
+                new CalendarEventSnapshot("02:50", "Sommer", Instant.parse("2026-10-25T00:50:00Z").atZone(zone))));
+        assertCalendar("Sommer", day, "2026-10-25T00:05:00Z");
+        assertCalendar("Winter", day, "2026-10-25T00:55:00Z");
+        assertCalendar(null, day, "2026-10-25T01:11:00Z");
+    }
+
+    @Test public void unavailableAndEmptyCalendarsHaveNoNextStart() {
+        for (CalendarResult result : List.of(new CalendarResult.PermissionMissing(),
+                new CalendarResult.ProviderUnavailable(), new CalendarResult.Error(new Exception()),
+                new CalendarResult.Success(Collections.emptyList()))) {
+            assertCalendar(null, result, NOON.toString());
+        }
+    }
+
+    private CalendarEventSnapshot timed(String title, String start) {
+        var local = Instant.parse(start).atZone(ZoneOffset.UTC);
+        return new CalendarEventSnapshot(local.toLocalTime().toString(), title, local);
+    }
+
+    private void assertCalendar(String expected, CalendarResult day, String instant) {
+        var data = new WidgetPresenter.CycleData(DashboardFixtures.widgetDashboard(), day, palette,
+                Instant.parse(instant));
+        for (var size : List.of(WidgetSizeClassifier.Size.TALL, WidgetSizeClassifier.Size.LARGE)) {
+            var item = presenter.present(data, size).calendar;
+            assertEquals(expected, item == null ? null : item.title);
+        }
     }
 }
