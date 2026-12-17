@@ -147,9 +147,13 @@ Normale Aufgaben und deren Editor, Rewards und Wiederholungen bleiben unverände
 
 ### Wiederherstellung alter Aufgabenentwürfe
 
-Der normale Aufgabeneditor speichert Aufgabenfelder und geplante Schritte. Wenn Android
-einen Entwurf des früheren kombinierten Editors wiederherstellt, bleiben Aufgabenfelder,
-Schritte und ihr Vergleichsstand für die Änderungserkennung erhalten. Die Schritte werden
-zu geplanten Schritten und die alte Ablaufseite führt zur Schrittliste. Hatte der Entwurf
-Ablaufregeln, erscheint beim Wiederherstellen einmalig ein Hinweis zu deren Entfernung.
-Gespeicherte Abläufe können unter „Alles“ im Kacheleditor geöffnet werden.
+**Historischer Übergang vom kombinierten Editor:** Bei der damaligen Wiederherstellung blieben
+Aufgabenfelder, Schritte und ihr Vergleichsstand für die Änderungserkennung erhalten. Die
+Schritte wurden zu geplanten Schritten, die alte Ablaufseite führte zur Schrittliste; bei
+Ablaufregeln erschien einmalig ein Hinweis zu deren Entfernung. Diese Altformat-Konversion
+entfiel mit [#440](https://github.com/ThonkTank/AI-Secretary/pull/440).
+
+Heute übernimmt der normale Aufgabeneditor weiterhin gültige offene Inline-Entwürfe der
+Formatversion 4 in eine Dateisitzung, bevor er die Inline-Kopie ersetzt. Unbekannte Formate
+werden als Wiederherstellungsfehler behandelt. Gespeicherte Abläufe können unter „Alles“
+im Kacheleditor geöffnet werden.
