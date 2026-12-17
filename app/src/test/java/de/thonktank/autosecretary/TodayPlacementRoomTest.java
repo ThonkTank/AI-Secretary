@@ -881,6 +881,7 @@ public final class TodayPlacementRoomTest {
             public boolean exactAlarmsAvailable() { return true; }
         };
         var timerClock = new TimerClock() {
+            public Integer bootCount() { return 7; }
             public long elapsedRealtime() { return 100_000; }
             public long epochMillis() { return 105_000; }
         };
