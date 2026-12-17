@@ -98,6 +98,13 @@ public final class WidgetPresenterTest {
         assertCalendar(null, day, "2026-11-30T17:00:00Z");
     }
 
+    @Test public void elevenOClockAppointmentExpiresEvenWithAnEveningOrNightTheme() {
+        CalendarResult day = new CalendarResult.Success(List.of(timed("Zahnarzt", "2026-11-30T11:00:00Z")));
+        assertCalendar("Zahnarzt", day, "2026-11-30T09:40:00Z");
+        assertCalendar(null, day, "2026-11-30T19:35:00Z");
+        assertCalendar(null, day, "2026-11-30T23:50:00Z");
+    }
+
     @Test public void midnightIsATimedStartAndYesterdayIsNeverNext() {
         CalendarResult day = new CalendarResult.Success(List.of(
                 timed("Mitternacht", "2026-11-30T00:00:00Z"),
@@ -130,8 +137,9 @@ public final class WidgetPresenterTest {
     }
 
     private void assertCalendar(String expected, CalendarResult day, String instant) {
-        var data = new WidgetPresenter.CycleData(DashboardFixtures.widgetDashboard(), day, palette,
-                Instant.parse(instant));
+        Instant now = Instant.parse(instant);
+        var colors = DayPalette.at(now.atZone(ZoneOffset.UTC).toLocalTime(), DayPalette.Mode.AUTO);
+        var data = new WidgetPresenter.CycleData(DashboardFixtures.widgetDashboard(), day, colors, now);
         for (var size : List.of(WidgetSizeClassifier.Size.TALL, WidgetSizeClassifier.Size.LARGE)) {
             var item = presenter.present(data, size).calendar;
             assertEquals(expected, item == null ? null : item.title);
