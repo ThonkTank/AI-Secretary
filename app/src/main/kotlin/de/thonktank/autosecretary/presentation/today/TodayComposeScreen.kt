@@ -34,6 +34,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
@@ -454,7 +455,8 @@ private fun TemplateRow(row: TodayListRow.Template, palette: DayPalette, actions
     else Modifier.combinedClickable(role = Role.Button, onLongClick = hold, onClick = edit)
     Column(Modifier.fillMaxWidth().mobileLeaf(palette, level = 1)
         .then(interaction)
-        .semantics { contentDescription = task.title + ", " + status }
+        // Title and status already form the complete label of this single action surface.
+        .clearAndSetSemantics { contentDescription = task.title + ", " + status }
         .heightIn(min = 48.dp).padding(horizontal = 15.dp, vertical = 7.dp)) {
         MobileText(task.title, Color(palette.ink), 18, serif = true)
         MobileText(status, Color(palette.hint), 12)
