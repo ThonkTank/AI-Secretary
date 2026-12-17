@@ -558,9 +558,11 @@ public final class XpComboRobolectricTest {
 
         Context context = ApplicationProvider.getApplicationContext();
         ShadowAlarmManager alarms = Shadow.extract(context.getSystemService(AlarmManager.class));
+        android.provider.Settings.Global.putInt(context.getContentResolver(),
+                android.provider.Settings.Global.BOOT_COUNT, 7);
         TimerManager timers = new TimerManager(new RoomTimerSessionStore(database),
                 new AndroidTimerScheduler(context), new TimerNotificationPublisher(context),
-                new AndroidTimerClock(), Runnable::run, new AndroidAppLogger());
+                new AndroidTimerClock(context), Runnable::run, new AndroidAppLogger());
         app = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
                 () -> "id-" + ++id, ComboPolicySource.defaults(), timers, () -> 3600);
         commands = app.today;
@@ -796,9 +798,11 @@ public final class XpComboRobolectricTest {
     @Test public void failedMaterializationRollsBackHarvestAndRetainsTimerUntilCommit() {
         Context context = ApplicationProvider.getApplicationContext();
         ShadowAlarmManager alarms = Shadow.extract(context.getSystemService(AlarmManager.class));
+        android.provider.Settings.Global.putInt(context.getContentResolver(),
+                android.provider.Settings.Global.BOOT_COUNT, 7);
         TimerManager timers = new TimerManager(new RoomTimerSessionStore(database),
                 new AndroidTimerScheduler(context), new TimerNotificationPublisher(context),
-                new AndroidTimerClock(), Runnable::run, new AndroidAppLogger());
+                new AndroidTimerClock(context), Runnable::run, new AndroidAppLogger());
         var failPlanning = new java.util.concurrent.atomic.AtomicBoolean();
         app = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(), () -> {
             if (failPlanning.get()) throw new IllegalStateException("planned materialization failure");

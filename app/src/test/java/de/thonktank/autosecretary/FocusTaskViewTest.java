@@ -305,7 +305,7 @@ public final class FocusTaskViewTest {
                         3, 12, Collections.singletonList(12))).build();
         TimerSession rest = new TimerSession("rest:sets", "sets", "Liegestütze",
                 TimerSession.Kind.REST, TimerSession.State.RUNNING, 60, 60_000,
-                160_000, 260_000, 123, false);
+                160_000, 260_000, 123, false, 7);
         row.bind(FocusStepRowUiModel.expanded(sets), palette, RepetitionInputState.idle(),
                 TimerManager.Snapshot.of(Collections.singletonList(rest), 100_000,
                         true, true), events);
