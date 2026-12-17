@@ -75,8 +75,9 @@ Der Android-Speicherzustand trägt Formatversion und Sitzungs-ID. Der Editor sic
 im privaten `noBackupFilesDir`. Jede Strukturänderung erhält eine Revision. Der atomar ersetzte
 Sitzungskopf verweist auf die aktuelle Revision und bis zu 100 Undo-Stände und enthält Seite,
 Ablauftitel und unverarbeitete Formularwerte. Eine Texteingabe aktualisiert den Kopf. Beim
-Sichern der Activity wartet der Editor auf die letzte ausstehende Änderung. Alte Editor-Bundles
-werden einschließlich Undo und offenem Speicherauftrag übernommen.
+Sichern der Activity wartet der Editor auf die letzte ausstehende Änderung. Die aktuelle
+Wiederherstellung verlangt Formatversion 1 und eine gültige Sitzungs-ID. Die frühere Übernahme
+alter Inline-Bundles einschließlich Undo und offenem Speicherauftrag entfiel mit [#440](https://github.com/ThonkTank/AI-Secretary/pull/440).
 
 „Fertig“ sichert zuerst die Revision und ihren Auftragsschlüssel. Nach einer Unterbrechung
 benutzt der Editor denselben Schlüssel. `SaveFlowGraph` schreibt die Definition und die Quittung
@@ -122,7 +123,7 @@ Eine Zeitänderung verlängert nur die ausgewählte Wartephase. Die Uhr allein s
 
 ## Migration und Kompatibilität
 
-Die nächste Schema-Version nach 24 übernimmt Definitionen und lineare Runs einmalig:
+**Historische Einführung (Schema 24 → 25):** Die Migration übernahm Definitionen und lineare Runs einmalig:
 
 1. Bestehende IDs, Reihenfolge/Blattpositionen, Kandidaten, Schritte und Ledger erhalten.
 2. Übergänge werden zu Verbindungen; `delayAfter` und gewählte Dauer zur Wartephase am
@@ -138,8 +139,9 @@ Die nächste Schema-Version nach 24 übernimmt Definitionen und lineare Runs ein
 6. Alte Cursorfelder und der lineare Laufzeitmechanismus werden beim Cutover entfernt.
    Kein produktiver Parallelbetrieb zweier Laufzeitmodelle, keine destruktive Neuanlage.
 
-Migrationen und signierte Upgrades müssen insbesondere Schema-24-Runs in jedem vorhandenen
-Zustand einschließlich laufender Wartezeiten und bereits gebuchter Rewards prüfen.
+Zur damaligen Abnahme gehörten Schema-24-Runs in jedem vorhandenen Zustand einschließlich
+laufender Wartezeiten und bereits gebuchter Rewards. Seit [#440](https://github.com/ThonkTank/AI-Secretary/pull/440)
+gilt die unterstützte Upgradebasis gemäß [Releasevertrag](../releasing.md).
 Normale Aufgaben und deren Editor, Rewards und Wiederholungen bleiben unverändert.
 
 
