@@ -144,8 +144,23 @@ Android-Knoten inkl. Zustand und Aktionsliste. Alle Fachassertions bleiben;
 Grün- und physischer Pixelnachweis offen. Falls die gezielte Toggle-Gegenprobe
 erneut fehlschlägt, keine weitere Rollenvariation ohne neue Node-Evidenz.
 
+Listenweite Exit-Grenze: [Host-Rotnachweis 3f319913](https://github.com/ThonkTank/AI-Secretary/actions/runs/49925205937/job/153874264803)
+nach echter Header-Geste, genau einem Write und unverändertem Read an der erwarteten
+Exit-Identität. Der bestehende Removal-Owner gehört jetzt dem Today-Scope oberhalb der
+LazyColumn; seine Schlüssel stammen aus der autoritativen Order vor Pending-Drag.
+Normale Swipe-Flächen registrieren nur gemountete Entries; Standalone und TASK ohne
+Header-Swipes erzeugen keinen Task-Entry. Vergleichsactivity übergibt denselben Owner
+oberhalb der Karte; die Step-Owner behalten ihren lokalen Parent-Vertrag.
+Task-Placement verwendet sichtbare LazyList-Offsets und gemeinsamen Anchor vor/nach
+dem Modellwegfall statt Positionen in getrennten Item-Parents. Scroll oder Reorder
+unterdrücken die dekorative Nachbarverschiebung; Controls und expliziter Reject
+invalidieren den alten Owner. Keine neue Fachprojektion, kein persistierter Zustand.
+Bestehende Pixel-/Zeitverträge bleiben; Hostprobe für tatsächlichen Wegfall/Nachbarbewegung
+bleibt unverändert, zusätzliche Scope-/Reject-Gegenprobe und Viewport-Offset-Gegenfälle.
+Grün-, Geräte-, Scroll-/Lifecycle-, Nicht-Wegfall- und physische Parität noch offen.
+
 Noch offen: Schnitt 2B (unabhängige Sonderkarten-/Menü-/Restore-Paritätsprüfung, vollständiger
-Task-Level-Reorder und Pending-Drop-Reconciliation, Filterdialog-/Toolbar-Parität, listenweite Exit-Animation und
+Task-Level-Reorder und Pending-Drop-Reconciliation, Filterdialog-/Toolbar-Parität, Abnahme der listenweiten Exit-Animation und
 vollständige Scroll-/Lifecycle-/Reward-Abnahme) sowie 2C (Altpfad/Experiment entfernen,
 visuelle und physische Pixel-8/API-37-Performanceabnahme). Der Übergang
 verwendet vorerst den vorhandenen Host-/Step-Reorder-Adapter; er beweist noch keine

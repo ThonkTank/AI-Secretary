@@ -171,6 +171,20 @@ class PrototypeRemovalAnimationRobolectricTest {
         }
     }
 
+    @Test fun listPlacementUsesOneViewportAndRejectsScrollOrReorder() {
+        val before = PrototypeListPlacement("controls" to 0,
+            linkedMapOf("controls" to 0, "source" to 60, "neighbour" to 150, "other" to 240))
+        val after = PrototypeListPlacement("controls" to 0,
+            linkedMapOf("controls" to 0, "neighbour" to 60, "other" to 150))
+        assertEquals(mapOf("neighbour" to 90, "other" to 90),
+            before.shiftsTo(after, setOf("source")))
+        assertTrue(before.shiftsTo(after.copy(anchor = "controls" to -20), setOf("source")).isEmpty())
+        assertTrue(before.shiftsTo(after.copy(anchor = "neighbour" to 0), setOf("source")).isEmpty())
+        val reordered = after.copy(offsets = linkedMapOf("controls" to 0, "other" to 60, "neighbour" to 150))
+        assertTrue(before.shiftsTo(reordered, setOf("source")).isEmpty())
+        assertTrue(before.shiftsTo(before, setOf("source")).isEmpty())
+    }
+
     private companion object {
         val HALF_BLACK = 0x80000000.toInt()
         val HALF_BLACK_ON_WHITE = 0xff7f7f7f.toInt()

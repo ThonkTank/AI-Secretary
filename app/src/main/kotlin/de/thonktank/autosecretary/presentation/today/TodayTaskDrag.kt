@@ -137,6 +137,8 @@ internal class TodayTaskDrag(
 
     fun reject() { pending = null }
 
+    fun hasActivePlacement(): Boolean = source != null || pending != null
+
     fun viewport(value: LayoutCoordinates) { viewport = value }
 
     fun register(key: String, coordinates: LayoutCoordinates, hold: () -> Unit) {

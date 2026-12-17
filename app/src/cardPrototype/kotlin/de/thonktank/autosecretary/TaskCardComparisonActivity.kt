@@ -52,6 +52,7 @@ import de.thonktank.autosecretary.ui.today.TodayDetailControls
 import de.thonktank.autosecretary.ui.today.TodayDialogHost
 import de.thonktank.autosecretary.ui.today.TodayOverviewView
 import de.thonktank.autosecretary.ui.today.compose.TaskCardPrototype
+import de.thonktank.autosecretary.ui.today.compose.rememberPrototypeRemovalAnimations
 import de.thonktank.autosecretary.ui.leaf.WoodGrainView
 import java.time.LocalTime
 
@@ -83,6 +84,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
     private var controls: TodayDetailControls? = null
     private var lastNativeDashboard: TodayUiModel? = null
     private var card by mutableStateOf<Card?>(null)
+    private var rejectionGeneration by mutableStateOf(0)
     private var selectionApplied = false
     private var generation = 0L
     private var reportedDrawn = false
@@ -116,14 +118,14 @@ class TaskCardComparisonActivity : ComponentActivity() {
         val stepEditor = StepEditorComposeHostView(this).also { it.id = R.id.step_quick_editor_host }
         root.addView(stepEditor, FrameLayout.LayoutParams(0, 0))
         dialogs = TodayDialogHost(this, stepEditor, session.today,
-            session.management::dispatch, { native?.rejectPendingDrop() },
+            session.management::dispatch, ::rejectPendingDrop,
             ::requestTimerPermission, savedInstanceState)
         taskEditor = TaskEditorCoordinator(this, root, screen, session.editor::dispatch)
         val editorRequests = TaskEditorRequestHost(this) { id ->
             session.editor.dispatch(TaskEditorAction.acknowledgeRequest(id))
         }
         val managementRequests = TaskManagementRequestHost(this,
-            session.management::dispatch, { native?.rejectPendingDrop() })
+            session.management::dispatch, ::rejectPendingDrop)
         rewardAnimator = RewardAnimator(root, header, anchors)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -236,6 +238,11 @@ class TaskCardComparisonActivity : ComponentActivity() {
         render(currentState())
     }
 
+    private fun rejectPendingDrop() {
+        native?.rejectPendingDrop()
+        rejectionGeneration++
+    }
+
     private fun mountRenderer() {
         clearGraphicsWait()
         compose?.disposeComposition()
@@ -257,7 +264,9 @@ class TaskCardComparisonActivity : ComponentActivity() {
                 host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 host.setContent {
                     val value = card
-                    TaskCardPrototype(value?.row, value?.detail, palette, session.actions,
+                    val removals = rememberPrototypeRemovalAnimations(rejectionGeneration,
+                        listOfNotNull(value?.row?.actionTarget?.item?.key()))
+                    TaskCardPrototype(value?.row, value?.detail, palette, session.actions, removals,
                         Modifier.fillMaxWidth(), scrollHost, anchors, headerDetail = value?.headerDetail)
                     if (value != null) SideEffect { publishAfterDraw(value) }
                 }

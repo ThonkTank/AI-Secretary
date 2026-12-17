@@ -82,11 +82,12 @@ import kotlin.math.min
 
 /** Shared card for normal executions and task targets. The caller owns all Today state and writes. */
 @Composable
-fun TaskCardPrototype(
+internal fun TaskCardPrototype(
     row: TimelineTaskUiModel?,
     detail: FocusCardUiModel?,
     palette: DayPalette,
     actions: TodayActionSink,
+    removals: PrototypeRemovalAnimations,
     modifier: Modifier = Modifier,
     scrollHost: EdgeAutoScroller.ScrollHost? = null,
     rewardAnchors: RewardAnchorRegistry? = null,
@@ -95,8 +96,6 @@ fun TaskCardPrototype(
     rowIndex: Int = 0,
     headerHandle: Modifier = Modifier,
 ) {
-    val removals = rememberPrototypeRemovalAnimations("prototype:task",
-        listOfNotNull(row?.actionTarget?.item?.key()))
     if (row == null) {
         if (detail != null) key(detail.task.actionTarget.item.key()) {
             ComposeGrainSurface(palette, true, modifier.fillMaxWidth(),
@@ -128,7 +127,7 @@ fun TaskCardPrototype(
                 start = if (detail == null) if (rowIndex % 2 == 0) 8.dp else 1.dp else 0.dp,
                 end = if (detail == null) if (rowIndex % 2 == 0) 3.dp else 7.dp else 0.dp,
             ).testTag("prototype:task:${row.itemId}")
-                .semantics { testTagsAsResourceId = true }, removalAnimations = removals) { swipeHeader ->
+                .semantics { testTagsAsResourceId = true }, removalAnimations = if (hasSwipes) removals else null) { swipeHeader ->
             ComposeGrainSurface(palette, detail != null, Modifier.fillMaxWidth().graphicsLayer {
                 rotationZ = if (detail == null) if (rowIndex % 2 == 0) .5f else -.6f else 0f
             }, shape = if (detail != null) LeafShape(6f, 28f, 6f, 22f)

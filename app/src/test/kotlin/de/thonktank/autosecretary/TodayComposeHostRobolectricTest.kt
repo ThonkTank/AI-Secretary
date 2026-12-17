@@ -307,6 +307,56 @@ class TodayComposeHostRobolectricTest {
         } finally { trace.close() }
     }
 
+    @Test fun acceptedHeaderSwipeCannotExitAfterRejectOrScopeChange() {
+        val task = FocusTaskFixtures.task("task-a", "Aufgabe").occurrence("run-a").build()
+        val timeline = FocusTaskFixtures.timeline(task, "", 1L)
+        val original = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(timeline)),
+            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, task)), emptyList())
+        val source = "OCCURRENCE:run-a"
+        for (reject in listOf(true, false)) {
+            val events = mutableListOf<PresentationTrace.Event>()
+            val trace = PresentationTrace.subscribe { event ->
+                if (event.owner == "prototype-removal") events.add(event)
+            }
+            try {
+                withHost { host ->
+                    bind(host, original, TaskListCatalog.empty(), all = false)
+                    compose.runOnIdle {
+                        actions.clear()
+                        val frame = android.graphics.Bitmap.createBitmap(host.width, host.height,
+                            android.graphics.Bitmap.Config.ARGB_8888)
+                        try { host.draw(android.graphics.Canvas(frame)) } finally { frame.recycle() }
+                    }
+                    compose.onNode(hasTestTag("prototype:task-header") and
+                        hasAnyAncestor(hasTestTag("today:row:$source")), useUnmergedTree = true)
+                        .performTouchInput { swipeRight() }
+                    compose.waitForIdle()
+                    compose.runOnIdle {
+                        assertEquals(listOf("run-a"), actions.map { it.id })
+                        assertEquals(TodayAction.Kind.COLLECT_READY, actions.single().kind)
+                        assertTrue(events.none { it.kind == "exit-start" })
+                    }
+                    if (reject) {
+                        compose.runOnUiThread { host.rejectPendingDrop() }
+                        compose.waitForIdle()
+                    } else {
+                        bind(host, original, TaskListCatalog.empty(), all = true)
+                        bind(host, original, TaskListCatalog.empty(), all = false)
+                    }
+                    row(source).assertIsDisplayed()
+                    // A later unrelated read can remove the same key, but it no
+                    // longer acknowledges the invalidated decorative gesture.
+                    bind(host, TodayUiModel.empty(), TaskListCatalog.empty(), all = false)
+                    row(source).assertDoesNotExist()
+                    compose.runOnIdle {
+                        assertEquals(1, actions.size)
+                        assertTrue(events.none { it.kind == "exit-start" || it.kind == "shift" })
+                    }
+                }
+            } finally { trace.close() }
+        }
+    }
+
     @Test fun conditionTaskKeepsItsOwnIdentityAndVesselWithoutOccurrenceGestures() {
         val normal = FocusTaskFixtures.task("condition", "Bedingung").terminal(true).build()
         val target = TaskActionTarget.of("condition", TodayItemTarget.task("condition"),

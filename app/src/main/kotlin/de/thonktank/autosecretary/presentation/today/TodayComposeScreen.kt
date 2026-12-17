@@ -64,6 +64,8 @@ import de.thonktank.autosecretary.ui.today.EdgeAutoScroller
 import de.thonktank.autosecretary.ui.today.FocusCardUiModel
 import de.thonktank.autosecretary.ui.today.TaskListControls
 import de.thonktank.autosecretary.ui.today.compose.TaskCardPrototype
+import de.thonktank.autosecretary.ui.today.compose.PrototypeListPlacement
+import de.thonktank.autosecretary.ui.today.compose.rememberPrototypeRemovalAnimations
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -112,6 +114,27 @@ internal fun TodayComposeScreen(
     DisposableEffect(drag) { onDispose { drag.cancel() } }
     LaunchedEffect(drag, rejectionGeneration) { drag.reject() }
     val pending = drag.pending
+    // Only the authoritative projection decides whether a swipe has removed
+    // its execution, not optimistic drag order or mounted LazyItems.
+    val executionKeys = remember(order) {
+        order.ordered(null).mapNotNull { it.entry()?.task?.actionTarget?.item?.key() }
+    }
+    val removals = rememberPrototypeRemovalAnimations(
+        listOf(all, priority, catalog.filter, rejectionGeneration, state.loading,
+            catalog.filter.active() && catalogLoading,
+            state.requests.firstOrNull { it.kind == TodayRequest.Kind.ERROR }?.id),
+        executionKeys,
+    ) {
+        if (listState.isScrollInProgress || drag.hasActivePlacement()) null
+        else {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            val anchor = visible.firstOrNull { it.index == listState.firstVisibleItemIndex }
+            val key = anchor?.key as? String
+            if (key == null || anchor == null) null
+            else PrototypeListPlacement(key to anchor.offset,
+                visible.mapNotNull { item -> (item.key as? String)?.let { it to item.offset } }.toMap())
+        }
+    }
     val rows = remember(dashboard, order, all, pending) {
         TodayListRows.project(dashboard, all, order.ordered(pending))
     }
@@ -206,7 +229,7 @@ internal fun TodayComposeScreen(
                     is TodayListRow.Execution -> {
                         val selected = if (focusedKey == row.key) detail else null
                         val qualifier = executionQualifier(row, all)
-                        TaskCardPrototype(row.task, selected, palette, actions,
+                        TaskCardPrototype(row.task, selected, palette, actions, removals,
                             scrollHost = stepScrollHost, rewardAnchors = rewardAnchors,
                             headerDetail = selected?.task ?: row.execution?.detail,
                             headerQualifier = qualifier, rowIndex = index,
@@ -243,7 +266,7 @@ internal fun TodayComposeScreen(
         if (standaloneKey != null && detail != null) {
             item(key = standaloneKey, contentType = "focus") {
                 Box(Modifier.fillMaxWidth().testTag("today:row:$standaloneKey")) {
-                    TaskCardPrototype(null, detail, palette, actions,
+                    TaskCardPrototype(null, detail, palette, actions, removals,
                         scrollHost = stepScrollHost, rewardAnchors = rewardAnchors)
                 }
                 Spacer(Modifier.height(9.dp))
