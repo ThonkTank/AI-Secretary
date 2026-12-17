@@ -34,7 +34,7 @@ public final class WidgetContentReaderTest {
         assertEquals(actualDay.get(), readDay.get());
     }
 
-    @Test public void clockSizeAndAppearanceReuseContentsUntilDeadlineDayOrDataChanges() {
+    @Test public void clockSizeAndAppearanceReuseDashboardAndCheckCalendarOncePerCycle() {
         var preparations = new AtomicInteger();
         var reads = new AtomicInteger();
         var calendars = new AtomicInteger();
@@ -58,7 +58,7 @@ public final class WidgetContentReaderTest {
         }
         assertEquals(1, preparations.get());
         assertEquals(1, reads.get());
-        assertEquals(1, calendars.get());
+        assertEquals(31, calendars.get());
         reader.prepare(CLOCK, day, 20L);
         reader.loadPrepared(palette);
         assertEquals(2, preparations.get());
@@ -72,12 +72,12 @@ public final class WidgetContentReaderTest {
         reader.loadPrepared(palette);
         assertEquals(3, preparations.get());
         assertEquals(3, reads.get());
-        assertEquals(2, calendars.get());
+        assertEquals(34, calendars.get());
         actualDay.set(day.plusDays(1));
         reader.prepare(CLOCK, day.plusDays(1), 24L);
         reader.loadPrepared(palette);
         assertEquals(4, preparations.get());
         assertEquals(4, reads.get());
-        assertEquals(3, calendars.get());
+        assertEquals(35, calendars.get());
     }
 }

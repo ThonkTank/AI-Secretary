@@ -94,8 +94,10 @@ public final class TodayActionIntegrationRobolectricTest {
     }
 
     @Test public void delayedCompletionTargetsItsOccurrenceAfterTheUserChangesFocus() {
+        android.provider.Settings.Global.putInt(context.getContentResolver(),
+                android.provider.Settings.Global.BOOT_COUNT, 7);
         var timers = new TimerManager(new RoomTimerSessionStore(database), new AndroidTimerScheduler(context),
-                new TimerNotificationPublisher(context), new AndroidTimerClock(), Runnable::run, logger);
+                new TimerNotificationPublisher(context), new AndroidTimerClock(context), Runnable::run, logger);
         useCases = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
                 () -> "integration-" + ++sequence, ComboPolicySource.defaults(), timers);
         var step = StepTestFixtures.definition(null, 0, "Dehnen", 0, 0,
@@ -133,8 +135,10 @@ public final class TodayActionIntegrationRobolectricTest {
             @Override public void cancel(TimerSession session) { }
             @Override public boolean exactAlarmsAvailable() { return true; }
         };
+        android.provider.Settings.Global.putInt(context.getContentResolver(),
+                android.provider.Settings.Global.BOOT_COUNT, 7);
         var timers = new TimerManager(new RoomTimerSessionStore(database), scheduler,
-                new TimerNotificationPublisher(context), new AndroidTimerClock(), Runnable::run, logger);
+                new TimerNotificationPublisher(context), new AndroidTimerClock(context), Runnable::run, logger);
         useCases = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
                 () -> "integration-" + ++sequence, ComboPolicySource.defaults(), timers);
         var step = StepTestFixtures.definition(null, 0, "Kniebeugen", 0, 0,
@@ -303,6 +307,41 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(rest.get(0).id, timers.snapshot().forStep(stepId).id);
     }
 
+    @Test public void expiredPersistedRestBlocksUntilFinishThenBooksOneSetAndOnePause() {
+        List<String> scheduled = new ArrayList<>();
+        long[] elapsed = {100_000};
+        TimerClock controlled = new TimerClock() {
+            public Integer bootCount() { return 7; }
+            public long elapsedRealtime() { return elapsed[0]; }
+            public long epochMillis() { return 1_800_000_000_000L + elapsed[0]; }
+        };
+        TimerScheduler alarms = new TimerScheduler() {
+            public boolean schedule(TimerSession timer) { return scheduled.add(timer.id); }
+            public void cancel(TimerSession timer) { }
+            public boolean exactAlarmsAvailable() { return true; }
+        };
+        var store = new RoomTimerSessionStore(database);
+        TimerManager owner = new TimerManager(store, alarms, new TimerNotificationPublisher(context),
+                controlled, Runnable::run, logger);
+        String step = mountRestTraining(owner);
+        assertTrue(useCases.today.steps.recordSetResult(step, new SetResult(12)).restStarted);
+        TimerSession first = store.forStep(step).get(0);
+        elapsed[0] += 31_000;
+        var before = domainSnapshot();
+        assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
+                useCases.today.steps.recordSetResult(step, new SetResult(10)).status);
+        assertEquals(before, domainSnapshot());
+        assertEquals(List.of(first.id), scheduled);
+        owner.finishIfDue(first.id, first.targetEpochMillis, null);
+        assertTrue(useCases.today.steps.recordSetResult(step, new SetResult(10)).restStarted);
+        assertEquals(List.of(12, 10), repository.steps.findOccurrenceStep(step).repetitionProgress.repetitions());
+        assertEquals(1, store.forStep(step).size());
+        TimerSession next = store.forStep(step).get(0);
+        assertNotEquals(first.id, next.id);
+        assertEquals(List.of(first.id, next.id), scheduled);
+        assertTrue(next.activeRest());
+    }
+
     @Test public void failedRestReplacementRollsBackSetAndPreservesObservedSession() {
         Deque<Runnable> timerQueue = new ArrayDeque<>();
         List<String> scheduled = new ArrayList<>();
@@ -317,6 +356,7 @@ public final class TodayActionIntegrationRobolectricTest {
         };
         long[] elapsed = {100_000L};
         TimerClock timerClock = new TimerClock() {
+            public Integer bootCount() { return 7; }
             @Override public long elapsedRealtime() { return elapsed[0]; }
             @Override public long epochMillis() { return 1_800_000_000_000L + elapsed[0]; }
         };
@@ -581,6 +621,7 @@ public final class TodayActionIntegrationRobolectricTest {
 
     private TimerManager queuedRestManager(java.util.concurrent.Executor serial, TimerScheduler scheduler) {
         TimerClock timerClock = new TimerClock() {
+            public Integer bootCount() { return 7; }
             @Override public long elapsedRealtime() { return 100_000L; }
             @Override public long epochMillis() { return 1_800_000_000_000L; }
         };

@@ -56,7 +56,7 @@ public final class AddTodayStepRobolectricTest {
         OccurrenceStep existing = repository.steps.occurrenceSteps(selected.id).get(0);
         cases.today.steps.recordSetResult(existing.id, new SetResult(10));
         db.timers().put(new TimerSessionEntity("rest", existing.id, existing.text, "REST", "PAUSED",
-                60, 25000, 0, 0, 1234, false));
+                60, 25000, 0, 0, 1234, false, null));
         assertFalse(rows("SELECT id FROM reward_bookings").isEmpty());
         assertFalse(rows("SELECT stepId FROM repetition_results").isEmpty());
         Occurrence other = new Occurrence("other-occurrence", task, clock.today().minusDays(1),
