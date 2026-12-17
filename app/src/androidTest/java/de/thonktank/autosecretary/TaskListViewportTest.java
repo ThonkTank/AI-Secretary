@@ -39,12 +39,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Pattern;
-import org.junit.Rule;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class TaskListViewportTest {
-    @Rule public final ComposeCatalogViewport composeViewport = new ComposeCatalogViewport();
+    private final ComposeCatalogViewport composeViewport = new ComposeCatalogViewport();
     private static final int SIZE = 1200;
     private final Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
     private final Context context = instrumentation.getTargetContext();
@@ -420,7 +419,7 @@ public final class TaskListViewportTest {
                     node(By.descStartsWith(selected));
                     node(step);
                     if (preview) {
-                        composeViewport.scrollToKey("today:controls");
+                        composeViewport.scrollToKey(activity, "today:controls");
                         ScopeAccessibility.assertScope(instrumentation, true);
                     } else assertTrue(node(By.res(context.getPackageName(), "navigation_all_tasks")).isSelected());
                     activity = session.recreate();
@@ -433,6 +432,8 @@ public final class TaskListViewportTest {
                             .anyMatch(value -> value.ownerId.equals(execution.id)
                                     && value.resumeOn.equals(app.clock.today().plusDays(1).toString())));
                 }
+            } catch (AssertionError failure) {
+                throw new AssertionError("Large catalog renderer=" + (preview ? "compose" : "native"), failure);
             } finally {
                 app.database.runInTransaction(() -> {
                     for (int i = 0; i < SIZE; i++) app.database.catalog().deleteTask(prefix + i);
@@ -464,7 +465,7 @@ public final class TaskListViewportTest {
 
     private void checkComposeScrollAndReturn(MainActivity activity) {
         String key = "template:" + prefix + (SIZE - 2) + "|MORNING";
-        composeViewport.scrollToKey(key);
+        composeViewport.scrollToKey(activity, key);
         node(By.descContains(prefix + (SIZE - 2)));
         Rect viewport = node(By.res("today:list")).getVisibleBounds();
         assertTrue(device.swipe(viewport.centerX(), viewport.centerY() - viewport.height() / 4,
@@ -483,7 +484,7 @@ public final class TaskListViewportTest {
         assertEquals("Compose-Zeilenposition nach Tabwechsel", before,
                 node(By.desc(label)).getVisibleBounds().top, 3);
         awaitRenderer(activity, true);
-        composeViewport.scrollToKey("today:controls");
+        composeViewport.scrollToKey(activity, "today:controls");
         ScopeAccessibility.assertScope(instrumentation, true);
     }
 
