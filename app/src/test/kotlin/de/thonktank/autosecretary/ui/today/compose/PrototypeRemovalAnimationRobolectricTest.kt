@@ -161,6 +161,26 @@ class PrototypeRemovalAnimationRobolectricTest {
                     assertEquals("Compose pixels survive removal", SHEET, bitmap.getPixel(x + 100, y + 60))
                     assertEquals("Detached AndroidView pixels remain in the exit", NATIVE,
                         bitmap.getPixel(x + 40, y + 32))
+
+                    // Sample the emitted production drawable at controlled in-flight positions.
+                    // This is a pixel/geometry proof, not a wall-clock or device timing assertion.
+                    for (shift in listOf(40, -20)) {
+                        bitmap.eraseColor(android.graphics.Color.TRANSPARENT)
+                        drawable.move(shift.toFloat())
+                        drawable.draw(Canvas(bitmap))
+                        assertEquals("The detached native graphic moves with the frozen sheet", NATIVE,
+                            bitmap.getPixel(x + 40 + shift, y + 32))
+                        assertEquals("The recorded Compose sheet moves by the same amount", SHEET,
+                            bitmap.getPixel(x + 100 + shift, y + 60))
+                        val vacatedX = if (shift > 0) x + 5 else x + 115
+                        assertEquals("The vacated edge must not leave a second frozen sheet",
+                            android.graphics.Color.TRANSPARENT, bitmap.getPixel(vacatedX, y + 60))
+                    }
+                    bitmap.eraseColor(android.graphics.Color.TRANSPARENT)
+                    drawable.move(bitmap.width - drawable.visible.left)
+                    drawable.draw(Canvas(bitmap))
+                    assertEquals("At the off-screen endpoint no source pixels remain",
+                        android.graphics.Color.TRANSPARENT, bitmap.getPixel(x + 100, y + 60))
                 } finally { bitmap.recycle() }
             }
         } finally {
