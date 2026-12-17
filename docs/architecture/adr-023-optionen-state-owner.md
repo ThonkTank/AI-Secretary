@@ -41,8 +41,11 @@ Der Bundle-Codec restauriert einen Installationsauftrag zunächst nur als unveri
 Metadaten und privaten Kandidatenpfad. Der Updateworker benutzt den Repository-Nachweis
 nach [ADR-009](adr-009-update-transport-und-download-vertrauen.md); bis dahin bleibt der
 Auftrag intern an seiner Queueposition gespeichert, aber für den Host unsichtbar.
-Erst nach Prüfung erscheint er unter derselben ID als installierbar, bei Fehler der
-typisierte Fehlerweg. Vorangestellte Systemaufträge bleiben verfügbar. Ein bei Prozessverlust
+Eine früh eintreffende Berechtigungsantwort wird am selben Auftrag im SavedState gesichert.
+Nach erfolgreicher Prüfung bleibt ohne Antwort die ID erhalten. Bei Zustimmung folgt ein
+Installationsauftrag mit neuer ID am Queueende, bei Ablehnung bleibt nur der manuelle
+Neustart der Installation. Das gilt auch nach erneutem Restore. Bei Prüffehlern greift
+unabhängig von der Antwort der typisierte Fehlerweg. Vorangestellte Systemaufträge bleiben verfügbar. Ein bei Prozessverlust
 laufender, noch nicht verifizierter Download wird nicht als scheinbar laufend restauriert und
 kann sicher neu angestoßen werden.
 

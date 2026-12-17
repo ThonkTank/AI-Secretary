@@ -551,12 +551,29 @@ public final class OptionsViewModelTest {
     }
 
     @Test public void deniedPermissionSurvivesProcessLossDuringRestore() throws Exception {
+        OptionsRequest install = restoreTwiceWithPermissionResult(false);
+        assertNull(state().firstRequest());
+
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
+        assertNotEquals(install.id, state().firstRequest().id);
+        assertEquals(1, repository.downloads.get());
+    }
+
+    @Test public void grantedPermissionSurvivesProcessLossAndRekeysBehindQueuedWork() throws Exception {
+        OptionsRequest install = restoreTwiceWithPermissionResult(true);
+        assertEquals(1, state().requests.size());
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
+        assertNotEquals(install.id, state().firstRequest().id);
+    }
+
+    private OptionsRequest restoreTwiceWithPermissionResult(boolean granted) throws Exception {
         OptionsRequest install = prepareInstall();
         viewModel.dispatch(OptionsAction.openFlowSetupSelected());
         viewModel.onCleared();
         QueuedUpdateExecutor first = new QueuedUpdateExecutor();
         viewModel = create(savedState, first);
-        viewModel.dispatch(OptionsAction.installPermissionResult(false));
+        viewModel.dispatch(OptionsAction.installPermissionResult(granted));
         assertNull(state().firstRequest());
         viewModel.onCleared();
 
@@ -568,12 +585,7 @@ public final class OptionsViewModelTest {
         assertEquals(UpdateUiState.Status.READY, state().update.status);
         assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().firstRequest().kind);
         viewModel.dispatch(OptionsAction.acknowledgeRequest(state().firstRequest().id));
-        assertNull(state().firstRequest());
-
-        viewModel.dispatch(OptionsAction.manualUpdateSelected());
-        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
-        assertNotEquals(install.id, state().firstRequest().id);
-        assertEquals(1, repository.downloads.get());
+        return install;
     }
 
     @Test public void permissionResultBeforeRestoreVerifiesCandidateAndRekeysOnce()

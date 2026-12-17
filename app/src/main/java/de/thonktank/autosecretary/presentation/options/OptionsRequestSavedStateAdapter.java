@@ -27,6 +27,7 @@ final class OptionsRequestSavedStateAdapter {
     private static final String SIGNER_SHA = "signer_sha";
     private static final String COMMIT_SHA = "commit_sha";
     private static final String APK_URL = "apk_url";
+    private static final String INSTALL_PERMISSION_RESULT = "install_permission_result";
     private static final String VERIFIED_PATH = "verified_path";
 
     Bundle encode(List<OptionsRequest> requests) {
@@ -42,6 +43,8 @@ final class OptionsRequestSavedStateAdapter {
             if (request.update != null) encodeUpdate(item, request.update);
             if (request.candidatePath() != null)
                 item.putString(VERIFIED_PATH, request.candidatePath());
+            if (request.installPermissionResult != null)
+                item.putBoolean(INSTALL_PERMISSION_RESULT, request.installPermissionResult);
             items.add(item);
         }
         result.putParcelableArrayList(ITEMS, items);
@@ -69,8 +72,10 @@ final class OptionsRequestSavedStateAdapter {
                 } else if (kind == OptionsRequest.Kind.INSTALL_UPDATE) {
                     UpdateInfo update = decodeUpdate(item);
                     String path = item.getString(VERIFIED_PATH);
+                    Boolean permissionResult = item.containsKey(INSTALL_PERMISSION_RESULT)
+                            ? item.getBoolean(INSTALL_PERMISSION_RESULT) : null;
                     result.add(OptionsRequest.restoredInstall(id, update,
-                            new File(path == null ? "" : path)));
+                            new File(path == null ? "" : path), permissionResult));
                 } else if (kind == OptionsRequest.Kind.UPDATE_ERROR) {
                     result.add(OptionsRequest.error(id, UpdateFailure.Kind.valueOf(
                             item.getString(ERROR_KIND)), item.getString(MESSAGE)));

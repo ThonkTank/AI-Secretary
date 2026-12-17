@@ -79,7 +79,6 @@ public final class OptionsViewModel extends ViewModel {
     private long requestSequence;
     private long workflowGeneration;
     private boolean cleared;
-    @Nullable private Boolean restoredPermissionResult;
 
     public OptionsViewModel(UiPreferences preferences, CalendarDataSource calendar, Clock clock,
                      AppLogger logger, UiTextProvider texts,
@@ -364,25 +363,25 @@ public final class OptionsViewModel extends ViewModel {
                                @Nullable VerifiedUpdate result, @Nullable UpdateFailure error) {
         OptionsRequest nextPending;
         synchronized (lock) {
-            if (!currentGeneration(generation) || current.request(pending.id) != pending) return;
+            if (!currentGeneration(generation)) return;
+            OptionsRequest latest = current.request(pending.id);
+            // The permission callback can replace the request while the same file is checked.
+            if (latest == null || latest.update != pending.update
+                    || latest.restoredPath != pending.restoredPath) return;
             OptionsScreenState next;
             if (result != null) {
                 verified = result;
                 next = current.withUpdate(UpdateUiState.ready(result.info));
-                if (restoredPermissionResult == null)
+                if (latest.installPermissionResult == null)
                     next = next.replaceRequest(pending.id, OptionsRequest.install(pending.id, result));
-                else {
-                    next = next.acknowledge(pending.id);
-                    if (restoredPermissionResult)
-                        next = next.enqueue(OptionsRequest.install(nextRequestId(), result));
-                }
+                else
+                    next = applyInstallPermission(next, pending.id, result, latest.installPermissionResult);
             } else {
                 verified = null;
                 String message = texts.text(R.string.error_update_download);
                 next = current.withUpdate(UpdateUiState.error(error.kind(), message))
                         .replaceRequest(pending.id, OptionsRequest.error(pending.id, error.kind(), message));
             }
-            restoredPermissionResult = null;
             nextPending = null;
             for (OptionsRequest request : next.requests)
                 if (request.needsRevalidation()) { nextPending = request; break; }
@@ -398,14 +397,19 @@ public final class OptionsViewModel extends ViewModel {
             if (cleared || request == null || request.kind != OptionsRequest.Kind.INSTALL_UPDATE) return;
             if (request.needsRevalidation()) {
                 // ActivityResult may be delivered before the restored file finishes verification.
-                restoredPermissionResult = action.granted;
+                publishRequests(current.replaceRequest(request.id, OptionsRequest.restoredInstall(
+                        request.id, request.update, request.restoredPath, action.granted)));
                 return;
             }
-            OptionsScreenState next = current.acknowledge(request.id);
-            if (action.granted && request.verified != null)
-                next = next.enqueue(OptionsRequest.install(nextRequestId(), request.verified));
-            publishRequests(next);
+            publishRequests(applyInstallPermission(current, request.id, request.verified, action.granted));
         }
+    }
+
+    private OptionsScreenState applyInstallPermission(OptionsScreenState state, String id,
+                                                      @Nullable VerifiedUpdate candidate, boolean granted) {
+        OptionsScreenState next = state.acknowledge(id);
+        return granted && candidate != null
+                ? next.enqueue(OptionsRequest.install(nextRequestId(), candidate)) : next;
     }
 
     private void failInstaller(String requestId) {

@@ -22,18 +22,20 @@ public final class OptionsRequest {
     @Nullable public final VerifiedUpdate verified;
     // Present only in the owner's private queue before repository revalidation.
     @Nullable final File restoredPath;
+    @Nullable final Boolean installPermissionResult;
     @Nullable public final String message;
     @Nullable public final UpdateFailure.Kind errorKind;
 
     OptionsRequest(String id, Kind kind, @Nullable UpdateInfo update,
                    @Nullable VerifiedUpdate verified, @Nullable String message,
                    @Nullable UpdateFailure.Kind errorKind) {
-        this(id, kind, update, verified, message, errorKind, null);
+        this(id, kind, update, verified, message, errorKind, null, null);
     }
 
     private OptionsRequest(String id, Kind kind, @Nullable UpdateInfo update,
                            @Nullable VerifiedUpdate verified, @Nullable String message,
-                           @Nullable UpdateFailure.Kind errorKind, @Nullable File restoredPath) {
+                           @Nullable UpdateFailure.Kind errorKind, @Nullable File restoredPath,
+                           @Nullable Boolean installPermissionResult) {
         if (id == null || id.isEmpty() || kind == null)
             throw new IllegalArgumentException("Request identity and kind are required");
         this.id = id;
@@ -41,6 +43,7 @@ public final class OptionsRequest {
         this.update = update;
         this.verified = verified;
         this.restoredPath = restoredPath;
+        this.installPermissionResult = installPermissionResult;
         this.message = message;
         this.errorKind = errorKind;
     }
@@ -61,9 +64,10 @@ public final class OptionsRequest {
                 null);
     }
 
-    static OptionsRequest restoredInstall(String id, UpdateInfo update, File candidate) {
+    static OptionsRequest restoredInstall(String id, UpdateInfo update, File candidate,
+                                          @Nullable Boolean permissionResult) {
         return new OptionsRequest(id, Kind.INSTALL_UPDATE, required(update), null,
-                null, null, required(candidate));
+                null, null, required(candidate), permissionResult);
     }
 
     boolean needsRevalidation() { return restoredPath != null; }
