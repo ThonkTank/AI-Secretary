@@ -181,26 +181,42 @@ public final class TaskListViewportTest {
     @Test public void isolatedComposeTaskMenuExposesTheSameSwipeActionsAsNative() {
         assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
         var app = AutoSecretaryApplication.from(context).container();
-        String title = prefix + "Menü";
-        var id = app.catalog.create.execute(TaskDefinition.basic(title, TaskSlot.MORNING,
-                Recurrence.ONCE, 1, 0, Collections.singletonList("Offener Schritt")));
-        try {
-            app.today.materializeDue.execute();
-            var execution = TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
-                    .stream().filter(e -> e.task != null && e.task.task.id.equals(id))
-                    .findFirst().orElseThrow(AssertionError::new);
-            var open = By.descStartsWith(context.getString(R.string.today_open_task, title));
-            var collapse = By.descStartsWith(context.getString(R.string.today_collapse_task, title));
-            String endDay = context.getString(R.string.today_end_day);
-            String tomorrow = context.getString(R.string.swipe_tomorrow);
-            for (boolean preview : new boolean[]{false, true}) {
+        String endDay = context.getString(R.string.today_end_day);
+        String tomorrow = context.getString(R.string.swipe_tomorrow);
+        for (boolean preview : new boolean[]{false, true}) {
+            String title = prefix + "Menü";
+            String readyTitle = prefix + "Ernten";
+            String anchorTitle = prefix + "Nachbar";
+            var created = new ArrayList<de.thonktank.autosecretary.domain.model.TaskId>();
+            try {
+                var id = app.catalog.create.execute(TaskDefinition.basic(title, TaskSlot.MORNING,
+                        Recurrence.ONCE, 1, 0, Collections.singletonList("Offener Schritt")));
+                created.add(id);
+                var readyId = app.catalog.create.execute(TaskDefinition.basic(readyTitle, TaskSlot.MORNING,
+                        Recurrence.ONCE, 1, 0, Collections.emptyList()));
+                created.add(readyId);
+                var anchorId = app.catalog.create.execute(TaskDefinition.basic(anchorTitle, TaskSlot.MORNING,
+                        Recurrence.ONCE, 1, 0, Collections.singletonList("Ankerschritt")));
+                created.add(anchorId);
+                app.today.materializeDue.execute();
+                var visible = TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today());
+                var execution = visible.stream().filter(e -> e.task != null && e.task.task.id.equals(id))
+                        .findFirst().orElseThrow(AssertionError::new);
+                var ready = visible.stream().filter(e -> e.task != null && e.task.task.id.equals(readyId))
+                        .findFirst().orElseThrow(AssertionError::new);
+                var anchor = visible.stream().filter(e -> e.task != null && e.task.task.id.equals(anchorId))
+                        .findFirst().orElseThrow(AssertionError::new);
+                var open = By.descStartsWith(context.getString(R.string.today_open_task, title));
+                var collapse = By.descStartsWith(context.getString(R.string.today_collapse_task, title));
+                var readyHeader = By.descStartsWith(context.getString(R.string.today_open_task, readyTitle));
+                var anchorHeader = By.descStartsWith(context.getString(R.string.today_open_task, anchorTitle));
                 try (var session = new ProductActivitySession(instrumentation)) {
                     MainActivity activity = preview ? session.launchComposeTodayPreview() : session.launch();
                     if (preview) selectComposeScope(false);
                     else node(By.text(context.getString(R.string.task_list_today)).clickable(true)).click();
                     awaitRenderer(activity, preview);
                     node(By.res(context.getPackageName(), "task_list_filter")).click();
-                    node(By.res(context.getPackageName(), "task_filter_query")).setText(title);
+                    node(By.res(context.getPackageName(), "task_filter_query")).setText(prefix);
                     node(By.res("android", "button1")).click();
                     node(open).click();
                     node(collapse);
@@ -216,11 +232,64 @@ public final class TaskListViewportTest {
                     // Opening and cancelling the confirmation must not move this execution.
                     assertTrue(TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
                             .stream().anyMatch(e -> e.key().equals(execution.key())));
+                    assertEquals("OPEN", app.database.today().occurrence(execution.id).state);
+                    assertTrue(app.database.todayPlacements().resumptions().stream()
+                            .noneMatch(value -> value.ownerId.equals(execution.id)));
+                    assertTrue(app.database.today().rewardBookings(execution.id).isEmpty());
+
+                    node(collapse).click();
+                    node(open);
+                    node(readyHeader);
+                    node(anchorHeader);
+
+                    // A real left swipe must remove only the deferred execution from Today.
+                    swipeTaskHeader(open, false);
+                    assertTrue(device.wait(Until.gone(open), 12_000));
+                    node(readyHeader);
+                    node(anchorHeader);
+                    var held = app.database.todayPlacements().resumptions().stream()
+                            .filter(value -> value.ownerId.equals(execution.id)).toList();
+                    assertEquals(1, held.size());
+                    assertEquals("OCCURRENCE", held.get(0).kind);
+                    assertEquals("", held.get(0).stepId);
+                    assertEquals(app.clock.today().plusDays(1).toString(), held.get(0).resumeOn);
+                    assertEquals("OPEN", app.database.today().occurrence(execution.id).state);
+                    assertTrue(app.database.today().rewardBookings(execution.id).isEmpty());
+                    assertFalse(TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
+                            .stream().anyMatch(e -> e.key().equals(execution.key())));
+
+                    // A real right swipe on the ready execution must collect that identity,
+                    // not the remaining neighbour or the previously removed execution.
+                    swipeTaskHeader(readyHeader, true);
+                    assertTrue(device.wait(Until.gone(readyHeader), 12_000));
+                    node(anchorHeader);
+                    awaitRenderer(activity, preview);
+                    assertEquals("COMPLETED", app.database.today().occurrence(ready.id).state);
+                    var bookings = app.database.today().rewardBookings(ready.id);
+                    assertEquals(1, bookings.size());
+                    assertEquals("SINGLE_COMPLETION", bookings.get(0).kind);
+                    assertEquals(ready.id, bookings.get(0).occurrenceId);
+                    assertEquals(ready.id, bookings.get(0).effectiveOccurrenceId);
+                    assertEquals("OPEN", app.database.today().occurrence(anchor.id).state);
+                    assertTrue(app.database.today().rewardBookings(anchor.id).isEmpty());
+                    assertTrue(app.database.todayPlacements().resumptions().stream()
+                            .noneMatch(value -> value.ownerId.equals(anchor.id)));
+                    var after = TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today());
+                    assertFalse(after.stream().anyMatch(e -> e.key().equals(ready.key())));
+                    assertTrue(after.stream().anyMatch(e -> e.key().equals(anchor.key())));
                 }
+            } finally {
+                for (var id : created) app.catalog.delete.execute(id);
             }
-        } finally {
-            app.catalog.delete.execute(id);
         }
+    }
+
+    private void swipeTaskHeader(BySelector selector, boolean right) {
+        Rect bounds = node(selector).getVisibleBounds();
+        int left = bounds.left + bounds.width() / 10;
+        int rightEdge = bounds.right - bounds.width() / 10;
+        assertTrue(device.swipe(right ? left : rightEdge, bounds.centerY(),
+                right ? rightEdge : left, bounds.centerY(), 14));
     }
 
     private void selectComposeScope(boolean all) {
