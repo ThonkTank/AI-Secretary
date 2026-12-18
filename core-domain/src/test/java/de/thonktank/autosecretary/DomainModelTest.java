@@ -24,6 +24,20 @@ import java.util.Collections;
 import java.util.List;
 
 public final class DomainModelTest {
+    @Test public void taskAndDefinitionValidateTheTrimmedTitleWithoutTruncating() {
+        String limit = "x".repeat(118) + "🚀";
+        TaskDefinition definition = TaskDefinition.basic(" " + limit + " ", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, List.of());
+        assertEquals(limit, definition.title);
+        Task task = Task.create(TaskId.of("title"), definition, LocalDate.of(2026, 8, 15), 1L);
+        assertEquals(limit, task.edit(" " + limit + " ", 1L).title);
+        for (String invalid : Arrays.asList(null, "   ", limit + "x")) {
+            assertThrows(IllegalArgumentException.class, () -> TaskDefinition.basic(
+                    invalid, TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of()));
+            assertThrows(IllegalArgumentException.class, () -> task.edit(invalid, 1L));
+        }
+    }
+
     @Test public void slotsHaveTheEstablishedDayOrder() {
         assertEquals(0, TaskSlot.MORNING.rank);
         assertEquals(1, TaskSlot.MIDDAY.rank);
@@ -43,6 +57,19 @@ public final class DomainModelTest {
         assertThrows(IllegalArgumentException.class, () -> new TaskSchedule(Arrays.asList(
                 morning,
                 new TaskScheduleEntry("other", first, TaskSlot.MORNING, 2_048L))));
+    }
+
+    @Test public void scheduleRanksBreakTiesByEntryIdAndRestartForEachSlot() {
+        TaskId first = TaskId.of("first");
+        TaskId second = TaskId.of("second");
+        TaskSchedule schedule = new TaskSchedule(List.of(
+                new TaskScheduleEntry("b", first, TaskSlot.MORNING, 42),
+                new TaskScheduleEntry("a", second, TaskSlot.MORNING, 42),
+                new TaskScheduleEntry("c", first, TaskSlot.EVENING, 42)));
+
+        assertEquals(java.util.Map.of(second, 1, first, 2), schedule.ranks(TaskSlot.MORNING));
+        assertEquals(java.util.Map.of(first, 1), schedule.ranks(TaskSlot.EVENING));
+        assertThrows(UnsupportedOperationException.class, () -> schedule.ranks(TaskSlot.MORNING).clear());
     }
 
     @Test public void taskScheduleOwnsPrimaryPlacementAndDeterministicMoveOrdering() {

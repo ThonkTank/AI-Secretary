@@ -70,7 +70,8 @@ public final class SecretaryViewModelRobolectricTest {
     private void connect(RoomDatabase.Builder<AppDatabase> builder) {
         database = builder.allowMainThreadQueries()
                 .setQueryCallback((sql, args) -> {
-                    if (sql.equalsIgnoreCase("SELECT * FROM tasks")) dashboardReads++;
+                    if (sql.equalsIgnoreCase("SELECT * FROM tasks")
+                            || sql.startsWith("SELECT * FROM tasks WHERE (archived=")) dashboardReads++;
                     if (sql.startsWith("SELECT * FROM agent_messages"))
                         messageQueries.add(new MessageQuery(sql, new ArrayList<>(args)));
                 }, Runnable::run).build();

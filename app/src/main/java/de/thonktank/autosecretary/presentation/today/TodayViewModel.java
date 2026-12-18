@@ -38,6 +38,7 @@ import de.thonktank.autosecretary.domain.usecase.FlowUseCases;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveResult;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.DashboardPresenter;
+import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
 import de.thonktank.autosecretary.presentation.navigation.AppNavigator;
@@ -171,6 +172,7 @@ public final class TodayViewModel extends ViewModel {
                 (kind, message) -> enqueue(TodayRequest.feedback(nextRequestId(), kind, message)));
         current = current.withStepDialog(stepDialogs.draft());
         state = StateFlowKt.MutableStateFlow(current);
+        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         todayCoordinator = new TodayCoordinator(initial,
                 this::persistTodayReorder, this::publishTodayFeatureState);
         taskList = new TaskListStateOwner(savedState, todayCoordinator::rebind);
@@ -341,12 +343,7 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private static long sequenceOf(String id) {
-        if (id == null || !id.startsWith("today-request-")) return 0L;
-        try {
-            return Long.parseLong(id.substring("today-request-".length()));
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
+        return RequestSequence.number("today-request-", id);
     }
 
     private void reduceRepetitionInput(TodayAction action) {

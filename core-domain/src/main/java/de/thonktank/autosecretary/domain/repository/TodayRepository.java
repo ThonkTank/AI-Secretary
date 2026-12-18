@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Occurrences, materialization state, rewards, combos and obligations. */
 public interface TodayRepository {
@@ -24,13 +25,14 @@ public interface TodayRepository {
     List<Occurrence> openOccurrences(TaskId taskId);
     Occurrence openOccurrence(TaskId taskId, TaskSlot slot);
     Occurrence openOccurrence(TaskId taskId);
+    boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot);
     List<Occurrence> openOccurrences();
+    /** Older open non-flow IDs that may require settlement or timer reconciliation. */
+    List<String> settlementCandidates(LocalDate day);
     List<Occurrence> openOccurrences(TaskSlot slot);
-    List<Occurrence> allOccurrences();
     /** Open rows, due-date collisions, same-day endings and the latest collapse candidate per slot. */
     List<Occurrence> planningOccurrences(LocalDate day);
     List<Occurrence> pendingAccumulatedCarries(LocalDate day);
-    List<Occurrence> occurrences(TaskId taskId);
     Occurrence earliestOpenOccurrence(TaskId taskId);
     Occurrence latestCompletedOccurrence(TaskId taskId);
     /** Most recent genuine task schedule date, including dates collapsed into one execution. */
@@ -41,7 +43,7 @@ public interface TodayRepository {
     void setXp(int xp);
     ComboProgress combo(String ownerId);
     void putCombo(ComboProgress combo);
-    List<ComboProgress> combos();
+    List<ComboProgress> combosFor(List<String> owners);
     /** Signed VESSEL totals keyed by run, for one selected source owner per run. */
     Map<String, Long> vesselXpForFlowSteps(Map<String, String> ownersByRun);
     default long vesselXpForFlowStep(String runId, String ownerId) {
@@ -57,6 +59,8 @@ public interface TodayRepository {
                                                   String occurrenceId, LocalDate resolvedOn);
     void insertComboObligations(List<ComboObligation> obligations);
     void updateComboObligation(ComboObligation obligation);
+    /** Exact owner/date matches, including evaluations without a reward booking. */
+    Set<LocalDate> evaluatedDecayDays(String ownerId, Set<LocalDate> candidates);
     ComboDecayEvent comboDecayEvent(String ownerId, LocalDate eventOn);
     void insertComboDecayEvent(ComboDecayEvent event);
 }

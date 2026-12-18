@@ -2,43 +2,62 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.*;
-import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Consumer;
 
 /** A read-only, transactionally consistent projection of the single graph execution model. */
 public final class LoadGraphFlowSheets {
-    private final CatalogRepository catalog;
     private final StepRepository steps;
     private final TodayRepository today;
     private final FlowRepository flows;
     private final FlowGraphDefinitionRepository definitions;
     private final FlowGraphRunRepository runs;
-    private final TransactionRunner transactions;
 
-    public LoadGraphFlowSheets(CatalogRepository catalog, StepRepository steps, TodayRepository today,
-                              FlowRepository flows, FlowGraphDefinitionRepository definitions,
-                              FlowGraphRunRepository runs, TransactionRunner transactions) {
-        this.catalog = catalog; this.steps = steps; this.today = today; this.flows = flows;
-        this.definitions = definitions; this.runs = runs; this.transactions = transactions;
+    public LoadGraphFlowSheets(StepRepository steps, TodayRepository today, FlowRepository flows,
+                               FlowGraphDefinitionRepository definitions, FlowGraphRunRepository runs) {
+        this.steps = steps;
+        this.today = today;
+        this.flows = flows;
+        this.definitions = definitions;
+        this.runs = runs;
     }
 
-    List<FlowRunSummary> summaries(LocalDate date) {
-        return transactions.inTransaction(() -> {
-            Map<TaskId, Task> tasks = new HashMap<>();
-            for (Task task : catalog.allTasks()) tasks.put(task.id, task);
-            Work work = work(date, tasks);
-            List<FlowRunSummary> summaries = new ArrayList<>();
-            for (Running row : work.running) summaries.add(work.summary(row));
-            return Collections.unmodifiableList(summaries);
-        });
+    /** Resolve offers once, so the dashboard can batch their accounts with ordinary steps. */
+    Prepared prepare(LocalDate date, Map<TaskId, Task> tasks) {
+        Work work = work(date, tasks);
+        return new Prepared(work, work.availableIds.isEmpty()
+                ? Collections.emptyMap() : steps.openFlowOffers(work.availableIds));
     }
 
-    /** Reuses the inventory, combos and effective occurrence bookings of the dashboard transaction. */
-    Result execute(LocalDate date, Map<TaskId, Task> tasks, Map<String, ComboProgress> combos,
-                   Map<String, List<RewardBooking>> rewards) {
-        return display(work(date, tasks), combos, rewards);
+    final class Prepared {
+        private final Work work;
+        private final Map<String, OccurrenceStep> offers;
+
+        private Prepared(Work work, Map<String, OccurrenceStep> offers) {
+            this.work = work;
+            this.offers = offers;
+        }
+
+        void addAccounts(Set<String> comboOwners, List<String> rewardIds) {
+            for (Running row : work.running) {
+                // The chain preview includes future steps of the frozen run.
+                for (var step : row.record.run.steps.values())
+                    comboOwners.add(ComboProgress.stepOwner(step.source.id));
+            }
+            for (Admitted row : work.candidates)
+                comboOwners.add(ComboProgress.stepOwner(row.start.id));
+            for (OccurrenceStep offer : offers.values()) {
+                comboOwners.add(offer.comboOwnerId);
+                if (offer.sourceTemplateId != null)
+                    comboOwners.add(ComboProgress.stepOwner(offer.sourceTemplateId));
+                rewardIds.add(offer.occurrenceId);
+            }
+        }
+
+        Result display(Map<String, ComboProgress> combos, Map<String, List<RewardBooking>> rewards) {
+            return LoadGraphFlowSheets.this.display(work, offers, combos, rewards);
+        }
     }
 
     /** The caller owns the transaction. Only execution identities are needed for movement and deferral. */
@@ -72,48 +91,57 @@ public final class LoadGraphFlowSheets {
     private Work work(LocalDate date, Map<TaskId, Task> tasks) {
         Work work = new Work();
         if (tasks.values().stream().noneMatch(task -> task.kind == TaskKind.FLOW)) return work;
-        Map<String, Integer> totals = new HashMap<>();
-        for (CapacityResource resource : flows.capacityResources()) {
-            work.resources.put(resource.id, resource); totals.put(resource.id, resource.capacity);
+        List<FlowCandidate> candidates = new ArrayList<>();
+        Set<TaskId> requested = new LinkedHashSet<>();
+        for (FlowCandidate candidate : flows.flowCandidates()) {
+            Task task = tasks.get(candidate.taskId);
+            if (task == null || task.kind != TaskKind.FLOW || task.archived || task.conditionDone
+                    || candidate.scheduledOn.isAfter(date)) continue;
+            candidates.add(candidate);
+            requested.add(task.id);
         }
-        Map<String, FlowTaskSheetPlacement> placements = new HashMap<>();
-        for (FlowTaskSheetPlacement placement : flows.flowTaskSheetPlacements())
-            placements.put(key(placement.taskId, placement.slot), placement);
         List<FlowGraphRunRecord> active = runs.active();
-        for (FlowGraphRunRecord record : active) {
+        Set<TaskId> sheetTasks = new HashSet<>(requested);
+        Set<String> resourceIds = new HashSet<>();
+        List<FlowGraphRunRecord> visible = new ArrayList<>();
+        for (var record : active) {
+            var run = record.run;
+            if (!FlowRunSummary.isVisible(run, tasks.get(run.taskId))) continue;
+            visible.add(record);
+            sheetTasks.add(run.taskId);
+            for (var lease : run.leases) resourceIds.add(lease.resourceId);
+        }
+        if (sheetTasks.isEmpty()) return work;
+        Map<String, FlowTaskSheetPlacement> placements = new HashMap<>();
+        for (var placement : flows.flowTaskSheetPlacementsFor(sheetTasks))
+            placements.put(key(placement.taskId, placement.slot), placement);
+        for (var record : visible) {
             FlowGraphRun run = record.run;
             Task task = tasks.get(run.taskId);
-            if (task == null || task.archived || task.conditionDone) continue;
-            // Candidates, including ones blocked on capacity, are never background runs.
-            if (run.steps.values().stream().noneMatch(step -> step.actionAtEpochMillis != null)) continue;
             List<FlowGraphRun.Step> available = run.availableSteps();
             for (var step : available) work.availableIds.add(step.id);
             work.running.add(new Running(task, placement(placements, task, record.slot, date), record, available));
         }
-        Map<TaskId, FlowGraphDefinition> definitionsByTask = new HashMap<>();
-        Map<TaskId, Map<String, TaskStepTemplate>> templates = new HashMap<>();
-        Map<String, Long> used = new HashMap<>();
-        for (FlowGraphRunRecord record : active) for (FlowGraphRun.Lease lease : record.run.leases)
-            if (lease.state.consumesCapacity()) used.merge(lease.resourceId, (long) lease.units, Math::addExact);
-        FlowGraphExecution.Capacity capacity = new FlowGraphExecution.Capacity(totals, used);
-        for (FlowCandidate candidate : flows.flowCandidates()) {
+
+        Map<String, TaskStepTemplate> byId = new HashMap<>();
+        Map<TaskId, FlowGraphDefinition> definitionsByTask = candidateDefinitions(requested, byId);
+        for (var definition : definitionsByTask.values())
+            for (var lease : definition.leases) resourceIds.add(lease.resourceId);
+        for (var resource : flows.capacityResourcesFor(new ArrayList<>(resourceIds)))
+            work.resources.put(resource.id, resource);
+        if (requested.isEmpty()) return work;
+        FlowGraphExecution.Capacity capacity = capacity(work.resources, active);
+        for (FlowCandidate candidate : candidates) {
             Task task = tasks.get(candidate.taskId);
-            if (task == null || task.archived || task.conditionDone || candidate.scheduledOn.isAfter(date)) continue;
-            if (!definitionsByTask.containsKey(task.id)) definitionsByTask.put(task.id, definitions.find(task.id));
             FlowGraphDefinition definition = definitionsByTask.get(task.id);
-            if (definition == null || !definition.graph.roots().contains(candidate.seedStepId)) continue;
+            if (definition == null || !definition.graph.isRoot(candidate.seedStepId)) continue;
             // The exact admission reducer is also used for availability; this creates no stored claim.
             int[] next = {0};
             FlowGraphExecution execution = new FlowGraphExecution(() -> "preview:" + candidate.id + ":" + next[0]++);
             FlowGraphRun preview = execution.snapshot(definition, candidate.seedStepId);
             preview = execution.settle(preview, 0, capacity);
             if (preview.steps.get(preview.startStepId).state != FlowGraphRun.State.AVAILABLE) continue;
-            Map<String, TaskStepTemplate> taskSteps = templates.computeIfAbsent(task.id, ignored -> {
-                Map<String, TaskStepTemplate> result = new HashMap<>();
-                for (TaskStepTemplate template : steps.templates(task.id)) result.put(template.id, template);
-                return result;
-            });
-            TaskStepTemplate template = taskSteps.get(candidate.seedStepId);
+            TaskStepTemplate template = byId.get(candidate.seedStepId);
             if (template != null)
                 work.candidates.add(new Admitted(task, placement(placements, task, candidate.slot, date),
                         candidate, template, preview));
@@ -121,9 +149,30 @@ public final class LoadGraphFlowSheets {
         return work;
     }
 
-    private Result display(Work work, Map<String, ComboProgress> combos,
+    private Map<TaskId, FlowGraphDefinition> candidateDefinitions(Set<TaskId> requested,
+                                                                  Map<String, TaskStepTemplate> byId) {
+        if (requested.isEmpty()) return Collections.emptyMap();
+        List<TaskStepTemplate> templates = steps.templatesFor(new ArrayList<>(requested));
+        for (TaskStepTemplate template : templates) byId.put(template.id, template);
+        Map<TaskId, List<TaskStepTemplate>> byTask = TaskStepTemplate.byTask(templates);
+        for (TaskId id : requested) byTask.putIfAbsent(id, Collections.emptyList());
+        return definitions.loadDefinitions(byTask);
+    }
+
+    private static FlowGraphExecution.Capacity capacity(Map<String, CapacityResource> resources,
+                                                         List<FlowGraphRunRecord> active) {
+        Map<String, Integer> totals = new HashMap<>();
+        for (var resource : resources.values()) totals.put(resource.id, resource.capacity);
+        // Invisible runs still consume capacity when another candidate requests the same resource.
+        Map<String, Long> used = new HashMap<>();
+        for (var record : active) for (var lease : record.run.leases)
+            if (lease.state.consumesCapacity()) used.merge(lease.resourceId, (long) lease.units, Math::addExact);
+        return new FlowGraphExecution.Capacity(totals, used);
+    }
+
+    private Result display(Work work, Map<String, OccurrenceStep> offers,
+                           Map<String, ComboProgress> combos,
                            Map<String, List<RewardBooking>> rewards) {
-        Map<String, OccurrenceStep> offers = work.availableIds.isEmpty() ? Collections.emptyMap() : steps.openFlowOffers(work.availableIds);
         Map<String, String> owners = new LinkedHashMap<>();
         for (Running row : work.running) {
             if (row.available.size() != 1) continue;
@@ -136,7 +185,7 @@ public final class LoadGraphFlowSheets {
         List<FlowRunSummary> summaries = new ArrayList<>();
         for (Running row : work.running) {
             var run = row.record.run;
-            FlowRunSummary summary = work.summary(row);
+            FlowRunSummary summary = FlowRunSummary.from(row.record, row.task, work.resources);
             summaries.add(summary);
             Builder sheet = sheets.computeIfAbsent(row.placement.id, id -> new Builder(row.task, row.placement));
             sheet.running.add(summary);
@@ -200,16 +249,6 @@ public final class LoadGraphFlowSheets {
         final List<String> availableIds = new ArrayList<>();
         final List<Running> running = new ArrayList<>();
         final List<Admitted> candidates = new ArrayList<>();
-
-        FlowRunSummary summary(Running row) {
-            FlowGraphRun run = row.record.run;
-            List<FlowRunSummary.Resource> claims = new ArrayList<>();
-            for (FlowGraphRun.Lease lease : run.leases) {
-                CapacityResource resource = resources.get(lease.resourceId);
-                claims.add(new FlowRunSummary.Resource(lease, resource == null ? "Entfernte Kapazität" : resource.name));
-            }
-            return new FlowRunSummary(row.record, row.task.title, claims);
-        }
     }
 
     private static final class Running {

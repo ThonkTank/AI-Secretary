@@ -2,7 +2,6 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.ScheduleCalculator;
 import de.thonktank.autosecretary.domain.model.Occurrence;
-import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -15,27 +14,26 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.List;
 import java.util.Set;
 
 /** Pure calendar planning. It does not inspect or mutate open occurrence state. */
 final class DueDatePlanner {
     Plan throughToday(Task task, TaskSchedule schedule, LocalDate today, List<Occurrence> history,
                       List<TaskStepTemplate> templates) {
-        Map<TaskSlot, List<TaskStepTemplate>> result = new LinkedHashMap<>();
         List<PlannedDue> dues = new ArrayList<>();
         LocalDate cursor = task.planningCursor();
-        int materialized = 0;
-        if (task.boundKind == TaskBoundKind.N_TIMES
-                && (task.remainingCount == null || task.remainingCount <= 0))
-            return new Plan(result, dues, null, 0, !same(task.planningCursor(), null));
-        Set<String> existingDates = new HashSet<>();
+        if (!allowed(task, 0))
+            return new Plan(dues, null, cursor != null);
+        Map<TaskSlot, Set<LocalDate>> existingDates = new EnumMap<>(TaskSlot.class);
         for (Occurrence occurrence : history)
-            if (occurrence.kind != OccurrenceKind.FLOW_STEP)
-                existingDates.add(key(occurrence.taskId, occurrence.scheduledOn, occurrence.slot));
+            if (occurrence.kind != OccurrenceKind.FLOW_STEP && task.id.equals(occurrence.taskId))
+                existingDates.computeIfAbsent(occurrence.slot, ignored -> new HashSet<>())
+                        .add(occurrence.scheduledOn);
         List<TaskSlot> slots = schedule.slots(task.id);
         if (slots.isEmpty())
             throw new IllegalStateException("Active task has no schedule: " + task.id.value);
@@ -44,45 +42,20 @@ final class DueDatePlanner {
                 && intervalAnchor == null)
             throw new IllegalStateException("Active task with step intervals has no cadence "
                     + "anchor: " + task.id.value);
-        while (cursor != null && !cursor.isAfter(today) && canPlan(task, cursor)
-                && (task.boundKind != TaskBoundKind.N_TIMES
-                || materialized < (task.remainingCount == null ? 0 : task.remainingCount))) {
+        while (cursor != null && !cursor.isAfter(today)
+                && ScheduleCalculator.withinBound(task, cursor)) {
+            List<TaskStepTemplate> daySteps = null;
             for (TaskSlot slot : slots) {
-                String occurrenceKey = key(task.id, cursor, slot);
-                boolean alreadyMaterialized = existingDates.contains(occurrenceKey);
-                if (!alreadyMaterialized && allowed(task, materialized)) {
-                    List<TaskStepTemplate> applicable = applicable(templates, cursor,
-                            intervalAnchor);
-                    dues.add(new PlannedDue(cursor, slot, applicable));
-                    List<TaskStepTemplate> selected = result.computeIfAbsent(slot,
-                            ignored -> new ArrayList<>());
-                    Set<String> seen = templateIds(selected);
-                    for (TaskStepTemplate template : applicable)
-                        if (seen.add(template.id)) selected.add(template);
-                    if (applicable.isEmpty() && selected.isEmpty()) result.put(slot, null);
-                    materialized++;
-                }
+                if (!allowed(task, dues.size())) break;
+                if (existingDates.getOrDefault(slot, Collections.emptySet()).contains(cursor)) continue;
+                // Cadence depends on the date alone. Share one immutable selection across slots.
+                if (daySteps == null) daySteps = applicable(templates, cursor, intervalAnchor);
+                dues.add(new PlannedDue(cursor, slot, daySteps));
             }
-            LocalDate next = ScheduleCalculator.nextDue(task, cursor);
-            if (next == null || (task.boundKind == TaskBoundKind.N_TIMES
-                    && materialized >= (task.remainingCount == null ? 0 : task.remainingCount))) {
-                cursor = null;
-                break;
-            }
-            cursor = next;
+            cursor = allowed(task, dues.size()) ? ScheduleCalculator.nextDue(task, cursor) : null;
         }
-        if (task.recurrence == Recurrence.ONCE && task.planningCursor() != null
-                && task.planningCursor().isAfter(today))
-            cursor = task.planningCursor();
         if (cursor != null && !ScheduleCalculator.withinBound(task, cursor)) cursor = null;
-        return new Plan(result, dues, cursor, materialized,
-                !same(cursor, task.planningCursor()));
-    }
-
-    private static boolean canPlan(Task task, LocalDate date) {
-        return ScheduleCalculator.withinBound(task, date)
-                && (task.boundKind != TaskBoundKind.N_TIMES
-                || task.remainingCount != null && task.remainingCount > 0);
+        return new Plan(dues, cursor, !Objects.equals(cursor, task.planningCursor()));
     }
 
     private static boolean allowed(Task task, int alreadyPlanned) {
@@ -96,7 +69,7 @@ final class DueDatePlanner {
         List<TaskStepTemplate> result = new ArrayList<>();
         for (TaskStepTemplate template : templates)
             if (appliesOn(template, date, intervalAnchor)) result.add(template);
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     private static boolean appliesOn(TaskStepTemplate template, LocalDate date,
@@ -115,35 +88,14 @@ final class DueDatePlanner {
         return false;
     }
 
-    private static Set<String> templateIds(List<TaskStepTemplate> values) {
-        Set<String> result = new HashSet<>();
-        for (TaskStepTemplate value : values) result.add(value.id);
-        return result;
-    }
-
-    private static String key(de.thonktank.autosecretary.domain.model.TaskId taskId,
-                              LocalDate date, TaskSlot slot) {
-        return taskId.value + '|' + date + '|' + slot;
-    }
-
-    private static boolean same(LocalDate left, LocalDate right) {
-        return left == null ? right == null : left.equals(right);
-    }
-
     static final class Plan {
-        final Map<TaskSlot, List<TaskStepTemplate>> stepsBySlot;
         final List<PlannedDue> dues;
         final LocalDate nextDue;
-        final int materializedCount;
         final boolean nextDueChanged;
 
-        Plan(Map<TaskSlot, List<TaskStepTemplate>> stepsBySlot, List<PlannedDue> dues,
-             LocalDate nextDue,
-             int materializedCount, boolean nextDueChanged) {
-            this.stepsBySlot = stepsBySlot;
-            this.dues = Collections.unmodifiableList(new ArrayList<>(dues));
+        private Plan(List<PlannedDue> dues, LocalDate nextDue, boolean nextDueChanged) {
+            this.dues = Collections.unmodifiableList(dues);
             this.nextDue = nextDue;
-            this.materializedCount = materializedCount;
             this.nextDueChanged = nextDueChanged;
         }
     }
@@ -153,10 +105,10 @@ final class DueDatePlanner {
         final TaskSlot slot;
         final List<TaskStepTemplate> templates;
 
-        PlannedDue(LocalDate scheduledOn, TaskSlot slot, List<TaskStepTemplate> templates) {
+        private PlannedDue(LocalDate scheduledOn, TaskSlot slot, List<TaskStepTemplate> templates) {
             this.scheduledOn = scheduledOn;
             this.slot = slot;
-            this.templates = Collections.unmodifiableList(new ArrayList<>(templates));
+            this.templates = templates;
         }
     }
 }

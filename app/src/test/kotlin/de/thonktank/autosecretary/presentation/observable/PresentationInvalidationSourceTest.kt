@@ -186,6 +186,26 @@ class PresentationInvalidationSourceTest {
     }
 
     @Test
+    fun hostChangeAfterInitialDoesNotWaitForSharedUpstreamStartup() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val inputs = Inputs()
+        val release = java.util.concurrent.CountDownLatch(1)
+        dispatcher.executor.execute { release.await(10, java.util.concurrent.TimeUnit.SECONDS) }
+        val source = inputs.source(dispatcher)
+        try {
+            val widgets = source.widgetChanges.produceIn(this)
+            assertInitial(widgets, PresentationInvalidationTarget.WIDGETS)
+            source.materializeWidgetHostChange()
+            assertEquals(PresentationInvalidationCause.WIDGET_HOST, widgets.next("resize during startup").cause)
+            widgets.cancel()
+        } finally {
+            release.countDown()
+            source.close()
+            dispatcher.close()
+        }
+    }
+
+    @Test
     fun widgetHostMaterializationTargetsOnlyActiveWidgetCollectors() = runBlocking {
         val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         val inputs = Inputs()
@@ -202,7 +222,11 @@ class PresentationInvalidationSourceTest {
 
             source.materializeWidgetHostChange()
 
-            assertEquals(PresentationInvalidationCause.WIDGET_HOST, widgets.next("widget host change").cause)
+            val host = widgets.next("widget host change")
+            assertEquals(PresentationInvalidationCause.WIDGET_HOST, host.cause)
+            // Initial, database, calendar, display, policy, host. CLOCK supplies its own snapshot.
+            assertEquals(6, inputs.captures)
+            assertEquals(6L, host.clock?.epochMillis)
             inputs.calendar.emit(Unit)
             assertEquals(PresentationInvalidationCause.CALENDAR, dashboard.next("calendar after widget host").cause)
             dashboard.cancel()
@@ -248,6 +272,7 @@ class PresentationInvalidationSourceTest {
     }
 
     private class Inputs {
+        var captures = 0
         val database = TrackedFlow(setOf("tasks", "stats"))
         val calendar = TrackedFlow(Unit)
         val display = TrackedFlow(
@@ -270,6 +295,10 @@ class PresentationInvalidationSourceTest {
                 displayPreferenceChanges = display.flow,
                 calendarPolicyChanges = policy.flow,
                 clockChanges = clock.flow,
+                currentClock = {
+                    captures++
+                    clock.initial.copy(epochMillis = captures.toLong())
+                },
                 sharingDispatcher = dispatcher,
             )
 
@@ -284,7 +313,7 @@ class PresentationInvalidationSourceTest {
             listOf(database, calendar, display, policy, clock)
     }
 
-    private class TrackedFlow<T>(private val initial: T) {
+    private class TrackedFlow<T>(val initial: T) {
         private val values = MutableSharedFlow<T>()
         val starts = AtomicInteger()
         val stops = AtomicInteger()

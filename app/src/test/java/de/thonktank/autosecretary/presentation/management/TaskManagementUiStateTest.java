@@ -114,7 +114,7 @@ public final class TaskManagementUiStateTest {
                 target, "weekday", "Büro", TaskSlot.MIDDAY, "", List.of(),
                 false, false, 1, RewardBreakdown.fromStage(0, 0)));
         TimelineItemUiModel event = TimelineItemUiModel.event(
-                new CalendarEventSnapshot("12:00", "Termin", 720));
+                new CalendarEventSnapshot("12:00", "Termin", MONDAY.atTime(12, 0).atZone(java.time.ZoneOffset.UTC)));
         TodayUiModel today = new TodayUiModel(new XpProgress(0), null,
                 List.of(execution, event), List.of());
 

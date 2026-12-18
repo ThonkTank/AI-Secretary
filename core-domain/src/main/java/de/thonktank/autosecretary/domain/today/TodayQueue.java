@@ -81,6 +81,8 @@ public final class TodayQueue {
             this.sheet = sheet;
         }
 
+        public String title() { return sheet == null ? task.task.title : sheet.task.title; }
+
         @Override List<String> openStepIds() {
             List<String> ids = new ArrayList<>();
             if (sheet != null) {
@@ -228,14 +230,16 @@ public final class TodayQueue {
         }
         positioned.sort(Comparator.comparingInt((Position e) -> placements.get(e.key()).position)
                 .thenComparing(Position::key));
+        // All returns sort after explicit positions. Inserting a return cannot move the
+        // end of another section past an existing row. Keep key order within each slot.
+        Map<TaskSlot, List<P>> returning = new EnumMap<>(TaskSlot.class);
         for (P e : positioned) {
             int position = placements.get(e.key()).position;
-            if (position == Integer.MAX_VALUE) {
-                // A deferred item returns at the end of its original section tomorrow.
-                position = sectionEnd(result, e.slot);
-            }
-            result.add(Math.min(position, result.size()), e);
+            if (position == Integer.MAX_VALUE)
+                returning.computeIfAbsent(e.slot, ignored -> new ArrayList<>()).add(e);
+            else result.add(Math.min(position, result.size()), e);
         }
+        returning.forEach((slot, rows) -> result.addAll(sectionEnd(result, slot), rows));
         return result;
     }
 }

@@ -131,7 +131,7 @@ public final class StepFlowRuntimeRobolectricTest {
     @Test @Config(sdk = 35)
     public void staleExecutionCounterDoesNotReuseHistoryKeyOrBreakDashboard() {
         FlowGraphRun active = start("colors", TWO_HOURS);
-        List<Occurrence> history = repository.today.occurrences(task.id);
+        List<Occurrence> history = repository.occurrences(task.id);
         assertEquals(1, history.size());
         Occurrence previous = history.get(0);
         int earnedXp = repository.today.xp();
@@ -142,7 +142,7 @@ public final class StepFlowRuntimeRobolectricTest {
         assertTrue(useCases.flows.activateReadyFlows.execute());
         TodayUiModel dashboard = mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY);
         assertEquals("Buntwäsche: Aufhängen", dashboard.focus.steps.get(0).title);
-        List<Occurrence> after = repository.today.occurrences(task.id);
+        List<Occurrence> after = repository.occurrences(task.id);
         assertEquals(2, after.size());
         Occurrence retained = after.stream().filter(value -> value.id.equals(previous.id)).findFirst().orElseThrow();
         assertEquals(previous.sourceKey, retained.sourceKey);
@@ -152,7 +152,7 @@ public final class StepFlowRuntimeRobolectricTest {
         assertTrue(offered.flowExecutionSequence > previous.flowExecutionSequence);
         assertEquals(1, repository.steps.occurrenceSteps(offered.id).size());
         assertFalse(useCases.flows.activateReadyFlows.execute());
-        assertEquals(2, repository.today.occurrences(task.id).size());
+        assertEquals(2, repository.occurrences(task.id).size());
     }
 
     @Test public void followUpsShareSheetAndKeepOriginTitle() {

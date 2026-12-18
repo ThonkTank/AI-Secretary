@@ -37,6 +37,9 @@ public final class TaskWritePathTest {
     private TimerManager timers;
     private int sequence;
     private boolean rejectAlarmCancellation;
+    private boolean rejectScheduling;
+    private boolean inexact;
+    private boolean rejectCapabilityCheck;
     private long millis = 100_000;
     private final List<String> cancelled = new ArrayList<>();
 
@@ -176,6 +179,78 @@ public final class TaskWritePathTest {
         assertNull(timers.snapshot().forStep(stepId));
     }
 
+    @Test public void acceptedInexactAlarmIsNotRetriedOnForegroundRefresh() {
+        inexact = true;
+        String id = startTimer(openStep());
+        timers.refreshCapabilities();
+        assertEquals(List.of(id), scheduled);
+    }
+
+    @Test public void rejectedScheduleKeepsCountdownLiveAndRetriesOnlyWhileRunning() {
+        String step = openStep();
+        rejectScheduling = true;
+        String id = startTimer(step);
+        TimerSession started = timers.snapshot().forStep(step);
+        assertEquals(started, new RoomTimerSessionStore(database).find(id));
+        assertFalse(timers.snapshot().recoveryPending(started));
+        millis += 5_000;
+        assertEquals(25_000, started.remainingAt(millis));
+        rejectScheduling = false;
+        timers.refreshCapabilities();
+        timers.refreshCapabilities();
+        assertEquals(List.of(id), scheduled);
+        assertEquals(started, timers.snapshot().forStep(step));
+
+        timers.pause(id);
+        rejectScheduling = true;
+        timers.resume(id);
+        millis += 25_000;
+        timers.finishIfDue(id, null, null);
+        rejectScheduling = false;
+        timers.refreshCapabilities();
+        assertEquals(TimerSession.State.FINISHED, timers.snapshot().forStep(step).state);
+        assertEquals(List.of(id), scheduled);
+        assertFalse(repository.steps.findOccurrenceStep(step).done);
+    }
+
+    @Test public void schedulingFailureCannotInterruptRecoveryOfOtherTimers() {
+        String first = startTimer(openStep());
+        String second = startTimer(openStep());
+        scheduled.clear();
+        rejectScheduling = true;
+        TimerManager cold = timers();
+        cold.reconcile();
+        assertEquals(2, cold.snapshot().sessions.size());
+        rejectCapabilityCheck = true;
+        assertFalse(cold.snapshot().exactAlarmsAvailable);
+        rejectCapabilityCheck = false;
+        rejectScheduling = false;
+        cold.reset(first);
+        cold.refreshCapabilities();
+        assertEquals(List.of(second), scheduled);
+        assertEquals(1, cold.snapshot().sessions.size());
+    }
+
+    @Test public void rejectedAlarmCancellationDoesNotSuppressExpiryNotificationOrPause() {
+        org.robolectric.shadow.api.Shadow.<org.robolectric.shadows.ShadowApplication>extract(context.getApplicationContext())
+                .grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS);
+        var notices = context.getSystemService(android.app.NotificationManager.class);
+        String step = openStep();
+        String id = startTimer(step);
+        rejectAlarmCancellation = true;
+        timers.pause(id);
+        assertEquals(TimerSession.State.PAUSED, timers.snapshot().forStep(step).state);
+        timers.resume(id);
+        TimerSession resumed = timers.snapshot().forStep(step);
+        millis = resumed.targetElapsedRealtime;
+        timers.finishIfDue(id, resumed.targetEpochMillis, null);
+        assertEquals("FINISHED", database.timers().find(id).state);
+        assertEquals(1, notices.getActiveNotifications().length);
+        notices.cancel(resumed.notificationId);
+        timers.finishIfDue(id, resumed.targetEpochMillis, null);
+        assertEquals(0, notices.getActiveNotifications().length);
+    }
+
     @Test public void failedTimerDeleteRollsBackStepAndRewardAndRetainsAlarm() {
         String stepId = openStep();
         timers.start(stepId, "Schritt", TimerSession.Kind.DURATION, 10);
@@ -235,7 +310,8 @@ public final class TaskWritePathTest {
                 new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(context))
                 .map(app.today.loadDashboard.execute(day), day),
             new de.thonktank.autosecretary.calendar.CalendarResult.Success(List.of()),
-            DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT));
+            DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT),
+            day.atTime(LocalTime.NOON).toInstant(java.time.ZoneOffset.UTC));
         var ui = new de.thonktank.autosecretary.widget.WidgetPresenter(context)
             .present(data, WidgetSizeClassifier.Size.WIDE);
         assertEquals(de.thonktank.autosecretary.widget.WidgetUiModel.PrimaryAction.COMPLETE_OCCURRENCE, ui.primaryAction);
@@ -273,6 +349,17 @@ public final class TaskWritePathTest {
         app.today.steps.recordSetResult(step, new SetResult(8));
         assertEquals(bookings, repository.today.rewardBookings(occurrence.id).size());
         assertEquals(List.of(rest.id, timer), cancelled);
+    }
+
+    @Test public void settlementReconcilesStaleTimerEvenWithoutBookingsOrSetResults() {
+        String step = openStep();
+        String timer = startTimer(step);
+        database.steps().updateExecutionProgress(step, true);
+        day = day.plusDays(1);
+
+        assertFalse(app.today.settlePreviousPartialOccurrences.execute());
+        assertNull(database.timers().find(timer));
+        assertEquals(List.of(timer), cancelled);
     }
 
     @Test public void balanceFromYesterdayRollsBackEveryStepAndTimerOnFailure() {
@@ -750,12 +837,19 @@ public final class TaskWritePathTest {
 
     private TimerManager timers() {
         TimerScheduler scheduler = new TimerScheduler() {
-            public boolean schedule(TimerSession session) { scheduled.add(session.id); return true; }
+            public boolean schedule(TimerSession session) {
+                if (rejectScheduling) throw new IllegalStateException("injected alarm failure");
+                scheduled.add(session.id);
+                return !inexact;
+            }
             public void cancel(TimerSession session) {
                 if (rejectAlarmCancellation) throw new SecurityException("injected alarm failure");
                 cancelled.add(session.id);
             }
-            public boolean exactAlarmsAvailable() { return true; }
+            public boolean exactAlarmsAvailable() {
+                if (rejectCapabilityCheck) throw new SecurityException("injected capability failure");
+                return true;
+            }
         };
         TimerClock clock = new TimerClock() {
             public Integer bootCount() { return boot; }

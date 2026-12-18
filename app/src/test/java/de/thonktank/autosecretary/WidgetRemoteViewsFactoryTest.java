@@ -209,7 +209,8 @@ public final class WidgetRemoteViewsFactoryTest {
         WidgetPresenter presenter = new WidgetPresenter(context);
         return presenter.present(new WidgetPresenter.CycleData(DashboardFixtures.widgetDashboard(),
                         new CalendarResult.Success(DashboardFixtures.calendarEvents()),
-                        DayPalette.at(LocalTime.of(22, 0), mode)), size);
+                        DayPalette.at(LocalTime.of(22, 0), mode),
+                        java.time.Instant.parse("2026-11-30T22:00:00Z")), size);
     }
 
     private int dp(int value) {

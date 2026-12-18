@@ -2,11 +2,12 @@ package de.thonktank.autosecretary.widget;
 
 import android.content.Context;
 
-import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.AppContainer;
@@ -20,13 +21,21 @@ import de.thonktank.autosecretary.WidgetSizeClassifier;
 public final class WidgetPresenter {
     public static final class CycleData {
         final WidgetDashboardUiModel dashboard;
-        final CalendarResult calendar;
+        final WidgetUiModel.CalendarItem calendar;
         final DayPalette palette;
 
         public CycleData(WidgetDashboardUiModel dashboard, CalendarResult calendar,
+                         DayPalette palette, Instant now) {
+            this.dashboard = dashboard;
+            this.calendar = nextCalendar(calendar, now);
+            this.palette = palette;
+        }
+
+        /** A projection without calendar access needs no clock to select an event. */
+        public CycleData(WidgetDashboardUiModel dashboard, CalendarResult.PermissionMissing denied,
                          DayPalette palette) {
             this.dashboard = dashboard;
-            this.calendar = calendar;
+            this.calendar = null;
             this.palette = palette;
         }
     }
@@ -48,27 +57,18 @@ public final class WidgetPresenter {
     }
 
     public void prepare(PresentationInvalidation invalidation) {
-        ClockSnapshot snapshot = invalidation.getClock();
-        LocalDateTime now = snapshot == null ? container.clock.now() : null;
-        contents.prepare(invalidation.getCause(),
-                snapshot == null ? now.toLocalDate() : snapshot.getDate(),
-                snapshot == null ? now.atZone(container.zones.zoneId()).toInstant().toEpochMilli()
-                        : snapshot.getEpochMillis());
-    }
-
-    public CycleData load() {
-        return load(null);
+        ClockSnapshot snapshot = Objects.requireNonNull(invalidation.getClock());
+        contents.prepare(invalidation.getCause(), snapshot.getDate(), snapshot.getEpochMillis());
     }
 
     public CycleData load(PresentationInvalidation invalidation) {
-        ClockSnapshot clockSnapshot = invalidation == null ? null : invalidation.getClock();
+        ClockSnapshot snapshot = Objects.requireNonNull(invalidation.getClock());
+        return contents.loadPrepared(palette(snapshot), Instant.ofEpochMilli(snapshot.getEpochMillis()));
+    }
+
+    private DayPalette palette(ClockSnapshot snapshot) {
         DayPalette.Mode mode = DayPalette.Mode.valueOf(container.uiPreferences.themeMode().name());
-        LocalDateTime now = clockSnapshot == null ? container.clock.now() : null;
-        LocalDate today = clockSnapshot == null ? now.toLocalDate() : clockSnapshot.getDate();
-        java.time.LocalTime time = clockSnapshot == null
-                ? now.toLocalTime() : clockSnapshot.getTime();
-        DayPalette palette = DayPalette.at(time, mode);
-        return invalidation == null ? contents.load(today, palette) : contents.loadPrepared(palette);
+        return DayPalette.at(snapshot.getTime(), mode);
     }
 
     public WidgetUiModel present(CycleData data, WidgetSizeClassifier.Size size) {
@@ -86,7 +86,7 @@ public final class WidgetPresenter {
         String after = size == WidgetSizeClassifier.Size.LARGE
                 ? data.dashboard.afterTitle : null;
         WidgetUiModel.CalendarItem calendar = supportsCalendar(size)
-                ? firstCalendar(data.calendar) : null;
+                ? data.calendar : null;
         WidgetUiModel.PrimaryAction action = size == WidgetSizeClassifier.Size.LARGE
                 ? WidgetUiModel.PrimaryAction.NONE
                 : focus.requiresApp ? WidgetUiModel.PrimaryAction.OPEN_APP
@@ -116,10 +116,18 @@ public final class WidgetPresenter {
         return size == WidgetSizeClassifier.Size.TALL || size == WidgetSizeClassifier.Size.LARGE;
     }
 
-    private static WidgetUiModel.CalendarItem firstCalendar(CalendarResult result) {
-        if (!(result instanceof CalendarResult.Success) || result.events().isEmpty()) return null;
-        CalendarEventSnapshot event = result.events().get(0);
-        return new WidgetUiModel.CalendarItem(event.time, event.title);
+    private static WidgetUiModel.CalendarItem nextCalendar(CalendarResult result, Instant now) {
+        Instant minute = now.truncatedTo(ChronoUnit.MINUTES);
+        CalendarEventSnapshot next = null;
+        for (CalendarEventSnapshot event : result.events()) {
+            if (event.start == null) {
+                if (next == null) next = event;
+                break;
+            }
+            if (event.start.isBefore(minute)) continue;
+            // Local timeline order can differ from instant order when clocks fall back.
+            if (next == null || event.start.isBefore(next.start)) next = event;
+        }
+        return next == null ? null : new WidgetUiModel.CalendarItem(next.time, next.title);
     }
-
 }

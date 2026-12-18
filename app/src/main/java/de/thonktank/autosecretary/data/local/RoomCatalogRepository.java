@@ -7,6 +7,7 @@ import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -32,6 +33,9 @@ public final class RoomCatalogRepository implements CatalogRepository {
 
     @Override public List<Task> activeTasks() { return mapTasks(dao.activeTasks()); }
     @Override public long maxCatalogOrder() { return dao.maxCatalogOrder(); }
+    @Override public List<Task> dashboardExtras(LocalDate day) {
+        return mapTasks(dao.dashboardExtras(day.toString()));
+    }
     @Override public List<Task> allTasks() { return mapTasks(dao.allTasks()); }
     @Override public List<Task> tasksFor(List<TaskId> ids) {
         List<String> keys = new ArrayList<>();
@@ -47,6 +51,9 @@ public final class RoomCatalogRepository implements CatalogRepository {
     }
 
     @Override public void deleteScheduleEntry(String id) { dao.deleteScheduleEntry(id); }
+    @Override public long maxScheduleOrder(TaskSlot slot) {
+        return dao.maxScheduleOrder(slot.storageCode);
+    }
     @Override public List<TaskScheduleEntry> scheduleEntries() {
         return mapScheduleEntries(dao.scheduleEntries());
     }
@@ -54,7 +61,7 @@ public final class RoomCatalogRepository implements CatalogRepository {
         return mapScheduleEntries(dao.scheduleEntries(taskId.value));
     }
     @Override public List<TaskScheduleEntry> scheduleEntries(TaskSlot slot) {
-        return mapScheduleEntries(dao.scheduleEntriesInSlot(slot.name()));
+        return mapScheduleEntries(dao.scheduleEntriesInSlot(slot.storageCode));
     }
     @Override public List<TaskScheduleEntry> scheduleEntriesFor(List<TaskId> taskIds) {
         if (taskIds.isEmpty()) return new ArrayList<>();

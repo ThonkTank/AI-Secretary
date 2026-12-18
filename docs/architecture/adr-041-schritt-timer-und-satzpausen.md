@@ -47,6 +47,12 @@ Fehlende Benachrichtigungs- oder Exaktalarm-Freigaben verhindern weder App-Start
 Die App weist auf die eingeschränkte Zuverlässigkeit hin und bietet die Android-Freigaben an.
 Ein abgelaufener Timer schließt fachlich niemals selbst einen Schritt ab.
 
+Nach dem Commit behandelt `TimerPlatform` Fehler beim Planen, Abmelden und Benachrichtigen
+unabhängig voneinander. Scheitert die Alarmplanung, tickt die Sitzung im Vordergrund weiter.
+Beim nächsten Wechsel in den Vordergrund prüft `TimerManager` die gespeicherte Sitzung erneut
+und versucht die Planung für weiterhin laufende Timer. Ein angenommener ungenauer Alarm
+braucht keinen zweiten Auftrag. Nach Prozessende gilt die normale Rekonstruktion aus Room.
+
 ### Abschluss und Wiederanlauf
 
 App und Widget schließen Schritte und Vorkommen über dieselben Fachoperationen ab. Die automatische

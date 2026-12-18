@@ -11,6 +11,8 @@ import java.util.List;
 
 /** Local model reply and persistent proposal format. */
 public final class AgentJsonCodec {
+    static final int MAX_MESSAGE_LENGTH = 8_000;
+
     public static final class Turn {
         public final String message;
         public final AgentTaskChangeSet proposal;
@@ -26,7 +28,7 @@ public final class AgentJsonCodec {
             JSONObject root = new JSONObject(json);
             if (root.optInt("contractVersion", -1) != 1)
                 throw new IllegalArgumentException("Unbekannte Modellantwort.");
-            String message = required(root, "message", 1, 8000);
+            String message = required(root, "message", 1, MAX_MESSAGE_LENGTH);
             AgentTaskChangeSet proposal = root.isNull("proposal") || !root.has("proposal")
                     ? null : changeSet(root.getJSONObject("proposal"));
             return new Turn(message, proposal);
@@ -112,7 +114,7 @@ public final class AgentJsonCodec {
         JSONArray stepValues = value.getJSONArray("steps");
         List<TaskStepDefinition> steps = new ArrayList<>();
         for (int i = 0; i < stepValues.length(); i++) steps.add(step(stepValues.getJSONObject(i), i));
-        return new TaskDefinition(required(value, "title", 1, 120),
+        return new TaskDefinition(required(value, "title", 1, TaskTitle.MAX_LENGTH),
                 optionalInt(value, "estimatedMinutes"),
                 enumValue(TaskSlot.class, required(value, "fallbackSlot", 1, 30)),
                 enumValue(Recurrence.class, required(value, "recurrence", 1, 30)),

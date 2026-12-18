@@ -1025,9 +1025,11 @@ public final class PresentationStateRobolectricTest {
         TaskEditorRequest pending = editorViewModel.state().getValue().firstRequest();
         assertNotNull(pending);
         editorViewModel.onCleared();
+        handle.remove("editor_request_sequence");
         editorViewModel = newEditorViewModel(handle, new DirectExecutor());
         assertEquals(pending.id, editorViewModel.state().getValue().firstRequest().id);
 
+        assertEquals(pending.id, "task-editor:" + handle.get("editor_request_sequence"));
         editorViewModel.dispatch(TaskEditorAction.acknowledgeRequest(pending.id));
 
         assertNull(editorViewModel.state().getValue().firstRequest());
@@ -1183,9 +1185,11 @@ public final class PresentationStateRobolectricTest {
         assertNotNull(menu);
         assertEquals(TodayRequest.Kind.TASK_MENU, menu.kind);
         viewModel.onCleared();
+        handle.set("today_request_sequence", 0L);
         viewModel = newViewModel(handle, new DirectExecutor());
         assertEquals(menu.id, value().firstRequest().id);
 
+        assertEquals(menu.id, "today-request-" + handle.get("today_request_sequence"));
         viewModel.dispatch(TodayAction.requestDeleteTask(menu.id));
 
         assertEquals(1, value().requests.size());
@@ -1350,12 +1354,13 @@ public final class PresentationStateRobolectricTest {
 
         calendarInvalidations.materializeExternalChange();
 
-        long unfilteredTaskInventoryReads = databaseQueries.stream()
+        long inventoryReads = databaseQueries.stream()
                 .map(value -> value.trim().toLowerCase(java.util.Locale.ROOT))
-                .filter(value -> value.equals("select * from tasks"))
+                .filter(value -> value.equals("select * from tasks")
+                        || value.startsWith("select * from tasks where (archived="))
                 .count();
         assertEquals("Calendar changes reuse the existing task dashboard",
-                0L, unfilteredTaskInventoryReads);
+                0L, inventoryReads);
     }
 
     @Test public void managementCatalogSkipsAnUnrelatedRoomWriteAndReloadsChangedTasks() {
@@ -1407,7 +1412,7 @@ public final class PresentationStateRobolectricTest {
         assertEquals(first, value().today().focus.steps.get(2).id);
         long dashboardReads = databaseQueries.stream()
                 .map(sql -> sql.trim().toLowerCase(java.util.Locale.ROOT))
-                .filter(sql -> sql.equals("select * from tasks"))
+                .filter(sql -> sql.startsWith("select * from tasks where (archived="))
                 .count();
         assertEquals(1L, dashboardReads);
     }
@@ -1641,6 +1646,35 @@ public final class PresentationStateRobolectricTest {
         }
     }
 
+    @Test public void acknowledgedRestoredRequestCannotConfirmAnotherDeletionAfterSecondRestore() {
+        TaskId next = tasks.catalog.create.execute(TaskDefinition.basic("Nächste", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, Collections.emptyList()));
+        SavedStateHandle handle = new SavedStateHandle();
+        var original = newTaskManagementViewModel(handle);
+        original.dispatch(TaskManagementAction.deleteRequested(TaskId.of("first"), "Erste"));
+        String oldId = original.state().getValue().firstRequest().id;
+        original.onCleared();
+
+        // A legacy checkpoint has the pending request but a stale sequence.
+        handle.set("all_tasks_request_sequence", 0L);
+        var restored = newTaskManagementViewModel(handle);
+        restored.dispatch(TaskManagementAction.acknowledgeRequest(oldId));
+        assertNull(restored.state().getValue().firstRequest());
+        restored.onCleared();
+
+        var reopened = newTaskManagementViewModel(handle);
+        try {
+            reopened.dispatch(TaskManagementAction.deleteRequested(next, "Nächste"));
+            var pending = reopened.state().getValue().firstRequest();
+            reopened.dispatch(TaskManagementAction.confirmDelete(oldId));
+            assertNotNull(repository.catalog.findTask(next));
+            assertSame(pending, reopened.state().getValue().firstRequest());
+            assertEquals("all-tasks:2", pending.id);
+        } finally {
+            reopened.onCleared();
+        }
+    }
+
     @Test public void managementRequestSurvivesRecreationUntilExplicitConfirmation() {
         tasks.catalog.create.execute(TaskDefinition.basic("Löschen", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
@@ -1788,8 +1822,8 @@ public final class PresentationStateRobolectricTest {
     private AppShellViewModel newShellViewModel(SavedStateHandle handle) {
         if (invalidationSource == null)
             throw new IllegalStateException("Today invalidation source must exist first");
-        return new AppShellViewModel(new AppAppearance(preferences, clock,
-                new SystemZoneIdProvider(), invalidationSource), logger, handle, new DirectExecutor(), Runnable::run);
+        return new AppShellViewModel(new AppAppearance(preferences, clockInvalidations, invalidationSource),
+                logger, handle, new DirectExecutor(), Runnable::run);
     }
 
     private TaskManagementViewModel newTaskManagementViewModel(SavedStateHandle handle,
@@ -1832,7 +1866,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     private ClockInvalidationSource newClockInvalidations() {
-        return new ClockInvalidationSource(clock, new SystemZoneIdProvider(), observer -> {
+        return TestClockSignals.utc(clock, observer -> {
             clockTick = observer;
             return () -> {
                 if (clockTick == observer) clockTick = null;

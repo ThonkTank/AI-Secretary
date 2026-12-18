@@ -217,6 +217,23 @@ jobs:
           script: python3 scripts/ci/native_instrumentation_clock.py
       - name: Require identical test APKs after device execution
         run: sha256sum -c build/reports/instrumentation/apk-pair.sha256
+      - name: Retain isolated APK pair for authorized device handoff
+        if: >-
+          success() && github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.ref == format('refs/pull/{0}/merge', github.event.pull_request.number) &&
+          github.event.pull_request.number == 491 &&
+          contains(github.event.pull_request.body || '', '<!-- device-handoff:487 -->')
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: isolated-device-handoff-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/apk/instrumentation/app-instrumentation.apk
+            app/build/outputs/apk/androidTest/instrumentation/app-instrumentation-androidTest.apk
+            build/reports/instrumentation/apk-pair.sha256
+          if-no-files-found: error
+          retention-days: 2
       - name: Retain paired card comparison images
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7

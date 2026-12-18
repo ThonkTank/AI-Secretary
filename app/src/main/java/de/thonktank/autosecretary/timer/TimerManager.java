@@ -27,14 +27,16 @@ public final class TimerManager {
         public final long elapsedRealtime;
         public final boolean exactAlarmsAvailable;
         public final boolean notificationsAvailable;
+        private final boolean permissionsKnown;
 
         private Snapshot(List<TimerSession> sessions, Set<String> pending, long elapsedRealtime,
-                 boolean exactAlarmsAvailable, boolean notificationsAvailable) {
+                 Boolean exactAlarmsAvailable, Boolean notificationsAvailable) {
             this.sessions = Collections.unmodifiableList(new ArrayList<>(sessions));
             this.pending = pending;
             this.elapsedRealtime = elapsedRealtime;
-            this.exactAlarmsAvailable = exactAlarmsAvailable;
-            this.notificationsAvailable = notificationsAvailable;
+            permissionsKnown = exactAlarmsAvailable != null && notificationsAvailable != null;
+            this.exactAlarmsAvailable = Boolean.TRUE.equals(exactAlarmsAvailable);
+            this.notificationsAvailable = Boolean.TRUE.equals(notificationsAvailable);
         }
 
         public static Snapshot empty() {
@@ -73,14 +75,13 @@ public final class TimerManager {
         }
 
         public boolean degraded() {
-            return !exactAlarmsAvailable || !notificationsAvailable;
+            return permissionsKnown && (!exactAlarmsAvailable || !notificationsAvailable);
         }
     }
 
     private static final String TAG = "TaskTimers";
     private final TimerSessionStore store;
-    private final TimerScheduler scheduler;
-    private final TimerNotificationPublisher notifications;
+    private final TimerPlatform platform;
     private final TimerClock clock;
     private final TimerSessionStarter starter;
     private final Executor serial;
@@ -90,14 +91,15 @@ public final class TimerManager {
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     // Guarded by sessions. A live row can block input before its deadline is usable.
     private final Set<String> pending = new HashSet<>();
+    // Unlike unresolved boot recovery, a failed alarm still has a usable foreground deadline.
+    private final Set<String> unscheduled = new HashSet<>();
     private boolean ticking;
 
     public TimerManager(TimerSessionStore store, TimerScheduler scheduler,
                         TimerNotificationPublisher notifications, TimerClock clock,
                         Executor serial, AppLogger logger) {
         this.store = store;
-        this.scheduler = scheduler;
-        this.notifications = notifications;
+        this.platform = new TimerPlatform(scheduler, notifications, logger);
         this.clock = clock;
         this.starter = new TimerSessionStarter(clock);
         this.serial = serial;
@@ -117,6 +119,7 @@ public final class TimerManager {
                 synchronized (sessions) {
                     sessions.clear();
                     pending.clear();
+                    unscheduled.clear();
                     for (TimerSession stored : store.all()) {
                         Change change = updateLive(stored.id, current -> recover(current, false));
                         if (change.after == null) {
@@ -150,7 +153,7 @@ public final class TimerManager {
                 for (TimerSession old : start.replaced()) clearPlatformState(old);
                 TimerSession created = start.created();
                 sessions.put(created.id, created);
-                scheduler.schedule(created);
+                schedule(created);
             }
             publish();
         });
@@ -186,17 +189,14 @@ public final class TimerManager {
     private void clearPlatformState(TimerSession session) {
         sessions.remove(session.id);
         pending.remove(session.id);
-        // Deletion has committed. A late alarm will see a missing session.
-        try {
-            scheduler.cancel(session);
-        } catch (RuntimeException error) {
-            logger.error(TAG, "Could not cancel the removed timer alarm", error);
-        }
-        try {
-            notifications.cancel(session);
-        } catch (RuntimeException error) {
-            logger.error(TAG, "Could not dismiss the removed timer notification", error);
-        }
+        unscheduled.remove(session.id);
+        platform.cancelAlarm(session);
+        platform.dismiss(session);
+    }
+
+    private void schedule(TimerSession session) {
+        if (platform.schedule(session)) unscheduled.remove(session.id);
+        else unscheduled.add(session.id);
     }
 
     public void executionCommitted(Collection<TimerSession> removed) {
@@ -262,10 +262,13 @@ public final class TimerManager {
         }
         boolean recovered = pending.remove(after.id);
         if (after.state == TimerSession.State.RUNNING) {
-            if (recovered || !after.equals(cached)) scheduler.schedule(after);
-        } else if (change.before.state == TimerSession.State.RUNNING) {
-            scheduler.cancel(change.before);
-            if (after.state == TimerSession.State.FINISHED) notifications.publish(after);
+            if (recovered || !after.equals(cached) || unscheduled.contains(after.id)) schedule(after);
+            return;
+        }
+        unscheduled.remove(after.id);
+        if (change.before.state == TimerSession.State.RUNNING) {
+            platform.cancelAlarm(change.before);
+            if (after.state == TimerSession.State.FINISHED) platform.notifyFinished(after);
         }
     }
 
@@ -298,16 +301,17 @@ public final class TimerManager {
     public void refreshCapabilities() {
         boolean retry;
         synchronized (sessions) {
-            retry = !pending.isEmpty();
+            retry = !pending.isEmpty() || !unscheduled.isEmpty();
         }
         if (!retry) {
             publish();
             return;
         }
         serial.execute(() -> {
-            List<String> retryIds;
+            Set<String> retryIds;
             synchronized (sessions) {
-                retryIds = new ArrayList<>(pending);
+                retryIds = new HashSet<>(pending);
+                retryIds.addAll(unscheduled);
             }
             for (String id : retryIds) recoverLive(id);
             publish();
@@ -322,8 +326,8 @@ public final class TimerManager {
             waiting = Set.copyOf(pending);
         }
         copy.sort(Comparator.comparingInt(value -> value.notificationId));
-        return new Snapshot(copy, waiting, clock.elapsedRealtime(), scheduler.exactAlarmsAvailable(),
-                notifications.notificationsAvailable());
+        return new Snapshot(copy, waiting, clock.elapsedRealtime(), platform.exactAlarmsAvailable(),
+                platform.notificationsAvailable());
     }
 
     private void mutate(String id, Mutation mutation) {

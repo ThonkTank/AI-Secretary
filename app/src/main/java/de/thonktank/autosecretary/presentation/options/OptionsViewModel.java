@@ -19,6 +19,7 @@ import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.data.preferences.DisplayPreferences;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
+import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 import de.thonktank.autosecretary.presentation.observable.OptionsInvalidationRouting;
@@ -119,6 +120,7 @@ public final class OptionsViewModel extends ViewModel {
                 update = UpdateUiState.error(request.errorKind, request.message);
             }
         }
+        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         current = new OptionsScreenState(palette(display, clock.time()), display.themeMode,
                 display.focusStepLimit, display.restTimerDefaultSeconds, display.comboPolicy,
                 CalendarPermissionStatus.UNKNOWN,
@@ -440,13 +442,8 @@ public final class OptionsViewModel extends ViewModel {
         return DayPalette.at(time, DayPalette.Mode.valueOf(preferences.themeMode.name()));
     }
 
-    private static long sequenceOf(String requestId) {
-        if (requestId == null || !requestId.startsWith("options:")) return 0L;
-        try {
-            return Long.parseLong(requestId.substring("options:".length()));
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
+    private static long sequenceOf(String id) {
+        return RequestSequence.number("options:", id);
     }
 
     @Override protected void onCleared() {

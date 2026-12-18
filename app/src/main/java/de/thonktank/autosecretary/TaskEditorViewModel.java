@@ -16,6 +16,7 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.usecase.CatalogUseCases;
 import de.thonktank.autosecretary.editor.TaskEditorStateReducer;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
+import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 
 import java.io.File;
@@ -83,6 +84,7 @@ public final class TaskEditorViewModel extends ViewModel {
         boolean restoring = reference != null && !reference.isEmpty();
         current = new TaskEditorScreenState(restoring ? EditorUiState.loading(null) : EditorUiState.closed(), requests);
         state = StateFlowKt.MutableStateFlow(current);
+        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         savedState.setSavedStateProvider(SAVED_EDITOR, this::checkpointForHost);
         if (restoring) {
             Bundle previous = reference;
@@ -426,13 +428,8 @@ public final class TaskEditorViewModel extends ViewModel {
         savedState.set(SAVED_REQUESTS, requestAdapter.encode(current.requests));
     }
 
-    private static long sequenceOf(String requestId) {
-        if (requestId == null || !requestId.startsWith("task-editor:")) return 0L;
-        try {
-            return Long.parseLong(requestId.substring("task-editor:".length()));
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
+    private static long sequenceOf(String id) {
+        return RequestSequence.number("task-editor:", id);
     }
 
     static TaskSlot defaultSlot(LocalTime time) {

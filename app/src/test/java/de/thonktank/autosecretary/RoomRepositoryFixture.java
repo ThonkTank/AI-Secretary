@@ -1,5 +1,11 @@
 package de.thonktank.autosecretary;
 
+import java.util.List;
+
+import de.thonktank.autosecretary.data.local.TaskEntityMapper;
+import de.thonktank.autosecretary.data.local.TodayDao;
+import de.thonktank.autosecretary.domain.model.Occurrence;
+import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.usecase.FlowProgression;
 import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
@@ -28,7 +34,10 @@ final class RoomRepositoryFixture {
     final de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository graphDefinitions;
     final de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository graphRuns;
 
+    private final TodayDao history;
+
     RoomRepositoryFixture(AppDatabase database) {
+        history = database.today();
         transactions = new RoomTransactionRunner(database);
         catalog = new RoomCatalogRepository(database);
         steps = new RoomStepRepository(database, transactions);
@@ -39,6 +48,14 @@ final class RoomRepositoryFixture {
                 () -> database.getOpenHelper().getWritableDatabase(), steps);
         graphRuns = new de.thonktank.autosecretary.data.local.SqlFlowGraphRunRepository(
                 () -> database.getOpenHelper().getWritableDatabase());
+    }
+
+    List<Occurrence> allOccurrences() {
+        return history.allOccurrences().stream().map(new TaskEntityMapper()::toDomain).toList();
+    }
+
+    List<Occurrence> occurrences(TaskId task) {
+        return history.occurrencesForTask(task.value).stream().map(new TaskEntityMapper()::toDomain).toList();
     }
 
     TodayExecution execution(Clock clock) {
@@ -53,6 +70,6 @@ final class RoomRepositoryFixture {
     de.thonktank.autosecretary.domain.usecase.LoadDashboard dashboard() {
         return new de.thonktank.autosecretary.domain.usecase.LoadDashboard(catalog, steps, today, placements,
                 transactions, new de.thonktank.autosecretary.domain.usecase.LoadGraphFlowSheets(
-                catalog, steps, today, flows, graphDefinitions, graphRuns, transactions));
+                steps, today, flows, graphDefinitions, graphRuns));
     }
 }

@@ -12,6 +12,14 @@ import org.robolectric.RobolectricTestRunner;
 public final class AgentJsonCodecRobolectricTest {
     private final AgentJsonCodec codec = new AgentJsonCodec();
 
+    @Test public void proposalRejectsOverlongTitlesInsteadOfShorteningThem() {
+        String limit = "x".repeat(120);
+        TaskDefinition task = TaskDefinition.basic(limit, TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of());
+        String json = codec.proposal(new AgentTaskChangeSet("p", "Neu", List.of(AgentTaskOperation.create(task))));
+        assertEquals(limit, codec.proposal(json).operations.get(0).definition.title);
+        assertThrows(IllegalArgumentException.class, () -> codec.proposal(json.replace(limit, limit + "x")));
+    }
+
     @Test public void fullTaskProposalRoundTripsAndKeepsConfirmationFingerprint() throws Exception {
         TaskStepDefinition step = new TaskStepDefinition(null, 0, "Kniebeugen", 0, 0,
                 new StepPrescription(StepAmount.setsReps(3, 8), RestTimerPolicy.custom(75)),

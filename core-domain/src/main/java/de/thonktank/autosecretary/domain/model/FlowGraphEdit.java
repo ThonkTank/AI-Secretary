@@ -4,6 +4,8 @@ import java.util.*;
 
 /** Uncommitted two-sheet editor input; graph keys may be temporary, persisted IDs never are. */
 public final class FlowGraphEdit {
+    public static final String INVALID_NAME = "Ablaufname muss 1 bis " + TaskTitle.MAX_LENGTH + " Zeichen enthalten";
+
     public final TaskId taskId;
     public final String name;
     public final FlowTileGraph graph;
@@ -15,10 +17,9 @@ public final class FlowGraphEdit {
     public FlowGraphEdit(TaskId taskId, String name, FlowTileGraph graph, List<TaskStepDefinition> steps,
                          Map<String, FlowDelayPolicy> waits, List<Resource> resources,
                          List<Binding> bindings) {
-        if (name == null || name.trim().isEmpty() || name.trim().length() > 120)
-            throw new IllegalArgumentException("Ablaufname muss 1 bis 120 Zeichen enthalten");
+        if (!TaskTitle.isValid(name)) throw new IllegalArgumentException(INVALID_NAME);
         this.taskId = taskId;
-        this.name = name.trim();
+        this.name = TaskTitle.normalize(name);
         this.graph = Objects.requireNonNull(graph);
         this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
         this.waits = Collections.unmodifiableMap(new LinkedHashMap<>(waits));

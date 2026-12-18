@@ -41,8 +41,7 @@ public final class TaskDefinition {
                           Integer boundWeeks, Integer remainingCount, LocalDate deadlineOn,
                           String note, MissedOccurrenceMode missedOccurrenceMode,
                           List<TaskStepDefinition> steps) {
-        if (title == null || title.trim().isEmpty() || title.trim().length() > 120)
-            throw new IllegalArgumentException("Task title must contain 1 to 120 characters");
+        this.title = TaskTitle.requireValid(title);
         if (estimatedMinutes != null && estimatedMinutes < 1)
             throw new IllegalArgumentException("Estimated duration must be positive");
         if (fallbackSlot == null || recurrence == null || boundKind == null
@@ -86,7 +85,6 @@ public final class TaskDefinition {
                     step.prescription, step.note, step.activationKind)
                     : step);
         }
-        this.title = title.trim();
         this.estimatedMinutes = estimatedMinutes;
         this.fallbackSlot = fallbackSlot;
         this.recurrence = recurrence;

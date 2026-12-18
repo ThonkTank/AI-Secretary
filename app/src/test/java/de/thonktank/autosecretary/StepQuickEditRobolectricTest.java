@@ -841,7 +841,7 @@ public final class StepQuickEditRobolectricTest {
         UiPreferences preferences = new UiPreferences(context, logger);
         invalidations = new PresentationInvalidationSource(new DatabaseInvalidationSource(db),
                 new CalendarInvalidationSource(calendar), new PreferenceInvalidationSource(preferences),
-                new ClockInvalidationSource(clock, observer -> () -> { }), Runnable::run);
+                TestClockSignals.utc(clock, observer -> () -> { }), Runnable::run);
         AndroidUiTextProvider texts = new AndroidUiTextProvider(context);
         DashboardPresenter presenter = new DashboardPresenter(clock, cases.today.loadDashboard,
                 DashboardTexts.projection(texts), cases.currentDay(() -> { }));

@@ -5,6 +5,8 @@ import de.thonktank.autosecretary.domain.schedule.TaskScheduleService;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.ScheduleCalculator;
 import de.thonktank.autosecretary.domain.model.Task;
+import de.thonktank.autosecretary.domain.model.TaskOrdering;
+import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
@@ -18,7 +20,6 @@ import java.util.List;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 public final class CreateTask {
-    private static final long CATALOG_ORDER_STEP = 1_024L;
     private final CatalogRepository catalog;
     private final StepRepository steps;
     private final TodayRepository today;
@@ -44,15 +45,13 @@ public final class CreateTask {
         TaskId taskId = TaskId.of(ids.nextId());
         Task task = Task.create(taskId, definition,
                 ScheduleCalculator.firstDue(definition.recurrence,
-                        definition.weekdayMask, clock.today()), nextCatalogOrder());
+                        definition.weekdayMask, clock.today()),
+                TaskOrdering.nextCatalogOrder(catalog.maxCatalogOrder()));
         catalog.insertTask(task);
         steps.insertTemplates(templates(task.id, definition.steps));
-        new TaskScheduleService(catalog, today, transactions, ids).create(task, definition);
+        new TaskScheduleService(catalog, today, transactions, ids)
+                .sync(task.id, new TaskSchedule(List.of()), definition);
         return taskId;
-    }
-
-    private long nextCatalogOrder() {
-        return Math.max(0, catalog.maxCatalogOrder()) + CATALOG_ORDER_STEP;
     }
 
     private List<TaskStepTemplate> templates(TaskId taskId,

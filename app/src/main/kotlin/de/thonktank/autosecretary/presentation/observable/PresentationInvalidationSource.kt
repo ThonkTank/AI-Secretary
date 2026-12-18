@@ -76,6 +76,7 @@ class PresentationInvalidationSource internal constructor(
     displayPreferenceChanges: Flow<DisplayPreferences>,
     calendarPolicyChanges: Flow<CalendarPolicy>,
     clockChanges: Flow<ClockSnapshot>,
+    currentClock: () -> ClockSnapshot,
     sharingDispatcher: CoroutineDispatcher,
 ) : Closeable {
     constructor(
@@ -89,6 +90,7 @@ class PresentationInvalidationSource internal constructor(
         displayPreferenceChanges = preferenceInvalidations.displayPreferences,
         calendarPolicyChanges = preferenceInvalidations.calendarPolicy,
         clockChanges = clockInvalidations.changes,
+        currentClock = clockInvalidations::currentSnapshot,
         sharingDispatcher = Dispatchers.Default,
     )
 
@@ -105,6 +107,7 @@ class PresentationInvalidationSource internal constructor(
         displayPreferenceChanges = preferenceInvalidations.displayPreferences,
         calendarPolicyChanges = preferenceInvalidations.calendarPolicy,
         clockChanges = clockInvalidations.changes,
+        currentClock = clockInvalidations::currentSnapshot,
         sharingDispatcher = sharingExecutor.asCoroutineDispatcher(),
     )
 
@@ -149,7 +152,6 @@ class PresentationInvalidationSource internal constructor(
                 clock = snapshot,
             )
         },
-        widgetHostChanges,
     ).shareIn(
         scope = scope,
         started = SharingStarted.WhileSubscribed(
@@ -165,9 +167,10 @@ class PresentationInvalidationSource internal constructor(
     val catalogChanges: Flow<PresentationInvalidation> = forTarget(
         PresentationInvalidationTarget.CATALOG,
     )
-    val widgetChanges: Flow<PresentationInvalidation> = forTarget(
-        PresentationInvalidationTarget.WIDGETS,
-    )
+    // Preparation and the interruptible read share one instant, including on host changes.
+    val widgetChanges = forTarget(PresentationInvalidationTarget.WIDGETS).map { event ->
+        if (event.clock != null) event else event.copy(clock = currentClock())
+    }
     val flowRunChanges: Flow<PresentationInvalidation> = forTarget(
         PresentationInvalidationTarget.FLOW_RUNS,
     )
@@ -186,15 +189,20 @@ class PresentationInvalidationSource internal constructor(
         target: PresentationInvalidationTarget,
     ): Flow<PresentationInvalidation> = channelFlow {
         val initialDelivered = CompletableDeferred<Unit>()
-        val sharedCollection = launch(start = CoroutineStart.UNDISPATCHED) {
-            shared.filter { target in it.targets }.collect { event ->
+        fun subscribe(events: Flow<PresentationInvalidation>) = launch(start = CoroutineStart.UNDISPATCHED) {
+            events.collect { event ->
                 initialDelivered.await()
                 send(event)
             }
         }
+        val sharedCollection = subscribe(shared.filter { target in it.targets })
+        // A resize after INITIAL must reach the widget even while shareIn is still starting.
+        val hostCollection = if (target == PresentationInvalidationTarget.WIDGETS)
+            subscribe(widgetHostChanges) else null
         send(PresentationInvalidation.initial(target))
         initialDelivered.complete(Unit)
         closed.await()
+        hostCollection?.cancelAndJoin()
         sharedCollection.cancelAndJoin()
     }
 

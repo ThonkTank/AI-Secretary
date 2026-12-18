@@ -142,7 +142,7 @@ public final class DashboardCharacterizationTest {
                 recorded, action -> { }, "test", new RewardAnchorRegistry(),
                 action -> { }, (filter, order) -> { });
         List<CalendarEventSnapshot> events = Collections.singletonList(
-                new CalendarEventSnapshot("12:00", "Termin", 12 * 60));
+                new CalendarEventSnapshot("12:00", "Termin", java.time.ZonedDateTime.parse("2026-08-17T12:00Z")));
         TodayUiModel dashboardState = new TodayUiModel(new XpProgress(10), null,
                 java.util.Arrays.asList(
                         TimelineItemUiModel.task(FocusTaskFixtures.timeline(
