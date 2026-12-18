@@ -8,6 +8,7 @@ import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.FlowChainFixtures;
 import de.thonktank.autosecretary.presentation.today.FlowChainUiModel;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -29,8 +30,9 @@ public final class WidgetContentReaderTest {
                 new WidgetDashboardMapper((id, args) -> ""));
         // The clock signal was captured before midnight; preparation crosses the boundary.
         // No subsequent invalidation has arrived yet.
-        reader.prepare(INITIAL, yesterday, 0L);
-        reader.loadPrepared(DayPalette.at(LocalTime.MIDNIGHT, DayPalette.Mode.AUTO));
+        Instant beforeMidnight = Instant.parse("2026-08-21T23:59:59Z");
+        reader.prepare(INITIAL, yesterday, beforeMidnight.toEpochMilli());
+        reader.loadPrepared(DayPalette.at(LocalTime.of(23, 59), DayPalette.Mode.AUTO), beforeMidnight);
         assertEquals(actualDay.get(), readDay.get());
     }
 
@@ -49,33 +51,33 @@ public final class WidgetContentReaderTest {
                 }, new WidgetDashboardMapper((id, args) -> ""));
         var palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO);
         reader.prepare(INITIAL, day, 0L);
-        reader.loadPrepared(palette);
+        reader.loadPrepared(palette, Instant.ofEpochMilli(0));
         for (int tick = 1; tick <= 10; tick++) {
             for (var cause : List.of(CLOCK, WIDGET_HOST, DISPLAY_PREFERENCES)) {
                 reader.prepare(cause, day, tick);
-                reader.loadPrepared(palette);
+                reader.loadPrepared(palette, Instant.ofEpochMilli(tick));
             }
         }
         assertEquals(1, preparations.get());
         assertEquals(1, reads.get());
         assertEquals(31, calendars.get());
         reader.prepare(CLOCK, day, 20L);
-        reader.loadPrepared(palette);
+        reader.loadPrepared(palette, Instant.ofEpochMilli(20));
         assertEquals(2, preparations.get());
         assertEquals(2, reads.get());
         reader.prepare(DATABASE, day, 21L);
         // A host event supersedes the pending read, but cannot undo its invalidation.
         reader.prepare(WIDGET_HOST, day, 22L);
-        reader.loadPrepared(palette);
+        reader.loadPrepared(palette, Instant.ofEpochMilli(22));
         assertEquals(3, reads.get());
         reader.prepare(CALENDAR, day, 23L);
-        reader.loadPrepared(palette);
+        reader.loadPrepared(palette, Instant.ofEpochMilli(23));
         assertEquals(3, preparations.get());
         assertEquals(3, reads.get());
         assertEquals(34, calendars.get());
         actualDay.set(day.plusDays(1));
         reader.prepare(CLOCK, day.plusDays(1), 24L);
-        reader.loadPrepared(palette);
+        reader.loadPrepared(palette, Instant.ofEpochMilli(24));
         assertEquals(4, preparations.get());
         assertEquals(4, reads.get());
         assertEquals(35, calendars.get());

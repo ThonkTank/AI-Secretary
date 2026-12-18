@@ -144,8 +144,7 @@ public final class FlowRunsViewModel extends ViewModel {
                                               @NonNull CreationExtras extras) {
             if (!modelClass.isAssignableFrom(FlowRunsViewModel.class))
                 throw new IllegalArgumentException("Unsupported ViewModel " + modelClass);
-            long nowEpochMillis = container.clock.now().atZone(container.zones.zoneId())
-                    .toInstant().toEpochMilli();
+            long nowEpochMillis = container.moments.nowEpochMillis();
             return (T) new FlowRunsViewModel(container.flows.loadFlowRuns::execute,
                     container.currentDay::activateReadyFlows,
                     (runId, waitId, readyAt) -> {

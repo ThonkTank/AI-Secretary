@@ -230,7 +230,7 @@ public final class CalendarRepository implements CalendarDataSource {
                 : local.format(DateTimeFormatter.ofPattern("HH:mm", Locale.GERMANY));
         return new CalendarEventSnapshot(time,
                 title == null || title.trim().isEmpty() ? texts.text(R.string.calendar_untitled) : title,
-                allDay ? 0 : local.getHour() * 60 + local.getMinute());
+                allDay ? null : local);
     }
 
     private void invalidate() {

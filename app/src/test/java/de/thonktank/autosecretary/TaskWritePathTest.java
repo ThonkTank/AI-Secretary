@@ -235,7 +235,8 @@ public final class TaskWritePathTest {
                 new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(context))
                 .map(app.today.loadDashboard.execute(day), day),
             new de.thonktank.autosecretary.calendar.CalendarResult.Success(List.of()),
-            DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT));
+            DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT),
+            day.atTime(LocalTime.NOON).toInstant(java.time.ZoneOffset.UTC));
         var ui = new de.thonktank.autosecretary.widget.WidgetPresenter(context)
             .present(data, WidgetSizeClassifier.Size.WIDE);
         assertEquals(de.thonktank.autosecretary.widget.WidgetUiModel.PrimaryAction.COMPLETE_OCCURRENCE, ui.primaryAction);
