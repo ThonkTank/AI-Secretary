@@ -19,7 +19,7 @@ sealed interface FlowEditorForm {
             fun open(draft: FlowEditorDraft, id: String?): Step {
                 val step = id?.let { draft.step(it) }
                 val wait = id?.let { draft.waits.getValue(it) } ?: FlowDelayPolicy.fixed(0)
-                val days = if (id in draft.graph.roots() || id == null && draft.steps.isEmpty())
+                val days = if (draft.graph.isRoot(id) || id == null && draft.steps.isEmpty())
                     (step?.intervalDays ?: 1).toString() else null
                 return Step(id, step?.text.orEmpty(), FlowWaitInput.fromPolicy(wait), days)
             }

@@ -77,7 +77,7 @@ public final class FlowEditorDraft {
         validateForSave();
         List<TaskStepDefinition> definitions = new ArrayList<>();
         for (int i = 0; i < steps.size(); i++) definitions.add(steps.get(i).definition(i, false,
-                graph.roots().contains(steps.get(i).id) ? StepActivationKind.SCHEDULED : StepActivationKind.FOLLOW_UP));
+                graph.isRoot(steps.get(i).id) ? StepActivationKind.SCHEDULED : StepActivationKind.FOLLOW_UP));
         List<FlowGraphEdit.Binding> bindings = new ArrayList<>();
         for (FlowGraphEdit.Lease lease : capacities.leases)
             bindings.add(new FlowGraphEdit.Binding(lease, releaseAfterWait.getOrDefault(lease.key, false)));
@@ -122,7 +122,7 @@ public final class FlowEditorDraft {
     }
 
     public FlowEditorDraft cadence(String id, int days) {
-        if (!graph.roots().contains(id) || days < 1)
+        if (!graph.isRoot(id) || days < 1)
             throw new IllegalArgumentException("Nur Starts besitzen einen Rhythmus");
         List<EditorStepState> next = new ArrayList<>();
         for (EditorStepState step : steps)

@@ -2,11 +2,13 @@ package de.thonktank.autosecretary.domain.model;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.PriorityQueue;
 import java.util.Set;
 
 /**
@@ -19,27 +21,32 @@ public final class FlowTileGraph {
     public final List<Link> links;
     private final Map<String, List<String>> incoming = new LinkedHashMap<>();
     private final Map<String, List<String>> outgoing = new LinkedHashMap<>();
+    private final List<String> roots;
+    private final List<String> topologicalOrder;
 
     public FlowTileGraph(List<String> stepIds, List<Link> links) {
         if (stepIds == null || links == null)
             throw new FlowDefinitionException("Ablauf ist unvollständig");
         this.stepIds = Collections.unmodifiableList(new ArrayList<>(stepIds));
         this.links = Collections.unmodifiableList(new ArrayList<>(links));
-        for (String id : stepIds) {
+        for (String id : this.stepIds) {
             if (id == null || id.trim().isEmpty() || incoming.containsKey(id))
                 throw new FlowDefinitionException("Schritt-ID fehlt oder ist doppelt");
             incoming.put(id, new ArrayList<>());
             outgoing.put(id, new ArrayList<>());
         }
         Set<Link> unique = new LinkedHashSet<>();
-        for (Link link : links) {
+        for (Link link : this.links) {
             if (link == null || !incoming.containsKey(link.source)
                     || !incoming.containsKey(link.target) || !unique.add(link))
                 throw new FlowDefinitionException("Verbindung fehlt, ist doppelt oder verweist auf fremde Schritte");
             incoming.get(link.target).add(link.source);
             outgoing.get(link.source).add(link.target);
         }
-        topologicalOrder();
+        List<String> starts = new ArrayList<>();
+        for (String id : this.stepIds) if (isRoot(id)) starts.add(id);
+        roots = Collections.unmodifiableList(starts);
+        topologicalOrder = computeOrder();
     }
 
     public List<String> predecessors(String id) {
@@ -52,27 +59,41 @@ public final class FlowTileGraph {
         return Collections.unmodifiableList(outgoing.get(id));
     }
 
-    public List<String> roots() {
-        List<String> result = new ArrayList<>();
-        for (String id : stepIds) if (incoming.get(id).isEmpty()) result.add(id);
-        return Collections.unmodifiableList(result);
+    public boolean isRoot(String id) {
+        List<String> parents = incoming.get(id);
+        return parents != null && parents.isEmpty();
     }
 
-    /** Stable Kahn ordering, used for layout/migration only, never to serialize execution. */
+    public List<String> roots() {
+        return roots;
+    }
+
     public List<String> topologicalOrder() {
-        Map<String, Integer> remaining = new LinkedHashMap<>();
-        for (String id : stepIds) remaining.put(id, incoming.get(id).size());
-        List<String> result = new ArrayList<>();
-        while (result.size() < stepIds.size()) {
-            String next = null;
-            for (String id : stepIds)
-                if (remaining.get(id) == 0) { next = id; break; }
-            if (next == null) throw new FlowDefinitionException("Ablauf enthält einen Kreis");
-            result.add(next);
-            remaining.put(next, -1);
-            for (String target : outgoing.get(next))
-                remaining.put(target, remaining.get(target) - 1);
+        return topologicalOrder;
+    }
+
+    /** A newly ready step can precede one already waiting. Break ties by original tile index. */
+    private List<String> computeOrder() {
+        Map<String, Integer> index = new HashMap<>();
+        int[] remaining = new int[stepIds.size()];
+        PriorityQueue<Integer> ready = new PriorityQueue<>();
+        for (int i = 0; i < stepIds.size(); i++) {
+            String id = stepIds.get(i);
+            index.put(id, i);
+            remaining[i] = incoming.get(id).size();
+            if (remaining[i] == 0) ready.add(i);
         }
+        List<String> result = new ArrayList<>(stepIds.size());
+        while (!ready.isEmpty()) {
+            String next = stepIds.get(ready.remove());
+            result.add(next);
+            for (String target : outgoing.get(next)) {
+                int i = index.get(target);
+                if (--remaining[i] == 0) ready.add(i);
+            }
+        }
+        if (result.size() != stepIds.size())
+            throw new FlowDefinitionException("Ablauf enthält einen Kreis");
         return Collections.unmodifiableList(result);
     }
 
