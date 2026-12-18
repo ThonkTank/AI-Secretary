@@ -209,6 +209,10 @@ public final class InMemoryExecutionRepository {
         for (TaskScheduleEntry value : values) schedule.put(value.id, value);
     }
     public synchronized void deleteScheduleEntry(String id) { schedule.remove(id); }
+    public synchronized long maxScheduleOrder(TaskSlot slot) {
+        return schedule.values().stream().filter(entry -> entry.slot == slot)
+                .mapToLong(entry -> entry.displayOrder).max().orElse(0);
+    }
     public synchronized List<TaskScheduleEntry> scheduleEntries() {
         List<TaskScheduleEntry> result = new ArrayList<>(schedule.values());
         result.sort(scheduleOrder());

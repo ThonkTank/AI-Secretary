@@ -47,6 +47,9 @@ public final class RoomCatalogRepository implements CatalogRepository {
     }
 
     @Override public void deleteScheduleEntry(String id) { dao.deleteScheduleEntry(id); }
+    @Override public long maxScheduleOrder(TaskSlot slot) {
+        return dao.maxScheduleOrder(slot.storageCode);
+    }
     @Override public List<TaskScheduleEntry> scheduleEntries() {
         return mapScheduleEntries(dao.scheduleEntries());
     }
@@ -54,7 +57,7 @@ public final class RoomCatalogRepository implements CatalogRepository {
         return mapScheduleEntries(dao.scheduleEntries(taskId.value));
     }
     @Override public List<TaskScheduleEntry> scheduleEntries(TaskSlot slot) {
-        return mapScheduleEntries(dao.scheduleEntriesInSlot(slot.name()));
+        return mapScheduleEntries(dao.scheduleEntriesInSlot(slot.storageCode));
     }
     @Override public List<TaskScheduleEntry> scheduleEntriesFor(List<TaskId> taskIds) {
         if (taskIds.isEmpty()) return new ArrayList<>();

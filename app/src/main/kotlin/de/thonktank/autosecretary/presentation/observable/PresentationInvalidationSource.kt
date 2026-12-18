@@ -152,7 +152,6 @@ class PresentationInvalidationSource internal constructor(
                 clock = snapshot,
             )
         },
-        widgetHostChanges,
     ).shareIn(
         scope = scope,
         started = SharingStarted.WhileSubscribed(
@@ -190,15 +189,20 @@ class PresentationInvalidationSource internal constructor(
         target: PresentationInvalidationTarget,
     ): Flow<PresentationInvalidation> = channelFlow {
         val initialDelivered = CompletableDeferred<Unit>()
-        val sharedCollection = launch(start = CoroutineStart.UNDISPATCHED) {
-            shared.filter { target in it.targets }.collect { event ->
+        fun subscribe(events: Flow<PresentationInvalidation>) = launch(start = CoroutineStart.UNDISPATCHED) {
+            events.collect { event ->
                 initialDelivered.await()
                 send(event)
             }
         }
+        val sharedCollection = subscribe(shared.filter { target in it.targets })
+        // A resize after INITIAL must reach the widget even while shareIn is still starting.
+        val hostCollection = if (target == PresentationInvalidationTarget.WIDGETS)
+            subscribe(widgetHostChanges) else null
         send(PresentationInvalidation.initial(target))
         initialDelivered.complete(Unit)
         closed.await()
+        hostCollection?.cancelAndJoin()
         sharedCollection.cancelAndJoin()
     }
 
