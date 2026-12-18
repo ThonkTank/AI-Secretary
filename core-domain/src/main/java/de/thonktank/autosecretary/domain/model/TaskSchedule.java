@@ -3,6 +3,7 @@ package de.thonktank.autosecretary.domain.model;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -25,22 +26,26 @@ public final class TaskSchedule {
 
     private final List<TaskScheduleEntry> entries;
     private final Map<TaskId, List<TaskScheduleEntry>> byTask = new HashMap<>();
+    private final Map<TaskSlot, Map<TaskId, Integer>> ranks = new EnumMap<>(TaskSlot.class);
 
     public TaskSchedule(List<TaskScheduleEntry> entries) {
         if (entries == null) throw new IllegalArgumentException("Schedule entries are required");
         List<TaskScheduleEntry> copied = new ArrayList<>();
         Set<String> ids = new HashSet<>();
-        Set<String> placements = new HashSet<>();
         for (TaskScheduleEntry entry : entries) {
-            if (entry == null || !ids.add(entry.id)
-                    || !placements.add(key(entry.taskId, entry.slot)))
+            if (entry == null || !ids.add(entry.id))
                 throw new IllegalArgumentException("Schedule entries must have unique ids and slots");
             copied.add(entry);
         }
         copied.sort(ORDER);
         this.entries = Collections.unmodifiableList(copied);
-        for (TaskScheduleEntry entry : copied)
+        for (TaskScheduleEntry entry : copied) {
+            Map<TaskId, Integer> slot = ranks.computeIfAbsent(entry.slot, ignored -> new HashMap<>());
+            if (slot.put(entry.taskId, slot.size() + 1) != null)
+                throw new IllegalArgumentException("Schedule entries must have unique ids and slots");
             byTask.computeIfAbsent(entry.taskId, ignored -> new ArrayList<>()).add(entry);
+        }
+        ranks.replaceAll((slot, values) -> Collections.unmodifiableMap(values));
         byTask.replaceAll((id, values) -> Collections.unmodifiableList(values));
     }
 
@@ -63,10 +68,13 @@ public final class TaskSchedule {
         return values.get(0);
     }
 
+    /** One-based ranks in display order, with entry ID breaking ties. */
+    public Map<TaskId, Integer> ranks(TaskSlot slot) {
+        return ranks.getOrDefault(slot, Collections.emptyMap());
+    }
+
     public boolean contains(TaskId taskId, TaskSlot slot) {
-        for (TaskScheduleEntry entry : placements(taskId))
-            if (entry.slot == slot) return true;
-        return false;
+        return ranks(slot).containsKey(taskId);
     }
 
     public long nextOrder(TaskSlot slot) {
@@ -114,8 +122,6 @@ public final class TaskSchedule {
         List<TaskScheduleEntry> values = new ArrayList<>();
         for (TaskScheduleEntry entry : entries)
             if (entry.slot == slot && !entry.id.equals(excludedId)) values.add(entry);
-        values.sort(Comparator.comparingLong((TaskScheduleEntry value) -> value.displayOrder)
-                .thenComparing(value -> value.id));
         return values;
     }
 
@@ -133,10 +139,6 @@ public final class TaskSchedule {
         for (int index = 0; index < values.size(); index++)
             if (values.get(index).id.equals(id)) return index;
         return -1;
-    }
-
-    private static String key(TaskId taskId, TaskSlot slot) {
-        return taskId.value + '|' + slot.name();
     }
 
     public static final class Mutation {

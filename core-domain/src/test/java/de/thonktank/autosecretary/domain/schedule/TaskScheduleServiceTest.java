@@ -46,6 +46,7 @@ public final class TaskScheduleServiceTest {
                 TaskSlot.MIDDAY, 7_168));
         store.add(open("mo", morningTask.id, TaskSlot.MORNING, 9));
         store.add(open("eo", eveningTask.id, TaskSlot.EVENING, 8));
+        store.add(open("older", TaskId.of("no-placement"), TaskSlot.EVENING, 1));
         store.add(open("uo", untouched.id, TaskSlot.MIDDAY, 77));
 
         ScheduleMoveResult result = new TaskScheduleService(store.catalog, store.today,
@@ -56,6 +57,9 @@ public final class TaskScheduleServiceTest {
         assertEquals(ScheduleMoveResult.MOVED, result);
         assertEquals(EnumSet.of(TaskSlot.MORNING, TaskSlot.EVENING), store.readSlots);
         assertFalse(store.readSlots.contains(TaskSlot.MIDDAY));
+        assertEquals(1, store.occurrences.get("eo").sortOrder);
+        assertEquals(2, store.occurrences.get("mo").sortOrder);
+        assertEquals(3, store.occurrences.get("older").sortOrder);
         assertEquals(77, store.occurrences.get("uo").sortOrder);
         assertEquals(TaskSlot.MIDDAY, store.schedule.get("u").slot);
     }

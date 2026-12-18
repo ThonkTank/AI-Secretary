@@ -10,7 +10,11 @@ import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
+import de.thonktank.autosecretary.domain.model.StepActivationKind;
+import de.thonktank.autosecretary.domain.model.StepAmount;
+import de.thonktank.autosecretary.domain.model.StepPrescription;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
+import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
@@ -26,6 +30,7 @@ import org.junit.Test;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Collections;
+import java.util.List;
 
 public final class ScheduleAwareComboDecayTest {
     private static final LocalDate MONDAY = LocalDate.of(2026, 8, 24);
@@ -151,6 +156,72 @@ public final class ScheduleAwareComboDecayTest {
         var outstanding = fixture.repository.openComboObligations(ComboProgress.taskOwner(latest.taskId), latest.slot);
         assertEquals(1, outstanding.size());
         assertEquals(MONDAY.plusDays(1), outstanding.get(0).scheduledOn);
+    }
+
+    @Test public void collapsedBacklogKeepsFirstDueOrderAndAllDatedObligations() {
+        Fixture fixture = backlog(MissedOccurrenceMode.COLLAPSE);
+        assertEquals(2, fixture.repository.openOccurrences().size());
+        assertSteps(fixture, MONDAY.plusDays(2), TaskSlot.MORNING, "repeat", "wed");
+        assertSteps(fixture, MONDAY.plusDays(2), TaskSlot.EVENING, "repeat");
+    }
+
+    @Test public void accumulatedBacklogKeepsStepsAndObligationsOnTheirOwnDates() {
+        Fixture fixture = backlog(MissedOccurrenceMode.ACCUMULATE);
+        assertEquals(5, fixture.repository.openOccurrences().size());
+        for (TaskSlot slot : List.of(TaskSlot.MORNING, TaskSlot.EVENING)) {
+            assertSteps(fixture, MONDAY, slot, "repeat");
+            assertSteps(fixture, MONDAY.plusDays(1), slot);
+        }
+        assertSteps(fixture, MONDAY.plusDays(2), TaskSlot.MORNING, "wed", "repeat");
+    }
+
+    private static Fixture backlog(MissedOccurrenceMode mode) {
+        Fixture fixture = new Fixture(ComboPolicy.defaults());
+        var repository = fixture.repository;
+        var prescription = StepPrescription.forAmount(StepAmount.none());
+        int monday = 1, wednesday = 1 << 2;
+        var task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, fixture.clock, fixture.ids).execute(
+                new TaskDefinition("Training", null, TaskSlot.MORNING, Recurrence.DAILY,
+                        1, 0, TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
+                        TaskBoundKind.N_TIMES, null, null, 5, null, "", mode, List.of(
+                        new TaskStepDefinition("wed", 0, "Mittwoch", wednesday, 0,
+                                prescription, "", StepActivationKind.SCHEDULED),
+                        new TaskStepDefinition("repeat", 1, "Mo und Mi", monday | wednesday, 0,
+                                prescription, "", StepActivationKind.SCHEDULED))));
+        fixture.clock.date = MONDAY.plusDays(2);
+        assertTrue(fixture.materialize.execute());
+        assertEquals(9, repository.comboObligations().size());
+        String taskOwner = ComboProgress.taskOwner(task);
+        String repeat = ComboProgress.stepOwner("repeat");
+        for (TaskSlot slot : List.of(TaskSlot.MORNING, TaskSlot.EVENING)) {
+            LocalDate mondayExecution = mode == MissedOccurrenceMode.COLLAPSE ? fixture.clock.date : MONDAY;
+            LocalDate tuesdayExecution = mode == MissedOccurrenceMode.COLLAPSE ? fixture.clock.date : MONDAY.plusDays(1);
+            assertOwners(repository, slot, MONDAY, mondayExecution, taskOwner, repeat);
+            assertOwners(repository, slot, MONDAY.plusDays(1), tuesdayExecution, taskOwner);
+        }
+        assertOwners(repository, TaskSlot.MORNING, fixture.clock.date, fixture.clock.date,
+                taskOwner, repeat, ComboProgress.stepOwner("wed"));
+        return fixture;
+    }
+
+    private static void assertOwners(InMemoryExecutionRepository repository, TaskSlot slot,
+                                     LocalDate due, LocalDate execution, String... owners) {
+        var actual = repository.comboObligations().stream()
+                .filter(row -> row.slot == slot && row.scheduledOn.equals(due))
+                .filter(row -> {
+                    Occurrence occurrence = repository.findOccurrence(row.occurrenceId);
+                    return occurrence.slot == slot && occurrence.scheduledOn.equals(execution);
+                }).map(row -> row.ownerId).sorted().toList();
+        assertEquals(List.of(owners).stream().sorted().toList(), actual);
+    }
+
+    private static void assertSteps(Fixture fixture, LocalDate date, TaskSlot slot, String... ids) {
+        Occurrence occurrence = fixture.repository.openOccurrences().stream()
+                .filter(row -> row.slot == slot && row.scheduledOn.equals(date))
+                .findFirst().orElseThrow();
+        assertEquals(List.of(ids), fixture.repository.occurrenceSteps(occurrence.id).stream()
+                .map(step -> step.sourceTemplateId).toList());
     }
 
     private static final class Fixture {
