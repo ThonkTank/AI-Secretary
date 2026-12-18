@@ -13,6 +13,7 @@ public final class Dashboard {
     public final int xp;
     public final List<DashboardTask> tasks;
     public final List<DashboardTask> additionalExecutions;
+    /** Accounts referenced by this projection, including transferred steps and frozen runs. */
     public final Map<String, ComboProgress> combos;
     public final List<FlowRunSummary> flowRuns;
     public final List<FlowTaskSheet> flowTaskSheets;

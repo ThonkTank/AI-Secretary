@@ -1048,7 +1048,7 @@ public final class XpComboRobolectricTest {
                 bookings.stream().map(b -> b.target + "|" + b.kind + "|" + b.occurrenceStepId
                         + "|" + b.xpDelta + "|" + b.comboPointDelta + "|" + b.bookedOn
                         + "|" + b.plannedXp).sorted().toList(),
-                repository.today.combos().stream().map(c -> c.ownerId + "|" + c.points
+                database.today().allCombos().stream().map(c -> c.ownerId + "|" + c.points
                         + "|" + c.settledThroughOn).sorted().toList(),
                 repository.today.openComboObligations().stream()
                         .map(o -> o.id + "|" + o.occurrenceId).sorted().toList());

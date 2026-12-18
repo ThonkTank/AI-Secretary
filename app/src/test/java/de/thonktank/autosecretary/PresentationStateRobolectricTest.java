@@ -1247,12 +1247,13 @@ public final class PresentationStateRobolectricTest {
 
         calendarInvalidations.materializeExternalChange();
 
-        long unfilteredTaskInventoryReads = databaseQueries.stream()
+        long inventoryReads = databaseQueries.stream()
                 .map(value -> value.trim().toLowerCase(java.util.Locale.ROOT))
-                .filter(value -> value.equals("select * from tasks"))
+                .filter(value -> value.equals("select * from tasks")
+                        || value.startsWith("select * from tasks where (archived="))
                 .count();
         assertEquals("Calendar changes reuse the existing task dashboard",
-                0L, unfilteredTaskInventoryReads);
+                0L, inventoryReads);
     }
 
     @Test public void managementCatalogSkipsAnUnrelatedRoomWriteAndReloadsChangedTasks() {
@@ -1304,7 +1305,7 @@ public final class PresentationStateRobolectricTest {
         assertEquals(first, value().today().focus.steps.get(2).id);
         long dashboardReads = databaseQueries.stream()
                 .map(sql -> sql.trim().toLowerCase(java.util.Locale.ROOT))
-                .filter(sql -> sql.equals("select * from tasks"))
+                .filter(sql -> sql.startsWith("select * from tasks where (archived="))
                 .count();
         assertEquals(1L, dashboardReads);
     }

@@ -25,5 +25,5 @@ public interface FlowRepository {
     void insertPlacementIfAbsent(FlowTaskSheetPlacement placement);
     FlowTaskSheetPlacement findFlowTaskSheetPlacement(TaskId taskId,
                                                       de.thonktank.autosecretary.domain.model.TaskSlot slot);
-    List<FlowTaskSheetPlacement> flowTaskSheetPlacements();
+    List<FlowTaskSheetPlacement> flowTaskSheetPlacementsFor(Set<TaskId> taskIds);
 }

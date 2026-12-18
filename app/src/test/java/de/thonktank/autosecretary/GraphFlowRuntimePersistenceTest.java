@@ -724,7 +724,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(0, repository.today.xp());
         assertTrue(repository.allOccurrences().isEmpty());
         assertTrue(repository.transactions.inTransaction(runs::active).isEmpty());
-        assertTrue(repository.today.combos().stream().allMatch(combo -> combo.points == 0));
+        assertTrue(database.today().allCombos().stream().allMatch(combo -> combo.points == 0));
         assertNotNull(repository.flows.findFlowCandidate(candidate));
         database.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_graph_head");
         assertEquals(RewardReceipt.Target.HEAD, runtime.start(candidate, null).reward.target);
@@ -936,6 +936,31 @@ public final class GraphFlowRuntimePersistenceTest {
             if (sql.contains("FROM tasks") || sql.contains("FROM capacity_resources"))
                 assertEquals(sql, 1, query.getArgCount());
         }
+    }
+
+    @Test public void dashboardReadsCandidateAndFutureRunCombosAndOnlyReferencedResources() {
+        TaskId task = training();
+        String id = candidate(task, "Start");
+        String root = repository.flows.findFlowCandidate(id).seedStepId;
+        String startOwner = ComboProgress.stepOwner(root);
+        repository.today.putCombo(new ComboProgress(startOwner, task, ComboProgress.Kind.STEP, 2, DATE));
+        measuredThread = Thread.currentThread();
+        measuredReads = new ArrayList<>();
+        Dashboard before = projection();
+        var reads = measuredReads;
+        measuredReads = null;
+        assertEquals(2, before.combos.get(startOwner).points);
+        var resources = reads.stream().filter(q -> q.getSql().contains("FROM capacity_resources")).toList();
+        assertEquals(1, resources.size());
+        assertEquals(1, resources.get(0).getArgCount());
+
+        TaskId chain = save.execute(FlowEditorDraft.empty().rename("Kette")
+                .appendStep("Start", FlowDelayPolicy.fixed(60_000L))
+                .appendStep("Später", FlowDelayPolicy.fixed(0)).edit());
+        String runId = runtime.start(candidate(chain, "Start"), null).runId;
+        String future = ComboProgress.stepOwner(step(runId, "Später").source.id);
+        repository.today.putCombo(new ComboProgress(future, chain, ComboProgress.Kind.STEP, 6, DATE));
+        assertEquals(6, projection().combos.get(future).points);
     }
 
     @Test public void parallelFinalOffersShareOneBalanceReadAndMonitorLoadsNoRewards() {

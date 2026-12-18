@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider;
 
 import de.thonktank.autosecretary.data.local.OccurrenceStepEntity;
 import de.thonktank.autosecretary.data.local.RepetitionResultEntity;
+import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.domain.model.FlowCandidate;
 import de.thonktank.autosecretary.domain.model.FlowDelayPolicy;
@@ -226,6 +227,50 @@ public final class UseCaseRobolectricTest {
         assertEquals("committed", repository.transactions.inTransaction(() -> "committed"));
     }
 
+    @Test public void dashboardScopesCatalogAndCombosButKeepsDatedHistoryAndTransferredOwners() {
+        CreateTask create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        TaskId old = create.execute(TaskDefinition.basic("Archiv", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, List.of()));
+        TaskId legacy = create.execute(TaskDefinition.basic("Ohne Ausführung", TaskSlot.EVENING,
+                Recurrence.ONCE, 1, 0, List.of()));
+        TaskId current = create.execute(TaskDefinition.basic("Heute", TaskSlot.MIDDAY,
+                Recurrence.DAILY, 1, 0, List.of()));
+        LocalDate yesterday = TODAY.minusDays(1);
+        repository.catalog.updateTask(repository.catalog.findTask(old)
+                .withOccurrenceState(true, null, yesterday, yesterday, true));
+        repository.catalog.updateTask(repository.catalog.findTask(legacy)
+                .withOccurrenceState(true, null, TODAY, TODAY, true));
+        repository.today.insertOccurrence(new Occurrence("past", old, yesterday,
+                OccurrenceState.COMPLETED, 0, yesterday));
+        repository.today.insertOccurrence(new Occurrence("open", current, TODAY, TaskSlot.MIDDAY,
+                OccurrenceState.OPEN, 0, null));
+        database.steps().insertOccurrenceSteps(List.of(new OccurrenceStepEntity("moved", "open",
+                0, "Transfer", false, "SETS_REPS", 2, 8, null, "", "", null, "step:original")));
+        repository.today.putCombo(new ComboProgress("step:original", old, ComboProgress.Kind.STEP, 7, yesterday));
+        repository.today.putCombo(new ComboProgress(ComboProgress.taskOwner(old), old,
+                ComboProgress.Kind.TASK, 3, yesterday));
+
+        queries.clear();
+        Dashboard now = repository.dashboard().execute(TODAY);
+        assertEquals(List.of(current, legacy), now.tasks.stream().map(row -> row.task.id).toList());
+        assertNull(now.tasks.get(1).occurrence);
+        assertEquals(TaskSlot.EVENING, now.tasks.get(1).displaySlot);
+        assertFalse(queries.contains("SELECT * FROM tasks"));
+        assertTrue(queries.stream().filter(sql -> sql.contains("FROM task_schedule_entries"))
+                .allMatch(sql -> sql.contains("taskId IN")));
+        assertEquals(java.util.Set.of("step:original"), now.combos.keySet());
+        assertEquals(7, now.combos.get("step:original").points);
+
+        // A later completion in the task summary must not hide an older dated history row.
+        repository.catalog.updateTask(repository.catalog.findTask(old)
+                .withOccurrenceState(true, null, TODAY, TODAY, true));
+        Dashboard past = repository.dashboard().execute(yesterday);
+        assertEquals("past", past.tasks.get(1).occurrence.id);
+        assertEquals(3, past.combos.get(ComboProgress.taskOwner(old)).points);
+        assertEquals(3, repository.catalog.allTasks().size());
+    }
+
     @Test public void dashboardUsesAConstantNumberOfBulkSelects() {
         CreateTask create = new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids);
         for (int i = 0; i < 6; i++)
@@ -238,6 +283,7 @@ public final class UseCaseRobolectricTest {
         Dashboard dashboard = load.execute(TODAY);
 
         assertEquals(6, dashboard.tasks.size());
+        assertFalse(queries.stream().anyMatch(sql -> sql.contains("FROM task_schedule_entries")));
         assertTrue("Dashboard query count was " + queries.size(), queries.size() <= 12);
         assertEquals(1, queries.stream().filter(sql -> sql.contains("occurrence_steps")).count());
         assertEquals(1, queries.stream().filter(sql -> sql.contains("repetition_results")).count());
@@ -269,7 +315,7 @@ public final class UseCaseRobolectricTest {
     @Test public void dashboardReadsRepetitionsAcrossSqliteBindBoundaries() {
         CreateTask create = new CreateTask(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock, ids);
-        create.execute(TaskDefinition.basic("Viele Schritte", TaskSlot.MORNING, Recurrence.DAILY,
+        TaskId task = create.execute(TaskDefinition.basic("Viele Schritte", TaskSlot.MORNING, Recurrence.DAILY,
                 1, 0, Collections.emptyList()));
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, ids).execute();
@@ -288,8 +334,14 @@ public final class UseCaseRobolectricTest {
             database.steps().putRepetitionResults(results);
             rows.clear();
             results.clear();
+            if (count > 0) repository.today.putCombo(new ComboProgress("step:step-" + (count - 1),
+                    task, ComboProgress.Kind.STEP, 4, TODAY));
             queries.clear();
-            var steps = repository.dashboard().execute(TODAY).tasks.get(0).steps;
+            Dashboard dashboard = repository.dashboard().execute(TODAY);
+            if (count > 0) assertEquals(4, dashboard.combos.get("step:step-" + (count - 1)).points);
+            assertEquals((count + 1 + 998) / 999,
+                    queries.stream().filter(sql -> sql.contains("FROM combo_progress")).count());
+            var steps = dashboard.tasks.get(0).steps;
             assertEquals(count, steps.size());
             for (int i = 0; i < count; i++) {
                 assertEquals("step-" + i, steps.get(i).id);
@@ -325,6 +377,11 @@ public final class UseCaseRobolectricTest {
                     queries.stream().filter(sql -> sql.startsWith("SELECT s.* FROM occurrence_steps s")).count());
             assertEquals(runIds, dashboard.flowRuns.stream().map(run -> run.id).toList());
             assertEquals(count == 0 ? 0 : 1, dashboard.flowTaskSheets.size());
+            assertFalse(queries.stream().anyMatch(sql -> sql.contains("FROM capacity_resources")));
+            assertEquals(count == 0 ? 0 : 1, queries.stream()
+                    .filter(sql -> sql.contains("FROM flow_task_sheet_placements WHERE taskId IN")).count());
+            if (count == 0) assertFalse(queries.stream()
+                    .anyMatch(sql -> sql.contains("FROM flow_task_sheet_placements")));
             if (count > 0) {
                 List<FlowTaskSheet.Entry> entries = dashboard.flowTaskSheets.get(0).entries;
                 assertEquals(count, entries.size());

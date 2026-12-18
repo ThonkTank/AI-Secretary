@@ -127,9 +127,9 @@ public final class RoomTodayRepository implements TodayRepository {
                 value.points, value.settledThroughOn == null ? ""
                 : value.settledThroughOn.toString()));
     }
-    @Override public List<ComboProgress> combos() {
+    @Override public List<ComboProgress> combosFor(List<String> owners) {
         List<ComboProgress> result = new ArrayList<>();
-        for (ComboEntity value : dao.allCombos()) result.add(combo(value));
+        for (ComboEntity value : idQueries.byId(owners, dao::combosFor)) result.add(combo(value));
         return result;
     }
     @Override public void insertRewardBooking(RewardBooking value) {

@@ -15,6 +15,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
@@ -146,6 +147,14 @@ public final class InMemoryExecutionRepository {
     }
     public synchronized long maxCatalogOrder() {
         return tasks.values().stream().mapToLong(task -> task.catalogOrder).max().orElse(0);
+    }
+    public synchronized List<Task> dashboardExtras(LocalDate day) {
+        return tasks.values().stream().filter(task -> task.archived ? day.equals(task.lastCompletedOn)
+                : !task.conditionDone && (task.kind == TaskKind.FLOW
+                || task.ongoing && !task.conditionText.isEmpty())).toList();
+    }
+    public synchronized List<Task> tasksFor(List<TaskId> ids) {
+        return ids.stream().distinct().map(tasks::get).filter(java.util.Objects::nonNull).toList();
     }
     public synchronized List<Task> allTasks() { return new ArrayList<>(tasks.values()); }
     public synchronized void deleteTask(TaskId id) {
@@ -433,6 +442,9 @@ public final class InMemoryExecutionRepository {
     public synchronized ComboProgress combo(String ownerId) { return combos.get(ownerId); }
     public synchronized void putCombo(ComboProgress combo) {
         combos.put(combo.ownerId, combo);
+    }
+    public synchronized List<ComboProgress> combosFor(List<String> owners) {
+        return owners.stream().distinct().map(combos::get).filter(java.util.Objects::nonNull).toList();
     }
     public synchronized List<ComboProgress> combos() {
         return new ArrayList<>(combos.values());
