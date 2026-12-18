@@ -7,6 +7,7 @@ import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
+import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 
@@ -28,8 +29,8 @@ public interface TodayRepository {
     Occurrence openOccurrence(TaskId taskId);
     boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot);
     List<Occurrence> openOccurrences();
-    /** Older open non-flow IDs that may require settlement or timer reconciliation. */
-    List<String> settlementCandidates(LocalDate day);
+    /** Older open non-flow executions in settlement order that may require settlement or timer reconciliation. */
+    List<SettlementCandidate> settlementCandidates(LocalDate day);
     List<Occurrence> openOccurrences(TaskSlot slot);
     /** Open rows, due-date collisions, same-day endings and the latest collapse candidate per slot. */
     List<Occurrence> planningOccurrences(LocalDate day);

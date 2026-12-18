@@ -39,6 +39,7 @@ import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
+import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.usecase.DeleteTask;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
@@ -679,7 +680,7 @@ public final class UseCaseRobolectricTest {
         var widget = partialRoutine(40);
         queries.clear();
         var receipt = commands.completeOccurrence(widget);
-        assertCompletionReads(2);
+        assertCompletionReads();
         assertEquals(320, receipt.xp);
         assertEquals(41, receipt.bookings.size());
         assertEquals(1, receipt.bookings.stream().map(row -> row.transactionId).distinct().count());
@@ -688,7 +689,7 @@ public final class UseCaseRobolectricTest {
         var fill = partialRoutine(40);
         queries.clear();
         assertEquals(320, commands.completeRemainingSteps(fill).xp);
-        assertCompletionReads(1);
+        assertCompletionReads();
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(fill).state);
         assertEquals(320, repository.today.xp());
         for (var step : repository.steps.occurrenceSteps(fill))
@@ -697,17 +698,17 @@ public final class UseCaseRobolectricTest {
         var end = partialRoutine(40);
         queries.clear();
         assertEquals(120, commands.endForToday(end, TODAY).xp);
-        assertCompletionReads(2);
+        assertCompletionReads();
         assertEquals(OccurrenceState.ENDED_FOR_TODAY, repository.today.findOccurrence(end).state);
         for (var step : repository.steps.occurrenceSteps(end))
             assertEquals(List.of(5), step.repetitionProgress.repetitions());
     }
 
-    private void assertCompletionReads(int ledgers) {
+    private void assertCompletionReads() {
         assertTrue("Read count " + queries.size(), queries.size() <= 20);
         for (String table : List.of("occurrence_steps", "repetition_results", "timer_sessions"))
             assertEquals(table, 1, queries.stream().filter(sql -> sql.contains(" FROM " + table)).count());
-        assertEquals(ledgers, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM reward_bookings")).count());
+        assertEquals(1, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM reward_bookings")).count());
     }
 
     @Test public void assignmentReadsReserveTwoBindingsAndIncludeBothSidesOfTheBatchBoundary() {
@@ -745,6 +746,81 @@ public final class UseCaseRobolectricTest {
         return occurrence;
     }
 
+    @Test public void rolloverReadsCandidateGroupsInsteadOfRereadingEachZeroResult() {
+        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids).execute(TaskDefinition.basic(
+                "Rückstand", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+        List<Integer> reads = new ArrayList<>();
+        for (int day = 1; day <= 1000; day++) {
+            addPastResult(task, day, 0);
+            if (day != 1 && day != 40 && day != 1000) continue;
+            queries.clear();
+            assertFalse(settlement.execute());
+            reads.add(queries.size());
+        }
+        assertEquals(List.of(6, 6, 10), reads);
+        assertEquals(1000, repository.today.openOccurrences().size());
+        assertEquals(0, repository.today.xp());
+    }
+
+    @Test public void rolloverKeepsCandidateOrderAndRollsBackEarlierWorkOnLaterFailure() {
+        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids).execute(TaskDefinition.basic(
+                "Training", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        // Insertion order differs from both ID and due-date order. Both combo accounts are shared.
+        addPastResult(task, 2, 5);
+        addPastResult(task, 3, 5);
+        addPastResult(task, 10, 5);
+        repository.placements.putResumption(TaskResumption.deferUntil(
+                TodayPlacement.Kind.OCCURRENCE, "past-3", "step-3", TODAY), TODAY);
+        var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+        var db = database.getOpenHelper().getWritableDatabase();
+        db.execSQL("CREATE TRIGGER reject_second BEFORE INSERT ON reward_bookings "
+                + "WHEN NEW.effectiveOccurrenceId='past-10' AND NEW.target='HEAD' "
+                + "BEGIN SELECT RAISE(ABORT,'second harvest'); END");
+        org.junit.Assert.assertThrows(RuntimeException.class, () -> settlement.execute());
+        assertEquals(0, repository.today.xp());
+        assertNull(repository.today.combo("step:shared"));
+        assertNull(repository.today.combo(ComboProgress.taskOwner(task)));
+        for (int day : List.of(2, 10)) {
+            assertFalse(repository.steps.findOccurrenceStep("step-" + day).done);
+            assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence("past-" + day).state);
+            assertTrue(repository.today.rewardBookings("past-" + day).isEmpty());
+        }
+
+        db.execSQL("DROP TRIGGER reject_second");
+        queries.clear();
+        assertTrue(settlement.execute());
+        assertEquals(1, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM reward_bookings")).count());
+        assertFalse(repository.steps.findOccurrenceStep("step-3").done);
+        assertTrue(repository.today.rewardBookings("past-3").isEmpty());
+        assertEquals(3, earnedHeadXp("past-2"));
+        assertEquals(6, earnedHeadXp("past-10"));
+        assertEquals(9, repository.today.xp());
+        assertEquals(4, repository.today.combo("step:shared").points);
+        assertEquals(4, repository.today.combo(ComboProgress.taskOwner(task)).points);
+        assertEquals(TODAY.minusDays(2), repository.catalog.findTask(task).lastScheduledOn);
+        assertFalse(settlement.execute());
+        assertEquals(9, repository.today.xp());
+    }
+
+    private int earnedHeadXp(String occurrence) {
+        return repository.today.rewardBookings(occurrence).stream()
+                .filter(row -> row.target == RewardBooking.Target.HEAD).mapToInt(row -> row.xpDelta).sum();
+    }
+
+    private void addPastResult(TaskId task, int day, int actual) {
+        String occurrence = "past-" + day;
+        String step = "step-" + day;
+        repository.today.insertOccurrence(new Occurrence(occurrence, task, TODAY.minusDays(day),
+                OccurrenceState.OPEN, day, null));
+        database.steps().insertOccurrenceSteps(List.of(new OccurrenceStepEntity(
+                step, occurrence, 0, "Training", false, "SETS_REPS", 2, 10, null,
+                "", "", null, "step:shared")));
+        database.steps().putRepetitionResult(new RepetitionResultEntity(step, 0, actual));
+    }
+
     @Test public void untouchedBacklogNeedsOnlyOneSettlementRead() {
         TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock, ids).execute(TaskDefinition.basic(
@@ -768,7 +844,8 @@ public final class UseCaseRobolectricTest {
         repository.insertBookingRow(new RewardBooking("booking", "transaction", "origin",
                 "old-2", "step-2", "step:2", RewardBooking.Kind.STEP_EARNED,
                 RewardBooking.Target.VESSEL, 10, 0, TODAY.minusDays(2), null, null));
-        assertEquals(List.of("old-1", "old-2"), repository.today.settlementCandidates(TODAY));
+        assertEquals(List.of("old-1", "old-2"), repository.today.settlementCandidates(TODAY)
+                .stream().map(row -> row.occurrence.id).toList());
     }
 
     @Test public void undoEndForTodayChecksOnlyOpenSlotIncludingFlow() {

@@ -62,9 +62,6 @@ public interface TodayPlacementDao {
     @Query("SELECT DISTINCT r.ownerId FROM task_resumptions r WHERE " + OPEN_OCCURRENCE_MARKER)
     List<String> preservedOccurrenceIds();
 
-    @Query("SELECT EXISTS(SELECT 1 FROM task_resumptions WHERE kind='OCCURRENCE' AND ownerId=:occurrenceId)")
-    boolean preservesOccurrence(String occurrenceId);
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void putResumptions(List<TaskResumptionEntity> values);
 

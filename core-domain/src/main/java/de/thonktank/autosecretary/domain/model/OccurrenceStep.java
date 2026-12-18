@@ -1,7 +1,10 @@
 package de.thonktank.autosecretary.domain.model;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class OccurrenceStep {
     public final String id;
@@ -162,5 +165,13 @@ public final class OccurrenceStep {
     private List<SetResult> results() {
         return repetitionProgress == null ? Collections.emptyList()
                 : repetitionProgress.results;
+    }
+
+    /** Preserve repository order within each execution. */
+    public static Map<String, List<OccurrenceStep>> byOccurrence(List<OccurrenceStep> rows) {
+        Map<String, List<OccurrenceStep>> result = new HashMap<>();
+        for (OccurrenceStep row : rows)
+            result.computeIfAbsent(row.occurrenceId, ignored -> new ArrayList<>()).add(row);
+        return result;
     }
 }

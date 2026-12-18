@@ -10,6 +10,7 @@ import de.thonktank.autosecretary.timer.TimerSessionStarter;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 
@@ -18,11 +19,16 @@ public final class RoomTransactionRunner implements TransactionRunner {
     private final AppDatabase database;
     private final TimerManager timers;
     private final RoomTimerSessionStore store;
-    private final RoomIdQueries idQueries;
+    private final RoomIdQueries occurrenceQueries;
+    private final RoomIdQueries liveQueries;
     private static final class Commit {
         final Map<String, TimerSession> candidates = new LinkedHashMap<>();
         final Map<String, TimerSession> created = new LinkedHashMap<>();
         Throwable failure;
+
+        void track(List<TimerSession> sessions) {
+            for (TimerSession session : sessions) candidates.putIfAbsent(session.id, session);
+        }
     }
 
     private final ThreadLocal<Commit> active = new ThreadLocal<>();
@@ -35,22 +41,28 @@ public final class RoomTransactionRunner implements TransactionRunner {
         this.database = database;
         this.timers = timers;
         this.store = new RoomTimerSessionStore(database);
+        this.occurrenceQueries = new RoomIdQueries(database);
         // The resumption marker consumes one additional SQLite bind parameter.
-        this.idQueries = new RoomIdQueries(database, RoomIdQueries.LIMIT - 1);
+        this.liveQueries = new RoomIdQueries(database, RoomIdQueries.LIMIT - 1);
     }
 
     @Override public void trackExecution(Owner owner, String id) {
+        currentCommit().track(store.forOwner(owner, id));
+    }
+
+    @Override public void trackOccurrences(List<String> ids) {
+        currentCommit().track(occurrenceQueries.byId(ids, store::forOccurrences));
+    }
+
+    private Commit currentCommit() {
         Commit commit = active.get();
         if (commit == null) throw new IllegalStateException("Execution changes require a transaction");
-        for (TimerSession session : store.forOwner(owner, id))
-            commit.candidates.putIfAbsent(session.id, session);
+        return commit;
     }
 
     public void trackCreatedTimer(TimerSessionStarter.Start start) {
-        Commit commit = active.get();
-        if (commit == null) throw new IllegalStateException("Timer creation requires an execution transaction");
-        for (TimerSession replaced : start.replaced())
-            commit.candidates.putIfAbsent(replaced.id, replaced);
+        Commit commit = currentCommit();
+        commit.track(start.replaced());
         TimerSession created = start.created();
         commit.candidates.put(created.id, created);
         commit.created.put(created.id, created);
@@ -75,7 +87,7 @@ public final class RoomTransactionRunner implements TransactionRunner {
                 if (commit.failure != null)
                     throw new IllegalStateException("A nested database operation failed", commit.failure);
                 if (!removed.isEmpty()) {
-                    for (String id : idQueries.byId(new ArrayList<>(removed.keySet()),
+                    for (String id : liveQueries.byId(new ArrayList<>(removed.keySet()),
                             ids -> database.timers().liveSessionIds(ids, TaskResumption.SKIPPED_STEP.toString())))
                         removed.remove(id);
                     for (String id : new ArrayList<>(removed.keySet())) {

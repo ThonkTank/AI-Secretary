@@ -64,7 +64,7 @@ public final class LoadDashboard {
             if (visibleOpenTask(row, tasks.get(row.taskId))) taskOccurrenceIds.add(row.id);
         for (Occurrence row : completed)
             if (row.kind != OccurrenceKind.FLOW_STEP) taskOccurrenceIds.add(row.id);
-        Map<String, List<OccurrenceStep>> steps = groupSteps(this.steps.occurrenceStepsFor(taskOccurrenceIds));
+        Map<String, List<OccurrenceStep>> steps = OccurrenceStep.byOccurrence(this.steps.occurrenceStepsFor(taskOccurrenceIds));
         Set<String> comboOwners = new HashSet<>();
         for (TaskId id : tasks.keySet()) comboOwners.add(ComboProgress.taskOwner(id));
         for (List<OccurrenceStep> group : steps.values())
@@ -75,7 +75,7 @@ public final class LoadDashboard {
         Map<String, ComboProgress> combos = new HashMap<>();
         for (ComboProgress combo : this.today.combosFor(new ArrayList<>(comboOwners)))
             combos.put(combo.ownerId, combo);
-        Map<String, List<RewardBooking>> rewards = groupRewards(this.today.rewardBookings(rewardIds));
+        Map<String, List<RewardBooking>> rewards = RewardBooking.byEffectiveOccurrence(this.today.rewardBookings(rewardIds));
         LoadGraphFlowSheets.Result graph = prepared.display(combos, rewards);
 
         List<DashboardTask> additional = new ArrayList<>();
@@ -184,19 +184,4 @@ public final class LoadDashboard {
         return new DashboardTask(task, occurrence, values == null ? new ArrayList<>() : values,
                 done, ledger, occurrence.slot, backlogCount, undoAvailable);
     }
-
-    private static Map<String, List<OccurrenceStep>> groupSteps(List<OccurrenceStep> values) {
-        Map<String, List<OccurrenceStep>> result = new HashMap<>();
-        for (OccurrenceStep step : values)
-            result.computeIfAbsent(step.occurrenceId, ignored -> new ArrayList<>()).add(step);
-        return result;
-    }
-
-    private static Map<String, List<RewardBooking>> groupRewards(List<RewardBooking> values) {
-        Map<String, List<RewardBooking>> result = new HashMap<>();
-        for (RewardBooking booking : values)
-            result.computeIfAbsent(booking.effectiveOccurrenceId, ignored -> new ArrayList<>()).add(booking);
-        return result;
-    }
-
 }
