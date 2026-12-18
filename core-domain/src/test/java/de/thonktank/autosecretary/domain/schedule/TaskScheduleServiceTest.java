@@ -2,6 +2,7 @@ package de.thonktank.autosecretary.domain.schedule;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
@@ -10,7 +11,9 @@ import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.ScheduleEntryId;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
+import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
@@ -21,7 +24,6 @@ import org.junit.Test;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -64,6 +66,57 @@ public final class TaskScheduleServiceTest {
         assertEquals(TaskSlot.MIDDAY, store.schedule.get("u").slot);
     }
 
+    @Test public void droppingOneSlotNeedsNoSlotScanOrRewriteOfTheRetainedPlacement() {
+        ScheduleDouble store = new ScheduleDouble();
+        Task routine = task("routine");
+        var retained = new TaskScheduleEntry("m", routine.id, TaskSlot.MORNING, 17);
+        store.add(routine, retained);
+        store.add(routine, new TaskScheduleEntry("e", routine.id, TaskSlot.EVENING, 1_024));
+        store.transactions.inTransaction(() -> {
+            var current = new TaskSchedule(store.catalog.scheduleEntries(routine.id));
+            new TaskScheduleService(store.catalog, store.today, store.transactions, () -> "unused")
+                    .sync(routine.id, current, TaskDefinition.basic("routine", TaskSlot.MORNING,
+                            Recurrence.DAILY, 1, 0, List.of()));
+            return null;
+        });
+        assertTrue(store.readSlots.isEmpty());
+        assertTrue(store.written.isEmpty());
+        assertEquals(Map.of("m", retained), store.schedule);
+    }
+
+    @Test public void todayResolvesTheSourceInsideTheMoveAndPersistsEvenAnUnchangedRankAcrossSlots() {
+        ScheduleDouble store = new ScheduleDouble();
+        Task routine = task("routine");
+        store.add(routine, new TaskScheduleEntry("e", routine.id, TaskSlot.EVENING, 1_024));
+        store.add(routine, new TaskScheduleEntry("m", routine.id, TaskSlot.MORNING, 1_024));
+        MoveTaskPlacement move = new MoveTaskPlacement(store.catalog, store.today, store.transactions);
+
+        assertEquals(ScheduleMoveResult.MOVED, move.execute(routine.id, null, TaskSlot.MIDDAY));
+        assertEquals(TaskSlot.MIDDAY, store.schedule.get("m").slot);
+        assertEquals(List.of("m"), store.written);
+        assertEquals(ScheduleMoveResult.NOT_FOUND,
+                move.execute(routine.id, TaskSlot.MORNING, TaskSlot.LATER));
+        assertEquals(List.of("m"), store.written);
+    }
+
+    @Test public void adjacentMoveWritesOnlyChangedRanksAndReplayStillReconcilesOpenRows() {
+        ScheduleDouble store = new ScheduleDouble();
+        for (int i = 1; i <= 100; i++) {
+            Task task = task("task" + i);
+            store.add(task, new TaskScheduleEntry("p" + i, task.id, TaskSlot.MORNING, i * 1_024L));
+        }
+        var move = new MoveScheduleEntry(store.catalog, store.today, store.transactions);
+        var request = new ScheduleMoveRequest(ScheduleEntryId.of("p52"), TaskSlot.MORNING,
+                Optional.of(ScheduleEntryId.of("p51")));
+        assertEquals(ScheduleMoveResult.MOVED, move.execute(request));
+        assertEquals(List.of("p52", "p51"), store.written);
+        store.written.clear();
+        store.add(open("open", TaskId.of("task52"), TaskSlot.MORNING, 99));
+        assertEquals(ScheduleMoveResult.MOVED, move.execute(request));
+        assertTrue(store.written.isEmpty());
+        assertEquals(51, store.occurrences.get("open").sortOrder);
+    }
+
     private static Task task(String id) {
         return Task.restore(TaskId.of(id), id, Recurrence.DAILY, 1, 0,
                 false, "", false, false, LocalDate.of(2026, 8, 21), null, null,
@@ -85,6 +138,8 @@ public final class TaskScheduleServiceTest {
         final Map<TaskId, Task> tasks = new LinkedHashMap<>();
         final Map<String, TaskScheduleEntry> schedule = new LinkedHashMap<>();
         final Map<String, Occurrence> occurrences = new LinkedHashMap<>();
+        boolean inTransaction;
+        final List<String> written = new ArrayList<>();
         final Set<TaskSlot> readSlots = EnumSet.noneOf(TaskSlot.class);
 
         private <T> T adapter(Class<T> port) {
@@ -111,7 +166,13 @@ public final class TaskScheduleServiceTest {
         void add(Occurrence value) { occurrences.put(value.id, value); }
 
         public <T> T inTransaction(TransactionRunner.Transaction<T> operation) {
-            return operation.execute();
+            assertFalse(inTransaction);
+            inTransaction = true;
+            try {
+                return operation.execute();
+            } finally {
+                inTransaction = false;
+            }
         }
         public Task findTask(TaskId id) { return tasks.get(id); }
         public TaskScheduleEntry findScheduleEntry(String id) {
@@ -121,6 +182,7 @@ public final class TaskScheduleServiceTest {
             throw new AssertionError("Scheduling mutations must not perform a global read");
         }
         public List<TaskScheduleEntry> scheduleEntries(TaskId taskId) {
+            assertTrue("Source selection must share the move transaction", inTransaction);
             List<TaskScheduleEntry> result = new ArrayList<>();
             for (TaskScheduleEntry value : schedule.values())
                 if (value.taskId.equals(taskId)) result.add(value);
@@ -134,7 +196,11 @@ public final class TaskScheduleServiceTest {
             return result;
         }
         public void putScheduleEntries(List<TaskScheduleEntry> entries) {
-            for (TaskScheduleEntry value : entries) schedule.put(value.id, value);
+            assertTrue(inTransaction);
+            for (TaskScheduleEntry value : entries) {
+                written.add(value.id);
+                schedule.put(value.id, value);
+            }
         }
         public void deleteScheduleEntry(String id) { schedule.remove(id); }
         public Occurrence openOccurrence(TaskId taskId, TaskSlot slot) {

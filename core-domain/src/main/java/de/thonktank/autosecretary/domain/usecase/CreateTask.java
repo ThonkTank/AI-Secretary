@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.ScheduleCalculator;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskOrdering;
+import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
@@ -48,7 +49,8 @@ public final class CreateTask {
                 TaskOrdering.nextCatalogOrder(catalog.maxCatalogOrder()));
         catalog.insertTask(task);
         steps.insertTemplates(templates(task.id, definition.steps));
-        new TaskScheduleService(catalog, today, transactions, ids).create(task, definition);
+        new TaskScheduleService(catalog, today, transactions, ids)
+                .sync(task.id, new TaskSchedule(List.of()), definition);
         return taskId;
     }
 

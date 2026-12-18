@@ -41,6 +41,8 @@ public interface CatalogDao {
     void putScheduleEntries(List<TaskScheduleEntity> entries);
     @Query("DELETE FROM task_schedule_entries WHERE id = :id")
     void deleteScheduleEntry(String id);
+    @Query("SELECT COALESCE(MAX(displayOrder), 0) FROM task_schedule_entries WHERE slot = :slot")
+    long maxScheduleOrder(String slot);
     @Query("SELECT * FROM task_schedule_entries ORDER BY slot, displayOrder, id")
     List<TaskScheduleEntity> scheduleEntries();
     @Query("SELECT * FROM task_schedule_entries WHERE taskId = :taskId "

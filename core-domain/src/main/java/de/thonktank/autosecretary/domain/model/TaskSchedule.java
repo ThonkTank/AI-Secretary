@@ -77,30 +77,27 @@ public final class TaskSchedule {
         return ranks(slot).containsKey(taskId);
     }
 
-    public long nextOrder(TaskSlot slot) {
-        long last = 0;
-        for (TaskScheduleEntry entry : entries)
-            if (entry.slot == slot) last = Math.max(last, entry.displayOrder);
-        return last + ORDER_STEP;
+    public static long nextOrder(long maxOrder) {
+        return Math.max(0, maxOrder) + ORDER_STEP;
     }
 
     public Mutation move(String entryId, TaskSlot targetSlot, String beforeEntryId) {
         TaskScheduleEntry moving = null;
         for (TaskScheduleEntry entry : entries) if (entry.id.equals(entryId)) moving = entry;
-        if (moving == null) return Mutation.unchanged(this);
+        if (moving == null) return Mutation.notFound(this);
         if (moving.slot != targetSlot && contains(moving.taskId, targetSlot))
             throw new IllegalArgumentException("Task already has a placement in the target slot");
 
         List<TaskScheduleEntry> source = inSlot(moving.slot, moving.id);
         List<TaskScheduleEntry> target = moving.slot == targetSlot
                 ? source : inSlot(targetSlot, moving.id);
-        TaskScheduleEntry changed = moving.move(targetSlot, 0);
         int insertion = indexOf(target, beforeEntryId);
-        target.add(insertion < 0 ? target.size() : insertion, changed);
+        target.add(insertion < 0 ? target.size() : insertion, moving);
 
         List<TaskScheduleEntry> writes = new ArrayList<>();
-        resequence(target, writes);
-        if (moving.slot != targetSlot) resequence(source, writes);
+        resequence(target, targetSlot, writes);
+        if (moving.slot != targetSlot) resequence(source, moving.slot, writes);
+        if (writes.isEmpty()) return new Mutation(this, writes, moving.slot, targetSlot, true);
         Map<String, TaskScheduleEntry> replacements = new HashMap<>();
         for (TaskScheduleEntry entry : writes) replacements.put(entry.id, entry);
         List<TaskScheduleEntry> all = new ArrayList<>();
@@ -125,12 +122,13 @@ public final class TaskSchedule {
         return values;
     }
 
-    private static void resequence(List<TaskScheduleEntry> values,
+    private static void resequence(List<TaskScheduleEntry> values, TaskSlot slot,
                                    List<TaskScheduleEntry> writes) {
         for (int index = 0; index < values.size(); index++) {
-            TaskScheduleEntry changed = values.get(index).withOrder((index + 1L) * ORDER_STEP);
-            values.set(index, changed);
-            writes.add(changed);
+            TaskScheduleEntry entry = values.get(index);
+            long order = (index + 1L) * ORDER_STEP;
+            if (entry.slot != slot || entry.displayOrder != order)
+                writes.add(entry.move(slot, order));
         }
     }
 
@@ -146,18 +144,18 @@ public final class TaskSchedule {
         public final List<TaskScheduleEntry> writes;
         public final TaskSlot sourceSlot;
         public final TaskSlot targetSlot;
-        public final boolean changed;
+        public final boolean found;
 
         private Mutation(TaskSchedule schedule, List<TaskScheduleEntry> writes,
-                         TaskSlot sourceSlot, TaskSlot targetSlot, boolean changed) {
+                         TaskSlot sourceSlot, TaskSlot targetSlot, boolean found) {
             this.schedule = schedule;
             this.writes = Collections.unmodifiableList(new ArrayList<>(writes));
             this.sourceSlot = sourceSlot;
             this.targetSlot = targetSlot;
-            this.changed = changed;
+            this.found = found;
         }
 
-        private static Mutation unchanged(TaskSchedule schedule) {
+        private static Mutation notFound(TaskSchedule schedule) {
             return new Mutation(schedule, Collections.emptyList(), null, null, false);
         }
     }
