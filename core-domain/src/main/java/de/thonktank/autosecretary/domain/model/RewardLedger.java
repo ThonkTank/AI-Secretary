@@ -112,8 +112,44 @@ public final class RewardLedger {
         return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, value));
     }
 
-    public Map<String, Integer> stepVesselXp() { return Collections.unmodifiableMap(vesselXpByStep); }
-    public Map<String, Integer> stepDisplayPlans() { return Collections.unmodifiableMap(displayPlanByStep); }
+    /** Immutable card values. Preserve wide sums until the partial harvest has been deducted. */
+    public static final class Display {
+        public static final Display EMPTY = new Display(0, 0, 0, Collections.emptyMap(), Collections.emptyMap());
+        final int awardedXp, collectedStepXp, remainingVesselXp;
+        private final Map<String, Integer> earned;
+        private final Map<String, Integer> plans;
+
+        public Display(long vessel, long head, long collected,
+                       Map<String, Integer> earned, Map<String, Integer> plans) {
+            awardedXp = Math.max(0, bounded(head));
+            collectedStepXp = bounded(collected);
+            remainingVesselXp = bounded(new HarvestBalance(vessel, collected).remaining());
+            this.earned = new HashMap<>(earned);
+            this.plans = new HashMap<>(plans);
+        }
+
+        public int earnedXp(String stepId) { return Math.max(0, earned.getOrDefault(stepId, 0)); }
+        public int plannedXp(String stepId, int fallback) {
+            return Math.max(0, plans.getOrDefault(stepId, fallback));
+        }
+    }
+
+    public Display display() {
+        return new Display(balance.vessel, netHeadXp, balance.collected, vesselXpByStep, displayPlanByStep);
+    }
+
+    /** A zero balance does not prove that every original has been reversed. */
+    public static final class StepPreview {
+        public static final StepPreview EMPTY = new StepPreview(new StepBalance(0, 0, null), false);
+        public final StepBalance balance;
+        public final boolean hasActiveOriginal;
+
+        public StepPreview(StepBalance balance, boolean hasActiveOriginal) {
+            this.balance = balance;
+            this.hasActiveOriginal = hasActiveOriginal;
+        }
+    }
+
     public int stepVesselXp(String stepId) { return vesselXpByStep.getOrDefault(stepId, 0); }
     public int stepVesselCombo(String stepId) { return vesselComboByStep.getOrDefault(stepId, 0); }
     public Integer stepVesselPlan(String stepId) { return vesselPlanByStep.get(stepId); }

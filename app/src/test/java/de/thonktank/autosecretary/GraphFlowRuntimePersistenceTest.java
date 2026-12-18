@@ -1094,6 +1094,27 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(6, projection().combos.get(future).points);
     }
 
+    @Test public void nonFinalOffersNeedNoLedgerReadsAndFinalPreviewRequiresAnUnbookedStep() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Kette")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Mitte", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        String runId = runtime.start(candidate(task, "Start"), null).runId;
+        var reads = readsDuring(() -> assertNull(projection().flowTaskSheets.get(0).entries.get(0).finalTau));
+        assertFalse(reads.stream().anyMatch(sql -> sql.contains("reward_bookings")));
+        runtime.complete(step(runId, "Mitte").id, null);
+        String action = step(runId, "Ende").id;
+        OccurrenceStep offer = repository.steps.openFlowOffers(List.of(action)).get(action);
+        var original = new RewardBooking("z", "tx", offer.occurrenceId, offer.id, offer.comboOwnerId,
+                RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL, 10, 0, DATE, null);
+        repository.insertBookingRow(original);
+        assertNull(projection().flowTaskSheets.get(0).entries.get(0).finalTau);
+        repository.insertBookingRow(original.reverse("a", "undo", DATE));
+        var preview = projection().flowTaskSheets.get(0).entries.get(0).finalTau;
+        assertNotNull(preview);
+        assertEquals(preview.longValue(), runtime.complete(action, null).reward.xp);
+    }
+
     @Test public void parallelFinalOffersShareOneBalanceReadAndMonitorLoadsNoRewards() {
         var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Parallel")
@@ -1112,6 +1133,9 @@ public final class GraphFlowRuntimePersistenceTest {
         var entries = projection().flowTaskSheets.get(0).entries;
         assertEquals(10, entries.size());
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("SUM(xpDelta)")).count());
+        var previews = measuredReads.stream().filter(q -> q.getSql().contains("FROM reward_bookings b")).toList();
+        assertEquals(1, previews.size());
+        assertEquals(10, previews.get(0).getArgCount());
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM combo_progress")).count());
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM occurrence_steps")).count());
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM repetition_results")).count());

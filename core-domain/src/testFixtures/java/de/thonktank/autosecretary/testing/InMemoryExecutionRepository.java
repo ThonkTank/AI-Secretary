@@ -492,6 +492,23 @@ public final class InMemoryExecutionRepository {
     }
     public synchronized RewardBooking findRewardBooking(String id) { return bookings.get(id); }
 
+    public synchronized Map<String, RewardLedger.Display> displayRewards(List<String> occurrenceIds) {
+        Map<String, RewardLedger.Display> result = new LinkedHashMap<>();
+        RewardBooking.byEffectiveOccurrence(rewardBookings(occurrenceIds))
+                .forEach((id, rows) -> result.put(id, new RewardLedger(rows).display()));
+        return result;
+    }
+
+    public synchronized Map<String, RewardLedger.StepPreview> stepPreviews(List<String> stepIds) {
+        Map<String, RewardLedger.StepPreview> result = new LinkedHashMap<>();
+        for (String id : stepIds) {
+            OccurrenceStep step = findOccurrenceStep(id);
+            if (step != null) result.put(id, new RewardLedger.StepPreview(
+                    stepBalance(step), activeStepOriginal(step) != null));
+        }
+        return result;
+    }
+
     public synchronized long vesselXpForFlowStep(String runId, String ownerId) {
         return vesselXpForFlowSteps(Map.of(runId, ownerId)).get(runId);
     }

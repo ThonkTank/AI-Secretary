@@ -186,6 +186,43 @@ public final class RoomTodayRepository implements TodayRepository {
         return new RewardLedger.StepBalance(row.xp, row.combo, row.plannedXp);
     }
 
+    @Override public Map<String, RewardLedger.Display> displayRewards(List<String> occurrenceIds) {
+        Map<String, CardTotals> totals = new HashMap<>();
+        for (var row : idQueries.byId(occurrenceIds, dao::displayRewards))
+            totals.computeIfAbsent(row.occurrenceId, ignored -> new CardTotals()).add(row);
+        Map<String, RewardLedger.Display> result = new HashMap<>();
+        totals.forEach((id, card) -> result.put(id, card.display()));
+        return result;
+    }
+
+    private static final class CardTotals {
+        long vessel, head, collected;
+        final Map<String, Integer> earned = new HashMap<>();
+        final Map<String, Integer> plans = new HashMap<>();
+
+        void add(TodayDao.DisplayRow row) {
+            vessel += row.vessel;
+            head += row.head;
+            collected += row.collected;
+            if (row.stepId == null) return;
+            // Keep the ledger's int addition for individual steps, wide sums for the whole vessel.
+            earned.put(row.stepId, (int) row.vessel);
+            if (row.plannedXp != null) plans.put(row.stepId, row.plannedXp);
+        }
+
+        RewardLedger.Display display() {
+            return new RewardLedger.Display(vessel, head, collected, earned, plans);
+        }
+    }
+
+    @Override public Map<String, RewardLedger.StepPreview> stepPreviews(List<String> stepIds) {
+        Map<String, RewardLedger.StepPreview> previews = new HashMap<>();
+        for (var row : idQueries.byId(stepIds, dao::stepPreviews))
+            previews.put(row.stepId, new RewardLedger.StepPreview(
+                    new RewardLedger.StepBalance(row.xp, row.combo, row.plannedXp), row.active));
+        return previews;
+    }
+
     @Override public long vesselXp(String occurrenceId) {
         return dao.vesselXp(occurrenceId);
     }

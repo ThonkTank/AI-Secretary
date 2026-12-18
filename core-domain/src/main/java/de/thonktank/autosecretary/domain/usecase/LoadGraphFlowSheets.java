@@ -9,12 +9,12 @@ import java.util.function.Consumer;
 /** A read-only, transactionally consistent projection of the single graph execution model. */
 public final class LoadGraphFlowSheets {
     private final StepRepository steps;
-    private final TodayRepository today;
+    private final DashboardReader today;
     private final FlowRepository flows;
     private final FlowGraphDefinitionRepository definitions;
     private final FlowGraphRunRepository runs;
 
-    public LoadGraphFlowSheets(StepRepository steps, TodayRepository today, FlowRepository flows,
+    public LoadGraphFlowSheets(StepRepository steps, DashboardReader today, FlowRepository flows,
                                FlowGraphDefinitionRepository definitions, FlowGraphRunRepository runs) {
         this.steps = steps;
         this.today = today;
@@ -39,7 +39,7 @@ public final class LoadGraphFlowSheets {
             this.offers = offers;
         }
 
-        void addAccounts(Set<String> comboOwners, List<String> rewardIds) {
+        void addComboOwners(Set<String> comboOwners) {
             for (Running row : work.running) {
                 // The chain preview includes future steps of the frozen run.
                 for (var step : row.record.run.steps.values())
@@ -51,12 +51,11 @@ public final class LoadGraphFlowSheets {
                 comboOwners.add(offer.comboOwnerId);
                 if (offer.sourceTemplateId != null)
                     comboOwners.add(ComboProgress.stepOwner(offer.sourceTemplateId));
-                rewardIds.add(offer.occurrenceId);
             }
         }
 
-        Result display(Map<String, ComboProgress> combos, Map<String, List<RewardBooking>> rewards) {
-            return LoadGraphFlowSheets.this.display(work, offers, combos, rewards);
+        Result display(Map<String, ComboProgress> combos) {
+            return LoadGraphFlowSheets.this.display(work, offers, combos);
         }
     }
 
@@ -176,15 +175,20 @@ public final class LoadGraphFlowSheets {
     }
 
     private Result display(Work work, Map<String, OccurrenceStep> offers,
-                           Map<String, ComboProgress> combos,
-                           Map<String, List<RewardBooking>> rewards) {
+                           Map<String, ComboProgress> combos) {
         Map<String, String> owners = new LinkedHashMap<>();
+        List<String> finalSteps = new ArrayList<>();
         for (Running row : work.running) {
             if (row.available.size() != 1) continue;
             FlowGraphRun.Step action = row.available.get(0);
-            if (offers.containsKey(action.id) && collectsImmediately(row.record.run, action))
+            OccurrenceStep offer = offers.get(action.id);
+            if (offer != null && collectsImmediately(row.record.run, action)) {
                 owners.put(row.record.run.id, ComboProgress.stepOwner(action.source.id));
+                finalSteps.add(offer.id);
+            }
         }
+        Map<String, RewardLedger.StepPreview> previews = finalSteps.isEmpty()
+                ? Collections.emptyMap() : today.stepPreviews(finalSteps);
         Map<String, Long> balances = owners.isEmpty() ? Collections.emptyMap() : today.vesselXpForFlowSteps(owners);
         Map<String, Builder> sheets = new LinkedHashMap<>();
         List<FlowRunSummary> summaries = new ArrayList<>();
@@ -200,7 +204,7 @@ public final class LoadGraphFlowSheets {
                         Long balance = balances.get(run.id);
                         Long tau = balance == null ? null : finalTau(run, step, offer, balance,
                                 combos.get(offer.comboOwnerId),
-                                rewards.getOrDefault(offer.occurrenceId, Collections.emptyList()));
+                                previews.getOrDefault(offer.id, RewardLedger.StepPreview.EMPTY));
                         sheet.entries.add(FlowTaskSheet.Entry.action(summary, step, offer, tau));
                     },
                     () -> sheet.entries.add(FlowTaskSheet.Entry.collection(summary)));
@@ -232,12 +236,11 @@ public final class LoadGraphFlowSheets {
     }
 
     private static Long finalTau(FlowGraphRun run, FlowGraphRun.Step action, OccurrenceStep offer,
-                                 long balance, ComboProgress combo, List<RewardBooking> bookings) {
-        RewardLedger ledger = new RewardLedger(bookings);
+                                 long balance, ComboProgress combo, RewardLedger.StepPreview preview) {
         int delta = RewardPolicy.stepXp(combo);
         if (offer.repetitionProgress != null)
-            delta = RewardPolicy.recordedStep(offer, ledger.stepBalance(offer.id), delta).deltaXp;
-        else if (ledger.activeStepOriginal(offer.id) != null) return null;
+            delta = RewardPolicy.recordedStep(offer, preview.balance, delta).deltaXp;
+        else if (preview.hasActiveOriginal) return null;
         // Only the new booking changes the run-wide owner balance. The snapshot may include part of it.
         long total = Math.addExact(balance, delta);
         return total < 0 ? null : run.uncollectedAfter(action, total);
