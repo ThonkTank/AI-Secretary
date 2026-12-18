@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.presentation.today.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 class TodayListRowsTest {
     private val date = LocalDate.of(2026, 12, 8)
@@ -75,9 +76,9 @@ class TodayListRowsTest {
     }
 
     @Test fun calendarKeysSurviveUnrelatedInsertionsAndDistinguishDuplicates() {
-        val event = CalendarEventSnapshot("09:00", "Termin", 540)
+        val event = CalendarEventSnapshot("09:00", "Termin", date.atTime(9, 0).atZone(ZoneOffset.UTC))
         val before = TodayUiModel.empty().withCalendar(listOf(event, event))
-        val after = TodayUiModel.empty().withCalendar(listOf(CalendarEventSnapshot("08:00", "Früher", 480), event, event))
+        val after = TodayUiModel.empty().withCalendar(listOf(CalendarEventSnapshot("08:00", "Früher", date.atTime(8, 0).atZone(ZoneOffset.UTC)), event, event))
         val first = TodayListRows.project(before, TaskListCatalog.empty(), false).map { it.key }
         val second = TodayListRows.project(after, TaskListCatalog.empty(), false).map { it.key }
         assertEquals(2, first.toSet().size)
