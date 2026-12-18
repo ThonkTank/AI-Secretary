@@ -10,6 +10,7 @@ import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.steps.OpenStepOrder;
 import de.thonktank.autosecretary.domain.steps.StepPositionCompaction;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+import de.thonktank.autosecretary.domain.today.TodayStepOrder;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
 import java.util.ArrayList;
@@ -127,6 +128,21 @@ public final class RoomStepRepository implements StepRepository {
             if (!results.isEmpty()) dao.putRepetitionResults(results);
             return null;
         });
+    }
+
+    @Override public boolean hasOpenSteps(String occurrenceId) {
+        return dao.hasOpenSteps(occurrenceId);
+    }
+
+    @Override public String occurrenceIdForStep(String stepId) {
+        return dao.occurrenceIdForStep(stepId);
+    }
+
+    @Override public TodayStepOrder stepOrder(String occurrenceId) {
+        List<TodayStepOrder.Entry> slots = new ArrayList<>();
+        for (var row : dao.stepOrder(occurrenceId))
+            slots.add(new TodayStepOrder.Entry(row.id, row.position, row.done));
+        return new TodayStepOrder(occurrenceId, slots);
     }
 
     @Override public List<OccurrenceStep> occurrenceSteps(String occurrenceId) {

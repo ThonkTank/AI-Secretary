@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -40,8 +41,8 @@ public final class RewardAccounting {
     }
 
     RewardReceipt recordStep(Occurrence occurrence, OccurrenceStep step, String transactionId,
-                             RewardLedger ledger, LocalDate day, ResultAction action) {
-        StepAward award = award(occurrence, step, transactionId, ledger, day, today.combo(step.comboOwnerId));
+                             LocalDate day, ResultAction action) {
+        StepAward award = award(occurrence, step, transactionId, today::stepBalance, day, today.combo(step.comboOwnerId));
         // Confirming zero completes attendance. Correcting a result back to zero withdraws it.
         if (award.positive || (action == ResultAction.CONFIRM && step.done))
             obligations.resolve(step.comboOwnerId, catalog.findTask(occurrence.taskId), occurrence, day);
@@ -59,7 +60,8 @@ public final class RewardAccounting {
         Map<String, ComboProgress> accounts = new HashMap<>();
         for (ComboProgress combo : today.combosFor(owners)) accounts.put(combo.ownerId, combo);
         for (OccurrenceStep step : completed) {
-            StepAward award = award(before.occurrence, step, transactionIds.get(), before.ledger, before.day,
+            StepAward award = award(before.occurrence, step, transactionIds.get(),
+                    value -> before.ledger.stepBalance(value.id), before.day,
                     accounts.get(step.comboOwnerId));
             accounts.put(step.comboOwnerId, award.account);
             bookings.addAll(award.receipt.bookings);
@@ -81,7 +83,8 @@ public final class RewardAccounting {
     }
 
     private StepAward award(Occurrence occurrence, OccurrenceStep step, String transactionId,
-                            RewardLedger ledger, LocalDate day, ComboProgress stored) {
+                            Function<OccurrenceStep, RewardLedger.StepBalance> balances,
+                            LocalDate day, ComboProgress stored) {
         ComboProgress combo = stored == null
                 ? ComboProgress.fresh(step.comboOwnerId, occurrence.taskId, ComboProgress.Kind.STEP) : stored;
         var calculated = calculator.step(combo);
@@ -90,8 +93,9 @@ public final class RewardAccounting {
             return new StepAward(postStep(occurrence, step, transactionId, day, RewardBooking.Kind.STEP_EARNED,
                     calculated.xp, null, change), change.progress, true);
         }
-        int currentCombo = ledger.stepVesselCombo(step.id);
-        var reward = RewardPolicy.recordedStep(step, ledger, calculated.xp);
+        var balance = balances.apply(step);
+        int currentCombo = balance.combo;
+        var reward = RewardPolicy.recordedStep(step, balance, calculated.xp);
         int desiredCombo = reward.totalXp <= 0 ? 0
                 : reward.frozen ? currentCombo : calculated.requestedComboDelta;
         int delta = Math.subtractExact(desiredCombo, currentCombo);

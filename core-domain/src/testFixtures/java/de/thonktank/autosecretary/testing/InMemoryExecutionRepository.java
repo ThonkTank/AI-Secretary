@@ -15,6 +15,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
 import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.Task;
@@ -31,6 +32,7 @@ import de.thonktank.autosecretary.domain.steps.StepPositionCompaction;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+import de.thonktank.autosecretary.domain.today.TodayStepOrder;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
 import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
@@ -504,6 +506,35 @@ public final class InMemoryExecutionRepository {
                 totals.merge(occurrence.flowRunId, (long) value.xpDelta, Long::sum);
         }
         return totals;
+    }
+
+    public synchronized RewardBooking activeStepOriginal(OccurrenceStep step) {
+        return new RewardLedger(rewardBookings(step.occurrenceId)).activeStepOriginal(step.id);
+    }
+
+    public synchronized RewardLedger.StepBalance stepBalance(OccurrenceStep step) {
+        return new RewardLedger(rewardBookings(step.occurrenceId)).stepBalance(step.id);
+    }
+
+    public synchronized long vesselXp(String occurrenceId) {
+        return rewardBookings(occurrenceId).stream().filter(row -> row.target == RewardBooking.Target.VESSEL)
+                .mapToLong(row -> row.xpDelta).sum();
+    }
+
+    public synchronized boolean hasOpenSteps(String occurrenceId) {
+        return !stepOrder(occurrenceId).openStepIds().isEmpty();
+    }
+
+    public synchronized String occurrenceIdForStep(String stepId) {
+        var step = findOccurrenceStep(stepId);
+        return step == null ? null : step.occurrenceId;
+    }
+
+    public synchronized TodayStepOrder stepOrder(String occurrenceId) {
+        List<TodayStepOrder.Entry> slots = new ArrayList<>();
+        for (OccurrenceStep step : occurrenceSteps(occurrenceId))
+            slots.add(new TodayStepOrder.Entry(step.id, step.position, step.done));
+        return new TodayStepOrder(occurrenceId, slots);
     }
 
     public synchronized List<RewardBooking> rewardBookings(String occurrenceId) {

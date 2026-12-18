@@ -5,7 +5,9 @@ import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
+import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
 import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.TaskId;
@@ -53,6 +55,11 @@ public interface TodayRepository {
         return vesselXpForFlowSteps(Collections.singletonMap(runId, ownerId)).get(runId);
     }
     RewardBooking findRewardBooking(String id);
+    /** Scoped to the step's effective occurrence. Same order and reversal rules as RewardLedger. */
+    RewardBooking activeStepOriginal(OccurrenceStep step);
+    RewardLedger.StepBalance stepBalance(OccurrenceStep step);
+    /** Raw signed vessel XP, before subtracting any partial harvest. */
+    long vesselXp(String occurrenceId);
     List<RewardBooking> rewardBookings(String occurrenceId);
     List<RewardBooking> rewardBookings(List<String> occurrenceIds);
     List<ComboObligation> openComboObligations();
