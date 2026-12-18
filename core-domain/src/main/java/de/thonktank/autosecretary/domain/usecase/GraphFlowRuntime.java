@@ -27,17 +27,17 @@ public final class GraphFlowRuntime implements FlowProgression {
     private final FlowGraphExecution execution;
     private final StepSnapshotFactory snapshots;
     private final StepExecutionService actions;
-    private final RewardCalculator rewards;
+    private final RewardAccounting rewards;
 
     public GraphFlowRuntime(CatalogRepository catalog, StepRepository steps, TodayRepository today,
                             FlowRepository flows, FlowGraphDefinitionRepository definitions,
                             FlowGraphRunRepository runs, TransactionRunner transactions,
-                            Clock clock, MomentSource moments, IdGenerator ids, ComboPolicySource policies) {
+                            Clock clock, MomentSource moments, IdGenerator ids, RewardAccounting rewards) {
         this.catalog = catalog; this.steps = steps; this.today = today; this.flows = flows;
         this.definitions = definitions; this.runs = runs; this.transactions = transactions;
         this.clock = clock; this.moments = moments; this.ids = ids;
         execution = new FlowGraphExecution(ids); snapshots = new StepSnapshotFactory(ids);
-        rewards = new RewardCalculator(policies);
+        this.rewards = rewards;
         actions = new StepExecutionService(catalog, steps, today, transactions, clock, rewards,
                 new CompletionStateMachine(), this, StepExecutionService.RestPause.NONE);
     }
@@ -248,25 +248,15 @@ public final class GraphFlowRuntime implements FlowProgression {
         if (!run.collected) return RewardReceipt.none();
         RewardBooking booking = today.findRewardBooking(run.collectionKey());
         return booking == null ? RewardReceipt.none()
-                : RewardReceipt.of(booking.transactionId, Collections.singletonList(booking), RewardReceipt.Target.HEAD);
+                : RewardReceipt.of(booking);
     }
 
     private void credit(FlowGraphExecution.Change change, Occurrence occurrence) {
         if (change.paymentKey == null || change.paymentTau == 0L) return;
         if (today.findRewardBooking(change.paymentKey) != null) return;
         Task task = Objects.requireNonNull(catalog.findTask(change.run.taskId));
-        String owner = ComboProgress.taskOwner(task.id);
-        ComboProgress combo = today.combo(owner);
-        if (combo == null) combo = ComboProgress.fresh(owner, task.id, ComboProgress.Kind.TASK);
-        RewardCalculator.HarvestReward reward = rewards.harvest(task, occurrence, true,
-                Math.toIntExact(change.paymentTau), combo, clock.today());
-        ComboProgress.Change gain = combo.change(reward.requestedComboDelta, clock.today());
-        RewardBooking booking = new RewardBooking(change.paymentKey, change.paymentKey, occurrence.id, null,
-                owner, reward.kind, RewardBooking.Target.HEAD, reward.xp, gain.appliedDelta, clock.today(), null);
-        today.putCombo(gain.progress);
-        today.setXp(Math.addExact(today.xp(), booking.xpDelta));
-        today.insertRewardBooking(booking);
-        new ComboObligationResolver(today).resolve(owner, task, occurrence, clock.today());
+        rewards.harvest(task, occurrence, true, Math.toIntExact(change.paymentTau),
+                change.paymentKey, clock.today(), RewardAccounting.Harvest.FLOW);
     }
 
     private void rememberDelay(FlowGraphRun.Step step, Long chosen, TaskId taskId) {

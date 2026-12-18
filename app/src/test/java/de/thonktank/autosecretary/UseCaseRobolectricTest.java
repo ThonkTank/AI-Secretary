@@ -603,7 +603,7 @@ public final class UseCaseRobolectricTest {
 
         // Either source alone must cause a recheck, including a transferred booking.
         database.steps().putRepetitionResult(new RepetitionResultEntity("step-1", 0, 5));
-        repository.today.insertRewardBooking(new RewardBooking("booking", "transaction", "origin",
+        repository.insertBookingRow(new RewardBooking("booking", "transaction", "origin",
                 "old-2", "step-2", "step:2", RewardBooking.Kind.STEP_EARNED,
                 RewardBooking.Target.VESSEL, 10, 0, TODAY.minusDays(2), null, null));
         assertEquals(List.of("old-1", "old-2"), repository.today.settlementCandidates(TODAY));

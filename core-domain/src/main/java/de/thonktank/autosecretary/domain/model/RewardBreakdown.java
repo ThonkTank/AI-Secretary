@@ -9,11 +9,18 @@ public final class RewardBreakdown {
     public final double multiplier;
     public final int resultXp;
 
-    private RewardBreakdown(int baseXp, int comboStage, double multiplier, int resultXp) {
+    private RewardBreakdown(int baseXp, int comboStage, double multiplier) {
         this.baseXp = baseXp;
         this.comboStage = comboStage;
         this.multiplier = multiplier;
-        this.resultXp = resultXp;
+        // Older large balances must remain displayable even if a new posting would overflow.
+        this.resultXp = (int) Math.min(Integer.MAX_VALUE, roundedXp());
+    }
+
+    private long roundedXp() { return Math.round(baseXp * multiplier); }
+
+    int exactXp() {
+        return Math.toIntExact(roundedXp());
     }
 
     public static RewardBreakdown from(int baseXp, ComboProgress combo) {
@@ -24,8 +31,7 @@ public final class RewardBreakdown {
         int normalizedBase = Math.max(0, baseXp);
         int normalizedStage = Math.max(0, comboStage);
         double multiplier = 1d + normalizedStage * .5d;
-        int result = (int) Math.round(normalizedBase * multiplier);
-        return new RewardBreakdown(normalizedBase, normalizedStage, multiplier, result);
+        return new RewardBreakdown(normalizedBase, normalizedStage, multiplier);
     }
 
     @Override public boolean equals(Object other) {

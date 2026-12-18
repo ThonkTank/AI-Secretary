@@ -3,6 +3,8 @@ package de.thonktank.autosecretary;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertNull;
 
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
@@ -11,6 +13,9 @@ import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardPosting;
+import de.thonktank.autosecretary.domain.model.RewardPolicy;
+import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskId;
@@ -25,6 +30,30 @@ import java.time.LocalDate;
 
 public final class CompletionArchitectureTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 18);
+
+    @Test public void amplifiedRoutineKeepsDisplayReadableButCannotPostWrappedXp() {
+        Task task = task(Recurrence.DAILY);
+        var combo = new ComboProgress("owner", task.id, ComboProgress.Kind.TASK, 3, TODAY);
+        assertEquals(Integer.MAX_VALUE, RewardPolicy.routine(Integer.MAX_VALUE, combo).resultXp);
+        assertThrows(ArithmeticException.class, () -> RewardPolicy.routineXp(Integer.MAX_VALUE, combo));
+    }
+
+    @Test public void vesselDoesNotReadGlobalXpAndDecayCannotMasqueradeAsCompletion() {
+        Task task = task(Recurrence.DAILY);
+        var combo = new ComboProgress("owner", task.id, ComboProgress.Kind.STEP, 2, TODAY);
+        var step = new RewardBooking("step", "tx", "run", "step-id", "owner",
+                RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL, 10, 2, TODAY, null);
+        var posting = new RewardPosting(step, combo, () -> { throw new AssertionError(); });
+        assertNull(posting.totalXp);
+        var other = ComboProgress.fresh("other", task.id, ComboProgress.Kind.STEP);
+        assertThrows(IllegalArgumentException.class, () -> new RewardPosting(step, other, () -> 0));
+        var decay = new RewardBooking("loss", "tx", "run", null, "owner",
+                RewardBooking.Kind.COMBO_DECAY, RewardBooking.Target.VESSEL, 0, -1, TODAY, null);
+        assertThrows(IllegalArgumentException.class, () -> new RewardPosting(decay, combo, () -> 0));
+        assertEquals(decay.id, ComboDecayEvent.evaluated("owner", TODAY, decay).bookingId);
+        assertThrows(IllegalArgumentException.class, () -> ComboDecayEvent.evaluated("owner", TODAY, step));
+        assertThrows(IllegalArgumentException.class, () -> ComboDecayEvent.evaluated("owner", TODAY.plusDays(1), decay));
+    }
 
     @Test public void stateMachineTransitionsWithoutPersistenceOrRewardKnowledge() {
         Occurrence occurrence = occurrence("occurrence", OccurrenceState.OPEN, null,
@@ -48,7 +77,7 @@ public final class CompletionArchitectureTest {
                 OccurrenceKind.CONDITION, TODAY);
         RewardCalculator calculator = new RewardCalculator();
 
-        RewardCalculator.StepReward step = calculator.step(combo, true);
+        RewardCalculator.StepReward step = calculator.step(combo);
         RewardCalculator.HarvestReward reward = calculator.harvest(task, condition, false,
                 0, combo, TODAY);
 

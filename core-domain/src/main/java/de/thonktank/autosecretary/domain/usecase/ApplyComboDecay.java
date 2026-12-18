@@ -1,7 +1,6 @@
 package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.Clock;
-import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
 import de.thonktank.autosecretary.domain.model.ComboDecayTrigger;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboPolicy;
@@ -71,21 +70,21 @@ public final class ApplyComboDecay {
 
         ComboProgress current = policy.decayPoints > 0 ? today.combo(ownerId) : null;
         for (LocalDate eventOn : days) {
-            String bookingId = null;
+            RewardBooking deduction = null;
             if (current != null) {
                 ComboProgress.Change change = current.change(-policy.decayPoints, eventOn);
                 current = change.progress;
                 if (change.appliedDelta != 0) {
-                    bookingId = bookingId(ownerId, eventOn);
-                    today.insertRewardBooking(new RewardBooking(bookingId, bookingId,
+                    String bookingId = bookingId(ownerId, eventOn);
+                    deduction = new RewardBooking(bookingId, bookingId,
                             representative.occurrenceId, null, ownerId,
                             RewardBooking.Kind.COMBO_DECAY,
                             representative.kind == ComboProgress.Kind.TASK
                                     ? RewardBooking.Target.HEAD : RewardBooking.Target.VESSEL,
-                            0, change.appliedDelta, eventOn, null));
+                            0, change.appliedDelta, eventOn, null);
                 }
             }
-            today.insertComboDecayEvent(new ComboDecayEvent(ownerId, eventOn, bookingId));
+            today.recordDecay(ownerId, eventOn, deduction);
         }
         if (current != null) today.putCombo(current);
         return true;

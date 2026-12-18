@@ -3,6 +3,7 @@ package de.thonktank.autosecretary.testing;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.usecase.FlowProgression;
+import de.thonktank.autosecretary.domain.usecase.RewardAccounting;
 import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
@@ -13,6 +14,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardPosting;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
@@ -77,7 +79,7 @@ public final class InMemoryExecutionRepository {
 
     public TodayExecution execution(Clock clock, ComboPolicySource policies) {
         return new TodayExecution(catalog, steps, today, placements, transactions, clock,
-                policies, FlowProgression.NONE, StepExecutionService.RestPause.NONE);
+                new RewardAccounting(catalog, today, policies), FlowProgression.NONE, StepExecutionService.RestPause.NONE);
     }
 
     public LoadDashboard dashboard() {
@@ -449,7 +451,13 @@ public final class InMemoryExecutionRepository {
         return new ArrayList<>(combos.values());
     }
 
-    public synchronized void insertRewardBooking(RewardBooking booking) {
+    public synchronized void postReward(RewardPosting posting) {
+        putCombo(posting.combo);
+        if (posting.totalXp != null) setXp(posting.totalXp);
+        insertRewardBooking(posting.booking);
+    }
+
+    private void insertRewardBooking(RewardBooking booking) {
         if (bookings.containsKey(booking.id))
             throw new IllegalStateException("Duplicate reward booking " + booking.id);
         if (booking.reversesBookingId != null)
@@ -515,10 +523,16 @@ public final class InMemoryExecutionRepository {
                 .filter(value -> value.ownerId.equals(ownerId) && value.slot == slot).toList();
     }
 
-    public synchronized List<ComboObligation> resolvedComboObligations(String ownerId, TaskSlot slot,
-                                                                     String occurrenceId, LocalDate resolvedOn) {
+    public synchronized List<ComboObligation> openAssignedObligations(String ownerId, String occurrenceId,
+                                                                     TaskSlot collapseSlot) {
+        return openComboObligations().stream().filter(row -> row.ownerId.equals(ownerId)
+                && (row.occurrenceId.equals(occurrenceId) || row.slot == collapseSlot)).toList();
+    }
+
+    public synchronized List<ComboObligation> resolvedComboObligations(String ownerId, String occurrenceId,
+                                                                     LocalDate resolvedOn) {
         return comboObligations.values().stream().filter(value -> value.state == ComboObligation.State.RESOLVED
-                && value.ownerId.equals(ownerId) && value.slot == slot && value.occurrenceId.equals(occurrenceId)
+                && value.ownerId.equals(ownerId) && value.occurrenceId.equals(occurrenceId)
                 && resolvedOn.equals(value.resolvedOn)).toList();
     }
 
@@ -542,7 +556,9 @@ public final class InMemoryExecutionRepository {
         return comboDecayEvents.get(decayKey(ownerId, eventOn));
     }
 
-    public synchronized void insertComboDecayEvent(ComboDecayEvent event) {
+    public synchronized void recordDecay(String ownerId, LocalDate eventOn, RewardBooking deduction) {
+        ComboDecayEvent event = ComboDecayEvent.evaluated(ownerId, eventOn, deduction);
+        if (deduction != null) insertRewardBooking(deduction);
         String key = decayKey(event.ownerId, event.eventOn);
         if (comboDecayEvents.putIfAbsent(key, event) != null)
             throw new IllegalStateException("Duplicate combo decay event " + key);

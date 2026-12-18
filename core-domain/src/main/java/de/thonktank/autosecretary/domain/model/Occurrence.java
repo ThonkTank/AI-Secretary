@@ -113,6 +113,23 @@ public final class Occurrence {
                 null, OccurrenceKind.FLOW_STEP, key, runId, executionSequence);
     }
 
+    /** Moving a placement keeps the original scheduled identity. Legacy keys remain opaque. */
+    public TaskSlot scheduledSlot() {
+        for (TaskSlot candidate : TaskSlot.values())
+            if (sourceKey.equals(defaultSourceKey(taskId, scheduledOn, candidate, OccurrenceKind.SCHEDULED)))
+                return candidate;
+        return slot;
+    }
+
+    private static final String CARRY_PREFIX = "carry:";
+
+    public static String carryKey(String occurrenceId) { return CARRY_PREFIX + occurrenceId; }
+
+    public String carriedFromId() {
+        return kind == OccurrenceKind.SCHEDULED && sourceKey.startsWith(CARRY_PREFIX)
+                ? sourceKey.substring(CARRY_PREFIX.length()) : null;
+    }
+
     private static String defaultSourceKey(TaskId taskId, LocalDate date, TaskSlot slot,
                                            OccurrenceKind kind) {
         if (taskId == null || date == null || slot == null || kind == null) return "invalid";

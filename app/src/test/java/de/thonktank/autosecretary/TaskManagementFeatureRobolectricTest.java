@@ -10,6 +10,8 @@ import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
 
 import de.thonktank.autosecretary.domain.model.Occurrence;
+import de.thonktank.autosecretary.domain.model.ComboProgress;
+import de.thonktank.autosecretary.domain.usecase.ApplyComboDecay;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
@@ -93,6 +95,27 @@ public final class TaskManagementFeatureRobolectricTest {
         assertEquals(ScheduleMoveResult.REJECTED_DUPLICATE_SLOT,
                 new MoveScheduleEntry(repository.catalog, repository.today, repository.transactions).execute(
                         move(morning.id, TaskSlot.EVENING, null)));
+
+        var moved = repository.today.openOccurrence(task.id, TaskSlot.MIDDAY);
+        var step = repository.steps.occurrenceSteps(moved.id).get(0);
+        var execution = repository.execution(clock);
+        var owner = ComboProgress.taskOwner(task.id);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            execution.occurrences.completeOccurrence(moved.id);
+            for (String account : List.of(owner, step.comboOwnerId)) {
+                assertTrue(repository.openComboObligations(account, TaskSlot.MORNING).isEmpty());
+                assertEquals(1, repository.resolvedComboObligations(account, TaskSlot.MORNING,
+                        moved.id, TODAY).size());
+            }
+            if (attempt == 0) {
+                execution.occurrences.undoOccurrence(moved.id);
+                execution.steps.toggleStep(step.id);
+                for (String account : List.of(owner, step.comboOwnerId))
+                    assertEquals(1, repository.openComboObligations(account, TaskSlot.MORNING).size());
+            }
+        }
+        new ApplyComboDecay(repository.today, repository.transactions, clock).execute(TODAY.plusDays(1));
+        assertTrue(repository.today.openComboObligations().stream().allMatch(row -> row.slot == TaskSlot.EVENING));
     }
 
     @Test public void reorderingOneSlotAlsoReordersItsOpenTodayRows() {

@@ -1073,9 +1073,9 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(xpBeforeHarvest + harvest.xp, repository.today.xp());
         int comboAfterHarvest = repository.today.combo(owner).points;
         LocalDate cursor = repository.catalog.findTask(task).nextDueOn;
-        var targetObligations = repository.today.resolvedComboObligations(
+        var targetObligations = repository.resolvedComboObligations(
                 owner, harvestedSlot, target.id, day);
-        var otherObligations = repository.today.openComboObligations(owner, otherSlot);
+        var otherObligations = repository.openComboObligations(owner, otherSlot);
         assertEquals(1, targetObligations.size());
         assertEquals(1, otherObligations.size());
 
@@ -1099,9 +1099,9 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(-original.comboPointDelta, reversals.get(0).comboPointDelta);
         assertEquals(original.xpDelta, repository.today.findRewardBooking(original.id).xpDelta);
         assertEquals(targetObligations.get(0).id,
-                repository.today.openComboObligations(owner, harvestedSlot).get(0).id);
+                repository.openComboObligations(owner, harvestedSlot).get(0).id);
         assertEquals(otherObligations.get(0).id,
-                repository.today.openComboObligations(owner, otherSlot).get(0).id);
+                repository.openComboObligations(owner, otherSlot).get(0).id);
         assertEquals(other.id, repository.today.openOccurrence(task, otherSlot).id);
         assertEquals(other.sortOrder, repository.today.findOccurrence(other.id).sortOrder);
         assertEquals(other.scheduledOn, repository.today.findOccurrence(other.id).scheduledOn);
@@ -1191,14 +1191,14 @@ public final class TodayActionIntegrationRobolectricTest {
         var before = domainSnapshot();
         String owner = ComboProgress.taskOwner(task);
         int points = repository.today.combo(owner).points;
-        var obligations = repository.today.resolvedComboObligations(owner, target.slot, target.id, day);
+        var obligations = repository.resolvedComboObligations(owner, target.slot, target.id, day);
         // A stale caller can still issue the command; the transaction must not write.
         viewModel.dispatch(TodayAction.undoOccurrence(target.id));
         render();
         assertEquals(before, domainSnapshot());
         assertEquals(points, repository.today.combo(owner).points);
         assertEquals(obligations.stream().map(row -> row.id).toList(),
-                repository.today.resolvedComboObligations(owner, target.slot, target.id, day)
+                repository.resolvedComboObligations(owner, target.slot, target.id, day)
                         .stream().map(row -> row.id).toList());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
     }

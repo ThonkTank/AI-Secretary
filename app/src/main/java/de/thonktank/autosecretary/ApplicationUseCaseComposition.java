@@ -49,6 +49,7 @@ import de.thonktank.autosecretary.domain.usecase.MoveTodayStep;
 import de.thonktank.autosecretary.domain.usecase.RemoveTodayStep;
 import de.thonktank.autosecretary.domain.usecase.SaveFlowGraph;
 import de.thonktank.autosecretary.domain.usecase.SaveTaskConfiguration;
+import de.thonktank.autosecretary.domain.usecase.RewardAccounting;
 import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
@@ -101,10 +102,11 @@ final class ApplicationUseCaseComposition {
         FlowGraphRunRepository graphRuns =
                 new SqlFlowGraphRunRepository(
                         () -> database.getOpenHelper().getWritableDatabase());
+        var rewards = new RewardAccounting(catalogRepository, todayRepository, policies);
         GraphFlowRuntime flowRuntime =
                 new GraphFlowRuntime(catalogRepository,
                         stepRepository, todayRepository, flowRepository, definitions, graphRuns,
-                        transactions, clock, moments, ids, policies);
+                        transactions, clock, moments, ids, rewards);
         LoadGraphFlowSheets graphSheets =
                 new LoadGraphFlowSheets(stepRepository, todayRepository, flowRepository, definitions, graphRuns);
 
@@ -133,7 +135,7 @@ final class ApplicationUseCaseComposition {
                 ? StepExecutionService.RestPause.NONE
                 : new RoomSetRest(database, roomTransactions, timers.sessionStarter(), restDefaultSeconds);
         var execution = new TodayExecution(catalogRepository, stepRepository, todayRepository,
-                placements, transactions, clock, policies, flowRuntime, restPause);
+                placements, transactions, clock, rewards, flowRuntime, restPause);
         var stepEdits = new RoomStepEditRepository(database);
         today = new TodayUseCases(execution,
                 new MoveTodayStep(stepRepository, todayRepository, transactions),

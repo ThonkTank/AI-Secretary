@@ -14,6 +14,7 @@ import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.usecase.FlowProgression;
+import de.thonktank.autosecretary.domain.usecase.RewardAccounting;
 import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.domain.usecase.UpdateTask;
@@ -261,7 +262,7 @@ public class AssistantPromptTest {
         assertEquals(101, execution.size());
         String completedId = execution.get(0).id;
         new TodayExecution(tasks, steps, today, placements, transactions, clock,
-                ComboPolicySource.defaults(), FlowProgression.NONE, StepExecutionService.RestPause.NONE)
+                new RewardAccounting(tasks, today, ComboPolicySource.defaults()), FlowProgression.NONE, StepExecutionService.RestPause.NONE)
                 .steps.toggleStep(completedId);
         assertTrue(steps.findOccurrenceStep(completedId).done);
         int xp = today.xp();
