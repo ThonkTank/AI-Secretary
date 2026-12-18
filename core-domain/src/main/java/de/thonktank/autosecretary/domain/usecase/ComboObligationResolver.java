@@ -8,7 +8,9 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 
 /** Resolves attendance obligations independently from the points awarded for that attendance. */
 final class ComboObligationResolver {
@@ -19,13 +21,17 @@ final class ComboObligationResolver {
     }
 
     void resolve(String ownerId, Task task, Occurrence occurrence, LocalDate date) {
-        if (task == null || occurrence == null) return;
+        resolve(Collections.singletonList(ownerId), task, occurrence, date);
+    }
+
+    void resolve(List<String> owners, Task task, Occurrence occurrence, LocalDate date) {
+        if (owners.isEmpty() || task == null || occurrence == null) return;
         Occurrence source = scheduledSource(occurrence);
         if (source == null) return;
         // A second result for A must never consume the next open date B.
         TaskSlot collapseSlot = task.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE
                 ? source.scheduledSlot() : null;
-        for (ComboObligation value : repository.openAssignedObligations(ownerId, source.id, collapseSlot))
+        for (ComboObligation value : repository.openAssignedObligations(owners, source.id, collapseSlot))
             repository.updateComboObligation(value.resolve(date));
     }
 

@@ -73,6 +73,26 @@ public final class CompletionInMemoryTest {
         assertEquals(-5, selected.occurrences.undoOccurrence(routine.id).comboPointDelta);
     }
 
+    @Test public void batchCarriesSharedAccountForwardInStepOrderAndRetainsLegacyActuals() {
+        var occurrence = dailyRoutine("Routine");
+        var amount = StepAmount.setsReps(2, 10);
+        repository.insertOccurrenceSteps(List.of(
+                StepTestFixtures.occurrence("first", occurrence.id, 0, "A", false,
+                        StepAmount.none(), "", List.of(), null, "shared"),
+                StepTestFixtures.occurrence("second", occurrence.id, 1, "B", false,
+                        amount, "", List.of(10), null, "shared"),
+                StepTestFixtures.occurrence("legacy", occurrence.id, 2, "C", false,
+                        amount, "", List.of(1200), null, "other")));
+
+        var receipt = execution.occurrences.completeRemainingSteps(occurrence.id);
+
+        assertEquals(List.of(10, 15, 605), receipt.bookings.stream().map(row -> row.xpDelta).toList());
+        assertEquals(4, repository.combo("shared").points);
+        assertEquals(List.of(1200, 10), repository.findOccurrenceStep("legacy").repetitionProgress.repetitions());
+        assertTrue(execution.occurrences.completeRemainingSteps(occurrence.id).bookings.isEmpty());
+        assertEquals(4, repository.combo("shared").points);
+    }
+
     @Test public void completionUndoAndRecompletionUseExactImmutableBookingsAndSchedule() {
         Occurrence occurrence = dailyRoutine("Routine", "Eins", "Zwei");
         OccurrenceStep first = repository.occurrenceSteps(occurrence.id).get(0);

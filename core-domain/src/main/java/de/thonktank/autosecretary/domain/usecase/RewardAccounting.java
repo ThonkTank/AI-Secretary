@@ -14,7 +14,13 @@ import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /** Posts rewards inside the caller's execution transaction. Callers decide what can complete. */
 public final class RewardAccounting {
@@ -33,44 +39,62 @@ public final class RewardAccounting {
         obligations = new ComboObligationResolver(today);
     }
 
-    RewardReceipt earnStep(Occurrence occurrence, OccurrenceStep step, String transactionId, LocalDate day) {
-        ComboProgress combo = account(step.comboOwnerId, occurrence, ComboProgress.Kind.STEP);
-        var reward = calculator.step(combo);
-        RewardReceipt receipt = postStep(occurrence, step, transactionId, day, RewardBooking.Kind.STEP_EARNED,
-                reward.xp, null, combo.change(reward.requestedComboDelta, day));
-        resolveStep(occurrence, step, day);
-        return receipt;
+    RewardReceipt recordStep(Occurrence occurrence, OccurrenceStep step, String transactionId,
+                             RewardLedger ledger, LocalDate day, ResultAction action) {
+        StepAward award = award(occurrence, step, transactionId, ledger, day, today.combo(step.comboOwnerId));
+        // Confirming zero completes attendance. Correcting a result back to zero withdraws it.
+        if (award.positive || (action == ResultAction.CONFIRM && step.done))
+            obligations.resolve(step.comboOwnerId, catalog.findTask(occurrence.taskId), occurrence, day);
+        else obligations.reopen(step.comboOwnerId, occurrence, day);
+        return award.receipt;
     }
 
-    RewardReceipt adjustRecorded(Occurrence occurrence, OccurrenceStep step, String transactionId,
-                                 RewardLedger ledger, LocalDate day, ResultAction action) {
-        int currentCombo = ledger.stepVesselCombo(step.id);
-        ComboProgress stored = today.combo(step.comboOwnerId);
+    /** Each step occurs once, but transferred steps can share an account. Apply gains in step order. */
+    List<RewardBooking> confirmCompleted(CompletionSnapshot before, List<OccurrenceStep> completed,
+                                         Supplier<String> transactionIds) {
+        List<RewardBooking> bookings = new ArrayList<>();
+        if (completed.isEmpty()) return bookings;
+        List<String> owners = completed.stream().map(step -> step.comboOwnerId).distinct()
+                .collect(Collectors.toList());
+        Map<String, ComboProgress> accounts = new HashMap<>();
+        for (ComboProgress combo : today.combosFor(owners)) accounts.put(combo.ownerId, combo);
+        for (OccurrenceStep step : completed) {
+            StepAward award = award(before.occurrence(), step, transactionIds.get(), before.ledger(), before.day(),
+                    accounts.get(step.comboOwnerId));
+            accounts.put(step.comboOwnerId, award.account);
+            bookings.addAll(award.receipt.bookings);
+        }
+        obligations.resolve(owners, before.task(), before.occurrence(), before.day());
+        return bookings;
+    }
+
+    private record StepAward(RewardReceipt receipt, ComboProgress account, boolean positive) {}
+
+    private StepAward award(Occurrence occurrence, OccurrenceStep step, String transactionId,
+                            RewardLedger ledger, LocalDate day, ComboProgress stored) {
         ComboProgress combo = stored == null
                 ? ComboProgress.fresh(step.comboOwnerId, occurrence.taskId, ComboProgress.Kind.STEP) : stored;
         var calculated = calculator.step(combo);
+        if (step.repetitionProgress == null) {
+            var change = combo.change(calculated.requestedComboDelta, day);
+            return new StepAward(postStep(occurrence, step, transactionId, day, RewardBooking.Kind.STEP_EARNED,
+                    calculated.xp, null, change), change.progress, true);
+        }
+        int currentCombo = ledger.stepVesselCombo(step.id);
         var reward = RewardPolicy.recordedStep(step, ledger, calculated.xp);
         int desiredCombo = reward.totalXp <= 0 ? 0
                 : reward.frozen ? currentCombo : calculated.requestedComboDelta;
         int delta = Math.subtractExact(desiredCombo, currentCombo);
-        RewardReceipt receipt = RewardReceipt.none();
         if (reward.deltaXp != 0 || delta != 0) {
-            receipt = postStep(occurrence, step, transactionId, day,
+            var change = combo.change(delta, day);
+            var receipt = postStep(occurrence, step, transactionId, day,
                     reward.frozen ? RewardBooking.Kind.STEP_ADJUSTMENT : RewardBooking.Kind.STEP_EARNED,
-                    reward.deltaXp, reward.plannedXp, combo.change(delta, day));
-        } else if (stored == null) {
-            // A recorded zero still establishes the step account.
-            today.putCombo(combo);
+                    reward.deltaXp, reward.plannedXp, change);
+            return new StepAward(receipt, change.progress, reward.totalXp > 0);
         }
-        // Confirming zero completes attendance. Correcting a result back to zero withdraws it.
-        if (reward.totalXp > 0 || (action == ResultAction.CONFIRM && step.done))
-            resolveStep(occurrence, step, day);
-        else obligations.reopen(step.comboOwnerId, occurrence, day);
-        return receipt;
-    }
-
-    private void resolveStep(Occurrence occurrence, OccurrenceStep step, LocalDate day) {
-        obligations.resolve(step.comboOwnerId, catalog.findTask(occurrence.taskId), occurrence, day);
+        // A recorded zero still establishes the step account.
+        if (stored == null) today.putCombo(combo);
+        return new StepAward(RewardReceipt.none(), combo, reward.totalXp > 0);
     }
 
     void resolveTask(Task task, Occurrence occurrence, LocalDate day) {

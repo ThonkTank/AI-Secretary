@@ -22,7 +22,7 @@ public final class TodayExecution {
                 rewards, states, flows, restPause);
         occurrences = new OccurrenceCompletionService(catalog, steps, today, placements,
                 transactions, clock, rewards, states, flows, this.steps);
-        settlePreviousPartialOccurrences = new SettlePreviousPartialOccurrences(catalog, steps, today,
-                placements, transactions, clock, this.steps, occurrences);
+        settlePreviousPartialOccurrences = new SettlePreviousPartialOccurrences(catalog, today,
+                placements, transactions, clock, occurrences);
     }
 }

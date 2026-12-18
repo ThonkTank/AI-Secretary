@@ -183,10 +183,11 @@ public final class RoomTodayRepository implements TodayRepository {
         return mapObligations(dao.openComboObligations());
     }
 
-    @Override public List<ComboObligation> openAssignedObligations(String ownerId, String occurrenceId,
+    @Override public List<ComboObligation> openAssignedObligations(List<String> owners, String occurrenceId,
                                                                   TaskSlot collapseSlot) {
-        return mapObligations(dao.openAssignedObligations(ownerId, occurrenceId,
-                collapseSlot == null ? null : collapseSlot.storageCode));
+        var queries = new RoomIdQueries(database, RoomIdQueries.LIMIT - 2);
+        return mapObligations(queries.byId(owners, ids -> dao.openAssignedObligations(
+                ids, occurrenceId, collapseSlot == null ? null : collapseSlot.storageCode)));
     }
 
     @Override public List<ComboObligation> resolvedComboObligations(String ownerId, String occurrenceId,

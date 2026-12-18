@@ -394,7 +394,7 @@ public final class InMemoryExecutionRepository {
     public synchronized OccurrenceStep findOccurrenceStep(String id) {
         return occurrenceSteps.get(id);
     }
-    public synchronized void updateExecutionProgress(OccurrenceStep step) {
+    public synchronized void updateExecutionProgress(OccurrenceStep before, OccurrenceStep step) {
         occurrenceSteps.put(step.id, step);
     }
     public synchronized void relocateOccurrenceStep(String stepId, String occurrenceId, int position) {
@@ -524,9 +524,9 @@ public final class InMemoryExecutionRepository {
                 .filter(value -> value.ownerId.equals(ownerId) && value.slot == slot).toList();
     }
 
-    public synchronized List<ComboObligation> openAssignedObligations(String ownerId, String occurrenceId,
+    public synchronized List<ComboObligation> openAssignedObligations(List<String> owners, String occurrenceId,
                                                                      TaskSlot collapseSlot) {
-        return openComboObligations().stream().filter(row -> row.ownerId.equals(ownerId)
+        return openComboObligations().stream().filter(row -> owners.contains(row.ownerId)
                 && (row.occurrenceId.equals(occurrenceId) || row.slot == collapseSlot)).toList();
     }
 

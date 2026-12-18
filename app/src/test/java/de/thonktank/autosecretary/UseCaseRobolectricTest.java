@@ -655,6 +655,96 @@ public final class UseCaseRobolectricTest {
         assertEquals(0, repository.today.xp());
     }
 
+    @Test public void rolloverReadsOneExecutionRegardlessOfPartialStepCount() {
+        for (int count : List.of(1, 40)) {
+            var occurrence = partialRoutine(count);
+            var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+            queries.clear();
+            assertTrue(settlement.execute());
+            assertTrue(count + " steps used " + queries.size() + " reads", queries.size() <= 20);
+            var bookings = repository.today.rewardBookings(occurrence);
+            assertEquals(count + 1, bookings.size());
+            assertEquals(count + 1, bookings.stream().map(row -> row.transactionId).distinct().count());
+            assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence).state);
+            for (var step : repository.steps.occurrenceSteps(occurrence)) {
+                assertTrue(step.done);
+                assertEquals(List.of(5), step.repetitionProgress.repetitions());
+            }
+            assertFalse(settlement.execute());
+        }
+    }
+
+    @Test public void userCommandsReadOneSnapshotAndKeepSeparateCompletionPolicies() {
+        var commands = repository.execution(clock).occurrences;
+        var widget = partialRoutine(40);
+        queries.clear();
+        var receipt = commands.completeOccurrence(widget);
+        assertCompletionReads(2);
+        assertEquals(320, receipt.xp);
+        assertEquals(41, receipt.bookings.size());
+        assertEquals(1, receipt.bookings.stream().map(row -> row.transactionId).distinct().count());
+        assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(widget).state);
+
+        var fill = partialRoutine(40);
+        queries.clear();
+        assertEquals(320, commands.completeRemainingSteps(fill).xp);
+        assertCompletionReads(1);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(fill).state);
+        assertEquals(320, repository.today.xp());
+        for (var step : repository.steps.occurrenceSteps(fill))
+            assertEquals(List.of(5, 10), step.repetitionProgress.repetitions());
+
+        var end = partialRoutine(40);
+        queries.clear();
+        assertEquals(120, commands.endForToday(end, TODAY).xp);
+        assertCompletionReads(2);
+        assertEquals(OccurrenceState.ENDED_FOR_TODAY, repository.today.findOccurrence(end).state);
+        for (var step : repository.steps.occurrenceSteps(end))
+            assertEquals(List.of(5), step.repetitionProgress.repetitions());
+    }
+
+    private void assertCompletionReads(int ledgers) {
+        assertTrue("Read count " + queries.size(), queries.size() <= 20);
+        for (String table : List.of("occurrence_steps", "repetition_results", "timer_sessions"))
+            assertEquals(table, 1, queries.stream().filter(sql -> sql.contains(" FROM " + table)).count());
+        assertEquals(ledgers, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM reward_bookings")).count());
+    }
+
+    @Test public void assignmentReadsReserveTwoBindingsAndIncludeBothSidesOfTheBatchBoundary() {
+        var occurrence = partialRoutine(1);
+        var task = repository.today.findOccurrence(occurrence).taskId;
+        List<String> owners = new ArrayList<>();
+        for (int i = 0; i < 998; i++) owners.add("owner-" + (1000 + i));
+        var obligations = List.of(owners.get(0), owners.get(997)).stream().map(owner ->
+                de.thonktank.autosecretary.domain.model.ComboObligation.open(owner, task,
+                        ComboProgress.Kind.STEP, TaskSlot.MORNING, TODAY, occurrence)).toList();
+        repository.today.insertComboObligations(obligations);
+        queries.clear();
+        var assigned = repository.today.openAssignedObligations(owners, occurrence, null);
+        assertEquals(2, queries.stream().filter(sql -> sql.contains("FROM combo_obligations")).count());
+        assertEquals(List.of(owners.get(0), owners.get(997)), assigned.stream().map(row -> row.ownerId).toList());
+    }
+
+    private String partialRoutine(int count) {
+        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids).execute(TaskDefinition.basic(
+                "Training", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        String occurrence = ids.nextId();
+        repository.today.insertOccurrence(new Occurrence(occurrence, task, TODAY.minusDays(1),
+                OccurrenceState.OPEN, 1, null));
+        List<OccurrenceStepEntity> rows = new ArrayList<>();
+        List<RepetitionResultEntity> results = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            String id = ids.nextId();
+            rows.add(new OccurrenceStepEntity(id, occurrence, i, "Training", false, "SETS_REPS",
+                    2, 10, null, "", "", null, "step:" + id));
+            results.add(new RepetitionResultEntity(id, 0, 5));
+        }
+        database.steps().insertOccurrenceSteps(rows);
+        database.steps().putRepetitionResults(results);
+        return occurrence;
+    }
+
     @Test public void untouchedBacklogNeedsOnlyOneSettlementRead() {
         TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock, ids).execute(TaskDefinition.basic(
