@@ -48,6 +48,18 @@ Eine Aufgabe besitzt ihre Definition und ihren Zeitplan. Bei Fälligkeit entsteh
 | Ausführung abschließen und Timer fortsetzen | App, Widget und automatische Vortagsabrechnung melden ihre Ausführungs-IDs an den `TransactionRunner`. Room bucht Fortschritt und XP und entfernt ungültige Timer im selben Commit. `TimerManager` prüft die gespeicherte Zuordnung beim Kaltstart und bei Eingang eines Alarms. | [Timerzustände](../../app/src/test/java/de/thonktank/autosecretary/TimerSessionTest.java) und [Widget-Schreibpfad](../../app/src/test/java/de/thonktank/autosecretary/TaskWritePathTest.java) |
 | Assistentenvorschlag bestätigen | Der Gesprächsspeicher und der Aufgaben-Use-Case schreiben Vorschlagsstatus und Fachdaten in derselben Transaktion. Eine Modellantwort allein verändert keine Aufgabe. | [Bestätigung mit Room](../../app/src/test/java/de/thonktank/autosecretary/AgentTaskIntegrationRobolectricTest.java) |
 
+### Timer wiederherstellen
+
+Bei App-Start und nach einem Neustart liest Room alle Timer samt Gültigkeit ihrer
+Ausführung in einer Abfrage. `TimerSessionTransitions` entfernt verwaiste Sitzungen
+und aktualisiert Fristen in einer gemeinsamen Transaktion. Erst nach dem Commit
+ersetzt `TimerManager` den sichtbaren Bestand und gleicht Alarme und Meldungen ab.
+Bei einem Schreibfehler bleibt der vorherige Stand für den nächsten Versuch erhalten.
+Einzelalarme verwenden dieselbe Gültigkeitsprüfung und prüfen zusätzlich ihre Zielzeit.
+Eine unbekannte Boot-ID hält die Sitzung zur erneuten Prüfung offen. Ein abgelehnter
+Alarm lässt den Countdown im Vordergrund weiterlaufen.
+[Abfrage, Rollback und Wiederholung](../../app/src/test/java/de/thonktank/autosecretary/TaskWritePathTest.java)
+
 ## Wahl der Oberfläche
 
 Heute und Alle verwenden dieselbe Aufgabenliste. Fokusblatt und Liste nutzen Android-Views,
