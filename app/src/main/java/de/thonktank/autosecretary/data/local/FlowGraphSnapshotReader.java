@@ -11,21 +11,11 @@ import java.util.List;
 import java.util.Map;
 
 /** Named-column read adapter for the prepared schema-25 execution snapshot. */
-public final class FlowGraphSnapshotReader {
+final class FlowGraphSnapshotReader {
     private static final String GRAPH_COLUMNS = "id,taskId,startStepId,alreadyPaidTau,collected,cancelled";
     private final SupportSQLiteDatabase database;
 
     public FlowGraphSnapshotReader(SupportSQLiteDatabase database) { this.database = database; }
-
-    /** Call inside the caller's transaction so steps, waits and claims belong to one revision. */
-    public FlowGraphRun find(String runId) {
-        requireTransaction();
-        Object[] args = {runId};
-        try (Cursor header = database.query("SELECT " + GRAPH_COLUMNS + " FROM step_flow_runs WHERE id=?", args)) {
-            if (!header.moveToFirst()) return null;
-            return assemble(new Row(header), readChildren("runId=?", args));
-        }
-    }
 
     List<FlowGraphRunRecord> readRecords(String runFilter, Object[] args) {
         requireTransaction();

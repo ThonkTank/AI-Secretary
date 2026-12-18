@@ -231,12 +231,12 @@ public final class FlowGraphEditorPersistenceTest {
         started = execution.complete(started, started.startStepId, null, 4, 100, capacity).run;
         FlowGraphRun snapshot = started;
         repository.transactions.inTransaction(() -> {
-            new FlowGraphSnapshotWriter(sql).insert(new FlowCandidate("candidate", id, snapshot.steps.get(snapshot.startStepId).source.id,
+            repository.graphRuns.insert(new FlowCandidate("candidate", id, snapshot.steps.get(snapshot.startStepId).source.id,
                     "started", DATE, TaskSlot.MORNING, 45, 100), snapshot, 100); return null;
         });
         FlowEditorDraft editing = FlowEditorDraft.from(original);
         save.execute(editing.editStep(editing.steps.get(0).id, "Späterer Name", FlowDelayPolicy.fixed(9000)).edit());
-        FlowGraphRun kept = repository.transactions.inTransaction(() -> new FlowGraphSnapshotReader(sql).find(snapshot.id));
+        FlowGraphRun kept = repository.transactions.inTransaction(() -> repository.graphRuns.find(snapshot.id).run);
         assertEquals("Start", kept.steps.get(kept.startStepId).source.title);
         assertEquals(Long.valueOf(1000), kept.steps.get(kept.startStepId).chosenDelayMillis);
         assertEquals(Long.valueOf(1100), kept.steps.get(kept.startStepId).readyAtEpochMillis);
