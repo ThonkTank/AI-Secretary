@@ -71,9 +71,11 @@ public final class RoomFlowRepository implements FlowRepository {
                 taskId.value, slot.storageCode);
         return value == null ? null : mapper.toDomain(value);
     }
-    @Override public List<FlowTaskSheetPlacement> flowTaskSheetPlacements() {
+    @Override public List<FlowTaskSheetPlacement> flowTaskSheetPlacementsFor(Set<TaskId> taskIds) {
+        List<String> ids = new ArrayList<>();
+        for (TaskId id : taskIds) ids.add(id.value);
         List<FlowTaskSheetPlacement> result = new ArrayList<>();
-        for (FlowTaskSheetPlacementEntity value : dao.flowTaskSheetPlacements())
+        for (var value : idQueries.byId(ids, dao::flowTaskSheetPlacementsFor))
             result.add(mapper.toDomain(value));
         return result;
     }

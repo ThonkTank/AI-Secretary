@@ -56,29 +56,28 @@ public final class LoadDashboard {
     }
 
     private Dashboard read(LocalDate today) {
-        Map<TaskId, Task> tasks = new HashMap<>();
-        for (Task task : catalog.allTasks()) tasks.put(task.id, task);
-        TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntries());
         List<Occurrence> open = this.today.openOccurrences();
         List<Occurrence> completed = this.today.completedOccurrences(today);
-        // Graph sheets load their own validated offers. Only open offers need the shared ledger.
+        Map<TaskId, Task> tasks = dashboardTasks(today, open, completed);
         List<String> taskOccurrenceIds = new ArrayList<>();
-        List<String> rewardIds = new ArrayList<>();
-        for (Occurrence occurrence : open) {
-            if (occurrence.kind != OccurrenceKind.FLOW_STEP) taskOccurrenceIds.add(occurrence.id);
-            rewardIds.add(occurrence.id);
-        }
-        for (Occurrence occurrence : completed) {
-            if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
-            taskOccurrenceIds.add(occurrence.id);
-            rewardIds.add(occurrence.id);
-        }
+        for (Occurrence row : open)
+            if (visibleOpenTask(row, tasks.get(row.taskId))) taskOccurrenceIds.add(row.id);
+        for (Occurrence row : completed)
+            if (row.kind != OccurrenceKind.FLOW_STEP) taskOccurrenceIds.add(row.id);
         Map<String, List<OccurrenceStep>> steps = groupSteps(this.steps.occurrenceStepsFor(taskOccurrenceIds));
-        Map<String, List<RewardBooking>> rewards = groupRewards(this.today.rewardBookings(rewardIds));
-
+        Set<String> comboOwners = new HashSet<>();
+        for (TaskId id : tasks.keySet()) comboOwners.add(ComboProgress.taskOwner(id));
+        for (List<OccurrenceStep> group : steps.values())
+            for (OccurrenceStep step : group) comboOwners.add(step.comboOwnerId);
+        var prepared = graphSheets.prepare(today, tasks);
+        List<String> rewardIds = new ArrayList<>(taskOccurrenceIds);
+        prepared.addAccounts(comboOwners, rewardIds);
         Map<String, ComboProgress> combos = new HashMap<>();
-        for (ComboProgress combo : this.today.combos()) combos.put(combo.ownerId, combo);
-        LoadGraphFlowSheets.Result graph = graphSheets.execute(today, tasks, combos, rewards);
+        for (ComboProgress combo : this.today.combosFor(new ArrayList<>(comboOwners)))
+            combos.put(combo.ownerId, combo);
+        Map<String, List<RewardBooking>> rewards = groupRewards(this.today.rewardBookings(rewardIds));
+        LoadGraphFlowSheets.Result graph = prepared.display(combos, rewards);
+
         List<DashboardTask> additional = new ArrayList<>();
         List<DashboardTask> result = new ArrayList<>();
         Set<TaskId> included = new HashSet<>();
@@ -103,9 +102,7 @@ public final class LoadDashboard {
         for (FlowTaskSheet sheet : graph.sheets) included.add(sheet.task.id);
         for (Occurrence occurrence : open) {
             Task task = tasks.get(occurrence.taskId);
-            if (task == null || task.archived || task.conditionDone) continue;
-            if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
-            if (task.kind == TaskKind.FLOW) continue;
+            if (!visibleOpenTask(occurrence, task)) continue;
             String key = occurrence.taskId.value + '|' + occurrence.slot.name();
             if (!accumulatedSlots.include(task.id.value, occurrence.slot, task.missedOccurrenceMode)) {
                 additional.add(item(task, occurrence, steps, rewards, false, 0, false));
@@ -116,13 +113,12 @@ public final class LoadDashboard {
             result.add(item(task, occurrence, steps, rewards, false, backlog, false));
             included.add(task.id);
         }
+        // An ongoing condition can still be actionable alongside its completed history.
+        List<TaskId> withoutOccurrence = new ArrayList<>();
         for (Task task : tasks.values())
             if (task.ongoing && !task.conditionText.isEmpty() && !task.archived
-                    && !task.conditionDone && !included.contains(task.id)) {
-                result.add(new DashboardTask(task, null, new ArrayList<>(), false,
-                        schedule.primary(task.id).slot));
-                included.add(task.id);
-            }
+                    && !task.conditionDone && !included.contains(task.id))
+                withoutOccurrence.add(task.id);
         for (Occurrence occurrence : completed) {
             if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
             Task task = tasks.get(occurrence.taskId);
@@ -139,8 +135,15 @@ public final class LoadDashboard {
         }
         for (Task task : tasks.values())
             if (task.archived && today.equals(task.lastCompletedOn) && !included.contains(task.id))
-                result.add(new DashboardTask(task, null, new ArrayList<>(), true,
-                        schedule.primary(task.id).slot));
+                withoutOccurrence.add(task.id);
+        if (!withoutOccurrence.isEmpty()) {
+            TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntriesFor(withoutOccurrence));
+            for (TaskId id : withoutOccurrence) {
+                Task task = tasks.get(id);
+                result.add(new DashboardTask(task, null, new ArrayList<>(), task.archived,
+                        schedule.primary(id).slot));
+            }
+        }
         result.sort(Comparator.comparingInt((DashboardTask item) -> item.done ? 1 : 0)
                 .thenComparing(item -> item.occurrence == null
                         ? LocalDate.MAX : item.occurrence.scheduledOn)
@@ -151,6 +154,25 @@ public final class LoadDashboard {
                 .thenComparingLong(item -> item.task.catalogOrder));
         return new Dashboard(this.today.xp(), result, combos, graph.runs, graph.sheets,
                 this.placements.todayPlacements(), this.placements.hiddenToday(today), additional, this.placements.resumptions());
+    }
+
+    private Map<TaskId, Task> dashboardTasks(LocalDate today, List<Occurrence> open,
+                                              List<Occurrence> completed) {
+        Map<TaskId, Task> tasks = new HashMap<>();
+        for (Task task : catalog.dashboardExtras(today)) tasks.put(task.id, task);
+        Set<TaskId> referenced = new HashSet<>();
+        for (Occurrence row : open)
+            if (row.kind != OccurrenceKind.FLOW_STEP) referenced.add(row.taskId);
+        for (Occurrence row : completed)
+            if (row.kind != OccurrenceKind.FLOW_STEP) referenced.add(row.taskId);
+        referenced.removeAll(tasks.keySet());
+        for (Task task : catalog.tasksFor(new ArrayList<>(referenced))) tasks.put(task.id, task);
+        return tasks;
+    }
+
+    private static boolean visibleOpenTask(Occurrence row, Task task) {
+        return row.kind != OccurrenceKind.FLOW_STEP && task != null && !task.archived
+                && !task.conditionDone && task.kind != TaskKind.FLOW;
     }
 
     private static DashboardTask item(Task task, Occurrence occurrence,

@@ -89,6 +89,8 @@ public interface TodayDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) void putCombo(ComboEntity combo);
     @Query("SELECT * FROM combo_progress WHERE ownerId = :ownerId LIMIT 1")
     ComboEntity combo(String ownerId);
+    @Query("SELECT * FROM combo_progress WHERE ownerId IN (:owners) ORDER BY ownerId")
+    List<ComboEntity> combosFor(List<String> owners);
     @Query("SELECT * FROM combo_progress") List<ComboEntity> allCombos();
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertRewardBooking(RewardBookingEntity booking);

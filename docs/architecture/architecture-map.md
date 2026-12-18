@@ -92,7 +92,14 @@ in der Schreibtransaktion geprüft. Beim Rückgängigmachen von „Für heute be
 `COLLAPSE` zählt jede offene Ausführung derselben Aufgabe im selben Tagesabschnitt,
 einschließlich Ablaufschritten. [Abfrage- und Konflikttests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
-`LoadDashboard` liest Schritte und Satzergebnisse gewöhnlicher Ausführungen gebündelt.
+`LoadDashboard` liest die Aufgaben der offenen und am angefragten Tag abgeschlossenen
+Ausführungen sowie aktive Abläufe, fortlaufende Bedingungen und am Tag archivierte
+Abschlüsse. Nur Karten ohne Ausführung brauchen die primäre Zeitplanplatzierung.
+Schritte und Satzergebnisse gewöhnlicher Ausführungen werden gebündelt geladen.
+Die Komboauswahl folgt den Konto-IDs der Aufgaben, Schritte und Ablauf-Snapshots.
+Ein übertragener Schritt kann ein Konto einer anderen Aufgabe verwenden.
+Für Ablaufblätter kommen Platzierungen der beteiligten Aufgaben und Ressourcen
+der sichtbaren Läufe und angefragten Startdefinitionen hinzu.
 `LoadGraphFlowSheets` lädt die offenen Angebote über die Zuordnung zum eingefrorenen Lauf.
 Beide nutzen die Buchungen derselben Lesetransaktion.
 

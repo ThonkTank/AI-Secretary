@@ -43,7 +43,7 @@ public interface TodayRepository {
     void setXp(int xp);
     ComboProgress combo(String ownerId);
     void putCombo(ComboProgress combo);
-    List<ComboProgress> combos();
+    List<ComboProgress> combosFor(List<String> owners);
     /** Signed VESSEL totals keyed by run, for one selected source owner per run. */
     Map<String, Long> vesselXpForFlowSteps(Map<String, String> ownersByRun);
     default long vesselXpForFlowStep(String runId, String ownerId) {

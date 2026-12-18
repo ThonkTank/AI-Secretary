@@ -39,6 +39,6 @@ public interface FlowDao {
     @Query("SELECT * FROM flow_task_sheet_placements WHERE taskId = :taskId AND slot = :slot "
             + "LIMIT 1")
     FlowTaskSheetPlacementEntity flowTaskSheetPlacement(String taskId, String slot);
-    @Query("SELECT * FROM flow_task_sheet_placements ORDER BY slot, displayOn, sortOrder, id")
-    List<FlowTaskSheetPlacementEntity> flowTaskSheetPlacements();
+    @Query("SELECT * FROM flow_task_sheet_placements WHERE taskId IN (:ids) ORDER BY taskId, slot")
+    List<FlowTaskSheetPlacementEntity> flowTaskSheetPlacementsFor(List<String> ids);
 }
