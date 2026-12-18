@@ -106,6 +106,112 @@ class WidgetObservableUpdateTest {
     }
 
     @Test
+    fun oneProviderRequestLoadsOnceForAllFourWidgetSizes() = runBlocking {
+        val fixture = Fixture()
+        try {
+            fixture.host.ids = intArrayOf(10, 11, 12, 13)
+            fixture.host.sizes = mapOf(
+                10 to WidgetSizeClassifierTest.options(160, 160),
+                11 to WidgetSizeClassifierTest.options(300, 160),
+                12 to WidgetSizeClassifierTest.options(250, 300),
+                13 to WidgetSizeClassifierTest.options(350, 300),
+            )
+            val updated = mutableListOf<Int>()
+            fixture.host.onUpdate = { updated.add(it) }
+            val completions = AtomicInteger()
+            fixture.coordinator.update(null, fixture.host.ids, completions::incrementAndGet)
+            await { completions.get() == 1 }
+            assertEquals(1, fixture.loads.get())
+            assertEquals(listOf(10, 11, 12, 13), updated)
+            assertEquals(listOf(WidgetSizeClassifier.Size.SMALL, WidgetSizeClassifier.Size.WIDE,
+                WidgetSizeClassifier.Size.TALL, WidgetSizeClassifier.Size.LARGE), fixture.projected)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun oneBrokenWidgetDoesNotBlockOthersOrPreventCompletion() = runBlocking {
+        val fixture = Fixture()
+        try {
+            fixture.host.ids = intArrayOf(1, 2)
+            val updated = mutableListOf<Int>()
+            fixture.host.onUpdate = {
+                if (it == 1) error("launcher unavailable")
+                updated.add(it)
+            }
+            val completions = AtomicInteger()
+            fixture.coordinator.update(null, fixture.host.ids, completions::incrementAndGet)
+            await { completions.get() == 1 }
+            assertEquals(listOf(2), updated)
+            assertEquals(1, fixture.logger.errors.get())
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun loadFailureStillFinishesTheBroadcast() = runBlocking {
+        val fixture = Fixture(loader = { error("database unavailable") })
+        try {
+            fixture.host.ids = intArrayOf(1)
+            val completions = AtomicInteger()
+            fixture.coordinator.update(null, fixture.host.ids, completions::incrementAndGet)
+            await { completions.get() == 1 }
+            assertEquals(0, fixture.host.updates.get())
+            assertEquals(1, fixture.logger.errors.get())
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun resizeDuringPublicationFinishesOnlyAfterTheNextRender() = runBlocking {
+        val fixture = Fixture()
+        try {
+            fixture.host.ids = intArrayOf(4)
+            val finishedAt = mutableListOf<Int>()
+            fixture.host.onUpdate = {
+                if (fixture.host.updates.get() == 1) {
+                    fixture.coordinator.updateOne(null, 4, Bundle()) {
+                        finishedAt.add(fixture.host.updates.get())
+                    }
+                }
+            }
+            fixture.coordinator.reconcileInstalledWidgets()
+            await { fixture.host.updates.get() == 2 }
+            fixture.awaitPublicationIdle()
+            assertEquals(listOf(2), finishedAt)
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
+    fun stoppingDuringRenderFinishesTheOldRequestOnlyOnceAndKeepsTheNewObservation() = runBlocking {
+        val fixture = Fixture()
+        try {
+            fixture.host.ids = intArrayOf(5)
+            val finished = mutableListOf<String>()
+            fixture.host.onUpdate = {
+                if (fixture.host.updates.get() == 1) {
+                    fixture.coordinator.stopObserving()
+                    fixture.coordinator.update(null, fixture.host.ids) {
+                        finished.add("new at ${fixture.host.updates.get()}")
+                    }
+                }
+            }
+            fixture.coordinator.update(null, fixture.host.ids) { finished.add("old") }
+            await { fixture.host.updates.get() == 2 }
+            fixture.awaitPublicationIdle()
+            assertEquals(listOf("old", "new at 2"), finished)
+            assertTrue(fixture.coordinator.observingForTest())
+        } finally {
+            fixture.close()
+        }
+    }
+
+    @Test
     fun newerInvalidationInterruptsTheOldReadAndOnlyPublishesTheLatest() = runBlocking {
         val started = CountDownLatch(1)
         val interrupted = CountDownLatch(1)
@@ -125,13 +231,18 @@ class WidgetObservableUpdateTest {
         })
         try {
             fixture.host.ids = intArrayOf(9)
-            fixture.coordinator.reconcileInstalledWidgets()
+            val finishedAt = mutableListOf<Int>()
+            fixture.coordinator.update(null, fixture.host.ids) {
+                finishedAt.add(fixture.host.updates.get())
+            }
             assertTrue(started.await(5, TimeUnit.SECONDS))
             assertTrue(fixture.invalidations.eventsSubscribed.await(5, TimeUnit.SECONDS))
 
             fixture.invalidations.databaseChanged()
             await { fixture.host.updates.get() == 1 }
 
+            fixture.awaitPublicationIdle()
+            assertEquals(listOf(1), finishedAt)
             assertTrue(interrupted.await(5, TimeUnit.SECONDS))
             assertEquals(2, loads.get())
             assertEquals(0, fixture.logger.errors.get())
@@ -183,20 +294,21 @@ class WidgetObservableUpdateTest {
         val invalidations = FakeInvalidations()
         val logger = RecordingLogger()
         val loads = AtomicInteger()
+        val projected = mutableListOf<WidgetSizeClassifier.Size>()
+        private val presenter = WidgetPresenter(context)
         val coordinator = WidgetUpdateCoordinator(
             executor,
             logger,
             WidgetSizeClassifier(),
             {},
-            {
-                loads.incrementAndGet()
-                loader()
-            },
             { invalidation ->
                 loads.incrementAndGet()
                 latestLoader?.invoke(invalidation) ?: loader()
             },
-            WidgetPresenter(context)::present,
+            { cycle, size ->
+                projected.add(size)
+                presenter.present(cycle, size)
+            },
             { RemoteViews(context.packageName, R.layout.task_widget) },
             host,
             invalidations,
@@ -219,10 +331,13 @@ class WidgetObservableUpdateTest {
     private class RecordingHost : WidgetUpdateCoordinator.InstalledHost {
         @Volatile var ids = intArrayOf()
         val updates = AtomicInteger()
+        var onUpdate: (Int) -> Unit = {}
         override fun installedIds(): IntArray = ids.copyOf()
-        override fun options(widgetId: Int) = Bundle()
+        var sizes = emptyMap<Int, Bundle>()
+        override fun options(widgetId: Int) = sizes[widgetId] ?: Bundle()
         override fun update(widgetId: Int, views: RemoteViews) {
             updates.incrementAndGet()
+            onUpdate(widgetId)
         }
     }
 
