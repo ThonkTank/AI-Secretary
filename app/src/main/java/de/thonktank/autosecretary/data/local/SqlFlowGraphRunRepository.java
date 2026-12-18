@@ -100,15 +100,14 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
 
     @Override public int allocateExecutionSequence(String runId, long now) {
         requireIdentity(runId); requireTime(now);
-        FlowGraphRunRecord before = find(runId);
-        if (before == null || before.run.collected || before.run.cancelled)
-            throw new IllegalStateException("No active flow execution to attach an occurrence to");
         int allocated;
-        try (Cursor history = database().query("SELECT COALESCE(MAX(flowExecutionSequence),0) FROM occurrences WHERE flowRunId=?",
-                new Object[]{runId})) {
-            history.moveToFirst();
-            allocated = Math.toIntExact(Math.max((long) before.nextExecutionSequence,
-                    Math.addExact(history.getLong(0), 1L)));
+        try (Cursor row = database().query("SELECT nextExecutionSequence, "
+                + "(SELECT COALESCE(MAX(flowExecutionSequence),0) FROM occurrences WHERE flowRunId=r.id) "
+                + "FROM step_flow_runs r WHERE id=? AND collected=0 AND cancelled=0", new Object[]{runId})) {
+            if (!row.moveToFirst()) throw new IllegalStateException("No active flow execution to attach an occurrence to");
+            int next = Math.toIntExact(row.getLong(0));
+            if (next < 0) throw new IllegalArgumentException("Flow execution metadata is invalid");
+            allocated = Math.toIntExact(Math.max(next, Math.addExact(row.getLong(1), 1L)));
         }
         // Older counters can lag behind retained history. Also respect the actual unique key
         // if a legacy row's sequence metadata differs; never replace its history or children.

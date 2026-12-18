@@ -35,15 +35,12 @@ public final class AssistantDay {
         List<Item> entries = new ArrayList<>();
         for (TodayQueue.Entry row : TodayQueue.visible(dashboard, date)) {
             List<String> steps = new ArrayList<>();
-            String title;
             if (row.sheet != null) {
-                title = row.sheet.task.title;
                 for (var entry : row.sheet.entries) steps.add(entry.title);
             } else {
-                title = row.task.task.title;
                 for (var step : row.task.steps) if (!step.done) steps.add(step.text);
             }
-            entries.add(new Item(row.key(), title, steps));
+            entries.add(new Item(row.key(), row.title(), steps));
         }
         return new AssistantDay(date, entries, selectedKey);
     }

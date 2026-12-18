@@ -12,7 +12,6 @@ import de.thonktank.autosecretary.domain.repository.TaskCatalogQuery;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -40,9 +39,7 @@ public final class LoadTaskCatalog implements TaskCatalogQuery {
     private TaskCatalog assemble(List<Task> tasks, List<TaskStepTemplate> templates,
                                  List<de.thonktank.autosecretary.domain.model.TaskScheduleEntry> placements) {
         tasks.sort(Comparator.comparingLong(value -> value.catalogOrder));
-        Map<TaskId, List<TaskStepTemplate>> stepsByTask = new LinkedHashMap<>();
-        for (TaskStepTemplate step : templates)
-            stepsByTask.computeIfAbsent(step.taskId, ignored -> new ArrayList<>()).add(step);
+        Map<TaskId, List<TaskStepTemplate>> stepsByTask = TaskStepTemplate.byTask(templates);
         TaskSchedule schedule = new TaskSchedule(placements);
         List<TaskCatalog.Item> items = new ArrayList<>();
         for (Task task : tasks)

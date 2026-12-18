@@ -24,35 +24,62 @@ public final class SqlFlowGraphDefinitionRepository implements FlowGraphDefiniti
     }
 
     @Override public FlowGraphDefinition find(TaskId taskId) {
-        SupportSQLiteDatabase db = database();
         if (!isFlowTask(taskId)) return null;
-        List<TaskStepTemplate> templates = steps.templates(taskId);
-        Map<String, FlowDelayPolicy> waits = new HashMap<>();
-        try (Cursor cursor = db.query("SELECT w.stepId,w.mode,w.defaultDelayMillis,w.lastUsedDelayMillis "
-                + "FROM flow_step_waits w JOIN task_steps s ON s.id=w.stepId WHERE s.taskId=?", new Object[]{taskId.value})) {
-            while (cursor.moveToNext()) waits.put(cursor.getString(0), new FlowDelayPolicy(
-                    FlowDelayPolicy.Mode.valueOf(cursor.getString(1)), cursor.getLong(2),
-                    cursor.isNull(3) ? null : cursor.getLong(3)));
+        return loadDefinition(taskId, steps.templates(taskId));
+    }
+
+    @Override public Map<TaskId, FlowGraphDefinition> loadDefinitions(
+            Map<TaskId, List<TaskStepTemplate>> templates) {
+        SupportSQLiteDatabase db = database();
+        List<TaskId> ids = new ArrayList<>(templates.keySet());
+        Map<TaskId, FlowGraphDefinition> result = new HashMap<>();
+        for (int i = 0; i < ids.size(); i += RoomIdQueries.LIMIT) {
+            List<TaskId> batch = ids.subList(i, Math.min(i + RoomIdQueries.LIMIT, ids.size()));
+            Map<String, Parts> parts = readParts(db, batch);
+            for (TaskId id : batch)
+                result.put(id, parts.get(id.value).assemble(id, templates.get(id)));
         }
-        List<String> ids = new ArrayList<>();
-        List<FlowGraphDefinition.Node> nodes = new ArrayList<>();
-        for (TaskStepTemplate step : templates) {
-            ids.add(step.id);
-            nodes.add(new FlowGraphDefinition.Node(step.id, step.text, step.prescription, step.note,
-                    Objects.requireNonNull(waits.get(step.id), "Missing flow step wait")));
+        return result;
+    }
+
+    private static Map<String, Parts> readParts(SupportSQLiteDatabase db, List<TaskId> batch) {
+        Map<String, Parts> parts = new LinkedHashMap<>();
+        for (TaskId id : batch) parts.put(id.value, new Parts());
+        Object[] args = parts.keySet().toArray();
+        String filter = " IN (" + String.join(",", Collections.nCopies(batch.size(), "?")) + ")";
+        try (Cursor c = db.query("SELECT s.taskId,w.stepId,w.mode,w.defaultDelayMillis,w.lastUsedDelayMillis "
+                + "FROM flow_step_waits w JOIN task_steps s ON s.id=w.stepId WHERE s.taskId" + filter, args)) {
+            while (c.moveToNext()) parts.get(c.getString(0)).waits.put(c.getString(1), new FlowDelayPolicy(
+                    FlowDelayPolicy.Mode.valueOf(c.getString(2)), c.getLong(3), c.isNull(4) ? null : c.getLong(4)));
         }
-        List<FlowTileGraph.Link> links = new ArrayList<>();
-        try (Cursor cursor = db.query("SELECT t.sourceStepId,t.targetStepId FROM step_transitions t "
-                + "JOIN task_steps s ON s.id=t.sourceStepId WHERE s.taskId=? ORDER BY s.position,t.targetStepId", new Object[]{taskId.value})) {
-            while (cursor.moveToNext()) links.add(new FlowTileGraph.Link(cursor.getString(0), cursor.getString(1)));
+        try (Cursor c = db.query("SELECT s.taskId,t.sourceStepId,t.targetStepId FROM step_transitions t "
+                + "JOIN task_steps s ON s.id=t.sourceStepId WHERE s.taskId" + filter
+                + " ORDER BY s.taskId,s.position,t.targetStepId", args)) {
+            while (c.moveToNext()) parts.get(c.getString(0)).links.add(new FlowTileGraph.Link(c.getString(1), c.getString(2)));
         }
-        List<FlowGraphDefinition.Lease> leases = new ArrayList<>();
-        try (Cursor cursor = db.query("SELECT id,resourceId,acquireStepId,releaseStepId,units,releaseAfterWait "
-                + "FROM step_resource_leases WHERE taskId=? ORDER BY id", new Object[]{taskId.value})) {
-            while (cursor.moveToNext()) leases.add(new FlowGraphDefinition.Lease(cursor.getString(0), cursor.getString(1),
-                    cursor.getString(2), cursor.getString(3), cursor.getInt(4), cursor.getInt(5) != 0));
+        try (Cursor c = db.query("SELECT taskId,id,resourceId,acquireStepId,releaseStepId,units,releaseAfterWait "
+                + "FROM step_resource_leases WHERE taskId" + filter + " ORDER BY taskId,id", args)) {
+            while (c.moveToNext()) parts.get(c.getString(0)).leases.add(new FlowGraphDefinition.Lease(
+                    c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getInt(5), c.getInt(6) != 0));
         }
-        return new FlowGraphDefinition(taskId, new FlowTileGraph(ids, links), nodes, leases);
+        return parts;
+    }
+
+    private static final class Parts {
+        final Map<String, FlowDelayPolicy> waits = new HashMap<>();
+        final List<FlowTileGraph.Link> links = new ArrayList<>();
+        final List<FlowGraphDefinition.Lease> leases = new ArrayList<>();
+
+        FlowGraphDefinition assemble(TaskId taskId, List<TaskStepTemplate> templates) {
+            List<String> ids = new ArrayList<>();
+            List<FlowGraphDefinition.Node> nodes = new ArrayList<>();
+            for (TaskStepTemplate step : templates) {
+                ids.add(step.id);
+                nodes.add(new FlowGraphDefinition.Node(step.id, step.text, step.prescription, step.note,
+                        Objects.requireNonNull(waits.get(step.id), "Missing flow step wait")));
+            }
+            return new FlowGraphDefinition(taskId, new FlowTileGraph(ids, links), nodes, leases);
+        }
     }
 
     @Override public void rememberDelay(TaskId taskId, String stepId, long expectedDefault, Long chosen) {
