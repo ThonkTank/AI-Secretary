@@ -1024,9 +1024,11 @@ public final class PresentationStateRobolectricTest {
         TaskEditorRequest pending = editorViewModel.state().getValue().firstRequest();
         assertNotNull(pending);
         editorViewModel.onCleared();
+        handle.remove("editor_request_sequence");
         editorViewModel = newEditorViewModel(handle, new DirectExecutor());
         assertEquals(pending.id, editorViewModel.state().getValue().firstRequest().id);
 
+        assertEquals(pending.id, "task-editor:" + handle.get("editor_request_sequence"));
         editorViewModel.dispatch(TaskEditorAction.acknowledgeRequest(pending.id));
 
         assertNull(editorViewModel.state().getValue().firstRequest());
@@ -1182,9 +1184,11 @@ public final class PresentationStateRobolectricTest {
         assertNotNull(menu);
         assertEquals(TodayRequest.Kind.TASK_MENU, menu.kind);
         viewModel.onCleared();
+        handle.set("today_request_sequence", 0L);
         viewModel = newViewModel(handle, new DirectExecutor());
         assertEquals(menu.id, value().firstRequest().id);
 
+        assertEquals(menu.id, "today-request-" + handle.get("today_request_sequence"));
         viewModel.dispatch(TodayAction.requestDeleteTask(menu.id));
 
         assertEquals(1, value().requests.size());
@@ -1531,6 +1535,35 @@ public final class PresentationStateRobolectricTest {
             assertEquals(Boolean.TRUE, handle.get("task_list_scope_all"));
         } finally {
             management.onCleared();
+        }
+    }
+
+    @Test public void acknowledgedRestoredRequestCannotConfirmAnotherDeletionAfterSecondRestore() {
+        TaskId next = tasks.catalog.create.execute(TaskDefinition.basic("Nächste", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, Collections.emptyList()));
+        SavedStateHandle handle = new SavedStateHandle();
+        var original = newTaskManagementViewModel(handle);
+        original.dispatch(TaskManagementAction.deleteRequested(TaskId.of("first"), "Erste"));
+        String oldId = original.state().getValue().firstRequest().id;
+        original.onCleared();
+
+        // A legacy checkpoint has the pending request but a stale sequence.
+        handle.set("all_tasks_request_sequence", 0L);
+        var restored = newTaskManagementViewModel(handle);
+        restored.dispatch(TaskManagementAction.acknowledgeRequest(oldId));
+        assertNull(restored.state().getValue().firstRequest());
+        restored.onCleared();
+
+        var reopened = newTaskManagementViewModel(handle);
+        try {
+            reopened.dispatch(TaskManagementAction.deleteRequested(next, "Nächste"));
+            var pending = reopened.state().getValue().firstRequest();
+            reopened.dispatch(TaskManagementAction.confirmDelete(oldId));
+            assertNotNull(repository.catalog.findTask(next));
+            assertSame(pending, reopened.state().getValue().firstRequest());
+            assertEquals("all-tasks:2", pending.id);
+        } finally {
+            reopened.onCleared();
         }
     }
 
