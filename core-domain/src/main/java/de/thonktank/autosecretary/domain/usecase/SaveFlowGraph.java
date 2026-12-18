@@ -49,7 +49,6 @@ public final class SaveFlowGraph {
         if (oldTask != null) for (TaskStepTemplate step : steps.templates(oldTask.id)) oldSteps.put(step.id, step);
         Map<String, String> stepIds = new LinkedHashMap<>();
         List<TaskStepDefinition> definitions = new ArrayList<>();
-        Set<String> roots = new HashSet<>(edit.graph.roots());
         for (int i = 0; i < edit.steps.size(); i++) {
             TaskStepDefinition request = edit.steps.get(i);
             String key = edit.graph.stepIds.get(i);
@@ -58,7 +57,7 @@ public final class SaveFlowGraph {
             String id = request.id == null ? ids.nextId() : request.id;
             stepIds.put(key, id);
             TaskStepTemplate old = oldSteps.get(id);
-            boolean start = roots.contains(key);
+            boolean start = edit.graph.isRoot(key);
             // The small step dialog does not edit prescriptions or notes.
             // Retain live values that may have changed while this editor was open.
             definitions.add(new TaskStepDefinition(id, i, request.text,

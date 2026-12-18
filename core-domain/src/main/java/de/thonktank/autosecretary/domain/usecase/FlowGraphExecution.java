@@ -25,7 +25,7 @@ public final class FlowGraphExecution {
     public FlowGraphExecution(IdGenerator ids) { this.ids = java.util.Objects.requireNonNull(ids); }
 
     public FlowGraphRun snapshot(FlowGraphDefinition definition, String startTemplateId) {
-        if (!definition.graph.roots().contains(startTemplateId))
+        if (!definition.graph.isRoot(startTemplateId))
             throw new IllegalArgumentException("Only an explicit start can create a run");
         FlowTileGraph reachable = definition.graph.reachableFrom(startTemplateId);
         String runId = ids.nextId();

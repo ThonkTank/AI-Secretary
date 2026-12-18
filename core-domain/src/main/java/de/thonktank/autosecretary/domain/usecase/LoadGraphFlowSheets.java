@@ -87,7 +87,7 @@ public final class LoadGraphFlowSheets {
             if (task == null || task.archived || task.conditionDone || candidate.scheduledOn.isAfter(date)) continue;
             if (!definitionsByTask.containsKey(task.id)) definitionsByTask.put(task.id, definitions.find(task.id));
             FlowGraphDefinition definition = definitionsByTask.get(task.id);
-            if (definition == null || !definition.graph.roots().contains(candidate.seedStepId)) continue;
+            if (definition == null || !definition.graph.isRoot(candidate.seedStepId)) continue;
             // The exact admission reducer is also used for availability; this creates no stored claim.
             int[] next = {0};
             FlowGraphExecution execution = new FlowGraphExecution(() -> "preview:" + candidate.id + ":" + next[0]++);

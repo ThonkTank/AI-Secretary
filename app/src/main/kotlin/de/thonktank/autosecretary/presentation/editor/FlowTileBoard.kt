@@ -151,7 +151,7 @@ internal fun FlowTileBoard(state: FlowEditorState, palette: DayPalette, editor: 
         }
         Layout(content = {
             state.draft.steps.forEach { step -> key(step.id) {
-                val isRoot = shown.roots().contains(step.id)
+                val isRoot = shown.isRoot(step.id)
                 val cadence = "Start · alle ${step.intervalDays ?: 1} Tage"
                 val highlighted = step.id == selected || step.id == currentDrag?.source || step.id == proposal?.target
                 Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)

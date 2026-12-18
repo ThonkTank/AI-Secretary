@@ -49,7 +49,7 @@ public final class GraphFlowRuntime implements FlowProgression {
             Task task = catalog.findTask(candidate.taskId);
             if (task == null || task.archived || task.conditionDone) return Result.missing();
             FlowGraphDefinition definition = definitions.find(candidate.taskId);
-            if (definition == null || !definition.graph.roots().contains(candidate.seedStepId)) return Result.missing();
+            if (definition == null || !definition.graph.isRoot(candidate.seedStepId)) return Result.missing();
             FlowGraphRunRecord existing = runs.findBySourceKey(candidate.sourceKey);
             if (existing != null) return new Result(Status.UNCHANGED, existing.run.id, RewardReceipt.none());
             long now = moments.nowEpochMillis();

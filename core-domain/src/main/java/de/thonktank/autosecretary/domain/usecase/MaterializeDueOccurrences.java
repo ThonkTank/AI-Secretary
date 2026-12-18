@@ -226,7 +226,7 @@ public final class MaterializeDueOccurrences {
         if (definition == null) throw new IllegalStateException("Explicit flow has no definition");
         boolean changed = false;
         for (DueDatePlanner.PlannedDue due : planned.dues) for (TaskStepTemplate template : due.templates) {
-            if (!definition.graph.roots().contains(template.id)) continue;
+            if (!definition.graph.isRoot(template.id)) continue;
             String sourceKey = "flow:" + task.id.value + ':' + template.id + ':'
                     + due.scheduledOn + ':' + due.slot.storageCode;
             if (flows.findFlowCandidateBySourceKey(sourceKey) != null || graphRuns.findBySourceKey(sourceKey) != null) continue;
