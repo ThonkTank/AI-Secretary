@@ -276,6 +276,17 @@ public final class TaskWritePathTest {
         assertEquals(List.of(rest.id, timer), cancelled);
     }
 
+    @Test public void settlementReconcilesStaleTimerEvenWithoutBookingsOrSetResults() {
+        String step = openStep();
+        String timer = startTimer(step);
+        database.steps().updateExecutionProgress(step, true);
+        day = day.plusDays(1);
+
+        assertFalse(app.today.settlePreviousPartialOccurrences.execute());
+        assertNull(database.timers().find(timer));
+        assertEquals(List.of(timer), cancelled);
+    }
+
     @Test public void balanceFromYesterdayRollsBackEveryStepAndTimerOnFailure() {
         var occurrence = training();
         var rows = repository.steps.occurrenceSteps(occurrence.id);

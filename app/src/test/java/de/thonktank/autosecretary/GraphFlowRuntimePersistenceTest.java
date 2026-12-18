@@ -458,7 +458,7 @@ public final class GraphFlowRuntimePersistenceTest {
         String candidate = candidate(task, "Start");
         assertEquals(GraphFlowRuntime.Status.DURATION_REQUIRED, runtime.start(candidate, null).status);
         assertTrue(repository.transactions.inTransaction(runs::active).isEmpty());
-        assertTrue(repository.today.allOccurrences().isEmpty());
+        assertTrue(repository.allOccurrences().isEmpty());
         assertEquals(0, repository.today.xp());
         assertNotNull(repository.flows.findFlowCandidate(candidate));
         GraphFlowRuntime.Result started = runtime.start(candidate, 200L);
@@ -722,7 +722,7 @@ public final class GraphFlowRuntimePersistenceTest {
         rejectHeadBooking();
         assertThrows(RuntimeException.class, () -> runtime.start(candidate, null));
         assertEquals(0, repository.today.xp());
-        assertTrue(repository.today.allOccurrences().isEmpty());
+        assertTrue(repository.allOccurrences().isEmpty());
         assertTrue(repository.transactions.inTransaction(runs::active).isEmpty());
         assertTrue(repository.today.combos().stream().allMatch(combo -> combo.points == 0));
         assertNotNull(repository.flows.findFlowCandidate(candidate));
@@ -879,7 +879,7 @@ public final class GraphFlowRuntimePersistenceTest {
         app.today.steps.recordSetResult(offer.id, new SetResult(25));
         // Synthetic migrated run: 4 XP for the same owner on an earlier occurrence,
         // already included in the graph. The old payout exceeds the snapshot's 10 + 4.
-        Occurrence earlier = repository.today.occurrences(task).stream()
+        Occurrence earlier = repository.occurrences(task).stream()
                 .filter(o -> o.state == OccurrenceState.COMPLETED).findFirst().orElseThrow();
         repository.today.insertRewardBooking(new RewardBooking("legacy", "legacy", earlier.id, null,
                 offer.comboOwnerId, RewardBooking.Kind.LEGACY_STEP, RewardBooking.Target.VESSEL, 4, 0, DATE, null));
@@ -957,6 +957,8 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(10, entries.size());
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("SUM(xpDelta)")).count());
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM combo_progress")).count());
+        assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM occurrence_steps")).count());
+        assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM repetition_results")).count());
         measuredReads = null;
         for (var entry : entries) assertEquals(Long.valueOf(entry.run.uncollectedTau + 10), entry.finalTau);
     }

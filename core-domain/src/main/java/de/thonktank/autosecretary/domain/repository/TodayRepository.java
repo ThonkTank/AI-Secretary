@@ -25,13 +25,14 @@ public interface TodayRepository {
     List<Occurrence> openOccurrences(TaskId taskId);
     Occurrence openOccurrence(TaskId taskId, TaskSlot slot);
     Occurrence openOccurrence(TaskId taskId);
+    boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot);
     List<Occurrence> openOccurrences();
+    /** Older open non-flow IDs that may require settlement or timer reconciliation. */
+    List<String> settlementCandidates(LocalDate day);
     List<Occurrence> openOccurrences(TaskSlot slot);
-    List<Occurrence> allOccurrences();
     /** Open rows, due-date collisions, same-day endings and the latest collapse candidate per slot. */
     List<Occurrence> planningOccurrences(LocalDate day);
     List<Occurrence> pendingAccumulatedCarries(LocalDate day);
-    List<Occurrence> occurrences(TaskId taskId);
     Occurrence earliestOpenOccurrence(TaskId taskId);
     Occurrence latestCompletedOccurrence(TaskId taskId);
     /** Most recent genuine task schedule date, including dates collapsed into one execution. */

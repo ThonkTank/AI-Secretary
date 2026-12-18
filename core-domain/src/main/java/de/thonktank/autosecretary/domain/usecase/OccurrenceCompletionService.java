@@ -279,8 +279,7 @@ public final class OccurrenceCompletionService {
             case NONE -> false;
             case TASK -> today.earliestOpenOccurrence(task.id) != null;
             case SLOT -> today.openOccurrence(task.id, occurrence.slot) != null;
-            case SLOT_INCLUDING_FLOW -> today.occurrences(task.id).stream().anyMatch(value ->
-                    value.state == OccurrenceState.OPEN && value.slot == occurrence.slot);
+            case SLOT_INCLUDING_FLOW -> today.hasOpenOccurrenceIncludingFlow(task.id, occurrence.slot);
         };
         if (blocked) return RewardReceipt.none();
         boolean endedToday = occurrence.state == OccurrenceState.ENDED_FOR_TODAY;

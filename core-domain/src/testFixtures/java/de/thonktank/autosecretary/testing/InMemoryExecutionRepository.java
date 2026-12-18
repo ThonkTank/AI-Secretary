@@ -9,6 +9,7 @@ import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
 import de.thonktank.autosecretary.domain.model.Occurrence;
+import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
@@ -287,6 +288,14 @@ public final class InMemoryExecutionRepository {
         for (Occurrence value : occurrences.values())
             if (value.taskId.equals(taskId) && value.state == OccurrenceState.OPEN) return value;
         return null;
+    }
+    public synchronized boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot) {
+        return openOccurrences().stream().anyMatch(row -> row.taskId.equals(taskId) && row.slot == slot);
+    }
+    public synchronized List<String> settlementCandidates(LocalDate day) {
+        return openOccurrences().stream()
+                .filter(row -> row.kind != OccurrenceKind.FLOW_STEP && row.scheduledOn.isBefore(day))
+                .map(row -> row.id).toList();
     }
     public synchronized List<Occurrence> openOccurrences() {
         return byState(OccurrenceState.OPEN);
