@@ -22,8 +22,7 @@ import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
 import de.thonktank.autosecretary.domain.schedule.MoveTaskPlacement;
-import de.thonktank.autosecretary.domain.steps.MoveTaskStep;
-import de.thonktank.autosecretary.domain.steps.SwapTaskSteps;
+import de.thonktank.autosecretary.domain.steps.TransferTaskSteps;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.usecase.AddTodayStep;
 import de.thonktank.autosecretary.domain.usecase.ApplyAgentTaskChangeSet;
@@ -123,8 +122,7 @@ final class ApplicationUseCaseComposition {
                 new LoadTaskDetails(catalogRepository, stepRepository, transactions),
                 loadTaskCatalog,
                 new MoveScheduleEntry(catalogRepository, todayRepository, transactions),
-                new MoveTaskStep(catalogRepository, stepRepository, todayRepository, transactions),
-                new SwapTaskSteps(catalogRepository, stepRepository, todayRepository, transactions),
+                new TransferTaskSteps(catalogRepository, stepRepository, todayRepository, transactions),
                 new SaveTaskConfiguration(transactions, create, update, receipts), loadAgentTaskCatalog,
                 new ApplyAgentTaskChangeSet(catalogRepository, transactions, create, update,
                         loadAgentTaskCatalog, receipts));

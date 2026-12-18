@@ -22,11 +22,10 @@ import de.thonktank.autosecretary.domain.usecase.DeleteTask;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveRequest;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveResult;
-import de.thonktank.autosecretary.domain.steps.MoveTaskStep;
+import de.thonktank.autosecretary.domain.steps.TransferTaskSteps;
 import de.thonktank.autosecretary.domain.steps.StepMoveRequest;
 import de.thonktank.autosecretary.domain.steps.StepTransferResult;
 import de.thonktank.autosecretary.domain.steps.StepSwapRequest;
-import de.thonktank.autosecretary.domain.steps.SwapTaskSteps;
 import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
@@ -61,8 +60,7 @@ public final class TaskManagementViewModel extends ViewModel {
     private final UpdateTask update;
     private final TaskCatalogQuery catalog;
     private final MoveScheduleEntry moveSchedule;
-    private final MoveTaskStep moveStep;
-    private final SwapTaskSteps swapSteps;
+    private final TransferTaskSteps transferSteps;
     private final DeleteTask deleteTask;
     private final UiTextProvider texts;
     private final AppNavigator navigator;
@@ -80,7 +78,7 @@ public final class TaskManagementViewModel extends ViewModel {
     private long requestSequence;
 
     public TaskManagementViewModel(TaskCatalogQuery catalog, UpdateTask update, MoveScheduleEntry moveSchedule,
-                      MoveTaskStep moveStep, SwapTaskSteps swapSteps, DeleteTask deleteTask,
+                      TransferTaskSteps transferSteps, DeleteTask deleteTask,
                       UiTextProvider texts, SavedStateHandle savedState,
                       ExecutorService worker, PresentationInvalidationSource invalidations,
                       Executor collectionExecutor, AppNavigator navigator, TaskListStateOwner taskList) {
@@ -88,8 +86,7 @@ public final class TaskManagementViewModel extends ViewModel {
         this.catalog = catalog;
         this.update = update;
         this.moveSchedule = moveSchedule;
-        this.moveStep = moveStep;
-        this.swapSteps = swapSteps;
+        this.transferSteps = transferSteps;
         this.deleteTask = deleteTask;
         this.texts = texts;
         if (navigator == null) throw new IllegalArgumentException("Navigator is required");
@@ -195,12 +192,12 @@ public final class TaskManagementViewModel extends ViewModel {
 
     private void moveStep(StepMoveRequest request) {
         UiCommand key = new UiCommand(UiCommand.Kind.ORGANIZE, "step:" + request.stepId.value);
-        run(key, () -> stepError(moveStep.execute(request)));
+        run(key, () -> stepError(transferSteps.execute(request)));
     }
 
     private void swapSteps(StepSwapRequest request) {
         UiCommand key = new UiCommand(UiCommand.Kind.ORGANIZE, "step:" + request.stepId.value);
-        run(key, () -> stepError(swapSteps.execute(request)));
+        run(key, () -> stepError(transferSteps.execute(request)));
     }
 
     private void delete(TaskId taskId) {
@@ -370,8 +367,7 @@ public final class TaskManagementViewModel extends ViewModel {
             if (!modelClass.isAssignableFrom(TaskManagementViewModel.class))
                 throw new IllegalArgumentException("Unsupported ViewModel " + modelClass);
             return (T) new TaskManagementViewModel(container.catalog.loadTaskCatalog, container.catalog.update,
-                    container.catalog.moveScheduleEntry, container.catalog.moveTaskStep,
-                    container.catalog.swapTaskSteps, container.catalog.delete, container.texts,
+                    container.catalog.moveScheduleEntry, container.catalog.transferTaskSteps, container.catalog.delete, container.texts,
                     SavedStateHandleSupport.createSavedStateHandle(extras), workers.get(),
                     container.presentationInvalidations, null, navigator, taskList);
         }

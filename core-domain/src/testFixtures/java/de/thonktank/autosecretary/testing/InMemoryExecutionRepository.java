@@ -25,6 +25,7 @@ import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.steps.OpenStepOrder;
 import de.thonktank.autosecretary.domain.steps.StepPositionCompaction;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
@@ -397,6 +398,23 @@ public final class InMemoryExecutionRepository {
     public synchronized void updateExecutionProgress(OccurrenceStep before, OccurrenceStep step) {
         occurrenceSteps.put(step.id, step);
     }
+    public synchronized List<OpenStepOrder> openStepOrders(TaskId source, TaskId target) {
+        List<OpenStepOrder> result = new ArrayList<>();
+        Map<String, Long> tieOrder = new LinkedHashMap<>();
+        for (String id : occurrenceSteps.keySet()) tieOrder.put(id, (long) tieOrder.size());
+        for (TaskId task : List.of(source, target)) {
+            for (Occurrence row : openOccurrences(task)) {
+                if (row.kind == OccurrenceKind.FLOW_STEP) continue;
+                List<OpenStepOrder.Entry> entries = new ArrayList<>();
+                for (OccurrenceStep step : occurrenceSteps(row.id))
+                    entries.add(new OpenStepOrder.Entry(step.id, step.sourceTemplateId, step.position, tieOrder.get(step.id)));
+                result.add(new OpenStepOrder(task, row.slot, row.id, entries));
+            }
+            if (source.equals(target)) break;
+        }
+        return result;
+    }
+
     public synchronized void relocateOccurrenceStep(String stepId, String occurrenceId, int position) {
         OccurrenceStep step = occurrenceSteps.get(stepId);
         if (step != null) occurrenceSteps.put(stepId, step.relocate(occurrenceId, position));

@@ -113,7 +113,7 @@ public final class TaskWritePathTest {
         assertEquals("Neu", database.steps().occurrenceStep(stepId).text);
         TaskId target = app.catalog.create.execute(definition("Ziel"));
         app.today.materializeDue.execute();
-        assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, app.catalog.moveTaskStep.execute(
+        assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, app.catalog.transferTaskSteps.execute(
                 new StepMoveRequest(TaskStepId.of(original.id), target, Optional.empty())));
         assertEquals(repository.today.openOccurrence(target).id, database.steps().occurrenceStep(stepId).occurrenceId);
         app.today.steps.toggleStep(stepId, null);

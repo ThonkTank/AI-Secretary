@@ -988,7 +988,7 @@ public final class TodayActionIntegrationRobolectricTest {
             for (String operation : List.of("INSERT", "UPDATE", "DELETE"))
                 sqlite.execSQL("DROP TRIGGER reject_" + table + "_" + operation);
 
-        var move = new de.thonktank.autosecretary.domain.steps.MoveTaskStep(
+        var move = new de.thonktank.autosecretary.domain.steps.TransferTaskSteps(
                 repository.catalog, repository.steps, repository.today, repository.transactions);
         var result = move.execute(new de.thonktank.autosecretary.domain.steps.StepMoveRequest(
                 TaskStepId.of(initial.get(2).id), task, Optional.of(TaskStepId.of(initial.get(1).id))));

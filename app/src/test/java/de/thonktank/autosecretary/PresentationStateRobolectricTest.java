@@ -1742,7 +1742,7 @@ public final class PresentationStateRobolectricTest {
                     clockInvalidations, Runnable::run);
         }
         return new TaskManagementViewModel(tasks.catalog.loadTaskCatalog, tasks.catalog.update, tasks.catalog.moveScheduleEntry,
-                tasks.catalog.moveTaskStep, tasks.catalog.swapTaskSteps, tasks.catalog.delete,
+                tasks.catalog.transferTaskSteps, tasks.catalog.delete,
                 new AndroidUiTextProvider(context), handle, new DirectExecutor(),
                 invalidationSource, Runnable::run, navigator, list);
     }
