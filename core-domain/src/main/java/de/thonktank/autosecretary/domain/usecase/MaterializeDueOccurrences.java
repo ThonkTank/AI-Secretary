@@ -3,8 +3,7 @@ package de.thonktank.autosecretary.domain.usecase;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.MomentSource;
 import de.thonktank.autosecretary.SystemMomentSource;
-import de.thonktank.autosecretary.domain.model.FlowCandidate;
-import de.thonktank.autosecretary.domain.model.FlowTaskSheetPlacement;
+import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
@@ -15,6 +14,7 @@ import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
+import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
@@ -49,8 +49,7 @@ public final class MaterializeDueOccurrences {
     private final IdGenerator ids;
     private final MomentSource moments;
     private final FlowRepository flows;
-    private final de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository graphs;
-    private final de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository graphRuns;
+    private final FlowGraphDefinitionRepository graphs;
     private final DueDatePlanner planner = new DueDatePlanner();
 
     public MaterializeDueOccurrences(CatalogRepository catalog, StepRepository steps,
@@ -64,15 +63,14 @@ public final class MaterializeDueOccurrences {
                               TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock,
                               MomentSource moments, IdGenerator ids) {
-        this(catalog, steps, today, placements, flows, transactions, clock, moments, ids, null, null);
+        this(catalog, steps, today, placements, flows, transactions, clock, moments, ids, null);
     }
 
     public MaterializeDueOccurrences(CatalogRepository catalog, StepRepository steps,
                               TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock,
                               MomentSource moments, IdGenerator ids,
-                              de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository graphs,
-                              de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository graphRuns) {
+                              FlowGraphDefinitionRepository graphs) {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
@@ -83,7 +81,6 @@ public final class MaterializeDueOccurrences {
         this.ids = ids;
         this.flows = flows;
         this.graphs = graphs;
-        this.graphRuns = graphRuns;
     }
 
     public enum PreparationResult {
@@ -125,8 +122,7 @@ public final class MaterializeDueOccurrences {
         List<Task> active = catalog.activeTasks();
         List<TaskId> taskIds = new ArrayList<>();
         for (Task task : active) taskIds.add(task.id);
-        Map<TaskId, List<TaskStepTemplate>> templates = groupTemplates(
-                steps.templatesFor(taskIds));
+        Map<TaskId, List<TaskStepTemplate>> templates = TaskStepTemplate.byTask(steps.templatesFor(taskIds));
         TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntriesFor(taskIds));
         List<Occurrence> planningRows = today.planningOccurrences(currentDate);
         Map<TaskId, List<Occurrence>> occurrences = groupOccurrences(planningRows);
@@ -138,7 +134,7 @@ public final class MaterializeDueOccurrences {
         Set<String> occurrenceIds = new java.util.LinkedHashSet<>();
         for (Occurrence occurrence : pending) occurrenceIds.add(occurrence.id);
         for (Task task : active) {
-            if (task.kind != de.thonktank.autosecretary.domain.model.TaskKind.FLOW
+            if (task.kind != TaskKind.FLOW
                     && task.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE)
                 OccurrenceCarryForward.addStepSources(
                         occurrences.getOrDefault(task.id, Collections.emptyList()), currentDate, occurrenceIds);
@@ -152,13 +148,21 @@ public final class MaterializeDueOccurrences {
             transactions.trackExecution(TransactionRunner.Owner.ROLLOVER, currentDate.toString());
             resumableOccurrences = TaskResumption.occurrencesToPreserve(placements.resumptions());
         }
+        FlowCandidatePlan candidates = new FlowCandidatePlan(active, schedule, currentDate,
+                occurrences, templates, planner, graphs, flows);
         boolean changed = false;
-        for (Task task : active)
-            changed |= prepareTask(task, currentDate,
-                    occurrences.getOrDefault(task.id, Collections.emptyList()),
-                    carries.getOrDefault(task.id, Collections.emptyList()),
-                    templates.getOrDefault(task.id, Collections.emptyList()),
-                    globalNextOrders, stepsByOccurrence, schedule, resumableOccurrences);
+        for (Task task : active) {
+            if (task.kind == TaskKind.FLOW) {
+                changed |= candidates.insert(task.id, schedule, currentDate, flows, ids, moments);
+                changed |= advancePlan(task, candidates.plan(task.id));
+            } else {
+                changed |= prepareTask(task, currentDate,
+                        occurrences.getOrDefault(task.id, Collections.emptyList()),
+                        carries.getOrDefault(task.id, Collections.emptyList()),
+                        templates.getOrDefault(task.id, Collections.emptyList()),
+                        globalNextOrders, stepsByOccurrence, schedule, resumableOccurrences);
+            }
+        }
         placements.pruneTodayPlacements();
         return changed;
     }
@@ -170,17 +174,6 @@ public final class MaterializeDueOccurrences {
                                 TaskSchedule schedule, Set<String> resumableOccurrences) {
         DueDatePlanner.Plan planned = planner.throughToday(
                 task, schedule, today, history, templates);
-        if (task.kind == de.thonktank.autosecretary.domain.model.TaskKind.FLOW) {
-            if (graphs == null || graphRuns == null) throw new IllegalStateException("Graph repositories are required for flows");
-            boolean changed = materializeGraphCandidates(task, planned, schedule, today);
-            if (planned.nextDueChanged || !planned.dues.isEmpty()) {
-                catalog.updateTask(task.afterPlanning(planned.nextDue, planned.dues.size()));
-                changed = true;
-            }
-            // Graph runs own progress, waits and completion. No ordinary occurrence or rollover
-            // is created, including single-step flows and days with no due start.
-            return changed;
-        }
         List<ComboObligation> obligations = new ArrayList<>();
         boolean changed;
         boolean hasOpen;
@@ -208,8 +201,7 @@ public final class MaterializeDueOccurrences {
         }
         if (!obligations.isEmpty()) this.today.insertComboObligations(obligations);
 
-        if (planned.nextDueChanged || !planned.dues.isEmpty()) {
-            catalog.updateTask(task.afterPlanning(planned.nextDue, planned.dues.size()));
+        if (advancePlan(task, planned)) {
             changed = true;
         } else if (task.recurrence == Recurrence.ONCE && !hasOpen && history.stream().noneMatch(value ->
                 value.state == OccurrenceState.ENDED_FOR_TODAY && today.equals(value.completedOn))) {
@@ -221,28 +213,10 @@ public final class MaterializeDueOccurrences {
         return changed;
     }
 
-    private boolean materializeGraphCandidates(Task task, DueDatePlanner.Plan planned,
-                                                TaskSchedule schedule, LocalDate planningDay) {
-        de.thonktank.autosecretary.domain.model.FlowGraphDefinition definition = graphs.find(task.id);
-        if (definition == null) throw new IllegalStateException("Explicit flow has no definition");
-        boolean changed = false;
-        for (DueDatePlanner.PlannedDue due : planned.dues) for (TaskStepTemplate template : due.templates) {
-            if (!definition.graph.isRoot(template.id)) continue;
-            String sourceKey = "flow:" + task.id.value + ':' + template.id + ':'
-                    + due.scheduledOn + ':' + due.slot.storageCode;
-            if (flows.findFlowCandidateBySourceKey(sourceKey) != null || graphRuns.findBySourceKey(sourceKey) != null) continue;
-            long rank = schedule.ranks(due.slot).getOrDefault(task.id, 0);
-            long queueOrder = rank * 1_000_000_000L + due.scheduledOn.toEpochDay() * 1_000L + template.position;
-            if (flows.insertFlowCandidate(new FlowCandidate(ids.nextId(), task.id, template.id, sourceKey,
-                    due.scheduledOn, due.slot, queueOrder, moments.nowEpochMillis()))) {
-                changed = true;
-                if (flows.findFlowTaskSheetPlacement(task.id, due.slot) == null)
-                    flows.putFlowTaskSheetPlacement(new FlowTaskSheetPlacement(
-                            FlowTaskSheetPlacement.stableId(task.id, due.slot), task.id, due.slot,
-                            planningDay, (int) Math.max(0, Math.min(Integer.MAX_VALUE, rank))));
-            }
-        }
-        return changed;
+    private boolean advancePlan(Task task, DueDatePlanner.Plan planned) {
+        if (!planned.nextDueChanged && planned.dues.isEmpty()) return false;
+        catalog.updateTask(task.afterPlanning(planned.nextDue, planned.dues.size()));
+        return true;
     }
 
     private static void addObligations(List<ComboObligation> writes, DueDatePlanner.PlannedDue due,
@@ -278,14 +252,6 @@ public final class MaterializeDueOccurrences {
         Map<String, List<OccurrenceStep>> result = new HashMap<>();
         for (OccurrenceStep value : values)
             result.computeIfAbsent(value.occurrenceId, ignored -> new ArrayList<>()).add(value);
-        return result;
-    }
-
-    private static Map<TaskId, List<TaskStepTemplate>> groupTemplates(
-            List<TaskStepTemplate> values) {
-        Map<TaskId, List<TaskStepTemplate>> result = new HashMap<>();
-        for (TaskStepTemplate value : values)
-            result.computeIfAbsent(value.taskId, ignored -> new ArrayList<>()).add(value);
         return result;
     }
 }

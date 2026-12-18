@@ -79,6 +79,13 @@ dieser Schreibtransaktion. Today und Widget verwenden den vorbereiteten Tag für
 der Editor dieselbe Vorbereitung nach quittiertem Speichern. Explizit datierte
 `LoadDashboard`-Abfragen bleiben lesend.
 
+Für fällige Abläufe prüft `FlowCandidatePlan` die Startschlüssel gegen wartende Kandidaten und
+alle bereits gestarteten Läufe. Planung, Tageskarten und Editor verwenden die Schrittvorlagen
+ihrer jeweiligen Lesetransaktion auch zum Aufbau der Graphdefinition. `GraphFlowRuntime` prüft
+pro Aktivierungsrunde anhand der Lauf-Schritt-IDs, welche Angebote noch fehlen. Die
+[Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
+prüfen Abfragezahlen, die SQLite-Parametergrenze und den Erhalt gespeicherter Platzierungen.
+
 Schrittaktionen wie Erfassen und Korrigieren folgen diesem Pfad.
 
 ```text
