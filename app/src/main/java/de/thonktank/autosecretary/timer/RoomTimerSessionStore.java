@@ -51,7 +51,19 @@ public final class RoomTimerSessionStore implements TimerSessionStore {
                 session.completionObserved, session.bootCount));
     }
 
-    @Override public List<TimerSession> all() {
+    @Override public List<Checked> checkedSessions() {
+        List<Checked> result = new ArrayList<>();
+        for (var row : dao.checkedSessions(TaskResumption.SKIPPED_STEP.toString()))
+            result.add(new Checked(map(row.session), row.live));
+        return result;
+    }
+
+    @Override public Checked checkedSession(String id) {
+        var row = dao.checkedSession(id, TaskResumption.SKIPPED_STEP.toString());
+        return row == null ? null : new Checked(map(row.session), row.live);
+    }
+
+    public List<TimerSession> all() {
         return map(dao.all());
     }
 
