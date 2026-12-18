@@ -122,8 +122,7 @@ public interface TodayDao {
             + "AND slot IN (:slots) AND state='RESOLVED' AND resolvedOn=:resolvedOn")
     List<ComboObligationEntity> resolvedComboObligations(String ownerId, List<String> slots,
                                                         String occurrenceId, String resolvedOn);
-    @Query("SELECT eventOn FROM combo_decay_events WHERE ownerId = :ownerId AND eventOn IN (:days)")
-    List<String> evaluatedDecayDays(String ownerId, List<String> days);
+    @RawQuery android.database.Cursor decayReceipts(SupportSQLiteQuery query);
     @Query("SELECT * FROM combo_decay_events WHERE ownerId = :ownerId "
             + "AND eventOn = :eventOn LIMIT 1")
     ComboDecayEventEntity comboDecayEvent(String ownerId, String eventOn);

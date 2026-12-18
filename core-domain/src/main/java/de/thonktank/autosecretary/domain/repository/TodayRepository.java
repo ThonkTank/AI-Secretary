@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.domain.repository;
 
+import de.thonktank.autosecretary.domain.model.ComboDecayPeriod;
 import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
@@ -13,7 +14,6 @@ import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Occurrences, materialization state, rewards, combos and obligations. */
 public interface TodayRepository {
@@ -60,8 +60,8 @@ public interface TodayRepository {
     List<ComboObligation> resolvedComboObligations(String ownerId, String occurrenceId, LocalDate resolvedOn);
     void insertComboObligations(List<ComboObligation> obligations);
     void updateComboObligation(ComboObligation obligation);
-    /** Exact owner/date matches, including evaluations without a reward booking. */
-    Set<LocalDate> evaluatedDecayDays(String ownerId, Set<LocalDate> candidates);
+    /** Subtract receipts (also zero-point ones) from disjoint periods, preserving input and day order. */
+    List<ComboDecayPeriod> pendingDecayPeriods(List<ComboDecayPeriod> candidates);
     ComboDecayEvent comboDecayEvent(String ownerId, LocalDate eventOn);
     /** Decay settles the account once per batch. A day without a deduction still gets a receipt. */
     void recordDecay(String ownerId, LocalDate eventOn, RewardBooking deduction);
