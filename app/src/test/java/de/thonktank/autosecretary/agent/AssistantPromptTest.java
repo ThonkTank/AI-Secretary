@@ -53,6 +53,42 @@ public class AssistantPromptTest {
 
     @After public void close() { database.close(); }
 
+    @Test public void clarificationOnlyOffersCompleteReferencesThatCanBeSelected() throws Exception {
+        String title = "A".repeat(TaskTitle.MAX_LENGTH);
+        List<String> ids = new ArrayList<>();
+        for (int i = 0; i < 64; i++) {
+            String id = new java.util.UUID(0, i).toString();
+            task(id, title, i);
+            ids.add(id);
+        }
+        String question = "Lösche " + title;
+        JSONObject delete = new JSONObject().put("löschen", title);
+        var result = new AgentJsonCodec().response(prompt(question).response(delete, "p").toString());
+        assertNull(result.proposal);
+        List<String> offered = result.message.lines().filter(line -> line.contains(" · #"))
+                .map(line -> line.substring(line.lastIndexOf('#') + 1)).toList();
+        assertTrue(offered.size() > 1 && offered.size() < ids.size());
+        for (String id : offered) assertTrue("Incomplete reference " + id, ids.contains(id));
+        assertTrue(loaded.isEmpty());
+
+        String last = offered.get(offered.size() - 1);
+        var followUp = new AssistantPrompt(List.of(msg("user", question), msg("assistant", result.message),
+                msg("user", "#" + last)), this::readDay, lookup);
+        var change = followUp.response(delete, "p").getJSONObject("proposal").getJSONArray("operations");
+        assertEquals(last, change.getJSONObject(0).getString("taskId"));
+        assertEquals(List.of(TaskId.of(last)), loaded);
+    }
+
+    @Test public void catalogExcerptDoesNotSplitTheLastSupplementaryCharacter() throws Exception {
+        String prefix = "Routine · recurrence=ONCE · fallbackSlot=MORNING · ";
+        String label = "a".repeat(1098 - prefix.length()) + "🌳";
+        createRoutine(List.of(label));
+        String text = prompt("Was weißt du über Routine?").text();
+        assertTrue(text.contains(prefix));
+        assertTrue(java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(text));
+    }
+
+
     private void task(String id, String title, int order) {
         TaskId key = TaskId.of(id);
         var def = TaskDefinition.basic(title, TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of());
