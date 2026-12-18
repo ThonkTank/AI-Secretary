@@ -92,7 +92,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 assertNull(start.finalTau);
             }
         });
-        assertEquals("planning / idle / dashboard", List.of(1L, 1L, 1L),
+        assertEquals("planning / idle / dashboard", List.of(1L, 0L, 1L),
                 List.of(planning, idle, dashboard).stream().map(sql -> sql.stream()
                         .filter(q -> q.contains("FROM task_steps ")).count()).toList());
         for (String table : List.of("flow_step_waits", "step_transitions", "step_resource_leases")) {
