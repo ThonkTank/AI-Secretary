@@ -85,6 +85,14 @@ dieser Schreibtransaktion. Today und Widget verwenden den vorbereiteten Tag für
 der Editor dieselbe Vorbereitung nach quittiertem Speichern. Explizit datierte
 `LoadDashboard`-Abfragen bleiben lesend.
 
+Für den Tageswechsel liest die Planung nur die IDs offener Ausführungen mit
+Zurückstellungen. Diese bleiben auch nach dem Rückkehrdatum erhalten.
+Beim Abschluss liest `OccurrenceCompletionService` die Schrittmarkierungen der
+betroffenen Ausführung einmal. „Für heute beenden“ speichert neu übersprungene
+Schritte zusammen mit der Teilernte in einer Transaktion. Eine Wiederholung lässt
+vorhandene Markierungen unverändert.
+[Abschluss, Rollback und Wiederanlauf](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
+
 Für die Vortagsabrechnung liefert Room ältere offene Ausführungen außerhalb von Abläufen,
 wenn Buchungen am wirksamen Besitzer, Satzergebnisse oder Timer vorliegen. Die Auswahl
 entscheidet weder über die Ernte noch über die Gültigkeit eines Timers. Beides wird weiterhin

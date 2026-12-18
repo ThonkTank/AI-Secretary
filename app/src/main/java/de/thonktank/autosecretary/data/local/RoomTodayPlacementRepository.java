@@ -19,21 +19,37 @@ public final class RoomTodayPlacementRepository implements TodayPlacementReposit
     }
 
     @Override public List<TaskResumption> resumptions() {
+        return mapResumptions(dao.resumptions());
+    }
+
+    @Override public List<TaskResumption> stepResumptions(String occurrenceId) {
+        return mapResumptions(dao.stepResumptions(occurrenceId));
+    }
+
+    private static List<TaskResumption> mapResumptions(List<TaskResumptionEntity> rows) {
         var result = new ArrayList<TaskResumption>();
-        for (var row : dao.resumptions()) result.add(TaskResumption.fromStorage(
+        for (var row : rows) result.add(TaskResumption.fromStorage(
                 TodayPlacement.Kind.valueOf(row.kind),
                 row.ownerId, row.stepId, LocalDate.parse(row.resumeOn)));
         return result;
+    }
+
+    @Override public Set<String> preservedOccurrenceIds() {
+        return new HashSet<>(dao.preservedOccurrenceIds());
     }
 
     @Override public boolean preservesOccurrence(String occurrenceId) {
         return dao.preservesOccurrence(occurrenceId);
     }
 
-    @Override public void putResumption(TaskResumption value, LocalDate day) {
+    @Override public void putResumptions(List<TaskResumption> values, LocalDate day) {
+        if (values.isEmpty()) return;
+        var rows = new ArrayList<TaskResumptionEntity>(values.size());
+        for (var value : values)
+            rows.add(new TaskResumptionEntity(value.kind().name(), value.ownerId(), value.stepId(),
+                    value.resumeOn().toString()));
         dao.pruneResumptions(day.toString());
-        dao.putResumption(new TaskResumptionEntity(value.kind().name(), value.ownerId(), value.stepId(),
-                value.resumeOn().toString()));
+        dao.putResumptions(rows);
     }
 
     @Override public Set<String> hiddenToday(LocalDate day) {
