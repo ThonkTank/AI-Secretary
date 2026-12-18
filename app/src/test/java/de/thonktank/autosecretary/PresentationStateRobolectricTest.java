@@ -1680,8 +1680,8 @@ public final class PresentationStateRobolectricTest {
     private AppShellViewModel newShellViewModel(SavedStateHandle handle) {
         if (invalidationSource == null)
             throw new IllegalStateException("Today invalidation source must exist first");
-        return new AppShellViewModel(new AppAppearance(preferences, clock,
-                new SystemZoneIdProvider(), invalidationSource), logger, handle, new DirectExecutor(), Runnable::run);
+        return new AppShellViewModel(new AppAppearance(preferences, clockInvalidations, invalidationSource),
+                logger, handle, new DirectExecutor(), Runnable::run);
     }
 
     private TaskManagementViewModel newTaskManagementViewModel(SavedStateHandle handle,
@@ -1724,7 +1724,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     private ClockInvalidationSource newClockInvalidations() {
-        return new ClockInvalidationSource(clock, new SystemZoneIdProvider(), observer -> {
+        return TestClockSignals.utc(clock, observer -> {
             clockTick = observer;
             return () -> {
                 if (clockTick == observer) clockTick = null;

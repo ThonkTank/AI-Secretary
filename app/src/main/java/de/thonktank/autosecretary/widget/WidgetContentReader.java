@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.domain.model.FlowRunSummary;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationCause;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -39,11 +40,11 @@ final class WidgetContentReader {
         }
     }
 
-    WidgetPresenter.CycleData loadPrepared(DayPalette palette) {
-        return load(java.util.Objects.requireNonNull(preparedDay), palette);
+    WidgetPresenter.CycleData loadPrepared(DayPalette palette, Instant now) {
+        return load(java.util.Objects.requireNonNull(preparedDay), palette, now);
     }
 
-    WidgetPresenter.CycleData load(LocalDate day, DayPalette palette) {
+    WidgetPresenter.CycleData load(LocalDate day, DayPalette palette, Instant now) {
         if (currentDashboard == null || !day.equals(preparedDay)) {
             Dashboard fresh = dashboard.apply(day);
             Long next = null;
@@ -54,6 +55,6 @@ final class WidgetContentReader {
             nextDeadline = next;
             currentDashboard = mapper.map(fresh, day);
         }
-        return new WidgetPresenter.CycleData(currentDashboard, calendar.get(), palette);
+        return new WidgetPresenter.CycleData(currentDashboard, calendar.get(), palette, now);
     }
 }

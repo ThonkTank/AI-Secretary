@@ -132,7 +132,10 @@ class FlowRunsCurrentReadRobolectricTest {
 
     private fun openMonitor(): FlowRunsViewModel =
         FlowRunsViewModel.Factory(container).create(FlowRunsViewModel::class.java, CreationExtras.Empty)
-            .also { monitor = it }
+            .also {
+                monitor = it
+                assertEquals(now.get(), it.state().value.nowEpochMillis)
+            }
 
     private fun FlowRunsViewModel.awaitRead(): FlowRunSummary = runBlocking {
         val read = withTimeout(5_000) { state().first { !it.loading } }

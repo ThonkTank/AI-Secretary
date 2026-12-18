@@ -44,6 +44,7 @@ public final class CalendarIntegrationRobolectricTest {
     private Context context;
     private RecordingCalendarProvider provider;
     private CalendarPolicy policy;
+    private LocalDate day = DAY;
     private LocalTime time = LocalTime.NOON;
 
     @Before public void setUp() {
@@ -100,6 +101,33 @@ public final class CalendarIntegrationRobolectricTest {
         assertEquals("08:30", result.events().get(1).time);
         assertTrue(!provider.selection.contains(CalendarContract.Calendars.ACCOUNT_TYPE));
         assertNull(provider.selectionArgs);
+    }
+
+    @Test public void allDayAndLocalMidnightShareAMinuteButOnlyOneHasAStart() {
+        ZoneId zone = ZoneId.of("Europe/Berlin");
+        var midnight = DAY.atStartOfDay(zone).toInstant();
+        provider.add("Mitternacht", midnight.toEpochMilli(), false);
+        provider.add("Urlaub", DAY.atStartOfDay(ZoneId.of("UTC")).toInstant().toEpochMilli(), true);
+        var events = repository(zone).loadToday().events();
+        assertEquals(0, events.get(0).minuteOfDay);
+        assertEquals(0, events.get(1).minuteOfDay);
+        assertEquals(midnight, events.get(0).start);
+        assertNull(events.get(1).start);
+    }
+
+    @Test public void changingDayDuringQueryDiscardsOldStartsAndReusesTheNewDay() {
+        ZoneId zone = ZoneId.of("Europe/Berlin");
+        var repository = repository(zone);
+        provider.add("Alt", DAY.atStartOfDay(zone).toInstant().toEpochMilli(), false);
+        var next = DAY.plusDays(1).atStartOfDay(zone).toInstant();
+        provider.afterSnapshot = () -> {
+            day = DAY.plusDays(1);
+            provider.rows.clear();
+            provider.add("Neu", next.toEpochMilli(), false);
+        };
+        assertEquals(next, repository.loadToday().events().get(0).start);
+        assertEquals("Neu", repository.loadToday().events().get(0).title);
+        assertEquals(2, provider.queries);
     }
 
     private ShadowApplication shadowApplication() {
@@ -351,7 +379,7 @@ public final class CalendarIntegrationRobolectricTest {
 
     private CalendarRepository repository(ZoneId zone) {
         Clock clock = new Clock() {
-            @Override public LocalDate today() { return DAY; }
+            @Override public LocalDate today() { return day; }
             @Override public LocalTime time() { return time; }
         };
         return new CalendarRepository(context, clock, () -> zone, () -> policy,

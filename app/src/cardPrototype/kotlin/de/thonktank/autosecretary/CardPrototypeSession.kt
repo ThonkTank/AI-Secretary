@@ -118,7 +118,8 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
     private val invalidations = PresentationInvalidationSource(
         DatabaseInvalidationSource(database), CalendarInvalidationSource(calendar),
         PreferenceInvalidationSource(preferences),
-        ClockInvalidationSource(clock) { TimeSignalSubscription { } }, mainExecutor)
+        ClockInvalidationSource({ clock.now().toInstant(java.time.ZoneOffset.UTC).toEpochMilli() },
+                { java.time.ZoneOffset.UTC }) { TimeSignalSubscription { } }, mainExecutor)
     private val texts = AndroidUiTextProvider(sandbox)
     private val currentDay = cases.currentDay { }
     val editor = TaskEditorViewModel(cases.catalog, currentDay,

@@ -24,7 +24,7 @@ import de.thonktank.autosecretary.calendar.CalendarDataSource;
 import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.data.observable.DatabaseInvalidationSource;
 import de.thonktank.autosecretary.data.observable.CalendarInvalidationSource;
-import de.thonktank.autosecretary.data.observable.ClockInvalidationSource;
+import de.thonktank.autosecretary.TestClockSignals;
 import de.thonktank.autosecretary.data.observable.PreferenceInvalidationSource;
 import de.thonktank.autosecretary.data.preferences.FocusStepLimit;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
@@ -658,7 +658,7 @@ public final class OptionsViewModelTest {
         calendarInvalidations = new CalendarInvalidationSource(calendar);
         invalidations = new PresentationInvalidationSource(new DatabaseInvalidationSource(database),
                 calendarInvalidations, new PreferenceInvalidationSource(uiPreferences),
-                new ClockInvalidationSource(new FixedClock(), observer -> {
+                TestClockSignals.utc(new FixedClock(), observer -> {
                     minuteTick = observer;
                     return () -> { };
                 }),

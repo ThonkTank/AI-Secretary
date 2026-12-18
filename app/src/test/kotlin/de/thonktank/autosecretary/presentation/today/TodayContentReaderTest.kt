@@ -93,7 +93,7 @@ class TodayContentReaderTest {
                         TodayUiModel.empty()
                     }, {
                         calendarReads++
-                        CalendarResult.Success(listOf(CalendarEventSnapshot("", calendarReads.toString(), 0)))
+                        CalendarResult.Success(listOf(CalendarEventSnapshot("", calendarReads.toString(), null)))
                     }, { true })
                     fun prepare(reason: PresentationInvalidationCause) =
                         reader.prepare(PresentationInvalidation(reason, emptySet()))
@@ -144,7 +144,7 @@ class TodayContentReaderTest {
                 started.countDown()
                 CountDownLatch(1).await() // collectLatest interrupts this read.
             }
-            CalendarResult.Success(listOf(CalendarEventSnapshot("", read.toString(), 0)))
+            CalendarResult.Success(listOf(CalendarEventSnapshot("", read.toString(), null)))
         }, { true })
         val worker = Executors.newSingleThreadExecutor()
         val pipeline = LatestReadPipeline.prepared(
