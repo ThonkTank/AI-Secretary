@@ -14,14 +14,22 @@ import java.util.List;
 /** Room adapter for flow definitions, runs, transitions and resources. */
 public final class RoomFlowRepository implements FlowRepository {
     private final FlowDao dao;
+    private final RoomIdQueries idQueries;
     private final FlowEntityMapper mapper = new FlowEntityMapper();
 
     public RoomFlowRepository(AppDatabase database) {
         this.dao = database.flows();
+        this.idQueries = new RoomIdQueries(database);
     }
     @Override public List<CapacityResource> capacityResources() {
+        return mapResources(dao.capacityResources());
+    }
+    @Override public List<CapacityResource> capacityResourcesFor(List<String> ids) {
+        return mapResources(idQueries.byId(ids, dao::capacityResourcesFor));
+    }
+    private List<CapacityResource> mapResources(List<CapacityResourceEntity> resources) {
         List<CapacityResource> result = new ArrayList<>();
-        for (CapacityResourceEntity value : dao.capacityResources()) result.add(mapper.toDomain(value));
+        for (CapacityResourceEntity value : resources) result.add(mapper.toDomain(value));
         return result;
     }
     @Override public CapacityResource findCapacityResource(String id) {

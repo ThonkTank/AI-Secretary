@@ -10,6 +10,7 @@ import java.util.List;
 /** Flow definitions, runs, transitions and capacity resources. */
 public interface FlowRepository {
     List<CapacityResource> capacityResources();
+    List<CapacityResource> capacityResourcesFor(List<String> ids);
     CapacityResource findCapacityResource(String id);
     void putCapacityResource(CapacityResource resource);
     void deleteCapacityResource(String id);

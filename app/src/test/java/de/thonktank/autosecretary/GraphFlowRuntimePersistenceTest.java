@@ -790,6 +790,47 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(17, repository.today.findRewardBooking(run(runId).collectionKey()).xpDelta);
     }
 
+    @Test public void idleMonitorOnlyChecksForActiveRuns() {
+        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
+        TaskId pending = save.execute(FlowEditorDraft.empty().rename("Kandidat")
+                .appendStep("Start", FlowDelayPolicy.fixed(60_000L)).edit());
+        candidate(pending, "Start");
+
+        measuredThread = Thread.currentThread();
+        measuredReads = new ArrayList<>();
+        assertTrue(app.flows.loadFlowRuns.execute().isEmpty());
+        assertEquals(1, measuredReads.size());
+        assertTrue(measuredReads.get(0).getSql().contains("FROM step_flow_runs"));
+        measuredReads = null;
+    }
+
+    @Test public void monitorReadsOnlyRunningTasksAndTheirResourcesDespitePendingStarts() {
+        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
+        TaskId pending = save.execute(FlowEditorDraft.empty().rename("Kandidat")
+                .appendStep("Start", FlowDelayPolicy.fixed(60_000L)).edit());
+        candidate(pending, "Start");
+        TaskId active = training();
+        String runId = runtime.start(candidate(active, "Start"), null).runId;
+        assertEquals(2, projection().flowTaskSheets.size());
+
+        measuredThread = Thread.currentThread();
+        measuredReads = new ArrayList<>();
+        var monitor = app.flows.loadFlowRuns.execute();
+        var queries = measuredReads;
+        measuredReads = null;
+
+        assertEquals(1, monitor.size());
+        assertEquals(runId, monitor.get(0).id);
+        assertEquals("Training", monitor.get(0).taskTitle);
+        assertEquals("Bank", monitor.get(0).resources.get(0).name);
+        for (var query : queries) {
+            String sql = query.getSql();
+            assertFalse(sql, sql.contains("flow_candidates") || sql.contains("flow_task_sheet_placements"));
+            if (sql.contains("FROM tasks") || sql.contains("FROM capacity_resources"))
+                assertEquals(sql, 1, query.getArgCount());
+        }
+    }
+
     @Test public void parallelFinalOffersShareOneBalanceReadAndMonitorLoadsNoRewards() {
         var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Parallel")
@@ -799,6 +840,9 @@ public final class GraphFlowRuntimePersistenceTest {
         measuredThread = Thread.currentThread();
         measuredReads = new ArrayList<>();
         assertEquals(10, app.flows.loadFlowRuns.execute().size());
+        var taskReads = measuredReads.stream().filter(q -> q.getSql().contains("FROM tasks")).toList();
+        assertEquals(1, taskReads.size());
+        assertEquals(1, taskReads.get(0).getArgCount());
         assertFalse(measuredReads.stream().anyMatch(q -> q.getSql().contains("reward_bookings")
                 || q.getSql().contains("combo_progress") || q.getSql().contains("repetition_results")));
         measuredReads.clear();

@@ -3,6 +3,7 @@ package de.thonktank.autosecretary.domain.model;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /** Read model for the compact running strip and the functional run overview. */
 public final class FlowRunSummary {
@@ -51,6 +52,22 @@ public final class FlowRunSummary {
     public final List<Step> steps;
     public final boolean collectionAvailable;
     public final long uncollectedTau;
+
+    /** A candidate blocked on capacity has not yet started a background run. */
+    public static boolean isVisible(FlowGraphRun run, Task task) {
+        return task != null && !task.archived && !task.conditionDone
+                && run.steps.values().stream().anyMatch(step -> step.actionAtEpochMillis != null);
+    }
+
+    public static FlowRunSummary from(FlowGraphRunRecord record, Task task,
+                                      Map<String, CapacityResource> resources) {
+        List<Resource> claims = new ArrayList<>();
+        for (FlowGraphRun.Lease lease : record.run.leases) {
+            CapacityResource resource = resources.get(lease.resourceId);
+            claims.add(new Resource(lease, resource == null ? "Entfernte Kapazität" : resource.name));
+        }
+        return new FlowRunSummary(record, task.title, claims);
+    }
 
     public FlowRunSummary(FlowGraphRunRecord record, String taskTitle, List<Resource> resources) {
         FlowGraphRun run = record.run;
