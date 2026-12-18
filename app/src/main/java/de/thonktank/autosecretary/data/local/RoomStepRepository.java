@@ -4,8 +4,10 @@ import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.SetResult;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.steps.OpenStepOrder;
 import de.thonktank.autosecretary.domain.steps.StepPositionCompaction;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
@@ -166,6 +168,23 @@ public final class RoomStepRepository implements StepRepository {
             syncResults(before, step);
             return null;
         });
+    }
+
+    @Override public List<OpenStepOrder> openStepOrders(TaskId source, TaskId target) {
+        List<StepDao.OrderRow> rows = dao.openStepOrders(source.value, target.value);
+        List<OpenStepOrder> orders = new ArrayList<>();
+        for (int i = 0; i < rows.size();) {
+            StepDao.OrderRow first = rows.get(i);
+            List<OpenStepOrder.Entry> entries = new ArrayList<>();
+            while (i < rows.size() && first.occurrenceId.equals(rows.get(i).occurrenceId)) {
+                StepDao.OrderRow row = rows.get(i++);
+                if (row.stepId != null)
+                    entries.add(new OpenStepOrder.Entry(row.stepId, row.sourceTemplateId, row.position, row.tieOrder));
+            }
+            orders.add(new OpenStepOrder(TaskId.of(first.taskId), TaskSlot.fromStorage(first.slot),
+                    first.occurrenceId, entries));
+        }
+        return orders;
     }
 
     @Override public void relocateOccurrenceStep(String stepId, String occurrenceId, int position) {

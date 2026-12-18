@@ -3,6 +3,7 @@ package de.thonktank.autosecretary.domain.repository;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
+import de.thonktank.autosecretary.domain.steps.OpenStepOrder;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
 import java.util.List;
@@ -31,6 +32,8 @@ public interface StepRepository {
     List<OccurrenceStep> occurrenceStepsFor(List<String> occurrenceIds);
     /** Both snapshots must belong to the same step in the current execution transaction. */
     void updateExecutionProgress(OccurrenceStep before, OccurrenceStep step);
+    /** Open non-flow executions, oldest first per slot, with steps in position order. */
+    List<OpenStepOrder> openStepOrders(TaskId source, TaskId target);
     void relocateOccurrenceStep(String stepId, String occurrenceId, int position);
     void deleteOccurrenceStep(String id);
     void updateOccurrenceStepPositions(List<TodayStepPositionUpdate> updates);

@@ -136,7 +136,7 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
         DashboardPresenter(clock, cases.today.loadDashboard, DashboardTexts.projection(texts), currentDay), calendar, preferences, clock, logger, texts,
         invalidations, timers, navigator, SavedStateHandle(), todayWorker, mainExecutor)
     val management = TaskManagementViewModel(cases.catalog.loadTaskCatalog, cases.catalog.update,
-        cases.catalog.moveScheduleEntry, cases.catalog.moveTaskStep, cases.catalog.swapTaskSteps, cases.catalog.delete,
+        cases.catalog.moveScheduleEntry, cases.catalog.transferTaskSteps, cases.catalog.delete,
         texts, SavedStateHandle(), managementWorker, invalidations, mainExecutor, navigator, today.taskList)
     private val recorded = CopyOnWriteArrayList<TodayAction>()
     val records: List<TodayAction> get() = recorded.toList()

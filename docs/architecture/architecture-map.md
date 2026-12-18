@@ -224,7 +224,16 @@ bleiben in [#504](https://github.com/ThonkTank/AI-Secretary/issues/504) offen.
 [ADR-025](adr-025-mengenbasierte-schritt-rewards.md) hält die
 Regeln für Mengen, XP und Tageswechsel fest. [ADR-010](adr-010-reward-ledger-und-gegenbuchungen.md)
 trennt die unveränderliche Buchungsherkunft vom wirksamen Lebensdaueranker in `reward_bookings`.
-Beim Schritttransfer besitzt dieselbe Transaktion die Snapshot-Verschiebung und das gemeinsame
+
+Beim Verschieben und Tauschen von Schritten liest `TransferTaskSteps` die offenen Ausführungen
+beider Aufgaben über `StepDao.openStepOrders` in einer Abfrage. Auch ein leeres Ziel zählt.
+`StepTransferPlan` prüft die Positionen, wählt je Tageszeit das älteste offene Ziel und
+berechnet die endgültige Reihenfolge. Beim Tausch steht jeder Gegenschritt nur einmal zur
+Verfügung. Ausführungen ohne Zuordnung behalten beim Aufgabenwechsel ihre Reihenfolge.
+Die [Verwaltungstests](../../app/src/test/java/de/thonktank/autosecretary/TaskManagementFeatureRobolectricTest.java)
+prüfen Rückstände und den Abbruch während der Buchungszuordnung.
+
+Dieselbe Transaktion umfasst die Snapshot-Verschiebung und das gemeinsame
 Update des effektiven Ankers aller Schrittbuchungen; eine frühere Quelllöschung entfernt sie
 nicht mehr. Einzel-, Sammel- und Flow-Abfragen verwenden denselben indizierten Anker. Die
 Invalidierung folgt der Buchungstabelle, nicht einer separaten Zuordnungstabelle. Der

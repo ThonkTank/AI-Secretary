@@ -61,6 +61,24 @@ public interface StepDao {
     OccurrenceStepEntity occurrenceStep(String id);
     @Query("UPDATE occurrence_steps SET done=:done WHERE id=:stepId")
     void updateExecutionProgress(String stepId, boolean done);
+    final class OrderRow {
+        public String taskId;
+        public String slot;
+        public String occurrenceId;
+        public String stepId;
+        public String sourceTemplateId;
+        public int position;
+        public long tieOrder;
+    }
+
+    // Empty targets accept moves. Preserve the former position query's row order on ties.
+    @Query("SELECT o.taskId, o.slot, o.id AS occurrenceId, s.id AS stepId, "
+            + "s.sourceTemplateId, s.position, s.rowid AS tieOrder "
+            + "FROM occurrences o LEFT JOIN occurrence_steps s ON s.occurrenceId=o.id "
+            + "WHERE o.taskId IN (:source, :target) AND o.state='OPEN' AND o.kind!='FLOW_STEP' "
+            + "ORDER BY o.scheduledOn, o.slot, o.rowid, s.position, s.rowid")
+    List<OrderRow> openStepOrders(String source, String target);
+
     @Query("UPDATE occurrence_steps SET occurrenceId=:occurrenceId, position=:position WHERE id=:stepId")
     void relocateOccurrenceStep(String stepId, String occurrenceId, int position);
     @Query("DELETE FROM occurrence_steps WHERE id = :id") void deleteOccurrenceStep(String id);

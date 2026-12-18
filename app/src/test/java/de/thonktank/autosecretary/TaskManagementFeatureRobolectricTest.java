@@ -33,11 +33,10 @@ import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveResult;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveRequest;
-import de.thonktank.autosecretary.domain.steps.MoveTaskStep;
+import de.thonktank.autosecretary.domain.steps.TransferTaskSteps;
 import de.thonktank.autosecretary.domain.steps.StepMoveRequest;
 import de.thonktank.autosecretary.domain.steps.StepTransferResult;
 import de.thonktank.autosecretary.domain.steps.StepSwapRequest;
-import de.thonktank.autosecretary.domain.steps.SwapTaskSteps;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayStep;
 
 import org.junit.After;
@@ -58,14 +57,22 @@ public final class TaskManagementFeatureRobolectricTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 20);
     private AppDatabase database;
     private RoomRepositoryFixture repository;
+    private TransferTaskSteps transfers;
     private SequenceIds ids;
     private Clock clock;
+
+    private final List<String> queries = new java.util.ArrayList<>();
+    private Thread measuring;
 
     @Before public void setUp() {
         Context context = ApplicationProvider.getApplicationContext();
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
-                .allowMainThreadQueries().build();
+                .allowMainThreadQueries()
+                .setQueryCallback((sql, args) -> {
+                    if (Thread.currentThread() == measuring) queries.add(sql.trim());
+                }, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
+        transfers = new TransferTaskSteps(repository.catalog, repository.steps, repository.today, repository.transactions);
         ids = new SequenceIds();
         clock = new Clock() {
             @Override public LocalDate today() { return TODAY; }
@@ -157,7 +164,7 @@ public final class TaskManagementFeatureRobolectricTest {
         int comboBefore = repository.today.combo("step:" + moving.id).points;
 
         assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED,
-                new MoveTaskStep(repository.catalog, repository.steps, repository.today, repository.transactions).execute(new StepMoveRequest(
+                transfers.execute(new StepMoveRequest(
                         TaskStepId.of(moving.id), target.id, java.util.Optional.empty())));
 
         TaskStepTemplate moved = repository.steps.templates(target.id).stream()
@@ -207,9 +214,7 @@ public final class TaskManagementFeatureRobolectricTest {
         var toggle = repository.execution(clock).steps;
         RewardBooking earned = toggle.toggleStep(snapshot.id).bookings.get(0);
         assertTrue(earned.xpDelta > 0);
-        MoveTaskStep move = new MoveTaskStep(repository.catalog, repository.steps, repository.today,
-                repository.transactions);
-        assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, move.execute(
+        assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, transfers.execute(
                 new StepMoveRequest(TaskStepId.of(moving.id), target.id, java.util.Optional.empty())));
         String reversalOrigin = occurrence(target.id).id;
         RewardBooking reversal = undo ? toggle.toggleStep(snapshot.id).bookings.get(0) : null;
@@ -222,7 +227,7 @@ public final class TaskManagementFeatureRobolectricTest {
         if (moveAgain) {
             owner = repository.catalog.allTasks().stream()
                     .filter(value -> value.title.equals("Endziel")).findFirst().orElseThrow();
-            assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, move.execute(
+            assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, transfers.execute(
                     new StepMoveRequest(TaskStepId.of(moving.id), owner.id, java.util.Optional.empty())));
         }
         Occurrence effective = occurrence(owner.id);
@@ -281,7 +286,7 @@ public final class TaskManagementFeatureRobolectricTest {
         TaskStepTemplate first = repository.steps.templates(task.id).get(0);
         TaskStepTemplate second = repository.steps.templates(task.id).get(1);
 
-        new SwapTaskSteps(repository.catalog, repository.steps, repository.today, repository.transactions).execute(new StepSwapRequest(
+        transfers.execute(new StepSwapRequest(
                 TaskStepId.of(first.id), TaskStepId.of(second.id)));
 
         assertEquals(second.id, repository.steps.templates(task.id).get(0).id);
@@ -311,8 +316,7 @@ public final class TaskManagementFeatureRobolectricTest {
         OccurrenceStep before = repository.steps.occurrenceSteps(occurrence(source.id).id).get(0);
 
         assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED,
-                new MoveTaskStep(repository.catalog, repository.steps, repository.today,
-                        repository.transactions).execute(new StepMoveRequest(
+                transfers.execute(new StepMoveRequest(
                         TaskStepId.of("stable-source"), target.id, java.util.Optional.empty())));
 
         OccurrenceStep after = repository.steps.findOccurrenceStep(before.id);
@@ -401,11 +405,9 @@ public final class TaskManagementFeatureRobolectricTest {
         }
 
         StepTransferResult result = swap
-                ? new SwapTaskSteps(repository.catalog, repository.steps, repository.today,
-                        repository.transactions).execute(new StepSwapRequest(
+                ? transfers.execute(new StepSwapRequest(
                         TaskStepId.of(first.id), TaskStepId.of(second.id)))
-                : new MoveTaskStep(repository.catalog, repository.steps, repository.today,
-                        repository.transactions).execute(new StepMoveRequest(
+                : transfers.execute(new StepMoveRequest(
                         TaskStepId.of(first.id), target.id, java.util.Optional.empty()));
         assertEquals(swap ? StepTransferResult.STEPS_SWAPPED
                 : matching && !missingSnapshot ? StepTransferResult.DEFINITION_AND_TODAY_MOVED
@@ -563,7 +565,7 @@ public final class TaskManagementFeatureRobolectricTest {
                 .bookings.get(0).id;
 
         assertEquals(StepTransferResult.STEPS_SWAPPED,
-                new SwapTaskSteps(repository.catalog, repository.steps, repository.today, repository.transactions).execute(new StepSwapRequest(
+                transfers.execute(new StepSwapRequest(
                         TaskStepId.of(first.id), TaskStepId.of(second.id))));
 
         assertEquals(rightOccurrence.id,
@@ -586,7 +588,7 @@ public final class TaskManagementFeatureRobolectricTest {
         TaskStepTemplate moving = repository.steps.templates(source.id).get(0);
 
         assertEquals(StepTransferResult.REJECTED_ARCHIVED_TASK,
-                new MoveTaskStep(repository.catalog, repository.steps, repository.today, repository.transactions).execute(new StepMoveRequest(
+                transfers.execute(new StepMoveRequest(
                         TaskStepId.of(moving.id), target.id, java.util.Optional.empty())));
         assertEquals(source.id, repository.steps.findTemplate(moving.id).taskId);
     }
@@ -614,7 +616,7 @@ public final class TaskManagementFeatureRobolectricTest {
         repository.steps.insertOccurrenceSteps(java.util.Collections.singletonList(harvestedSnapshot));
 
         assertEquals(StepTransferResult.DEFINITION_ONLY_FOR_FUTURE,
-                new MoveTaskStep(repository.catalog, repository.steps, repository.today, repository.transactions).execute(new StepMoveRequest(
+                transfers.execute(new StepMoveRequest(
                         TaskStepId.of(moving.id), target.id, java.util.Optional.empty())));
 
         assertEquals(historical.id, repository.steps.findOccurrenceStep(snapshot.id).occurrenceId);
@@ -641,10 +643,91 @@ public final class TaskManagementFeatureRobolectricTest {
                 invalid.prescription, invalid.note)));
 
         assertEquals(StepTransferResult.REJECTED_INVALID_POSITION_SEQUENCE,
-                new MoveTaskStep(repository.catalog, repository.steps, repository.today, repository.transactions).execute(new StepMoveRequest(
+                transfers.execute(new StepMoveRequest(
                         TaskStepId.of(moving.id), target.id, java.util.Optional.empty())));
         assertEquals(source.id, repository.steps.findTemplate(moving.id).taskId);
         assertEquals(4, repository.steps.findTemplate(invalid.id).position);
+    }
+
+    @Test public void failedRewardAssignmentRollsBackDefinitionComboAndBothOrders() {
+        create("Quelle", TaskSlot.MORNING, Recurrence.DAILY, List.of("A", "B"));
+        create("Ziel", TaskSlot.MORNING, Recurrence.DAILY, List.of("C"));
+        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
+                repository.flows, repository.transactions, clock, ids).execute();
+        var source = repository.catalog.allTasks().stream().filter(t -> t.title.equals("Quelle")).findFirst().orElseThrow();
+        var target = repository.catalog.allTasks().stream().filter(t -> t.title.equals("Ziel")).findFirst().orElseThrow();
+        var original = repository.steps.occurrenceSteps(occurrence(source.id).id);
+        var step = original.get(0);
+        String booking = repository.execution(clock).steps.toggleStep(step.id).bookings.get(0).id;
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "CREATE TRIGGER reject_transfer BEFORE UPDATE OF effectiveOccurrenceId ON reward_bookings "
+                        + "BEGIN SELECT RAISE(ABORT,'transfer failure'); END");
+        var request = new StepMoveRequest(TaskStepId.of(step.sourceTemplateId), target.id, java.util.Optional.empty());
+        var failure = org.junit.Assert.assertThrows(RuntimeException.class, () -> transfers.execute(request));
+        assertTrue(failure.toString(), failure.toString().contains("transfer failure"));
+        assertEquals(source.id, repository.steps.findTemplate(step.sourceTemplateId).taskId);
+        assertEquals(source.id, repository.today.combo(step.comboOwnerId).taskId);
+        assertEquals(step.occurrenceId, repository.steps.findOccurrenceStep(step.id).occurrenceId);
+        assertEquals(1, repository.steps.findOccurrenceStep(original.get(1).id).position);
+        assertEquals(1, repository.steps.occurrenceSteps(occurrence(target.id).id).size());
+        assertEquals(step.occurrenceId, repository.today.findRewardBooking(booking).effectiveOccurrenceId);
+    }
+
+    @Test public void moveUsesOneReadForAllOpenPositionsAndWritesFinalPositionsOnce() {
+        backlogTransfer(false);
+    }
+
+    @Test public void swapConsumesTheOldestTargetOnlyOnceAndKeepsOtherExecutionsInPlace() {
+        backlogTransfer(true);
+    }
+
+    private void backlogTransfer(boolean swap) {
+        create("Quelle", TaskSlot.MORNING, Recurrence.DAILY, List.of("A", "B"));
+        create("Ziel", TaskSlot.MORNING, Recurrence.DAILY, List.of("C", "D"));
+        var source = repository.catalog.allTasks().stream().filter(t -> t.title.equals("Quelle")).findFirst().orElseThrow();
+        var target = repository.catalog.allTasks().stream().filter(t -> t.title.equals("Ziel")).findFirst().orElseThrow();
+        var first = repository.steps.templates(source.id).get(0);
+        var second = repository.steps.templates(target.id).get(0);
+        // Insert newest first. The oldest target in the slot wins, even when it has no steps.
+        for (int age = 0; age < 40; age++) open("source-" + age, first, age, true);
+        open("newer", second, 0, true);
+        open("oldest", second, 1, swap);
+        measuring = Thread.currentThread();
+        try {
+            if (swap)
+                assertEquals(StepTransferResult.STEPS_SWAPPED,
+                        transfers.execute(new StepSwapRequest(TaskStepId.of(first.id), TaskStepId.of(second.id))));
+            else
+                assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED,
+                        transfers.execute(new StepMoveRequest(TaskStepId.of(first.id), target.id, java.util.Optional.empty())));
+        } finally {
+            measuring = null;
+        }
+        var moved = repository.steps.occurrenceSteps("oldest");
+        assertEquals(swap ? 1 : 40, moved.size());
+        for (int i = 0; i < moved.size(); i++) {
+            assertEquals(i, moved.get(i).position);
+            assertEquals("step-source-" + (swap ? 39 : i), moved.get(i).id);
+        }
+        assertEquals("newer", repository.steps.findOccurrenceStep("step-newer").occurrenceId);
+        if (swap) {
+            assertEquals("source-39", repository.steps.findOccurrenceStep("step-oldest").occurrenceId);
+            assertEquals("source-38", repository.steps.findOccurrenceStep("step-source-38").occurrenceId);
+        }
+        assertEquals(1, queries.stream().filter(sql -> sql.startsWith("SELECT")
+                && (sql.contains("occurrences") || sql.contains("occurrence_steps")
+                || sql.contains("repetition_results"))).count());
+        assertEquals(swap ? 2 : 40, queries.stream().filter(sql ->
+                sql.startsWith("UPDATE occurrence_steps")).count());
+    }
+
+    private void open(String id, TaskStepTemplate step, int age, boolean includeStep) {
+        repository.today.insertOccurrence(new Occurrence(id, step.taskId, TODAY.minusDays(age),
+                TaskSlot.MORNING, de.thonktank.autosecretary.domain.model.OccurrenceState.OPEN, 0, null));
+        if (includeStep)
+            repository.steps.insertOccurrenceSteps(List.of(de.thonktank.autosecretary.testing.StepTestFixtures
+                    .occurrence("step-" + id, id, 0, step.text, false, step.prescription, step.note,
+                            List.of(), step.id, ComboProgress.stepOwner(step.id))));
     }
 
     private Occurrence occurrence(TaskId id) {
