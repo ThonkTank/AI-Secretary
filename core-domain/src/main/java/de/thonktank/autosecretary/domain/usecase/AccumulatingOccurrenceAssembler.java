@@ -50,7 +50,7 @@ final class AccumulatingOccurrenceAssembler {
                                   Map<String, List<OccurrenceStep>> stepsByOccurrence) {
         boolean changed = false;
         for (Occurrence occurrence : pending) {
-            String sourceKey = "carry:" + occurrence.id;
+            String sourceKey = Occurrence.carryKey(occurrence.id);
 
             List<OccurrenceStep> original = stepsByOccurrence.getOrDefault(
                     occurrence.id, Collections.emptyList());

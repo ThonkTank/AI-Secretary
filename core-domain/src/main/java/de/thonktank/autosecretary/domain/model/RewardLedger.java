@@ -19,9 +19,9 @@ public final class RewardLedger {
     private final Map<String, Integer> vesselComboByStep = new HashMap<>();
     private final Map<String, Integer> vesselPlanByStep = new HashMap<>();
     private final Map<String, Integer> displayPlanByStep = new HashMap<>();
-    private final int netVesselXp;
-    private final int netHeadXp;
-    private final int collectedStepXp;
+    private final long netVesselXp;
+    private final long netHeadXp;
+    private final long collectedStepXp;
 
     public RewardLedger(List<RewardBooking> bookings) {
         // Rows are ordered by day and ID. A reversal may precede its original.
@@ -29,7 +29,7 @@ public final class RewardLedger {
         for (RewardBooking booking : bookings)
             if (booking.reversesBookingId != null) reversed.add(booking.reversesBookingId);
         RewardBooking completion = null;
-        int vessel = 0, head = 0, collected = 0;
+        long vessel = 0, head = 0, collected = 0;
         for (RewardBooking booking : bookings) {
             if (booking.reversesBookingId == null && !reversed.contains(booking.id)) {
                 if (booking.target == RewardBooking.Target.VESSEL)
@@ -57,10 +57,20 @@ public final class RewardLedger {
         collectedStepXp = collected;
     }
 
-    public int netVesselXp() { return netVesselXp; }
-    public int netHeadXp() { return netHeadXp; }
-    public int collectedStepXp() { return collectedStepXp; }
-    public int remainingVesselXp() { return Math.max(0, netVesselXp - collectedStepXp); }
+    public int netVesselXp() { return bounded(netVesselXp); }
+    public int netHeadXp() { return bounded(netHeadXp); }
+    public int collectedStepXp() { return bounded(collectedStepXp); }
+    public int remainingVesselXp() { return bounded(remaining()); }
+
+    /** Never post a truncated award. Deduct all prior partial bases before checking the range. */
+    public int harvestBasisXp() { return Math.toIntExact(remaining()); }
+
+    private long remaining() { return Math.max(0L, netVesselXp - collectedStepXp); }
+
+    private static int bounded(long value) {
+        return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, value));
+    }
+
     public Map<String, Integer> stepVesselXp() { return Collections.unmodifiableMap(vesselXpByStep); }
     public Map<String, Integer> stepDisplayPlans() { return Collections.unmodifiableMap(displayPlanByStep); }
     public int stepVesselXp(String stepId) { return vesselXpByStep.getOrDefault(stepId, 0); }

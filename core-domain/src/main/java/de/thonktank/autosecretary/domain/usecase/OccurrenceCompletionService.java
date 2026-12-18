@@ -3,7 +3,6 @@ package de.thonktank.autosecretary.domain.usecase;
 import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 
 import de.thonktank.autosecretary.Clock;
-import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
@@ -24,7 +23,6 @@ import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -39,16 +37,15 @@ public final class OccurrenceCompletionService {
     private final TodayPlacementRepository placements;
     private final TransactionRunner transactions;
     private final Clock clock;
-    private final RewardCalculator rewards;
+    private final RewardAccounting rewards;
     private final CompletionStateMachine states;
     private final ScheduleProjector schedules;
     private final StepExecutionService stepExecution;
-    private final ComboObligationResolver obligationResolver;
     private final FlowProgression flows;
 
     OccurrenceCompletionService(CatalogRepository catalog, StepRepository steps,
                                 TodayRepository today, TodayPlacementRepository placements,
-                                TransactionRunner transactions, Clock clock, RewardCalculator rewards,
+                                TransactionRunner transactions, Clock clock, RewardAccounting rewards,
                                 CompletionStateMachine states, FlowProgression flows,
                                 StepExecutionService stepExecution) {
         this.catalog = catalog;
@@ -62,7 +59,6 @@ public final class OccurrenceCompletionService {
         this.schedules = new ScheduleProjector();
         this.flows = flows;
         this.stepExecution = stepExecution;
-        this.obligationResolver = new ComboObligationResolver(today);
     }
 
     public RewardReceipt completeRemainingSteps(String occurrenceId) {
@@ -174,12 +170,13 @@ public final class OccurrenceCompletionService {
                     newSkips.add(TaskResumption.skipOccurrenceStep(occurrenceId, step.id));
             }
             if (!newSkips.isEmpty()) placements.putResumptions(newSkips, day);
-            int collected = new RewardLedger(today.rewardBookings(occurrenceId)).remainingVesselXp();
-            List<RewardBooking> bookings = collected > 0
-                    ? bookHarvest(task, occurrence, true, collected, transactionId, day, continuing, rewards)
-                    : Collections.emptyList();
+            int collected = new RewardLedger(today.rewardBookings(occurrenceId)).harvestBasisXp();
+            RewardReceipt receipt = collected > 0
+                    ? rewards.harvest(task, occurrence, true, collected, transactionId, day,
+                            continuing ? RewardAccounting.Harvest.PARTIAL : RewardAccounting.Harvest.STANDARD)
+                    : RewardReceipt.none();
             if (!continuing) today.updateOccurrence(occurrence.endForToday(day));
-            return RewardReceipt.of(transactionId, bookings, RewardReceipt.Target.HEAD);
+            return receipt;
         });
     }
 
@@ -230,7 +227,7 @@ public final class OccurrenceCompletionService {
         Set<String> deferred = resumptionStepIds(markers, row -> row.isDeferredStepOn(day));
         if (occurrenceSteps.stream().anyMatch(step -> !step.done && deferred.contains(step.id)))
             return RewardReceipt.none();
-        int collected = ledger.remainingVesselXp();
+        int collected = ledger.harvestBasisXp();
         boolean routine = !occurrenceSteps.isEmpty();
         boolean hasMissedSteps = false;
         for (OccurrenceStep step : occurrenceSteps) if (!step.done) {
@@ -242,34 +239,14 @@ public final class OccurrenceCompletionService {
             if (occurrenceSteps.stream().anyMatch(step -> !step.done && !skipped.contains(step.id)))
                 return RewardReceipt.none();
         }
-        // Explicit condition closure historically awards the default combo gain.
-        RewardCalculator calculator = mode == HarvestMode.CONDITION ? new RewardCalculator() : rewards;
-        List<RewardBooking> bookings = bookHarvest(task, occurrence, routine, collected, transactionId, day, false, calculator);
+        RewardReceipt receipt = rewards.harvest(task, occurrence, routine, collected, transactionId, day,
+                mode == HarvestMode.CONDITION ? RewardAccounting.Harvest.CONDITION : RewardAccounting.Harvest.STANDARD);
         Occurrence harvested = hasMissedSteps
                 ? states.harvestWithMissedSteps(occurrence, day)
                 : states.completeOccurrence(occurrence, day);
         today.updateOccurrence(harvested);
         if (occurrence.kind != OccurrenceKind.FLOW_STEP) projectSchedule(task.id);
-        return RewardReceipt.of(transactionId, bookings, RewardReceipt.Target.HEAD);
-    }
-
-    private List<RewardBooking> bookHarvest(Task task, Occurrence occurrence, boolean routine,
-                                             int collected, String transactionId,
-                                             LocalDate day, boolean partial, RewardCalculator calculator) {
-        ComboProgress settled = combo(ComboProgress.taskOwner(task.id), task.id,
-                ComboProgress.Kind.TASK);
-        RewardCalculator.HarvestReward calculated = calculator.harvest(task, occurrence, routine,
-                collected, settled, day);
-        ComboProgress.Change change = settled.change(calculated.requestedComboDelta, day);
-        if (calculated.xp == 0 && change.appliedDelta == 0) return Collections.emptyList();
-        RewardBooking booking = new RewardBooking(newId(), transactionId, occurrence.id, null,
-                ComboProgress.taskOwner(task.id), partial ? RewardBooking.Kind.PARTIAL_HARVEST : calculated.kind, RewardBooking.Target.HEAD,
-                calculated.xp, change.appliedDelta, day, null, partial ? collected : null);
-        today.putCombo(change.progress);
-        today.setXp(today.xp() + booking.xpDelta);
-        today.insertRewardBooking(booking);
-        obligationResolver.resolve(ComboProgress.taskOwner(task.id), task, occurrence, day);
-        return Collections.singletonList(booking);
+        return receipt;
     }
 
     private RewardReceipt undoHarvest(Occurrence occurrence, Task task) {
@@ -295,18 +272,11 @@ public final class OccurrenceCompletionService {
             if (!endedToday) projectSchedule(task.id);
             return RewardReceipt.none();
         }
-        String transactionId = newId();
-        RewardBooking reversal = original.reverse(newId(), transactionId, clock.today());
-        ComboProgress current = combo(original.ownerId, task.id, ComboProgress.Kind.TASK);
-        today.putCombo(current.undo(original.comboPointDelta, clock.today()));
-        today.setXp(today.xp() + reversal.xpDelta);
-        today.insertRewardBooking(reversal);
-        obligationResolver.reopen(original.ownerId, occurrence, clock.today());
+        RewardReceipt receipt = rewards.reverse(occurrence, original, clock.today());
         reopenOccurrence(occurrence, task);
         if (task.ongoing && task.conditionDone) catalog.updateTask(task.reopenCondition());
         if (!endedToday && occurrence.kind != OccurrenceKind.FLOW_STEP) projectSchedule(task.id);
-        return RewardReceipt.of(transactionId, Collections.singletonList(reversal),
-                RewardReceipt.Target.HEAD);
+        return receipt;
     }
 
     private void reopenOccurrence(Occurrence occurrence, Task task) {
@@ -322,14 +292,6 @@ public final class OccurrenceCompletionService {
         catalog.updateTask(schedules.project(task, new ScheduleProjector.Input(
                 today.earliestOpenOccurrence(taskId),
                 today.latestCompletedOccurrence(taskId))));
-    }
-
-    private ComboProgress combo(String owner, TaskId taskId, ComboProgress.Kind kind) {
-        ComboProgress combo = today.combo(owner);
-        if (combo != null) return combo;
-        combo = ComboProgress.fresh(owner, taskId, kind);
-        today.putCombo(combo);
-        return combo;
     }
 
     private static String newId() { return UUID.randomUUID().toString(); }

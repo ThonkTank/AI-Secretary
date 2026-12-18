@@ -63,7 +63,8 @@ public final class GraphFlowRuntimePersistenceTest {
         save = new SaveFlowGraph(repository.catalog, repository.steps, repository.flows, definitions,
                 repository.transactions, create, ids);
         runtime = new GraphFlowRuntime(repository.catalog, repository.steps, repository.today, repository.flows,
-                definitions, runs, repository.transactions, clock, () -> now, ids, ComboPolicySource.defaults());
+                definitions, runs, repository.transactions, clock, () -> now, ids,
+                new RewardAccounting(repository.catalog, repository.today, ComboPolicySource.defaults()));
     }
 
     @After public void close() { database.close(); }
@@ -881,7 +882,7 @@ public final class GraphFlowRuntimePersistenceTest {
         // already included in the graph. The old payout exceeds the snapshot's 10 + 4.
         Occurrence earlier = repository.occurrences(task).stream()
                 .filter(o -> o.state == OccurrenceState.COMPLETED).findFirst().orElseThrow();
-        repository.today.insertRewardBooking(new RewardBooking("legacy", "legacy", earlier.id, null,
+        repository.insertBookingRow(new RewardBooking("legacy", "legacy", earlier.id, null,
                 offer.comboOwnerId, RewardBooking.Kind.LEGACY_STEP, RewardBooking.Target.VESSEL, 4, 0, DATE, null));
         var sql = database.getOpenHelper().getWritableDatabase();
         sql.execSQL("UPDATE flow_run_steps SET earnedTau=4 WHERE id=?", new Object[]{action});

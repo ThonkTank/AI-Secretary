@@ -146,7 +146,31 @@ Eintrag bleibt sichtbar. Die lokale Sortierung in Heute bleibt davon unabhängig
 [StepExecutionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java)
 führt Schritte aus und erfasst oder korrigiert Ergebnisse.
 [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java)
-besitzt Abschluss, Ernte und Undo. [ADR-025](adr-025-mengenbasierte-schritt-rewards.md) hält die
+entscheidet über Abschluss, Ernte und Undo.
+
+[RewardAccounting](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/RewardAccounting.java)
+verbucht einfache Schritte, Mengenergebnisse, Ernten und Gegenbuchungen für diese Dienste und
+den Ablaufgraphen. Der Graph bestimmt weiterhin den Sammelzeitpunkt und den wiederholbaren
+Buchungsschlüssel. `RewardLedger` ermittelt die Restbasis nach Abzug aller Teilernten.
+`RewardPosting` verbindet die Buchung mit dem resultierenden Kombostand. Nur die Gutschrift
+oder Gegenbuchung am Kopf verändert die Gesamt-XP. Room schreibt diese Werte ausschließlich
+in der laufenden Fachtransaktion. Ein Überlauf beim Ernten oder ein Fehler am letzten
+Ledger-Eintrag rollt auch die Schrittänderungen zurück. Die Anzeige begrenzt zu große
+Altwerte auf den darstellbaren Bereich. Komboverfall behält einen Beleg je Konto und Tag
+sowie einen einzigen Kontostand je Auswertung.
+
+`ComboObligationResolver` unterscheidet den geplanten Termin von der aktuellen Platzierung.
+Bei „Einzeln nachholen“ gilt die gespeicherte Ausführungs-ID, bei einer Fortsetzung die
+explizite Kette ihrer Vorgänger mit gleicher Aufgabe und gleichem Termin. Eine Korrektur
+kann damit keinen anderen offenen Tag erfüllen. „Zusammenfassen“ berücksichtigt zusätzlich
+den bisherigen Rückstand der ursprünglichen Tageszeit. Später direkt derselben Ausführung
+zugeordnete Termine bleiben auch nach einem Wechsel der Tageszeit erreichbar. Das
+[Room-Szenario](../../app/src/test/java/de/thonktank/autosecretary/XpComboRobolectricTest.java)
+prüft Verschieben, Zurückstellen, Abschluss, Undo und erneuten Abschluss. Die Produktfrage
+zu bereits erledigten, erneut fälligen Vorlagen und die Lebensdauer bei Aufgabenwechsel
+bleiben in [#504](https://github.com/ThonkTank/AI-Secretary/issues/504) offen.
+
+[ADR-025](adr-025-mengenbasierte-schritt-rewards.md) hält die
 Regeln für Mengen, XP und Tageswechsel fest. [ADR-010](adr-010-reward-ledger-und-gegenbuchungen.md)
 trennt die unveränderliche Buchungsherkunft vom wirksamen Lebensdaueranker in `reward_bookings`.
 Beim Schritttransfer besitzt dieselbe Transaktion die Snapshot-Verschiebung und das gemeinsame
@@ -253,7 +277,7 @@ Die Befehle starten im Repository-Stamm. Wähle den Test für das Verhalten, das
 | Ablauf bearbeiten oder wiederherstellen | `FlowSetupActivity` öffnet den Kacheleditor. [FlowEditorSessionStore](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorSessionStore.kt) erhält Formular und Undo. Nach erfolgreicher Prüfung übernimmt der wiederhergestellte Editor die Sitzung durch atomaren Austausch der Kopfdatei. Damit kann eine ältere Instanz schon vor der ersten Eingabe den Entwurf weder ersetzen noch löschen. [FlowSessionCodec](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowSessionCodec.kt) übersetzt das v1-Dateiformat einschließlich historischer Schritt-/Cadencewerte unmittelbar in vollständige typisierte Formulare. `SaveFlowGraph` speichert den Graphen samt Quittung für denselben Auftragsschlüssel. | `./gradlew :app:testInstrumentationUnitTest --tests '*FlowEditorSessionStoreTest' --tests '*FlowEditorPersistenceViewModelTest' --tests '*FlowEditorHostRestorationTest' --tests '*FlowGraphEditorPersistenceTest'` |
 | Aktion in Heute | [TodayViewModel](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayViewModel.java) leitet die `TodayAction` an den Use Case. `runCommand` bündelt laufende Kommandoidentitäten, Workerstart, Abschluss und Fehler-/Reward-Verarbeitung; Advance behält die allgemeine Fehlermeldung. `TodayCoordinator` und `TodayReducer` besitzen die Schrittauswahl und laufende Umsortierung mit eigener Rückabwicklung im geöffneten Blatt. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayActionIntegrationRobolectricTest' --tests '*PresentationStateRobolectricTest.todayCommand*'` |
 | Schrittentfernung und Schutz in Heute | `TodayAction.removeTodayStep` → `RemoveTodayStep`; [Today-Speichervertrag](../implementation/today-placement-actions.md#ownership-and-persistence). | `TodayActionIntegrationRobolectricTest.removingUntouchedStepDeletesTemplateAndSelectedExecutionOnly` und `removingStartedStepPreservesResultsAndTemplate`. |
-| Schritt erfassen, abschließen oder rückgängig machen | [StepExecutionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java) erfasst und korrigiert Ergebnisse. [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java) verbucht Abschluss, Ernte und Undo. | `./gradlew :core-domain:test --tests '*TodayStepExecutionTest' --tests '*CompletionInMemoryTest'` |
+| Schritt erfassen, abschließen oder rückgängig machen | [StepExecutionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java) erfasst und korrigiert Ergebnisse. [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java) prüft Abschluss, Ernte und Undo. Beide delegieren die Buchung an `RewardAccounting`. | `./gradlew :core-domain:test --tests '*TodayStepExecutionTest' --tests '*CompletionInMemoryTest'` |
 | Aufgaben im Katalog laden | [LoadTaskCatalog](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/LoadTaskCatalog.java) liest Aufgaben, Vorlagen und Zeitplatzierungen in einer Transaktion. `TaskManagementViewModel` stellt das Ergebnis für die Verwaltung und die gemeinsame Liste bereit. | `./gradlew :app:testInstrumentationUnitTest --tests '*UseCaseRobolectricTest.editorCatalogAndTodayReadTheSameCanonicalSchedule*'` |
 | Gefilterte Room-Abfragen mit vielen IDs | [RoomIdQueries](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomIdQueries.java) teilt die ID-Liste für die Room-Adapter in SQLite-kompatible Gruppen. Der Dashboardtest prüft Zuordnung, Reihenfolge und Abfragezahl bei 0, 999, 1.000 und 2.001 Schritten. | `./gradlew :app:testInstrumentationUnitTest --tests '*UseCaseRobolectricTest.dashboardReadsRepetitionsAcrossSqliteBindBoundaries*'` |
 | Widget aktualisieren | `WidgetUpdateCoordinator` lädt einen Stand für alle installierten Größen. Ab dem ersten Leseimpuls nimmt die Beobachtung Größenänderungen direkt entgegen. Nach der Ausgabe oder einem Fehler quittiert sie die bis zum Beginn der Vorbereitung eingegangenen Anfragen. Ein abgebrochener Leseversuch überlässt seine Anfragen dem nächsten Durchlauf. Beim Abmelden schließt die Beobachtung nur ihre eigenen offenen Anfragen ab. | `./gradlew :app:testInstrumentationUnitTest --tests "*WidgetObservableUpdateTest" --tests "*PresentationInvalidationSourceTest"` |
