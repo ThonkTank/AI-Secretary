@@ -67,6 +67,12 @@ und Filter und Sortierung aus dem bisherigen Verwaltungsstand. Der Schlüssel
 der umbenannten Verwaltung bleibt erhalten, damit ausstehende Bestätigungen und ihre
 Anfragennummer wiedergefunden werden. [Prozesswiederherstellung](../../app/src/test/java/de/thonktank/autosecretary/UiComponentRobolectricTest.java)
 
+Beim Wiederherstellen gleichen Heute, Verwaltung, Editor und Optionen ihre Anfragenummern
+mit den noch offenen Anfragen ab. `RequestSequence` sichert eine höhere Nummer sofort im
+`SavedStateHandle`. Damit kann eine alte Bestätigung auch nach Quittierung und erneutem
+Prozessstart keine neue Anfrage mit derselben Nummer treffen.
+[Wiederherstellungsfälle](../../app/src/test/java/de/thonktank/autosecretary/PresentationStateRobolectricTest.java)
+
 ## Today-Datenfluss
 
 `CurrentDayPreparation` besitzt app-weit die Reihenfolge Vortagsabrechnung → Materialisierung →
@@ -78,6 +84,39 @@ nach erfolgreichem Commit benachrichtigt; Verfall, Flow-Aktivierung und Wakeup b
 dieser Schreibtransaktion. Today und Widget verwenden den vorbereiteten Tag für ihren Lesezyklus,
 der Editor dieselbe Vorbereitung nach quittiertem Speichern. Explizit datierte
 `LoadDashboard`-Abfragen bleiben lesend.
+
+Für den Tageswechsel liest die Planung nur die IDs offener Ausführungen mit
+Zurückstellungen. Diese bleiben auch nach dem Rückkehrdatum erhalten.
+Beim Abschluss liest `OccurrenceCompletionService` die Schrittmarkierungen der
+betroffenen Ausführung einmal. „Für heute beenden“ speichert neu übersprungene
+Schritte zusammen mit der Teilernte in einer Transaktion. Eine Wiederholung lässt
+vorhandene Markierungen unverändert.
+[Abschluss, Rollback und Wiederanlauf](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
+
+Für die Vortagsabrechnung liefert Room ältere offene Ausführungen außerhalb von Abläufen,
+wenn Buchungen am wirksamen Besitzer, Satzergebnisse oder Timer vorliegen. Die Auswahl
+entscheidet weder über die Ernte noch über die Gültigkeit eines Timers. Beides wird weiterhin
+in der Schreibtransaktion geprüft. Beim Rückgängigmachen von „Für heute beenden“ im Modus
+`COLLAPSE` zählt jede offene Ausführung derselben Aufgabe im selben Tagesabschnitt,
+einschließlich Ablaufschritten. [Abfrage- und Konflikttests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+
+`LoadDashboard` liest die Aufgaben der offenen und am angefragten Tag abgeschlossenen
+Ausführungen sowie aktive Abläufe, fortlaufende Bedingungen und am Tag archivierte
+Abschlüsse. Nur Karten ohne Ausführung brauchen die primäre Zeitplanplatzierung.
+Schritte und Satzergebnisse gewöhnlicher Ausführungen werden gebündelt geladen.
+Die Komboauswahl folgt den Konto-IDs der Aufgaben, Schritte und Ablauf-Snapshots.
+Ein übertragener Schritt kann ein Konto einer anderen Aufgabe verwenden.
+Für Ablaufblätter kommen Platzierungen der beteiligten Aufgaben und Ressourcen
+der sichtbaren Läufe und angefragten Startdefinitionen hinzu.
+`LoadGraphFlowSheets` lädt die offenen Angebote über die Zuordnung zum eingefrorenen Lauf.
+Beide nutzen die Buchungen derselben Lesetransaktion.
+
+Für fällige Abläufe prüft `FlowCandidatePlan` die Startschlüssel gegen wartende Kandidaten und
+alle bereits gestarteten Läufe. Planung, Tageskarten und Editor verwenden die Schrittvorlagen
+ihrer jeweiligen Lesetransaktion auch zum Aufbau der Graphdefinition. `GraphFlowRuntime` prüft
+pro Aktivierungsrunde anhand der Lauf-Schritt-IDs, welche Angebote noch fehlen. Die
+[Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
+prüfen Abfragezahlen, die SQLite-Parametergrenze und den Erhalt gespeicherter Platzierungen.
 
 Schrittaktionen wie Erfassen und Korrigieren folgen diesem Pfad.
 
@@ -217,6 +256,7 @@ Die Befehle starten im Repository-Stamm. Wähle den Test für das Verhalten, das
 | Schritt erfassen, abschließen oder rückgängig machen | [StepExecutionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java) erfasst und korrigiert Ergebnisse. [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java) verbucht Abschluss, Ernte und Undo. | `./gradlew :core-domain:test --tests '*TodayStepExecutionTest' --tests '*CompletionInMemoryTest'` |
 | Aufgaben im Katalog laden | [LoadTaskCatalog](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/LoadTaskCatalog.java) liest Aufgaben, Vorlagen und Zeitplatzierungen in einer Transaktion. `TaskManagementViewModel` stellt das Ergebnis für die Verwaltung und die gemeinsame Liste bereit. | `./gradlew :app:testInstrumentationUnitTest --tests '*UseCaseRobolectricTest.editorCatalogAndTodayReadTheSameCanonicalSchedule*'` |
 | Gefilterte Room-Abfragen mit vielen IDs | [RoomIdQueries](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomIdQueries.java) teilt die ID-Liste für die Room-Adapter in SQLite-kompatible Gruppen. Der Dashboardtest prüft Zuordnung, Reihenfolge und Abfragezahl bei 0, 999, 1.000 und 2.001 Schritten. | `./gradlew :app:testInstrumentationUnitTest --tests '*UseCaseRobolectricTest.dashboardReadsRepetitionsAcrossSqliteBindBoundaries*'` |
+| Widget aktualisieren | `WidgetUpdateCoordinator` lädt einen Stand für alle installierten Größen. Ab dem ersten Leseimpuls nimmt die Beobachtung Größenänderungen direkt entgegen. Nach der Ausgabe oder einem Fehler quittiert sie die bis zum Beginn der Vorbereitung eingegangenen Anfragen. Ein abgebrochener Leseversuch überlässt seine Anfragen dem nächsten Durchlauf. Beim Abmelden schließt die Beobachtung nur ihre eigenen offenen Anfragen ab. | `./gradlew :app:testInstrumentationUnitTest --tests "*WidgetObservableUpdateTest" --tests "*PresentationInvalidationSourceTest"` |
 | Widget-Aktion ausführen | `TaskActionReceiver` nimmt die Aktion entgegen. `TaskActionHandler` löst sie für die übergebene Ausführungs- oder Schritt-ID aus und ruft danach für gültige materialisierungsrelevante Aktionen die gemeinsame Tagesvorbereitung auf. Beim Umschalten eines Schritts entfernt derselbe Schreibauftrag wie in Heute die zugehörigen Timer. `WidgetContentReader` verwendet die Aufgaben bei Größen-, Paletten- und Countdownänderungen weiter und liest den gemeinsamen Kalenderstand einmal pro Zyklus. | `./gradlew :app:testInstrumentationUnitTest --tests "*TaskWritePathTest.coldWidgetToggleClearsBothStoredTimersAndCancelsTheirAlarms" --tests "*WidgetContentReaderTest"` |
 | Kalendereinträge anzeigen | `CalendarRepository` prüft Tag, Zone, Richtlinie und Berechtigung auch nach der Abfrage. Beobachtete Erfolge gelten bis zur Änderung. Fehler und Ergebnisse ohne ContentObserver gelten nur für die laufende Minute. Beim nächsten Leseimpuls teilen sich Heute, Widget und Optionen den erneuten Versuch. | `./gradlew :app:testInstrumentationUnitTest --tests '*CalendarIntegrationRobolectricTest' --tests '*WidgetCalendarRecoveryTest'` |
 | Darstellung und Kalenderfreigabe in den Optionen ändern | `OptionsViewModel` besitzt Auswahl und offene Systemanfrage. `OptionsRequestHost` startet den Android-Dialog. Beim Wiederöffnen gelten die gespeicherten Anzeigeeinstellungen und die aktuelle Kalenderfreigabe. Uhrsignale aktualisieren einen abgelaufenen Kalenderstatus auch bei unveränderter Freigabe. | `./gradlew :app:testInstrumentationUnitTest --tests '*OptionsActivityRecreationRobolectricTest' --tests '*OptionsViewModelTest'` |

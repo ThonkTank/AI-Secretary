@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.content.Intent;
 
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.ActivityResultRegistry;
+import androidx.activity.result.contract.ActivityResultContracts;
+
+import java.util.function.Consumer;
 
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.update.application.VerifiedUpdate;
@@ -13,17 +17,21 @@ import de.thonktank.autosecretary.update.presentation.UpdatePlatform;
 /** Activity-bound adapter for package installation and update navigation. */
 final class AndroidUpdatePlatform implements UpdatePlatform {
     private final Activity activity;
-    private final ActivityResultLauncher<Intent> installPermission;
+    private final ActivityResultRegistry results;
+    private final Consumer<String> permissionReturned;
+    private ActivityResultLauncher<Intent> installPermission;
     private final UpdateInstaller installer;
     private final AppLogger logger;
     private final String repositoryOwner;
     private final String repositoryName;
 
-    AndroidUpdatePlatform(Activity activity, ActivityResultLauncher<Intent> installPermission,
+    AndroidUpdatePlatform(Activity activity, ActivityResultRegistry results,
+                          Consumer<String> permissionReturned,
                           UpdateInstaller installer, AppLogger logger,
                           String repositoryOwner, String repositoryName) {
         this.activity = activity;
-        this.installPermission = installPermission;
+        this.results = results;
+        this.permissionReturned = permissionReturned;
         this.installer = installer;
         this.logger = logger;
         this.repositoryOwner = repositoryOwner;
@@ -44,8 +52,18 @@ final class AndroidUpdatePlatform implements UpdatePlatform {
         }
     }
 
-    @Override public boolean openInstallSettings() {
+    // The Settings result carries no request ID. Re-register the same key after recreation
+    // and capture its ID, so a late callback cannot be attributed to a subsequent launch.
+    void bindInstallSettings(String requestId) {
+        if (installPermission != null) installPermission.unregister();
+        installPermission = results.register(
+                "install-settings:" + requestId, new ActivityResultContracts.StartActivityForResult(),
+                result -> permissionReturned.accept(requestId));
+    }
+
+    @Override public boolean openInstallSettings(String requestId) {
         try {
+            bindInstallSettings(requestId);
             installPermission.launch(installer.settingsIntent(activity));
             return true;
         } catch (RuntimeException error) {

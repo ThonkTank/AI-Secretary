@@ -147,7 +147,7 @@ class FlowEditorViewModel(
         val form = state.value.form as? FlowEditorForm.Step ?: return
         val source = form.id ?: return
         val draft = state.value.draft
-        val days = if (source in position.applyTo(draft.graph, source).roots())
+        val days = if (position.applyTo(draft.graph, source).isRoot(source))
             form.daysText ?: (draft.step(source).intervalDays ?: 1).toString() else null
         publish(state.value.copy(form = form.copy(position = position, daysText = days), error = null))
     }
@@ -213,7 +213,7 @@ class FlowEditorViewModel(
         val id = form.id ?: edited.steps.last().id
         val positioned = form.position?.let { edited.withGraph(it.applyTo(edited.graph, id)) } ?: edited
         val days = form.daysText
-        return if (days == null || id !in positioned.graph.roots()) positioned else {
+        return if (days == null || !positioned.graph.isRoot(id)) positioned else {
             val interval = days.toIntOrNull()
             require(interval != null && interval >= 1) { "Startrhythmus in ganzen Tagen ab 1 eingeben" }
             if (interval == (edited.step(id).intervalDays ?: 1)) positioned else positioned.cadence(id, interval)

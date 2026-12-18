@@ -17,7 +17,8 @@ sichtbaren Renderprojektion trennen.
 `OptionsViewModel` ist der einzige Presentation-State-Owner des Optionenbildschirms. Es
 veröffentlicht ein `StateFlow<OptionsScreenState>` mit Darstellungspräferenzen, Palette,
 Pausentimer-Vorgabe, Kalenderberechtigung und -status, `UpdateUiState` sowie einer geordneten
-Liste `OptionsRequest`. `dispatch(OptionsAction)` ist der einzige serielle Eingang.
+Liste `OptionsRequest`. Aktionen laufen über `dispatch(OptionsAction)`. Nur die synchrone Startreservierung
+`beginInstallSettings` gibt dem Host direkt unter derselben Zustandssperre die Zulassung zurück.
 
 Preferences und Kalender werden aus den gemeinsamen typisierten Invalidierungsquellen
 projiziert. Datenbankänderungen lösen im Optionenowner keinen Read aus. Der Todayowner darf
@@ -41,6 +42,14 @@ Der Bundle-Codec restauriert einen Installationsauftrag zunächst nur als unveri
 Metadaten und privaten Kandidatenpfad. Der Updateworker benutzt den Repository-Nachweis
 nach [ADR-009](adr-009-update-transport-und-download-vertrauen.md); bis dahin bleibt der
 Auftrag intern an seiner Queueposition gespeichert, aber für den Host unsichtbar.
+Vor dem Öffnen der Installationseinstellungen reserviert der Optionenowner die ID des
+verifizierten ersten Auftrags im SavedStateHandle. Solange diese ID offen ist, darf der Host
+weder erneut starten noch den Auftrag quittieren. Die bestehende ActivityResultRegistry
+verwendet einen Schlüssel pro ID. Bei Recreation wird derselbe Schlüssel ohne Neustart
+gebunden. Nur eine passende Antwort löst die Reservierung ein. Start- und Prüffehler
+räumen sie auf. Alte Zustände ohne Bindung ignorieren fremde Antworten und durchlaufen
+nach Prüfung den regulären Installationsweg mit aktueller Android-Berechtigung.
+
 Eine früh eintreffende Berechtigungsantwort wird am selben Auftrag im SavedState gesichert.
 Nach erfolgreicher Prüfung bleibt ohne Antwort die ID erhalten. Bei Zustimmung folgt ein
 Installationsauftrag mit neuer ID am Queueende, bei Ablehnung bleibt nur der manuelle

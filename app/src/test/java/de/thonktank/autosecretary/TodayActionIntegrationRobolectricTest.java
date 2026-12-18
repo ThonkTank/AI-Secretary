@@ -58,12 +58,12 @@ public final class TodayActionIntegrationRobolectricTest {
         public void info(String tag, String message) { }
         public void error(String tag, String message, Throwable error) {
             if (expectedCapabilityFailure != null && error == expectedCapabilityFailure
-                    && "TodayViewModel".equals(tag) && "Could not check timer permissions".equals(message)) {
+                    && "TaskTimers".equals(tag) && "Could not check exact alarms".equals(message)) {
                 capabilityFailureLogs++;
                 return;
             }
             if (expectedSchedulerFailure != null && error == expectedSchedulerFailure
-                    && "TaskTimers".equals(tag) && "Could not adopt the committed timer".equals(message)) {
+                    && "TaskTimers".equals(tag) && "Could not schedule timer alarm".equals(message)) {
                 schedulerFailureLogs++;
                 return;
             }
@@ -455,6 +455,8 @@ public final class TodayActionIntegrationRobolectricTest {
 
         while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
         assertEquals(1, schedulerFailureLogs);
+        assertEquals(rest.get(0), timers.snapshot().forStep(stepId));
+        assertFalse(timers.snapshot().recoveryPending(rest.get(0)));
         assertEquals(List.of(rest.get(0).id), attempted);
         assertEquals(rest, store.forStep(stepId));
         assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
@@ -1235,7 +1237,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertNull(repository.today.openOccurrence(task));
         RewardReceipt closed = useCases.today.occurrences.closeCondition(task);
         assertTrue(closed.xp > 0);
-        Occurrence target = repository.today.occurrences(task).get(0);
+        Occurrence target = repository.occurrences(task).get(0);
         assertEquals(OccurrenceKind.CONDITION, target.kind);
         assertTrue(repository.catalog.findTask(task).conditionDone);
         // Explicit persisted conflict in a different slot; the condition is task-wide.
@@ -1374,7 +1376,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(firstDay, next.scheduledOn);
         assertEquals(List.of("Offen"), repository.steps.occurrenceSteps(next.id).stream()
                 .map(step -> step.text).collect(java.util.stream.Collectors.toList()));
-        assertEquals(3, repository.today.occurrences(id).stream()
+        assertEquals(3, repository.occurrences(id).stream()
                 .filter(value -> value.state == OccurrenceState.OPEN).count());
     }
 

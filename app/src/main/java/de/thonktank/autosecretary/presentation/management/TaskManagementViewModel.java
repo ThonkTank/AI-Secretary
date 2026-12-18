@@ -27,6 +27,7 @@ import de.thonktank.autosecretary.domain.steps.StepMoveRequest;
 import de.thonktank.autosecretary.domain.steps.StepTransferResult;
 import de.thonktank.autosecretary.domain.steps.StepSwapRequest;
 import de.thonktank.autosecretary.domain.steps.SwapTaskSteps;
+import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidation;
@@ -105,6 +106,7 @@ public final class TaskManagementViewModel extends ViewModel {
             requestSequence = Math.max(requestSequence, sequenceOf(request.id));
         current = new TaskManagementScreenState(TaskManagementUiState.from(null, presentation), requests);
         state = StateFlowKt.MutableStateFlow(current);
+        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         taskList.bindControls(presentation.filter, presentation.priorityOrder,
                 presentation.mode == TaskManagementUiState.Mode.SORT,
                 (filter, order) -> updatePresentation(p -> p.withFilter(filter).withPriorityOrder(order)));
@@ -330,13 +332,8 @@ public final class TaskManagementViewModel extends ViewModel {
         savedState.set(SAVED_REQUESTS, requestStateAdapter.encode(current.requests));
     }
 
-    private static long sequenceOf(String requestId) {
-        if (requestId == null || !requestId.startsWith("all-tasks:")) return 0L;
-        try {
-            return Long.parseLong(requestId.substring("all-tasks:".length()));
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
+    private static long sequenceOf(String id) {
+        return RequestSequence.number("all-tasks:", id);
     }
 
     @Override public void onCleared() {

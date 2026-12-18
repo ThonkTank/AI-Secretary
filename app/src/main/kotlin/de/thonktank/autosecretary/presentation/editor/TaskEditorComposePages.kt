@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.EditorUiState
 import de.thonktank.autosecretary.R
+import de.thonktank.autosecretary.Utf16
 import de.thonktank.autosecretary.ValidationIssue
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode
 import de.thonktank.autosecretary.domain.model.Recurrence
@@ -72,13 +73,6 @@ internal fun EditorPageContent(
     }
 }
 
-// Keep raw draft whitespace while typing. Never split a supplementary character at the limit.
-private fun limitTitleInput(value: String): String {
-    val end = TaskTitle.MAX_LENGTH
-    if (value.length <= end) return value
-    return value.take(if (Character.isSurrogatePair(value[end - 1], value[end])) end - 1 else end)
-}
-
 @Composable
 private fun EditorTitlePage(
     state: EditorUiState,
@@ -92,7 +86,7 @@ private fun EditorTitlePage(
     Question(R.string.editor_frage_titel, palette)
     EditorInput(
         value = state.draft.title,
-        onValueChange = { onAction(TaskEditorAction.title(limitTitleInput(it))) },
+        onValueChange = { onAction(TaskEditorAction.title(Utf16.prefix(it, TaskTitle.MAX_LENGTH))) },
         palette = palette,
         modifier = Modifier.fillMaxWidth().padding(top = 20.dp).height(52.dp),
         hint = stringResource(R.string.field_title_hint),

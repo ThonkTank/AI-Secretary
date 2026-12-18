@@ -9,11 +9,13 @@ import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
 import de.thonktank.autosecretary.domain.model.Occurrence;
+import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
@@ -112,9 +114,8 @@ public final class InMemoryExecutionRepository {
         }
     }
 
-    public boolean preservesOccurrence(String id) {
-        return de.thonktank.autosecretary.domain.today.TaskResumption.occurrencesToPreserve(placements.resumptions()).contains(id);
-    }
+    // This fixture does not support deferrals. Room tests exercise persisted markers.
+    public Set<String> preservedOccurrenceIds() { return java.util.Collections.emptySet(); }
 
     public void trackExecution(TransactionRunner.Owner owner, String id) { }
 
@@ -145,6 +146,14 @@ public final class InMemoryExecutionRepository {
     }
     public synchronized long maxCatalogOrder() {
         return tasks.values().stream().mapToLong(task -> task.catalogOrder).max().orElse(0);
+    }
+    public synchronized List<Task> dashboardExtras(LocalDate day) {
+        return tasks.values().stream().filter(task -> task.archived ? day.equals(task.lastCompletedOn)
+                : !task.conditionDone && (task.kind == TaskKind.FLOW
+                || task.ongoing && !task.conditionText.isEmpty())).toList();
+    }
+    public synchronized List<Task> tasksFor(List<TaskId> ids) {
+        return ids.stream().distinct().map(tasks::get).filter(java.util.Objects::nonNull).toList();
     }
     public synchronized List<Task> allTasks() { return new ArrayList<>(tasks.values()); }
     public synchronized void deleteTask(TaskId id) {
@@ -208,6 +217,10 @@ public final class InMemoryExecutionRepository {
         for (TaskScheduleEntry value : values) schedule.put(value.id, value);
     }
     public synchronized void deleteScheduleEntry(String id) { schedule.remove(id); }
+    public synchronized long maxScheduleOrder(TaskSlot slot) {
+        return schedule.values().stream().filter(entry -> entry.slot == slot)
+                .mapToLong(entry -> entry.displayOrder).max().orElse(0);
+    }
     public synchronized List<TaskScheduleEntry> scheduleEntries() {
         List<TaskScheduleEntry> result = new ArrayList<>(schedule.values());
         result.sort(scheduleOrder());
@@ -287,6 +300,14 @@ public final class InMemoryExecutionRepository {
         for (Occurrence value : occurrences.values())
             if (value.taskId.equals(taskId) && value.state == OccurrenceState.OPEN) return value;
         return null;
+    }
+    public synchronized boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot) {
+        return openOccurrences().stream().anyMatch(row -> row.taskId.equals(taskId) && row.slot == slot);
+    }
+    public synchronized List<String> settlementCandidates(LocalDate day) {
+        return openOccurrences().stream()
+                .filter(row -> row.kind != OccurrenceKind.FLOW_STEP && row.scheduledOn.isBefore(day))
+                .map(row -> row.id).toList();
     }
     public synchronized List<Occurrence> openOccurrences() {
         return byState(OccurrenceState.OPEN);
@@ -421,6 +442,9 @@ public final class InMemoryExecutionRepository {
     public synchronized void putCombo(ComboProgress combo) {
         combos.put(combo.ownerId, combo);
     }
+    public synchronized List<ComboProgress> combosFor(List<String> owners) {
+        return owners.stream().distinct().map(combos::get).filter(java.util.Objects::nonNull).toList();
+    }
     public synchronized List<ComboProgress> combos() {
         return new ArrayList<>(combos.values());
     }
@@ -504,6 +528,13 @@ public final class InMemoryExecutionRepository {
 
     public synchronized void updateComboObligation(ComboObligation value) {
         if (comboObligations.containsKey(value.id)) comboObligations.put(value.id, value);
+    }
+
+    public synchronized Set<LocalDate> evaluatedDecayDays(String ownerId, Set<LocalDate> candidates) {
+        Set<LocalDate> evaluated = new HashSet<>();
+        for (LocalDate day : candidates)
+            if (comboDecayEvents.containsKey(decayKey(ownerId, day))) evaluated.add(day);
+        return evaluated;
     }
 
     public synchronized ComboDecayEvent comboDecayEvent(String ownerId,

@@ -139,7 +139,7 @@ final class ApplicationUseCaseComposition {
                 new MoveTodayStep(stepRepository, todayRepository, transactions),
                 new ApplyComboDecay(todayRepository, transactions, clock, policies),
                 new MaterializeDueOccurrences(catalogRepository, stepRepository, todayRepository, placements,
-                        flowRepository, transactions, clock, moments, ids, definitions, graphRuns),
+                        flowRepository, transactions, clock, moments, ids, definitions),
                 dashboard, new MoveTodayItem(
                         placements, new RoomTodayMovementReader(database, graphSheets), transactions, clock),
                 new EditStepNote(stepRepository, transactions),

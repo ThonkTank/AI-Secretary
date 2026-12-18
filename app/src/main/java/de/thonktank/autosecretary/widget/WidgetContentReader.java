@@ -41,11 +41,8 @@ final class WidgetContentReader {
     }
 
     WidgetPresenter.CycleData loadPrepared(DayPalette palette, Instant now) {
-        return load(java.util.Objects.requireNonNull(preparedDay), palette, now);
-    }
-
-    WidgetPresenter.CycleData load(LocalDate day, DayPalette palette, Instant now) {
-        if (currentDashboard == null || !day.equals(preparedDay)) {
+        LocalDate day = java.util.Objects.requireNonNull(preparedDay);
+        if (currentDashboard == null) {
             Dashboard fresh = dashboard.apply(day);
             Long next = null;
             for (FlowRunSummary run : fresh.flowRuns) {

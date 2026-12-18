@@ -13,6 +13,7 @@ import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -37,18 +38,16 @@ final class OccurrenceAssembler {
                      Map<TaskSlot, Integer> globalNextOrders,
                      OccurrenceCarryForward.Result carry,
                      DueDatePlanner.Plan planned, TaskSchedule schedule,
-                     Map<String, Integer> scheduleRanks,
                      Map<String, List<OccurrenceStep>> stepsByOccurrence) {
+        Map<TaskSlot, List<DueDatePlanner.PlannedDue>> duesBySlot = new EnumMap<>(TaskSlot.class);
+        for (DueDatePlanner.PlannedDue due : planned.dues)
+            duesBySlot.computeIfAbsent(due.slot, ignored -> new ArrayList<>()).add(due);
         Set<TaskSlot> targetSlots = new LinkedHashSet<>();
         Map<TaskSlot, Occurrence> active = new java.util.HashMap<>(carry.open);
-        List<TaskSlot> configuredSlots = schedule.slots(task.id);
-        for (TaskSlot slot : configuredSlots)
-            if (carry.carry.containsKey(slot) || planned.stepsBySlot.containsKey(slot))
+        for (TaskSlot slot : schedule.slots(task.id))
+            if (carry.carry.containsKey(slot) || duesBySlot.containsKey(slot))
                 targetSlots.add(slot);
         targetSlots.addAll(carry.carry.keySet());
-        targetSlots.addAll(planned.stepsBySlot.keySet());
-        for (Map.Entry<TaskSlot, List<TaskStepTemplate>> entry : planned.stepsBySlot.entrySet())
-            if (entry.getValue() == null) targetSlots.add(entry.getKey());
 
         boolean changed = false;
         for (TaskSlot slot : targetSlots) {
@@ -67,12 +66,10 @@ final class OccurrenceAssembler {
                 if (step.sourceTemplateId != null) sourceIds.add(step.sourceTemplateId);
             }
             List<TaskStepTemplate> freshSnapshots = new ArrayList<>();
-            List<TaskStepTemplate> fresh = planned.stepsBySlot.get(slot);
-            if (fresh != null) for (TaskStepTemplate template : fresh) {
-                if (sourceIds.contains(template.id)) continue;
-                freshSnapshots.add(template);
-                sourceIds.add(template.id);
-            }
+            // The first due date wins, including when a later date repeats the same template.
+            for (DueDatePlanner.PlannedDue due : duesBySlot.getOrDefault(slot, Collections.emptyList()))
+                for (TaskStepTemplate template : due.templates)
+                    if (sourceIds.add(template.id)) freshSnapshots.add(template);
             if (retained != null) {
                 if (!freshSnapshots.isEmpty()) {
                     int position = existing.stream().mapToInt(step -> step.position).max().orElse(-1) + 1;
@@ -86,11 +83,9 @@ final class OccurrenceAssembler {
             }
             boolean hasSnapshots = carried != null && !carried.isEmpty()
                     || !freshSnapshots.isEmpty();
-            if (!hasSnapshots && carried == null && fresh == null
-                    && !planned.stepsBySlot.containsKey(slot)) continue;
             int order = carried != null && !carried.isEmpty()
                     ? OccurrenceCarryForward.carryOrder(history, slot)
-                    : scheduleRanks.getOrDefault(task.id.value + '|' + slot.name(),
+                    : schedule.ranks(slot).getOrDefault(task.id,
                     globalNextOrders.getOrDefault(slot, 0) + 1);
             Occurrence occurrence = new Occurrence(ids.nextId(), task.id, today, slot,
                     OccurrenceState.OPEN, order, null);

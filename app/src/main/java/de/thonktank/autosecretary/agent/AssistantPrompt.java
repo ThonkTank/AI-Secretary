@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.agent;
 
+import de.thonktank.autosecretary.Utf16;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -92,7 +93,7 @@ final class AssistantPrompt {
                 }
             }
             visible.add(candidate);
-            catalogContext.append('\n').append(line, 0, Math.min(line.length(), room));
+            catalogContext.append('\n').append(Utf16.prefix(line, room));
         }
     }
 
@@ -240,16 +241,14 @@ final class AssistantPrompt {
             Name selected = null;
             if (matches.size() == 1) selected = matches.get(0);
             else {
-                StringBuilder choices = new StringBuilder(CHOOSE);
                 for (Name task : matches) {
                     String ref = "#" + task.id;
                     if (mentionsRef(userInput, ref)) {
                         if (selected != null) return reply("Bitte wähle für diese Änderung genau eine Kennung.");
                         selected = task;
                     }
-                    choices.append("\n").append(task.title).append(" · ").append(task.slot).append(" · ").append(ref);
                 }
-                if (selected == null) return reply(choices.substring(0, Math.min(choices.length(), 7900)));
+                if (selected == null) return reply(choices(matches));
             }
             if (!userInput.equals(question) && !mentionsRef(userInput, "#" + selected.id))
                 return reply("Die ausgewählte Aufgabe hat sich geändert. Welche Aufgabe meinst du jetzt?");
@@ -282,6 +281,21 @@ final class AssistantPrompt {
         }
         return reply("Soll ich diese Änderung übernehmen?").put("proposal", new JSONObject()
                 .put("id", proposalId).put("summary", summary).put("operations", new JSONArray().put(op)));
+    }
+
+    // A follow-up resolves the original command from the complete reference at the end of a line.
+    private static String choices(List<Name> matches) {
+        String more = "\nWeitere Treffer passen nicht in diese Auswahl.";
+        StringBuilder text = new StringBuilder(CHOOSE);
+        for (Name task : matches) {
+            String line = "\n" + task.title + " · " + task.slot + " · #" + task.id;
+            if (text.length() + line.length() > AgentJsonCodec.MAX_MESSAGE_LENGTH - more.length()) {
+                text.append(more);
+                break;
+            }
+            text.append(line);
+        }
+        return text.toString();
     }
 
     private static void requireModelStepLength(String normalizedTitle) {

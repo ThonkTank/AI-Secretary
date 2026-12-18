@@ -19,6 +19,7 @@ import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.data.preferences.DisplayPreferences;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
+import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 import de.thonktank.autosecretary.presentation.observable.OptionsInvalidationRouting;
@@ -50,6 +51,7 @@ import kotlinx.coroutines.flow.StateFlowKt;
 
 /** Sole state and action owner for options, permission and updater presentation. */
 public final class OptionsViewModel extends ViewModel {
+    private static final String INSTALL_SETTINGS_ID = "options_install_settings_id";
     private static final String SAVED_REQUESTS = "options_requests";
     private static final String SAVED_REQUEST_SEQUENCE = "options_request_sequence";
 
@@ -118,10 +120,17 @@ public final class OptionsViewModel extends ViewModel {
                 update = UpdateUiState.error(request.errorKind, request.message);
             }
         }
+        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         current = new OptionsScreenState(palette(display, clock.time()), display.themeMode,
                 display.focusStepLimit, display.restTimerDefaultSeconds, display.comboPolicy,
                 CalendarPermissionStatus.UNKNOWN,
                 CalendarUiState.empty(), update, restored);
+        String launchId = pendingInstallSettingsId();
+        if (launchId != null) {
+            OptionsRequest launch = current.request(launchId);
+            if (launch == null || !launch.needsRevalidation() || launch.installPermissionResult != null)
+                savedState.remove(INSTALL_SETTINGS_ID);
+        }
         OptionsRequest pending = pendingRestore();
         if (pending != null) current = current.withUpdate(UpdateUiState.checking());
         state = StateFlowKt.MutableStateFlow(current.forHost());
@@ -147,7 +156,7 @@ public final class OptionsViewModel extends ViewModel {
 
     public StateFlow<OptionsScreenState> state() { return state; }
 
-    /** The only options input; reduction is serial even when host and worker race. */
+    /** Options action input; reduction is serial even when host and worker race. */
     public void dispatch(OptionsAction action) {
         if (action == null) throw new IllegalArgumentException("Action is required");
         synchronized (actionLock) { reduce(action); }
@@ -377,6 +386,7 @@ public final class OptionsViewModel extends ViewModel {
                 else
                     next = applyInstallPermission(next, pending.id, result, latest.installPermissionResult);
             } else {
+                if (pending.id.equals(pendingInstallSettingsId())) savedState.remove(INSTALL_SETTINGS_ID);
                 verified = null;
                 String message = texts.text(R.string.error_update_download);
                 next = current.withUpdate(UpdateUiState.error(error.kind(), message))
@@ -391,10 +401,29 @@ public final class OptionsViewModel extends ViewModel {
         if (nextPending != null) startRestore(nextPending);
     }
 
+    @Nullable String pendingInstallSettingsId() {
+        synchronized (lock) {
+            return savedState.get(INSTALL_SETTINGS_ID);
+        }
+    }
+
+    /** Reserve the actual head before Android can synchronously fail or return a result. */
+    boolean beginInstallSettings(String id) {
+        synchronized (lock) {
+            OptionsRequest head = current.firstRequest();
+            if (cleared || pendingInstallSettingsId() != null || head == null
+                    || !head.id.equals(id) || head.verified == null) return false;
+            savedState.set(INSTALL_SETTINGS_ID, id);
+            return true;
+        }
+    }
+
     private void completeInstallPermission(OptionsAction.InstallPermissionResult action) {
         synchronized (lock) {
-            OptionsRequest request = current.firstRequest();
-            if (cleared || request == null || request.kind != OptionsRequest.Kind.INSTALL_UPDATE) return;
+            if (cleared || !action.requestId.equals(pendingInstallSettingsId())) return;
+            savedState.remove(INSTALL_SETTINGS_ID);
+            OptionsRequest request = current.request(action.requestId);
+            if (request == null || request.kind != OptionsRequest.Kind.INSTALL_UPDATE) return;
             if (request.needsRevalidation()) {
                 // ActivityResult may be delivered before the restored file finishes verification.
                 publishRequests(current.replaceRequest(request.id, OptionsRequest.restoredInstall(
@@ -418,6 +447,7 @@ public final class OptionsViewModel extends ViewModel {
             OptionsRequest request = current.request(requestId);
             if (cleared || request == null || request.kind != OptionsRequest.Kind.INSTALL_UPDATE
                     || request.verified == null) return;
+            if (requestId.equals(pendingInstallSettingsId())) savedState.remove(INSTALL_SETTINGS_ID);
             verified = null;
             publishRequests(current.acknowledge(requestId)
                     .withUpdate(UpdateUiState.error(UpdateFailure.Kind.STORAGE, message))
@@ -490,7 +520,8 @@ public final class OptionsViewModel extends ViewModel {
     private void acknowledge(String requestId) {
         synchronized (lock) {
             OptionsRequest request = current.request(requestId);
-            if (cleared || request == null || request.needsRevalidation()) return;
+            if (cleared || request == null || request.needsRevalidation()
+                    || request.id.equals(pendingInstallSettingsId())) return;
             publishRequests(current.acknowledge(requestId));
         }
     }
@@ -526,13 +557,8 @@ public final class OptionsViewModel extends ViewModel {
         return DayPalette.at(time, DayPalette.Mode.valueOf(preferences.themeMode.name()));
     }
 
-    private static long sequenceOf(String requestId) {
-        if (requestId == null || !requestId.startsWith("options:")) return 0L;
-        try {
-            return Long.parseLong(requestId.substring("options:".length()));
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
+    private static long sequenceOf(String id) {
+        return RequestSequence.number("options:", id);
     }
 
     @Override protected void onCleared() {

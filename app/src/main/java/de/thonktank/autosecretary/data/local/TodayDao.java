@@ -31,6 +31,20 @@ public interface TodayDao {
     @Query("SELECT * FROM occurrences WHERE taskId = :taskId AND scheduledOn = :scheduledOn "
             + "AND state = :state AND kind != 'FLOW_STEP'")
     List<OccurrenceEntity> occurrences(String taskId, String scheduledOn, String state);
+    @Query("SELECT EXISTS(SELECT 1 FROM occurrences WHERE taskId=:taskId AND slot=:slot AND state='OPEN')")
+    boolean hasOpenOccurrenceIncludingFlow(String taskId, String slot);
+
+    // Keep every possible source of work. The domain still evaluates actual progress, reversals
+    // and resumptions, and the transaction runner reconciles timers even without any earnings.
+    @Query("SELECT o.id FROM occurrences o WHERE o.state='OPEN' AND o.kind!='FLOW_STEP' "
+            + "AND o.scheduledOn<:day AND ("
+            + "EXISTS (SELECT 1 FROM reward_bookings b WHERE b.effectiveOccurrenceId=o.id) "
+            + "OR EXISTS (SELECT 1 FROM occurrence_steps s WHERE s.occurrenceId=o.id AND ("
+            + "EXISTS (SELECT 1 FROM repetition_results r WHERE r.stepId=s.id) "
+            + "OR EXISTS (SELECT 1 FROM timer_sessions t WHERE t.stepId=s.id)))) "
+            + "ORDER BY o.rowid")
+    List<String> settlementCandidates(String day);
+
     @Query("SELECT * FROM occurrences WHERE state = :state")
     List<OccurrenceEntity> occurrencesByState(String state);
     @Query("SELECT * FROM occurrences WHERE state = :state AND slot = :slot "
@@ -75,6 +89,8 @@ public interface TodayDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) void putCombo(ComboEntity combo);
     @Query("SELECT * FROM combo_progress WHERE ownerId = :ownerId LIMIT 1")
     ComboEntity combo(String ownerId);
+    @Query("SELECT * FROM combo_progress WHERE ownerId IN (:owners) ORDER BY ownerId")
+    List<ComboEntity> combosFor(List<String> owners);
     @Query("SELECT * FROM combo_progress") List<ComboEntity> allCombos();
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertRewardBooking(RewardBookingEntity booking);
@@ -105,6 +121,8 @@ public interface TodayDao {
             + "AND slot=:slot AND state='RESOLVED' AND resolvedOn=:resolvedOn")
     List<ComboObligationEntity> resolvedComboObligations(String ownerId, String slot,
                                                         String occurrenceId, String resolvedOn);
+    @Query("SELECT eventOn FROM combo_decay_events WHERE ownerId = :ownerId AND eventOn IN (:days)")
+    List<String> evaluatedDecayDays(String ownerId, List<String> days);
     @Query("SELECT * FROM combo_decay_events WHERE ownerId = :ownerId "
             + "AND eventOn = :eventOn LIMIT 1")
     ComboDecayEventEntity comboDecayEvent(String ownerId, String eventOn);
