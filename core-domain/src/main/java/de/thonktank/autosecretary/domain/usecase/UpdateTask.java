@@ -64,17 +64,17 @@ public final class UpdateTask {
 
     public void execute(TaskId id, TaskDefinition definition) {
         transactions.inTransaction(() -> {
-            executeInsideTransaction(id, definition);
+            editInsideTransaction(id, null, definition);
             return null;
         });
     }
 
-    void executeInsideTransaction(TaskId id, TaskDefinition definition) {
-        editInsideTransaction(id, null, definition);
+    void editInsideTransaction(TaskId id, TaskDefinition baseline, TaskDefinition draft) {
+        editInsideTransaction(id, baseline, draft, clock == null ? null : clock.today());
     }
 
     /** The normal editor supplies its loaded definition. The chat has already verified the live fingerprint. */
-    void editInsideTransaction(TaskId id, TaskDefinition baseline, TaskDefinition draft) {
+    void editInsideTransaction(TaskId id, TaskDefinition baseline, TaskDefinition draft, LocalDate day) {
         Task current = catalog.findTask(id);
         if (current == null) throw new IllegalArgumentException("Die Aufgabe existiert nicht mehr.");
         if (current.kind == TaskKind.FLOW)
@@ -85,20 +85,20 @@ public final class UpdateTask {
         TaskDefinition edited = baseline == null ? draft : TaskDefinitionMerge.merge(baseline, draft, live);
         if (edited.boundKind != current.boundKind || !Objects.equals(edited.remainingCount, current.remainingCount))
             edited.requirePositiveNewLimit();
-        LocalDate nextDue = planningCursor(current, edited);
+        LocalDate nextDue = planningCursor(current, edited, day);
         catalog.updateTask(current.editDefinition(edited, current.catalogOrder, nextDue));
         if (!live.steps.equals(edited.steps)) syncTemplates(id, existing, edited.steps);
         new TaskScheduleService(catalog, today, transactions, ids).sync(id, schedule, edited);
     }
 
-    private LocalDate planningCursor(Task current, TaskDefinition edited) {
+    private LocalDate planningCursor(Task current, TaskDefinition edited, LocalDate day) {
         boolean cadenceChanged = current.recurrence != edited.recurrence
                 || current.weekdayMask != edited.weekdayMask || current.intervalDays != edited.intervalDays;
         boolean extended = current.nextDueOn == null && current.boundKind == TaskBoundKind.N_TIMES
                 && current.remainingCount != null && current.remainingCount == 0
                 && (edited.boundKind != TaskBoundKind.N_TIMES || edited.remainingCount > 0);
         if (!cadenceChanged && !extended) return current.nextDueOn;
-        LocalDate day = clock == null ? current.nextDueOn : clock.today();
+        if (day == null) day = current.nextDueOn;
         if (day == null) return current.nextDueOn;
         if (extended && !cadenceChanged) {
             LocalDate lastPlanned = today.lastPlannedOn(current.id);

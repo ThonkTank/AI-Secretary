@@ -124,7 +124,7 @@ final class ApplicationUseCaseComposition {
                 new MoveScheduleEntry(catalogRepository, todayRepository, transactions),
                 new TransferTaskSteps(catalogRepository, stepRepository, todayRepository, transactions),
                 new SaveTaskConfiguration(transactions, create, update, receipts), loadAgentTaskCatalog,
-                new ApplyAgentTaskChangeSet(catalogRepository, transactions, create, update,
+                new ApplyAgentTaskChangeSet(catalogRepository, transactions, clock, create, update,
                         loadAgentTaskCatalog, receipts));
 
         LoadDashboard dashboard = new LoadDashboard(catalogRepository, stepRepository, todayRepository, placements,

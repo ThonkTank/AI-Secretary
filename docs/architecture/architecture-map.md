@@ -178,6 +178,21 @@ führt Schritte aus und erfasst oder korrigiert Ergebnisse.
 [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java)
 entscheidet über Abschluss, Ernte und Undo.
 
+[DatedCommands](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/DatedCommands.java)
+liest den lokalen Kalendertag nach Eintritt in die Schreibtransaktion einmal je Auftrag.
+Bei einem Abschluss gilt er für Ausführung, XP, Kombo, Folgeangebote und eine sofortige
+Ablaufernte. Beim Rückgängigmachen gilt derselbe Tag für Zulassung und Gegenbuchung.
+Eine bestätigte Chat-Änderung verwendet ihn für alle neuen Aufgaben und Rhythmuswechsel.
+Der nächste Auftrag liest den Tag neu, auch eine spätere manuelle Ablaufernte.
+Wartefristen verwenden weiterhin Zeitstempel. Die Tagesvorbereitung prüft den Datumswechsel
+weiterhin ausdrücklich vor der Planung.
+
+[StepCompletion](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepCompletion.java)
+schließt einen einzelnen Schritt innerhalb des laufenden Auftrags ab. Heute und der
+Ablaufdienst verwenden den zurückgegebenen Schritt für den Graphübergang. Auch ein
+Abschluss ohne XP kann den Graphen fortsetzen. Die [Room-Tests zum Tageswechsel](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
+prüfen direkte Abschlüsse, letzte Sätze und die spätere Ernte.
+
 Bei einem Sammelabschluss hält `CompletionSnapshot` Aufgabe, Ausführung, Tag, Schritte und
 wirksame Buchungen innerhalb der Transaktion zusammen. „Rest erledigen“ und der vollständige
 Abschluss ergänzen fehlende Planwerte. „Für heute beenden“ und die Vortagsabrechnung

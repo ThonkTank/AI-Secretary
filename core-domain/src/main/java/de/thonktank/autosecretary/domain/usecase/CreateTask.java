@@ -15,6 +15,7 @@ import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
@@ -42,10 +43,14 @@ public final class CreateTask {
     }
 
     TaskId executeInsideTransaction(TaskDefinition definition) {
+        return executeInsideTransaction(definition, clock.today());
+    }
+
+    TaskId executeInsideTransaction(TaskDefinition definition, LocalDate day) {
         TaskId taskId = TaskId.of(ids.nextId());
         Task task = Task.create(taskId, definition,
                 ScheduleCalculator.firstDue(definition.recurrence,
-                        definition.weekdayMask, clock.today()),
+                        definition.weekdayMask, day),
                 TaskOrdering.nextCatalogOrder(catalog.maxCatalogOrder()));
         catalog.insertTask(task);
         steps.insertTemplates(templates(task.id, definition.steps));

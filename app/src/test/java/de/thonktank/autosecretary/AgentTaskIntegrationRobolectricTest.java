@@ -25,6 +25,7 @@ import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 
 import de.thonktank.autosecretary.domain.usecase.ApplyAgentTaskChangeSet;
 import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
+import de.thonktank.autosecretary.testing.MidnightClock;
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
@@ -44,6 +45,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class AgentTaskIntegrationRobolectricTest {
     private AppDatabase database;
     private ApplicationUseCaseComposition app;
+    private Clock clock;
     private int ids;
     private final List<String> queries = new java.util.concurrent.CopyOnWriteArrayList<>();
 
@@ -51,7 +53,7 @@ public final class AgentTaskIntegrationRobolectricTest {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),
                 AppDatabase.class).allowMainThreadQueries()
                 .setQueryCallback((sql, args) -> queries.add(sql.trim()), Runnable::run).build();
-        Clock clock = new Clock() {
+        clock = new Clock() {
             @Override public LocalDate today() { return LocalDate.of(2026, 10, 5); }
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
@@ -60,6 +62,25 @@ public final class AgentTaskIntegrationRobolectricTest {
     }
 
     @After public void close() { database.close(); }
+
+    @Test public void oneConfirmationSchedulesAllCreationsAndCadenceChangesOnTheSameDay() {
+        TaskId previous = app.catalog.create.execute(TaskDefinition.basic("Alt", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, List.of("Schritt")));
+        LocalDate day = LocalDate.of(2026, 12, 31);
+        var writer = new ApplicationUseCaseComposition(database, new MidnightClock(day),
+                () -> "agent-" + ++ids, ComboPolicySource.defaults());
+        var proposal = new AgentTaskChangeSet("midnight", "Ändern und anlegen", List.of(
+                AgentTaskOperation.create(task("Neu")),
+                AgentTaskOperation.update(previous, onlySnapshot().fingerprint, task("Täglich"))));
+        var result = writer.catalog.applyAgentTaskChangeSet.execute(proposal);
+        assertEquals(AgentTaskChangeResult.Status.APPLIED, result.status);
+        var items = writer.catalog.loadTaskCatalog.execute().items;
+        assertEquals(2, items.size());
+        for (var item : items) assertEquals(day, item.task.nextDueOn);
+        var next = writer.catalog.create.execute(task("Morgen"));
+        assertEquals(day.plusDays(1), writer.catalog.loadTaskCatalog.execute().items.stream()
+                .filter(item -> item.task.id.equals(next)).findFirst().orElseThrow().task.nextDueOn);
+    }
 
     @Test public void snapshotIsStableAndChangesWhenDefinitionChanges() {
         TaskId id = app.catalog.create.execute(task("Alt"));
@@ -169,7 +190,7 @@ public final class AgentTaskIntegrationRobolectricTest {
             return new de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions).forIds(ids);
         });
         ApplyAgentTaskChangeSet apply = new ApplyAgentTaskChangeSet(repository.catalog,
-                repository.transactions, app.catalog.create, app.catalog.update, countedCatalog,
+                repository.transactions, clock, app.catalog.create, app.catalog.update, countedCatalog,
                 new de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts(database.catalog()));
 
         List<AgentTaskOperation> operations = new ArrayList<>();
