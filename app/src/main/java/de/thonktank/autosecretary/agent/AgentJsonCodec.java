@@ -112,7 +112,7 @@ public final class AgentJsonCodec {
         JSONArray stepValues = value.getJSONArray("steps");
         List<TaskStepDefinition> steps = new ArrayList<>();
         for (int i = 0; i < stepValues.length(); i++) steps.add(step(stepValues.getJSONObject(i), i));
-        return new TaskDefinition(required(value, "title", 1, 120),
+        return new TaskDefinition(required(value, "title", 1, TaskTitle.MAX_LENGTH),
                 optionalInt(value, "estimatedMinutes"),
                 enumValue(TaskSlot.class, required(value, "fallbackSlot", 1, 30)),
                 enumValue(Recurrence.class, required(value, "recurrence", 1, 30)),

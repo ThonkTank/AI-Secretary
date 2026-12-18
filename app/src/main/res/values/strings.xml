@@ -406,7 +406,7 @@
     <string name="hint_every_n">Danach rückt die Fälligkeit um %1$d Tage weiter — gerechnet ab dem Tag, an dem du abhakst.</string>
     <string name="hint_steps">Die Reihenfolge bleibt genau so. Wochentage gelten für diesen Schritt — leer heißt: immer.</string>
     <string name="err_title_empty">geht so nicht — eine Aufgabe braucht einen Titel.</string>
-    <string name="err_title_long">geht so nicht — der Titel darf höchstens 120 Zeichen haben.</string>
+    <string name="err_title_long">geht so nicht — der Titel darf höchstens %1$d Zeichen haben.</string>
     <string name="err_duration_zero">geht so nicht — die Dauer braucht mindestens eine Minute.</string>
     <string name="err_weekdays_empty">geht so nicht — wähle mindestens einen Wochentag.</string>
     <string name="err_interval_zero">geht so nicht — der Abstand braucht mindestens einen Tag.</string>

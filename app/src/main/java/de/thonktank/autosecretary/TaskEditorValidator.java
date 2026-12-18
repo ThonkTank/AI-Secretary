@@ -7,13 +7,13 @@ import java.util.Set;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
+import de.thonktank.autosecretary.domain.model.TaskTitle;
 
 public final class TaskEditorValidator {
     public Set<ValidationIssue> issues(EditorUiState state, LocalDate today) {
         TaskEditorDraft draft = state.draft;
         Set<ValidationIssue> issues = new LinkedHashSet<>();
-        String title = draft.title == null ? "" : draft.title.trim();
-        if (title.isEmpty() || title.length() > 120)
+        if (!TaskTitle.isValid(draft.title))
             issues.add(ValidationIssue.task(ValidationIssue.Field.TITLE));
         if (draft.estimatedMinutes != null && draft.estimatedMinutes < 1)
             issues.add(ValidationIssue.task(ValidationIssue.Field.DURATION));
