@@ -10,6 +10,11 @@ besitzen derzeit grobe Tageszeit-Slots, Kalendertermine dagegen konkrete Uhrzeit
 
 ## Entscheidung
 
+Historische Positions- und „Später“-Regeln: Die unten beschriebenen 1024-Abstände und der
+Tausch mit der nächsten Aufgabe sind abgelöst. Für heutige Platzierungsänderungen gelten
+[Today-Aktionen und Persistenz](../implementation/today-placement-actions.md); dort stehen
+auch die Einstiegstests. Die ursprüngliche Entscheidung bleibt zur Einordnung erhalten.
+
 - Die persistierte globale Aufgabenreihenfolge ist stabil und wird nie aus
   Nutzungsverhalten automatisch überschrieben.
 - Slots bilden die Einfügeposition für neue oder ausdrücklich verschobene Aufgaben:
