@@ -61,13 +61,20 @@ public final class LoadDashboard {
         TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntries());
         List<Occurrence> open = this.today.openOccurrences();
         List<Occurrence> completed = this.today.completedOccurrences(today);
-        List<String> occurrenceIds = new ArrayList<>();
-        for (Occurrence occurrence : open) occurrenceIds.add(occurrence.id);
-        for (Occurrence occurrence : completed) occurrenceIds.add(occurrence.id);
-        Map<String, List<OccurrenceStep>> steps = groupSteps(
-                this.steps.occurrenceStepsFor(occurrenceIds));
-        Map<String, List<RewardBooking>> rewards = groupRewards(
-                this.today.rewardBookings(occurrenceIds));
+        // Graph sheets load their own validated offers. Only open offers need the shared ledger.
+        List<String> taskOccurrenceIds = new ArrayList<>();
+        List<String> rewardIds = new ArrayList<>();
+        for (Occurrence occurrence : open) {
+            if (occurrence.kind != OccurrenceKind.FLOW_STEP) taskOccurrenceIds.add(occurrence.id);
+            rewardIds.add(occurrence.id);
+        }
+        for (Occurrence occurrence : completed) {
+            if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
+            taskOccurrenceIds.add(occurrence.id);
+            rewardIds.add(occurrence.id);
+        }
+        Map<String, List<OccurrenceStep>> steps = groupSteps(this.steps.occurrenceStepsFor(taskOccurrenceIds));
+        Map<String, List<RewardBooking>> rewards = groupRewards(this.today.rewardBookings(rewardIds));
 
         Map<String, ComboProgress> combos = new HashMap<>();
         for (ComboProgress combo : this.today.combos()) combos.put(combo.ownerId, combo);
@@ -104,8 +111,7 @@ public final class LoadDashboard {
                 additional.add(item(task, occurrence, steps, rewards, false, 0, false));
                 continue;
             }
-            int backlog = occurrence.kind != OccurrenceKind.FLOW_STEP
-                    && task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
+            int backlog = task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
                     ? Math.max(0, openCounts.getOrDefault(key, 1) - 1) : 0;
             result.add(item(task, occurrence, steps, rewards, false, backlog, false));
             included.add(task.id);

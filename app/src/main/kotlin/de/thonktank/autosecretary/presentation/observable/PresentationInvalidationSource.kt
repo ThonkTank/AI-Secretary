@@ -76,6 +76,7 @@ class PresentationInvalidationSource internal constructor(
     displayPreferenceChanges: Flow<DisplayPreferences>,
     calendarPolicyChanges: Flow<CalendarPolicy>,
     clockChanges: Flow<ClockSnapshot>,
+    currentClock: () -> ClockSnapshot,
     sharingDispatcher: CoroutineDispatcher,
 ) : Closeable {
     constructor(
@@ -89,6 +90,7 @@ class PresentationInvalidationSource internal constructor(
         displayPreferenceChanges = preferenceInvalidations.displayPreferences,
         calendarPolicyChanges = preferenceInvalidations.calendarPolicy,
         clockChanges = clockInvalidations.changes,
+        currentClock = clockInvalidations::currentSnapshot,
         sharingDispatcher = Dispatchers.Default,
     )
 
@@ -105,6 +107,7 @@ class PresentationInvalidationSource internal constructor(
         displayPreferenceChanges = preferenceInvalidations.displayPreferences,
         calendarPolicyChanges = preferenceInvalidations.calendarPolicy,
         clockChanges = clockInvalidations.changes,
+        currentClock = clockInvalidations::currentSnapshot,
         sharingDispatcher = sharingExecutor.asCoroutineDispatcher(),
     )
 
@@ -165,9 +168,10 @@ class PresentationInvalidationSource internal constructor(
     val catalogChanges: Flow<PresentationInvalidation> = forTarget(
         PresentationInvalidationTarget.CATALOG,
     )
-    val widgetChanges: Flow<PresentationInvalidation> = forTarget(
-        PresentationInvalidationTarget.WIDGETS,
-    )
+    // Preparation and the interruptible read share one instant, including on host changes.
+    val widgetChanges = forTarget(PresentationInvalidationTarget.WIDGETS).map { event ->
+        if (event.clock != null) event else event.copy(clock = currentClock())
+    }
     val flowRunChanges: Flow<PresentationInvalidation> = forTarget(
         PresentationInvalidationTarget.FLOW_RUNS,
     )

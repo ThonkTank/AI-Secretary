@@ -35,10 +35,12 @@ import androidx.compose.ui.unit.dp
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.EditorUiState
 import de.thonktank.autosecretary.R
+import de.thonktank.autosecretary.Utf16
 import de.thonktank.autosecretary.ValidationIssue
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode
 import de.thonktank.autosecretary.domain.model.Recurrence
 import de.thonktank.autosecretary.domain.model.TaskBoundKind
+import de.thonktank.autosecretary.domain.model.TaskTitle
 import de.thonktank.autosecretary.domain.model.TimeOfDay
 import de.thonktank.autosecretary.TaskEditorAction
 import de.thonktank.autosecretary.presentation.TaskEditorTextFormatter
@@ -84,7 +86,7 @@ private fun EditorTitlePage(
     Question(R.string.editor_frage_titel, palette)
     EditorInput(
         value = state.draft.title,
-        onValueChange = { onAction(TaskEditorAction.title(it.take(120))) },
+        onValueChange = { onAction(TaskEditorAction.title(Utf16.prefix(it, TaskTitle.MAX_LENGTH))) },
         palette = palette,
         modifier = Modifier.fillMaxWidth().padding(top = 20.dp).height(52.dp),
         hint = stringResource(R.string.field_title_hint),
@@ -95,10 +97,11 @@ private fun EditorTitlePage(
         tag = "task:title",
     )
     if (titleError) {
-        ErrorText(
-            if (state.draft.title.trim().isEmpty()) R.string.err_title_empty else R.string.err_title_long,
-            palette,
-        )
+        if (TaskTitle.normalize(state.draft.title).isEmpty()) {
+            ErrorText(R.string.err_title_empty, palette)
+        } else {
+            ErrorText(R.string.err_title_long, palette, TaskTitle.MAX_LENGTH)
+        }
     }
     Label(R.string.field_note_label, palette, Modifier.padding(top = 26.dp, bottom = 4.dp))
     EditorInput(

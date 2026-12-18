@@ -100,7 +100,7 @@ public final class WidgetUpdateCoordinatorTest {
     private WidgetPresenter.CycleData data() {
         return new WidgetPresenter.CycleData(DashboardFixtures.emptyWidgetDashboard(),
                 new CalendarResult.Success(Collections.emptyList()),
-                DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO));
+                DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO), java.time.Instant.parse("2026-11-30T12:00:00Z"));
     }
 
     private static final class NoOpHost implements WidgetUpdateCoordinator.Host {

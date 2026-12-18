@@ -42,14 +42,15 @@ public final class SaveFlowGraph {
         Task oldTask = edit.taskId == null ? null : tasks.findTask(edit.taskId);
         if (edit.taskId != null && oldTask == null)
             throw new IllegalArgumentException("Ablauf existiert nicht mehr");
-        FlowGraphDefinition previous = oldTask == null ? null : graphs.find(oldTask.id);
+        List<TaskStepTemplate> existing = oldTask == null ? Collections.emptyList() : steps.templates(oldTask.id);
+        FlowGraphDefinition previous = oldTask == null || oldTask.kind != TaskKind.FLOW
+                ? null : graphs.loadDefinition(oldTask.id, existing);
         Set<String> retainedLeaseIds = new HashSet<>();
         if (previous != null) for (FlowGraphDefinition.Lease lease : previous.leases) retainedLeaseIds.add(lease.id);
         Map<String, TaskStepTemplate> oldSteps = new HashMap<>();
-        if (oldTask != null) for (TaskStepTemplate step : steps.templates(oldTask.id)) oldSteps.put(step.id, step);
+        for (TaskStepTemplate step : existing) oldSteps.put(step.id, step);
         Map<String, String> stepIds = new LinkedHashMap<>();
         List<TaskStepDefinition> definitions = new ArrayList<>();
-        Set<String> roots = new HashSet<>(edit.graph.roots());
         for (int i = 0; i < edit.steps.size(); i++) {
             TaskStepDefinition request = edit.steps.get(i);
             String key = edit.graph.stepIds.get(i);
@@ -58,7 +59,7 @@ public final class SaveFlowGraph {
             String id = request.id == null ? ids.nextId() : request.id;
             stepIds.put(key, id);
             TaskStepTemplate old = oldSteps.get(id);
-            boolean start = roots.contains(key);
+            boolean start = edit.graph.isRoot(key);
             // The small step dialog does not edit prescriptions or notes.
             // Retain live values that may have changed while this editor was open.
             definitions.add(new TaskStepDefinition(id, i, request.text,

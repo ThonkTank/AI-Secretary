@@ -79,6 +79,24 @@ dieser Schreibtransaktion. Today und Widget verwenden den vorbereiteten Tag für
 der Editor dieselbe Vorbereitung nach quittiertem Speichern. Explizit datierte
 `LoadDashboard`-Abfragen bleiben lesend.
 
+Für die Vortagsabrechnung liefert Room ältere offene Ausführungen außerhalb von Abläufen,
+wenn Buchungen am wirksamen Besitzer, Satzergebnisse oder Timer vorliegen. Die Auswahl
+entscheidet weder über die Ernte noch über die Gültigkeit eines Timers. Beides wird weiterhin
+in der Schreibtransaktion geprüft. Beim Rückgängigmachen von „Für heute beenden“ im Modus
+`COLLAPSE` zählt jede offene Ausführung derselben Aufgabe im selben Tagesabschnitt,
+einschließlich Ablaufschritten. [Abfrage- und Konflikttests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+
+`LoadDashboard` liest Schritte und Satzergebnisse gewöhnlicher Ausführungen gebündelt.
+`LoadGraphFlowSheets` lädt die offenen Angebote über die Zuordnung zum eingefrorenen Lauf.
+Beide nutzen die Buchungen derselben Lesetransaktion.
+
+Für fällige Abläufe prüft `FlowCandidatePlan` die Startschlüssel gegen wartende Kandidaten und
+alle bereits gestarteten Läufe. Planung, Tageskarten und Editor verwenden die Schrittvorlagen
+ihrer jeweiligen Lesetransaktion auch zum Aufbau der Graphdefinition. `GraphFlowRuntime` prüft
+pro Aktivierungsrunde anhand der Lauf-Schritt-IDs, welche Angebote noch fehlen. Die
+[Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
+prüfen Abfragezahlen, die SQLite-Parametergrenze und den Erhalt gespeicherter Platzierungen.
+
 Schrittaktionen wie Erfassen und Korrigieren folgen diesem Pfad.
 
 ```text
@@ -97,6 +115,12 @@ dem ViewModel einen Schreibauftrag mit Command-ID, Schritt-ID und Zielposition.
 die Eingaben an das ViewModel und rendert den Screen State. Die Projektionen für Fokus,
 Tagesfolge und Historie liegen im [Today-Kern](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/today).
 Der Widgetpfad verwendet seine [eigene Projektion](../../app/src/main/java/de/thonktank/autosecretary/widget).
+Die Uhr liefert aus einem Zeitpunkt der gemeinsamen `MomentSource` auch das lokale Datum
+und die Uhrzeit. `PresentationInvalidationSource` ergänzt fehlende Uhrdaten vor der
+Widget-Vorbereitung einmal je Impuls. Vorbereitung, Palette und alle Widgetgrößen
+verwenden dieselbe Aufnahme. `WidgetPresenter` wählt aus dem vollständigen Tageskalender
+den nächsten Start ab der aktuellen Minute nach absoluter Zeit. Ein führender ganztägiger
+Eintrag bleibt sichtbar. Die lokale Sortierung in Heute bleibt davon unabhängig.
 
 [StepExecutionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java)
 führt Schritte aus und erfasst oder korrigiert Ergebnisse.
@@ -203,7 +227,7 @@ Die Befehle starten im Repository-Stamm. Wähle den Test für das Verhalten, das
 | Nachricht senden und Vorschlag übernehmen | [`SecretaryConversation`](../../app/src/main/java/de/thonktank/autosecretary/presentation/secretary/SecretaryConversation.java) im `AppContainer` serialisiert Anfragen, Wiederholungen und Vorschlagsentscheidungen bis zur Veröffentlichung. Das Activity-ViewModel hält nur das Verlaufsfenster über Konfigurationswechsel. Nach dem letzten Fenster bleiben höchstens 40 Nachrichten im Speicher, der Modellkontext umfasst höchstens 20. Eine direkte Heute-Frage nutzt den datierten Snapshot von `CurrentDayPreparation.readCurrent` und wird lokal beantwortet. Für freie Modellprompts liest der Assistent den vorbereiteten Tagesstand einmal bei Bedarf; eindeutige Änderungsbefehle bereiten ihn nicht vor und lesen ihn nicht. Aufgabennamen und die Definition der gewählten Aufgabe lädt der Assistent bei Bedarf. `BundledAssistant` führt das Sprachmodell mit llama.cpp auf dem Gerät aus. Bei Bestätigung führt `ApplyAgentTaskChangeSet` die Änderungen in der Gesprächstransaktion aus. | `./gradlew :app:testInstrumentationUnitTest --tests "*SecretaryViewModelRobolectricTest" --tests "*AgentTaskIntegrationRobolectricTest"` |
 | Normalaufgabe anlegen oder bearbeiten | [TaskEditorViewModel](../../app/src/main/java/de/thonktank/autosecretary/TaskEditorViewModel.java) hält den Wizardzustand. `TaskEditorSessionStore` sichert Entwurf und Ausgangsstand app-privat. Android hält die Sitzungskennung und bei neuen Aufgaben den Erstellbeleg. `SaveTaskConfiguration` speichert Aufgabe, Schrittvorlagen und den Beleg für die Erstellung bzw. Änderung gemeinsam. | `./gradlew :app:testInstrumentationUnitTest --tests '*TaskEditorHostRestorationTest' --tests '*PresentationStateRobolectricTest.committed*'` |
 | Lauf starten, Schritt abschließen oder Tau einsammeln | `GraphFlowRuntime` nimmt die Kandidaten-ID zum Start, die Lauf-Schritt-ID zum Abschließen und die Lauf-ID zum Einsammeln. Graphzustand, Ressourcen und Buchungen teilen eine Room-Transaktion. Ein erneut gestarteter, bereits verbrauchter Kandidat liefert `NOT_FOUND`. | `./gradlew :app:testInstrumentationUnitTest --tests '*GraphFlowRuntimePersistenceTest'` prüft konkurrierende Kommandos, Kapazitätsgrenzen, Abbruch und Wiederanlauf. |
-| Wartezeit im Ablaufmonitor ändern | `LoadGraphFlowSheets` liefert die Schritte des eingefrorenen Laufs. Der Dialog übergibt Lauf-ID und Warte-ID an `GraphFlowRuntime.adjustWait`. | Die native Probe `de.thonktank.autosecretary.GraphFlowRunWaitInstrumentationTest` führt Abbrechen, Bestätigen und erneutes Öffnen durch. |
+| Wartezeit im Ablaufmonitor ändern | `LoadFlowRuns` liest die aktiven Laufsnapshots und die zugehörigen Aufgaben und Ressourcen in einer Transaktion. `FlowRunSummary` bestimmt gemeinsam für Monitor und Tagesansicht die sichtbaren Läufe. Nur `LoadGraphFlowSheets` prüft mögliche Starts für die Tagesliste. Der Dialog übergibt Lauf-ID und Warte-ID an `GraphFlowRuntime.adjustWait`. | Die native Probe `de.thonktank.autosecretary.GraphFlowRunWaitInstrumentationTest` führt Abbrechen, Bestätigen und erneutes Öffnen durch. |
 | Schritt, Kapazität oder Zuordnung im Ablaufeditor bearbeiten | [FlowEditorForm](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorForm.kt) beschreibt die drei Formulararten und die vorgemerkte Anordnung. Zahlen bleiben bis zur Bestätigung Rohtext; `FlowWaitInput` hält zusätzlich Einheit und Nachfrage. [FlowEditorViewModel](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorViewModel.kt) verarbeitet gezielte Eingaben und übernimmt Name, Wartezeit, Position und Rhythmus gemeinsam als einen Undo-Schritt. | `./gradlew :app:testInstrumentationUnitTest --tests '*FlowEditorFormTest' --tests '*FlowWaitInputTest' --tests '*FlowEditorViewModelTest'` · [Native Produktprobe](../../app/src/androidTest/kotlin/de/thonktank/autosecretary/FlowProductEditorInstrumentationTest.kt) für die tatsächlichen Kapazitäts- und Zuordnungseingaben. |
 | Ablauf bearbeiten oder wiederherstellen | `FlowSetupActivity` öffnet den Kacheleditor. [FlowEditorSessionStore](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorSessionStore.kt) erhält Formular und Undo. [FlowSessionCodec](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowSessionCodec.kt) übersetzt das v1-Dateiformat einschließlich historischer Schritt-/Cadencewerte unmittelbar in vollständige typisierte Formulare. `SaveFlowGraph` speichert den Graphen samt Quittung für denselben Auftragsschlüssel. | `./gradlew :app:testInstrumentationUnitTest --tests '*FlowEditorSessionStoreTest' --tests '*FlowEditorPersistenceViewModelTest' --tests '*FlowEditorHostRestorationTest' --tests '*FlowGraphEditorPersistenceTest'` |
 | Aktion in Heute | [TodayViewModel](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayViewModel.java) leitet die `TodayAction` an den Use Case. `runCommand` bündelt laufende Kommandoidentitäten, Workerstart, Abschluss und Fehler-/Reward-Verarbeitung; Advance behält die allgemeine Fehlermeldung. `TodayCoordinator` und `TodayReducer` besitzen die Schrittauswahl und laufende Umsortierung mit eigener Rückabwicklung im geöffneten Blatt. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayActionIntegrationRobolectricTest' --tests '*PresentationStateRobolectricTest.todayCommand*'` |

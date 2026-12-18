@@ -14,6 +14,15 @@ import org.robolectric.annotation.Config;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public final class FlowEditorDraftTest {
+    @Test public void flowNameUsesTheTaskTitleLimitAtSave() {
+        String limit = "a".repeat(120);
+        FlowEditorDraft draft = FlowEditorDraft.empty().addStep("Start", FlowDelayPolicy.fixed(0));
+        assertEquals(limit, draft.rename(" " + limit + " ").edit().name);
+        FlowEditorDraft.Problem problem = assertThrows(FlowEditorDraft.Problem.class,
+                () -> draft.rename(limit + "x").edit());
+        assertEquals("name", problem.kind);
+    }
+
     @Test public void namesAndWaitsMoveWithStableTileIds() {
         FlowEditorDraft draft = FlowEditorDraft.empty().rename("Wäsche")
                 .addStep("Waschen", FlowDelayPolicy.rememberLast(7_200_000))

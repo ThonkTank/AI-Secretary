@@ -3,6 +3,7 @@ package de.thonktank.autosecretary.domain.usecase;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.ScheduleCalculator;
 import de.thonktank.autosecretary.domain.model.Task;
+import de.thonktank.autosecretary.domain.model.TaskOrdering;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskDefinitionMerge;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
@@ -55,8 +56,7 @@ public final class UpdateTask {
 
     public void reorderWithinPriority(TaskId sourceId, TaskId targetId, boolean after) {
         transactions.inTransaction(() -> {
-            var ordering = new de.thonktank.autosecretary.domain.model.TaskOrdering();
-            for (Task changed : ordering.moveWithinPriority(catalog.allTasks(), sourceId, targetId, after))
+            for (Task changed : TaskOrdering.moveWithinPriority(catalog.allTasks(), sourceId, targetId, after))
                 catalog.updateTask(changed);
             return null;
         });

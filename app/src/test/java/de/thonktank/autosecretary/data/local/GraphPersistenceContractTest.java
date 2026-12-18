@@ -47,7 +47,7 @@ public final class GraphPersistenceContractTest {
                     nodes, List.of(new FlowGraphDefinition.Lease("definition-lease", "rack", "template0", "template2", 1, false))));
         });
         room.flows().insertFlowCandidate(new FlowCandidateEntity("candidate", "task", "template0", "not-started", DATE.toString(), "MORNING", 456, 123));
-        room.flows().putFlowTaskSheetPlacement(new FlowTaskSheetPlacementEntity("placement", "task", "MORNING", DATE.plusDays(1).toString(), 987));
+        room.flows().insertPlacementIfAbsent(new FlowTaskSheetPlacementEntity("placement", "task", "MORNING", DATE.plusDays(1).toString(), 987));
     }
 
     @After public void tearDown() { room.close(); }

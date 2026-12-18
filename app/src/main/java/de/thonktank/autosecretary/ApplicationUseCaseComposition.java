@@ -39,6 +39,7 @@ import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
 import de.thonktank.autosecretary.domain.usecase.LoadFlowGraph;
+import de.thonktank.autosecretary.domain.usecase.LoadFlowRuns;
 import de.thonktank.autosecretary.domain.usecase.LoadGraphFlowSheets;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskDetails;
@@ -105,8 +106,7 @@ final class ApplicationUseCaseComposition {
                         stepRepository, todayRepository, flowRepository, definitions, graphRuns,
                         transactions, clock, moments, ids, policies);
         LoadGraphFlowSheets graphSheets =
-                new LoadGraphFlowSheets(catalogRepository,
-                        stepRepository, todayRepository, flowRepository, definitions, graphRuns, transactions);
+                new LoadGraphFlowSheets(stepRepository, todayRepository, flowRepository, definitions, graphRuns);
 
         CreateTask create = new CreateTask(catalogRepository, stepRepository, todayRepository,
                 transactions, clock, ids);
@@ -139,7 +139,7 @@ final class ApplicationUseCaseComposition {
                 new MoveTodayStep(stepRepository, todayRepository, transactions),
                 new ApplyComboDecay(todayRepository, transactions, clock, policies),
                 new MaterializeDueOccurrences(catalogRepository, stepRepository, todayRepository, placements,
-                        flowRepository, transactions, clock, moments, ids, definitions, graphRuns),
+                        flowRepository, transactions, clock, moments, ids, definitions),
                 dashboard, new MoveTodayItem(
                         placements, new RoomTodayMovementReader(database, graphSheets), transactions, clock),
                 new EditStepNote(stepRepository, transactions),
@@ -153,7 +153,7 @@ final class ApplicationUseCaseComposition {
                         stepRepository, flowRepository, definitions, transactions),
                 new SaveFlowGraph(catalogRepository,
                         stepRepository, flowRepository, definitions, transactions, create, ids),
-                graphSheets, clock);
+                new LoadFlowRuns(graphRuns, catalogRepository, flowRepository, transactions));
     }
 
     CurrentDayPreparation currentDay(Runnable rescheduleWake) {

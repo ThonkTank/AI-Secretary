@@ -11,6 +11,30 @@ import java.util.Collections;
 import org.junit.Test;
 
 public final class FlowTileGraphTest {
+    @Test public void newlyReadyTileCanOvertakeAnAlreadyReadyLaterTile() {
+        FlowTileGraph graph = new FlowTileGraph(Arrays.asList("z", "start", "a", "end"),
+                Arrays.asList(link("start", "z"), link("a", "end"), link("z", "end")));
+        assertEquals(Arrays.asList("start", "a"), graph.roots());
+        assertEquals(Arrays.asList("start", "z", "a", "end"), graph.topologicalOrder());
+        assertTrue(graph.isRoot("start"));
+        assertTrue(graph.isRoot("a"));
+        assertFalse(graph.isRoot("z"));
+        assertFalse(graph.isRoot("removed"));
+        assertFalse(graph.isRoot(null));
+    }
+
+    @Test public void orderAndStartsAreImmutableAndBelongToOneGraphVersion() {
+        FlowTileGraph graph = new FlowTileGraph(Arrays.asList("a", "b"), Collections.emptyList());
+        FlowTileGraph joined = graph.join(Collections.singletonList("b"), "a");
+        assertThrows(UnsupportedOperationException.class, () -> graph.roots().clear());
+        assertThrows(UnsupportedOperationException.class, () -> graph.topologicalOrder().clear());
+        assertEquals(Arrays.asList("a", "b"), graph.roots());
+        assertEquals(Arrays.asList("a", "b"), graph.topologicalOrder());
+        assertEquals(Collections.singletonList("b"), joined.roots());
+        assertEquals(Arrays.asList("b", "a"), joined.topologicalOrder());
+        assertFalse(joined.isRoot("a"));
+    }
+
     @Test public void alternativeLaundryStartsDoNotBecomeJoinRequirements() {
         FlowTileGraph graph = new FlowTileGraph(Arrays.asList("b", "w", "h", "a", "p"),
                 Arrays.asList(link("b", "h"), link("w", "h"), link("h", "a"), link("a", "p")));

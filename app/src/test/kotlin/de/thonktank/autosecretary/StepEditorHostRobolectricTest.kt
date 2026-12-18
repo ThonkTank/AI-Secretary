@@ -18,7 +18,6 @@ import androidx.test.core.app.ApplicationProvider
 import de.thonktank.autosecretary.calendar.CalendarDataSource
 import de.thonktank.autosecretary.calendar.CalendarResult
 import de.thonktank.autosecretary.data.observable.CalendarInvalidationSource
-import de.thonktank.autosecretary.data.observable.ClockInvalidationSource
 import de.thonktank.autosecretary.data.observable.DatabaseInvalidationSource
 import de.thonktank.autosecretary.data.observable.PreferenceInvalidationSource
 import de.thonktank.autosecretary.data.observable.TimeSignalSubscription
@@ -267,7 +266,7 @@ class StepEditorHostRobolectricTest {
         val preferences = UiPreferences(context, logger)
         invalidations = PresentationInvalidationSource(DatabaseInvalidationSource(database),
             CalendarInvalidationSource(calendar), PreferenceInvalidationSource(preferences),
-            ClockInvalidationSource(clock) { TimeSignalSubscription { } }, direct)
+            TestClockSignals.utc(clock) { TimeSignalSubscription { } }, direct)
         val texts = AndroidUiTextProvider(context)
         val presenter = DashboardPresenter(clock, tasks.today.loadDashboard,
             DashboardTexts.projection(texts), tasks.currentDay { })

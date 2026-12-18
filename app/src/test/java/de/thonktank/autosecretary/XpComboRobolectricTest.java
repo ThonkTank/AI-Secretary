@@ -26,7 +26,6 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
-import de.thonktank.autosecretary.domain.model.TaskOrdering;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -87,6 +86,8 @@ public final class XpComboRobolectricTest {
     private ApplicationUseCaseComposition app;
     private MutableClock clock;
     private int id;
+    private final List<Integer> decayReadBinds = new java.util.ArrayList<>();
+    private final AtomicInteger comboReads = new AtomicInteger();
     private final AtomicInteger ledgerReads = new AtomicInteger();
     private final java.util.List<androidx.sqlite.db.SimpleSQLiteQuery> obligationReads = Collections.synchronizedList(new java.util.ArrayList<>());
 
@@ -95,6 +96,10 @@ public final class XpComboRobolectricTest {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, args) -> {
+                    if (sql.startsWith("SELECT") && sql.contains("FROM combo_decay_events"))
+                        decayReadBinds.add(args.size());
+                    if (sql.startsWith("SELECT") && sql.contains("FROM combo_progress"))
+                        comboReads.incrementAndGet();
                     if (sql.startsWith("SELECT") && sql.contains("FROM reward_bookings WHERE effectiveOccurrenceId"))
                         ledgerReads.incrementAndGet();
                     if (sql.startsWith("SELECT") && sql.contains("FROM combo_obligations"))
@@ -353,6 +358,68 @@ public final class XpComboRobolectricTest {
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         assertQuantitativeBookings(occurrence, step);
+    }
+
+    @Test public void decayFillsOnlyMissingDaysAcrossTheSqliteBindLimitAndSkipsReplay() {
+        var task = app.catalog.create.execute(TaskDefinition.basic("Rückstand", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, Collections.emptyList()));
+        commands.materializeDue.execute();
+        String owner = ComboProgress.taskOwner(task);
+        var occurrence = repository.today.openOccurrence(task);
+        repository.today.putCombo(new ComboProgress(owner, task, ComboProgress.Kind.TASK, 1, today));
+        var sql = database.getOpenHelper().getWritableDatabase();
+        // Days 2 and 999 are settled for another owner only. Zero-point events also count.
+        sql.execSQL("WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1001) "
+                + "INSERT INTO combo_decay_events(ownerId,eventOn) "
+                + "SELECT CASE WHEN n IN (2,999) THEN 'other' ELSE ? END, date(?, '+'||n||' days') FROM seq",
+                new Object[]{owner, today.toString()});
+        clock.date = today.plusDays(1001);
+
+        decayReadBinds.clear();
+        comboReads.set(0);
+        assertTrue(commands.applyComboDecay.execute());
+        assertEquals(List.of(999, 4), decayReadBinds);
+        assertEquals(1, comboReads.get());
+        var progress = repository.today.combo(owner);
+        assertEquals(0, progress.points);
+        assertEquals(today.plusDays(999), progress.settledThroughOn);
+        var bookings = repository.today.rewardBookings(occurrence.id);
+        assertEquals(1, bookings.size());
+        assertEquals(today.plusDays(2), bookings.get(0).bookedOn);
+        assertEquals(-1, bookings.get(0).comboPointDelta);
+        assertEquals(bookings.get(0).id, repository.today.comboDecayEvent(owner, today.plusDays(2)).bookingId);
+        assertNull(repository.today.comboDecayEvent(owner, today.plusDays(999)).bookingId);
+
+        decayReadBinds.clear();
+        comboReads.set(0);
+        assertFalse(commands.applyComboDecay.execute());
+        assertEquals(List.of(999, 4), decayReadBinds);
+        assertEquals(0, comboReads.get());
+    }
+
+    @Test public void failedComboWriteRollsBackAllDecayEventsAndBookingsBeforeRetry() {
+        var task = app.catalog.create.execute(TaskDefinition.basic("Rückstand", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, Collections.emptyList()));
+        commands.materializeDue.execute();
+        String owner = ComboProgress.taskOwner(task);
+        var occurrence = repository.today.openOccurrence(task);
+        repository.today.putCombo(new ComboProgress(owner, task, ComboProgress.Kind.TASK, 3, today));
+        clock.date = today.plusDays(2);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TEMP TRIGGER reject_decay BEFORE INSERT ON combo_progress "
+                + "BEGIN SELECT RAISE(ABORT, 'reject decay'); END");
+        assertThrows(android.database.sqlite.SQLiteException.class, () -> commands.applyComboDecay.execute());
+        sql.execSQL("DROP TRIGGER reject_decay");
+
+        assertEquals(3, repository.today.combo(owner).points);
+        assertNull(repository.today.comboDecayEvent(owner, today.plusDays(1)));
+        assertNull(repository.today.comboDecayEvent(owner, today.plusDays(2)));
+        assertTrue(repository.today.rewardBookings(occurrence.id).isEmpty());
+
+        assertTrue(commands.applyComboDecay.execute());
+        assertEquals(1, repository.today.combo(owner).points);
+        assertEquals(2, repository.today.rewardBookings(occurrence.id).size());
+        assertFalse(commands.applyComboDecay.execute());
     }
 
     @Test public void oldResolvedObligationsDoNotEnterCompletionCorrectionUndoOrDecay() {
@@ -783,7 +850,7 @@ public final class XpComboRobolectricTest {
         return new BinaryOutcome(persisted.state, repository.steps.findOccurrenceStep(source.stepId()).done,
                 repository.steps.findOccurrenceStep(source.secondStepId()).done,
                 vesselXp(persisted.id, source.stepId()), head, repository.today.xp(),
-                repository.today.occurrences(persisted.taskId).stream()
+                repository.occurrences(persisted.taskId).stream()
                         .filter(row -> !row.id.equals(persisted.id))
                         .map(row -> row.id + "|" + row.sourceKey + "|" + row.state).sorted().toList(),
                 bookings.stream().map(b -> b.target + "|" + b.kind + "|" + b.xpDelta
@@ -958,7 +1025,7 @@ public final class XpComboRobolectricTest {
     }
 
     private List<String> allBookingIds() {
-        return repository.today.rewardBookings(repository.today.allOccurrences().stream()
+        return repository.today.rewardBookings(repository.allOccurrences().stream()
                         .map(row -> row.id).toList()).stream()
                 .map(booking -> booking.id).sorted().toList();
     }
@@ -974,7 +1041,7 @@ public final class XpComboRobolectricTest {
         return new RolloverSnapshot(persisted.state, persisted.completedOn,
                 persistedStep.done, persistedStep.repetitionProgress.repetitions(),
                 harvestXp, harvestCount, repository.today.xp(),
-                repository.today.occurrences(source.taskId).stream()
+                repository.occurrences(source.taskId).stream()
                         .filter(row -> !row.id.equals(source.id))
                         .map(row -> row.id + "|" + row.sourceKey + "|" + row.state)
                         .sorted().toList(),

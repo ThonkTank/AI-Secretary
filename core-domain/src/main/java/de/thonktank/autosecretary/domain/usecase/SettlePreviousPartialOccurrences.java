@@ -44,11 +44,9 @@ public final class SettlePreviousPartialOccurrences {
 
     public boolean execute(java.time.LocalDate planningDay) {
         boolean changed = false;
-        for (Occurrence candidate : today.openOccurrences()) {
-            if (candidate.kind == OccurrenceKind.FLOW_STEP
-                    || !candidate.scheduledOn.isBefore(planningDay)) continue;
-            changed |= transactions.inExecutionTransaction(TransactionRunner.Owner.OCCURRENCE, candidate.id,
-                    () -> settle(candidate.id, planningDay));
+        for (String id : today.settlementCandidates(planningDay)) {
+            changed |= transactions.inExecutionTransaction(TransactionRunner.Owner.OCCURRENCE, id,
+                    () -> settle(id, planningDay));
         }
         return changed;
     }

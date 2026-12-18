@@ -279,5 +279,6 @@ class WidgetObservableUpdateTest {
         DashboardFixtures.emptyWidgetDashboard(),
         CalendarResult.Success(Collections.emptyList()),
         DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO),
+        java.time.Instant.parse("2026-11-30T12:00:00Z"),
     )
 }

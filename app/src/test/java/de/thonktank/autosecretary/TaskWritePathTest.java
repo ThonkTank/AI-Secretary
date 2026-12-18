@@ -235,7 +235,8 @@ public final class TaskWritePathTest {
                 new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(context))
                 .map(app.today.loadDashboard.execute(day), day),
             new de.thonktank.autosecretary.calendar.CalendarResult.Success(List.of()),
-            DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT));
+            DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT),
+            day.atTime(LocalTime.NOON).toInstant(java.time.ZoneOffset.UTC));
         var ui = new de.thonktank.autosecretary.widget.WidgetPresenter(context)
             .present(data, WidgetSizeClassifier.Size.WIDE);
         assertEquals(de.thonktank.autosecretary.widget.WidgetUiModel.PrimaryAction.COMPLETE_OCCURRENCE, ui.primaryAction);
@@ -273,6 +274,17 @@ public final class TaskWritePathTest {
         app.today.steps.recordSetResult(step, new SetResult(8));
         assertEquals(bookings, repository.today.rewardBookings(occurrence.id).size());
         assertEquals(List.of(rest.id, timer), cancelled);
+    }
+
+    @Test public void settlementReconcilesStaleTimerEvenWithoutBookingsOrSetResults() {
+        String step = openStep();
+        String timer = startTimer(step);
+        database.steps().updateExecutionProgress(step, true);
+        day = day.plusDays(1);
+
+        assertFalse(app.today.settlePreviousPartialOccurrences.execute());
+        assertNull(database.timers().find(timer));
+        assertEquals(List.of(timer), cancelled);
     }
 
     @Test public void balanceFromYesterdayRollsBackEveryStepAndTimerOnFailure() {

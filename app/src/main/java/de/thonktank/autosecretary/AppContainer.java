@@ -114,10 +114,10 @@ public final class AppContainer {
         this.calendarInvalidations = new CalendarInvalidationSource(calendar);
         this.preferenceInvalidations = new PreferenceInvalidationSource(uiPreferences);
         this.clockInvalidations = new ClockInvalidationSource(
-                clock, zones, new AndroidMinuteTicker());
+                moments, zones, new AndroidMinuteTicker());
         this.presentationInvalidations = new PresentationInvalidationSource(databaseInvalidations,
                 calendarInvalidations, preferenceInvalidations, clockInvalidations);
-        this.appearance = new AppAppearance(uiPreferences, clock, zones, presentationInvalidations);
+        this.appearance = new AppAppearance(uiPreferences, clockInvalidations, presentationInvalidations);
         this.flowWakeScheduler = new FlowWakeScheduler(app, flows.activateReadyFlows, logger);
         this.currentDay = useCases.currentDay(flowWakeScheduler::reschedule);
         this.dashboardPresenter = new DashboardPresenter(clock, today.loadDashboard,

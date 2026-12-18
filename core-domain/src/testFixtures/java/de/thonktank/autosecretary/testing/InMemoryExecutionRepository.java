@@ -9,6 +9,7 @@ import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
 import de.thonktank.autosecretary.domain.model.Occurrence;
+import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
@@ -79,8 +80,8 @@ public final class InMemoryExecutionRepository {
     }
 
     public LoadDashboard dashboard() {
-        LoadGraphFlowSheets graph = new LoadGraphFlowSheets(catalog, steps, today, flows,
-                adapter(FlowGraphDefinitionRepository.class), adapter(FlowGraphRunRepository.class), transactions);
+        LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, today, flows,
+                adapter(FlowGraphDefinitionRepository.class), adapter(FlowGraphRunRepository.class));
         return new LoadDashboard(catalog, steps, today, placements, transactions, graph);
     }
 
@@ -287,6 +288,14 @@ public final class InMemoryExecutionRepository {
         for (Occurrence value : occurrences.values())
             if (value.taskId.equals(taskId) && value.state == OccurrenceState.OPEN) return value;
         return null;
+    }
+    public synchronized boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot) {
+        return openOccurrences().stream().anyMatch(row -> row.taskId.equals(taskId) && row.slot == slot);
+    }
+    public synchronized List<String> settlementCandidates(LocalDate day) {
+        return openOccurrences().stream()
+                .filter(row -> row.kind != OccurrenceKind.FLOW_STEP && row.scheduledOn.isBefore(day))
+                .map(row -> row.id).toList();
     }
     public synchronized List<Occurrence> openOccurrences() {
         return byState(OccurrenceState.OPEN);
@@ -504,6 +513,13 @@ public final class InMemoryExecutionRepository {
 
     public synchronized void updateComboObligation(ComboObligation value) {
         if (comboObligations.containsKey(value.id)) comboObligations.put(value.id, value);
+    }
+
+    public synchronized Set<LocalDate> evaluatedDecayDays(String ownerId, Set<LocalDate> candidates) {
+        Set<LocalDate> evaluated = new HashSet<>();
+        for (LocalDate day : candidates)
+            if (comboDecayEvents.containsKey(decayKey(ownerId, day))) evaluated.add(day);
+        return evaluated;
     }
 
     public synchronized ComboDecayEvent comboDecayEvent(String ownerId,

@@ -103,30 +103,18 @@ public final class TaskScheduleService {
     }
 
     private void reconcileOpenOrders(TaskSchedule schedule, TaskSlot first, TaskSlot second) {
-        Map<String, Integer> ranks = new HashMap<>();
-        List<TaskSlot> affected = new ArrayList<>();
-        affected.add(first);
-        if (second != first) affected.add(second);
-        Map<TaskSlot, Integer> slotSizes = new HashMap<>();
-        for (TaskSlot slot : affected) {
-            int rank = 0;
-            for (TaskScheduleEntry entry : schedule.entries())
-                if (entry.slot == slot) ranks.put(key(entry.taskId, slot), ++rank);
-            slotSizes.put(slot, rank);
-        }
-        Map<TaskSlot, Integer> tail = new HashMap<>();
-        for (TaskSlot slot : affected) {
-            for (Occurrence occurrence : today.openOccurrences(slot)) {
-                Integer rank = ranks.get(key(occurrence.taskId, occurrence.slot));
-                int value = rank == null
-                        ? slotSizes.get(slot) + tail.merge(slot, 1, Integer::sum) : rank;
-                if (occurrence.sortOrder != value)
-                    today.updateOccurrence(occurrence.moveTo(value));
-            }
-        }
+        reconcileOpenOrders(schedule, first);
+        if (second != first) reconcileOpenOrders(schedule, second);
     }
 
-    private static String key(TaskId id, TaskSlot slot) {
-        return id.value + '|' + slot.name();
+    private void reconcileOpenOrders(TaskSchedule schedule, TaskSlot slot) {
+        Map<TaskId, Integer> ranks = schedule.ranks(slot);
+        int tail = ranks.size();
+        for (Occurrence occurrence : today.openOccurrences(slot)) {
+            Integer rank = ranks.get(occurrence.taskId);
+            int value = rank == null ? ++tail : rank;
+            if (occurrence.sortOrder != value)
+                today.updateOccurrence(occurrence.moveTo(value));
+        }
     }
 }
