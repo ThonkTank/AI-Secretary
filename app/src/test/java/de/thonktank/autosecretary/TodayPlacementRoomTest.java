@@ -1000,6 +1000,73 @@ public final class TodayPlacementRoomTest {
         assertEquals(occurrence.id, queue().get(0).id);
     }
 
+    @Test public void endingManyStepsPrunesOnceAndReplayDoesNotRewriteSkippedSteps() {
+        var app = composition();
+        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, List.of("Morgen", "A", "B", "C", "D")));
+        app.today.materializeDue.execute();
+        var occurrence = repository.today.openOccurrence(task);
+        var steps = repository.steps.occurrenceSteps(occurrence.id);
+        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, steps.get(0).id));
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            sqlLog.clear();
+            measuredThread = Thread.currentThread();
+            app.today.occurrences.endForToday(occurrence.id, date);
+            measuredThread = null;
+            var markers = repository.placements.resumptions();
+            assertEquals(5, markers.size());
+            assertEquals(4, markers.stream().filter(TaskResumption::isSkippedStep).count());
+            assertTrue(markers.stream().anyMatch(row -> row.stepId().equals(steps.get(0).id)
+                    && row.isDeferredStepOn(date)));
+            assertEquals(attempt == 0 ? 1 : 0, sqlLog.stream()
+                    .filter(sql -> sql.startsWith("delete from task_resumptions")).count());
+            if (attempt > 0) assertFalse(sqlLog.stream().anyMatch(sql ->
+                    sql.startsWith("insert") && sql.contains("task_resumptions")));
+        }
+    }
+
+    @Test public void completionReadsOnlyItsOwnStepMarkersOnce() {
+        var app = composition();
+        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, List.of("Heute", "Morgen")));
+        app.today.materializeDue.execute();
+        var occurrence = repository.today.openOccurrence(task);
+        var steps = repository.steps.occurrenceSteps(occurrence.id);
+        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, steps.get(1).id));
+        var other = add("Andere", TaskSlot.MORNING, date);
+        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, other.id, null));
+
+        measuredThread = Thread.currentThread();
+        app.today.occurrences.completeOccurrence(occurrence.id);
+        measuredThread = null;
+        assertTrue(repository.steps.findOccurrenceStep(steps.get(0).id).done);
+        assertFalse(repository.steps.findOccurrenceStep(steps.get(1).id).done);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+        assertTrue(repository.placements.preservesOccurrence(other.id));
+        assertScopedStepRead();
+
+        date = date.plusDays(1);
+        assertEquals(Set.of(other.id, occurrence.id), repository.placements.preservedOccurrenceIds());
+        assertTrue(app.today.occurrences.collectReadyOccurrence(occurrence.id).bookings.isEmpty());
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+        app.today.occurrences.completeRemainingSteps(occurrence.id);
+        sqlLog.clear();
+        measuredThread = Thread.currentThread();
+        assertTrue(app.today.occurrences.collectReadyOccurrence(occurrence.id).xp > 0);
+        measuredThread = null;
+        assertScopedStepRead();
+        assertEquals(Set.of(other.id), repository.placements.preservedOccurrenceIds());
+        assertEquals(1, sqlLog.stream().filter(sql -> sql.startsWith("select * from occurrence_steps")).count());
+    }
+
+    private void assertScopedStepRead() {
+        var reads = sqlLog.stream().filter(sql -> sql.startsWith("select") && sql.contains("from task_resumptions"))
+                .collect(Collectors.toList());
+        assertEquals(reads.toString(), 1, reads.size());
+        assertTrue(reads.toString(), reads.get(0).contains("ownerid=?"));
+    }
+
     @Test public void completedDeferredAndSkippedStepsProjectAcrossDaysAndAwardXpOnce() {
         var context = ApplicationProvider.<android.content.Context>getApplicationContext();
         String name = "mixed-resumption";

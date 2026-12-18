@@ -114,9 +114,8 @@ public final class InMemoryExecutionRepository {
         }
     }
 
-    public boolean preservesOccurrence(String id) {
-        return de.thonktank.autosecretary.domain.today.TaskResumption.occurrencesToPreserve(placements.resumptions()).contains(id);
-    }
+    // This fixture does not support deferrals. Room tests exercise persisted markers.
+    public Set<String> preservedOccurrenceIds() { return java.util.Collections.emptySet(); }
 
     public void trackExecution(TransactionRunner.Owner owner, String id) { }
 

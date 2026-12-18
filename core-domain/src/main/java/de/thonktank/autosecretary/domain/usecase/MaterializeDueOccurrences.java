@@ -18,7 +18,6 @@ import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepositor
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
-import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
@@ -146,7 +145,7 @@ public final class MaterializeDueOccurrences {
         if (planningRows.stream().anyMatch(row -> row.state == OccurrenceState.OPEN
                 && row.scheduledOn.isBefore(currentDate))) {
             transactions.trackExecution(TransactionRunner.Owner.ROLLOVER, currentDate.toString());
-            resumableOccurrences = TaskResumption.occurrencesToPreserve(placements.resumptions());
+            resumableOccurrences = placements.preservedOccurrenceIds();
         }
         FlowCandidatePlan candidates = new FlowCandidatePlan(active, schedule, currentDate,
                 occurrences, templates, planner, graphs, flows);
