@@ -76,16 +76,28 @@ public final class LoadGraphFlowSheets {
             for (var step : available) work.availableIds.add(step.id);
             work.running.add(new Running(task, placement(placements, task, record.slot, date), record, available));
         }
-        Map<TaskId, FlowGraphDefinition> definitionsByTask = new HashMap<>();
-        Map<TaskId, Map<String, TaskStepTemplate>> templates = new HashMap<>();
+        List<FlowCandidate> candidates = new ArrayList<>();
+        Set<TaskId> requested = new LinkedHashSet<>();
+        for (FlowCandidate candidate : flows.flowCandidates()) {
+            Task task = tasks.get(candidate.taskId);
+            if (task == null || task.kind != TaskKind.FLOW || task.archived || task.conditionDone
+                    || candidate.scheduledOn.isAfter(date)) continue;
+            candidates.add(candidate);
+            requested.add(task.id);
+        }
+        if (requested.isEmpty()) return work;
+        List<TaskStepTemplate> templates = steps.templatesFor(new ArrayList<>(requested));
+        Map<TaskId, List<TaskStepTemplate>> byTask = TaskStepTemplate.byTask(templates);
+        for (TaskId id : requested) byTask.putIfAbsent(id, Collections.emptyList());
+        Map<TaskId, FlowGraphDefinition> definitionsByTask = definitions.loadDefinitions(byTask);
+        Map<String, TaskStepTemplate> byId = new HashMap<>();
+        for (TaskStepTemplate template : templates) byId.put(template.id, template);
         Map<String, Long> used = new HashMap<>();
         for (FlowGraphRunRecord record : active) for (FlowGraphRun.Lease lease : record.run.leases)
             if (lease.state.consumesCapacity()) used.merge(lease.resourceId, (long) lease.units, Math::addExact);
         FlowGraphExecution.Capacity capacity = new FlowGraphExecution.Capacity(totals, used);
-        for (FlowCandidate candidate : flows.flowCandidates()) {
+        for (FlowCandidate candidate : candidates) {
             Task task = tasks.get(candidate.taskId);
-            if (task == null || task.archived || task.conditionDone || candidate.scheduledOn.isAfter(date)) continue;
-            if (!definitionsByTask.containsKey(task.id)) definitionsByTask.put(task.id, definitions.find(task.id));
             FlowGraphDefinition definition = definitionsByTask.get(task.id);
             if (definition == null || !definition.graph.isRoot(candidate.seedStepId)) continue;
             // The exact admission reducer is also used for availability; this creates no stored claim.
@@ -94,12 +106,7 @@ public final class LoadGraphFlowSheets {
             FlowGraphRun preview = execution.snapshot(definition, candidate.seedStepId);
             preview = execution.settle(preview, 0, capacity);
             if (preview.steps.get(preview.startStepId).state != FlowGraphRun.State.AVAILABLE) continue;
-            Map<String, TaskStepTemplate> taskSteps = templates.computeIfAbsent(task.id, ignored -> {
-                Map<String, TaskStepTemplate> result = new HashMap<>();
-                for (TaskStepTemplate template : steps.templates(task.id)) result.put(template.id, template);
-                return result;
-            });
-            TaskStepTemplate template = taskSteps.get(candidate.seedStepId);
+            TaskStepTemplate template = byId.get(candidate.seedStepId);
             if (template != null)
                 work.candidates.add(new Admitted(task, placement(placements, task, candidate.slot, date),
                         candidate, template, preview));

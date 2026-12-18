@@ -64,7 +64,6 @@ public final class GraphFlowRuntime implements FlowProgression {
             runs.insert(candidate, run, now);
             flows.deleteFlowCandidate(candidate.id);
             ensurePlacement(candidate);
-            ensureOffers(runs.find(run.id), now);
             return completeInside(start.id, chosenDelayMillis);
         });
     }
@@ -84,7 +83,7 @@ public final class GraphFlowRuntime implements FlowProgression {
         if (requiresDuration(runtimeStep, chosenDelayMillis))
             return new Result(Status.DURATION_REQUIRED, record.run.id, RewardReceipt.none());
         runtimeStep.source.waitAfter.choose(chosenDelayMillis);
-        ensureOffers(record, moments.nowEpochMillis());
+        ensureOffers(record, record.run, moments.nowEpochMillis());
         OccurrenceStep action = steps.openFlowOffers(Collections.singletonList(runtimeStep.id)).get(runtimeStep.id);
         if (action == null) throw new IllegalStateException("Available flow action has no occurrence");
         actions.completeStep(today.findOccurrence(action.occurrenceId), action, ids.nextId(), chosenDelayMillis);
@@ -110,7 +109,7 @@ public final class GraphFlowRuntime implements FlowProgression {
         rememberDelay(runtimeStep, change.run.steps.get(runtimeStep.id).chosenDelayMillis, record.run.taskId);
         if (change.run.collected) credit(change, occurrence);
         today.updateOccurrence(occurrence.complete(clock.today()));
-        ensureOffers(runs.find(record.run.id), now);
+        ensureOffers(record, change.run, now);
     }
 
     public Result collect(String runId) {
@@ -159,6 +158,7 @@ public final class GraphFlowRuntime implements FlowProgression {
             if (active.isEmpty()) break;
             Map<String, Integer> total = capacityTotals();
             Map<String, Long> used = new HashMap<>(runs.consumingUnits());
+            List<Offers> offers = new ArrayList<>();
             for (FlowGraphRunRecord record : active) {
                 long now = moments.nowEpochMillis();
                 // The reducer adds the current run's own claims. Subsequent runs must see
@@ -167,8 +167,10 @@ public final class GraphFlowRuntime implements FlowProgression {
                 FlowGraphRun next = execution.settle(record.run, now, new FlowGraphExecution.Capacity(total, used));
                 countClaims(used, next, 1);
                 if (next != record.run) { runs.update(next, now); passChanged = true; }
-                if (ensureOffers(record, next.availableSteps(), now)) passChanged = true;
+                List<FlowGraphRun.Step> available = next.availableSteps();
+                if (!available.isEmpty()) offers.add(new Offers(record, available, now));
             }
+            if (ensureOffers(offers)) passChanged = true;
             changed |= passChanged;
         } while (passChanged); // Monotone settle; a later release can unblock an earlier run.
         return changed;
@@ -191,23 +193,43 @@ public final class GraphFlowRuntime implements FlowProgression {
         return total;
     }
 
-    private boolean ensureOffers(FlowGraphRunRecord record, long now) {
-        return ensureOffers(record, record.run.availableSteps(), now);
+    private static final class Offers {
+        final FlowGraphRunRecord record;
+        final List<FlowGraphRun.Step> available;
+        final long now;
+
+        Offers(FlowGraphRunRecord record, List<FlowGraphRun.Step> available, long now) {
+            this.record = record;
+            this.available = available;
+            this.now = now;
+        }
     }
 
-    private boolean ensureOffers(FlowGraphRunRecord record, List<FlowGraphRun.Step> available, long now) {
+    private void ensureOffers(FlowGraphRunRecord record, FlowGraphRun run, long now) {
+        ensureOffers(Collections.singletonList(new Offers(record, run.availableSteps(), now)));
+    }
+
+    /** Reconcile the entire pass by identity, including steps offered again after a wait adjustment. */
+    private boolean ensureOffers(List<Offers> pending) {
+        List<String> runtimeIds = new ArrayList<>();
+        for (Offers row : pending)
+            for (FlowGraphRun.Step action : row.available) runtimeIds.add(action.id);
+        if (runtimeIds.isEmpty()) return false;
+        Set<String> open = steps.openFlowOfferIds(runtimeIds);
         boolean created = false;
-        List<String> runtimeIds = new ArrayList<>(available.size());
-        for (FlowGraphRun.Step action : available) runtimeIds.add(action.id);
-        Map<String, OccurrenceStep> offers = steps.openFlowOffers(runtimeIds);
-        for (FlowGraphRun.Step action : available) {
-            if (offers.containsKey(action.id)) continue;
-            int sequence = runs.allocateExecutionSequence(record.run.id, now);
-            Occurrence occurrence = Occurrence.flowStep(ids.nextId(), record.run.taskId, clock.today(), record.slot,
-                    sortOrder(record), record.run.id, sequence);
-            today.insertOccurrence(occurrence);
-            steps.insertOccurrenceSteps(Collections.singletonList(snapshots.fromFlow(action, occurrence.id, 0)));
-            created = true;
+        for (Offers row : pending) {
+            FlowGraphRunRecord record = row.record;
+            Integer order = null;
+            for (FlowGraphRun.Step action : row.available) {
+                if (open.contains(action.id)) continue;
+                if (order == null) order = sortOrder(record);
+                int sequence = runs.allocateExecutionSequence(record.run.id, row.now);
+                Occurrence occurrence = Occurrence.flowStep(ids.nextId(), record.run.taskId, clock.today(), record.slot,
+                        order, record.run.id, sequence);
+                today.insertOccurrence(occurrence);
+                steps.insertOccurrenceSteps(Collections.singletonList(snapshots.fromFlow(action, occurrence.id, 0)));
+                created = true;
+            }
         }
         return created;
     }
@@ -258,9 +280,9 @@ public final class GraphFlowRuntime implements FlowProgression {
     }
 
     private void ensurePlacement(FlowCandidate candidate) {
-        if (flows.findFlowTaskSheetPlacement(candidate.taskId, candidate.slot) == null)
-            flows.putFlowTaskSheetPlacement(new FlowTaskSheetPlacement(FlowTaskSheetPlacement.stableId(candidate.taskId, candidate.slot),
-                    candidate.taskId, candidate.slot, clock.today(), (int) Math.min(Integer.MAX_VALUE, candidate.queueOrder / 1_000_000_000L)));
+        flows.insertPlacementIfAbsent(new FlowTaskSheetPlacement(
+                FlowTaskSheetPlacement.stableId(candidate.taskId, candidate.slot), candidate.taskId, candidate.slot,
+                clock.today(), (int) Math.min(Integer.MAX_VALUE, candidate.queueOrder / 1_000_000_000L)));
     }
 
     private static boolean requiresDuration(FlowGraphRun.Step step, Long delay) {

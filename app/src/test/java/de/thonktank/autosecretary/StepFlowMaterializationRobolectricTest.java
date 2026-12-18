@@ -65,7 +65,7 @@ public final class StepFlowMaterializationRobolectricTest {
                 de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());
         app.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 2));
         MaterializeDueOccurrences materialize = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock,
-                () -> 1_777_000L, ids, repository.graphDefinitions, repository.graphRuns);
+                () -> 1_777_000L, ids, repository.graphDefinitions);
 
         assertTrue(materialize.execute());
         assertFalse(materialize.execute());
@@ -92,7 +92,7 @@ public final class StepFlowMaterializationRobolectricTest {
         app.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 2));
 
         MaterializeDueOccurrences materialize = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock,
-                () -> 1_777_000L, ids, repository.graphDefinitions, repository.graphRuns);
+                () -> 1_777_000L, ids, repository.graphDefinitions);
 
         assertTrue(materialize.execute());
         assertEquals(4, repository.flows.flowCandidates(task.id).size());

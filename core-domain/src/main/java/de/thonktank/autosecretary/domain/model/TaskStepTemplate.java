@@ -1,5 +1,10 @@
 package de.thonktank.autosecretary.domain.model;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 /** Persisted reusable step template. */
 public final class TaskStepTemplate {
     public final String id;
@@ -37,7 +42,11 @@ public final class TaskStepTemplate {
                 note, activationKind);
     }
 
-
-
-
+    /** Preserve repository position order within each task. */
+    public static Map<TaskId, List<TaskStepTemplate>> byTask(List<TaskStepTemplate> templates) {
+        Map<TaskId, List<TaskStepTemplate>> result = new HashMap<>();
+        for (TaskStepTemplate step : templates)
+            result.computeIfAbsent(step.taskId, ignored -> new ArrayList<>()).add(step);
+        return result;
+    }
 }
