@@ -274,6 +274,13 @@ public final class OptionsViewModelTest {
         host.installPermissionReturned();
         OptionsRequest granted = state().firstRequest();
         assertNotEquals(install.id, granted.id);
+        ports.permissionGranted = false;
+        host.installPermissionReturned();
+        assertSame("A duplicate denial must not consume the rekeyed install", granted,
+                state().firstRequest());
+        ports.permissionGranted = true;
+        host.installPermissionReturned();
+        assertSame("A duplicate grant must not rekey twice", granted, state().firstRequest());
         viewModel.dispatch(OptionsAction.installerFailed(install.id));
         assertSame(granted, state().firstRequest());
         assertEquals(UpdateUiState.Status.READY, state().update.status);
