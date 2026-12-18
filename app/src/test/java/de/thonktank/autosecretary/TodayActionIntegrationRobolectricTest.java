@@ -58,12 +58,12 @@ public final class TodayActionIntegrationRobolectricTest {
         public void info(String tag, String message) { }
         public void error(String tag, String message, Throwable error) {
             if (expectedCapabilityFailure != null && error == expectedCapabilityFailure
-                    && "TodayViewModel".equals(tag) && "Could not check timer permissions".equals(message)) {
+                    && "TaskTimers".equals(tag) && "Could not check exact alarms".equals(message)) {
                 capabilityFailureLogs++;
                 return;
             }
             if (expectedSchedulerFailure != null && error == expectedSchedulerFailure
-                    && "TaskTimers".equals(tag) && "Could not adopt the committed timer".equals(message)) {
+                    && "TaskTimers".equals(tag) && "Could not schedule timer alarm".equals(message)) {
                 schedulerFailureLogs++;
                 return;
             }
@@ -455,6 +455,8 @@ public final class TodayActionIntegrationRobolectricTest {
 
         while (!timerQueue.isEmpty()) timerQueue.removeFirst().run();
         assertEquals(1, schedulerFailureLogs);
+        assertEquals(rest.get(0), timers.snapshot().forStep(stepId));
+        assertFalse(timers.snapshot().recoveryPending(rest.get(0)));
         assertEquals(List.of(rest.get(0).id), attempted);
         assertEquals(rest, store.forStep(stepId));
         assertEquals(de.thonktank.autosecretary.domain.today.StepExecutionResult.Status.REST_ACTIVE,
