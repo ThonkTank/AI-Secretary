@@ -54,7 +54,7 @@ public final class GraphFlowRuntime implements FlowProgression {
             if (existing != null) return new Result(Status.UNCHANGED, existing.run.id, RewardReceipt.none());
             long now = moments.nowEpochMillis();
             FlowGraphRun run = execution.snapshot(definition, candidate.seedStepId);
-            run = execution.settle(run, now, capacity(run.id));
+            run = execution.settle(run, now, capacity(run));
             FlowGraphRun.Step start = run.steps.get(run.startStepId);
             if (start.state != FlowGraphRun.State.AVAILABLE)
                 return new Result(Status.CAPACITY_UNAVAILABLE, null, RewardReceipt.none());
@@ -103,7 +103,7 @@ public final class GraphFlowRuntime implements FlowProgression {
             throw new IllegalStateException("Obsolete flow action cannot complete another step");
         long now = moments.nowEpochMillis();
         FlowGraphExecution.Change change = execution.complete(record.run, runtimeStep.id, chosenDelayMillis,
-                earnedTau(record.run, runtimeStep.source.id), now, capacity(record.run.id));
+                earnedTau(record.run, runtimeStep.source.id), now, capacity(record.run));
         if (change.durationRequired) throw new IllegalArgumentException("Choose this step's waiting time first");
         runs.update(change.run, now);
         rememberDelay(runtimeStep, change.run.steps.get(runtimeStep.id).chosenDelayMillis, record.run.taskId);
@@ -138,7 +138,7 @@ public final class GraphFlowRuntime implements FlowProgression {
             FlowGraphRunRecord record = runs.find(runId);
             if (record == null) return false;
             FlowGraphExecution.Change change = execution.adjustWait(record.run, waitId, readyAtEpochMillis,
-                    moments.nowEpochMillis(), capacity(runId));
+                    moments.nowEpochMillis(), capacity(record.run));
             if (!change.changed) return false;
             runs.update(change.run, moments.nowEpochMillis());
             activateReadyInside();
@@ -156,17 +156,18 @@ public final class GraphFlowRuntime implements FlowProgression {
             passChanged = false;
             List<FlowGraphRunRecord> active = runs.active();
             if (active.isEmpty()) break;
-            Map<String, Integer> total = capacityTotals();
-            Map<String, Long> used = new HashMap<>(runs.consumingUnits());
+            List<FlowGraphRun> affected = new ArrayList<>();
+            for (var record : active) affected.add(record.run);
+            FlowCapacity capacity = FlowCapacity.load(flows, runs, affected);
             List<Offers> offers = new ArrayList<>();
             for (FlowGraphRunRecord record : active) {
                 long now = moments.nowEpochMillis();
-                // The reducer adds the current run's own claims. Subsequent runs must see
-                // releases and reservations made earlier in this same transaction.
-                countClaims(used, record.run, -1);
-                FlowGraphRun next = execution.settle(record.run, now, new FlowGraphExecution.Capacity(total, used));
-                countClaims(used, next, 1);
-                if (next != record.run) { runs.update(next, now); passChanged = true; }
+                FlowGraphRun next = execution.settle(record.run, now, capacity.forRun(record.run));
+                if (next != record.run) {
+                    runs.update(next, now);
+                    capacity.replace(record.run, next);
+                    passChanged = true;
+                }
                 List<FlowGraphRun.Step> available = next.availableSteps();
                 if (!available.isEmpty()) offers.add(new Offers(record, available, now));
             }
@@ -176,21 +177,8 @@ public final class GraphFlowRuntime implements FlowProgression {
         return changed;
     }
 
-    private static void countClaims(Map<String, Long> used, FlowGraphRun run, int direction) {
-        for (FlowGraphRun.Lease lease : run.leases) {
-            if (lease.state.consumesCapacity())
-                used.merge(lease.resourceId, direction * (long) lease.units, Math::addExact);
-        }
-    }
-
-    public FlowGraphExecution.Capacity capacity(String excludedRunId) {
-        return new FlowGraphExecution.Capacity(capacityTotals(), runs.consumingUnitsExcluding(excludedRunId));
-    }
-
-    private Map<String, Integer> capacityTotals() {
-        Map<String, Integer> total = new HashMap<>();
-        for (CapacityResource resource : flows.capacityResources()) total.put(resource.id, resource.capacity);
-        return total;
+    private FlowGraphExecution.Capacity capacity(FlowGraphRun run) {
+        return FlowCapacity.load(flows, runs, Collections.singletonList(run)).forRun(run);
     }
 
     private static final class Offers {

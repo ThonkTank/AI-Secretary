@@ -1,8 +1,8 @@
 package de.thonktank.autosecretary.data.local;
 
 import android.content.ContentValues;
-import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import androidx.sqlite.db.SimpleSQLiteQuery;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 import de.thonktank.autosecretary.domain.model.*;
 import java.util.HashSet;
@@ -43,21 +43,28 @@ public final class FlowGraphSnapshotWriter {
         for (FlowTileGraph.Link link : run.graph.links)
             database.execSQL("INSERT INTO flow_run_edges(runId,sourceStepId,targetStepId) VALUES (?,?,?)",
                     new Object[]{run.id, link.source, link.target});
-        for (FlowGraphRun.Lease lease : run.leases) {
-            String resourceName;
-            int total;
-            try (Cursor cursor = database.query("SELECT name,capacity FROM capacity_resources WHERE id=?", new Object[]{lease.resourceId})) {
-                if (!cursor.moveToFirst()) throw new IllegalStateException("Capacity disappeared during admission");
-                resourceName = cursor.getString(0); total = cursor.getInt(1);
+        insertLeases(run, now);
+    }
+
+    private void insertLeases(FlowGraphRun run, long now) {
+        if (run.leases.isEmpty()) return;
+        // Freeze name and limit in the same statement as the claim, without a cursor per lease.
+        try (var insert = database.compileStatement(
+                "INSERT INTO flow_run_resources(id,runId,sourceLeaseId,resourceId,resourceName,capacityAtCreation,"
+                + "units,acquireStepId,releaseStepId,releaseAfterWait,state,reservedAtEpochMillis,activatedAtEpochMillis,releasedAtEpochMillis) "
+                + "SELECT ?,?,?,id,name,capacity,?,?,?,?,?,?,?,? FROM capacity_resources WHERE id=?")) {
+            for (FlowGraphRun.Lease lease : run.leases) {
+                boolean reserved = lease.state != FlowResourceState.PLANNED;
+                boolean activated = lease.state == FlowResourceState.ACTIVE || lease.state == FlowResourceState.RELEASED;
+                SimpleSQLiteQuery.bind(insert, new Object[]{lease.id, run.id, lease.sourceLeaseId,
+                        lease.units, lease.acquireStepId, lease.releaseStepId, lease.releaseAfterWait ? 1 : 0,
+                        lease.state.name(), reserved ? now : null, activated ? now : null,
+                        lease.state == FlowResourceState.RELEASED ? now : null, lease.resourceId});
+                if (insert.executeInsert() == -1L)
+                    throw new IllegalStateException("Capacity disappeared during admission");
             }
-            boolean reserved = lease.state != FlowResourceState.PLANNED;
-            boolean activated = lease.state == FlowResourceState.ACTIVE || lease.state == FlowResourceState.RELEASED;
-            database.execSQL("INSERT INTO flow_run_resources(id,runId,sourceLeaseId,resourceId,resourceName,capacityAtCreation,"
-                            + "units,acquireStepId,releaseStepId,releaseAfterWait,state,reservedAtEpochMillis,activatedAtEpochMillis,releasedAtEpochMillis) "
-                            + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", new Object[]{lease.id, run.id, lease.sourceLeaseId,
-                            lease.resourceId, resourceName, total, lease.units, lease.acquireStepId, lease.releaseStepId,
-                            lease.releaseAfterWait ? 1 : 0, lease.state.name(), reserved ? now : null,
-                            activated ? now : null, lease.state == FlowResourceState.RELEASED ? now : null});
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
         }
     }
 

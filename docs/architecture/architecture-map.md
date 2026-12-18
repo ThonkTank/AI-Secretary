@@ -125,6 +125,17 @@ pro Aktivierungsrunde anhand der Lauf-Schritt-IDs, welche Angebote noch fehlen. 
 [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
 prüfen Abfragezahlen, die SQLite-Parametergrenze und den Erhalt gespeicherter Platzierungen.
 
+Bei der Kapazitätsprüfung zählt `FlowCapacity` reservierte und aktive Einheiten.
+Das Dashboard prüft jeden Start über alle Tagesabschnitte einmal mit `FlowGraphExecution`.
+Dabei zählen auch die Belegungen unsichtbarer Läufe. Jedes Angebot behält seine eigene ID.
+Der tatsächliche Start prüft die Belegung in seiner Schreibtransaktion erneut.
+Start, Abschluss, Wartezeitänderung und Aktivierung lesen nur die Ressourcen der
+betroffenen Läufe. Je Aktivierungsrunde sieht jeder Lauf die Freigaben und Reservierungen
+seiner Vorgänger. Im Lauf bekommt ein Schritt alle benötigten Einheiten zusammen oder
+bleibt wartend. Eine spätere Freigabe kann in der nächsten Runde einen früheren Lauf
+entsperren. [Fachtests](../../core-domain/src/test/java/de/thonktank/autosecretary/FlowGraphExecutionTest.java)
+und [Speichervertrag](../../app/src/test/java/de/thonktank/autosecretary/data/local/GraphPersistenceContractTest.java)
+
 Schrittaktionen wie Erfassen und Korrigieren folgen diesem Pfad.
 
 ```text

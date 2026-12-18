@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.domain.model.FlowGraphRunRecord;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** All calls share the enclosing admission/action/ledger transaction. */
 public interface FlowGraphRunRepository {
@@ -15,10 +16,8 @@ public interface FlowGraphRunRepository {
     List<FlowGraphRunRecord> active();
     List<FlowGraphRunRecord> active(TaskId taskId);
     Long nextReadyAtEpochMillis();
-    /** All reserved and active claims, including ones whose resource definition was removed. */
-    Map<String, Long> consumingUnits();
-    /** Includes reserved and active claims; excludes only the specified run. */
-    Map<String, Long> consumingUnitsExcluding(String runId);
+    /** All reserved and active units for the requested IDs, even after resource deletion. */
+    Map<String, Long> consumingUnitsFor(Set<String> resourceIds);
     void insert(FlowCandidate candidate, FlowGraphRun run, long now);
     void update(FlowGraphRun run, long now);
     /** Only ordering metadata changes, never step state, waits, capacity or rewards. */

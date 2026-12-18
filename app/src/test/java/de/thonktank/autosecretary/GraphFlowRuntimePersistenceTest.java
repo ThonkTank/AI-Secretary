@@ -190,8 +190,65 @@ public final class GraphFlowRuntimePersistenceTest {
             assertFalse(runtime.activateReady());
             int selects = measuredReads.size();
             measuredReads = null;
-            assertEquals("Idle SELECTs for " + count + " waiting runs", 6, selects);
+            assertEquals("Idle SELECTs for " + count + " waiting runs", 4, selects);
         }
+    }
+
+    @Test public void repeatedStartsStayDistinctAndRecheckSharedCapacityAfterEveryCommit() {
+        TaskId task = training();
+        List<String> ids = new ArrayList<>();
+        for (TaskSlot slot : TaskSlot.values()) ids.add(candidate(task, "Start", slot));
+        for (int i = 0; i < 30; i++)
+            repository.flows.putCapacityResource(new CapacityResource("unused-" + i, "Frei " + i, 1));
+        assertEquals(ids, projectedStarts());
+        assertTrue(repository.transactions.inTransaction(runs::active).isEmpty());
+
+        String chosen = ids.remove(1);
+        measuredThread = Thread.currentThread();
+        measuredReads = new ArrayList<>();
+        String run = runtime.start(chosen, null).runId;
+        var queries = measuredReads;
+        measuredReads = null;
+        for (String fragment : List.of("FROM capacity_resources", "SUM(units)")) {
+            var reads = queries.stream().filter(q -> q.getSql().contains(fragment)).toList();
+            assertFalse(fragment, reads.isEmpty());
+            for (var read : reads) assertEquals(read.getSql(), 1, read.getArgCount());
+        }
+        assertTrue(projectedStarts().isEmpty());
+        assertEquals(GraphFlowRuntime.Status.CAPACITY_UNAVAILABLE, runtime.start(ids.get(0), null).status);
+        assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.complete(step(run, "Sätze").id, null).status);
+        assertEquals(ids, projectedStarts());
+    }
+
+    private List<String> projectedStarts() {
+        return projection().flowTaskSheets.stream().flatMap(sheet -> sheet.entries.stream())
+                .filter(entry -> entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE)
+                .map(entry -> entry.targetId).toList();
+    }
+
+    @Test public void elapsedWaitReusesItsOwnUnitWithoutBorrowingAnotherRunsUnit() {
+        var draft = FlowEditorDraft.empty().rename("Zwei Durchgänge")
+                .appendStep("Start", FlowDelayPolicy.fixed(100L))
+                .appendStep("Weiter", FlowDelayPolicy.fixed(0));
+        String first = draft.graph.stepIds.get(0);
+        String next = draft.graph.stepIds.get(1);
+        var capacities = draft.capacities.addResource("Maschine", 2);
+        String resource = capacities.resources.get(0).key;
+        capacities = capacities.addLease(resource, first, first, 1)
+                .addLease(resource, next, next, 1);
+        TaskId task = save.execute(draft.withCapacities(capacities)
+                .releaseAfter(capacities.leases.get(0).key, true).edit());
+        String earlier = runtime.start(candidate(task, "Start"), null).runId;
+        now += 50;
+        String later = runtime.start(candidate(task, "Start"), null).runId;
+        now += 50;
+        assertTrue(runtime.activateReady());
+        assertEquals(FlowGraphRun.State.AVAILABLE, step(earlier, "Weiter").state);
+        assertEquals(FlowGraphRun.State.WAITING_TIME, step(later, "Start").state);
+        String pending = candidate(task, "Start");
+        assertEquals(GraphFlowRuntime.Status.CAPACITY_UNAVAILABLE, runtime.start(pending, null).status);
+        runtime.complete(step(earlier, "Weiter").id, null);
+        assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(pending, null).status);
     }
 
     @Test public void laterReleaseAllowsExactlyOneEarlierWaitingRunToReserve() {
@@ -579,7 +636,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 new StartFlowCandidate(runtime).execute(pending, null).status);
         runtime.activateReady();
         assertEquals(Long.valueOf(3), repository.transactions.inTransaction(() ->
-                runs.consumingUnitsExcluding("no-such-run")).get(rack.id));
+                runs.consumingUnitsFor(Set.of(rack.id))).get(rack.id));
         for (FlowGraphRunRecord record : active)
             runtime.complete(step(record.run.id, "Abhängen").id, null);
         assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(pending, null).status);
@@ -1088,11 +1145,15 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     private String candidate(TaskId task, String title) {
+        return candidate(task, title, TaskSlot.MORNING);
+    }
+
+    private String candidate(TaskId task, String title, TaskSlot slot) {
         String seed = repository.transactions.inTransaction(() -> definitions.find(task)).nodes.values().stream()
                 .filter(node -> node.title.equals(title)).findFirst().orElseThrow().id;
         String id = ids.nextId();
         assertTrue(repository.flows.insertFlowCandidate(new FlowCandidate(id, task, seed, "source:" + id,
-                DATE, TaskSlot.MORNING, nextId.get() * 1000L, now)));
+                DATE, slot, nextId.get() * 1000L, now)));
         return id;
     }
 
