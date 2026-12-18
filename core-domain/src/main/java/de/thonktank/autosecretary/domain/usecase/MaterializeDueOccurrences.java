@@ -49,7 +49,6 @@ public final class MaterializeDueOccurrences {
     private final MomentSource moments;
     private final FlowRepository flows;
     private final FlowGraphDefinitionRepository graphs;
-    private final DueDatePlanner planner = new DueDatePlanner();
 
     public MaterializeDueOccurrences(CatalogRepository catalog, StepRepository steps,
                               TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
@@ -121,10 +120,11 @@ public final class MaterializeDueOccurrences {
         List<Task> active = catalog.activeTasks();
         List<TaskId> taskIds = new ArrayList<>();
         for (Task task : active) taskIds.add(task.id);
-        Map<TaskId, List<TaskStepTemplate>> templates = TaskStepTemplate.byTask(steps.templatesFor(taskIds));
         TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntriesFor(taskIds));
         List<Occurrence> planningRows = today.planningOccurrences(currentDate);
         Map<TaskId, List<Occurrence>> occurrences = groupOccurrences(planningRows);
+        List<DueDatePlanner.Plan> plans = DueDatePlanner.throughToday(
+                active, schedule, currentDate, occurrences, steps::templatesFor);
         boolean hasAccumulatingTasks = active.stream().anyMatch(task ->
                 task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE);
         List<Occurrence> pending = hasAccumulatingTasks
@@ -147,18 +147,17 @@ public final class MaterializeDueOccurrences {
             transactions.trackExecution(TransactionRunner.Owner.ROLLOVER, currentDate.toString());
             resumableOccurrences = placements.preservedOccurrenceIds();
         }
-        FlowCandidatePlan candidates = new FlowCandidatePlan(active, schedule, currentDate,
-                occurrences, templates, planner, graphs, flows);
+        FlowCandidatePlan candidates = new FlowCandidatePlan(plans, graphs, flows);
         boolean changed = false;
-        for (Task task : active) {
+        for (DueDatePlanner.Plan plan : plans) {
+            Task task = plan.task;
             if (task.kind == TaskKind.FLOW) {
                 changed |= candidates.insert(task.id, schedule, currentDate, flows, ids, moments);
-                changed |= advancePlan(task, candidates.plan(task.id));
+                changed |= advancePlan(plan);
             } else {
-                changed |= prepareTask(task, currentDate,
+                changed |= prepareTask(plan, currentDate,
                         occurrences.getOrDefault(task.id, Collections.emptyList()),
                         carries.getOrDefault(task.id, Collections.emptyList()),
-                        templates.getOrDefault(task.id, Collections.emptyList()),
                         globalNextOrders, stepsByOccurrence, schedule, resumableOccurrences);
             }
         }
@@ -166,32 +165,32 @@ public final class MaterializeDueOccurrences {
         return changed;
     }
 
-    private boolean prepareTask(Task task, LocalDate today, List<Occurrence> history,
-                                List<Occurrence> pendingCarries, List<TaskStepTemplate> templates,
+    private boolean prepareTask(DueDatePlanner.Plan plan, LocalDate today, List<Occurrence> history,
+                                List<Occurrence> pendingCarries,
                                 Map<TaskSlot, Integer> globalNextOrders,
                                 Map<String, List<OccurrenceStep>> stepsByOccurrence,
                                 TaskSchedule schedule, Set<String> resumableOccurrences) {
-        DueDatePlanner.Plan planned = planner.throughToday(
-                task, schedule, today, history, templates);
+        Task task = plan.task;
+        List<DueDatePlanner.PlannedDue> dues = plan.dues();
         List<ComboObligation> obligations = new ArrayList<>();
         boolean changed;
         boolean hasOpen;
         if (task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE) {
             AccumulatingOccurrenceAssembler assembler =
                     new AccumulatingOccurrenceAssembler(steps, this.today, ids);
-            for (DueDatePlanner.PlannedDue due : planned.dues) {
+            for (DueDatePlanner.PlannedDue due : dues) {
                 Occurrence occurrence = assembler.assemble(task, due, globalNextOrders, schedule);
                 addObligations(obligations, due, occurrence);
             }
             boolean carried = assembler.carryEndedOccurrences(pendingCarries, stepsByOccurrence);
-            changed = !planned.dues.isEmpty() || carried;
+            changed = !dues.isEmpty() || carried;
             hasOpen = changed || hasOpen(history);
         } else {
             OccurrenceCarryForward.Result carry = new OccurrenceCarryForward()
                     .collect(this.today, today, history, stepsByOccurrence, resumableOccurrences);
             OccurrenceAssembler.Result assembled = new OccurrenceAssembler(steps, this.today, ids).assemble(
-                    task, today, history, globalNextOrders, carry, planned, schedule, stepsByOccurrence);
-            for (DueDatePlanner.PlannedDue due : planned.dues) {
+                    task, today, history, globalNextOrders, carry, dues, schedule, stepsByOccurrence);
+            for (DueDatePlanner.PlannedDue due : dues) {
                 Occurrence occurrence = assembled.activeBySlot.get(due.slot);
                 if (occurrence != null) addObligations(obligations, due, occurrence);
             }
@@ -200,7 +199,7 @@ public final class MaterializeDueOccurrences {
         }
         if (!obligations.isEmpty()) this.today.insertComboObligations(obligations);
 
-        if (advancePlan(task, planned)) {
+        if (advancePlan(plan)) {
             changed = true;
         } else if (task.recurrence == Recurrence.ONCE && !hasOpen && history.stream().noneMatch(value ->
                 value.state == OccurrenceState.ENDED_FOR_TODAY && today.equals(value.completedOn))) {
@@ -212,9 +211,9 @@ public final class MaterializeDueOccurrences {
         return changed;
     }
 
-    private boolean advancePlan(Task task, DueDatePlanner.Plan planned) {
-        if (!planned.nextDueChanged && planned.dues.isEmpty()) return false;
-        catalog.updateTask(task.afterPlanning(planned.nextDue, planned.dues.size()));
+    private boolean advancePlan(DueDatePlanner.Plan plan) {
+        if (!plan.nextDueChanged && plan.count() == 0) return false;
+        catalog.updateTask(plan.task.afterPlanning(plan.nextDue, plan.count()));
         return true;
     }
 

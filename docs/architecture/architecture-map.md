@@ -111,6 +111,13 @@ der sichtbaren Läufe und angefragten Startdefinitionen hinzu.
 `LoadGraphFlowSheets` lädt die offenen Angebote über die Zuordnung zum eingefrorenen Lauf.
 Beide nutzen die Buchungen derselben Lesetransaktion.
 
+Bei der Tagesvorbereitung bestimmt `DueDatePlanner` für Aufgaben und Abläufe zuerst
+die noch freien Termine je Tagesabschnitt. Die Rangfolge bezieht weiterhin alle aktiven
+Platzierungen ein. Für neue Termine lädt die Planung die Schrittvorlagen gebündelt.
+Fehlt das Bezugsdatum, prüft sie auch ohne neuen Termin, ob ein Schrittintervall dieses
+Datum benötigt. Ein reiner Übertrag verwendet die gespeicherten Schritte der Ausführung.
+[Abfrageumfang, Rangfolge und Übertrag](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+
 Für fällige Abläufe prüft `FlowCandidatePlan` die Startschlüssel gegen wartende Kandidaten und
 alle bereits gestarteten Läufe. Planung, Tageskarten und Editor verwenden die Schrittvorlagen
 ihrer jeweiligen Lesetransaktion auch zum Aufbau der Graphdefinition. `GraphFlowRuntime` prüft

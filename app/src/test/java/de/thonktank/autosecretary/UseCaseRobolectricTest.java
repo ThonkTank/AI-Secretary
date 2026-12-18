@@ -70,6 +70,7 @@ public final class UseCaseRobolectricTest {
 
     private volatile Runnable beforeTemplatesRead;
     private final List<String> queries = new CopyOnWriteArrayList<>();
+    private final List<Object> templateTaskIds = new ArrayList<>();
     private AppDatabase database;
     private RoomRepositoryFixture repository;
     private SequenceIds ids;
@@ -80,6 +81,8 @@ public final class UseCaseRobolectricTest {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, arguments) -> {
+                    if (sql.startsWith("SELECT * FROM task_steps WHERE taskId IN"))
+                        templateTaskIds.addAll(arguments);
                     if (beforeTemplatesRead != null && sql.startsWith("SELECT * FROM task_steps WHERE taskId =")) {
                         Runnable checkpoint = beforeTemplatesRead;
                         beforeTemplatesRead = null;
@@ -418,9 +421,78 @@ public final class UseCaseRobolectricTest {
             queries.clear();
             assertFalse(plan.execute());
             assertTrue(queries.stream().noneMatch(sql -> sql.startsWith("SELECT * FROM occurrence_steps")));
+            assertTrue(queries.stream().noneMatch(sql -> sql.contains("FROM task_steps ")));
             assertEquals(open, repository.today.openOccurrence(task).id);
         }
         repository.catalog.deleteTask(task);
+    }
+
+    @Test public void planningRequestsOnlyNewDatesAndKeepsTheCompleteSlotRanking() {
+        var app = new ApplicationUseCaseComposition(database, clock, () -> 0L, ids, ComboPolicySource.defaults());
+        var create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        for (int i = 0; i < 100; i++)
+            create.execute(TaskDefinition.basic("Bestand " + i, TaskSlot.MORNING,
+                    Recurrence.DAILY, 1, 0, List.of("A", "B")));
+        assertTrue(app.today.materializeDue.execute());
+
+        TaskId collision = create.execute(TaskDefinition.basic("Vorhanden", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Schon erledigt")));
+        repository.today.insertOccurrence(new Occurrence("existing", collision, TODAY, TaskSlot.MORNING,
+                OccurrenceState.COMPLETED, 101, TODAY));
+        TaskId due = create.execute(TaskDefinition.basic("Neu", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Nur dieser Schritt")));
+        templateTaskIds.clear();
+        queries.clear();
+        assertTrue(app.today.materializeDue.execute());
+        assertEquals(1, queries.stream().filter(sql -> sql.contains("FROM task_steps ")).count());
+        assertEquals(List.of(due.value), templateTaskIds);
+        assertEquals(TODAY.plusDays(1), repository.catalog.findTask(collision).nextDueOn);
+        var created = repository.today.openOccurrence(due);
+        assertEquals(102, created.sortOrder);
+        assertEquals("Nur dieser Schritt", repository.steps.occurrenceSteps(created.id).get(0).text);
+        assertFalse(app.today.materializeDue.execute());
+    }
+
+    @Test public void rolloverWithoutANewDueDateUsesOnlyTheFrozenSteps() {
+        var create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        TaskId task = create.execute(TaskDefinition.basic("Einmal", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, List.of("Ursprünglich")));
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        assertTrue(app.today.materializeDue.execute());
+        String original = repository.today.openOccurrence(task).id;
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE task_steps SET text='Geändert' WHERE taskId=?", new Object[]{task.value});
+        Clock tomorrow = new Clock() {
+            @Override public LocalDate today() { return TODAY.plusDays(1); }
+            @Override public LocalTime time() { return LocalTime.NOON; }
+        };
+        var next = new ApplicationUseCaseComposition(database, tomorrow, ids, ComboPolicySource.defaults());
+        queries.clear();
+        assertTrue(next.today.materializeDue.execute());
+        assertTrue(queries.stream().noneMatch(sql -> sql.contains("FROM task_steps ")));
+        var carried = repository.today.openOccurrence(task);
+        assertEquals(tomorrow.today(), carried.scheduledOn);
+        var step = repository.steps.occurrenceSteps(carried.id).get(0);
+        assertEquals("Ursprünglich", step.text);
+        assertEquals(original, step.originOccurrenceId);
+        assertFalse(next.today.materializeDue.execute());
+    }
+
+    @Test public void idlePlanningStillRejectsStepIntervalsWithoutAnAnchor() {
+        var create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        TaskId task = create.execute(TaskDefinition.basic("Intervall", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Schritt")));
+        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+                repository.placements, repository.flows, repository.transactions, clock, ids);
+        assertTrue(plan.execute());
+        var db = database.getOpenHelper().getWritableDatabase();
+        db.execSQL("UPDATE tasks SET cadenceAnchorOn=NULL WHERE id=?", new Object[]{task.value});
+        db.execSQL("UPDATE task_steps SET intervalDays=2 WHERE taskId=?", new Object[]{task.value});
+        var error = org.junit.Assert.assertThrows(IllegalStateException.class, plan::execute);
+        assertTrue(error.getMessage().contains("cadence anchor"));
     }
 
     @Test public void materializationLoadsOpenTasksAndTemplatesInBulk() {
