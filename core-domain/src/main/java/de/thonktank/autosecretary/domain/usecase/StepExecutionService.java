@@ -234,19 +234,27 @@ public final class StepExecutionService {
     enum CompletionInput { FILL_PLANNED, POSITIVE_ACTUALS }
 
     /** Final snapshots for harvest and the ordered receipts from this command only. */
-    record Batch(List<OccurrenceStep> steps, List<RewardBooking> bookings) {}
+    static final class Batch {
+        final List<OccurrenceStep> steps;
+        final List<RewardBooking> bookings;
+
+        private Batch(List<OccurrenceStep> steps, List<RewardBooking> bookings) {
+            this.steps = Collections.unmodifiableList(steps);
+            this.bookings = Collections.unmodifiableList(bookings);
+        }
+    }
 
     Batch completeBatch(CompletionSnapshot before, CompletionInput input, Set<String> held,
                         Supplier<String> transactionIds) {
-        Occurrence occurrence = before.occurrence();
+        Occurrence occurrence = before.occurrence;
         if (occurrence.kind == OccurrenceKind.FLOW_STEP)
             throw new IllegalArgumentException("Graph steps require their runtime transition");
-        List<OccurrenceStep> after = new ArrayList<>(before.steps().size());
+        List<OccurrenceStep> after = new ArrayList<>(before.steps.size());
         List<OccurrenceStep> completed = new ArrayList<>();
-        for (OccurrenceStep step : before.steps()) {
+        for (OccurrenceStep step : before.steps) {
             if (step.done || held.contains(step.id)
                     || (input == CompletionInput.POSITIVE_ACTUALS && !step.hasPositivePartialResult())
-                    || (step.repetitionProgress == null && before.ledger().activeStepOriginal(step.id) != null)) {
+                    || (step.repetitionProgress == null && before.ledger.activeStepOriginal(step.id) != null)) {
                 after.add(step);
                 continue;
             }

@@ -59,16 +59,26 @@ public final class RewardAccounting {
         Map<String, ComboProgress> accounts = new HashMap<>();
         for (ComboProgress combo : today.combosFor(owners)) accounts.put(combo.ownerId, combo);
         for (OccurrenceStep step : completed) {
-            StepAward award = award(before.occurrence(), step, transactionIds.get(), before.ledger(), before.day(),
+            StepAward award = award(before.occurrence, step, transactionIds.get(), before.ledger, before.day,
                     accounts.get(step.comboOwnerId));
             accounts.put(step.comboOwnerId, award.account);
             bookings.addAll(award.receipt.bookings);
         }
-        obligations.resolve(owners, before.task(), before.occurrence(), before.day());
+        obligations.resolve(owners, before.task, before.occurrence, before.day);
         return bookings;
     }
 
-    private record StepAward(RewardReceipt receipt, ComboProgress account, boolean positive) {}
+    private static final class StepAward {
+        final RewardReceipt receipt;
+        final ComboProgress account;
+        final boolean positive;
+
+        StepAward(RewardReceipt receipt, ComboProgress account, boolean positive) {
+            this.receipt = receipt;
+            this.account = account;
+            this.positive = positive;
+        }
+    }
 
     private StepAward award(Occurrence occurrence, OccurrenceStep step, String transactionId,
                             RewardLedger ledger, LocalDate day, ComboProgress stored) {
