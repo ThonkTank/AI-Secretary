@@ -331,6 +331,8 @@ jobs:
       candidate_apk_sha256: ${{ steps.candidate.outputs.apk_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -345,7 +347,7 @@ jobs:
           RELEASES="$RUNNER_TEMP/releases.json"
           PLAN="$RUNNER_TEMP/release-plan.json"
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add' > "$RELEASES"
-          python3 scripts/release/release_tool.py plan \
+          python3 scripts/release/release_tool.py plan --verify-history \
             --properties release/release.properties \
             --commit "$GITHUB_SHA" --releases "$RELEASES" --output "$PLAN"
           ACTION=$(jq -r .action "$PLAN")
@@ -584,6 +586,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
       - name: Require every selected signed upgrade result
         env:
           VERIFICATION_NEEDS: ${{ toJSON(needs) }}
@@ -602,14 +606,14 @@ jobs:
           RELEASES="$RUNNER_TEMP/releases.json"
           CURRENT_PLAN="$RUNNER_TEMP/current-release-plan.json"
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add' > "$RELEASES"
-          python3 scripts/release/release_tool.py plan \
+          python3 scripts/release/release_tool.py plan --verify-history \
             --properties release/release.properties \
             --commit "$GITHUB_SHA" --releases "$RELEASES" --output "$CURRENT_PLAN"
           ACTION=$(jq -r .action "$CURRENT_PLAN")
           if [ "$ACTION" = already_published ]; then
             exit 0
           fi
-          for FIELD in tag versionCode versionName packageName apkAsset metadataAsset signerSha256 commitSha; do
+          for FIELD in tag versionCode versionName packageName apkAsset metadataAsset signerSha256 commitSha productionTag productionCommit; do
             CURRENT=$(jq -er ".$FIELD" "$CURRENT_PLAN")
             TESTED=$(jq -er ".$FIELD" "$ARTIFACT_PLAN")
             if [ "$CURRENT" != "$TESTED" ]; then

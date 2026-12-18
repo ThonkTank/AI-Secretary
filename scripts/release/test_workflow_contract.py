@@ -354,7 +354,12 @@ class WorkflowContractTest(unittest.TestCase):
             "  queue: max\n",
             header,
         )
+        for phase in ("package", "publish"):
+            steps = job(phase)
+            self.assertLess(steps.index("fetch-depth: 0"), steps.index("release_tool.py plan"))
+            self.assertIn("release_tool.py plan --verify-history", steps)
         publish = job("publish")
+        self.assertIn("commitSha productionTag productionCommit; do", publish)
         self.assertLess(publish.index("Release plan changed"), publish.index("gh release create"))
 
     def test_main_reuses_only_content_identical_profile_matched_green_pr_verification(self):

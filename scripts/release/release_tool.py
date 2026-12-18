@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -188,6 +189,48 @@ def release_plan(contract: dict[str, str], commit: str, releases: list[dict]) ->
     }
 
 
+def latest_production_source(plan: dict, releases: list[dict]) -> dict:
+    """Planning and signed upgrades must agree on the latest immutable production source."""
+    prefix = plan["tagPrefix"]
+    candidates = []
+    for release in releases:
+        if release.get("draft") is not False or release.get("prerelease") is not False:
+            continue
+        tag = release.get("tag_name", "")
+        version = version_from_tag(tag, prefix)
+        if version is None:
+            continue
+        candidates.append((version, release))
+    if not candidates:
+        raise ReleaseContractError("Current published production source is missing")
+    highest = max(version for version, _ in candidates)
+    latest = [release for version, release in candidates if version == highest]
+    if len(latest) != 1:
+        raise ReleaseContractError("Current published source is ambiguous")
+    if highest >= plan["versionCode"]:
+        raise ReleaseContractError("Candidate must be newer than current published source")
+    release = latest[0]
+    if not COMMIT.fullmatch(release.get("target_commitish") or ""):
+        raise ReleaseContractError("Current release does not pin an immutable commit")
+    return release
+
+
+def bind_production_source(plan: dict, releases: list[dict]) -> dict:
+    """Queue order is not commit order. Never turn an old commit into a newer update."""
+    if plan["action"] == "already_published":
+        return plan
+    source = latest_production_source(plan, releases)
+    base = source["target_commitish"]
+    candidate = plan["commitSha"]
+    result = subprocess.run(["git", "merge-base", "--is-ancestor", base, candidate], capture_output=True)
+    if result.returncode == 1 or base == candidate:
+        raise ReleaseContractError(
+            f"Release ancestry rejected: {candidate} does not advance {source['tag_name']} ({base})")
+    if result.returncode != 0:
+        raise ReleaseContractError(f"Cannot verify release ancestry for {base} and {candidate}")
+    return dict(plan, productionTag=source["tag_name"], productionCommit=base)
+
+
 def build_metadata(plan: dict, apk: Path) -> dict:
     size = apk.stat().st_size
     if size <= 0 or size > MAX_APK_BYTES:
@@ -283,6 +326,8 @@ def command_plan(args) -> None:
     contract = read_properties(args.properties)
     releases = load_json(args.releases) if args.releases else []
     plan = release_plan(contract, args.commit, releases)
+    if args.verify_history:
+        plan = bind_production_source(plan, releases)
     write_json(args.output, plan)
 
 
@@ -314,6 +359,8 @@ def parser() -> argparse.ArgumentParser:
     plan.add_argument("--commit", required=True)
     plan.add_argument("--releases", type=Path)
     plan.add_argument("--output", type=Path, required=True)
+    plan.add_argument("--verify-history", action="store_true",
+                      help="Require a complete Git history and bind the current production source")
     plan.set_defaults(handler=command_plan)
 
     metadata = commands.add_parser("metadata")

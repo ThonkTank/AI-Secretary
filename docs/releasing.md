@@ -154,8 +154,19 @@ der Paketierung und der signierten Upgrades kein zweiter solcher Lauf dieselbe n
 Version einplanen. Das gilt auch für manuelle Starts auf `main`. PRs laufen weiterhin
 getrennt nach Commit. [GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)
 lässt mit `queue: max` bis zu 100 wartende Läufe zu. Die Einreihung richtet sich nach
-dem Wartebeginn. Prüfe bei einem Wiederanlauf deshalb, ob der Commit noch zur
-gewünschten Veröffentlichung gehört.
+dem Wartebeginn und kann von der Commit-Reihenfolge abweichen.
+
+Vor Paketierung und Veröffentlichung prüft `release_tool.py plan --verify-history`
+die vollständige Git-Historie. Der Commit der höchsten stabilen Produktionsversion
+muss ein Vorfahr des Kandidaten sein. Beide Schritte verwenden dieselbe Quellauswahl
+wie das signierte Upgrade. Der Planvergleich bindet zusätzlich Tag und Commit dieser
+Quelle. Damit kann ein verspäteter älterer Stand keine höhere Version erhalten.
+Bereits veröffentlichte Commits bleiben ohne erneute Veröffentlichung.
+
+Bei abgelehnter Abstammung prüfe den im Fehler genannten Commit und das aktuelle
+Produktions-Tag. Einen überholten Lauf nicht wiederholen. Für eine gewollte Rücknahme
+eine neue Änderung auf aktuellem `main` durch den regulären PR-Prozess führen.
+Fehlt die Git-Historie, zuerst den vollständigen Checkout wiederherstellen.
 
 Der aktuelle Releaseplan wird vor der Veröffentlichung weiterhin erneut geprüft. Passt er
 inzwischen nicht mehr zum Kandidaten, muss neu paketiert und geprüft werden. Ein Wiederanlauf
