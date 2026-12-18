@@ -12,6 +12,7 @@ import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
+import de.thonktank.autosecretary.domain.model.TaskTitle;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 
 /** Typed, semantic baseline used for dirty checking. */
@@ -34,7 +35,8 @@ public final class TaskDraftSnapshot {
     private final boolean legacyDifferent;
 
     private TaskDraftSnapshot(TaskEditorDraft draft, boolean legacyDifferent) {
-        title = draft.title.trim(); slot = draft.slot; estimatedMinutes = draft.estimatedMinutes;
+        title = TaskTitle.normalize(draft.title);
+        slot = draft.slot; estimatedMinutes = draft.estimatedMinutes;
         recurrence = draft.recurrence; intervalDays = draft.intervalDays;
         weekdayMask = draft.weekdayMask; timeOfDayMask = draft.timeOfDayMask;
         boundKind = draft.boundKind; boundUntilOn = draft.boundUntilOn;

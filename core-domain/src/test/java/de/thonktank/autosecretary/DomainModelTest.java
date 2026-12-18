@@ -24,6 +24,20 @@ import java.util.Collections;
 import java.util.List;
 
 public final class DomainModelTest {
+    @Test public void taskAndDefinitionValidateTheTrimmedTitleWithoutTruncating() {
+        String limit = "x".repeat(118) + "🚀";
+        TaskDefinition definition = TaskDefinition.basic(" " + limit + " ", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, List.of());
+        assertEquals(limit, definition.title);
+        Task task = Task.create(TaskId.of("title"), definition, LocalDate.of(2026, 8, 15), 1L);
+        assertEquals(limit, task.edit(" " + limit + " ", 1L).title);
+        for (String invalid : Arrays.asList(null, "   ", limit + "x")) {
+            assertThrows(IllegalArgumentException.class, () -> TaskDefinition.basic(
+                    invalid, TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of()));
+            assertThrows(IllegalArgumentException.class, () -> task.edit(invalid, 1L));
+        }
+    }
+
     @Test public void slotsHaveTheEstablishedDayOrder() {
         assertEquals(0, TaskSlot.MORNING.rank);
         assertEquals(1, TaskSlot.MIDDAY.rank);
