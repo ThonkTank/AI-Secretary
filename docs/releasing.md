@@ -10,6 +10,11 @@ grüne PR-Nachweise mit gleicher Soak-Entscheidung übernehmen. Jeder Produktrel
 0.2.226 und vom letzten veröffentlichten Offline-Release. Sind beide Quellen identisch,
 genügt ein Lauf.
 
+Die native Interaktionssuite läuft auf dem Software-Renderer mit 30 Hz. Damit bleibt bei
+dauerhaft animiertem Hintergrund Zeit zwischen Frames für die Leerlaufabfragen von
+ActivityScenario. Die drei Animationsskalen bleiben auf 1,0. Der separate Gesten-Soak
+und die signierten Upgradeprüfungen behalten ihren bisherigen Bildtakt.
+
 ## Dauerhafter Signaturschlüssel
 
 Das Repository verwendet diese Actions-Secrets:

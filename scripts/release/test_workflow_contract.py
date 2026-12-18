@@ -493,6 +493,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("api-level: ${{ needs.release_scope.outputs.native_api }}", android)
         self.assertIn("script: python3 scripts/ci/native_instrumentation_clock.py", android)
         self.assertIn("-timezone Etc/UTC", android)
+        self.assertIn("-vsync-rate 30", android)
         self.assertIn("disable-animations: false", android)
         self.assertIn('INSTRUMENTATION_ANIMATION_SCALE: "1.0"', android)
         self.assertIn('INSTRUMENTATION_FULL_SUITE: "true"', android)

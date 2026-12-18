@@ -218,7 +218,8 @@ jobs:
           disk-size: 6G
           channel: canary
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
+          # Leave idle frames for ActivityScenario while software-rendering continuous animations.
+          emulator-options: -no-window -vsync-rate 30 -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
           pre-emulator-launch-script: adb start-server
           script: python3 scripts/ci/native_instrumentation_clock.py
       - name: Require identical test APKs after device execution
