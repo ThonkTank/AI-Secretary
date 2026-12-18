@@ -1,7 +1,5 @@
 package de.thonktank.autosecretary.domain.today;
 
-import de.thonktank.autosecretary.domain.model.OccurrenceStep;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -18,17 +16,22 @@ public final class TodayStepMoveResult {
     }
 
     public final Status status;
-    public final List<OccurrenceStep> orderedSteps;
+    public final List<String> orderedStepIds;
     public final List<String> openStepIds;
     public final List<TodayStepPositionUpdate> positionUpdates;
 
-    public TodayStepMoveResult(Status status, List<OccurrenceStep> orderedSteps,
+    public TodayStepMoveResult(Status status, List<String> orderedStepIds,
                                List<String> openStepIds,
                                List<TodayStepPositionUpdate> positionUpdates) {
         this.status = status;
-        this.orderedSteps = Collections.unmodifiableList(new ArrayList<>(orderedSteps));
+        this.orderedStepIds = Collections.unmodifiableList(new ArrayList<>(orderedStepIds));
         this.openStepIds = Collections.unmodifiableList(new ArrayList<>(openStepIds));
         this.positionUpdates = Collections.unmodifiableList(new ArrayList<>(positionUpdates));
+    }
+
+    public static TodayStepMoveResult missingStep() {
+        return new TodayStepMoveResult(Status.INVALID_TARGET, Collections.emptyList(),
+                Collections.emptyList(), Collections.emptyList());
     }
 
     public boolean moved() { return status == Status.MOVED; }

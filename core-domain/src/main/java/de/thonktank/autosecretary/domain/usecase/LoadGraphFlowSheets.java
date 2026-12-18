@@ -236,7 +236,7 @@ public final class LoadGraphFlowSheets {
         RewardLedger ledger = new RewardLedger(bookings);
         int delta = RewardPolicy.stepXp(combo);
         if (offer.repetitionProgress != null)
-            delta = RewardPolicy.recordedStep(offer, ledger, delta).deltaXp;
+            delta = RewardPolicy.recordedStep(offer, ledger.stepBalance(offer.id), delta).deltaXp;
         else if (ledger.activeStepOriginal(offer.id) != null) return null;
         // Only the new booking changes the run-wide owner balance. The snapshot may include part of it.
         long total = Math.addExact(balance, delta);

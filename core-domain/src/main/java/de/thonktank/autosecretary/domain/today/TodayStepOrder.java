@@ -2,102 +2,86 @@ package de.thonktank.autosecretary.domain.today;
 
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
-import de.thonktank.autosecretary.domain.model.OccurrenceStep;
+import de.thonktank.autosecretary.domain.today.TodayStepMoveResult.Status;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
-/** Repository-free permutation of open slots in one occurrence snapshot. */
+/** Only the execution's positions and canonical completion flags participate in a move. */
 public final class TodayStepOrder {
-    private TodayStepOrder() { }
+    public static final class Entry {
+        public final String id;
+        public final int position;
+        public final boolean done;
 
-    public static TodayStepMoveResult move(TodayOccurrenceSnapshot snapshot,
-                                           String movingStepId, String beforeStepId) {
-        Occurrence occurrence = snapshot.occurrence;
-        OccurrenceStep beforeStep = snapshot.resolvedTarget;
-        List<OccurrenceStep> current = new ArrayList<>(snapshot.steps);
-        OccurrenceStep moving = find(current, movingStepId);
-        if (moving == null)
-            return result(TodayStepMoveResult.Status.INVALID_TARGET, current);
-        if (moving.done)
-            return result(TodayStepMoveResult.Status.STEP_ALREADY_DONE, current);
-        if (occurrence == null || occurrence.state != OccurrenceState.OPEN
-                || !occurrence.id.equals(moving.occurrenceId))
-            return result(TodayStepMoveResult.Status.OCCURRENCE_CLOSED, current);
-        if (beforeStepId != null && beforeStep == null)
-            return result(TodayStepMoveResult.Status.INVALID_TARGET, current);
-        if (beforeStep != null && !moving.occurrenceId.equals(beforeStep.occurrenceId))
-            return result(TodayStepMoveResult.Status.TARGET_IN_OTHER_OCCURRENCE, current);
-        if (beforeStep != null && (beforeStep.done || find(current, beforeStep.id) == null))
-            return result(TodayStepMoveResult.Status.INVALID_TARGET, current);
-        if (beforeStep != null && beforeStep.id.equals(moving.id))
-            return result(TodayStepMoveResult.Status.NO_CHANGE, current);
-
-        List<OccurrenceStep> open = open(current);
-        int source = indexOf(open, moving.id);
-        if (source < 0) return result(TodayStepMoveResult.Status.INVALID_TARGET, current);
-        open.remove(source);
-        int target = beforeStepId == null ? open.size() : indexOf(open, beforeStep.id);
-        if (target < 0) return result(TodayStepMoveResult.Status.INVALID_TARGET, current);
-        open.add(target, moving);
-        return apply(current, open);
-    }
-
-    private static TodayStepMoveResult apply(List<OccurrenceStep> current, List<OccurrenceStep> open) {
-        if (sameIds(open(current), open))
-            return result(TodayStepMoveResult.Status.NO_CHANGE, current);
-        Map<String, OccurrenceStep> originals = new HashMap<>();
-        for (OccurrenceStep step : current) originals.put(step.id, step);
-        List<OccurrenceStep> ordered = new ArrayList<>();
-        List<TodayStepPositionUpdate> updates = new ArrayList<>();
-        int openIndex = 0;
-        for (int position = 0; position < current.size(); position++) {
-            OccurrenceStep value = current.get(position).done
-                    ? current.get(position) : open.get(openIndex++);
-            OccurrenceStep positioned = value.position == position
-                    ? value : value.relocate(value.occurrenceId, position);
-            ordered.add(positioned);
-            OccurrenceStep original = originals.get(positioned.id);
-            if (original.position != position)
-                updates.add(new TodayStepPositionUpdate(positioned.id, position));
+        public Entry(String id, int position, boolean done) {
+            this.id = id;
+            this.position = position;
+            this.done = done;
         }
-        return new TodayStepMoveResult(TodayStepMoveResult.Status.MOVED, ordered,
-                ids(open(ordered)), updates);
     }
 
-    private static TodayStepMoveResult result(TodayStepMoveResult.Status status,
-                                               List<OccurrenceStep> current) {
-        return new TodayStepMoveResult(status, current, ids(open(current)),
-                new ArrayList<>());
+    private final String occurrenceId;
+    private final List<Entry> slots;
+    private final List<Entry> open;
+
+    public TodayStepOrder(String occurrenceId, List<Entry> slots) {
+        this.occurrenceId = occurrenceId;
+        this.slots = new ArrayList<>(slots);
+        open = new ArrayList<>();
+        for (Entry entry : slots) if (!entry.done) open.add(entry);
     }
 
-    private static OccurrenceStep find(List<OccurrenceStep> values, String id) {
-        if (id == null) return null;
-        for (OccurrenceStep value : values) if (value.id.equals(id)) return value;
-        return null;
+    public List<String> openStepIds() { return ids(open); }
+
+    public TodayStepMoveResult moveToFront(Occurrence occurrence, String movingId) {
+        return move(occurrence, movingId, open.isEmpty() ? null : open.get(0).id, occurrenceId);
     }
 
-    private static List<OccurrenceStep> open(List<OccurrenceStep> values) {
-        List<OccurrenceStep> result = new ArrayList<>();
-        for (OccurrenceStep value : values) if (!value.done) result.add(value);
-        return result;
+    /** A null target means append. A missing target must not become an append. */
+    public TodayStepMoveResult move(Occurrence occurrence, String movingId, String beforeId,
+                                    String targetOccurrenceId) {
+        int source = indexOf(open, movingId);
+        if (source < 0)
+            return unchanged(indexOf(slots, movingId) < 0 ? Status.INVALID_TARGET : Status.STEP_ALREADY_DONE);
+        if (occurrence == null || occurrence.state != OccurrenceState.OPEN || !occurrence.id.equals(occurrenceId))
+            return unchanged(Status.OCCURRENCE_CLOSED);
+        if (beforeId != null && targetOccurrenceId == null) return unchanged(Status.INVALID_TARGET);
+        if (beforeId != null && !occurrenceId.equals(targetOccurrenceId))
+            return unchanged(Status.TARGET_IN_OTHER_OCCURRENCE);
+        int target = beforeId == null ? open.size() : indexOf(open, beforeId);
+        if (target < 0) return unchanged(Status.INVALID_TARGET);
+        if (target > source) target--;
+        if (target == source) return unchanged(Status.NO_CHANGE);
+
+        List<Entry> reordered = new ArrayList<>(open);
+        Entry moving = reordered.remove(source);
+        reordered.add(target, moving);
+        List<String> ordered = new ArrayList<>();
+        List<TodayStepPositionUpdate> updates = new ArrayList<>();
+        int next = 0;
+        for (Entry slot : slots) {
+            Entry value = slot.done ? slot : reordered.get(next++);
+            int position = ordered.size();
+            if (value.position != position) updates.add(new TodayStepPositionUpdate(value.id, position));
+            ordered.add(value.id);
+        }
+        return new TodayStepMoveResult(Status.MOVED, ordered, ids(reordered), updates);
     }
 
-    private static int indexOf(List<OccurrenceStep> values, String id) {
-        for (int index = 0; index < values.size(); index++)
-            if (values.get(index).id.equals(id)) return index;
+    private TodayStepMoveResult unchanged(Status status) {
+        return new TodayStepMoveResult(status, ids(slots), openStepIds(), Collections.emptyList());
+    }
+
+    private static int indexOf(List<Entry> values, String id) {
+        for (int i = 0; i < values.size(); i++) if (values.get(i).id.equals(id)) return i;
         return -1;
     }
 
-    private static List<String> ids(List<OccurrenceStep> values) {
-        List<String> result = new ArrayList<>();
-        for (OccurrenceStep value : values) result.add(value.id);
+    private static List<String> ids(List<Entry> entries) {
+        List<String> result = new ArrayList<>(entries.size());
+        for (Entry entry : entries) result.add(entry.id);
         return result;
-    }
-
-    private static boolean sameIds(List<OccurrenceStep> left, List<OccurrenceStep> right) {
-        return ids(left).equals(ids(right));
     }
 }

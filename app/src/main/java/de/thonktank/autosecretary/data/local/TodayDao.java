@@ -112,6 +112,34 @@ public interface TodayDao {
     @RawQuery List<FlowBalance> flowBalances(SupportSQLiteQuery query);
     @Query("UPDATE reward_bookings SET effectiveOccurrenceId=:occurrenceId WHERE occurrenceStepId=:occurrenceStepId")
     void assignRewardBookings(String occurrenceStepId, String occurrenceId);
+    // Match RewardLedger's last unreversed original. A reversal can sort before it,
+    // and only a reversal on this same effective occurrence suppresses the original.
+    // Without the step index SQLite can scan every non-reversal in the database.
+    String STEP_VESSEL = " FROM reward_bookings b INDEXED BY index_reward_bookings_occurrenceStepId "
+            + "WHERE b.occurrenceStepId=:stepId "
+            + "AND b.effectiveOccurrenceId=:occurrenceId AND b.target='VESSEL' ";
+
+    @Query("SELECT b.*" + STEP_VESSEL + "AND b.reversesBookingId IS NULL AND NOT EXISTS ("
+            + "SELECT 1 FROM reward_bookings r WHERE r.reversesBookingId=b.id "
+            + "AND r.effectiveOccurrenceId=b.effectiveOccurrenceId) ORDER BY b.bookedOn DESC,b.id DESC LIMIT 1")
+    RewardBookingEntity activeStepOriginal(String occurrenceId, String stepId);
+
+    final class StepBalanceRow {
+        public int xp;
+        public int combo;
+        public Integer plannedXp;
+    }
+
+    // Reversals and orphan adjustments contribute signed deltas and can retain the plan.
+    @Query("SELECT COALESCE(SUM(b.xpDelta),0) AS xp, COALESCE(SUM(b.comboPointDelta),0) AS combo, "
+            + "(SELECT b.plannedXp" + STEP_VESSEL + "AND b.plannedXp IS NOT NULL "
+            + "ORDER BY b.bookedOn DESC,b.id DESC LIMIT 1) AS plannedXp" + STEP_VESSEL)
+    StepBalanceRow stepBalance(String occurrenceId, String stepId);
+
+    @Query("SELECT COALESCE(SUM(xpDelta),0) FROM reward_bookings "
+            + "WHERE effectiveOccurrenceId=:occurrenceId AND target='VESSEL'")
+    long vesselXp(String occurrenceId);
+
     @Query("SELECT * FROM reward_bookings WHERE effectiveOccurrenceId=:occurrenceId ORDER BY bookedOn,id")
     List<RewardBookingEntity> rewardBookings(String occurrenceId);
     @Query("SELECT * FROM reward_bookings WHERE effectiveOccurrenceId IN (:occurrenceIds) ORDER BY bookedOn,id")

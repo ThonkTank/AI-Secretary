@@ -55,6 +55,23 @@ public final class RewardLedger {
         netHeadXp = head;
     }
 
+    /** The signed inputs for one quantity correction, independent of any sibling's earnings. */
+    public static final class StepBalance {
+        public final int xp;
+        public final int combo;
+        public final Integer plannedXp;
+
+        public StepBalance(int xp, int combo, Integer plannedXp) {
+            this.xp = xp;
+            this.combo = combo;
+            this.plannedXp = plannedXp == null ? null : Math.max(0, plannedXp);
+        }
+    }
+
+    public StepBalance stepBalance(String stepId) {
+        return new StepBalance(stepVesselXp(stepId), stepVesselCombo(stepId), stepVesselPlan(stepId));
+    }
+
     public int netVesselXp() { return balance.netVesselXp(); }
     public int netHeadXp() { return bounded(netHeadXp); }
     public int collectedStepXp() { return bounded(balance.collected); }

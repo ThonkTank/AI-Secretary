@@ -5,7 +5,6 @@ import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
-import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.SetResult;
 import de.thonktank.autosecretary.domain.model.Task;
@@ -15,9 +14,7 @@ import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 import de.thonktank.autosecretary.domain.today.AdvanceTodayStepResult;
 import de.thonktank.autosecretary.domain.today.StepExecutionResult;
-import de.thonktank.autosecretary.domain.today.TodayOccurrenceSnapshot;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
-import de.thonktank.autosecretary.domain.today.TodayStepOrder;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.usecase.RewardAccounting.ResultAction;
 
@@ -120,7 +117,7 @@ public final class StepExecutionService {
             flows.onStepCompleted(occurrence, changed, null, day);
             finalizeZeroOccurrenceIfComplete(occurrence, day);
             return result(StepExecutionResult.Status.COMPLETED,
-                    steps.findOccurrenceStep(stepId), reward);
+                    changed, reward);
         }
         return new StepExecutionResult(StepExecutionResult.Status.RECORDED, changed, reward,
                 restPause.startAfterRecordedSet(changed));
@@ -171,32 +168,31 @@ public final class StepExecutionService {
                         Collections.emptyList(), RewardReceipt.none());
             if (step.done)
                 return advance(AdvanceTodayStepResult.Status.STEP_ALREADY_DONE, null,
-                        openIds(step.occurrenceId), RewardReceipt.none());
+                        steps.stepOrder(step.occurrenceId).openStepIds(), RewardReceipt.none());
             Occurrence occurrence = today.findOccurrence(step.occurrenceId);
             if (occurrence == null || occurrence.state != OccurrenceState.OPEN)
                 return advance(AdvanceTodayStepResult.Status.OCCURRENCE_CLOSED, null,
-                        openIds(step.occurrenceId), RewardReceipt.none());
+                        steps.stepOrder(step.occurrenceId).openStepIds(), RewardReceipt.none());
             if (step.repetitionProgress == null) {
                 RewardReceipt reward = completeStep(occurrence, step, null, day);
                 return advance(AdvanceTodayStepResult.Status.STEP_COMPLETED, null,
-                        openIds(step.occurrenceId), reward);
+                        steps.stepOrder(step.occurrenceId).openStepIds(), reward);
             }
 
             Integer planned = step.prescribedRepetitions();
             if (planned == null)
                 return advance(AdvanceTodayStepResult.Status.NO_PLANNED_VALUE, null,
-                        openIds(step.occurrenceId), RewardReceipt.none());
+                        steps.stepOrder(step.occurrenceId).openStepIds(), RewardReceipt.none());
             OccurrenceStep changed = step.recordRepetitionResult(planned);
             steps.updateExecutionProgress(step, changed);
             RewardReceipt reward = recordReward(occurrence, changed, ResultAction.CONFIRM, day);
             if (changed.done) {
                 flows.onStepCompleted(occurrence, changed, null, day);
                 return advance(AdvanceTodayStepResult.Status.STEP_COMPLETED, planned,
-                        openIds(step.occurrenceId), reward);
+                        steps.stepOrder(step.occurrenceId).openStepIds(), reward);
             }
-            moveToFirstOpen(occurrence, changed.id);
             return advance(AdvanceTodayStepResult.Status.PROGRESS_RECORDED, planned,
-                    openIds(step.occurrenceId), reward);
+                    moveToFirstOpen(occurrence, changed.id), reward);
         });
     }
 
@@ -238,16 +234,13 @@ public final class StepExecutionService {
     }
 
     private RewardReceipt recordReward(Occurrence occurrence, OccurrenceStep step, ResultAction action, LocalDate day) {
-        return rewards.recordStep(occurrence, step, newId(),
-                new RewardLedger(today.rewardBookings(occurrence.id)), day, action);
+        return rewards.recordStep(occurrence, step, newId(), day, action);
     }
 
     private void finalizeZeroOccurrenceIfComplete(Occurrence occurrence, LocalDate day) {
         if (occurrence == null || occurrence.state != OccurrenceState.OPEN) return;
         if (occurrence.kind == OccurrenceKind.FLOW_STEP) return;
-        var current = steps.occurrenceSteps(occurrence.id);
-        if (current.stream().anyMatch(step -> !step.done)) return;
-        if (new RewardLedger(today.rewardBookings(occurrence.id)).netVesselXp() != 0) return;
+        if (steps.hasOpenSteps(occurrence.id) || today.vesselXp(occurrence.id) != 0) return;
         closeZeroOccurrence(occurrence, catalog.findTask(occurrence.taskId), day);
     }
 
@@ -264,32 +257,17 @@ public final class StepExecutionService {
         if (occurrence == null || occurrence.state != OccurrenceState.OPEN || !step.done)
             return RewardReceipt.none();
         if (!flows.canReopenStep(occurrence, step)) return RewardReceipt.none();
-        RewardBooking original = new RewardLedger(today.rewardBookings(occurrence.id)).activeStepOriginal(step.id);
+        RewardBooking original = today.activeStepOriginal(step);
         if (original == null) return RewardReceipt.none();
         RewardReceipt receipt = rewards.reverse(occurrence, original, day);
         steps.updateExecutionProgress(step, states.reopenStep(occurrence, step));
         return receipt;
     }
 
-    private void moveToFirstOpen(Occurrence occurrence, String stepId) {
-        List<OccurrenceStep> all = steps.occurrenceSteps(occurrence.id);
-        OccurrenceStep moving = null;
-        OccurrenceStep first = null;
-        for (OccurrenceStep value : all) {
-            if (value.id.equals(stepId)) moving = value;
-            else if (!value.done && first == null) first = value;
-        }
-        if (moving == null || first == null) return;
-        TodayStepMoveResult move = TodayStepOrder.move(
-                new TodayOccurrenceSnapshot(occurrence, all, first), stepId, first.id);
+    private List<String> moveToFirstOpen(Occurrence occurrence, String stepId) {
+        TodayStepMoveResult move = steps.stepOrder(occurrence.id).moveToFront(occurrence, stepId);
         if (move.moved()) steps.updateOccurrenceStepPositions(move.positionUpdates);
-    }
-
-    private List<String> openIds(String occurrenceId) {
-        List<String> result = new ArrayList<>();
-        for (OccurrenceStep value : steps.occurrenceSteps(occurrenceId))
-            if (!value.done) result.add(value.id);
-        return result;
+        return move.openStepIds;
     }
 
     private static StepExecutionResult result(StepExecutionResult.Status status,

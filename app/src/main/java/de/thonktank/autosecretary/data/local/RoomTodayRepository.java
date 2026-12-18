@@ -9,7 +9,9 @@ import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
+import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
 import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.TaskId;
@@ -172,6 +174,20 @@ public final class RoomTodayRepository implements TodayRepository {
     @Override public RewardBooking findRewardBooking(String id) {
         RewardBookingEntity value = dao.ledgerRewardBooking(id);
         return value == null ? null : booking(value);
+    }
+
+    @Override public RewardBooking activeStepOriginal(OccurrenceStep step) {
+        var row = dao.activeStepOriginal(step.occurrenceId, step.id);
+        return row == null ? null : booking(row);
+    }
+
+    @Override public RewardLedger.StepBalance stepBalance(OccurrenceStep step) {
+        var row = dao.stepBalance(step.occurrenceId, step.id);
+        return new RewardLedger.StepBalance(row.xp, row.combo, row.plannedXp);
+    }
+
+    @Override public long vesselXp(String occurrenceId) {
+        return dao.vesselXp(occurrenceId);
     }
 
     @Override public List<RewardBooking> rewardBookings(String occurrenceId) {
