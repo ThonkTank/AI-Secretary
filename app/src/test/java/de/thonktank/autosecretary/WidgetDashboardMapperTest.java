@@ -2,6 +2,7 @@ package de.thonktank.autosecretary;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNotNull;
 
 import android.content.Context;
@@ -15,6 +16,8 @@ import org.robolectric.annotation.Config;
 
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.Collections;
 
 import de.thonktank.autosecretary.domain.model.Dashboard;
@@ -28,6 +31,7 @@ import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
 import de.thonktank.autosecretary.widget.WidgetDashboardMapper;
 import de.thonktank.autosecretary.widget.WidgetDashboardUiModel;
@@ -36,6 +40,27 @@ import de.thonktank.autosecretary.widget.WidgetDashboardUiModel;
 @Config(sdk = 35)
 public final class WidgetDashboardMapperTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 20);
+
+    @Test public void savedOrderAndDeadlineDetermineTheWidgetFocusAndMarker() {
+        var mapper = new WidgetDashboardMapper(new AndroidUiTextProvider(ApplicationProvider.getApplicationContext()));
+        Task first = task("first", "Erste", 1);
+        Task invoice = Task.restore(TaskId.of("invoice"), "Rechnung", Recurrence.ONCE, 1, 0,
+                false, "", false, false, TODAY, null, null, TODAY, 2, false,
+                null, TaskBoundKind.FOREVER, null, null, null, TODAY.plusDays(1), "");
+        var old = new Occurrence("old", invoice.id, TODAY.minusDays(2), TaskSlot.EVENING,
+                OccurrenceState.OPEN, 0, null);
+        var earlier = new Occurrence("earlier", first.id, TODAY.minusDays(3), TaskSlot.MORNING,
+                OccurrenceState.OPEN, 0, null);
+        var position = new TodayPlacement(TodayPlacement.Kind.OCCURRENCE, old.id, TODAY, TaskSlot.MORNING, 0);
+        Dashboard dashboard = new Dashboard(0, List.of(
+                new DashboardTask(first, earlier, List.of(), false),
+                new DashboardTask(invoice, old, List.of(), false)), Map.of(), List.of(), List.of(), List.of(position));
+        var result = mapper.map(dashboard, TODAY);
+        assertEquals("Rechnung", result.focus.title);
+        assertEquals("Erste", result.afterTitle);
+        assertFalse(result.focus.overdue);
+        assertTrue(mapper.map(dashboard, TODAY.plusDays(2)).focus.overdue);
+    }
 
     @Test public void mapsDomainStraightIntoWidgetOwnedContent() {
         Context context = ApplicationProvider.getApplicationContext();
