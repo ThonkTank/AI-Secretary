@@ -59,6 +59,19 @@ public final class DomainModelTest {
                 new TaskScheduleEntry("other", first, TaskSlot.MORNING, 2_048L))));
     }
 
+    @Test public void scheduleRanksBreakTiesByEntryIdAndRestartForEachSlot() {
+        TaskId first = TaskId.of("first");
+        TaskId second = TaskId.of("second");
+        TaskSchedule schedule = new TaskSchedule(List.of(
+                new TaskScheduleEntry("b", first, TaskSlot.MORNING, 42),
+                new TaskScheduleEntry("a", second, TaskSlot.MORNING, 42),
+                new TaskScheduleEntry("c", first, TaskSlot.EVENING, 42)));
+
+        assertEquals(java.util.Map.of(second, 1, first, 2), schedule.ranks(TaskSlot.MORNING));
+        assertEquals(java.util.Map.of(first, 1), schedule.ranks(TaskSlot.EVENING));
+        assertThrows(UnsupportedOperationException.class, () -> schedule.ranks(TaskSlot.MORNING).clear());
+    }
+
     @Test public void taskScheduleOwnsPrimaryPlacementAndDeterministicMoveOrdering() {
         TaskId first = TaskId.of("first");
         TaskId second = TaskId.of("second");
