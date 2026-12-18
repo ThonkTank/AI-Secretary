@@ -18,8 +18,4 @@ public final class ScheduleMoveRequest {
         this.targetSlot = targetSlot;
         this.beforeEntryId = beforeEntryId;
     }
-
-    public static ScheduleMoveRequest toEnd(String entryId, TaskSlot targetSlot) {
-        return new ScheduleMoveRequest(ScheduleEntryId.of(entryId), targetSlot, Optional.empty());
-    }
 }

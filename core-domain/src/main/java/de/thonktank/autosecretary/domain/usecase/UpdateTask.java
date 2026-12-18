@@ -88,8 +88,7 @@ public final class UpdateTask {
         LocalDate nextDue = planningCursor(current, edited);
         catalog.updateTask(current.editDefinition(edited, current.catalogOrder, nextDue));
         if (!live.steps.equals(edited.steps)) syncTemplates(id, existing, edited.steps);
-        if (!schedule.slots(id).equals(TaskSchedule.desiredSlots(edited)))
-            new TaskScheduleService(catalog, today, transactions, ids).sync(current, edited);
+        new TaskScheduleService(catalog, today, transactions, ids).sync(id, schedule, edited);
     }
 
     private LocalDate planningCursor(Task current, TaskDefinition edited) {

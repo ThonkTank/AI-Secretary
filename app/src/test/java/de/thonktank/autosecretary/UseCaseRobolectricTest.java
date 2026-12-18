@@ -166,6 +166,38 @@ public final class UseCaseRobolectricTest {
         }
     }
 
+    @Test public void creationAndEditReadOnlySlotMaximaAndTheEditedSchedule() {
+        var create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        create.execute(TaskDefinition.basic("Früh", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        create.execute(TaskDefinition.basic("Mittags", TaskSlot.MIDDAY, Recurrence.DAILY, 1, 0, List.of()));
+
+        queries.clear();
+        TaskId id = create.execute(routineAt(TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit));
+        assertEquals(2, queries.stream().filter(sql -> sql.contains("FROM task_schedule_entries")).count());
+        assertTrue(queries.toString(), queries.stream().filter(sql -> sql.contains("FROM task_schedule_entries"))
+                .allMatch(sql -> sql.contains("MAX(displayOrder)")));
+        var original = new TaskSchedule(repository.catalog.scheduleEntries(id)).placements(id);
+        assertEquals(2_048L, original.get(0).displayOrder);
+        assertEquals(1_024L, original.get(1).displayOrder);
+
+        queries.clear();
+        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.transactions, ids, clock)
+                .execute(id, routineAt(TimeOfDay.MIDDAY.bit | TimeOfDay.EVENING.bit));
+        assertEquals(2, queries.stream().filter(sql -> sql.contains("FROM task_schedule_entries")).count());
+        var edited = new TaskSchedule(repository.catalog.scheduleEntries(id)).placements(id);
+        assertEquals(2, edited.size());
+        assertEquals(TaskSlot.MIDDAY, edited.get(0).slot);
+        assertEquals(2_048L, edited.get(0).displayOrder);
+        assertEquals(original.get(1).id, edited.get(1).id);
+        assertEquals(1_024L, edited.get(1).displayOrder);
+    }
+
+    private static TaskDefinition routineAt(int mask) {
+        return new TaskDefinition("Routine", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                mask, TaskBoundKind.FOREVER, null, null, null, null, "", List.of());
+    }
+
     @Test public void editorCatalogAndTodayReadTheSameCanonicalSchedule() {
         TaskDefinition definition = new TaskDefinition("Mehrfach", 20, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0,
