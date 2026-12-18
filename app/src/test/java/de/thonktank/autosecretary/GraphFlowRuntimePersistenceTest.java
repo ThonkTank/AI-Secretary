@@ -9,6 +9,7 @@ import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.*;
 import de.thonktank.autosecretary.domain.usecase.*;
 import de.thonktank.autosecretary.domain.today.StepExecutionResult;
+import de.thonktank.autosecretary.testing.MidnightClock;
 import de.thonktank.autosecretary.testing.StepTestFixtures;
 import java.time.*;
 import java.util.*;
@@ -68,6 +69,66 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @After public void close() { database.close(); }
+
+    @Test public void flowPlacementOfferStepAndAutoCollectionUseOneDayInsideTheWriter() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Ein Ablauf")
+                .addStep("Start", FlowDelayPolicy.fixed(0)).edit());
+        var midnight = new MidnightClock(DATE);
+        Clock writerClock = new Clock() {
+            @Override public LocalDate today() {
+                assertTrue(database.inTransaction());
+                return midnight.today();
+            }
+            @Override public LocalTime time() { return LocalTime.MIDNIGHT; }
+        };
+        var app = new ApplicationUseCaseComposition(database, writerClock, () -> now, ids,
+                ComboPolicySource.defaults());
+        var result = app.flows.runtime.start(candidate(task, "Start"), null);
+        assertEquals(GraphFlowRuntime.Status.CHANGED, result.status);
+        var closed = repository.allOccurrences().get(0);
+        assertEquals(DATE, repository.flows.findFlowTaskSheetPlacement(task, closed.slot).displayOn);
+        assertEquals(DATE, closed.scheduledOn);
+        assertEquals(DATE, closed.completedOn);
+        var ledger = repository.today.rewardBookings(closed.id);
+        assertEquals(2, ledger.size());
+        for (var booking : ledger) assertEquals(DATE, booking.bookedOn);
+        assertEquals(DATE, result.reward.bookings.get(0).bookedOn);
+    }
+
+    @Test public void finalRecordedSetPassesItsDayToTheGraphAndCollection() {
+        TaskId task = training();
+        String runId = runtime.start(candidate(task, "Start"), null).runId;
+        var offer = repository.today.openOccurrences().get(0);
+        var step = repository.steps.occurrenceSteps(offer.id).get(0);
+        var first = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
+        first.today.steps.recordRepetitionResult(step.id, 8);
+        var last = new ApplicationUseCaseComposition(database, new MidnightClock(DATE),
+                () -> now, ids, ComboPolicySource.defaults());
+        assertEquals(StepExecutionResult.Status.COMPLETED,
+                last.today.steps.recordRepetitionResult(step.id, 10).status);
+        assertEquals(DATE, repository.today.findOccurrence(offer.id).completedOn);
+        var payment = repository.today.findRewardBooking(run(runId).collectionKey());
+        assertEquals(DATE, payment.bookedOn);
+        assertEquals(payment.xpDelta, repository.today.xp());
+    }
+
+    @Test public void explicitCollectionUsesItsOwnDayAfterTheWait() {
+        var task = save.execute(FlowEditorDraft.empty().rename("Warten")
+                .addStep("Start", FlowDelayPolicy.fixed(100)).edit());
+        String runId = runtime.start(candidate(task, "Start"), null).runId;
+        now += 100;
+        assertTrue(runtime.activateReady());
+        LocalDate paymentDay = DATE.plusDays(1);
+        var app = new ApplicationUseCaseComposition(database, new MidnightClock(paymentDay),
+                () -> now, ids, ComboPolicySource.defaults());
+        var payment = app.flows.runtime.collect(runId).reward.bookings.get(0);
+        var closed = repository.today.findOccurrence(payment.originOccurrenceId);
+        assertEquals(paymentDay, closed.scheduledOn);
+        assertEquals(paymentDay, payment.bookedOn);
+        assertEquals(paymentDay, closed.completedOn);
+        assertEquals(GraphFlowRuntime.Status.UNCHANGED, app.flows.runtime.collect(runId).status);
+        assertEquals(payment.xpDelta, repository.today.xp());
+    }
 
     @Test public void planningAndDashboardBatchIndependentFlowDefinitions() {
         var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
