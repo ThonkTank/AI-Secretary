@@ -65,9 +65,20 @@ public final class GraphPersistenceContractTest {
         assertEquals("Wäscheständer zur Startzeit", scalar("SELECT resourceName FROM flow_run_resources"));
     }
 
+    @Test public void missingResourceRollsBackTheEntireNewSnapshot() {
+        FlowGraphRun run = newParallelRun();
+        db.execSQL("DELETE FROM step_resource_leases WHERE resourceId='rack'");
+        db.execSQL("DELETE FROM capacity_resources WHERE id='rack'");
+        assertThrows(IllegalStateException.class, () -> insertRun(run));
+        assertEquals("0", scalar("SELECT COUNT(*) FROM step_flow_runs"));
+        assertEquals("0", scalar("SELECT COUNT(*) FROM flow_run_steps"));
+    }
+
     @Test public void newParallelSnapshotRoundTripsAndWaitsRemainIndependentlyAddressable() {
         FlowGraphRun run = newParallelRun();
         insertRun(run);
+        assertEquals("3", scalar("SELECT capacityAtCreation FROM flow_run_resources"));
+        assertEquals("Wäscheständer", scalar("SELECT resourceName FROM flow_run_resources"));
         FlowGraphRun loaded = read(run.id);
         assertEquals(2, loaded.availableSteps().size());
         assertEquals(new HashSet<>(run.graph.links), new HashSet<>(loaded.graph.links));
@@ -223,13 +234,17 @@ public final class GraphPersistenceContractTest {
         run("planned", FlowGraphRun.State.WAITING_RESOURCE, 1, FlowResourceState.PLANNED, 1);
         run("released", FlowGraphRun.State.DONE, 2, FlowResourceState.RELEASED, 0);
         inTransaction(() -> {
-            assertEquals(Map.of("rack", 2L), repository().consumingUnitsExcluding("new-run"));
-            assertEquals(Map.of("rack", 1L), repository().consumingUnitsExcluding("active"));
+            assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(Set.of("rack")));
+            assertTrue(repository().consumingUnitsFor(Set.of("other")).isEmpty());
+            Set<String> ids = new LinkedHashSet<>();
+            for (int i = 0; i < 1000; i++) ids.add("unused-" + i);
+            ids.add("rack");
+            assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(ids));
             db.execSQL("UPDATE capacity_resources SET capacity=1 WHERE id='rack'");
-            assertEquals(Map.of("rack", 2L), repository().consumingUnitsExcluding("new-run"));
+            assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(Set.of("rack")));
             db.execSQL("DELETE FROM step_resource_leases WHERE resourceId='rack'");
             db.execSQL("DELETE FROM capacity_resources WHERE id='rack'");
-            assertEquals(Map.of("rack", 2L), repository().consumingUnitsExcluding("new-run"));
+            assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(Set.of("rack")));
             assertEquals(FlowResourceState.ACTIVE, repository().find("active").run.leases.get(0).state);
         });
     }
@@ -319,7 +334,7 @@ public final class GraphPersistenceContractTest {
         assertThrows(IllegalStateException.class, repository::active);
         assertThrows(IllegalStateException.class, () -> repository.active(TaskId.of("task")));
         assertThrows(IllegalStateException.class, repository::nextReadyAtEpochMillis);
-        assertThrows(IllegalStateException.class, () -> repository.consumingUnitsExcluding("run"));
+        assertThrows(IllegalStateException.class, () -> repository.consumingUnitsFor(Set.of("rack")));
         assertThrows(IllegalStateException.class, () -> repository.reorder("run", 1, 100));
         assertThrows(IllegalStateException.class, () -> repository.allocateExecutionSequence("run", 100));
     }

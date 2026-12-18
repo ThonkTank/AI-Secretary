@@ -130,21 +130,21 @@ public final class LoadGraphFlowSheets {
         for (var resource : flows.capacityResourcesFor(new ArrayList<>(resourceIds)))
             work.resources.put(resource.id, resource);
         if (requested.isEmpty()) return work;
-        FlowGraphExecution.Capacity capacity = capacity(work.resources, active);
+        FlowGraphExecution.Capacity capacity = FlowCapacity.preview(work.resources.values(), active);
+        // Every slot of the same start sees the same definition and occupancy in this read.
+        Map<FlowGraphDefinition.Node, StartPreview> previews = new HashMap<>();
         for (FlowCandidate candidate : candidates) {
             Task task = tasks.get(candidate.taskId);
             FlowGraphDefinition definition = definitionsByTask.get(task.id);
             if (definition == null || !definition.graph.isRoot(candidate.seedStepId)) continue;
-            // The exact admission reducer is also used for availability; this creates no stored claim.
-            int[] next = {0};
-            FlowGraphExecution execution = new FlowGraphExecution(() -> "preview:" + candidate.id + ":" + next[0]++);
-            FlowGraphRun preview = execution.snapshot(definition, candidate.seedStepId);
-            preview = execution.settle(preview, 0, capacity);
-            if (preview.steps.get(preview.startStepId).state != FlowGraphRun.State.AVAILABLE) continue;
+            FlowGraphDefinition.Node start = definition.nodes.get(candidate.seedStepId);
+            StartPreview preview = previews.computeIfAbsent(start,
+                    node -> new StartPreview(definition, node, capacity));
+            if (!preview.available) continue;
             TaskStepTemplate template = byId.get(candidate.seedStepId);
             if (template != null)
                 work.candidates.add(new Admitted(task, placement(placements, task, candidate.slot, date),
-                        candidate, template, preview));
+                        candidate, template, start, preview.collects));
         }
         return work;
     }
@@ -159,15 +159,20 @@ public final class LoadGraphFlowSheets {
         return definitions.loadDefinitions(byTask);
     }
 
-    private static FlowGraphExecution.Capacity capacity(Map<String, CapacityResource> resources,
-                                                         List<FlowGraphRunRecord> active) {
-        Map<String, Integer> totals = new HashMap<>();
-        for (var resource : resources.values()) totals.put(resource.id, resource.capacity);
-        // Invisible runs still consume capacity when another candidate requests the same resource.
-        Map<String, Long> used = new HashMap<>();
-        for (var record : active) for (var lease : record.run.leases)
-            if (lease.state.consumesCapacity()) used.merge(lease.resourceId, (long) lease.units, Math::addExact);
-        return new FlowGraphExecution.Capacity(totals, used);
+    /** Run the real admission reducer without persisting or retaining a hypothetical run. */
+    private static final class StartPreview {
+        final boolean available;
+        final boolean collects;
+
+        StartPreview(FlowGraphDefinition definition, FlowGraphDefinition.Node start,
+                     FlowGraphExecution.Capacity capacity) {
+            int[] next = {0};
+            FlowGraphExecution execution = new FlowGraphExecution(() -> "preview:" + next[0]++);
+            FlowGraphRun run = execution.settle(execution.snapshot(definition, start.id), 0, capacity);
+            FlowGraphRun.Step action = run.steps.get(run.startStepId);
+            available = action.state == FlowGraphRun.State.AVAILABLE;
+            collects = collectsImmediately(run, action);
+        }
     }
 
     private Result display(Work work, Map<String, OccurrenceStep> offers,
@@ -279,14 +284,13 @@ public final class LoadGraphFlowSheets {
         final boolean collectsOnStart;
 
         Admitted(Task task, FlowTaskSheetPlacement placement, FlowCandidate candidate, TaskStepTemplate template,
-                 FlowGraphRun preview) {
+                 FlowGraphDefinition.Node start, boolean collectsOnStart) {
             this.task = task;
             this.placement = placement;
             this.candidate = candidate;
             this.template = template;
-            FlowGraphRun.Step action = preview.steps.get(preview.startStepId);
-            this.start = action.source;
-            this.collectsOnStart = collectsImmediately(preview, action);
+            this.start = start;
+            this.collectsOnStart = collectsOnStart;
         }
     }
 
