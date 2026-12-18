@@ -1235,7 +1235,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertNull(repository.today.openOccurrence(task));
         RewardReceipt closed = useCases.today.occurrences.closeCondition(task);
         assertTrue(closed.xp > 0);
-        Occurrence target = repository.today.occurrences(task).get(0);
+        Occurrence target = repository.occurrences(task).get(0);
         assertEquals(OccurrenceKind.CONDITION, target.kind);
         assertTrue(repository.catalog.findTask(task).conditionDone);
         // Explicit persisted conflict in a different slot; the condition is task-wide.
@@ -1374,7 +1374,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(firstDay, next.scheduledOn);
         assertEquals(List.of("Offen"), repository.steps.occurrenceSteps(next.id).stream()
                 .map(step -> step.text).collect(java.util.stream.Collectors.toList()));
-        assertEquals(3, repository.today.occurrences(id).stream()
+        assertEquals(3, repository.occurrences(id).stream()
                 .filter(value -> value.state == OccurrenceState.OPEN).count());
     }
 

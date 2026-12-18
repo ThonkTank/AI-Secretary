@@ -850,7 +850,7 @@ public final class XpComboRobolectricTest {
         return new BinaryOutcome(persisted.state, repository.steps.findOccurrenceStep(source.stepId()).done,
                 repository.steps.findOccurrenceStep(source.secondStepId()).done,
                 vesselXp(persisted.id, source.stepId()), head, repository.today.xp(),
-                repository.today.occurrences(persisted.taskId).stream()
+                repository.occurrences(persisted.taskId).stream()
                         .filter(row -> !row.id.equals(persisted.id))
                         .map(row -> row.id + "|" + row.sourceKey + "|" + row.state).sorted().toList(),
                 bookings.stream().map(b -> b.target + "|" + b.kind + "|" + b.xpDelta
@@ -1025,7 +1025,7 @@ public final class XpComboRobolectricTest {
     }
 
     private List<String> allBookingIds() {
-        return repository.today.rewardBookings(repository.today.allOccurrences().stream()
+        return repository.today.rewardBookings(repository.allOccurrences().stream()
                         .map(row -> row.id).toList()).stream()
                 .map(booking -> booking.id).sorted().toList();
     }
@@ -1041,7 +1041,7 @@ public final class XpComboRobolectricTest {
         return new RolloverSnapshot(persisted.state, persisted.completedOn,
                 persistedStep.done, persistedStep.repetitionProgress.repetitions(),
                 harvestXp, harvestCount, repository.today.xp(),
-                repository.today.occurrences(source.taskId).stream()
+                repository.occurrences(source.taskId).stream()
                         .filter(row -> !row.id.equals(source.id))
                         .map(row -> row.id + "|" + row.sourceKey + "|" + row.state)
                         .sorted().toList(),

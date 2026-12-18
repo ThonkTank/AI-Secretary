@@ -203,9 +203,7 @@ public final class RoomStepRepository implements StepRepository {
         for (RepetitionResultEntity result : idQueries.byId(ids, dao::repetitionResultsFor)) {
             List<SetResult> values = results.get(result.stepId);
             if (values == null) continue;
-            if (result.slotIndex == values.size()) values.add(setResult(result));
-            else android.util.Log.w("RoomStepRepository", "Ignoring non-contiguous result for "
-                    + result.stepId + " at slot " + result.slotIndex);
+            appendResult(values, result);
         }
         List<OccurrenceStep> result = new ArrayList<>();
         for (OccurrenceStepEntity entity : entities)
@@ -215,12 +213,14 @@ public final class RoomStepRepository implements StepRepository {
 
     private List<SetResult> results(String stepId) {
         List<SetResult> result = new ArrayList<>();
-        for (RepetitionResultEntity value : dao.repetitionResults(stepId)) {
-            if (value.slotIndex == result.size()) result.add(setResult(value));
-            else android.util.Log.w("RoomStepRepository", "Ignoring non-contiguous result for "
-                    + stepId + " at slot " + value.slotIndex);
-        }
+        for (RepetitionResultEntity value : dao.repetitionResults(stepId)) appendResult(result, value);
         return result;
+    }
+
+    private static void appendResult(List<SetResult> values, RepetitionResultEntity row) {
+        if (row.slotIndex == values.size()) values.add(setResult(row));
+        else android.util.Log.w("RoomStepRepository", "Ignoring non-contiguous result for "
+                + row.stepId + " at slot " + row.slotIndex);
     }
 
     private void syncResults(OccurrenceStep step) {

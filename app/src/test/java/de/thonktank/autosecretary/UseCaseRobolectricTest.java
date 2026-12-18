@@ -478,7 +478,7 @@ public final class UseCaseRobolectricTest {
         assertTrue(repository.catalog.findTask(ongoing.id).conditionDone);
         assertEquals(10, repository.today.xp());
 
-        Occurrence completion = repository.today.occurrences(ongoing.id).get(0);
+        Occurrence completion = repository.occurrences(ongoing.id).get(0);
         assertEquals(OccurrenceKind.CONDITION, completion.kind);
         assertEquals(RewardBooking.Kind.CONDITION_COMPLETION,
                 repository.today.rewardBookings(completion.id).get(0).kind);
@@ -492,6 +492,57 @@ public final class UseCaseRobolectricTest {
         assertFalse(repository.catalog.findTask(ongoing.id).conditionDone);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(completion.id).state);
         assertEquals(0, repository.today.xp());
+    }
+
+    @Test public void untouchedBacklogNeedsOnlyOneSettlementRead() {
+        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids).execute(TaskDefinition.basic(
+                "Rückstand", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+        for (int day = 1; day <= 40; day++) {
+            String id = "old-" + day;
+            repository.today.insertOccurrence(new Occurrence(id, task, TODAY.minusDays(day),
+                    OccurrenceState.OPEN, day, null));
+            database.steps().insertOccurrenceSteps(List.of(new OccurrenceStepEntity(
+                    "step-" + day, id, 0, "Training", false, "SETS_REPS", 2, 8, null,
+                    "", "", null, "step:" + day)));
+        }
+        queries.clear();
+        assertFalse(settlement.execute());
+        assertEquals(1, queries.size());
+        assertEquals(40, repository.today.openOccurrences().size());
+
+        // Either source alone must cause a recheck, including a transferred booking.
+        database.steps().putRepetitionResult(new RepetitionResultEntity("step-1", 0, 5));
+        repository.today.insertRewardBooking(new RewardBooking("booking", "transaction", "origin",
+                "old-2", "step-2", "step:2", RewardBooking.Kind.STEP_EARNED,
+                RewardBooking.Target.VESSEL, 10, 0, TODAY.minusDays(2), null, null));
+        assertEquals(List.of("old-1", "old-2"), repository.today.settlementCandidates(TODAY));
+    }
+
+    @Test public void undoEndForTodayChecksOnlyOpenSlotIncludingFlow() {
+        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids).execute(TaskDefinition.basic(
+                "Beendet", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        Occurrence ended = new Occurrence("ended", task, TODAY, OccurrenceState.OPEN, 1, null)
+                .endForToday(TODAY);
+        repository.today.insertOccurrence(ended);
+        repository.today.insertOccurrence(Occurrence.flowStep("same", task, TODAY,
+                TaskSlot.MORNING, 2, "run", 1));
+        repository.today.insertOccurrence(Occurrence.flowStep("other", task, TODAY,
+                TaskSlot.EVENING, 3, "run", 2));
+        var commands = repository.execution(clock).occurrences;
+        assertFalse(repository.dashboard().execute(TODAY).tasks.get(0).undoAvailable);
+        queries.clear();
+        commands.undoOccurrence(ended.id);
+        assertTrue(queries.stream().anyMatch(sql -> sql.startsWith("SELECT EXISTS(SELECT 1 FROM occurrences")
+                && sql.contains("slot=") && sql.contains("state='OPEN'")));
+        assertEquals(OccurrenceState.ENDED_FOR_TODAY, repository.today.findOccurrence(ended.id).state);
+
+        repository.today.deleteOccurrence("same");
+        assertTrue(repository.dashboard().execute(TODAY).tasks.get(0).undoAvailable);
+        commands.undoOccurrence(ended.id);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(ended.id).state);
     }
 
     @Test public void arbitraryTodayUndoUsesTargetedScheduleProjectionAndExactBooking() {

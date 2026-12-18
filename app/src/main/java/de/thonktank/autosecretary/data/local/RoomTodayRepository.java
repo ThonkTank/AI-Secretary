@@ -77,6 +77,12 @@ public final class RoomTodayRepository implements TodayRepository {
         OccurrenceEntity value = dao.openForTask(taskId.value, OccurrenceState.OPEN.storageCode());
         return value == null ? null : mapper.toDomain(value);
     }
+    @Override public boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot) {
+        return dao.hasOpenOccurrenceIncludingFlow(taskId.value, slot.storageCode);
+    }
+    @Override public List<String> settlementCandidates(LocalDate day) {
+        return dao.settlementCandidates(day.toString());
+    }
     @Override public List<Occurrence> openOccurrences() {
         return mapOccurrences(dao.occurrencesByState(OccurrenceState.OPEN.storageCode()));
     }
@@ -89,12 +95,6 @@ public final class RoomTodayRepository implements TodayRepository {
     }
     @Override public List<Occurrence> pendingAccumulatedCarries(LocalDate day) {
         return mapOccurrences(dao.pendingAccumulatedCarries(day.toString()));
-    }
-    @Override public List<Occurrence> allOccurrences() {
-        return mapOccurrences(dao.allOccurrences());
-    }
-    @Override public List<Occurrence> occurrences(TaskId taskId) {
-        return mapOccurrences(dao.occurrencesForTask(taskId.value));
     }
     @Override public Occurrence earliestOpenOccurrence(TaskId taskId) {
         OccurrenceEntity value = dao.earliestOccurrence(taskId.value,

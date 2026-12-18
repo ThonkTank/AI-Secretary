@@ -79,6 +79,17 @@ dieser Schreibtransaktion. Today und Widget verwenden den vorbereiteten Tag für
 der Editor dieselbe Vorbereitung nach quittiertem Speichern. Explizit datierte
 `LoadDashboard`-Abfragen bleiben lesend.
 
+Für die Vortagsabrechnung liefert Room ältere offene Ausführungen außerhalb von Abläufen,
+wenn Buchungen am wirksamen Besitzer, Satzergebnisse oder Timer vorliegen. Die Auswahl
+entscheidet weder über die Ernte noch über die Gültigkeit eines Timers. Beides wird weiterhin
+in der Schreibtransaktion geprüft. Beim Rückgängigmachen von „Für heute beenden“ im Modus
+`COLLAPSE` zählt jede offene Ausführung derselben Aufgabe im selben Tagesabschnitt,
+einschließlich Ablaufschritten. [Abfrage- und Konflikttests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+
+`LoadDashboard` liest Schritte und Satzergebnisse gewöhnlicher Ausführungen gebündelt.
+`LoadGraphFlowSheets` lädt die offenen Angebote über die Zuordnung zum eingefrorenen Lauf.
+Beide nutzen die Buchungen derselben Lesetransaktion.
+
 Für fällige Abläufe prüft `FlowCandidatePlan` die Startschlüssel gegen wartende Kandidaten und
 alle bereits gestarteten Läufe. Planung, Tageskarten und Editor verwenden die Schrittvorlagen
 ihrer jeweiligen Lesetransaktion auch zum Aufbau der Graphdefinition. `GraphFlowRuntime` prüft
