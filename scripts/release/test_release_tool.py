@@ -51,6 +51,61 @@ class ReleaseToolTest(unittest.TestCase):
         apk.write_bytes(apk_bytes)
         return build_metadata(release_plan(self.contract, commit, []), apk), apk
 
+    def test_production_plan_requires_a_descendant_of_the_latest_stable_source(self):
+        def git(*args):
+            return subprocess.check_output([
+                "git", "-c", "user.name=Release Test", "-c", "user.email=test@example.invalid",
+                "-c", "commit.gpgsign=false", *args,
+            ], cwd=self.root, text=True).strip()
+
+        git("init", "--quiet")
+        git("commit", "--allow-empty", "-qm", "unpublished older commit")
+        old = git("rev-parse", "HEAD")
+        git("commit", "--allow-empty", "-qm", "published successor")
+        published = git("rev-parse", "HEAD")
+        git("commit", "--allow-empty", "-qm", "next candidate")
+        candidate = git("rev-parse", "HEAD")
+        git("checkout", "--quiet", "--detach", old)
+        git("commit", "--allow-empty", "-qm", "diverged")
+        sibling = git("rev-parse", "HEAD")
+
+        stable = dict(tag_name="forest-android-1008901", target_commitish=published,
+                      draft=False, prerelease=False)
+        releases = self.root / "releases.json"
+        output = self.root / "plan.json"
+
+        def plan(commit, *others):
+            releases.write_text(json.dumps([stable, *others]), encoding="utf-8")
+            output.unlink(missing_ok=True)
+            return subprocess.run([
+                sys.executable, str(Path(__file__).resolve().with_name("release_tool.py")), "plan",
+                "--properties", str(self.properties), "--commit", commit, "--releases", str(releases),
+                "--output", str(output), "--verify-history",
+            ], cwd=self.root, text=True, capture_output=True)
+
+        draft = dict(stable, tag_name="forest-android-1009001", draft=True, target_commitish=old)
+        preview = dict(stable, tag_name="forest-android-1009101", prerelease=True, target_commitish=sibling)
+        # Version allocation alone would incorrectly make the older source a newer update.
+        self.assertEqual(1009001, release_plan(self.contract, old, [stable])["versionCode"])
+        for commit, extra in [(old, []), (old, [draft]), (sibling, []), ("f" * 40, [])]:
+            with self.subTest(commit=commit, extra=extra):
+                result = plan(commit, *extra)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("ancestry", result.stderr)
+                self.assertFalse(output.exists())
+
+        for commit, action, extra in [(published, "already_published", []),
+                                      (candidate, "create_draft", [draft, preview]),
+                                      (candidate, "resume_draft", [dict(draft, target_commitish=candidate)])]:
+            with self.subTest(action=action):
+                result = plan(commit, *extra)
+                self.assertEqual(0, result.returncode, result.stderr)
+                data = json.loads(output.read_text(encoding="utf-8"))
+                self.assertEqual(action, data["action"])
+                if action != "already_published":
+                    self.assertEqual(stable["tag_name"], data["productionTag"])
+                    self.assertEqual(published, data["productionCommit"])
+
     def test_versions_advance_from_the_last_published_product_not_ci_runs(self):
         releases = [{"tag_name": "forest-android-1008901", "draft": False}]
         self.assertEqual((1_009_001, "0.2.90"), allocate_version(self.contract, releases))
