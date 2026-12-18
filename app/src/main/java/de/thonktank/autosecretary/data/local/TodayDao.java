@@ -115,9 +115,9 @@ public interface TodayDao {
     String lastPlannedOn(String taskId);
     @Query("SELECT * FROM combo_obligations WHERE state='OPEN'")
     List<ComboObligationEntity> openComboObligations();
-    @Query("SELECT * FROM combo_obligations WHERE state='OPEN' AND ownerId=:ownerId "
+    @Query("SELECT * FROM combo_obligations WHERE state='OPEN' AND ownerId IN (:owners) "
             + "AND (occurrenceId=:occurrenceId OR slot=:collapseSlot)")
-    List<ComboObligationEntity> openAssignedObligations(String ownerId, String occurrenceId, String collapseSlot);
+    List<ComboObligationEntity> openAssignedObligations(List<String> owners, String occurrenceId, String collapseSlot);
     @Query("SELECT * FROM combo_obligations WHERE occurrenceId=:occurrenceId AND ownerId=:ownerId "
             + "AND slot IN (:slots) AND state='RESOLVED' AND resolvedOn=:resolvedOn")
     List<ComboObligationEntity> resolvedComboObligations(String ownerId, List<String> slots,

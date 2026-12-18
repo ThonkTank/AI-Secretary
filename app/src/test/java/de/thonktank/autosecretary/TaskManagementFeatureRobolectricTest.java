@@ -468,7 +468,7 @@ public final class TaskManagementFeatureRobolectricTest {
         List<OccurrenceStep> completed = new java.util.ArrayList<>();
         for (OccurrenceStep snapshot : snapshots) {
             OccurrenceStep done = snapshot.complete();
-            repository.steps.updateExecutionProgress(done);
+            repository.steps.updateExecutionProgress(snapshot, done);
             completed.add(done);
         }
         return completed;

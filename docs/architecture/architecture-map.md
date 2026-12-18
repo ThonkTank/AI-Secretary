@@ -166,6 +166,20 @@ führt Schritte aus und erfasst oder korrigiert Ergebnisse.
 [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java)
 entscheidet über Abschluss, Ernte und Undo.
 
+Bei einem Sammelabschluss hält `CompletionSnapshot` Aufgabe, Ausführung, Tag, Schritte und
+wirksame Buchungen innerhalb der Transaktion zusammen. „Rest erledigen“ und der vollständige
+Abschluss ergänzen fehlende Planwerte. „Für heute beenden“ und die Vortagsabrechnung
+schließen nur Schritte mit positiven Teilergebnissen ab. Zurückstellungen bleiben wirksam.
+Ablaufschritte behalten ihren eigenen Übergang im Graphen.
+
+Room schreibt Ergebnisänderungen anhand des vorherigen und des neuen Schrittstands.
+`RewardAccounting` lädt die beteiligten Kombo-Konten gemeinsam und führt jedes Konto
+in Schrittreihenfolge fort. Mehrere Schritte können dasselbe Konto haben. Vor der Ernte
+übernimmt der Dienst die abgeschlossenen Schritte und liest den Saldo nach neuen Buchungen
+erneut. Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+prüfen die Lesezugriffe, die SQLite-Parametergrenze und die getrennten Buchungskennungen
+der Vortagsabrechnung.
+
 [RewardAccounting](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/RewardAccounting.java)
 verbucht einfache Schritte, Mengenergebnisse, Ernten und Gegenbuchungen für diese Dienste und
 den Ablaufgraphen. Der Graph bestimmt weiterhin den Sammelzeitpunkt und den wiederholbaren

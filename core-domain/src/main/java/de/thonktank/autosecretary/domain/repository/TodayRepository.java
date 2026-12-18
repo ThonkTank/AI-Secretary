@@ -56,7 +56,7 @@ public interface TodayRepository {
     List<RewardBooking> rewardBookings(List<String> occurrenceIds);
     List<ComboObligation> openComboObligations();
     /** Direct bindings plus the original slot's outstanding carry group in COLLAPSE only. */
-    List<ComboObligation> openAssignedObligations(String ownerId, String occurrenceId, TaskSlot collapseSlot);
+    List<ComboObligation> openAssignedObligations(List<String> owners, String occurrenceId, TaskSlot collapseSlot);
     List<ComboObligation> resolvedComboObligations(String ownerId, String occurrenceId, LocalDate resolvedOn);
     void insertComboObligations(List<ComboObligation> obligations);
     void updateComboObligation(ComboObligation obligation);

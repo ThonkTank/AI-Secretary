@@ -158,10 +158,12 @@ public final class RoomStepRepository implements StepRepository {
         return entity == null ? null : mapper.toDomain(entity, results(id));
     }
 
-    @Override public void updateExecutionProgress(OccurrenceStep step) {
+    @Override public void updateExecutionProgress(OccurrenceStep before, OccurrenceStep step) {
+        if (!before.id.equals(step.id) || !before.occurrenceId.equals(step.occurrenceId))
+            throw new IllegalArgumentException("Progress cannot change execution identity");
         transactions.inTransaction(() -> {
             dao.updateExecutionProgress(step.id, step.done);
-            syncResults(step);
+            syncResults(before, step);
             return null;
         });
     }
@@ -223,16 +225,17 @@ public final class RoomStepRepository implements StepRepository {
                 + row.stepId + " at slot " + row.slotIndex);
     }
 
-    private void syncResults(OccurrenceStep step) {
+    private void syncResults(OccurrenceStep before, OccurrenceStep step) {
+        List<SetResult> stored = before.repetitionProgress == null
+                ? java.util.Collections.emptyList() : before.repetitionProgress.results;
         List<SetResult> desired = step.repetitionProgress == null
                 ? java.util.Collections.emptyList() : step.repetitionProgress.results;
-        List<RepetitionResultEntity> stored = dao.repetitionResults(step.id);
         for (int index = 0; index < desired.size(); index++) {
             SetResult value = desired.get(index);
-            if (index >= stored.size() || stored.get(index).slotIndex != index
-                    || !value.equals(setResult(stored.get(index))))
+            if (index >= stored.size() || !value.equals(stored.get(index)))
                 dao.putRepetitionResult(entity(step.id, index, value));
         }
+        // Also remove any non-contiguous suffix ignored when restoring the snapshot.
         dao.deleteRepetitionResultsFrom(step.id, desired.size());
     }
 
