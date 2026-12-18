@@ -186,6 +186,26 @@ class PresentationInvalidationSourceTest {
     }
 
     @Test
+    fun hostChangeAfterInitialDoesNotWaitForSharedUpstreamStartup() = runBlocking {
+        val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        val inputs = Inputs()
+        val release = java.util.concurrent.CountDownLatch(1)
+        dispatcher.executor.execute { release.await(10, java.util.concurrent.TimeUnit.SECONDS) }
+        val source = inputs.source(dispatcher)
+        try {
+            val widgets = source.widgetChanges.produceIn(this)
+            assertInitial(widgets, PresentationInvalidationTarget.WIDGETS)
+            source.materializeWidgetHostChange()
+            assertEquals(PresentationInvalidationCause.WIDGET_HOST, widgets.next("resize during startup").cause)
+            widgets.cancel()
+        } finally {
+            release.countDown()
+            source.close()
+            dispatcher.close()
+        }
+    }
+
+    @Test
     fun widgetHostMaterializationTargetsOnlyActiveWidgetCollectors() = runBlocking {
         val dispatcher = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
         val inputs = Inputs()

@@ -61,12 +61,6 @@ public final class WidgetPresenter {
         contents.prepare(invalidation.getCause(), snapshot.getDate(), snapshot.getEpochMillis());
     }
 
-    public CycleData load() {
-        ClockSnapshot snapshot = container.clockInvalidations.currentSnapshot();
-        return contents.load(snapshot.getDate(), palette(snapshot),
-                Instant.ofEpochMilli(snapshot.getEpochMillis()));
-    }
-
     public CycleData load(PresentationInvalidation invalidation) {
         ClockSnapshot snapshot = Objects.requireNonNull(invalidation.getClock());
         return contents.loadPrepared(palette(snapshot), Instant.ofEpochMilli(snapshot.getEpochMillis()));
