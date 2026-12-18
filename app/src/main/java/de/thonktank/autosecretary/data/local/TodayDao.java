@@ -115,14 +115,14 @@ public interface TodayDao {
     String lastPlannedOn(String taskId);
     @Query("SELECT * FROM combo_obligations WHERE state='OPEN'")
     List<ComboObligationEntity> openComboObligations();
-    @Query("SELECT * FROM combo_obligations WHERE state='OPEN' AND ownerId=:ownerId AND slot=:slot")
-    List<ComboObligationEntity> openComboObligations(String ownerId, String slot);
+    @Query("SELECT * FROM combo_obligations WHERE state='OPEN' AND ownerId IN (:owners) "
+            + "AND (occurrenceId=:occurrenceId OR slot=:collapseSlot)")
+    List<ComboObligationEntity> openAssignedObligations(List<String> owners, String occurrenceId, String collapseSlot);
     @Query("SELECT * FROM combo_obligations WHERE occurrenceId=:occurrenceId AND ownerId=:ownerId "
-            + "AND slot=:slot AND state='RESOLVED' AND resolvedOn=:resolvedOn")
-    List<ComboObligationEntity> resolvedComboObligations(String ownerId, String slot,
+            + "AND slot IN (:slots) AND state='RESOLVED' AND resolvedOn=:resolvedOn")
+    List<ComboObligationEntity> resolvedComboObligations(String ownerId, List<String> slots,
                                                         String occurrenceId, String resolvedOn);
-    @Query("SELECT eventOn FROM combo_decay_events WHERE ownerId = :ownerId AND eventOn IN (:days)")
-    List<String> evaluatedDecayDays(String ownerId, List<String> days);
+    @RawQuery android.database.Cursor decayReceipts(SupportSQLiteQuery query);
     @Query("SELECT * FROM combo_decay_events WHERE ownerId = :ownerId "
             + "AND eventOn = :eventOn LIMIT 1")
     ComboDecayEventEntity comboDecayEvent(String ownerId, String eventOn);

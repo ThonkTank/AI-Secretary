@@ -19,7 +19,7 @@ public final class RewardCalculator {
 
     public RewardCalculator(ComboPolicySource policies) { this.policies = policies; }
 
-    public StepReward step(ComboProgress settledCombo, boolean onTime) {
+    public StepReward step(ComboProgress settledCombo) {
         int xp = RewardPolicy.stepXp(settledCombo);
         return new StepReward(xp, xp > 0 ? policy().gainPoints : 0);
     }

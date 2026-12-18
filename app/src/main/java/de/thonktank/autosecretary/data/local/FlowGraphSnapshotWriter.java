@@ -1,20 +1,17 @@
 package de.thonktank.autosecretary.data.local;
 
 import android.content.ContentValues;
-import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import androidx.sqlite.db.SimpleSQLiteQuery;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 import de.thonktank.autosecretary.domain.model.*;
-import java.util.HashSet;
 
 /** Current graph persistence boundary. It must share the admission/action/ledger transaction. */
-public final class FlowGraphSnapshotWriter {
+final class FlowGraphSnapshotWriter {
     private final SupportSQLiteDatabase database;
-    private final FlowGraphSnapshotReader reader;
 
     public FlowGraphSnapshotWriter(SupportSQLiteDatabase database) {
         this.database = database;
-        reader = new FlowGraphSnapshotReader(database);
     }
 
     public void insert(FlowCandidate candidate, FlowGraphRun run, long now) {
@@ -43,58 +40,46 @@ public final class FlowGraphSnapshotWriter {
         for (FlowTileGraph.Link link : run.graph.links)
             database.execSQL("INSERT INTO flow_run_edges(runId,sourceStepId,targetStepId) VALUES (?,?,?)",
                     new Object[]{run.id, link.source, link.target});
-        for (FlowGraphRun.Lease lease : run.leases) {
-            String resourceName;
-            int total;
-            try (Cursor cursor = database.query("SELECT name,capacity FROM capacity_resources WHERE id=?", new Object[]{lease.resourceId})) {
-                if (!cursor.moveToFirst()) throw new IllegalStateException("Capacity disappeared during admission");
-                resourceName = cursor.getString(0); total = cursor.getInt(1);
+        insertLeases(run, now);
+    }
+
+    private void insertLeases(FlowGraphRun run, long now) {
+        if (run.leases.isEmpty()) return;
+        // Freeze name and limit in the same statement as the claim, without a cursor per lease.
+        try (var insert = database.compileStatement(
+                "INSERT INTO flow_run_resources(id,runId,sourceLeaseId,resourceId,resourceName,capacityAtCreation,"
+                + "units,acquireStepId,releaseStepId,releaseAfterWait,state,reservedAtEpochMillis,activatedAtEpochMillis,releasedAtEpochMillis) "
+                + "SELECT ?,?,?,id,name,capacity,?,?,?,?,?,?,?,? FROM capacity_resources WHERE id=?")) {
+            for (FlowGraphRun.Lease lease : run.leases) {
+                boolean reserved = lease.state != FlowResourceState.PLANNED;
+                boolean activated = lease.state == FlowResourceState.ACTIVE || lease.state == FlowResourceState.RELEASED;
+                SimpleSQLiteQuery.bind(insert, new Object[]{lease.id, run.id, lease.sourceLeaseId,
+                        lease.units, lease.acquireStepId, lease.releaseStepId, lease.releaseAfterWait ? 1 : 0,
+                        lease.state.name(), reserved ? now : null, activated ? now : null,
+                        lease.state == FlowResourceState.RELEASED ? now : null, lease.resourceId});
+                if (insert.executeInsert() == -1L)
+                    throw new IllegalStateException("Capacity disappeared during admission");
             }
-            boolean reserved = lease.state != FlowResourceState.PLANNED;
-            boolean activated = lease.state == FlowResourceState.ACTIVE || lease.state == FlowResourceState.RELEASED;
-            database.execSQL("INSERT INTO flow_run_resources(id,runId,sourceLeaseId,resourceId,resourceName,capacityAtCreation,"
-                            + "units,acquireStepId,releaseStepId,releaseAfterWait,state,reservedAtEpochMillis,activatedAtEpochMillis,releasedAtEpochMillis) "
-                            + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", new Object[]{lease.id, run.id, lease.sourceLeaseId,
-                            lease.resourceId, resourceName, total, lease.units, lease.acquireStepId, lease.releaseStepId,
-                            lease.releaseAfterWait ? 1 : 0, lease.state.name(), reserved ? now : null,
-                            activated ? now : null, lease.state == FlowResourceState.RELEASED ? now : null});
+        } catch (java.io.IOException error) {
+            throw new java.io.UncheckedIOException(error);
         }
     }
 
-    public void update(FlowGraphRun run, long now) {
+    public void update(FlowRunTransition transition, long now) {
         requireTransaction(now);
-        FlowGraphRun before = reader.find(run.id);
-        if (before == null || !before.taskId.equals(run.taskId) || !before.startStepId.equals(run.startStepId)
-                || !before.graph.stepIds.equals(run.graph.stepIds)
-                || !new HashSet<>(before.graph.links).equals(new HashSet<>(run.graph.links))
-                || before.leases.size() != run.leases.size() || run.alreadyPaidTau < before.alreadyPaidTau
-                || (before.collected && !run.collected) || before.cancelled != run.cancelled)
-            throw new IllegalArgumentException("Execution update cannot replace its frozen snapshot or paid history");
-        for (FlowGraphRun.Step step : run.steps.values()) {
-            FlowGraphDefinition.Node original = before.steps.get(step.id).source;
-            if (!original.id.equals(step.source.id) || !original.title.equals(step.source.title)
-                    || !original.note.equals(step.source.note) || !original.prescription.equals(step.source.prescription)
-                    || original.waitAfter.mode != step.source.waitAfter.mode
-                    || original.waitAfter.defaultDelayMillis != step.source.waitAfter.defaultDelayMillis
-                    || !java.util.Objects.equals(original.waitAfter.lastUsedDelayMillis, step.source.waitAfter.lastUsedDelayMillis))
-                throw new IllegalArgumentException("Execution update cannot edit its prescription");
+        FlowGraphRun run = transition.after;
+        for (var change : transition.steps) {
+            FlowGraphRun.Step old = change.before;
+            if (database.update("flow_run_steps", SQLiteDatabase.CONFLICT_ABORT, stepState(change.after),
+                    "id=? AND runId=? AND state=? AND chosenDelayMillis IS ? AND readyAtEpochMillis IS ? "
+                            + "AND actionAtEpochMillis IS ? AND earnedTau=?",
+                    new Object[]{old.id, run.id, old.state.name(), old.chosenDelayMillis,
+                            old.readyAtEpochMillis, old.actionAtEpochMillis, old.earnedTau}) != 1)
+                throw new IllegalStateException("Execution step disappeared or changed");
         }
-        java.util.Map<String, FlowGraphRun.Lease> oldLeases = new java.util.HashMap<>();
-        for (FlowGraphRun.Lease lease : before.leases) oldLeases.put(lease.id, lease);
-        for (FlowGraphRun.Lease lease : run.leases) {
-            FlowGraphRun.Lease old = oldLeases.get(lease.id);
-            if (old == null || !old.sourceLeaseId.equals(lease.sourceLeaseId) || !old.resourceId.equals(lease.resourceId)
-                    || !old.acquireStepId.equals(lease.acquireStepId) || !old.releaseStepId.equals(lease.releaseStepId)
-                    || old.units != lease.units || old.releaseAfterWait != lease.releaseAfterWait)
-                throw new IllegalArgumentException("Execution update cannot edit capacity bindings");
-        }
-        for (FlowGraphRun.Step step : run.steps.values())
-            if (database.update("flow_run_steps", SQLiteDatabase.CONFLICT_ABORT, stepState(step),
-                    "id=? AND runId=?", new Object[]{step.id, run.id}) != 1)
-                throw new IllegalStateException("Execution step disappeared");
-        for (FlowGraphRun.Lease lease : run.leases) {
-            FlowGraphRun.Lease old = oldLeases.get(lease.id);
-            if (old.state == lease.state) continue;
+        for (var change : transition.leases) {
+            FlowGraphRun.Lease old = change.before;
+            FlowGraphRun.Lease lease = change.after;
             ContentValues values = new ContentValues(); values.put("state", lease.state.name());
             if (lease.state == FlowResourceState.PLANNED) {
                 values.putNull("reservedAtEpochMillis");
@@ -107,11 +92,18 @@ public final class FlowGraphSnapshotWriter {
                 values.put("activatedAtEpochMillis", now);
             if (lease.state == FlowResourceState.RELEASED) values.put("releasedAtEpochMillis", now);
             if (database.update("flow_run_resources", SQLiteDatabase.CONFLICT_ABORT, values,
-                    "id=? AND runId=?", new Object[]{lease.id, run.id}) != 1)
-                throw new IllegalStateException("Execution capacity disappeared");
+                    "id=? AND runId=? AND state=?", new Object[]{lease.id, run.id, old.state.name()}) != 1)
+                throw new IllegalStateException("Execution capacity disappeared or changed");
         }
-        database.execSQL("UPDATE step_flow_runs SET alreadyPaidTau=?,collected=?,updatedAtEpochMillis=? WHERE id=?",
-                new Object[]{run.alreadyPaidTau, run.collected ? 1 : 0, now, run.id});
+        ContentValues header = new ContentValues();
+        header.put("alreadyPaidTau", run.alreadyPaidTau);
+        header.put("collected", run.collected ? 1 : 0);
+        header.put("updatedAtEpochMillis", now);
+        if (database.update("step_flow_runs", SQLiteDatabase.CONFLICT_ABORT, header,
+                "id=? AND taskId=? AND startStepId=? AND alreadyPaidTau=? AND collected=? AND cancelled=?",
+                new Object[]{run.id, run.taskId.value, run.startStepId, transition.before.alreadyPaidTau,
+                        transition.before.collected ? 1 : 0, run.cancelled ? 1 : 0}) != 1)
+            throw new IllegalStateException("Execution disappeared or changed");
     }
 
     private static ContentValues stepState(FlowGraphRun.Step step) {

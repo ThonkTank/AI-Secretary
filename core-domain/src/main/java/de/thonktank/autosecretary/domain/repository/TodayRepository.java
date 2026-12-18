@@ -1,10 +1,12 @@
 package de.thonktank.autosecretary.domain.repository;
 
+import de.thonktank.autosecretary.domain.model.ComboDecayPeriod;
 import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardPosting;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 
@@ -12,7 +14,6 @@ import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Occurrences, materialization state, rewards, combos and obligations. */
 public interface TodayRepository {
@@ -40,7 +41,8 @@ public interface TodayRepository {
     List<Occurrence> completedOccurrences(LocalDate date);
     void assignRewardBookings(String occurrenceStepId, String occurrenceId);
     int xp();
-    void setXp(int xp);
+    /** Apply the booking and both account projections inside the caller's transaction. */
+    void postReward(RewardPosting posting);
     ComboProgress combo(String ownerId);
     void putCombo(ComboProgress combo);
     List<ComboProgress> combosFor(List<String> owners);
@@ -50,17 +52,17 @@ public interface TodayRepository {
         return vesselXpForFlowSteps(Collections.singletonMap(runId, ownerId)).get(runId);
     }
     RewardBooking findRewardBooking(String id);
-    void insertRewardBooking(RewardBooking booking);
     List<RewardBooking> rewardBookings(String occurrenceId);
     List<RewardBooking> rewardBookings(List<String> occurrenceIds);
     List<ComboObligation> openComboObligations();
-    List<ComboObligation> openComboObligations(String ownerId, TaskSlot slot);
-    List<ComboObligation> resolvedComboObligations(String ownerId, TaskSlot slot,
-                                                  String occurrenceId, LocalDate resolvedOn);
+    /** Direct bindings plus the original slot's outstanding carry group in COLLAPSE only. */
+    List<ComboObligation> openAssignedObligations(List<String> owners, String occurrenceId, TaskSlot collapseSlot);
+    List<ComboObligation> resolvedComboObligations(String ownerId, String occurrenceId, LocalDate resolvedOn);
     void insertComboObligations(List<ComboObligation> obligations);
     void updateComboObligation(ComboObligation obligation);
-    /** Exact owner/date matches, including evaluations without a reward booking. */
-    Set<LocalDate> evaluatedDecayDays(String ownerId, Set<LocalDate> candidates);
+    /** Subtract receipts (also zero-point ones) from disjoint periods, preserving input and day order. */
+    List<ComboDecayPeriod> pendingDecayPeriods(List<ComboDecayPeriod> candidates);
     ComboDecayEvent comboDecayEvent(String ownerId, LocalDate eventOn);
-    void insertComboDecayEvent(ComboDecayEvent event);
+    /** Decay settles the account once per batch. A day without a deduction still gets a receipt. */
+    void recordDecay(String ownerId, LocalDate eventOn, RewardBooking deduction);
 }

@@ -57,12 +57,13 @@ public final class TodayStepOrderRoomTest {
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         java.util.List<OccurrenceStep> steps = repository.steps.occurrenceSteps(occurrence.id);
-        repository.steps.updateExecutionProgress(steps.get(1).complete());
-        repository.steps.updateExecutionProgress(steps.get(3).complete());
+        repository.steps.updateExecutionProgress(steps.get(1), steps.get(1).complete());
+        repository.steps.updateExecutionProgress(steps.get(3), steps.get(3).complete());
         OccurrenceStep first = steps.get(0);
         database.steps().updateOccurrenceDetails(new StepDetailsUpdate(first.id, first.text, first.note,
                 "SETS_REPS", 2, 12, null, "INHERIT", null));
-        repository.steps.updateExecutionProgress(repository.steps.findOccurrenceStep(first.id).recordRepetitionResult(9));
+        var quantitative = repository.steps.findOccurrenceStep(first.id);
+        repository.steps.updateExecutionProgress(quantitative, quantitative.recordRepetitionResult(9));
 
         SupportSQLiteDatabase sql = database.getOpenHelper().getWritableDatabase();
         installAudit(sql);

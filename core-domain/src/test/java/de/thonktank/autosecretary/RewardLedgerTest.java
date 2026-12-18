@@ -10,6 +10,20 @@ import java.util.List;
 public final class RewardLedgerTest {
     private static final LocalDate DAY = LocalDate.of(2026, 8, 21);
 
+    @Test public void wideVesselIsReducedByPartialHarvestBeforeNarrowing() {
+        var large = row("step", "a", RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL,
+                Integer.MAX_VALUE, 2, null, null);
+        var extra = row("extra", "b", RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL,
+                10, 2, null, null);
+        var partial = row("partial", null, RewardBooking.Kind.PARTIAL_HARVEST,
+                RewardBooking.Target.HEAD, 20, 2, null, 20);
+        var uncollected = new RewardLedger(List.of(large, extra));
+        assertEquals(Integer.MAX_VALUE, uncollected.remainingVesselXp());
+        assertThrows(ArithmeticException.class, uncollected::harvestBasisXp);
+        assertEquals(Integer.MAX_VALUE - 10,
+                new RewardLedger(List.of(large, extra, partial)).harvestBasisXp());
+    }
+
     @Test public void signedBalancesAndPartialBasisRemainDistinct() {
         var ledger = new RewardLedger(List.of(
                 row("old", "a", RewardBooking.Kind.REVERSAL, RewardBooking.Target.VESSEL, -2, 0, "missing", null),

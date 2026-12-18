@@ -110,6 +110,32 @@ class FlowEditorPersistenceViewModelTest {
     }
 
 
+    @Test fun previousEditorCannotDiscardTheRestoredFormBeforeItsFirstEdit() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val handle = SavedStateHandle()
+        val previous = FlowEditorViewModel(context, FlowEditorDraft.empty(), handle)
+        previous.openStep(null)
+        previous.changeStepName("Buntwäsche")
+        previous.checkpoint()
+        val saved = parcel(handle)
+        val current = FlowEditorViewModel(context, FlowEditorDraft.empty(), saved)
+        try {
+            assertEquals("Buntwäsche", (current.state.value.form as FlowEditorForm.Step).nameText)
+            previous.discardSession()
+            current.changeStepName("Feinwäsche")
+            current.checkpoint()
+            assertNull(current.state.value.error)
+            val next = FlowEditorViewModel(context, FlowEditorDraft.empty(), parcel(saved))
+            try {
+                assertEquals("Feinwäsche", (next.state.value.form as FlowEditorForm.Step).nameText)
+                assertTrue(next.discardSession())
+            } finally { clear(next) }
+        } finally {
+            clear(previous)
+            clear(current)
+        }
+    }
+
     @Test fun aSavedUnsavedFormIsNeverOverwrittenByLoadingTheRepositoryAgain() {
         val gateway = MemoryGateway()
         val worker = QueuedWorker()

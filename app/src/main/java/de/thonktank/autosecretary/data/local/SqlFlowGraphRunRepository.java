@@ -58,23 +58,19 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
         }
     }
 
-    @Override public Map<String, Long> consumingUnits() {
-        return readConsumingUnits("", new Object[0]);
-    }
-
-    @Override public Map<String, Long> consumingUnitsExcluding(String runId) {
-        requireIdentity(runId);
-        return readConsumingUnits(" AND runId<>?", new Object[]{runId});
-    }
-
-    private Map<String, Long> readConsumingUnits(String filter, Object[] args) {
-        Map<String, Long> result = new LinkedHashMap<>();
-        // Do not join current definitions or capacities: deleting/editing either must not
-        // hide an already reserved resource. The reducer treats a missing total as zero.
-        try (Cursor cursor = database().query("SELECT resourceId,SUM(units) FROM flow_run_resources "
-                + "WHERE state IN ('RESERVED','ACTIVE')" + filter + " GROUP BY resourceId ORDER BY resourceId",
-                args)) {
-            while (cursor.moveToNext()) result.put(cursor.getString(0), cursor.getLong(1));
+    @Override public Map<String, Long> consumingUnitsFor(Set<String> resourceIds) {
+        SupportSQLiteDatabase db = database();
+        List<String> ids = new ArrayList<>(resourceIds);
+        Map<String, Long> result = new HashMap<>();
+        // Frozen claims survive removal of their definition. Never join to current resources.
+        for (int i = 0; i < ids.size(); i += RoomIdQueries.LIMIT) {
+            List<String> batch = ids.subList(i, Math.min(i + RoomIdQueries.LIMIT, ids.size()));
+            String params = String.join(",", Collections.nCopies(batch.size(), "?"));
+            try (Cursor cursor = db.query("SELECT resourceId,SUM(units) FROM flow_run_resources "
+                    + "WHERE resourceId IN (" + params + ") AND state IN ('RESERVED','ACTIVE') GROUP BY resourceId",
+                    batch.toArray())) {
+                while (cursor.moveToNext()) result.put(cursor.getString(0), cursor.getLong(1));
+            }
         }
         return Collections.unmodifiableMap(result);
     }
@@ -83,8 +79,8 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
         new FlowGraphSnapshotWriter(database()).insert(candidate, run, now);
     }
 
-    @Override public void update(FlowGraphRun run, long now) {
-        new FlowGraphSnapshotWriter(database()).update(run, now);
+    @Override public void update(FlowRunTransition transition, long now) {
+        new FlowGraphSnapshotWriter(database()).update(transition, now);
     }
 
     @Override public boolean reorder(String runId, long queueOrder, long now) {

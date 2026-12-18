@@ -63,11 +63,12 @@ class FlowEditorSessionStoreTest {
         assertEquals(structure.nextIdentity, recovered.current.draft.nextIdentity)
         reopened.schedule(recovered.copy(pendingKey = "request", pending = recovered.current, form = null))
         reopened.checkpoint()
-        val replay = store().restore()
+        val owner = store()
+        val replay = owner.restore()
         assertEquals("request", replay.pendingKey)
         assertEquals(replay.current.id, replay.pending!!.id)
         assertEquals("  Titel 🪴  ", replay.pending.draft.name)
-        reopened.discard()
+        owner.discard()
         assertFalse(directory().exists())
     }
 
@@ -202,7 +203,7 @@ class FlowEditorSessionStoreTest {
         for (form in forms) {
             writer.schedule(FlowSessionSnapshot(revision, form = form))
             writer.checkpoint()
-            assertEquals(form, store().restore().form)
+            assertEquals(form, writer.restore().form)
         }
         writer.discard()
     }
@@ -239,17 +240,20 @@ class FlowEditorSessionStoreTest {
         val store = store()
         val initial = FlowSessionRevision.fresh(FlowEditorDraft.empty().rename("Old"))
         store.schedule(FlowSessionSnapshot(initial)); store.checkpoint()
+        val head = File(directory(), "head")
+        val original = head.readBytes()
         val next = FlowSessionRevision.fresh(initial.draft.appendStep("Next", FlowDelayPolicy.fixed(0)))
         // Prevent the atomic rename of the new revision while the old head is still usable.
         val blocker = File(directory(), "${next.id}.draft")
         assertTrue(blocker.mkdir())
         store.schedule(FlowSessionSnapshot(next, listOf(initial)))
         assertThrows(IOException::class.java) { store.checkpoint() }
-        assertEquals(initial.id, store().restore().current.id)
+        assertArrayEquals(original, head.readBytes())
         assertTrue(blocker.delete())
         store.schedule(FlowSessionSnapshot(next, listOf(initial))); store.checkpoint()
-        assertEquals(next.id, store().restore().current.id)
-        store.discard()
+        val owner = store()
+        assertEquals(next.id, owner.restore().current.id)
+        owner.discard()
     }
 
     @Test fun droppingUndoStepsReclaimsOnlyUnreferencedRevisions() {
@@ -258,10 +262,11 @@ class FlowEditorSessionStoreTest {
         store.schedule(FlowSessionSnapshot(revisions[100], revisions.take(100))); store.checkpoint()
         store.schedule(FlowSessionSnapshot(revisions[101], revisions.subList(1, 101))); store.checkpoint()
         assertEquals(101, directory().listFiles()!!.count { it.extension == "draft" })
-        val restored = store().restore()
+        val owner = store()
+        val restored = owner.restore()
         assertEquals((1..100).map(Int::toString), restored.history.map { it.draft.name })
         assertEquals("101", restored.current.draft.name)
-        store.discard()
+        owner.discard()
     }
 
     @Test fun missingAndDamagedDataCannotRestoreAsAnEmptyDraft() {
@@ -296,6 +301,38 @@ class FlowEditorSessionStoreTest {
         assertFalse(directory().exists())
     }
 
+    @Test fun failedOwnershipTransferLeavesTheLastReadableCheckpointIntact() {
+        val snapshot = FlowSessionSnapshot(FlowSessionRevision.fresh(FlowEditorDraft.empty().rename("Entwurf")))
+        val previous = store()
+        previous.schedule(snapshot)
+        previous.close()
+        val head = File(directory(), "head")
+        val last = FlowSessionCodec.encodeHead(Long.MAX_VALUE, snapshot)
+        head.writeBytes(last)
+
+        assertThrows(IOException::class.java) { store().restore() }
+        assertArrayEquals(last, head.readBytes())
+    }
+
+    @Test fun restoreRejectsLateWritesBeforeTheFirstNewEdit() {
+        val previous = store()
+        val snapshot = FlowSessionSnapshot(FlowSessionRevision.fresh(FlowEditorDraft.empty().rename("Entwurf")))
+        previous.schedule(snapshot)
+        previous.checkpoint()
+        val current = store()
+        val recovered = current.restore()
+
+        previous.schedule(snapshot.copy(error = "veraltet"))
+        assertThrows(IOException::class.java) { previous.checkpoint() }
+        assertThrows(IOException::class.java) { previous.discard() }
+        current.schedule(recovered.copy(page = 2))
+        current.close()
+        val next = store().restore()
+        assertEquals(2, next.page)
+        assertNull(next.error)
+        assertEquals("Entwurf", next.current.draft.name)
+    }
+
     @Test fun aStaleWriterCannotOverwriteOrDiscardANewerCheckpoint() {
         val first = store()
         val draft = FlowSessionRevision.fresh(FlowEditorDraft.empty())
@@ -305,7 +342,8 @@ class FlowEditorSessionStoreTest {
         first.schedule(FlowSessionSnapshot(draft, error = "stale"))
         assertThrows(IOException::class.java) { first.checkpoint() }
         assertThrows(IOException::class.java) { first.discard() }
-        assertEquals("newer", store().restore().error)
-        second.discard()
+        val owner = store()
+        assertEquals("newer", owner.restore().error)
+        owner.discard()
     }
 }

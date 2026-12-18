@@ -20,7 +20,7 @@ public final class RewardPolicy {
         Integer frozen = ledger.stepVesselPlan(step.id);
         int plan = frozen == null ? currentPlan : frozen;
         int total = recordedXp(step.prescription.amount, step.repetitionProgress, plan);
-        return new RecordedStep(plan, frozen != null, total, total - ledger.stepVesselXp(step.id));
+        return new RecordedStep(plan, frozen != null, total, Math.subtractExact(total, ledger.stepVesselXp(step.id)));
     }
 
     public static int recordedXp(StepAmount amount, RepetitionProgress progress, int plannedXp) {
@@ -57,7 +57,7 @@ public final class RewardPolicy {
     }
 
     public static int routineXp(int collectedStepXp, ComboProgress combo) {
-        return routine(collectedStepXp, combo).resultXp;
+        return routine(collectedStepXp, combo).exactXp();
     }
 
     public static int singleTaskXp(long lateDays, ComboProgress combo) {

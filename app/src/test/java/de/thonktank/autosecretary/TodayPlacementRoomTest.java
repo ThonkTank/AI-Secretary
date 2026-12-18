@@ -619,7 +619,7 @@ public final class TodayPlacementRoomTest {
             assertFalse(second.done);
             assertEquals(List.of(first, second.id), queue().get(0).task.steps.stream()
                     .map(s -> s.id).collect(Collectors.toList()));
-            var obligations = repository.today.openComboObligations(
+            var obligations = repository.openComboObligations(
                     ComboProgress.stepOwner(second.sourceTemplateId), TaskSlot.MORNING);
             assertEquals(1, obligations.size());
             assertEquals(date, obligations.get(0).scheduledOn);
@@ -629,7 +629,7 @@ public final class TodayPlacementRoomTest {
             assertEquals(List.of(first, second.id), repository.steps.occurrenceSteps(original.id).stream()
                     .map(s -> s.id).collect(Collectors.toList()));
             assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
-            assertEquals(1, repository.today.openComboObligations(
+            assertEquals(1, repository.openComboObligations(
                     ComboProgress.stepOwner(second.sourceTemplateId), TaskSlot.MORNING).size());
             assertEquals(previousXp, repository.today.xp());
 
@@ -637,15 +637,15 @@ public final class TodayPlacementRoomTest {
             String obligationId = obligations.get(0).id;
             app.today.steps.toggleStep(second.id);
             assertTrue(repository.steps.findOccurrenceStep(second.id).done);
-            assertTrue(repository.today.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
-            assertEquals(List.of(obligationId), repository.today.resolvedComboObligations(
+            assertTrue(repository.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
+            assertEquals(List.of(obligationId), repository.resolvedComboObligations(
                     owner, TaskSlot.MORNING, original.id, date).stream()
                     .map(o -> o.id).collect(Collectors.toList()));
             app.today.steps.toggleStep(second.id);
             assertFalse(repository.steps.findOccurrenceStep(second.id).done);
-            assertEquals(List.of(obligationId), repository.today.openComboObligations(
+            assertEquals(List.of(obligationId), repository.openComboObligations(
                     owner, TaskSlot.MORNING).stream().map(o -> o.id).collect(Collectors.toList()));
-            assertTrue(repository.today.resolvedComboObligations(
+            assertTrue(repository.resolvedComboObligations(
                     owner, TaskSlot.MORNING, original.id, date).isEmpty());
             assertEquals(previousXp, repository.today.xp());
             app.today.steps.toggleStep(second.id);
@@ -659,7 +659,7 @@ public final class TodayPlacementRoomTest {
             assertEquals(List.of(first, second.id), repository.steps.occurrenceSteps(original.id)
                     .stream().map(s -> s.id).collect(Collectors.toList()));
             assertEquals(previousXp + harvest.xp, repository.today.xp());
-            assertTrue(repository.today.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
+            assertTrue(repository.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
 
             var reversal = app.today.occurrences.undoOccurrence(original.id);
             assertEquals(-harvest.xp, reversal.xp);
@@ -667,7 +667,7 @@ public final class TodayPlacementRoomTest {
             assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(original.id).state);
             assertTrue(repository.steps.findOccurrenceStep(first).done);
             assertTrue(repository.steps.findOccurrenceStep(second.id).done);
-            assertTrue(repository.today.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
+            assertTrue(repository.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
             assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
             var recollected = app.today.occurrences.collectReadyOccurrence(original.id);
             assertTrue(recollected.xp > 0);
@@ -718,7 +718,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(List.of(first.id), queue().get(0).task.steps.stream()
                 .map(s -> s.id).collect(Collectors.toList()));
         String owner = ComboProgress.stepOwner(first.sourceTemplateId);
-        var obligations = repository.today.openComboObligations(owner, TaskSlot.MORNING);
+        var obligations = repository.openComboObligations(owner, TaskSlot.MORNING);
         assertEquals(1, obligations.size());
         assertEquals(original.id, obligations.get(0).occurrenceId);
         assertEquals(date, obligations.get(0).scheduledOn);
@@ -729,7 +729,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(List.of(first.id), repository.steps.occurrenceSteps(original.id).stream()
                 .map(s -> s.id).collect(Collectors.toList()));
         assertEquals(List.of(obligations.get(0).id),
-                repository.today.openComboObligations(owner, TaskSlot.MORNING).stream()
+                repository.openComboObligations(owner, TaskSlot.MORNING).stream()
                         .map(o -> o.id).collect(Collectors.toList()));
         assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
         assertEquals(previousXp, repository.today.xp());
@@ -830,10 +830,10 @@ public final class TodayPlacementRoomTest {
         var monday = repository.steps.occurrenceSteps(original.id);
         String a = monday.get(0).id, c = monday.get(1).id;
         String owner = ComboProgress.stepOwner(monday.get(1).sourceTemplateId);
-        var mondayObligation = repository.today.openComboObligations(owner, TaskSlot.MORNING).get(0);
+        var mondayObligation = repository.openComboObligations(owner, TaskSlot.MORNING).get(0);
         app.today.steps.toggleStep(c);
-        assertTrue(repository.today.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
-        assertEquals(List.of(mondayObligation.id), repository.today.resolvedComboObligations(
+        assertTrue(repository.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
+        assertEquals(List.of(mondayObligation.id), repository.resolvedComboObligations(
                 owner, TaskSlot.MORNING, original.id, date).stream().map(o -> o.id).collect(Collectors.toList()));
         assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, original.id, a));
 
@@ -844,7 +844,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(c, tuesday.get(1).id);
         assertTrue(tuesday.get(1).done);
         // Characterization of the pre-existing obligation policy; #504 owns its correction.
-        var open = repository.today.openComboObligations(owner, TaskSlot.MORNING);
+        var open = repository.openComboObligations(owner, TaskSlot.MORNING);
         assertEquals(1, open.size());
         var tuesdayObligation = open.get(0);
         assertEquals(date, tuesdayObligation.scheduledOn);
@@ -854,7 +854,7 @@ public final class TodayPlacementRoomTest {
         app.today.steps.toggleStep(a);
         app.today.steps.toggleStep(tuesday.get(2).id);
         assertTrue(app.today.occurrences.collectReadyOccurrence(original.id).xp > 0);
-        assertEquals(List.of(tuesdayObligation.id), repository.today.openComboObligations(
+        assertEquals(List.of(tuesdayObligation.id), repository.openComboObligations(
                 owner, TaskSlot.MORNING).stream().map(o -> o.id).collect(Collectors.toList()));
 
         date = date.plusDays(1);
@@ -862,7 +862,7 @@ public final class TodayPlacementRoomTest {
         var decay = repository.today.comboDecayEvent(owner, date);
         assertNotNull(decay);
         assertNotNull(decay.bookingId);
-        assertEquals(List.of(tuesdayObligation.id), repository.today.openComboObligations(
+        assertEquals(List.of(tuesdayObligation.id), repository.openComboObligations(
                 owner, TaskSlot.MORNING).stream().map(o -> o.id).collect(Collectors.toList()));
     }
 

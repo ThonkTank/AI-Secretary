@@ -101,6 +101,23 @@ public final class OccurrenceStep {
                 ? copy(false, Collections.emptyList()) : withProgress(repetitionProgress.reopen());
     }
 
+    /** Retain actual slots and fill the missing suffix in one pass. */
+    public OccurrenceStep fillPlannedResults() {
+        if (repetitionProgress == null || done)
+            throw new IllegalStateException("Step does not accept repetition progress");
+        int planned = prescribedRepetitions();
+        SetResult value = SetResult.repetitions(planned);
+        List<SetResult> filled = new java.util.ArrayList<>(repetitionProgress.results);
+        while (filled.size() < repetitionProgress.plannedSlots) filled.add(value);
+        return copy(true, filled);
+    }
+
+    public Integer prescribedRepetitions() {
+        if (prescription.amount instanceof StepAmount.SetsReps sets) return sets.repetitions;
+        if (prescription.amount instanceof StepAmount.Repetitions reps) return reps.repetitions;
+        return null;
+    }
+
     public OccurrenceStep recordRepetitionResult(int repetitions) {
         return recordSetResult(SetResult.repetitions(repetitions));
     }

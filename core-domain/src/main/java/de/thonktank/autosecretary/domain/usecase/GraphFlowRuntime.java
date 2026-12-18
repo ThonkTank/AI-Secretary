@@ -27,17 +27,17 @@ public final class GraphFlowRuntime implements FlowProgression {
     private final FlowGraphExecution execution;
     private final StepSnapshotFactory snapshots;
     private final StepExecutionService actions;
-    private final RewardCalculator rewards;
+    private final RewardAccounting rewards;
 
     public GraphFlowRuntime(CatalogRepository catalog, StepRepository steps, TodayRepository today,
                             FlowRepository flows, FlowGraphDefinitionRepository definitions,
                             FlowGraphRunRepository runs, TransactionRunner transactions,
-                            Clock clock, MomentSource moments, IdGenerator ids, ComboPolicySource policies) {
+                            Clock clock, MomentSource moments, IdGenerator ids, RewardAccounting rewards) {
         this.catalog = catalog; this.steps = steps; this.today = today; this.flows = flows;
         this.definitions = definitions; this.runs = runs; this.transactions = transactions;
         this.clock = clock; this.moments = moments; this.ids = ids;
         execution = new FlowGraphExecution(ids); snapshots = new StepSnapshotFactory(ids);
-        rewards = new RewardCalculator(policies);
+        this.rewards = rewards;
         actions = new StepExecutionService(catalog, steps, today, transactions, clock, rewards,
                 new CompletionStateMachine(), this, StepExecutionService.RestPause.NONE);
     }
@@ -54,7 +54,7 @@ public final class GraphFlowRuntime implements FlowProgression {
             if (existing != null) return new Result(Status.UNCHANGED, existing.run.id, RewardReceipt.none());
             long now = moments.nowEpochMillis();
             FlowGraphRun run = execution.snapshot(definition, candidate.seedStepId);
-            run = execution.settle(run, now, capacity(run.id));
+            run = execution.settle(run, now, capacity(run));
             FlowGraphRun.Step start = run.steps.get(run.startStepId);
             if (start.state != FlowGraphRun.State.AVAILABLE)
                 return new Result(Status.CAPACITY_UNAVAILABLE, null, RewardReceipt.none());
@@ -103,9 +103,9 @@ public final class GraphFlowRuntime implements FlowProgression {
             throw new IllegalStateException("Obsolete flow action cannot complete another step");
         long now = moments.nowEpochMillis();
         FlowGraphExecution.Change change = execution.complete(record.run, runtimeStep.id, chosenDelayMillis,
-                earnedTau(record.run, runtimeStep.source.id), now, capacity(record.run.id));
+                earnedTau(record.run, runtimeStep.source.id), now, capacity(record.run));
         if (change.durationRequired) throw new IllegalArgumentException("Choose this step's waiting time first");
-        runs.update(change.run, now);
+        runs.update(new FlowRunTransition(record.run, change.run), now);
         rememberDelay(runtimeStep, change.run.steps.get(runtimeStep.id).chosenDelayMillis, record.run.taskId);
         if (change.run.collected) credit(change, occurrence);
         today.updateOccurrence(occurrence.complete(clock.today()));
@@ -125,7 +125,7 @@ public final class GraphFlowRuntime implements FlowProgression {
             Occurrence occurrence = Occurrence.flowStep(ids.nextId(), record.run.taskId, clock.today(),
                     record.slot, sortOrder(record), runId, sequence);
             today.insertOccurrence(occurrence);
-            runs.update(change.run, now);
+            runs.update(new FlowRunTransition(record.run, change.run), now);
             credit(change, occurrence);
             today.updateOccurrence(occurrence.complete(clock.today()));
             activateReadyInside();
@@ -138,9 +138,9 @@ public final class GraphFlowRuntime implements FlowProgression {
             FlowGraphRunRecord record = runs.find(runId);
             if (record == null) return false;
             FlowGraphExecution.Change change = execution.adjustWait(record.run, waitId, readyAtEpochMillis,
-                    moments.nowEpochMillis(), capacity(runId));
+                    moments.nowEpochMillis(), capacity(record.run));
             if (!change.changed) return false;
-            runs.update(change.run, moments.nowEpochMillis());
+            runs.update(new FlowRunTransition(record.run, change.run), moments.nowEpochMillis());
             activateReadyInside();
             return true;
         });
@@ -150,23 +150,28 @@ public final class GraphFlowRuntime implements FlowProgression {
     public Long nextReadyAtEpochMillis() { return transactions.inTransaction(runs::nextReadyAtEpochMillis); }
 
     private boolean activateReadyInside() {
+        // Settling and creating offers cannot change membership or queue order. Keep the
+        // latest state across passes, including capacity released by a later run.
+        List<FlowGraphRunRecord> active = runs.active();
+        if (active.isEmpty()) return false;
+        Map<String, FlowGraphRun> current = new HashMap<>();
+        for (var record : active) current.put(record.run.id, record.run);
+        FlowCapacity capacity = FlowCapacity.load(flows, runs, current.values());
         boolean changed = false;
         boolean passChanged;
         do {
             passChanged = false;
-            List<FlowGraphRunRecord> active = runs.active();
-            if (active.isEmpty()) break;
-            Map<String, Integer> total = capacityTotals();
-            Map<String, Long> used = new HashMap<>(runs.consumingUnits());
             List<Offers> offers = new ArrayList<>();
             for (FlowGraphRunRecord record : active) {
                 long now = moments.nowEpochMillis();
-                // The reducer adds the current run's own claims. Subsequent runs must see
-                // releases and reservations made earlier in this same transaction.
-                countClaims(used, record.run, -1);
-                FlowGraphRun next = execution.settle(record.run, now, new FlowGraphExecution.Capacity(total, used));
-                countClaims(used, next, 1);
-                if (next != record.run) { runs.update(next, now); passChanged = true; }
+                FlowGraphRun before = current.get(record.run.id);
+                FlowGraphRun next = execution.settle(before, now, capacity.forRun(before));
+                if (next != before) {
+                    runs.update(new FlowRunTransition(before, next), now);
+                    capacity.replace(before, next);
+                    current.put(next.id, next);
+                    passChanged = true;
+                }
                 List<FlowGraphRun.Step> available = next.availableSteps();
                 if (!available.isEmpty()) offers.add(new Offers(record, available, now));
             }
@@ -176,21 +181,8 @@ public final class GraphFlowRuntime implements FlowProgression {
         return changed;
     }
 
-    private static void countClaims(Map<String, Long> used, FlowGraphRun run, int direction) {
-        for (FlowGraphRun.Lease lease : run.leases) {
-            if (lease.state.consumesCapacity())
-                used.merge(lease.resourceId, direction * (long) lease.units, Math::addExact);
-        }
-    }
-
-    public FlowGraphExecution.Capacity capacity(String excludedRunId) {
-        return new FlowGraphExecution.Capacity(capacityTotals(), runs.consumingUnitsExcluding(excludedRunId));
-    }
-
-    private Map<String, Integer> capacityTotals() {
-        Map<String, Integer> total = new HashMap<>();
-        for (CapacityResource resource : flows.capacityResources()) total.put(resource.id, resource.capacity);
-        return total;
+    private FlowGraphExecution.Capacity capacity(FlowGraphRun run) {
+        return FlowCapacity.load(flows, runs, Collections.singletonList(run)).forRun(run);
     }
 
     private static final class Offers {
@@ -248,25 +240,15 @@ public final class GraphFlowRuntime implements FlowProgression {
         if (!run.collected) return RewardReceipt.none();
         RewardBooking booking = today.findRewardBooking(run.collectionKey());
         return booking == null ? RewardReceipt.none()
-                : RewardReceipt.of(booking.transactionId, Collections.singletonList(booking), RewardReceipt.Target.HEAD);
+                : RewardReceipt.of(booking);
     }
 
     private void credit(FlowGraphExecution.Change change, Occurrence occurrence) {
         if (change.paymentKey == null || change.paymentTau == 0L) return;
         if (today.findRewardBooking(change.paymentKey) != null) return;
         Task task = Objects.requireNonNull(catalog.findTask(change.run.taskId));
-        String owner = ComboProgress.taskOwner(task.id);
-        ComboProgress combo = today.combo(owner);
-        if (combo == null) combo = ComboProgress.fresh(owner, task.id, ComboProgress.Kind.TASK);
-        RewardCalculator.HarvestReward reward = rewards.harvest(task, occurrence, true,
-                Math.toIntExact(change.paymentTau), combo, clock.today());
-        ComboProgress.Change gain = combo.change(reward.requestedComboDelta, clock.today());
-        RewardBooking booking = new RewardBooking(change.paymentKey, change.paymentKey, occurrence.id, null,
-                owner, reward.kind, RewardBooking.Target.HEAD, reward.xp, gain.appliedDelta, clock.today(), null);
-        today.putCombo(gain.progress);
-        today.setXp(Math.addExact(today.xp(), booking.xpDelta));
-        today.insertRewardBooking(booking);
-        new ComboObligationResolver(today).resolve(owner, task, occurrence, clock.today());
+        rewards.harvest(task, occurrence, true, Math.toIntExact(change.paymentTau),
+                change.paymentKey, clock.today(), RewardAccounting.Harvest.FLOW);
     }
 
     private void rememberDelay(FlowGraphRun.Step step, Long chosen, TaskId taskId) {

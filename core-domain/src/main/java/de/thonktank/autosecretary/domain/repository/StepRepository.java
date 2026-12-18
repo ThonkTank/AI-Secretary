@@ -29,7 +29,8 @@ public interface StepRepository {
     OccurrenceStep findOccurrenceStep(String id);
     List<OccurrenceStep> occurrenceSteps(String occurrenceId);
     List<OccurrenceStep> occurrenceStepsFor(List<String> occurrenceIds);
-    void updateExecutionProgress(OccurrenceStep step);
+    /** Both snapshots must belong to the same step in the current execution transaction. */
+    void updateExecutionProgress(OccurrenceStep before, OccurrenceStep step);
     void relocateOccurrenceStep(String stepId, String occurrenceId, int position);
     void deleteOccurrenceStep(String id);
     void updateOccurrenceStepPositions(List<TodayStepPositionUpdate> updates);

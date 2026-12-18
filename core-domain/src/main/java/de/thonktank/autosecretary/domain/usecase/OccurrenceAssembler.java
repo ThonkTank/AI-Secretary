@@ -37,10 +37,10 @@ final class OccurrenceAssembler {
     Result assemble(Task task, LocalDate today, List<Occurrence> history,
                      Map<TaskSlot, Integer> globalNextOrders,
                      OccurrenceCarryForward.Result carry,
-                     DueDatePlanner.Plan planned, TaskSchedule schedule,
+                     List<DueDatePlanner.PlannedDue> dues, TaskSchedule schedule,
                      Map<String, List<OccurrenceStep>> stepsByOccurrence) {
         Map<TaskSlot, List<DueDatePlanner.PlannedDue>> duesBySlot = new EnumMap<>(TaskSlot.class);
-        for (DueDatePlanner.PlannedDue due : planned.dues)
+        for (DueDatePlanner.PlannedDue due : dues)
             duesBySlot.computeIfAbsent(due.slot, ignored -> new ArrayList<>()).add(due);
         Set<TaskSlot> targetSlots = new LinkedHashSet<>();
         Map<TaskSlot, Occurrence> active = new java.util.HashMap<>(carry.open);
