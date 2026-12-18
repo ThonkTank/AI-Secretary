@@ -149,6 +149,14 @@ und Inhaltsprüfungen bleiben erforderlich.
   Aufbewahrung nicht. Es gibt keine Suche nach einem Ersatzkandidaten, keine Auswahl nur
   anhand des Commits und keine Wiederverwendung aus einem anderen Workflow-Lauf.
 
+Alle Läufe von `verify.yml` auf `main` teilen sich eine Warteschlange. So kann während
+der Paketierung und der signierten Upgrades kein zweiter solcher Lauf dieselbe nächste
+Version einplanen. Das gilt auch für manuelle Starts auf `main`. PRs laufen weiterhin
+getrennt nach Commit. [GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)
+lässt mit `queue: max` bis zu 100 wartende Läufe zu. Die Einreihung richtet sich nach
+dem Wartebeginn. Prüfe bei einem Wiederanlauf deshalb, ob der Commit noch zur
+gewünschten Veröffentlichung gehört.
+
 Der aktuelle Releaseplan wird vor der Veröffentlichung weiterhin erneut geprüft. Passt er
 inzwischen nicht mehr zum Kandidaten, muss neu paketiert und geprüft werden. Ein Wiederanlauf
 verwendet den ursprünglichen Workflow- und Quellstand. Neue Läufe verwenden ausschließlich

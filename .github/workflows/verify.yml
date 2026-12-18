@@ -9,9 +9,11 @@ on:
 permissions:
   contents: read
 
+# Main shares one version sequence. Keep the lock from planning through both upgrades and publication.
 concurrency:
-  group: verify-${{ github.sha }}
+  group: verify-${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   release_scope:
@@ -608,7 +610,12 @@ jobs:
             exit 0
           fi
           for FIELD in tag versionCode versionName packageName apkAsset metadataAsset signerSha256 commitSha; do
-            test "$(jq -r ".$FIELD" "$CURRENT_PLAN")" = "$(jq -r ".$FIELD" "$ARTIFACT_PLAN")"
+            CURRENT=$(jq -er ".$FIELD" "$CURRENT_PLAN")
+            TESTED=$(jq -er ".$FIELD" "$ARTIFACT_PLAN")
+            if [ "$CURRENT" != "$TESTED" ]; then
+              echo "::error::Release plan changed ($FIELD). Rerun from package to rebuild and repeat the signed upgrades."
+              exit 1
+            fi
           done
           TAG=$(jq -r .tag "$ARTIFACT_PLAN")
           VERSION_NAME=$(jq -r .versionName "$ARTIFACT_PLAN")

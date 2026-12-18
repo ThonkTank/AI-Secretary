@@ -344,6 +344,19 @@ class WorkflowContractTest(unittest.TestCase):
                       job("quality"))
         self.assertIn("outputs.release_required == 'true'", job("package"))
 
+    def test_main_serializes_release_planning_through_publication_without_replacing_waiters(self):
+        # A job-level lock would release the version between package and publish.
+        header = WORKFLOW.split("\njobs:", 1)[0]
+        self.assertIn(
+            "concurrency:\n"
+            "  group: verify-${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}\n"
+            "  cancel-in-progress: false\n"
+            "  queue: max\n",
+            header,
+        )
+        publish = job("publish")
+        self.assertLess(publish.index("Release plan changed"), publish.index("gh release create"))
+
     def test_main_reuses_only_content_identical_profile_matched_green_pr_verification(self):
         release_scope, package, upgrade, publish = (job(name) for name in
             ("release_scope", "package", "current-upgrade", "publish"))
