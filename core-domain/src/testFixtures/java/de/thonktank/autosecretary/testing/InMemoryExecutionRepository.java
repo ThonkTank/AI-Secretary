@@ -79,8 +79,8 @@ public final class InMemoryExecutionRepository {
     }
 
     public LoadDashboard dashboard() {
-        LoadGraphFlowSheets graph = new LoadGraphFlowSheets(catalog, steps, today, flows,
-                adapter(FlowGraphDefinitionRepository.class), adapter(FlowGraphRunRepository.class), transactions);
+        LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, today, flows,
+                adapter(FlowGraphDefinitionRepository.class), adapter(FlowGraphRunRepository.class));
         return new LoadDashboard(catalog, steps, today, placements, transactions, graph);
     }
 
