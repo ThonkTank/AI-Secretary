@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary.data.local;
 
 import androidx.room.Dao;
+import androidx.room.Embedded;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
@@ -34,16 +35,23 @@ public interface TodayDao {
     @Query("SELECT EXISTS(SELECT 1 FROM occurrences WHERE taskId=:taskId AND slot=:slot AND state='OPEN')")
     boolean hasOpenOccurrenceIncludingFlow(String taskId, String slot);
 
+    class SettlementRow {
+        @Embedded public OccurrenceEntity occurrence;
+        public boolean preserved;
+    }
+
     // Keep every possible source of work. The domain still evaluates actual progress, reversals
     // and resumptions, and the transaction runner reconciles timers even without any earnings.
-    @Query("SELECT o.id FROM occurrences o WHERE o.state='OPEN' AND o.kind!='FLOW_STEP' "
+    @Query("SELECT o.*, EXISTS (SELECT 1 FROM task_resumptions r "
+            + "WHERE r.kind='OCCURRENCE' AND r.ownerId=o.id) AS preserved "
+            + "FROM occurrences o WHERE o.state='OPEN' AND o.kind!='FLOW_STEP' "
             + "AND o.scheduledOn<:day AND ("
             + "EXISTS (SELECT 1 FROM reward_bookings b WHERE b.effectiveOccurrenceId=o.id) "
             + "OR EXISTS (SELECT 1 FROM occurrence_steps s WHERE s.occurrenceId=o.id AND ("
             + "EXISTS (SELECT 1 FROM repetition_results r WHERE r.stepId=s.id) "
             + "OR EXISTS (SELECT 1 FROM timer_sessions t WHERE t.stepId=s.id)))) "
             + "ORDER BY o.rowid")
-    List<String> settlementCandidates(String day);
+    List<SettlementRow> settlementCandidates(String day);
 
     @Query("SELECT * FROM occurrences WHERE state = :state")
     List<OccurrenceEntity> occurrencesByState(String state);

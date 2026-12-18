@@ -31,12 +31,16 @@ public final class RoomTimerSessionStore implements TimerSessionStore {
     public List<TimerSession> forOwner(Owner owner, String id) {
         return map(switch (owner) {
             case STEP -> dao.forStep(id);
-            case OCCURRENCE -> dao.forOccurrence(id);
+            case OCCURRENCE -> dao.forOccurrences(java.util.Collections.singletonList(id));
             case TASK -> dao.forTask(id);
             case FLOW_STEP -> dao.forFlowStep(id);
             case FLOW_RUN -> dao.forFlowRun(id);
             case ROLLOVER -> dao.forRollover(id);
         });
+    }
+
+    public List<TimerSession> forOccurrences(List<String> ids) {
+        return map(dao.forOccurrences(ids));
     }
 
     @Override public List<TimerSession> forStep(String stepId) {

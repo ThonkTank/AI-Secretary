@@ -48,8 +48,8 @@ public interface TimerSessionDao {
     String FOR_OCCURRENCES = "SELECT ts.* FROM timer_sessions ts "
             + "JOIN occurrence_steps s ON s.id=ts.stepId JOIN occurrences o ON s.occurrenceId=o.id WHERE ";
 
-    @Query(FOR_OCCURRENCES + "o.id=:occurrenceId")
-    List<TimerSessionEntity> forOccurrence(String occurrenceId);
+    @Query(FOR_OCCURRENCES + "o.id IN (:ids) ORDER BY o.id, ts.id")
+    List<TimerSessionEntity> forOccurrences(List<String> ids);
 
     @Query(FOR_OCCURRENCES + "o.kind='SCHEDULED' AND o.state='OPEN' AND o.scheduledOn<:day")
     List<TimerSessionEntity> forRollover(String day);

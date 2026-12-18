@@ -252,7 +252,7 @@ public final class XpComboRobolectricTest {
             assertEquals(booking.comboPointDelta, repository.today.combo(booking.ownerId).points);
     }
 
-    @Test public void bulkCompletionReadsOneStepLedgerAndOneFreshHarvestLedger() {
+    @Test public void bulkCompletionHarvestsFromOneLedgerAndItsOwnPostings() {
         var definitions = new java.util.ArrayList<TaskStepDefinition>();
         for (int i = 0; i < 40; i++) {
             var amount = i % 2 == 0 ? StepAmount.none() : StepAmount.setsReps(2, 5);
@@ -272,7 +272,7 @@ public final class XpComboRobolectricTest {
 
         ledgerReads.set(0);
         var receipt = commands.occurrences.completeOccurrence(occurrence.id);
-        assertEquals(2, ledgerReads.get());
+        assertEquals(1, ledgerReads.get());
         assertEquals(41, receipt.bookings.size());
         assertEquals(398, receipt.xp);
         assertEquals(1, receipt.bookings.stream().map(row -> row.transactionId).distinct().count());

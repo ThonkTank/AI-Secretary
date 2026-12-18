@@ -19,9 +19,8 @@ public final class RewardLedger {
     private final Map<String, Integer> vesselComboByStep = new HashMap<>();
     private final Map<String, Integer> vesselPlanByStep = new HashMap<>();
     private final Map<String, Integer> displayPlanByStep = new HashMap<>();
-    private final long netVesselXp;
+    private final HarvestBalance balance;
     private final long netHeadXp;
-    private final long collectedStepXp;
 
     public RewardLedger(List<RewardBooking> bookings) {
         // Rows are ordered by day and ID. A reversal may precede its original.
@@ -52,20 +51,45 @@ public final class RewardLedger {
             if (booking.plannedXp != null) vesselPlanByStep.put(step, booking.plannedXp);
         }
         activeCompletion = completion;
-        netVesselXp = vessel;
+        balance = new HarvestBalance(vessel, collected);
         netHeadXp = head;
-        collectedStepXp = collected;
     }
 
-    public int netVesselXp() { return bounded(netVesselXp); }
+    public int netVesselXp() { return balance.netVesselXp(); }
     public int netHeadXp() { return bounded(netHeadXp); }
-    public int collectedStepXp() { return bounded(collectedStepXp); }
-    public int remainingVesselXp() { return bounded(remaining()); }
+    public int collectedStepXp() { return bounded(balance.collected); }
+    public int remainingVesselXp() { return bounded(balance.remaining()); }
+    public int harvestBasisXp() { return balance.harvestBasisXp(); }
 
-    /** Never post a truncated award. Deduct all prior partial bases before checking the range. */
-    public int harvestBasisXp() { return Math.toIntExact(remaining()); }
+    /** Step postings change only the vessel. No ordered undo or plan index is reconstructed here. */
+    public HarvestBalance afterSteps(String occurrenceId, List<RewardBooking> postings) {
+        if (postings.isEmpty()) return balance;
+        long vessel = balance.vessel;
+        for (RewardBooking row : postings) {
+            if (!occurrenceId.equals(row.effectiveOccurrenceId) || row.target != RewardBooking.Target.VESSEL
+                    || (row.kind != RewardBooking.Kind.STEP_EARNED && row.kind != RewardBooking.Kind.STEP_ADJUSTMENT))
+                throw new IllegalArgumentException("Expected this execution's new step postings");
+            vessel += row.xpDelta;
+        }
+        return new HarvestBalance(vessel, balance.collected);
+    }
 
-    private long remaining() { return Math.max(0L, netVesselXp - collectedStepXp); }
+    public static final class HarvestBalance {
+        private final long vessel;
+        private final long collected;
+
+        private HarvestBalance(long vessel, long collected) {
+            this.vessel = vessel;
+            this.collected = collected;
+        }
+
+        public int netVesselXp() { return bounded(vessel); }
+
+        /** Never post a truncated award. Deduct all prior partial bases before checking the range. */
+        public int harvestBasisXp() { return Math.toIntExact(remaining()); }
+
+        private long remaining() { return Math.max(0L, vessel - collected); }
+    }
 
     private static int bounded(long value) {
         return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, value));

@@ -1,5 +1,7 @@
 package de.thonktank.autosecretary.domain.transaction;
 
+import java.util.List;
+
 /** Executes one application operation atomically without widening its persistence ports. */
 public interface TransactionRunner {
     @FunctionalInterface
@@ -12,6 +14,11 @@ public interface TransactionRunner {
 
     /** Add an execution owner discovered inside an already active transaction. */
     default void trackExecution(Owner owner, String id) {}
+
+    /** Register all owners before the first change in a multi-occurrence command. */
+    default void trackOccurrences(List<String> ids) {
+        for (String id : ids) trackExecution(Owner.OCCURRENCE, id);
+    }
 
     /** Changes execution ownership or progress and commits dependent execution state with it. */
     default <T> T inExecutionTransaction(Owner owner, String id, Transaction<T> operation) {

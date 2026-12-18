@@ -2,6 +2,7 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
+import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.Task;
 
@@ -30,5 +31,22 @@ final class CompletionSnapshot {
         this.day = day;
         this.ledger = ledger;
         this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
+    }
+
+    Result unchanged() { return new Result(this, steps, Collections.emptyList()); }
+
+    /** Final step state and the postings made by this command, ready for harvest. */
+    static final class Result {
+        final CompletionSnapshot before;
+        final List<OccurrenceStep> steps;
+        final List<RewardBooking> bookings;
+        final RewardLedger.HarvestBalance balance;
+
+        Result(CompletionSnapshot before, List<OccurrenceStep> steps, List<RewardBooking> bookings) {
+            this.before = before;
+            this.steps = Collections.unmodifiableList(steps);
+            this.bookings = Collections.unmodifiableList(bookings);
+            this.balance = before.ledger.afterSteps(before.occurrence.id, bookings);
+        }
     }
 }

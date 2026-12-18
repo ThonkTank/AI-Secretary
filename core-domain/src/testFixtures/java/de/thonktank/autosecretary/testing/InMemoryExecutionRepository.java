@@ -16,6 +16,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
+import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
@@ -120,6 +121,8 @@ public final class InMemoryExecutionRepository {
 
     // This fixture does not support deferrals. Room tests exercise persisted markers.
     public Set<String> preservedOccurrenceIds() { return java.util.Collections.emptySet(); }
+
+    public void trackOccurrences(List<String> ids) { }
 
     public void trackExecution(TransactionRunner.Owner owner, String id) { }
 
@@ -308,10 +311,10 @@ public final class InMemoryExecutionRepository {
     public synchronized boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot) {
         return openOccurrences().stream().anyMatch(row -> row.taskId.equals(taskId) && row.slot == slot);
     }
-    public synchronized List<String> settlementCandidates(LocalDate day) {
+    public synchronized List<SettlementCandidate> settlementCandidates(LocalDate day) {
         return openOccurrences().stream()
                 .filter(row -> row.kind != OccurrenceKind.FLOW_STEP && row.scheduledOn.isBefore(day))
-                .map(row -> row.id).toList();
+                .map(row -> new SettlementCandidate(row, false)).toList();
     }
     public synchronized List<Occurrence> openOccurrences() {
         return byState(OccurrenceState.OPEN);

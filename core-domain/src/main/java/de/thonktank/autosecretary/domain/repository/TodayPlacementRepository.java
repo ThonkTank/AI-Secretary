@@ -14,7 +14,6 @@ public interface TodayPlacementRepository {
     List<TaskResumption> stepResumptions(String occurrenceId);
     /** Whole or step markers preserve open occurrences even after their return date. */
     Set<String> preservedOccurrenceIds();
-    boolean preservesOccurrence(String occurrenceId);
     void putResumptions(List<TaskResumption> values, LocalDate day);
     default void putResumption(TaskResumption value, LocalDate day) {
         putResumptions(java.util.Collections.singletonList(value), day);

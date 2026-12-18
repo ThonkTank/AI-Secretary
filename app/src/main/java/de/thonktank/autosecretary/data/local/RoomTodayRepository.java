@@ -11,6 +11,7 @@ import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
+import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
@@ -80,8 +81,11 @@ public final class RoomTodayRepository implements TodayRepository {
     @Override public boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot) {
         return dao.hasOpenOccurrenceIncludingFlow(taskId.value, slot.storageCode);
     }
-    @Override public List<String> settlementCandidates(LocalDate day) {
-        return dao.settlementCandidates(day.toString());
+    @Override public List<SettlementCandidate> settlementCandidates(LocalDate day) {
+        List<SettlementCandidate> result = new ArrayList<>();
+        for (var row : dao.settlementCandidates(day.toString()))
+            result.add(new SettlementCandidate(mapper.toDomain(row.occurrence), row.preserved));
+        return result;
     }
     @Override public List<Occurrence> openOccurrences() {
         return mapOccurrences(dao.occurrencesByState(OccurrenceState.OPEN.storageCode()));

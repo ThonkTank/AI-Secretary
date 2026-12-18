@@ -107,7 +107,7 @@ public final class MaterializeDueOccurrences {
                                              SettlePreviousPartialOccurrences settlement) {
         return transactions.inTransaction(() -> {
             if (!preparedDay.equals(clock.today())) return PreparationResult.DAY_CHANGED;
-            boolean settled = settlement != null && settlement.execute(preparedDay);
+            boolean settled = settlement != null && settlement.settleInTransaction(preparedDay);
             if (!preparedDay.equals(clock.today()))
                 return settled ? PreparationResult.DAY_CHANGED_AFTER_SETTLEMENT
                         : PreparationResult.DAY_CHANGED;
@@ -138,7 +138,7 @@ public final class MaterializeDueOccurrences {
                 OccurrenceCarryForward.addStepSources(
                         occurrences.getOrDefault(task.id, Collections.emptyList()), currentDate, occurrenceIds);
         }
-        Map<String, List<OccurrenceStep>> stepsByOccurrence = groupSteps(
+        Map<String, List<OccurrenceStep>> stepsByOccurrence = OccurrenceStep.byOccurrence(
                 steps.occurrenceStepsFor(new ArrayList<>(occurrenceIds)));
         Map<TaskSlot, Integer> globalNextOrders = nextOrders(planningRows);
         Set<String> resumableOccurrences = Collections.emptySet();
@@ -243,13 +243,6 @@ public final class MaterializeDueOccurrences {
         Map<TaskId, List<Occurrence>> result = new HashMap<>();
         for (Occurrence value : values)
             result.computeIfAbsent(value.taskId, ignored -> new ArrayList<>()).add(value);
-        return result;
-    }
-
-    private static Map<String, List<OccurrenceStep>> groupSteps(List<OccurrenceStep> values) {
-        Map<String, List<OccurrenceStep>> result = new HashMap<>();
-        for (OccurrenceStep value : values)
-            result.computeIfAbsent(value.occurrenceId, ignored -> new ArrayList<>()).add(value);
         return result;
     }
 }

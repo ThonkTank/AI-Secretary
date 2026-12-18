@@ -106,9 +106,16 @@ vorhandene Markierungen unverändert.
 [Abschluss, Rollback und Wiederanlauf](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
 
 Für die Vortagsabrechnung liefert Room ältere offene Ausführungen außerhalb von Abläufen,
-wenn Buchungen am wirksamen Besitzer, Satzergebnisse oder Timer vorliegen. Die Auswahl
-entscheidet weder über die Ernte noch über die Gültigkeit eines Timers. Beides wird weiterhin
-in der Schreibtransaktion geprüft. Beim Rückgängigmachen von „Für heute beenden“ im Modus
+wenn Buchungen am wirksamen Besitzer, Satzergebnisse oder Timer vorliegen. Jede Zeile
+enthält auch den Schutz durch eine Zurückstellung der Ausführung oder eines Schritts.
+Der Transaktionsbesitzer erfasst die Timer aller Kandidaten gemeinsam. Für ungeschützte
+Ausführungen lädt die Abrechnung Aufgaben und Buchungen gebündelt. Bei `ACCUMULATE`
+bleiben Rückstände mit aktiver Schrittbuchung am Planungstag offen. Erst für die übrigen
+Kandidaten lädt sie Schritte und Ergebnisse. Die Abrechnung behält die Kandidatenreihenfolge
+bei, weil mehrere Ausführungen dieselben Kombo-Konten verändern können. Ein Fehler
+rollt den gesamten Durchlauf zurück.
+
+Beim Rückgängigmachen von „Für heute beenden“ im Modus
 `COLLAPSE` zählt jede offene Ausführung derselben Aufgabe im selben Tagesabschnitt,
 einschließlich Ablaufschritten. [Abfrage- und Konflikttests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
@@ -201,9 +208,11 @@ Ablaufschritte behalten ihren eigenen Übergang im Graphen.
 
 Room schreibt Ergebnisänderungen anhand des vorherigen und des neuen Schrittstands.
 `RewardAccounting` lädt die beteiligten Kombo-Konten gemeinsam und führt jedes Konto
-in Schrittreihenfolge fort. Mehrere Schritte können dasselbe Konto haben. Vor der Ernte
-übernimmt der Dienst die abgeschlossenen Schritte und liest den Saldo nach neuen Buchungen
-erneut. Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+in Schrittreihenfolge fort. Mehrere Schritte können dasselbe Konto haben.
+`CompletionSnapshot.Result` verbindet die abgeschlossenen Schritte mit den neuen
+Schrittbuchungen. `RewardLedger` addiert deren vorzeichenbehaftete XP zum Ausgangssaldo
+und zieht frühere Teilernten vor der Begrenzung auf den buchbaren Wertebereich ab.
+Die Ernte braucht damit keinen zweiten Abruf der Buchungshistorie. Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 prüfen die Lesezugriffe, die SQLite-Parametergrenze und die getrennten Buchungskennungen
 der Vortagsabrechnung.
 

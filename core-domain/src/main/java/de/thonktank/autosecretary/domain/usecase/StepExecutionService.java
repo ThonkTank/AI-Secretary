@@ -212,19 +212,8 @@ public final class StepExecutionService {
 
     enum CompletionInput { FILL_PLANNED, POSITIVE_ACTUALS }
 
-    /** Final snapshots for harvest and the ordered receipts from this command only. */
-    static final class Batch {
-        final List<OccurrenceStep> steps;
-        final List<RewardBooking> bookings;
-
-        private Batch(List<OccurrenceStep> steps, List<RewardBooking> bookings) {
-            this.steps = Collections.unmodifiableList(steps);
-            this.bookings = Collections.unmodifiableList(bookings);
-        }
-    }
-
-    Batch completeBatch(CompletionSnapshot before, CompletionInput input, Set<String> held,
-                        Supplier<String> transactionIds) {
+    CompletionSnapshot.Result completeBatch(CompletionSnapshot before, CompletionInput input,
+                                             Set<String> held, Supplier<String> transactionIds) {
         Occurrence occurrence = before.occurrence;
         if (occurrence.kind == OccurrenceKind.FLOW_STEP)
             throw new IllegalArgumentException("Graph steps require their runtime transition");
@@ -244,7 +233,8 @@ public final class StepExecutionService {
             after.add(next);
         }
         // Each ID is visited once, so a sibling's posting cannot alter its prior step balance.
-        return new Batch(after, rewards.confirmCompleted(before, completed, transactionIds));
+        return new CompletionSnapshot.Result(before, after,
+                rewards.confirmCompleted(before, completed, transactionIds));
     }
 
     private RewardReceipt recordReward(Occurrence occurrence, OccurrenceStep step, ResultAction action, LocalDate day) {
