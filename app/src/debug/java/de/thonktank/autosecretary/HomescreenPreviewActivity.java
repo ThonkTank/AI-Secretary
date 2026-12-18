@@ -125,13 +125,17 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
 
     private void showWidget(String name) {
         WidgetSizeClassifier.Size size = WidgetSizeClassifier.Size.valueOf(name.toUpperCase());
-        LocalTime time = size == WidgetSizeClassifier.Size.LARGE ? LocalTime.of(23, 50)
-                : size == WidgetSizeClassifier.Size.TALL ? LocalTime.of(19, 35) : LocalTime.of(9, 40);
+        // The gallery shows a single morning agenda in the approved design variants.
+        DayPaletteAnchor style = switch (size) {
+            case LARGE -> DayPaletteAnchor.NIGHT;
+            case TALL -> DayPaletteAnchor.AFTERNOON;
+            default -> DayPaletteAnchor.MORNING;
+        };
         WidgetDashboardUiModel dashboard = DebugPreviewFixtures.widgetReference();
         CalendarResult calendar = new CalendarResult.Success(DebugPreviewFixtures.referenceCalendar("full"));
         WidgetPresenter presenter = new WidgetPresenter(this);
         WidgetUiModel model = presenter.present(new WidgetPresenter.CycleData(dashboard, calendar,
-                DayPalette.at(time, DayPalette.Mode.AUTO)), size);
+                new DayPaletteInterpolator().atAnchor(style), java.time.Instant.parse("2026-11-30T09:40:00Z")), size);
         widgetCache = new WidgetForestCache();
         View widget = new WidgetRemoteViewsFactory(this, widgetCache).create(model)
                 .apply(this, new FrameLayout(this));

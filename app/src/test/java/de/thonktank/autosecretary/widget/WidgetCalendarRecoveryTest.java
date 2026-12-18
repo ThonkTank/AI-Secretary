@@ -25,6 +25,7 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -61,26 +62,33 @@ public final class WidgetCalendarRecoveryTest {
         }, calendar::loadToday, new WidgetDashboardMapper(texts));
         var presenter = new WidgetPresenter(context);
         var palette = DayPalette.at(time, DayPalette.Mode.AUTO);
-        reader.prepare(INITIAL, DAY, 0);
-        assertNull(presenter.present(reader.loadPrepared(palette), TALL).calendar);
+        reader.prepare(INITIAL, DAY, now().toEpochMilli());
+        assertNull(presenter.present(reader.loadPrepared(palette, now()), TALL).calendar);
         assertEquals(1, provider.queries);
         provider.returnNull = false;
+        provider.add("Früh", DAY.atTime(9, 5).atZone(zone).toInstant().toEpochMilli(), false);
         provider.add("Mittag", DAY.atTime(12, 0).atZone(ZoneId.of("UTC")).toInstant().toEpochMilli(), false);
         for (int tick = 1; tick <= 11; tick++) {
             time = time.plusMinutes(1);
             for (var cause : List.of(CLOCK, WIDGET_HOST, DISPLAY_PREFERENCES)) {
-                reader.prepare(cause, DAY, tick);
-                var data = reader.loadPrepared(palette);
-                assertEquals("Mittag", presenter.present(data, TALL).calendar.title);
-                assertEquals("13:00", presenter.present(data, LARGE).calendar.time);
+                reader.prepare(cause, DAY, now().toEpochMilli());
+                var data = reader.loadPrepared(palette, now());
+                assertEquals(tick <= 5 ? "Früh" : "Mittag", presenter.present(data, TALL).calendar.title);
+                assertEquals(tick <= 5 ? "09:05" : "13:00", presenter.present(data, LARGE).calendar.time);
+                assertNull(presenter.present(data, SMALL).calendar);
+                assertNull(presenter.present(data, WIDE).calendar);
             }
         }
         assertEquals(2, provider.queries);
         zone = ZoneId.of("UTC");
-        reader.prepare(WIDGET_HOST, DAY, 12);
-        assertEquals("12:00", presenter.present(reader.loadPrepared(palette), TALL).calendar.time);
+        reader.prepare(WIDGET_HOST, DAY, now().toEpochMilli());
+        assertEquals("12:00", presenter.present(reader.loadPrepared(palette, now()), TALL).calendar.time);
         assertEquals(3, provider.queries);
         assertEquals(1, reads.get());
+    }
+
+    private Instant now() {
+        return DAY.atTime(time).atZone(zone).toInstant();
     }
 
     private Dashboard dashboard() {

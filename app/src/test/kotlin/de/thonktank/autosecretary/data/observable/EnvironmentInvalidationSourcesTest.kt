@@ -4,8 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import de.thonktank.autosecretary.Clock
-import de.thonktank.autosecretary.SystemZoneIdProvider
+import de.thonktank.autosecretary.MomentSource
 import de.thonktank.autosecretary.calendar.CalendarDataSource
 import de.thonktank.autosecretary.calendar.CalendarPolicy
 import de.thonktank.autosecretary.calendar.CalendarResult
@@ -15,7 +14,8 @@ import de.thonktank.autosecretary.data.preferences.UiThemeMode
 import de.thonktank.autosecretary.infrastructure.AppLogger
 import java.time.Duration
 import java.time.LocalDate
-import java.time.LocalDateTime
+import java.time.Instant
+import java.time.ZoneOffset
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -111,13 +111,13 @@ class EnvironmentInvalidationSourcesTest {
             time = LocalTime.of(23, 59),
         )
         val ticker = ManualMinuteTicker()
-        val source = ClockInvalidationSource(clock, ticker)
+        val source = ClockInvalidationSource(clock, { ZoneOffset.UTC }, ticker)
         val emissions = source.changes.produceIn(this)
 
         assertEquals(
             ClockSnapshot.capture(
                 clock,
-                SystemZoneIdProvider(),
+                { ZoneOffset.UTC },
                 ClockInvalidationReason.INITIAL,
             ),
             emissions.next(),
@@ -129,7 +129,7 @@ class EnvironmentInvalidationSourcesTest {
         assertEquals(
             ClockSnapshot.capture(
                 clock,
-                SystemZoneIdProvider(),
+                { ZoneOffset.UTC },
                 ClockInvalidationReason.FOREGROUND,
             ),
             emissions.next(),
@@ -141,7 +141,7 @@ class EnvironmentInvalidationSourcesTest {
         assertEquals(
             ClockSnapshot.capture(
                 clock,
-                SystemZoneIdProvider(),
+                { ZoneOffset.UTC },
                 ClockInvalidationReason.MINUTE_TICK,
             ),
             emissions.next(),
@@ -157,7 +157,7 @@ class EnvironmentInvalidationSourcesTest {
         val ticker = ManualMinuteTicker()
         val source = ClockInvalidationSource(
             MutableClock(LocalDate.of(2026, 8, 24), LocalTime.NOON),
-            ticker,
+            { ZoneOffset.UTC }, ticker,
         )
 
         source.materializeForeground()
@@ -166,25 +166,28 @@ class EnvironmentInvalidationSourcesTest {
     }
 
     @Test
-    fun clockSnapshotUsesOneCoherentWallClockReading() = runBlocking {
-        val expected = LocalDateTime.of(2026, 8, 25, 0, 0)
-        val zone = ZoneId.of("Europe/Berlin")
-        val clock = object : Clock {
-            override fun today(): LocalDate = error("split date read")
-            override fun time(): LocalTime = error("split time read")
-            override fun now(): LocalDateTime = expected
-        }
+    fun clockSnapshotKeepsBothOccurrencesOfTheRepeatedHourDistinct() = runBlocking {
+        val first = Instant.parse("2026-10-25T00:30:00Z")
+        val second = first.plusSeconds(3600)
+        var reads = 0
+        var zones = 0
+        val ticker = ManualMinuteTicker()
         val emissions = ClockInvalidationSource(
-            clock,
-            { zone },
-            ManualMinuteTicker(),
+            { listOf(first, second)[reads++].toEpochMilli() },
+            { zones++; ZoneId.of("Europe/Berlin") },
+            ticker,
         ).changes.produceIn(this)
 
-        val snapshot = emissions.next()
-        assertEquals(expected.toLocalDate(), snapshot.date)
-        assertEquals(expected.toLocalTime(), snapshot.time)
-        assertEquals(ClockInvalidationReason.INITIAL, snapshot.reason)
-        assertEquals(expected.atZone(zone).toInstant().toEpochMilli(), snapshot.epochMillis)
+        val summer = emissions.next()
+        ticker.signal()
+        val winter = emissions.next()
+        assertEquals(LocalDate.of(2026, 10, 25), summer.date)
+        assertEquals(LocalTime.of(2, 30), summer.time)
+        assertEquals(summer.time, winter.time)
+        assertEquals(first.toEpochMilli(), summer.epochMillis)
+        assertEquals(second.toEpochMilli(), winter.epochMillis)
+        assertEquals(2, reads)
+        assertEquals(2, zones)
         emissions.cancel()
     }
 
@@ -227,9 +230,8 @@ class EnvironmentInvalidationSourcesTest {
     private class MutableClock(
         var date: LocalDate,
         var time: LocalTime,
-    ) : Clock {
-        override fun today(): LocalDate = date
-        override fun time(): LocalTime = time
+    ) : MomentSource {
+        override fun nowEpochMillis() = date.atTime(time).toInstant(ZoneOffset.UTC).toEpochMilli()
     }
 
     private class ManualMinuteTicker : MinuteTicker {
