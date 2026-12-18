@@ -8,9 +8,10 @@ import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.domain.model.DashboardTask;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
-import de.thonktank.autosecretary.domain.model.OccurrenceKind;
+import de.thonktank.autosecretary.domain.model.RewardPolicy;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.FlowTaskSheet;
+import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.presentation.StepTextFormatter;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 
@@ -25,14 +26,10 @@ public final class WidgetDashboardMapper {
     }
 
     public WidgetDashboardUiModel map(Dashboard dashboard, LocalDate today) {
-        List<WidgetSource> sources = new ArrayList<>();
-        for (de.thonktank.autosecretary.domain.today.TodayQueue.Entry entry :
-                de.thonktank.autosecretary.domain.today.TodayQueue.visible(dashboard, today))
-            sources.add(new WidgetSource(entry.task, entry.sheet));
-        if (sources.isEmpty()) return WidgetDashboardUiModel.empty();
-        WidgetSource focus = sources.get(0);
-        String afterTitle = null;
-        if (sources.size() > 1) afterTitle = sources.get(1).title();
+        List<TodayQueue.Entry> visible = TodayQueue.visible(dashboard, today);
+        if (visible.isEmpty()) return WidgetDashboardUiModel.empty();
+        TodayQueue.Entry focus = visible.get(0);
+        String afterTitle = visible.size() > 1 ? visible.get(1).title() : null;
         return WidgetDashboardUiModel.of(focus.sheet == null
                 ? task(focus.task, today) : task(focus.sheet), afterTitle);
     }
@@ -47,9 +44,7 @@ public final class WidgetDashboardMapper {
             steps.add(WidgetStepUiModel.of(step.id, step.text,
                     stepTexts.format(step.prescription.amount, step.note), done));
         }
-        LocalDate due = task.deadlineOn == null || item.occurrence == null
-                ? item.occurrence == null ? null : item.occurrence.scheduledOn : task.deadlineOn;
-        boolean overdue = !item.done && due != null && due.isBefore(today);
+        boolean overdue = !item.done && RewardPolicy.lateDays(task, item.occurrence, today) > 0;
         boolean terminal = !task.conditionText.isEmpty();
         int action = terminal ? R.string.condition_met
                 : steps.isEmpty() ? R.string.action_complete
@@ -75,26 +70,5 @@ public final class WidgetDashboardMapper {
         }
         return WidgetTaskUiModel.requiringApp(sheet.task.id.value, sheet.placement.id,
                 sheet.task.title, false, texts.text(R.string.action_complete_rest), steps);
-    }
-
-    private static final class WidgetSource {
-        final DashboardTask task;
-        final FlowTaskSheet sheet;
-        private WidgetSource(DashboardTask task, FlowTaskSheet sheet) {
-            this.task = task; this.sheet = sheet;
-        }
-        static WidgetSource task(DashboardTask value) { return new WidgetSource(value, null); }
-        static WidgetSource sheet(FlowTaskSheet value) { return new WidgetSource(null, value); }
-        LocalDate date() { return sheet == null
-                ? task.occurrence == null ? LocalDate.MAX : task.occurrence.scheduledOn
-                : sheet.placement.displayOn; }
-        int slotRank() { return sheet == null ? task.displaySlot.rank : sheet.placement.slot.rank; }
-        int order() { return sheet == null
-                ? task.occurrence == null ? Integer.MAX_VALUE : task.occurrence.sortOrder
-                : sheet.placement.sortOrder; }
-        String id() { return sheet == null
-                ? task.occurrence == null ? task.task.id.value : task.occurrence.id
-                : sheet.placement.id; }
-        String title() { return sheet == null ? task.task.title : sheet.task.title; }
     }
 }

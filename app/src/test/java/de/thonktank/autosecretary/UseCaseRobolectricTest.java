@@ -28,7 +28,6 @@ import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskCatalog;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskOrdering;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
@@ -74,7 +73,6 @@ public final class UseCaseRobolectricTest {
     private RoomRepositoryFixture repository;
     private SequenceIds ids;
     private Clock clock;
-    private TaskOrdering ordering;
 
     @Before public void setUp() {
         Context context = ApplicationProvider.getApplicationContext();
@@ -98,7 +96,6 @@ public final class UseCaseRobolectricTest {
             @Override public LocalDate today() { return TODAY; }
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
-        ordering = new TaskOrdering();
     }
 
     @After public void tearDown() {
@@ -356,13 +353,10 @@ public final class UseCaseRobolectricTest {
 
     @Test public void updateMoveAndDeleteAreIndependentCommands() {
         CreateTask create = new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids);
-        create.execute(TaskDefinition.basic("Erste", TaskSlot.MORNING,
+        TaskId first = create.execute(TaskDefinition.basic("Erste", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, Collections.emptyList()));
-        create.execute(TaskDefinition.basic("Zweite", TaskSlot.EVENING,
+        TaskId second = create.execute(TaskDefinition.basic("Zweite", TaskSlot.EVENING,
                 Recurrence.ONCE, 1, 0, Collections.emptyList()));
-        List<Task> tasks = ordering.sorted(repository.catalog.allTasks());
-        TaskId first = tasks.get(0).id;
-        TaskId second = tasks.get(1).id;
         UpdateTask update = new UpdateTask(repository.catalog, repository.steps, repository.today, repository.transactions, ids, clock);
 
         update.execute(first, new TaskDefinition("Umbenannt", null, TaskSlot.MORNING,
