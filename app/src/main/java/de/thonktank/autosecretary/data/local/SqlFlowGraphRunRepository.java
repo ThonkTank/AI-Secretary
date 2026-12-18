@@ -79,8 +79,8 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
         new FlowGraphSnapshotWriter(database()).insert(candidate, run, now);
     }
 
-    @Override public void update(FlowGraphRun run, long now) {
-        new FlowGraphSnapshotWriter(database()).update(run, now);
+    @Override public void update(FlowRunTransition transition, long now) {
+        new FlowGraphSnapshotWriter(database()).update(transition, now);
     }
 
     @Override public boolean reorder(String runId, long queueOrder, long now) {

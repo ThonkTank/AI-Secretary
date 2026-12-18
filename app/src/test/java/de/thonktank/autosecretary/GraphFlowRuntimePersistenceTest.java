@@ -176,6 +176,18 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
 
+    @Test public void simultaneousDeadlinesUseOneActiveSnapshotIncludingTheStabilityPass() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Wartend")
+                .appendStep("Start", FlowDelayPolicy.fixed(100)).edit());
+        List<String> waiting = new ArrayList<>();
+        for (int i = 0; i < 30; i++) waiting.add(runtime.start(candidate(task, "Start"), null).runId);
+        now += 100;
+        var reads = readsDuring(() -> assertTrue(runtime.activateReady()));
+        assertEquals(4, reads.size());
+        for (String id : waiting) assertTrue(run(id).collectionAvailable());
+        assertFalse(runtime.activateReady());
+    }
+
     @Test public void idleActivationBatchesWaitingRuns() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Wartend")
                 .appendStep("Start", FlowDelayPolicy.fixed(60_000L)).edit());

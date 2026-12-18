@@ -105,7 +105,7 @@ public final class GraphFlowRuntime implements FlowProgression {
         FlowGraphExecution.Change change = execution.complete(record.run, runtimeStep.id, chosenDelayMillis,
                 earnedTau(record.run, runtimeStep.source.id), now, capacity(record.run));
         if (change.durationRequired) throw new IllegalArgumentException("Choose this step's waiting time first");
-        runs.update(change.run, now);
+        runs.update(new FlowRunTransition(record.run, change.run), now);
         rememberDelay(runtimeStep, change.run.steps.get(runtimeStep.id).chosenDelayMillis, record.run.taskId);
         if (change.run.collected) credit(change, occurrence);
         today.updateOccurrence(occurrence.complete(clock.today()));
@@ -125,7 +125,7 @@ public final class GraphFlowRuntime implements FlowProgression {
             Occurrence occurrence = Occurrence.flowStep(ids.nextId(), record.run.taskId, clock.today(),
                     record.slot, sortOrder(record), runId, sequence);
             today.insertOccurrence(occurrence);
-            runs.update(change.run, now);
+            runs.update(new FlowRunTransition(record.run, change.run), now);
             credit(change, occurrence);
             today.updateOccurrence(occurrence.complete(clock.today()));
             activateReadyInside();
@@ -140,7 +140,7 @@ public final class GraphFlowRuntime implements FlowProgression {
             FlowGraphExecution.Change change = execution.adjustWait(record.run, waitId, readyAtEpochMillis,
                     moments.nowEpochMillis(), capacity(record.run));
             if (!change.changed) return false;
-            runs.update(change.run, moments.nowEpochMillis());
+            runs.update(new FlowRunTransition(record.run, change.run), moments.nowEpochMillis());
             activateReadyInside();
             return true;
         });
@@ -150,22 +150,26 @@ public final class GraphFlowRuntime implements FlowProgression {
     public Long nextReadyAtEpochMillis() { return transactions.inTransaction(runs::nextReadyAtEpochMillis); }
 
     private boolean activateReadyInside() {
+        // Settling and creating offers cannot change membership or queue order. Keep the
+        // latest state across passes, including capacity released by a later run.
+        List<FlowGraphRunRecord> active = runs.active();
+        if (active.isEmpty()) return false;
+        Map<String, FlowGraphRun> current = new HashMap<>();
+        for (var record : active) current.put(record.run.id, record.run);
+        FlowCapacity capacity = FlowCapacity.load(flows, runs, current.values());
         boolean changed = false;
         boolean passChanged;
         do {
             passChanged = false;
-            List<FlowGraphRunRecord> active = runs.active();
-            if (active.isEmpty()) break;
-            List<FlowGraphRun> affected = new ArrayList<>();
-            for (var record : active) affected.add(record.run);
-            FlowCapacity capacity = FlowCapacity.load(flows, runs, affected);
             List<Offers> offers = new ArrayList<>();
             for (FlowGraphRunRecord record : active) {
                 long now = moments.nowEpochMillis();
-                FlowGraphRun next = execution.settle(record.run, now, capacity.forRun(record.run));
-                if (next != record.run) {
-                    runs.update(next, now);
-                    capacity.replace(record.run, next);
+                FlowGraphRun before = current.get(record.run.id);
+                FlowGraphRun next = execution.settle(before, now, capacity.forRun(before));
+                if (next != before) {
+                    runs.update(new FlowRunTransition(before, next), now);
+                    capacity.replace(before, next);
+                    current.put(next.id, next);
                     passChanged = true;
                 }
                 List<FlowGraphRun.Step> available = next.availableSteps();
