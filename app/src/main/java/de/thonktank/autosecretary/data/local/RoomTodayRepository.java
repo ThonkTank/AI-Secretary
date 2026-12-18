@@ -240,38 +240,42 @@ public final class RoomTodayRepository implements TodayRepository {
         return mapObligations(dao.openComboObligations());
     }
 
-    @Override public List<ComboObligation> openAssignedObligations(List<String> owners, String occurrenceId,
-                                                                  TaskSlot collapseSlot) {
-        var queries = new RoomIdQueries(database, RoomIdQueries.LIMIT - 2);
-        return mapObligations(queries.byId(owners, ids -> dao.openAssignedObligations(
-                ids, occurrenceId, collapseSlot == null ? null : collapseSlot.storageCode)));
+    @Override public Occurrence carrySource(String predecessorId, TaskId taskId, LocalDate scheduledOn) {
+        OccurrenceEntity source = dao.carrySource(predecessorId, taskId.value, scheduledOn.toString());
+        return source == null ? null : mapper.toDomain(source);
     }
 
-    @Override public List<ComboObligation> resolvedComboObligations(String ownerId, String occurrenceId,
-                                                                   LocalDate resolvedOn) {
-        // Keep the slot prefix of the obligation lookup index bound even after placement changes.
+    @Override public void resolveAssignedObligations(List<String> owners, String occurrenceId,
+                                                     TaskSlot collapseSlot, LocalDate resolvedOn) {
+        requireTransaction();
+        // Reserve bindings for the day, execution and optional original slot.
+        int batch = RoomIdQueries.LIMIT - (collapseSlot == null ? 2 : 3);
+        for (int start = 0; start < owners.size(); start += batch) {
+            var ids = owners.subList(start, Math.min(start + batch, owners.size()));
+            if (collapseSlot == null)
+                dao.resolveDirectObligations(ids, occurrenceId, resolvedOn.toString());
+            else
+                dao.resolveCollapsedObligations(ids, occurrenceId, collapseSlot.storageCode, resolvedOn.toString());
+        }
+    }
+
+    @Override public void reopenObligations(String ownerId, String occurrenceId, LocalDate resolvedOn) {
+        requireTransaction();
+        // Bind the index prefix across all placements, including those moved since scheduling.
         List<String> slots = new ArrayList<>();
         for (TaskSlot slot : TaskSlot.values()) slots.add(slot.storageCode);
-        return mapObligations(dao.resolvedComboObligations(ownerId, slots, occurrenceId, resolvedOn.toString()));
+        dao.reopenObligations(ownerId, slots, occurrenceId, resolvedOn.toString());
     }
 
     private static List<ComboObligation> mapObligations(List<ComboObligationEntity> rows) {
         List<ComboObligation> result = new ArrayList<>(rows.size());
-        for (ComboObligationEntity value : rows)
-            result.add(new ComboObligation(value.id, value.ownerId, TaskId.of(value.taskId),
-                    ComboProgress.Kind.valueOf(value.kind), TaskSlot.fromStorage(value.slot),
-                    LocalDate.parse(value.scheduledOn), value.occurrenceId,
-                    ComboObligation.State.valueOf(value.state),
-                    value.resolvedOn == null ? null : LocalDate.parse(value.resolvedOn)));
+        for (ComboObligationEntity value : rows) result.add(value.toDomain());
         return result;
     }
     @Override public void insertComboObligations(List<ComboObligation> obligations) {
         List<ComboObligationEntity> values = new ArrayList<>();
-        for (ComboObligation obligation : obligations) values.add(obligation(obligation));
+        for (ComboObligation obligation : obligations) values.add(ComboObligationEntity.fromDomain(obligation));
         if (!values.isEmpty()) dao.insertComboObligations(values);
-    }
-    @Override public void updateComboObligation(ComboObligation value) {
-        dao.updateComboObligation(obligation(value));
     }
     @Override public List<ComboDecayPeriod> pendingDecayPeriods(List<ComboDecayPeriod> candidates) {
         requireTransaction();
@@ -318,11 +322,5 @@ public final class RoomTodayRepository implements TodayRepository {
                     RewardBooking.Target.valueOf(value.target), value.xpDelta,
                     value.comboPointDelta, LocalDate.parse(value.bookedOn),
                     value.reversesBookingId, value.plannedXp);
-    }
-    private static ComboObligationEntity obligation(ComboObligation value) {
-        return new ComboObligationEntity(value.id, value.ownerId, value.taskId.value,
-                value.kind.name(), value.slot.storageCode, value.scheduledOn.toString(),
-                value.occurrenceId, value.state.name(),
-                value.resolvedOn == null ? null : value.resolvedOn.toString());
     }
 }

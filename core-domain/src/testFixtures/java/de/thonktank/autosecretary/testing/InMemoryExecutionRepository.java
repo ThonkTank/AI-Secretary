@@ -593,10 +593,28 @@ public final class InMemoryExecutionRepository {
                 .filter(value -> value.ownerId.equals(ownerId) && value.slot == slot).toList();
     }
 
-    public synchronized List<ComboObligation> openAssignedObligations(List<String> owners, String occurrenceId,
-                                                                     TaskSlot collapseSlot) {
-        return openComboObligations().stream().filter(row -> owners.contains(row.ownerId)
-                && (row.occurrenceId.equals(occurrenceId) || row.slot == collapseSlot)).toList();
+    public synchronized Occurrence carrySource(String predecessorId, TaskId taskId, LocalDate scheduledOn) {
+        var seen = new HashSet<String>();
+        while (seen.add(predecessorId)) {
+            Occurrence prior = occurrences.get(predecessorId);
+            if (prior == null || !prior.taskId.equals(taskId) || !prior.scheduledOn.equals(scheduledOn))
+                return null;
+            predecessorId = prior.carriedFromId();
+            if (predecessorId == null) return prior;
+        }
+        return null;
+    }
+
+    public synchronized void resolveAssignedObligations(List<String> owners, String occurrenceId,
+                                                        TaskSlot collapseSlot, LocalDate day) {
+        comboObligations.replaceAll((id, row) -> owners.contains(row.ownerId)
+                && (row.occurrenceId.equals(occurrenceId) || row.slot == collapseSlot)
+                ? row.resolve(day) : row);
+    }
+
+    public synchronized void reopenObligations(String ownerId, String occurrenceId, LocalDate day) {
+        for (var row : resolvedComboObligations(ownerId, occurrenceId, day))
+            comboObligations.put(row.id, row.reopen());
     }
 
     public synchronized List<ComboObligation> resolvedComboObligations(String ownerId, String occurrenceId,
@@ -608,10 +626,6 @@ public final class InMemoryExecutionRepository {
 
     public synchronized void insertComboObligations(List<ComboObligation> values) {
         for (ComboObligation value : values) comboObligations.putIfAbsent(value.id, value);
-    }
-
-    public synchronized void updateComboObligation(ComboObligation value) {
-        if (comboObligations.containsKey(value.id)) comboObligations.put(value.id, value);
     }
 
     public synchronized List<ComboDecayPeriod> pendingDecayPeriods(List<ComboDecayPeriod> candidates) {

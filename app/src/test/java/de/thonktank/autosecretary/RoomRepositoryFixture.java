@@ -71,8 +71,8 @@ final class RoomRepositoryFixture {
     }
 
     List<ComboObligation> resolvedComboObligations(String owner, TaskSlot slot, String occurrenceId, LocalDate day) {
-        return today.resolvedComboObligations(owner, occurrenceId, day).stream()
-                .filter(row -> row.slot == slot).toList();
+        return history.resolvedComboObligations(owner, List.of(slot.storageCode), occurrenceId, day.toString())
+                .stream().map(row -> row.toDomain()).toList();
     }
 
     List<Occurrence> occurrences(TaskId task) {
