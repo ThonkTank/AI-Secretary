@@ -72,8 +72,7 @@ public final class Task {
         this.priority = java.util.Objects.requireNonNull(priority);
         if (id == null || kind == null || recurrence == null || boundKind == null || missedOccurrenceMode == null)
             throw new IllegalArgumentException("Task identity, recurrence and bound are required");
-        if (title == null || title.trim().isEmpty() || title.trim().length() > 120)
-            throw new IllegalArgumentException("Task title must contain 1 to 120 characters");
+        this.title = TaskTitle.requireValid(title);
         if (ongoing && (conditionText == null || conditionText.trim().isEmpty()))
             throw new IllegalArgumentException("Ongoing task needs a completion condition");
         if (recurrence == Recurrence.WEEKDAYS && weekdayMask == 0)
@@ -82,7 +81,6 @@ public final class Task {
             throw new IllegalArgumentException("Estimated duration must be positive");
         this.id = id;
         this.kind = kind;
-        this.title = title.trim();
         this.recurrence = recurrence;
         this.intervalDays = Math.max(1, intervalDays);
         this.weekdayMask = weekdayMask;

@@ -8,6 +8,7 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.FlowTileGraph;
 import de.thonktank.autosecretary.domain.model.FlowGraphEdit;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
+import de.thonktank.autosecretary.domain.model.TaskTitle;
 import de.thonktank.autosecretary.domain.model.StepActivationKind;
 import de.thonktank.autosecretary.domain.usecase.LoadFlowGraph;
 import java.util.ArrayList;
@@ -155,8 +156,7 @@ public final class FlowEditorDraft {
 
     /** Rechecked at the save boundary: moving a tile must not silently remove a capacity rule. */
     public void validateForSave() {
-        if (name.trim().isEmpty() || name.trim().length() > 120)
-            throw new Problem("name", null, "Ablaufname muss 1 bis 120 Zeichen enthalten");
+        if (!TaskTitle.isValid(name)) throw new Problem("name", null, FlowGraphEdit.INVALID_NAME);
         if (steps.isEmpty()) throw new Problem("step", null, "Mindestens einen Schritt ergänzen");
         for (EditorStepState step : steps) {
             try { validateName(step.text); }
