@@ -16,10 +16,9 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 /** Occurrences, materialization state, rewards, combos and obligations. */
-public interface TodayRepository {
+public interface TodayRepository extends DashboardReader {
     void insertOccurrence(Occurrence occurrence);
     void updateOccurrence(Occurrence occurrence);
     void deleteOccurrence(String id);
@@ -30,7 +29,6 @@ public interface TodayRepository {
     Occurrence openOccurrence(TaskId taskId, TaskSlot slot);
     Occurrence openOccurrence(TaskId taskId);
     boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot);
-    List<Occurrence> openOccurrences();
     /** Older open non-flow executions in settlement order that may require settlement or timer reconciliation. */
     List<SettlementCandidate> settlementCandidates(LocalDate day);
     List<Occurrence> openOccurrences(TaskSlot slot);
@@ -41,16 +39,11 @@ public interface TodayRepository {
     Occurrence latestCompletedOccurrence(TaskId taskId);
     /** Most recent genuine task schedule date, including dates collapsed into one execution. */
     LocalDate lastPlannedOn(TaskId taskId);
-    List<Occurrence> completedOccurrences(LocalDate date);
     void assignRewardBookings(String occurrenceStepId, String occurrenceId);
-    int xp();
     /** Apply the booking and both account projections inside the caller's transaction. */
     void postReward(RewardPosting posting);
     ComboProgress combo(String ownerId);
     void putCombo(ComboProgress combo);
-    List<ComboProgress> combosFor(List<String> owners);
-    /** Signed VESSEL totals keyed by run, for one selected source owner per run. */
-    Map<String, Long> vesselXpForFlowSteps(Map<String, String> ownersByRun);
     default long vesselXpForFlowStep(String runId, String ownerId) {
         return vesselXpForFlowSteps(Collections.singletonMap(runId, ownerId)).get(runId);
     }

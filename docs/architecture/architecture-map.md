@@ -128,7 +128,18 @@ Ein übertragener Schritt kann ein Konto einer anderen Aufgabe verwenden.
 Für Ablaufblätter kommen Platzierungen der beteiligten Aufgaben und Ressourcen
 der sichtbaren Läufe und angefragten Startdefinitionen hinzu.
 `LoadGraphFlowSheets` lädt die offenen Angebote über die Zuordnung zum eingefrorenen Lauf.
-Beide nutzen die Buchungen derselben Lesetransaktion.
+Beide lesen über `DashboardReader` in derselben Transaktion. Für gewöhnliche Karten liefert
+Room pro wirksamer Ausführung und Schritt eine Saldozeile. Buchungen ohne Schritt bilden
+eine eigene Gruppe. Der letzte gesetzte Planwert folgt Buchungstag und ID, auch bei einer
+Gegenbuchung. `RewardLedger.Display` zieht die Teilernte vom gesamten Gefäß ab, bevor es
+die Anzeige auf den Ganzzahlbereich begrenzt. Gefilterte Karten teilen diese Werte.
+
+Nur unmittelbar abschließbare Ablaufangebote benötigen zusätzlich zum Saldo des Laufs
+den eigenen Schrittsaldo. Die Vorschau verwendet dafür ausschließlich Gefäßbuchungen
+beim wirksamen Besitzer. Bei einfachen Schritten zählt, ob noch ein Original ohne
+Gegenbuchung vorliegt. Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/StepExecutionReadTest.java)
+vergleichen beide Projektionen mit der geordneten Historie und prüfen Abfragepläne,
+lange Korrekturfolgen und die SQLite-Parametergrenze.
 
 Bei der Tagesvorbereitung bestimmt `DueDatePlanner` für Aufgaben und Abläufe zuerst
 die noch freien Termine je Tagesabschnitt. Die Rangfolge bezieht weiterhin alle aktiven

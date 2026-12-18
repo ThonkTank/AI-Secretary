@@ -119,9 +119,11 @@ public interface TodayDao {
             + "WHERE b.occurrenceStepId=:stepId "
             + "AND b.effectiveOccurrenceId=:occurrenceId AND b.target='VESSEL' ";
 
-    @Query("SELECT b.*" + STEP_VESSEL + "AND b.reversesBookingId IS NULL AND NOT EXISTS ("
+    String ACTIVE_ORIGINAL = "b.reversesBookingId IS NULL AND NOT EXISTS ("
             + "SELECT 1 FROM reward_bookings r WHERE r.reversesBookingId=b.id "
-            + "AND r.effectiveOccurrenceId=b.effectiveOccurrenceId) ORDER BY b.bookedOn DESC,b.id DESC LIMIT 1")
+            + "AND r.effectiveOccurrenceId=b.effectiveOccurrenceId)";
+
+    @Query("SELECT b.*" + STEP_VESSEL + "AND " + ACTIVE_ORIGINAL + " ORDER BY b.bookedOn DESC,b.id DESC LIMIT 1")
     RewardBookingEntity activeStepOriginal(String occurrenceId, String stepId);
 
     final class StepBalanceRow {
@@ -135,6 +137,51 @@ public interface TodayDao {
             + "(SELECT b.plannedXp" + STEP_VESSEL + "AND b.plannedXp IS NOT NULL "
             + "ORDER BY b.bookedOn DESC,b.id DESC LIMIT 1) AS plannedXp" + STEP_VESSEL)
     StepBalanceRow stepBalance(String occurrenceId, String stepId);
+
+    final class DisplayRow {
+        public String occurrenceId;
+        public String stepId;
+        public long vessel;
+        public long head;
+        public long collected;
+        public Integer plannedXp;
+    }
+
+    // The common single plan is already in the group. For multiple plans use an indexed scalar
+    // lookup on API 26. Display includes HEAD plans, corrections do not.
+    String LAST_PLAN = "SELECT p.plannedXp FROM reward_bookings p INDEXED BY index_reward_bookings_occurrenceStepId "
+            + "WHERE p.occurrenceStepId=b.occurrenceStepId AND p.effectiveOccurrenceId=b.effectiveOccurrenceId "
+            + "AND p.plannedXp IS NOT NULL ";
+    String NEWEST = "ORDER BY p.bookedOn DESC,p.id DESC LIMIT 1";
+
+    @Query("SELECT b.effectiveOccurrenceId AS occurrenceId, b.occurrenceStepId AS stepId, "
+            + "SUM(CASE WHEN b.target='VESSEL' THEN b.xpDelta ELSE 0 END) AS vessel, "
+            + "SUM(CASE WHEN b.target='HEAD' THEN b.xpDelta ELSE 0 END) AS head, "
+            + "SUM(CASE WHEN b.kind='PARTIAL_HARVEST' AND b.plannedXp>0 THEN b.plannedXp ELSE 0 END) AS collected, "
+            + "CASE WHEN b.occurrenceStepId IS NULL THEN NULL WHEN COUNT(b.plannedXp)<=1 THEN MAX(b.plannedXp) "
+            + "ELSE ("
+            + LAST_PLAN + NEWEST + ") END AS plannedXp "
+            + "FROM reward_bookings b WHERE b.effectiveOccurrenceId IN (:occurrenceIds) "
+            + "GROUP BY b.effectiveOccurrenceId,b.occurrenceStepId")
+    List<DisplayRow> displayRewards(List<String> occurrenceIds);
+
+    final class PreviewRow {
+        public String stepId;
+        public int xp;
+        public int combo;
+        public Integer plannedXp;
+        public boolean active;
+    }
+
+    @Query("SELECT b.occurrenceStepId AS stepId, SUM(b.xpDelta) AS xp, SUM(b.comboPointDelta) AS combo, "
+            + "MAX(CASE WHEN " + ACTIVE_ORIGINAL + " THEN 1 ELSE 0 END) AS active, "
+            + "CASE WHEN COUNT(b.plannedXp)<=1 THEN MAX(b.plannedXp) ELSE ("
+            + LAST_PLAN + "AND p.target='VESSEL' " + NEWEST + ") END AS plannedXp "
+            + "FROM reward_bookings b INDEXED BY index_reward_bookings_occurrenceStepId "
+            + "JOIN occurrence_steps s ON s.id=b.occurrenceStepId AND s.occurrenceId=b.effectiveOccurrenceId "
+            + "WHERE b.occurrenceStepId IN (:stepIds) AND b.target='VESSEL' "
+            + "GROUP BY b.occurrenceStepId,b.effectiveOccurrenceId")
+    List<PreviewRow> stepPreviews(List<String> stepIds);
 
     @Query("SELECT COALESCE(SUM(xpDelta),0) FROM reward_bookings "
             + "WHERE effectiveOccurrenceId=:occurrenceId AND target='VESSEL'")
