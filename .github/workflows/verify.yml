@@ -189,6 +189,10 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/main' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.ref == format('refs/pull/{0}/merge', github.event.pull_request.number)) }}
       - name: Build and verify installable APKs once
         timeout-minutes: 30
+        # Zipflinger reads the 610 MiB model into the same heap used for the variant builds.
+        # Release this build process before starting the emulator.
+        env:
+          GRADLE_OPTS: '-Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Dorg.gradle.daemon=false'
         run: ./scripts/ci/check-changes.sh --profile full --build-only
       - name: Bind the exact isolated APK pair before device execution
         run: |

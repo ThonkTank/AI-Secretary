@@ -124,6 +124,16 @@ erzeugt kein Duplikat.
 
 ### Einen fehlgeschlagenen Releasejob wiederholen
 
+**Übergang zur gemeinsamen Warteschlange ab [#578](https://github.com/ThonkTank/AI-Secretary/pull/578)**
+
+Vor der Umstellung alle laufenden und wartenden `verify.yml`-Läufe auf `main`
+prüfen und produktionswirksame Altstarts abschließen lassen. Ein Wiederanlauf
+verwendet die ursprüngliche Workflowfassung. Ältere Fassungen mit einer Gruppe je SHA
+laufen außerhalb der neuen Warteschlange und prüfen die Abstammung nicht. Solche
+Releasejobs nach der Umstellung nicht erneut starten. Falls eine Veröffentlichung
+noch aussteht, den aktuellen Stand von `main` über `workflow_dispatch` prüfen und
+veröffentlichen. Die folgenden Wiederanlaufschritte gelten für die neue Fassung.
+
 `package` veröffentlicht die zwei unveränderlichen Artefakt-IDs zusammen mit erzeugendem Lauf,
 Paketierungsversuch, Commit und Kandidaten-APK-Hash als Joboutputs. Das Gate verlangt zwei
 verschiedene gültige IDs aus demselben erfolgreichen Produzenten, den erwarteten Lauf und Commit
@@ -149,7 +159,7 @@ und Inhaltsprüfungen bleiben erforderlich.
   Aufbewahrung nicht. Es gibt keine Suche nach einem Ersatzkandidaten, keine Auswahl nur
   anhand des Commits und keine Wiederverwendung aus einem anderen Workflow-Lauf.
 
-Alle Läufe von `verify.yml` auf `main` teilen sich eine Warteschlange. So kann während
+Seit #578 teilen sich neue Läufe von `verify.yml` auf `main` eine Warteschlange. So kann während
 der Paketierung und der signierten Upgrades kein zweiter solcher Lauf dieselbe nächste
 Version einplanen. Das gilt auch für manuelle Starts auf `main`. PRs laufen weiterhin
 getrennt nach Commit. [GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)
