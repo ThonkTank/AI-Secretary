@@ -157,9 +157,11 @@ public final class OptionsViewModelTest {
         assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, request.kind);
 
         viewModel.onCleared();
+        savedState.remove("options_request_sequence");
         viewModel = create(savedState);
         assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().firstRequest().kind);
 
+        assertEquals(request.id, "options:" + savedState.get("options_request_sequence"));
         viewModel.dispatch(OptionsAction.acknowledgeRequest(state().firstRequest().id));
         viewModel.dispatch(OptionsAction.openFlowRunsSelected());
         assertEquals(OptionsRequest.Kind.OPEN_FLOW_RUNS, state().firstRequest().kind);

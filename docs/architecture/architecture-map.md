@@ -67,6 +67,12 @@ und Filter und Sortierung aus dem bisherigen Verwaltungsstand. Der Schlüssel
 der umbenannten Verwaltung bleibt erhalten, damit ausstehende Bestätigungen und ihre
 Anfragennummer wiedergefunden werden. [Prozesswiederherstellung](../../app/src/test/java/de/thonktank/autosecretary/UiComponentRobolectricTest.java)
 
+Beim Wiederherstellen gleichen Heute, Verwaltung, Editor und Optionen ihre Anfragenummern
+mit den noch offenen Anfragen ab. `RequestSequence` sichert eine höhere Nummer sofort im
+`SavedStateHandle`. Damit kann eine alte Bestätigung auch nach Quittierung und erneutem
+Prozessstart keine neue Anfrage mit derselben Nummer treffen.
+[Wiederherstellungsfälle](../../app/src/test/java/de/thonktank/autosecretary/PresentationStateRobolectricTest.java)
+
 ## Today-Datenfluss
 
 `CurrentDayPreparation` besitzt app-weit die Reihenfolge Vortagsabrechnung → Materialisierung →
