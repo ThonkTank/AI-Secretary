@@ -8,6 +8,7 @@ import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
+import de.thonktank.autosecretary.domain.model.ComboDecayPeriod;
 import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
@@ -544,11 +545,16 @@ public final class InMemoryExecutionRepository {
         if (comboObligations.containsKey(value.id)) comboObligations.put(value.id, value);
     }
 
-    public synchronized Set<LocalDate> evaluatedDecayDays(String ownerId, Set<LocalDate> candidates) {
-        Set<LocalDate> evaluated = new HashSet<>();
-        for (LocalDate day : candidates)
-            if (comboDecayEvents.containsKey(decayKey(ownerId, day))) evaluated.add(day);
-        return evaluated;
+    public synchronized List<ComboDecayPeriod> pendingDecayPeriods(List<ComboDecayPeriod> candidates) {
+        List<ComboDecayPeriod> result = new ArrayList<>();
+        for (ComboDecayPeriod period : candidates) {
+            for (LocalDate day = period.first; ; day = day.plusDays(1)) {
+                if (!comboDecayEvents.containsKey(decayKey(period.ownerId, day)))
+                    result.add(new ComboDecayPeriod(period.ownerId, day, day));
+                if (day.equals(period.last)) break;
+            }
+        }
+        return result;
     }
 
     public synchronized ComboDecayEvent comboDecayEvent(String ownerId,

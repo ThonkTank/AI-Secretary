@@ -163,8 +163,15 @@ Buchungsschlüssel. `RewardLedger` ermittelt die Restbasis nach Abzug aller Teil
 oder Gegenbuchung am Kopf verändert die Gesamt-XP. Room schreibt diese Werte ausschließlich
 in der laufenden Fachtransaktion. Ein Überlauf beim Ernten oder ein Fehler am letzten
 Ledger-Eintrag rollt auch die Schrittänderungen zurück. Die Anzeige begrenzt zu große
-Altwerte auf den darstellbaren Bereich. Komboverfall behält einen Beleg je Konto und Tag
-sowie einen einzigen Kontostand je Auswertung.
+Altwerte auf den darstellbaren Bereich.
+
+[ApplyComboDecay](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/ApplyComboDecay.java)
+plant pro Konto zusammenhängende Verfallstage nach der gewählten Terminregel.
+[RoomDecayPeriods](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomDecayPeriods.java)
+gleicht die Zeiträume kontenübergreifend mit den Tagesbelegen ab. Nur für Lücken und bei
+positivem Verfall lädt die Domäne die betroffenen Konten gebündelt. Sie verbucht die Tage
+chronologisch je Konto, auch bei null Punkten, und schreibt den Endstand höchstens einmal.
+Abgleich und Buchungen teilen sich eine Transaktion.
 
 `ComboObligationResolver` unterscheidet den geplanten Termin von der aktuellen Platzierung.
 Bei „Einzeln nachholen“ gilt die gespeicherte Ausführungs-ID, bei einer Fortsetzung die
