@@ -506,6 +506,13 @@ public final class InMemoryExecutionRepository {
         if (comboObligations.containsKey(value.id)) comboObligations.put(value.id, value);
     }
 
+    public synchronized Set<LocalDate> evaluatedDecayDays(String ownerId, Set<LocalDate> candidates) {
+        Set<LocalDate> evaluated = new HashSet<>();
+        for (LocalDate day : candidates)
+            if (comboDecayEvents.containsKey(decayKey(ownerId, day))) evaluated.add(day);
+        return evaluated;
+    }
+
     public synchronized ComboDecayEvent comboDecayEvent(String ownerId,
                                                                    LocalDate eventOn) {
         return comboDecayEvents.get(decayKey(ownerId, eventOn));

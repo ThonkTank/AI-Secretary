@@ -18,20 +18,24 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Room adapter for occurrences, materialization, rewards, combos and obligations. */
 public final class RoomTodayRepository implements TodayRepository {
     private final TodayDao dao;
     private final RoomIdQueries idQueries;
     private final RoomIdQueries runOwnerQueries;
+    private final RoomIdQueries decayDayQueries;
     private final TaskEntityMapper mapper = new TaskEntityMapper();
 
     public RoomTodayRepository(AppDatabase database) {
         this.dao = database.today();
         idQueries = new RoomIdQueries(database);
         runOwnerQueries = new RoomIdQueries(database, RoomIdQueries.LIMIT / 2);
+        decayDayQueries = new RoomIdQueries(database, RoomIdQueries.LIMIT - 1); // ownerId
     }
 
     @Override public LocalDate lastPlannedOn(TaskId taskId) {
@@ -203,6 +207,14 @@ public final class RoomTodayRepository implements TodayRepository {
     }
     @Override public void updateComboObligation(ComboObligation value) {
         dao.updateComboObligation(obligation(value));
+    }
+    @Override public Set<LocalDate> evaluatedDecayDays(String ownerId, Set<LocalDate> candidates) {
+        List<String> days = new ArrayList<>(candidates.size());
+        for (LocalDate day : candidates) days.add(day.toString());
+        Set<LocalDate> evaluated = new HashSet<>();
+        for (String day : decayDayQueries.byId(days, batch -> dao.evaluatedDecayDays(ownerId, batch)))
+            evaluated.add(LocalDate.parse(day));
+        return evaluated;
     }
     @Override public ComboDecayEvent comboDecayEvent(String ownerId, LocalDate eventOn) {
         ComboDecayEventEntity value = dao.comboDecayEvent(ownerId, eventOn.toString());

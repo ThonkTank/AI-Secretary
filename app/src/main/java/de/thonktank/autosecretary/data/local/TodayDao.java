@@ -105,6 +105,8 @@ public interface TodayDao {
             + "AND slot=:slot AND state='RESOLVED' AND resolvedOn=:resolvedOn")
     List<ComboObligationEntity> resolvedComboObligations(String ownerId, String slot,
                                                         String occurrenceId, String resolvedOn);
+    @Query("SELECT eventOn FROM combo_decay_events WHERE ownerId = :ownerId AND eventOn IN (:days)")
+    List<String> evaluatedDecayDays(String ownerId, List<String> days);
     @Query("SELECT * FROM combo_decay_events WHERE ownerId = :ownerId "
             + "AND eventOn = :eventOn LIMIT 1")
     ComboDecayEventEntity comboDecayEvent(String ownerId, String eventOn);
