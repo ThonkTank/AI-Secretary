@@ -26,6 +26,11 @@ public final class RoomCatalogRepository implements CatalogRepository {
     @Override public void insertTask(Task task) { dao.insertTask(mapper.toEntity(task)); }
     @Override public void updateTask(Task task) { dao.updateTask(mapper.toEntity(task)); }
 
+    @Override public void updatePlanningProgress(Task planned) {
+        dao.updatePlanningProgress(planned.id.value, TaskEntityMapper.nextDueText(planned.nextDueOn),
+                planned.remainingCount);
+    }
+
     @Override public Task findTask(TaskId id) {
         TaskEntity value = dao.task(id.value);
         return value == null ? null : mapper.toDomain(value);

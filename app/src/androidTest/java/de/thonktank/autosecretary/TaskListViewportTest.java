@@ -56,7 +56,7 @@ public final class TaskListViewportTest {
         var app = AutoSecretaryApplication.from(context).container();
         String title = prefix + "Vorschau";
         String stepTitle = prefix + "Schritt";
-        var id = app.catalog.create.execute(TaskDefinition.basic(title, TaskSlot.MORNING,
+        var id = app.catalog.definitions.create(TaskDefinition.basic(title, TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, Collections.singletonList(stepTitle)));
         String open = context.getString(R.string.today_open_task, title);
         String collapse = context.getString(R.string.today_collapse_task, title);
@@ -104,7 +104,7 @@ public final class TaskListViewportTest {
             assertTrue(TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
                     .stream().anyMatch(e -> e.key().equals(execution.key())));
         } finally {
-            app.catalog.delete.execute(id);
+            app.catalog.definitions.delete(id);
         }
     }
 
@@ -115,10 +115,10 @@ public final class TaskListViewportTest {
         String anchorTitle = prefix + "Anker";
         var created = new ArrayList<de.thonktank.autosecretary.domain.model.TaskId>();
         try {
-            var id = app.catalog.create.execute(TaskDefinition.basic(title, TaskSlot.MORNING,
+            var id = app.catalog.definitions.create(TaskDefinition.basic(title, TaskSlot.MORNING,
                     Recurrence.ONCE, 1, 0, Collections.singletonList("Verborgener Schritt")));
             created.add(id);
-            created.add(app.catalog.create.execute(TaskDefinition.basic(anchorTitle, TaskSlot.MORNING,
+            created.add(app.catalog.definitions.create(TaskDefinition.basic(anchorTitle, TaskSlot.MORNING,
                     Recurrence.ONCE, 1, 0, Collections.singletonList("Ankerschritt"))));
             app.today.materializeDue.execute();
             var execution = TodayQueue.visible(app.today.loadDashboard.execute(app.clock.today()), app.clock.today())
@@ -175,7 +175,7 @@ public final class TaskListViewportTest {
                         .anyMatch(e -> e.key().equals(execution.key())));
             }
         } finally {
-            for (var id : created) app.catalog.delete.execute(id);
+            for (var id : created) app.catalog.definitions.delete(id);
         }
     }
 
@@ -190,13 +190,13 @@ public final class TaskListViewportTest {
             String anchorTitle = prefix + "Nachbar";
             var created = new ArrayList<de.thonktank.autosecretary.domain.model.TaskId>();
             try {
-                var id = app.catalog.create.execute(TaskDefinition.basic(title, TaskSlot.MORNING,
+                var id = app.catalog.definitions.create(TaskDefinition.basic(title, TaskSlot.MORNING,
                         Recurrence.ONCE, 1, 0, Collections.singletonList("Offener Schritt")));
                 created.add(id);
-                var readyId = app.catalog.create.execute(TaskDefinition.basic(readyTitle, TaskSlot.MORNING,
+                var readyId = app.catalog.definitions.create(TaskDefinition.basic(readyTitle, TaskSlot.MORNING,
                         Recurrence.ONCE, 1, 0, Collections.emptyList()));
                 created.add(readyId);
-                var anchorId = app.catalog.create.execute(TaskDefinition.basic(anchorTitle, TaskSlot.MORNING,
+                var anchorId = app.catalog.definitions.create(TaskDefinition.basic(anchorTitle, TaskSlot.MORNING,
                         Recurrence.ONCE, 1, 0, Collections.singletonList("Ankerschritt")));
                 created.add(anchorId);
                 app.today.materializeDue.execute();
@@ -283,7 +283,7 @@ public final class TaskListViewportTest {
                     assertTrue(after.stream().anyMatch(e -> e.key().equals(anchor.key())));
                 }
             } finally {
-                for (var id : created) app.catalog.delete.execute(id);
+                for (var id : created) app.catalog.definitions.delete(id);
             }
         }
     }

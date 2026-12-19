@@ -60,10 +60,9 @@ public final class GraphFlowRuntimePersistenceTest {
             @Override public LocalDate today() { return DATE; }
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
-        CreateTask create = new CreateTask(repository.catalog, repository.steps, repository.today,
-                repository.transactions, clock, ids);
+        var writer = repository.definitions(clock, ids);
         save = new SaveFlowGraph(repository.catalog, repository.steps, repository.flows, definitions,
-                repository.transactions, create, ids);
+                writer, ids);
         runtime = new GraphFlowRuntime(repository.catalog, repository.steps, repository.today, repository.flows,
                 definitions, runs, repository.transactions, clock, () -> now, ids,
                 new RewardAccounting(repository.catalog, repository.today, ComboPolicySource.defaults()));

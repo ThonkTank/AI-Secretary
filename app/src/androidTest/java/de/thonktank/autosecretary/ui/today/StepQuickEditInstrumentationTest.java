@@ -62,7 +62,7 @@ public final class StepQuickEditInstrumentationTest {
             if (session != null) session.close();
         } finally {
             try {
-                for (TaskId id : created) container.catalog.delete.execute(id);
+                for (TaskId id : created) container.catalog.definitions.delete(id);
             } finally {
                 if (keyboardSetting != null) device.executeShellCommand("null".equals(keyboardSetting)
                         ? "settings delete secure show_ime_with_hard_keyboard"
@@ -268,7 +268,7 @@ public final class StepQuickEditInstrumentationTest {
         TaskId task = flow ? container.flows.saveGraph.execute(new FlowGraphEdit(null,
                 "Notizablauf " + suffix, new FlowTileGraph(List.of("start"), List.of()),
                 List.of(step), Map.of("start", FlowDelayPolicy.fixed(0)), List.of(), List.of()))
-                : container.catalog.create.execute(new TaskDefinition("Notiztest " + suffix, null,
+                : container.catalog.definitions.create(new TaskDefinition("Notiztest " + suffix, null,
                 TaskSlot.MORNING, Recurrence.ONCE, 1, 0, 0, TaskBoundKind.FOREVER,
                 null, null, null, null, "", List.of(step)));
         created.add(task);

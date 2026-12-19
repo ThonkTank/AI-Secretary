@@ -1,6 +1,5 @@
 package de.thonktank.autosecretary.domain.schedule;
 
-import de.thonktank.autosecretary.domain.usecase.UuidGenerator;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
@@ -11,7 +10,7 @@ public final class MoveScheduleEntry {
 
     public MoveScheduleEntry(CatalogRepository catalog, TodayRepository today,
                              TransactionRunner transactions) {
-        schedules = new TaskScheduleService(catalog, today, transactions, new UuidGenerator());
+        schedules = new TaskScheduleService(catalog, today, transactions);
     }
 
     public ScheduleMoveResult execute(ScheduleMoveRequest request) {

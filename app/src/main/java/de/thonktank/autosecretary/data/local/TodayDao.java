@@ -59,11 +59,31 @@ public interface TodayDao {
     @Query("SELECT * FROM occurrences WHERE state = :state AND slot = :slot "
             + "ORDER BY sortOrder, scheduledOn, id")
     List<OccurrenceEntity> occurrencesByStateAndSlot(String state, String slot);
+
+    class OpenSlot {
+        public String taskId, slot, firstDate;
+        public int lastOrder;
+    }
+
+    @Query("SELECT taskId, slot, MIN(scheduledOn) AS firstDate, MAX(sortOrder) AS lastOrder "
+            + "FROM occurrences WHERE state='OPEN' GROUP BY taskId, slot")
+    List<OpenSlot> openWork();
+
+    String OPEN_TASKS = " FROM occurrences o JOIN tasks t ON t.id=o.taskId "
+            + "WHERE o.state='OPEN' AND o.kind!='FLOW_STEP' AND t.taskKind='TASK' "
+            + "AND t.archived=0 AND t.conditionDone=0 ";
+
+    // Keep ties. Storage order decides rollover, while the queue uses sort order and Java ID order.
+    String OPEN_ON_DAY = " d CROSS JOIN occurrences o WHERE o.taskId=d.taskId AND o.slot=d.slot "
+            + "AND o.scheduledOn=d.day AND o.state='OPEN' AND o.kind!='FLOW_STEP' ";
+
     // SQLite versions on the API 26 floor support CTEs and scalar indexed lookups.
     @Query("WITH slots(slot) AS (VALUES ('MORNING'),('MIDDAY'),('EVENING'),('LATER')), "
             + "activeSlots AS (SELECT t.id AS taskId, t.nextDueOn, t.missedOccurrenceMode, slots.slot "
             + "FROM tasks t CROSS JOIN slots WHERE t.archived=0 AND t.conditionDone=0), "
-            + "needed(id) AS (SELECT id FROM occurrences WHERE state='OPEN' "
+            + "latest AS (SELECT o.taskId, o.slot, MAX(o.scheduledOn) AS day" + OPEN_TASKS
+            + "AND t.missedOccurrenceMode='COLLAPSE' GROUP BY o.taskId, o.slot), "
+            + "needed(id) AS (SELECT o.id FROM latest" + OPEN_ON_DAY
             + "UNION ALL SELECT id FROM occurrences WHERE state='ENDED_FOR_TODAY' AND completedOn=:day "
             + "UNION ALL SELECT o.id FROM activeSlots a JOIN occurrences o ON o.taskId=a.taskId "
             + "AND o.slot=a.slot AND a.nextDueOn!='' AND o.scheduledOn BETWEEN a.nextDueOn AND :day AND o.kind!='FLOW_STEP' "
@@ -237,8 +257,12 @@ public interface TodayDao {
     List<RewardBookingEntity> rewardBookings(List<String> occurrenceIds);
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertComboObligations(List<ComboObligationEntity> obligations);
-    @Query("SELECT MAX(scheduledOn) FROM combo_obligations WHERE taskId = :taskId AND kind = 'TASK'")
-    String lastPlannedOn(String taskId);
+    class LastPlan {
+        public String taskId, scheduledOn;
+    }
+    @Query("SELECT taskId, MAX(scheduledOn) AS scheduledOn FROM combo_obligations "
+            + "WHERE taskId IN (:taskIds) AND kind = 'TASK' GROUP BY taskId ORDER BY taskId")
+    List<LastPlan> lastPlannedOn(List<String> taskIds);
     @Query("SELECT * FROM combo_obligations WHERE state='OPEN'")
     List<ComboObligationEntity> openComboObligations();
     // Retain every tie on the first day. Slot priority and the final ID tie-break belong to the domain.

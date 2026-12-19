@@ -10,6 +10,7 @@ import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
+import de.thonktank.autosecretary.domain.model.OpenWork;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
@@ -43,9 +44,13 @@ public final class RoomTodayRepository implements TodayRepository {
         runOwnerQueries = new RoomIdQueries(database, RoomIdQueries.LIMIT / 2);
     }
 
-    @Override public LocalDate lastPlannedOn(TaskId taskId) {
-        String day = dao.lastPlannedOn(taskId.value);
-        return day == null ? null : LocalDate.parse(day);
+    @Override public Map<TaskId, LocalDate> lastPlannedOn(List<TaskId> taskIds) {
+        List<String> keys = new ArrayList<>();
+        for (TaskId id : taskIds) keys.add(id.value);
+        Map<TaskId, LocalDate> result = new HashMap<>();
+        for (var row : idQueries.byId(keys, dao::lastPlannedOn))
+            result.put(TaskId.of(row.taskId), LocalDate.parse(row.scheduledOn));
+        return result;
     }
 
     @Override public void insertOccurrences(List<Occurrence> values) {
@@ -103,6 +108,13 @@ public final class RoomTodayRepository implements TodayRepository {
     @Override public List<Occurrence> openOccurrences(TaskSlot slot) {
         return mapOccurrences(dao.occurrencesByStateAndSlot(OccurrenceState.OPEN.storageCode(),
                 slot.storageCode));
+    }
+    @Override public OpenWork openWork() {
+        var open = new OpenWork();
+        for (var row : dao.openWork())
+            open.include(TaskId.of(row.taskId), TaskSlot.fromStorage(row.slot),
+                    LocalDate.parse(row.firstDate), row.lastOrder);
+        return open;
     }
     @Override public List<Occurrence> planningOccurrences(LocalDate day) {
         return mapOccurrences(dao.planningOccurrences(day.toString()));

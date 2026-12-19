@@ -379,7 +379,7 @@ public final class TodayViewModel extends ViewModel {
     }
     private void delete(String taskId) {
         run(command(UiCommand.Kind.DELETE, taskId),
-                () -> catalog.delete.execute(TaskId.of(taskId)));
+                () -> catalog.definitions.delete(TaskId.of(taskId)));
     }
 
     private void completeOccurrence(String occurrenceId) {

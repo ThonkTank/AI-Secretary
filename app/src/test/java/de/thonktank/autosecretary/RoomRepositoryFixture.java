@@ -1,5 +1,7 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.domain.usecase.IdGenerator;
+import de.thonktank.autosecretary.domain.usecase.TaskDefinitions;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
 import de.thonktank.autosecretary.domain.usecase.LoadGraphFlowSheets;
 import de.thonktank.autosecretary.domain.usecase.LoadTodayQueue;
@@ -88,6 +90,10 @@ final class RoomRepositoryFixture {
 
     List<Occurrence> occurrences(TaskId task) {
         return history.occurrencesForTask(task.value).stream().map(new TaskEntityMapper()::toDomain).toList();
+    }
+
+    TaskDefinitions definitions(Clock clock, IdGenerator ids) {
+        return new TaskDefinitions(catalog, steps, today, transactions, clock, ids);
     }
 
     TodayExecution execution(Clock clock) {

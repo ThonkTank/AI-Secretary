@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
+import de.thonktank.autosecretary.domain.model.OpenWork;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
@@ -34,13 +35,15 @@ public interface TodayRepository extends DashboardReader {
     /** Older open non-flow executions in settlement order that may require settlement or timer reconciliation. */
     List<SettlementCandidate> settlementCandidates(LocalDate day);
     List<Occurrence> openOccurrences(TaskSlot slot);
-    /** Open rows, due-date collisions, same-day endings and the latest collapse candidate per slot. */
+    /** Read in the same transaction as the planning candidates. */
+    OpenWork openWork();
+    /** Due collisions, today's endings and the latest open and latest overall collapse rows per slot. */
     List<Occurrence> planningOccurrences(LocalDate day);
     List<Occurrence> pendingAccumulatedCarries(LocalDate day);
     Occurrence earliestOpenOccurrence(TaskId taskId);
     Occurrence latestCompletedOccurrence(TaskId taskId);
     /** Most recent genuine task schedule date, including dates collapsed into one execution. */
-    LocalDate lastPlannedOn(TaskId taskId);
+    Map<TaskId, LocalDate> lastPlannedOn(List<TaskId> taskIds);
     void assignRewardBookings(String occurrenceStepId, String occurrenceId);
     /** Apply the booking and both account projections inside the caller's transaction. */
     void postReward(RewardPosting posting);

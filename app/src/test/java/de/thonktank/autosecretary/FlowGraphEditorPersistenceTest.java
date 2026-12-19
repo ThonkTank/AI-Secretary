@@ -28,7 +28,7 @@ public final class FlowGraphEditorPersistenceTest {
     private FlowGraphDefinitionRepository graphs;
     private SaveFlowGraph save;
     private LoadFlowGraph load;
-    private CreateTask create;
+    private TaskDefinitions definitions;
     private int nextId;
     private final IdGenerator ids = () -> "editor-id-" + ++nextId;
     private static final LocalDate DATE = LocalDate.of(2026, 9, 11);
@@ -43,7 +43,7 @@ public final class FlowGraphEditorPersistenceTest {
             @Override public LocalDate today() { return DATE; }
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
-        create = new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids);
+        definitions = repository.definitions(clock, ids);
         save = saver(graphs);
         load = new LoadFlowGraph(repository.catalog, repository.steps, repository.flows, graphs, repository.transactions);
     }
@@ -291,7 +291,7 @@ public final class FlowGraphEditorPersistenceTest {
     }
 
     private SaveFlowGraph saver(FlowGraphDefinitionRepository store) {
-        return new SaveFlowGraph(repository.catalog, repository.steps, repository.flows, store, repository.transactions, create, ids);
+        return new SaveFlowGraph(repository.catalog, repository.steps, repository.flows, store, definitions, ids);
     }
     private FlowEditorDraft twoSteps() {
         FlowEditorDraft draft = FlowEditorDraft.empty().rename("Ablauf").addStep("Start", FlowDelayPolicy.fixed(1000))

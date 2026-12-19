@@ -1,6 +1,8 @@
 package de.thonktank.autosecretary.testing;
 
 import de.thonktank.autosecretary.Clock;
+import de.thonktank.autosecretary.domain.usecase.IdGenerator;
+import de.thonktank.autosecretary.domain.usecase.TaskDefinitions;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.usecase.FlowProgression;
 import de.thonktank.autosecretary.domain.usecase.RewardAccounting;
@@ -14,6 +16,7 @@ import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
+import de.thonktank.autosecretary.domain.model.OpenWork;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
@@ -79,6 +82,10 @@ public final class InMemoryExecutionRepository {
     public void pruneTodayPlacements() { /* This execution fixture has no placements. */ }
 
     public Set<String> hiddenToday(LocalDate day) { return java.util.Collections.emptySet(); }
+
+    public TaskDefinitions definitions(Clock clock, IdGenerator ids) {
+        return new TaskDefinitions(catalog, steps, today, transactions, clock, ids);
+    }
 
     public TodayExecution execution(Clock clock) {
         return execution(clock, ComboPolicySource.defaults());
@@ -150,6 +157,7 @@ public final class InMemoryExecutionRepository {
             throw new IllegalStateException("Duplicate task ID: " + task.id.value);
     }
     public synchronized void updateTask(Task task) { tasks.put(task.id, task); }
+    public synchronized void updatePlanningProgress(Task planned) { updateTask(planned); }
     public synchronized Task findTask(TaskId id) { return tasks.get(id); }
     public synchronized List<Task> activeTasks() {
         List<Task> result = new ArrayList<>();
@@ -365,6 +373,13 @@ public final class InMemoryExecutionRepository {
                 .thenComparing(value -> value.scheduledOn).thenComparing(value -> value.id));
         return result;
     }
+    public synchronized OpenWork openWork() {
+        var open = new OpenWork();
+        for (Occurrence row : openOccurrences())
+            open.include(row.taskId, row.slot, row.scheduledOn, row.sortOrder);
+        return open;
+    }
+
     public synchronized List<Occurrence> planningOccurrences(LocalDate day) {
         return allOccurrences();
     }
@@ -661,10 +676,13 @@ public final class InMemoryExecutionRepository {
         return new ArrayList<>(comboObligations.values());
     }
 
-    public synchronized LocalDate lastPlannedOn(TaskId taskId) {
-        return comboObligations.values().stream()
-                .filter(row -> row.taskId.equals(taskId) && row.kind == ComboProgress.Kind.TASK)
-                .map(row -> row.scheduledOn).max(LocalDate::compareTo).orElse(null);
+    public synchronized Map<TaskId, LocalDate> lastPlannedOn(List<TaskId> taskIds) {
+        var requested = new java.util.HashSet<>(taskIds);
+        Map<TaskId, LocalDate> dates = new LinkedHashMap<>();
+        for (var row : comboObligations.values())
+            if (row.kind == ComboProgress.Kind.TASK && requested.contains(row.taskId))
+                dates.merge(row.taskId, row.scheduledOn, java.util.function.BinaryOperator.maxBy(LocalDate::compareTo));
+        return dates;
     }
 
     public synchronized List<ComboObligation> firstOpenObligations(LocalDate before) {

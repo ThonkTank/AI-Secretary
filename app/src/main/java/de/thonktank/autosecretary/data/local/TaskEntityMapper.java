@@ -38,7 +38,7 @@ public final class TaskEntityMapper {
     public TaskEntity toEntity(Task task) {
         TaskEntity entity = new TaskEntity(task.id.value, task.title, task.recurrence.storageCode(),
                 task.intervalDays, task.weekdayMask, task.ongoing,
-                task.conditionText, task.conditionDone, task.archived, text(task.nextDueOn),
+                task.conditionText, task.conditionDone, task.archived, nextDueText(task.nextDueOn),
                 nullableText(task.cadenceAnchorOn), nullableText(task.lastScheduledOn),
                 nullableText(task.lastCompletedOn),
                 task.catalogOrder, task.hasCompletedOccurrence, task.estimatedMinutes,
@@ -118,7 +118,7 @@ public final class TaskEntityMapper {
         return value == null || value.isEmpty() ? null : LocalDate.parse(value);
     }
 
-    private static String text(LocalDate value) {
+    static String nextDueText(LocalDate value) {
         return value == null ? "" : value.toString();
     }
 

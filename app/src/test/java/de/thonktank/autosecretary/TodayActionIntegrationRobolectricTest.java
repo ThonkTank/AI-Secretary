@@ -102,8 +102,8 @@ public final class TodayActionIntegrationRobolectricTest {
                 () -> "integration-" + ++sequence, ComboPolicySource.defaults(), timers);
         var step = StepTestFixtures.definition(null, 0, "Dehnen", 0, 0,
                 StepAmount.duration(60), "", StepActivationKind.SCHEDULED);
-        var first = useCases.catalog.create.execute(definition("Erster", TaskSlot.MORNING, List.of(step)));
-        var second = useCases.catalog.create.execute(definition("Zweiter", TaskSlot.MIDDAY, List.of(step)));
+        var first = useCases.catalog.definitions.create(definition("Erster", TaskSlot.MORNING, List.of(step)));
+        var second = useCases.catalog.definitions.create(definition("Zweiter", TaskSlot.MIDDAY, List.of(step)));
         mount(timers);
         title("Erster");
         var firstRun = repository.today.openOccurrence(first);
@@ -143,7 +143,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 () -> "integration-" + ++sequence, ComboPolicySource.defaults(), timers);
         var step = StepTestFixtures.definition(null, 0, "Kniebeugen", 0, 0,
                 StepAmount.setsReps(3, 12), RestTimerPolicy.custom(30), "");
-        var task = useCases.catalog.create.execute(definition("Training", TaskSlot.MORNING, List.of(step)));
+        var task = useCases.catalog.definitions.create(definition("Training", TaskSlot.MORNING, List.of(step)));
         mount(timers);
         title("Training");
         String stepId = repository.steps.occurrenceSteps(repository.today.openOccurrence(task).id).get(0).id;
@@ -555,7 +555,7 @@ public final class TodayActionIntegrationRobolectricTest {
                     () -> "integration-" + ++sequence, ComboPolicySource.defaults(), timers, defaultSeconds::get);
             var step = StepTestFixtures.definition(null, 0, "Training", 0, 0,
                     StepAmount.setsReps(3, 12), RestTimerPolicy.inherit(), "");
-            var task = useCases.catalog.create.execute(definition("Training", TaskSlot.MORNING, List.of(step)));
+            var task = useCases.catalog.definitions.create(definition("Training", TaskSlot.MORNING, List.of(step)));
             useCases.today.materializeDue.execute();
             String stepId = repository.steps.occurrenceSteps(repository.today.openOccurrence(task).id).get(0).id;
             var store = new RoomTimerSessionStore(database);
@@ -636,7 +636,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 () -> "integration-" + ++sequence, ComboPolicySource.defaults(), timers);
         var step = StepTestFixtures.definition(null, 0, "Kniebeugen", 0, 0,
                 StepAmount.setsReps(3, 12), RestTimerPolicy.custom(30), "");
-        var task = useCases.catalog.create.execute(definition("Training", TaskSlot.MORNING, List.of(step)));
+        var task = useCases.catalog.definitions.create(definition("Training", TaskSlot.MORNING, List.of(step)));
         mount(timers);
         title("Training");
         return repository.steps.occurrenceSteps(repository.today.openOccurrence(task).id).get(0).id;
@@ -725,7 +725,7 @@ public final class TodayActionIntegrationRobolectricTest {
                         StepAmount.duration(60), "", StepActivationKind.SCHEDULED),
                 StepTestFixtures.definition("end", 1, "Aufhängen", 0, 0,
                         StepAmount.none(), "", StepActivationKind.FOLLOW_UP));
-        TaskId flow = useCases.catalog.create.execute(definition("Wäsche", TaskSlot.MORNING, steps));
+        TaskId flow = useCases.catalog.definitions.create(definition("Wäsche", TaskSlot.MORNING, steps));
         useCases.flows.saveGraph.execute(new FlowGraphEdit(flow, "Wäsche",
                 new FlowTileGraph(Arrays.asList("start", "end"),
                         Collections.singletonList(new FlowTileGraph.Link("start", "end"))),
@@ -776,7 +776,7 @@ public final class TodayActionIntegrationRobolectricTest {
         for (int i = 1; i <= 14; i++)
             steps.add(StepTestFixtures.definition(null, i - 1, "Schritt " + i, 0, 0,
                     StepAmount.none(), "", StepActivationKind.SCHEDULED));
-        TaskId id = useCases.catalog.create.execute(definition("Lange Aufgabe", TaskSlot.MORNING, steps));
+        TaskId id = useCases.catalog.definitions.create(definition("Lange Aufgabe", TaskSlot.MORNING, steps));
         useCases.today.materializeDue.execute();
         String occurrence = repository.today.openOccurrences().stream()
                 .filter(item -> item.taskId.equals(id)).findFirst().orElseThrow().id;
@@ -877,7 +877,7 @@ public final class TodayActionIntegrationRobolectricTest {
                                 StepAmount.none(), "", StepActivationKind.SCHEDULED),
                         StepTestFixtures.definition(null, 2, "C", 0, 0,
                                 StepAmount.none(), "", StepActivationKind.SCHEDULED)));
-        TaskId task = useCases.catalog.create.execute(definition);
+        TaskId task = useCases.catalog.definitions.create(definition);
         useCases.today.materializeDue.execute();
         var target = repository.today.openOccurrence(task, TaskSlot.MORNING);
         var other = repository.today.openOccurrence(task, TaskSlot.EVENING);
@@ -928,7 +928,7 @@ public final class TodayActionIntegrationRobolectricTest {
     }
 
     @Test public void renameAndTransferAfterRemovingFirstStepUseThePersistedDefinition() throws Exception {
-        TaskId task = useCases.catalog.create.execute(new TaskDefinition("Zwei Termine", 15,
+        TaskId task = useCases.catalog.definitions.create(new TaskDefinition("Zwei Termine", 15,
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
                 TaskBoundKind.FOREVER, null, null, null, null, "Notiz", List.of(
@@ -998,7 +998,7 @@ public final class TodayActionIntegrationRobolectricTest {
     }
 
     @Test public void removalRollsBackBothOrdersWhenSnapshotPositionWriteFails() {
-        TaskId task = useCases.catalog.create.execute(TaskDefinition.basic("Rollback",
+        TaskId task = useCases.catalog.definitions.create(TaskDefinition.basic("Rollback",
                 TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of("A", "B", "C")));
         useCases.today.materializeDue.execute();
         var target = repository.today.openOccurrence(task);
@@ -1025,7 +1025,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 StepAmount.none(), "", StepActivationKind.SCHEDULED);
         var other = StepTestFixtures.definition(null, 1, "Nächster", 0, 0,
                 StepAmount.none(), "", StepActivationKind.SCHEDULED);
-        var task = useCases.catalog.create.execute(definition("Routine", TaskSlot.MORNING, List.of(step, other)));
+        var task = useCases.catalog.definitions.create(definition("Routine", TaskSlot.MORNING, List.of(step, other)));
         mount();
         title("Routine");
         String occurrence = viewModel.state().getValue().today().focus.itemId();
@@ -1055,7 +1055,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 TaskBoundKind.FOREVER, null, null, null, null, "", mode, List.of(
                         StepTestFixtures.definition(null, 0, "Schritt", 0, 0,
                                 StepAmount.none(), "", StepActivationKind.SCHEDULED)));
-        TaskId task = useCases.catalog.create.execute(definition);
+        TaskId task = useCases.catalog.definitions.create(definition);
         useCases.today.materializeDue.execute();
         Occurrence target = repository.today.openOccurrence(task, harvestedSlot);
         Occurrence other = repository.today.openOccurrence(task, otherSlot);
@@ -1130,7 +1130,7 @@ public final class TodayActionIntegrationRobolectricTest {
     }
 
     @Test public void zeroResultUndoReopensOnlyItsSlotWithoutCreatingBookings() {
-        TaskId task = useCases.catalog.create.execute(new TaskDefinition("Nullergebnis", null,
+        TaskId task = useCases.catalog.definitions.create(new TaskDefinition("Nullergebnis", null,
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
                 TaskBoundKind.FOREVER, null, null, null, null, "",
@@ -1163,7 +1163,7 @@ public final class TodayActionIntegrationRobolectricTest {
     }
 
     @Test public void sameSlotBacklogBlocksUndoEvenWhenHidden() {
-        TaskId task = useCases.catalog.create.execute(new TaskDefinition("Rückstand", null,
+        TaskId task = useCases.catalog.definitions.create(new TaskDefinition("Rückstand", null,
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
                 TaskBoundKind.FOREVER, null, null, null, null, "",
                 MissedOccurrenceMode.ACCUMULATE, List.of()));
@@ -1204,7 +1204,7 @@ public final class TodayActionIntegrationRobolectricTest {
     }
 
     @Test public void defensiveCollapseConflictBlocksHistoryUndo() {
-        TaskId task = useCases.catalog.create.execute(new TaskDefinition("COLLAPSE-Konflikt", null,
+        TaskId task = useCases.catalog.definitions.create(new TaskDefinition("COLLAPSE-Konflikt", null,
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit,
                 TaskBoundKind.FOREVER, null, null, null, null, "",
                 MissedOccurrenceMode.COLLAPSE, List.of()));
@@ -1317,7 +1317,7 @@ public final class TodayActionIntegrationRobolectricTest {
     }
 
     @Test public void accumulatingDayEndCanBeUndoneDespiteSameSlotBacklog() {
-        TaskId task = useCases.catalog.create.execute(new TaskDefinition("Tagesende mit Rückstand", null,
+        TaskId task = useCases.catalog.definitions.create(new TaskDefinition("Tagesende mit Rückstand", null,
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit,
                 TaskBoundKind.FOREVER, null, null, null, null, "",
                 MissedOccurrenceMode.ACCUMULATE, List.of()));
@@ -1353,7 +1353,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 StepTestFixtures.definition(null, 1, "Offen", 0, 0, StepAmount.none(),
                         "", StepActivationKind.SCHEDULED));
         LocalDate firstDay = day;
-        TaskId id = useCases.catalog.create.execute(new TaskDefinition("Rückstand", null,
+        TaskId id = useCases.catalog.definitions.create(new TaskDefinition("Rückstand", null,
                 TaskSlot.MORNING, Recurrence.INTERVAL, 1, 0, TimeOfDay.MORNING.bit,
                 TaskBoundKind.FOREVER, null, null, null, null, "",
                 MissedOccurrenceMode.ACCUMULATE, steps));
@@ -1396,7 +1396,7 @@ public final class TodayActionIntegrationRobolectricTest {
     }
 
     private TaskId add(String title, TaskSlot slot) {
-        return useCases.catalog.create.execute(definition(title, slot, Collections.emptyList()));
+        return useCases.catalog.definitions.create(definition(title, slot, Collections.emptyList()));
     }
 
     private void createStep(String occurrence, String title) {

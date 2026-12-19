@@ -65,7 +65,7 @@ public final class AgentTaskIntegrationRobolectricTest {
 
     @Test public void maximumBatchUpdatesReuseTheDefinitionsCheckedForConfirmation() {
         for (int i = 0; i < AgentTaskChangeSet.MAX_OPERATIONS; i++)
-            app.catalog.create.execute(task("Alt " + i));
+            app.catalog.definitions.create(task("Alt " + i));
         List<AgentTaskOperation> operations = new ArrayList<>();
         for (AgentTaskSnapshot snapshot : inventory()) {
             var renamed = new TaskDefinition("Neu " + snapshot.id.value, null, TaskSlot.MORNING,
@@ -76,6 +76,8 @@ public final class AgentTaskIntegrationRobolectricTest {
         var proposal = new AgentTaskChangeSet("rename", "Umbenennen", operations);
         queries.clear();
         assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
+        assertEquals(0, countReads("MAX("));
+        assertEquals(0, countReads("FROM timer_sessions"));
         for (String table : List.of("tasks", "task_steps", "task_schedule_entries"))
             assertEquals(table, 1, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM " + table + " ")).count());
         queries.clear();
@@ -86,8 +88,66 @@ public final class AgentTaskIntegrationRobolectricTest {
         for (var snapshot : saved) assertEquals("Neu " + snapshot.id.value, snapshot.definition.title);
     }
 
+    @Test public void mixedChangesAllocateEachTailAfterPriorRemovalsAndKeepExistingPlacements() {
+        var retained = app.catalog.definitions.create(task("Bleibt"));
+        var removed = app.catalog.definitions.create(task("Letzte"));
+        var original = app.catalog.loadTaskCatalog.find(retained).schedule.get(0);
+        var before = inventory();
+        var proposal = new AgentTaskChangeSet("order", "Ändern", List.of(
+                AgentTaskOperation.delete(removed, find(before, removed).fingerprint),
+                AgentTaskOperation.create(allSlots("Erste")),
+                AgentTaskOperation.update(retained, find(before, retained).fingerprint, allSlots("Bleibt")),
+                AgentTaskOperation.create(allSlots("Zweite"))));
+        queries.clear();
+        var result = app.catalog.applyAgentTaskChangeSet.execute(proposal);
+        assertEquals(AgentTaskChangeResult.Status.APPLIED, result.status);
+        assertEquals(1, countReads("MAX(catalogOrder)"));
+        assertEquals(4, countReads("MAX(displayOrder)"));
+        var items = app.catalog.loadTaskCatalog.execute().items;
+        assertEquals(List.of(retained, result.createdTaskIds.get(0), result.createdTaskIds.get(1)),
+                items.stream().map(item -> item.task.id).toList());
+        assertEquals(List.of(1024L, 2048L, 3072L), items.stream().map(item -> item.task.catalogOrder).toList());
+        assertEquals(original.id, items.get(0).schedule.get(0).id);
+        assertEquals(List.of(1024L, 2048L, 2048L, 2048L),
+                items.get(0).schedule.stream().map(row -> row.displayOrder).toList());
+        assertEquals(List.of(2048L, 1024L, 1024L, 1024L),
+                items.get(1).schedule.stream().map(row -> row.displayOrder).toList());
+        assertEquals(List.of(3072L, 3072L, 3072L, 3072L),
+                items.get(2).schedule.stream().map(row -> row.displayOrder).toList());
+    }
+
+    private static TaskDefinition allSlots(String title) {
+        return new TaskDefinition(title, null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                TimeOfDay.ALL_MASK, TaskBoundKind.FOREVER, null, null, null, null, "", List.of());
+    }
+
+    @Test public void extendingExhaustedSchedulesReadsActualDatesTogetherAndKeepsEachInterval() {
+        for (int interval : List.of(2, 5))
+            app.catalog.definitions.create(limited(interval));
+        app.today.materializeDue.execute();
+        List<AgentTaskOperation> changes = new ArrayList<>();
+        for (var snapshot : inventory()) {
+            assertEquals(Integer.valueOf(0), snapshot.definition.remainingCount);
+            changes.add(AgentTaskOperation.update(snapshot.id, snapshot.fingerprint,
+                    limited(snapshot.definition.intervalDays)));
+        }
+        queries.clear();
+        var proposal = new AgentTaskChangeSet("extend", "Verlängern", changes);
+        assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
+        assertEquals(1, countReads("MAX(scheduledOn)"));
+        assertEquals(0, countReads("MAX(displayOrder)"));
+        for (var item : app.catalog.loadTaskCatalog.execute().items)
+            assertEquals(clock.today().plusDays(item.task.intervalDays), item.task.nextDueOn);
+    }
+
+    private static TaskDefinition limited(int interval) {
+        return new TaskDefinition("Alle " + interval + " Tage", null, TaskSlot.MORNING,
+                Recurrence.INTERVAL, interval, 0, TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES,
+                null, null, 1, null, "", List.of());
+    }
+
     @Test public void oneConfirmationSchedulesAllCreationsAndCadenceChangesOnTheSameDay() {
-        TaskId previous = app.catalog.create.execute(TaskDefinition.basic("Alt", TaskSlot.MORNING,
+        TaskId previous = app.catalog.definitions.create(TaskDefinition.basic("Alt", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, List.of("Schritt")));
         LocalDate day = LocalDate.of(2026, 12, 31);
         var writer = new ApplicationUseCaseComposition(database, new MidnightClock(day),
@@ -100,27 +160,27 @@ public final class AgentTaskIntegrationRobolectricTest {
         var items = writer.catalog.loadTaskCatalog.execute().items;
         assertEquals(2, items.size());
         for (var item : items) assertEquals(day, item.task.nextDueOn);
-        var next = writer.catalog.create.execute(task("Morgen"));
+        var next = writer.catalog.definitions.create(task("Morgen"));
         assertEquals(day.plusDays(1), writer.catalog.loadTaskCatalog.execute().items.stream()
                 .filter(item -> item.task.id.equals(next)).findFirst().orElseThrow().task.nextDueOn);
     }
 
     @Test public void snapshotIsStableAndChangesWhenDefinitionChanges() {
-        TaskId id = app.catalog.create.execute(task("Alt"));
+        TaskId id = app.catalog.definitions.create(task("Alt"));
         AgentTaskSnapshot before = onlySnapshot();
         assertEquals(id, before.id);
         assertEquals("Alt", before.definition.title);
         assertFalse(before.archived);
 
-        app.catalog.update.execute(id, task("Neu"));
+        app.catalog.definitions.update(id, task("Neu"));
         AgentTaskSnapshot after = onlySnapshot();
         assertEquals("Neu", after.definition.title);
         assertNotEquals(before.fingerprint, after.fingerprint);
     }
 
     @Test public void confirmedChangeSetAppliesCreateUpdateAndDeleteAtomically() {
-        TaskId changed = app.catalog.create.execute(task("Ändern"));
-        TaskId deleted = app.catalog.create.execute(task("Löschen"));
+        TaskId changed = app.catalog.definitions.create(task("Ändern"));
+        TaskId deleted = app.catalog.definitions.create(task("Löschen"));
         List<AgentTaskSnapshot> snapshots = inventory();
         AgentTaskSnapshot changedSnapshot = find(snapshots, changed);
         AgentTaskSnapshot deletedSnapshot = find(snapshots, deleted);
@@ -143,7 +203,7 @@ public final class AgentTaskIntegrationRobolectricTest {
     @Test public void storedUpdatesCanRenameAnExhaustedTaskButCannotSetANewZeroLimit() throws Exception {
         var limited = new TaskDefinition("Lesen", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES, null, null, 1, null, "", List.of());
-        TaskId id = app.catalog.create.execute(limited);
+        TaskId id = app.catalog.definitions.create(limited);
         AgentTaskSnapshot before = onlySnapshot();
         var codec = new AgentJsonCodec();
         var edit = new AgentTaskChangeSet("rename", "Umbenennen",
@@ -171,10 +231,10 @@ public final class AgentTaskIntegrationRobolectricTest {
     }
 
     @Test public void staleOperationRollsBackEveryOperation() {
-        TaskId first = app.catalog.create.execute(task("Erste"));
-        TaskId second = app.catalog.create.execute(task("Zweite"));
+        TaskId first = app.catalog.definitions.create(task("Erste"));
+        TaskId second = app.catalog.definitions.create(task("Zweite"));
         AgentTaskSnapshot stale = find(inventory(), second);
-        app.catalog.update.execute(second, task("Extern geändert"));
+        app.catalog.definitions.update(second, task("Extern geändert"));
 
         AgentTaskChangeSet proposal = new AgentTaskChangeSet("stale", "Nicht anwenden",
                 List.of(AgentTaskOperation.update(first,
@@ -212,8 +272,7 @@ public final class AgentTaskIntegrationRobolectricTest {
             reads.incrementAndGet();
             return new de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions).forIds(ids);
         });
-        ApplyAgentTaskChangeSet apply = new ApplyAgentTaskChangeSet(repository.transactions, clock,
-                app.catalog.create, app.catalog.update, app.catalog.delete, countedCatalog,
+        ApplyAgentTaskChangeSet apply = new ApplyAgentTaskChangeSet(app.catalog.definitions, countedCatalog,
                 new de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts(database.catalog()));
 
         List<AgentTaskOperation> operations = new ArrayList<>();
@@ -225,6 +284,8 @@ public final class AgentTaskIntegrationRobolectricTest {
         assertEquals(AgentTaskChangeResult.Status.APPLIED, created.status);
         assertEquals(AgentTaskChangeSet.MAX_OPERATIONS, created.createdTaskIds.size());
         assertFalse(queries.stream().anyMatch(sql -> sql.equalsIgnoreCase("SELECT * FROM tasks")));
+        assertEquals(1, countReads("MAX(catalogOrder)"));
+        assertEquals(1, countReads("MAX(displayOrder)"));
         assertEquals(created.createdTaskIds, apply.execute(proposal).createdTaskIds);
         assertEquals(created.createdTaskIds, app.catalog.loadTaskCatalog.execute().items.stream()
                 .map(item -> item.task.id).toList());
@@ -235,11 +296,17 @@ public final class AgentTaskIntegrationRobolectricTest {
             operations.add(AgentTaskOperation.delete(snapshot.id, snapshot.fingerprint));
         assertEquals(AgentTaskChangeSet.MAX_OPERATIONS, operations.size());
         AgentTaskChangeSet delete = new AgentTaskChangeSet("delete", "Löschen", operations);
+        queries.clear();
         assertEquals(AgentTaskChangeResult.Status.APPLIED, apply.execute(delete).status);
+        assertEquals(1, countReads("FROM timer_sessions ts"));
         assertEquals(AgentTaskChangeResult.Status.APPLIED, apply.execute(delete).status);
         assertEquals(created.createdTaskIds, apply.execute(proposal).createdTaskIds);
         assertEquals(1, reads.get());
         assertTrue(inventory().isEmpty());
+    }
+
+    private long countReads(String fragment) {
+        return queries.stream().filter(sql -> sql.startsWith("SELECT") && sql.contains(fragment)).count();
     }
 
     private List<AgentTaskSnapshot> inventory() {
