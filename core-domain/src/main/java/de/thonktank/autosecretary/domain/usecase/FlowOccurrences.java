@@ -10,8 +10,27 @@ import java.util.Set;
 
 /** Maps frozen actions to durable offers inside the graph command's transaction. */
 final class FlowOccurrences {
-    record Offer(Occurrence occurrence, OccurrenceStep step) {}
-    record Available(FlowGraphRunRecord owner, List<FlowGraphRun.Step> steps, long now) {}
+    static final class Offer {
+        final Occurrence occurrence;
+        final OccurrenceStep step;
+
+        Offer(Occurrence occurrence, OccurrenceStep step) {
+            this.occurrence = occurrence;
+            this.step = step;
+        }
+    }
+
+    static final class Available {
+        final FlowGraphRunRecord owner;
+        final List<FlowGraphRun.Step> steps;
+        final long now;
+
+        Available(FlowGraphRunRecord owner, List<FlowGraphRun.Step> steps, long now) {
+            this.owner = owner;
+            this.steps = steps;
+            this.now = now;
+        }
+    }
 
     private final StepRepository steps;
     private final TodayRepository today;

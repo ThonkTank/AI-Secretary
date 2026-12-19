@@ -89,9 +89,9 @@ public final class GraphFlowRuntime implements FlowProgression {
 
     private Result perform(FlowGraphRunRecord record, FlowOccurrences.Offer offer, Long chosenDelayMillis,
                            LocalDate day, FlowGraphExecution.Capacity capacity) {
-        var result = completion.complete(offer.occurrence(), offer.step(), ids.nextId(), day);
+        var result = completion.complete(offer.occurrence, offer.step, ids.nextId(), day);
         if (result.completed == null) throw new IllegalStateException("Available flow step did not complete");
-        var receipt = advance(record, offer.occurrence(), result.completed, chosenDelayMillis, day, capacity);
+        var receipt = advance(record, offer.occurrence, result.completed, chosenDelayMillis, day, capacity);
         activateReadyInside(day);
         return new Result(Status.CHANGED, record.run.id, receipt);
     }
