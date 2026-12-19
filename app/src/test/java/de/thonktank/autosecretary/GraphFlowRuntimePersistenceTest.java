@@ -241,16 +241,46 @@ public final class GraphFlowRuntimePersistenceTest {
                 repository.transactions.inTransaction(() -> repository.flows.existingFlowSources(keys)));
     }
 
-    @Test public void idleActivationChecksOnlyOfferIdsAcrossAvailableRuns() {
+    @Test public void idleActivationSkipsIntactOffersAndTheirBlockedDescendants() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Aktiv")
                 .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Mitte", FlowDelayPolicy.fixed(0))
                 .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
         for (int i = 0; i < 12; i++)
             assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(candidate(task, "Start"), null).status);
-        List<String> sql = readsDuring(() -> assertFalse(runtime.activateReady()));
-        assertEquals(1, sql.stream().filter(q -> q.contains("FROM occurrence_steps")).count());
-        assertTrue(sql.stream().anyMatch(q -> q.startsWith("SELECT s.flowRunStepId FROM occurrence_steps")));
-        assertFalse(sql.stream().anyMatch(q -> q.contains("repetition_results")));
+        assertIdleActivation();
+        var missing = repository.today.openOccurrences().get(6);
+        String action = repository.steps.occurrenceSteps(missing.id).get(0).flowRunStepId;
+        repository.today.deleteOccurrence(missing.id);
+        var selected = repository.transactions.inTransaction(() -> runs.activationCandidates(now));
+        assertEquals(List.of(missing.flowRunId), selected.stream().map(row -> row.run.id).toList());
+        assertTrue(runtime.activateReady());
+        assertEquals(12, repository.today.openOccurrences().size());
+        var repaired = repository.steps.openFlowOffers(List.of(action)).get(action);
+        assertNotEquals(missing.id, repaired.occurrenceId);
+        assertEquals(missing.flowRunId, repository.today.findOccurrence(repaired.occurrenceId).flowRunId);
+        assertIdleActivation();
+    }
+
+    @Test public void activationRejectsAmbiguousOffersEvenWithoutADueWait() {
+        var task = save.execute(FlowEditorDraft.empty().rename("Doppelt")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        String id = runtime.start(candidate(task, "Start"), null).runId;
+        String action = step(id, "Ende").id;
+        var offer = repository.steps.openFlowOffers(List.of(action)).get(action);
+        var duplicate = database.steps().occurrenceStep(offer.id);
+        duplicate.id = "duplicate";
+        database.steps().insertOccurrenceSteps(List.of(duplicate));
+        assertThrows(IllegalStateException.class, runtime::activateReady);
+        assertEquals(FlowGraphRun.State.AVAILABLE, step(id, "Ende").state);
+    }
+
+    private void assertIdleActivation() {
+        var reads = readsDuring(() -> assertFalse(runtime.activateReady()));
+        assertEquals(reads.toString(), 1, reads.size());
+        assertTrue(reads.get(0).contains("FROM step_flow_runs"));
+        assertTrue(repository.transactions.inTransaction(() -> runs.activationCandidates(now)).isEmpty());
     }
 
     @Test public void simultaneousForksReconcileOnceAndAllocateAsOneBatch() {
@@ -335,10 +365,11 @@ public final class GraphFlowRuntimePersistenceTest {
         assertTrue(run(id).collected);
         assertEquals(repository.today.findRewardBooking(run(id).collectionKey()).xpDelta, repository.today.xp());
         assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.complete(last, null).status);
-        // Only the global activation pass needs the still-active graph after admission.
-        for (var reads : List.of(startReads, finalReads)) {
-            for (String table : List.of("flow_run_steps", "flow_run_edges", "flow_run_resources"))
-                assertEquals(table, 1, reads.stream().filter(q -> q.contains("FROM " + table + " WHERE runId IN")).count());
+        // Admission already holds its graph. The last action needs only its direct lookup.
+        for (String table : List.of("flow_run_steps", "flow_run_edges", "flow_run_resources")) {
+            String children = "FROM " + table + " WHERE runId IN";
+            assertFalse(table, startReads.stream().anyMatch(q -> q.contains(children)));
+            assertEquals(table, 1, finalReads.stream().filter(q -> q.contains(children)).count());
         }
         assertEquals(1, startReads.stream().filter(q -> q.startsWith("SELECT s.flowRunStepId FROM occurrence_steps")).count());
         assertFalse(startReads.stream().anyMatch(q -> q.contains("FROM repetition_results")));
@@ -392,7 +423,7 @@ public final class GraphFlowRuntimePersistenceTest {
         var reads = readsDuring(() -> assertTrue(runtime.activateReady()));
         assertEquals(4, reads.size());
         for (String id : waiting) assertTrue(run(id).collectionAvailable());
-        assertFalse(runtime.activateReady());
+        assertIdleActivation();
     }
 
     @Test public void idleActivationBatchesWaitingRuns() {
@@ -404,12 +435,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(candidate(task, "Start"), null).status);
                 started++;
             }
-            measuredThread = Thread.currentThread();
-            measuredReads = new ArrayList<>();
-            assertFalse(runtime.activateReady());
-            int selects = measuredReads.size();
-            measuredReads = null;
-            assertEquals("Idle SELECTs for " + count + " waiting runs", 4, selects);
+            assertIdleActivation();
         }
     }
 
@@ -558,6 +584,9 @@ public final class GraphFlowRuntimePersistenceTest {
         now += 100;
         assertTrue(runtime.activateReady());
         assertEquals(FlowGraphRun.State.AVAILABLE, step(first, "Platz nutzen").state);
+        var waiting = repository.transactions.inTransaction(() -> runs.activationCandidates(now));
+        assertEquals(List.of(second, third), waiting.stream().map(row -> row.run.id).toList());
+        assertFalse("The unselected first run still owns the unit", runtime.activateReady());
         assertEquals(FlowGraphRun.State.WAITING_RESOURCE, step(second, "Platz nutzen").state);
         assertEquals(FlowGraphRun.State.WAITING_RESOURCE, step(third, "Platz nutzen").state);
         runtime.complete(step(first, "Platz nutzen").id, null);

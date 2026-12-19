@@ -163,32 +163,34 @@ public final class GraphFlowRuntime implements FlowProgression {
     }
 
     private boolean activateReadyInside(LocalDate day, FlowOccurrences.Reconciliation offers) {
-        // Settling and creating offers cannot change membership or queue order. Keep the
-        // latest state across passes, including capacity released by a later run.
-        List<FlowGraphRunRecord> active = runs.active();
-        if (active.isEmpty()) return false;
+        // One instant for selection and all passes. Only capacity can unblock another run
+        // during settlement, so every resource waiter participates from the start.
+        long now = moments.nowEpochMillis();
+        List<FlowGraphRunRecord> candidates = runs.activationCandidates(now);
+        if (candidates.isEmpty()) return false;
         Map<String, FlowGraphRun> current = new HashMap<>();
-        for (var record : active) current.put(record.run.id, record.run);
+        for (var record : candidates) current.put(record.run.id, record.run);
         FlowCapacity capacity = FlowCapacity.load(flows, runs, current.values());
         boolean changed = false;
-        boolean passChanged;
+        boolean released;
         do {
-            passChanged = false;
-            for (FlowGraphRunRecord record : active) {
-                long now = moments.nowEpochMillis();
+            released = false;
+            for (FlowGraphRunRecord record : candidates) {
                 FlowGraphRun before = current.get(record.run.id);
                 FlowGraphRun next = execution.settle(before, now, capacity.forRun(before));
                 if (next != before) {
-                    runs.update(new FlowRunTransition(before, next), now);
+                    var transition = new FlowRunTransition(before, next);
+                    runs.update(transition, now);
                     capacity.replace(before, next);
                     current.put(next.id, next);
-                    passChanged = true;
+                    changed = true;
+                    for (var lease : transition.leases)
+                        released |= lease.before.state.consumesCapacity() && !lease.after.state.consumesCapacity();
                 }
                 offers.include(record, next, now);
             }
-            if (offers.flush(day)) passChanged = true;
-            changed |= passChanged;
-        } while (passChanged); // Monotone settle; a later release can unblock an earlier run.
+            changed |= offers.flush(day);
+        } while (released); // A later release may unblock an earlier waiter.
         return changed;
     }
 

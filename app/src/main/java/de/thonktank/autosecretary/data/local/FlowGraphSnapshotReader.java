@@ -23,16 +23,27 @@ final class FlowGraphSnapshotReader {
         try (Cursor cursor = database.query("SELECT " + GRAPH_COLUMNS + ",sourceKey,scheduledOn,slot,queueOrder,"
                 + "nextExecutionSequence,createdAtEpochMillis,updatedAtEpochMillis" + fromRuns
                 + " ORDER BY queueOrder,createdAtEpochMillis,id", args)) {
-            if (!cursor.moveToFirst()) return Collections.emptyList();
-            Map<String, Children> children = readChildren("runId IN (SELECT id" + fromRuns + ")", args);
             List<FlowGraphRunRecord> records = new ArrayList<>();
             Row row = new Row(cursor);
-            do {
-                records.add(new FlowGraphRunRecord(assemble(row, children), row.text("sourceKey"),
-                        LocalDate.parse(row.text("scheduledOn")), TaskSlot.fromStorage(row.text("slot")),
-                        row.number("queueOrder"), Math.toIntExact(row.number("nextExecutionSequence")),
-                        row.number("createdAtEpochMillis"), row.number("updatedAtEpochMillis")));
-            } while (cursor.moveToNext());
+            // Resolve the selection once. Children use just the selected IDs, in bounded batches.
+            int count = cursor.getCount();
+            for (int start = 0; start < count; start += RoomIdQueries.LIMIT) {
+                int size = Math.min(RoomIdQueries.LIMIT, count - start);
+                String[] ids = new String[size];
+                for (int i = 0; i < size; i++) {
+                    cursor.moveToPosition(start + i);
+                    ids[i] = row.text("id");
+                }
+                String params = String.join(",", Collections.nCopies(size, "?"));
+                var children = readChildren("runId IN (" + params + ")", ids);
+                for (int i = 0; i < size; i++) {
+                    cursor.moveToPosition(start + i);
+                    records.add(new FlowGraphRunRecord(assemble(row, children), row.text("sourceKey"),
+                            LocalDate.parse(row.text("scheduledOn")), TaskSlot.fromStorage(row.text("slot")),
+                            row.number("queueOrder"), Math.toIntExact(row.number("nextExecutionSequence")),
+                            row.number("createdAtEpochMillis"), row.number("updatedAtEpochMillis")));
+                }
+            }
             return Collections.unmodifiableList(records);
         }
     }
