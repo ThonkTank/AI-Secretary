@@ -54,7 +54,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 }, Runnable::run).build();
         SupportSQLiteDatabase sql = database.getOpenHelper().getWritableDatabase();
         repository = new RoomRepositoryFixture(database);
-        definitions = new SqlFlowGraphDefinitionRepository(() -> sql, repository.steps);
+        definitions = repository.graphDefinitions;
         runs = new SqlFlowGraphRunRepository(() -> sql);
         clock = new Clock() {
             @Override public LocalDate today() { return DATE; }

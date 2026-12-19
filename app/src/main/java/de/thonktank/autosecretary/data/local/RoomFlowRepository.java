@@ -3,7 +3,6 @@ package de.thonktank.autosecretary.data.local;
 import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.FlowCandidate;
-import de.thonktank.autosecretary.domain.model.FlowDelayPolicy;
 import de.thonktank.autosecretary.domain.model.FlowStart;
 import de.thonktank.autosecretary.domain.model.FlowStepDemand;
 import de.thonktank.autosecretary.domain.model.FlowTaskSheetPlacement;
@@ -62,10 +61,7 @@ public final class RoomFlowRepository implements FlowRepository {
         Map<String, FlowStart> starts = new HashMap<>();
         TaskEntityMapper templates = new TaskEntityMapper();
         for (var row : idQueries.byId(new ArrayList<>(seeds), dao::startsFor)) {
-            var wait = row.delay;
-            var delay = new FlowDelayPolicy(FlowDelayPolicy.Mode.valueOf(wait.mode),
-                    wait.defaultDelayMillis, wait.lastUsedDelayMillis);
-            starts.put(row.template.id, new FlowStart(templates.toDomain(row.template), delay,
+            starts.put(row.template.id, new FlowStart(templates.toDomain(row.template), mapper.toDomain(row.delay),
                     row.terminal, new FlowStepDemand()));
         }
         for (var row : idQueries.byId(new ArrayList<>(starts.keySet()), dao::acquisitionsFor))

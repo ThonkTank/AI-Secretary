@@ -8,6 +8,7 @@ import de.thonktank.autosecretary.data.local.RewardBookingEntity;
 import de.thonktank.autosecretary.data.local.StatsEntity;
 import de.thonktank.autosecretary.data.local.CatalogDao;
 import de.thonktank.autosecretary.data.local.FlowDao;
+import de.thonktank.autosecretary.data.local.FlowDefinitionDao;
 import de.thonktank.autosecretary.data.local.StepDao;
 import de.thonktank.autosecretary.data.local.TodayDao;
 import de.thonktank.autosecretary.data.local.TodayPlacementDao;
@@ -52,6 +53,7 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract TodayDao today();
     public abstract TodayPlacementDao todayPlacements();
     public abstract FlowDao flows();
+    public abstract FlowDefinitionDao flowDefinitions();
     public abstract TimerSessionDao timers();
     public abstract AgentDao agent();
 }

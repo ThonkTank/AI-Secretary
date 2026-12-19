@@ -601,8 +601,15 @@ Plandatum und ID. Auch eine wiederholte Verschiebung gleicht veraltete Ränge ab
 `TaskTemplates` gleicht die Schrittvorlagen für Aufgaben und Abläufe nach ID und
 vollständigem Schrittwert einschließlich Position ab. Neue Vorlagen werden eingefügt,
 geänderte aktualisiert und entfernte in Gruppen von bis zu 999 IDs gelöscht. Alle
-Gruppen gehören zur selben Transaktion. Der Ablaufeditor bindet Kanten, Wartezeiten
-und Kapazitäten an die endgültigen IDs. Bestehende Ausführungen behalten ihre Schritte.
+Gruppen gehören zur selben Transaktion. Bestehende Ausführungen behalten ihre Schritte.
+
+`SaveFlowGraph` liest vor der Vorlagenänderung die aktuelle Ablaufdefinition. Der
+[Room-Adapter](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomFlowGraphDefinitionRepository.java)
+vergleicht sie mit dem Entwurf nach Vergabe der endgültigen IDs. Er ordnet Wartezeiten
+über die Schritt-ID zu, Kanten über das gerichtete Schrittpaar und Kapazitätszuordnungen
+über ihre eigene ID. Beim Löschen einer Vorlage entfernt SQLite auch ihre abhängigen
+Zeilen. Eine auf andere Schritte umgelegte Zuordnung erhält in diesem Fall ihre
+bisherige ID zurück. Eine reine Umbenennung schreibt nur Titel und Quittung.
 [Rollback und Wiederholung](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 und [Graphbearbeitung](../../app/src/test/java/de/thonktank/autosecretary/FlowGraphEditorPersistenceTest.java)
 

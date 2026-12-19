@@ -44,7 +44,7 @@ public final class GraphPersistenceContractTest {
                             ? FlowDelayPolicy.rememberLast(25).remember(50) : FlowDelayPolicy.fixed(0))).toList();
             var graph = new FlowTileGraph(nodes.stream().map(node -> node.id).toList(), List.of(
                     new FlowTileGraph.Link("template0", "template1"), new FlowTileGraph.Link("template1", "template2")));
-            new SqlFlowGraphDefinitionRepository(() -> db, templates).replace(new FlowGraphDefinition(taskId, graph,
+            new RoomFlowGraphDefinitionRepository(room, templates).save(null, new FlowGraphDefinition(taskId, graph,
                     nodes, List.of(new FlowGraphDefinition.Lease("definition-lease", "rack", "template0", "template2", 1, false))));
         });
         room.flows().insertFlowCandidate(new FlowCandidateEntity("candidate", "task", "template0", "not-started", DATE.toString(), "MORNING", 456, 123));
