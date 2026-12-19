@@ -104,5 +104,5 @@ public interface TodayPlacementDao {
     void restoreHiddenItem(String kind, String id, String date);
 
     @Query("SELECT * FROM today_placements") List<TodayPlacementEntity> todayPlacements();
-    @Insert(onConflict = OnConflictStrategy.REPLACE) void putTodayPlacement(TodayPlacementEntity value);
+    @Insert(onConflict = OnConflictStrategy.REPLACE) void putTodayPlacements(List<TodayPlacementEntity> values);
 }

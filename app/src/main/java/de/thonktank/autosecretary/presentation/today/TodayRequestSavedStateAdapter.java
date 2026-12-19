@@ -3,6 +3,7 @@ package de.thonktank.autosecretary.presentation.today;
 import android.os.Bundle;
 
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -84,10 +85,6 @@ final class TodayRequestSavedStateAdapter {
         String id = item.getString(OCCURRENCE_ID);
         String kind = item.getString(TARGET_KIND);
         if (kind == null) return TodayItemTarget.occurrence(id);
-        TodayItemTarget.Kind value = TodayItemTarget.Kind.valueOf(kind);
-        if (value == TodayItemTarget.Kind.FLOW_TASK_SHEET)
-            return TodayItemTarget.flowTaskSheet(id);
-        if (value == TodayItemTarget.Kind.TASK) return TodayItemTarget.task(id);
-        return TodayItemTarget.occurrence(id);
+        return new TodayItemTarget(TodayPlacement.Kind.valueOf(kind), id);
     }
 }

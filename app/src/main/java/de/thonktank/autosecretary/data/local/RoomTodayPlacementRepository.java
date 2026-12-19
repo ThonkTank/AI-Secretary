@@ -80,9 +80,12 @@ public final class RoomTodayPlacementRepository implements TodayPlacementReposit
                     e.id, LocalDate.parse(e.displayOn), TaskSlot.fromStorage(e.slot), e.position));
         return result;
     }
-    @Override public void putTodayPlacement(TodayPlacement p) {
-        dao.putTodayPlacement(new TodayPlacementEntity(p.kind.name(), p.id,
-                p.displayOn.toString(), p.slot.storageCode, p.position));
+
+    @Override public void putTodayPlacements(List<TodayPlacement> placements) {
+        List<TodayPlacementEntity> rows = new ArrayList<>(placements.size());
+        for (TodayPlacement p : placements)
+            rows.add(new TodayPlacementEntity(p.kind.name(), p.id, p.displayOn.toString(), p.slot.storageCode, p.position));
+        dao.putTodayPlacements(rows);
     }
 
     @Override public void pruneTodayPlacements() {

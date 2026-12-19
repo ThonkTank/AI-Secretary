@@ -157,6 +157,18 @@ Bei einer Zurückstellung einzelner Schritte braucht die Auswahl die offenen Sch
 Für normale Schritte gilt dabei wie beim Zurückstellen selbst `StepDao.IS_OPEN`.
 Ein vollständig erfasster Satzplan zählt auch bei einem alten offenen Flag als erledigt.
 
+Die Karten und die Tagesfolge verwenden dieselbe Art und ID (`TodayPlacement.key`).
+Gespeicherte Positionen werden nach Rang und Schlüssel sortiert. Vor dem jeweils
+nächsten Rang steht die Reihenfolge fest. Bei Ranggleichheit kommt der nächste
+Eintrag vor den bisherigen, bei Lücken höchstens ans aktuelle Ende. Rückkehrer
+folgen am Ende ihres Abschnitts. [Vergleich mit einzelnem Einfügen](../../core-domain/src/test/java/de/thonktank/autosecretary/domain/today/TodayQueueTest.java)
+
+[TodayMove](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/today/TodayMove.java)
+berechnet `drop`, `first` und `later` aus derselben unveränderlichen Auswahl.
+Sichtbare Nachbarn bestimmen das Ziel, ausgeblendete und zurückgestellte Einträge
+zählen beim Vergeben der Positionen mit. `MoveTodayItem` speichert die geänderten
+Positionen als Liste und gegebenenfalls die Wiederaufnahme in derselben Transaktion.
+
 Für den Assistenten liefert `agenda(day)` die sichtbare Tagesfolge. Das Widget erhält
 über `focus(day)` die erste Karte, den nächsten Titel und die früheste Wartefrist
 aller angezeigten Läufe, auch wenn gerade keine Karte sichtbar ist. `AgendaSelection`

@@ -34,23 +34,23 @@ public final class LoadTodayQueue {
 
     AgendaSelection agenda(LocalDate day, CatalogRepository catalog, StepRepository steps) {
         var graph = actions(day);
-        var saved = TodayQueue.placementsByKey(placements.todayPlacements());
-        return new AgendaSelection(day, catalog, steps, graph, select(day, saved, graph));
+        return new AgendaSelection(day, catalog, steps, graph, select(day, graph));
     }
 
-    TodayQueue.Selection movement(LocalDate day, Map<String, TodayPlacement> saved) {
-        return select(day, saved, actions(day));
+    TodayQueue.Selection movement(LocalDate day) {
+        return select(day, actions(day));
     }
 
-    private TodayQueue.Selection select(LocalDate day, Map<String, TodayPlacement> saved,
-                                        LoadGraphFlowSheets.Actions graph) {
+    private TodayQueue.Selection select(LocalDate day, LoadGraphFlowSheets.Actions graph) {
         var holds = placements.resumptions();
-        return new TodayQueue.Selection(positions(day, graph, holds), saved, placements.hiddenToday(day), holds, day);
+        return new TodayQueue.Selection(positions(day, graph, holds), placements.todayPlacements(),
+                placements.hiddenToday(day), holds, day);
     }
 
-    List<TodayQueue.Position> hidden(LocalDate day, Map<String, TodayPlacement> saved) {
+    List<TodayQueue.Position> hidden(LocalDate day) {
         var hidden = placements.hiddenToday(day);
         if (hidden.isEmpty()) return Collections.emptyList();
+        var saved = TodayQueue.placementsByKey(placements.todayPlacements());
         return TodayQueue.hiddenPositions(positions(day, actions(day), Collections.emptyList()), saved, hidden, day);
     }
 

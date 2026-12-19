@@ -76,7 +76,7 @@ public final class TodayRequest {
     }
 
     public static TodayRequest endDay(String id, TaskActionTarget target, java.time.LocalDate day) {
-        if (target.item.kind != TodayItemTarget.Kind.OCCURRENCE || day == null)
+        if (!target.item.isOccurrence() || day == null)
             throw new IllegalArgumentException("Day-end request must name an occurrence and a day");
         return new TodayRequest(id, Kind.CONFIRM_END_DAY, null, target, null, null, false, day);
     }

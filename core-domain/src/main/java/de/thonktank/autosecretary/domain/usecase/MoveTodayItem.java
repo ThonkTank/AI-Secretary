@@ -1,14 +1,12 @@
 package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.Clock;
-import de.thonktank.autosecretary.domain.model.*;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
-import de.thonktank.autosecretary.domain.today.TodayQueue;
+import de.thonktank.autosecretary.domain.today.TodayMove;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.Map;
 
 /** Moves visible queue items and commits their changed positions in one transaction. */
 public final class MoveTodayItem {
@@ -36,79 +34,31 @@ public final class MoveTodayItem {
     public boolean drop(String sourceKey, String targetKey, boolean after) {
         return transactions.inTransaction(() -> {
             LocalDate date = clock.today();
-            var saved = TodayQueue.placementsByKey(repository.todayPlacements());
-            var movement = queue.movement(date, saved);
-            var entries = movement.visible();
-            var source = entries.stream().filter(e -> e.key().equals(sourceKey)).findFirst().orElse(null);
-            var target = entries.stream().filter(e -> e.key().equals(targetKey)).findFirst().orElse(null);
-            if (source == null || target == null || source == target) return false;
-            int previous = entries.indexOf(source);
-            entries.remove(previous);
-            int next = entries.indexOf(target) + (after ? 1 : 0);
-            if (previous == next && source.slot == target.slot) return false;
-            source.slot = target.slot;
-            var canonical = movement.canonical();
-            canonical.remove(source);
-            canonical.add(canonical.indexOf(target) + (after ? 1 : 0), source);
-            savePositions(canonical, date, saved);
-            return true;
+            return apply(TodayMove.drop(queue.movement(date), sourceKey, targetKey, after), date);
         });
-    }
-
-    private void savePositions(List<TodayQueue.Position> entries, LocalDate date, Map<String, TodayPlacement> saved) {
-        for (int i = 0; i < entries.size(); i++) {
-            TodayQueue.Position e = entries.get(i);
-            TodayPlacement previous = saved.get(e.key());
-            if (previous != null && previous.slot == e.slot && previous.position == i
-                    && previous.displayOn.equals(date)) continue;
-            repository.putTodayPlacement(new TodayPlacement(e.kind, e.id, date, e.slot, i));
-        }
     }
 
     public boolean execute(TodayPlacement.Kind kind, String id, Action action) {
+        if (kind == null || id == null) return false;
         return transactions.inTransaction(() -> {
             LocalDate date = clock.today();
-            var saved = TodayQueue.placementsByKey(repository.todayPlacements());
-            var movement = action == Action.RESTORE ? null : queue.movement(date, saved);
-            var entries = action == Action.RESTORE ? queue.hidden(date, saved) : movement.visible();
-            TodayQueue.Position moving = null;
-            for (TodayQueue.Position e : entries) if (e.kind == kind && e.id.equals(id)) moving = e;
-            if (moving == null) return false;
             if (action == Action.HIDE || action == Action.RESTORE) {
-                repository.setTodayHidden(kind, id, date, action == Action.HIDE);
+                boolean hide = action == Action.HIDE;
+                var rows = hide ? queue.movement(date).visible() : queue.hidden(date);
+                if (rows.stream().noneMatch(row -> row.kind == kind && row.id.equals(id))) return false;
+                repository.setTodayHidden(kind, id, date, hide);
                 return true;
             }
-            if (action == Action.FIRST && entries.get(0) == moving) return true;
-            var canonical = movement.canonical();
-            canonical.remove(moving);
-            TaskSlot slot = moving.slot;
-            if (action == Action.FIRST) {
-                var first = entries.get(0);
-                moving.slot = first.slot;
-                canonical.add(canonical.indexOf(first), moving);
-            } else {
-                int last = -1;
-                for (int i = 0; i < entries.size(); i++) if (entries.get(i).slot == slot) last = i;
-                boolean atEnd = entries.indexOf(moving) == last;
-                entries.remove(moving);
-                if (atEnd && slot == TaskSlot.LATER) {
-                    if (kind == TodayPlacement.Kind.OCCURRENCE)
-                        repository.putResumption(TaskResumption.deferUntil(kind, id, null, date.plusDays(1)), date);
-                    repository.putTodayPlacement(new TodayPlacement(kind, id, date.plusDays(1),
-                            moving.originalSlot, Integer.MAX_VALUE));
-                } else {
-                    if (atEnd) slot = TaskSlot.values()[slot.ordinal() + 1];
-                    moving.slot = slot;
-                    int next = TodayQueue.sectionEnd(entries, slot);
-                    int insertion;
-                    if (next < entries.size()) insertion = canonical.indexOf(entries.get(next));
-                    else if (!entries.isEmpty()) insertion = canonical.indexOf(entries.get(next - 1)) + 1;
-                    else insertion = TodayQueue.sectionEnd(canonical, slot);
-                    canonical.add(insertion, moving);
-                }
-            }
-            savePositions(canonical, date, saved);
-            return true;
+            var selection = queue.movement(date);
+            String key = TodayPlacement.key(kind, id);
+            return apply(action == Action.FIRST ? TodayMove.first(selection, key)
+                    : TodayMove.later(selection, key), date);
         });
+    }
+
+    private boolean apply(TodayMove move, LocalDate date) {
+        if (move.resumption != null) repository.putResumption(move.resumption, date);
+        if (!move.writes.isEmpty()) repository.putTodayPlacements(move.writes);
+        return move.accepted;
     }
 }
