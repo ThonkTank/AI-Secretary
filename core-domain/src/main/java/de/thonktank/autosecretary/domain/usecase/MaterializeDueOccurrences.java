@@ -10,7 +10,6 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
-import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
@@ -42,7 +41,6 @@ public final class MaterializeDueOccurrences {
     private final IdGenerator ids;
     private final MomentSource moments;
     private final FlowRepository flows;
-    private final FlowGraphDefinitionRepository graphs;
 
     public MaterializeDueOccurrences(CatalogRepository catalog, StepRepository steps,
                               TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
@@ -55,14 +53,6 @@ public final class MaterializeDueOccurrences {
                               TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock,
                               MomentSource moments, IdGenerator ids) {
-        this(catalog, steps, today, placements, flows, transactions, clock, moments, ids, null);
-    }
-
-    public MaterializeDueOccurrences(CatalogRepository catalog, StepRepository steps,
-                              TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
-                              TransactionRunner transactions, Clock clock,
-                              MomentSource moments, IdGenerator ids,
-                              FlowGraphDefinitionRepository graphs) {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
@@ -72,7 +62,6 @@ public final class MaterializeDueOccurrences {
         this.moments = moments;
         this.ids = ids;
         this.flows = flows;
-        this.graphs = graphs;
     }
 
     public enum PreparationResult {
@@ -118,7 +107,7 @@ public final class MaterializeDueOccurrences {
         List<Occurrence> planningRows = today.planningOccurrences(currentDate);
         Map<TaskId, List<Occurrence>> occurrences = groupOccurrences(planningRows);
         List<DueDatePlanner.Plan> plans = DueDatePlanner.throughToday(
-                active, schedule, currentDate, occurrences, steps::templatesFor);
+                active, schedule, currentDate, occurrences, steps::planningTemplatesFor);
         boolean hasAccumulatingTasks = active.stream().anyMatch(task ->
                 task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE);
         List<Occurrence> pending = hasAccumulatingTasks
@@ -144,7 +133,7 @@ public final class MaterializeDueOccurrences {
         }
         var planner = new OccurrencePlanner(currentDate, schedule, planningRows,
                 steps.carrySources(carry), steps.retainedStepOrders(append), ids);
-        FlowCandidatePlan candidates = new FlowCandidatePlan(plans, graphs, flows);
+        FlowCandidatePlan candidates = new FlowCandidatePlan(plans, flows);
         boolean changed = false;
         for (var plan : plans) {
             Task task = plan.task;

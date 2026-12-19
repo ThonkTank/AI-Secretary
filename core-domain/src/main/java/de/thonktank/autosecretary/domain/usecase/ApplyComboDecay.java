@@ -18,6 +18,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BinaryOperator;
 
 /** Books decay only for unresolved genuine schedule dates, never for neutral carry days. */
 public final class ApplyComboDecay {
@@ -47,16 +48,11 @@ public final class ApplyComboDecay {
     public boolean execute(LocalDate planningDay) {
         return transactions.inTransaction(() -> {
             ComboPolicy policy = policies.current();
-            Map<String, List<ComboObligation>> openByOwner = new LinkedHashMap<>();
-            for (ComboObligation obligation : today.openComboObligations())
-                openByOwner.computeIfAbsent(obligation.ownerId,
-                        ignored -> new ArrayList<>()).add(obligation);
-            List<ComboDecayPeriod> candidates = new ArrayList<>();
-            for (List<ComboObligation> values : openByOwner.values()) {
-                values.sort(Comparator.comparing((ComboObligation value) -> value.scheduledOn)
-                        .thenComparingInt(value -> value.slot.rank).thenComparing(value -> value.id));
-                plan(values, policy.trigger, planningDay, candidates);
-            }
+            Map<String, ComboObligation> sources = new LinkedHashMap<>();
+            for (var row : today.firstOpenObligations(planningDay))
+                sources.merge(row.ownerId, row, FIRST_SLOT);
+            if (sources.isEmpty()) return false;
+            var candidates = plan(sources, policy.trigger, planningDay);
             Map<String, List<ComboDecayPeriod>> pending = new LinkedHashMap<>();
             for (ComboDecayPeriod period : today.pendingDecayPeriods(candidates))
                 pending.computeIfAbsent(period.ownerId, ignored -> new ArrayList<>()).add(period);
@@ -66,7 +62,7 @@ public final class ApplyComboDecay {
             if (policy.decayPoints > 0)
                 for (ComboProgress account : today.combosFor(new ArrayList<>(pending.keySet())))
                     accounts.put(account.ownerId, account);
-            pending.forEach((owner, periods) -> evaluate(openByOwner.get(owner).get(0),
+            pending.forEach((owner, periods) -> evaluate(sources.get(owner),
                     periods, policy, accounts.get(owner)));
             return true;
         });
@@ -91,36 +87,34 @@ public final class ApplyComboDecay {
         if (current != null) today.putCombo(current);
     }
 
-    private static void plan(List<ComboObligation> values, ComboDecayTrigger trigger, LocalDate today,
-                             List<ComboDecayPeriod> result) {
-        ComboObligation earliest = values.get(0);
-        if (!earliest.scheduledOn.isBefore(today)) return;
+    private static final BinaryOperator<ComboObligation> FIRST_SLOT =
+            BinaryOperator.minBy(Comparator.comparingInt((ComboObligation row) -> row.slot.rank)
+                    .thenComparing(row -> row.id));
+
+    private List<ComboDecayPeriod> plan(Map<String, ComboObligation> sources, ComboDecayTrigger trigger,
+                                        LocalDate day) {
+        List<ComboDecayPeriod> periods = new ArrayList<>();
         if (trigger == ComboDecayTrigger.DAILY_OVERDUE) {
-            result.add(new ComboDecayPeriod(earliest.ownerId, earliest.scheduledOn.plusDays(1), today));
-            return;
+            for (var source : sources.values())
+                periods.add(new ComboDecayPeriod(source.ownerId, source.scheduledOn.plusDays(1), day));
+            return periods;
         }
-        // Multiple slots on the same day share one receipt. Never fill gaps between due dates.
-        LocalDate first = null;
-        LocalDate last = null;
-        for (ComboObligation value : values) {
-            LocalDate due = value.scheduledOn;
-            LocalDate event;
-            if (trigger == ComboDecayTrigger.MISSED_OCCURRENCE) {
-                if (!due.isBefore(today)) break;
-                event = due.plusDays(1);
-            } else {
-                if (due.isAfter(today)) break;
-                if (due.equals(earliest.scheduledOn)) continue;
-                event = due;
+
+        // Missed dates count the following day. Next-date decay skips the first due date.
+        boolean missed = trigger == ComboDecayTrigger.MISSED_OCCURRENCE;
+        int offset = missed ? 1 : 0;
+        var dates = today.openObligationDates(day.minusDays(offset));
+        for (String owner : sources.keySet()) {
+            List<LocalDate> due = dates.get(owner);
+            int start = missed ? 0 : 1;
+            while (start < due.size()) {
+                int end = start;
+                while (end + 1 < due.size() && due.get(end).plusDays(1).equals(due.get(end + 1))) end++;
+                periods.add(new ComboDecayPeriod(owner, due.get(start).plusDays(offset), due.get(end).plusDays(offset)));
+                start = end + 1;
             }
-            if (event.equals(last)) continue;
-            if (last == null || !event.equals(last.plusDays(1))) {
-                if (last != null) result.add(new ComboDecayPeriod(earliest.ownerId, first, last));
-                first = event;
-            }
-            last = event;
         }
-        if (last != null) result.add(new ComboDecayPeriod(earliest.ownerId, first, last));
+        return periods;
     }
 
     private static RewardBooking deduction(ComboObligation source, LocalDate day, int delta) {

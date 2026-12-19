@@ -227,7 +227,6 @@
     <string name="error_update_download">Das Update konnte nicht sicher geladen oder geprüft werden.</string>
     <string name="error_update_install">Die Updateinstallation konnte nicht gestartet werden.</string>
     <string name="task_edit">bearbeiten</string>
-    <string name="task_move">verschieben</string>
     <string name="task_delete">löschen</string>
     <string name="cancel">abbrechen</string>
     <string name="keep">Behalten</string>

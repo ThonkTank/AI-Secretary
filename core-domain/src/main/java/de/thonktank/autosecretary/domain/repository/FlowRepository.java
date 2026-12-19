@@ -2,10 +2,12 @@ package de.thonktank.autosecretary.domain.repository;
 
 import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.FlowCandidate;
+import de.thonktank.autosecretary.domain.model.FlowStart;
 import de.thonktank.autosecretary.domain.model.FlowTaskSheetPlacement;
 import de.thonktank.autosecretary.domain.model.TaskId;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Flow definitions, runs, transitions and capacity resources. */
@@ -21,6 +23,8 @@ public interface FlowRepository {
     Set<String> existingFlowSources(List<String> sourceKeys);
     /** Pending starts in queue order, then creation time and ID. */
     List<FlowCandidate> flowCandidates();
+    /** Only current roots, indexed by globally unique template ID in the caller's transaction. */
+    Map<String, FlowStart> startsFor(Set<String> seeds);
     List<FlowCandidate> flowCandidates(TaskId taskId);
     void deleteFlowCandidate(String id);
     void insertPlacementIfAbsent(FlowTaskSheetPlacement placement);

@@ -36,7 +36,6 @@ import de.thonktank.autosecretary.domain.today.TodayStepOrder;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
-import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
 import de.thonktank.autosecretary.domain.usecase.LoadTodayQueue;
@@ -92,7 +91,7 @@ public final class InMemoryExecutionRepository {
 
     public LoadDashboard dashboard() {
         LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, today, flows,
-                adapter(FlowGraphDefinitionRepository.class), adapter(FlowGraphRunRepository.class));
+                adapter(FlowGraphRunRepository.class));
         return new LoadDashboard(catalog, steps, today, placements, transactions, graph,
                 new LoadTodayQueue(adapter(TodayQueueReader.class), placements, graph));
     }
@@ -242,6 +241,9 @@ public final class InMemoryExecutionRepository {
     }
     public synchronized List<TaskStepTemplate> allTemplates() {
         return templatesFor(new ArrayList<>(tasks.keySet()));
+    }
+    public synchronized List<TaskStepTemplate> planningTemplatesFor(List<TaskId> taskIds) {
+        return templatesFor(taskIds);
     }
     public synchronized List<TaskStepTemplate> templatesFor(List<TaskId> taskIds) {
         Set<TaskId> selected = new HashSet<>(taskIds);
@@ -663,6 +665,24 @@ public final class InMemoryExecutionRepository {
         return comboObligations.values().stream()
                 .filter(row -> row.taskId.equals(taskId) && row.kind == ComboProgress.Kind.TASK)
                 .map(row -> row.scheduledOn).max(LocalDate::compareTo).orElse(null);
+    }
+
+    public synchronized List<ComboObligation> firstOpenObligations(LocalDate before) {
+        var open = openComboObligations();
+        Map<String, LocalDate> earliest = new LinkedHashMap<>();
+        for (var row : open)
+            earliest.merge(row.ownerId, row.scheduledOn, java.util.function.BinaryOperator.minBy(LocalDate::compareTo));
+        return open.stream().filter(row -> row.scheduledOn.isBefore(before)
+                && row.scheduledOn.equals(earliest.get(row.ownerId))).toList();
+    }
+
+    public synchronized Map<String, List<LocalDate>> openObligationDates(LocalDate through) {
+        Map<String, List<LocalDate>> dates = new LinkedHashMap<>();
+        for (var row : openComboObligations())
+            if (!row.scheduledOn.isAfter(through))
+                dates.computeIfAbsent(row.ownerId, ignored -> new ArrayList<>()).add(row.scheduledOn);
+        dates.replaceAll((owner, days) -> days.stream().distinct().sorted().toList());
+        return dates;
     }
 
     public synchronized List<ComboObligation> openComboObligations() {
