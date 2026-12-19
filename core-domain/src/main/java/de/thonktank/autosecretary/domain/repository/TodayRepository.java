@@ -62,7 +62,10 @@ public interface TodayRepository extends DashboardReader {
                 .getOrDefault(occurrenceId, RewardLedger.EMPTY);
     }
     RewardLedger.HarvestBalance harvestBalance(String occurrenceId);
-    List<ComboObligation> openComboObligations();
+    /** All open slots on each owner's first open day, only if that day precedes the cutoff. */
+    List<ComboObligation> firstOpenObligations(LocalDate before);
+    /** Distinct open dates in ascending order per account, through the inclusive cutoff. */
+    Map<String, List<LocalDate>> openObligationDates(LocalDate through);
     void insertComboObligations(List<ComboObligation> obligations);
     /** Follow carry links within this task and schedule date. Broken links and cycles have no source. */
     Occurrence carrySource(String predecessorId, TaskId taskId, LocalDate scheduledOn);

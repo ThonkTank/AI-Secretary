@@ -281,7 +281,19 @@ public final class RoomTodayRepository implements TodayRepository {
                 Comparator.comparing((RewardBookingEntity row) -> row.bookedOn)
                         .thenComparing(row -> row.id, RoomIdQueries::compareText)));
     }
-    @Override public List<ComboObligation> openComboObligations() {
+    @Override public List<ComboObligation> firstOpenObligations(LocalDate before) {
+        return mapObligations(dao.firstOpenObligations(before.toString()));
+    }
+
+    @Override public Map<String, List<LocalDate>> openObligationDates(LocalDate through) {
+        Map<String, List<LocalDate>> dates = new HashMap<>();
+        for (var row : dao.openObligationDates(through.toString()))
+            dates.computeIfAbsent(row.ownerId, ignored -> new ArrayList<>()).add(LocalDate.parse(row.scheduledOn));
+        return dates;
+    }
+
+    @androidx.annotation.VisibleForTesting
+    public List<ComboObligation> openComboObligations() {
         return mapObligations(dao.openComboObligations());
     }
 
