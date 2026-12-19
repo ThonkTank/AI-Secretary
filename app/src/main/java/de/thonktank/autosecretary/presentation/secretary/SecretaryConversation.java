@@ -3,6 +3,10 @@ package de.thonktank.autosecretary.presentation.secretary;
 import de.thonktank.autosecretary.agent.AgentConversationStore;
 import de.thonktank.autosecretary.agent.AgentConversationStore.Message;
 import de.thonktank.autosecretary.agent.AgentInference;
+import de.thonktank.autosecretary.agent.AssistantReview;
+import de.thonktank.autosecretary.agent.ReviewCodec;
+import de.thonktank.autosecretary.agent.ReviewEdit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import de.thonktank.autosecretary.agent.AgentJsonCodec;
 import de.thonktank.autosecretary.domain.model.AgentTaskChangeResult;
 import de.thonktank.autosecretary.domain.model.AgentTaskChangeSet;
@@ -37,6 +41,7 @@ public final class SecretaryConversation {
     private final Object lock = new Object();
     private int windows;
     private long historyGeneration;
+    private AtomicBoolean activeAnalysis;
 
     public SecretaryConversation(AgentConversationStore conversation, CatalogUseCases catalog,
                                  CurrentDayPreparation currentDay, AgentInference inference,
@@ -118,7 +123,10 @@ public final class SecretaryConversation {
     public boolean send(String text, String selectedKey) {
         String message = text == null ? "" : text.trim();
         if (message.isEmpty()) { publishError("Bitte zuerst eine Nachricht eingeben."); return false; }
-        if (message.length() > 4000) { publishError("Die Nachricht ist zu lang."); return false; }
+        if (message.length() > AssistantReview.MAX_INPUT) {
+            publishError("Bitte teile die Nachricht in Abschnitte mit maximal 100.000 Zeichen auf.");
+            return false;
+        }
         return runExclusive(() -> {
             Message question = conversation.appendMessage(ids.nextId(), "user", message,
                     System.currentTimeMillis());
@@ -152,7 +160,43 @@ public final class SecretaryConversation {
                 return snapshot;
             }
         };
+        AssistantReview prior = state.getValue().review;
+        AtomicBoolean token = new AtomicBoolean();
+        synchronized (lock) { activeAnalysis = token; }
+        AssistantReview review;
+        try {
+            review = inference.review(history, prior, token, (completed, total) -> {
+                synchronized (lock) {
+                    if (token != activeAnalysis) return;
+                    var current = state.getValue();
+                    state.setValue(current.withReview(current.review,
+                            total == 0 ? "Modell wird geladen …" :
+                            "Abschnitt " + Math.min(completed + 1, total) + " von " + total));
+                }
+            });
+        } catch (Exception failure) {
+            if (token.get()) throw new IllegalArgumentException("Verarbeitung abgebrochen.");
+            throw failure;
+        } finally {
+            synchronized (lock) { activeAnalysis = null; }
+        }
+        if (token.get()) throw new IllegalArgumentException("Verarbeitung abgebrochen.");
+        if (review != null) {
+            String payload = ReviewCodec.encode(review);
+            Message reply = conversation.transact(() -> {
+                if (prior != null) replaceReview(prior, payload);
+                Message appended = conversation.appendReply(questionId, ids.nextId(), review.message(),
+                        prior == null ? review.getId() : null, prior == null ? payload : null,
+                        System.currentTimeMillis());
+                if (appended == null) throw new IllegalArgumentException("Die Unterhaltung wurde inzwischen geändert.");
+                return appended;
+            });
+            publishMessage(reply);
+            return;
+        }
         AgentJsonCodec.Turn turn = codec.response(inference.turn(history, day));
+        if (turn.proposal != null && inference instanceof de.thonktank.autosecretary.agent.BundledAssistant)
+            throw new IllegalArgumentException("Meinst du eine Änderung oder eine Frage zu deinen Aufgaben?");
         Message reply = conversation.appendReply(questionId, ids.nextId(), turn.message,
                 turn.proposal == null ? null : turn.proposal.id,
                 turn.proposal == null ? null : codec.proposal(turn.proposal), System.currentTimeMillis());
@@ -161,28 +205,62 @@ public final class SecretaryConversation {
     }
 
     public void confirm(String proposalId) {
-        resolveProposal(proposalId, true);
+        resolveProposal(proposalId, true, -1);
+    }
+
+    public void cancelAnalysis() {
+        synchronized (lock) {
+            if (activeAnalysis != null) activeAnalysis.set(true);
+        }
+    }
+
+    private void replaceReview(AssistantReview expected, String payload) {
+        var stored = conversation.proposal(expected.getId());
+        if (stored == null || !"PENDING".equals(stored.status)
+                || ReviewCodec.decode(stored.payloadJson).getRevision() != expected.getRevision()
+                || !conversation.replaceDraft(stored.id, stored.payloadJson, payload))
+            throw new IllegalArgumentException("Die Vorschau wurde inzwischen geändert.");
+    }
+
+    public void editReview(ReviewEdit edit) {
+        runExclusive(() -> {
+            AssistantReview expected = state.getValue().review;
+            AssistantReview changed = edit.apply(expected, inference);
+            replaceReview(expected, ReviewCodec.encode(changed));
+            return "";
+        });
+    }
+
+    public void decideReview(String id, int revision, boolean confirm) {
+        resolveProposal(id, confirm, revision);
     }
 
     public void reject(String proposalId) {
-        resolveProposal(proposalId, false);
+        resolveProposal(proposalId, false, -1);
     }
 
-    private void resolveProposal(String id, boolean confirm) {
+    private void resolveProposal(String id, boolean confirm, int revision) {
         runExclusive(() -> {
             ProposalResolution resolution = conversation.transact(() -> {
                 AgentConversationStore.Proposal stored = conversation.proposal(id);
                 if (stored == null || !"PENDING".equals(stored.status))
                     return new ProposalResolution(null, "Der Vorschlag ist nicht mehr offen.");
+                AssistantReview review = ReviewCodec.isReview(stored.payloadJson)
+                        ? ReviewCodec.decode(stored.payloadJson) : null;
+                if (review != null && (!id.equals(review.getId()) || review.getRevision() != revision))
+                    return new ProposalResolution(null, "Bitte prüfe die aktuelle Vorschau.");
                 String status = "REJECTED";
                 String message = "Vorschlag verworfen.";
                 String detail = "";
                 if (confirm) {
-                    AgentTaskChangeResult result = catalog.applyAgentTaskChangeSet.execute(
-                            codec.proposal(stored.payloadJson));
+                    AgentTaskChangeSet selected = review == null ? codec.proposal(stored.payloadJson)
+                            : inference.checkDuplicates(review).changeSet(inference.today());
+                    AgentTaskChangeResult result = catalog.applyAgentTaskChangeSet.execute(selected);
                     status = result.status.name();
                     if (result.status == AgentTaskChangeResult.Status.APPLIED) {
                         message = "Die bestätigten Änderungen wurden gespeichert.";
+                    } else if (review != null) {
+                        return new ProposalResolution(null, result.detail);
                     } else {
                         detail = message = result.detail;
                     }
@@ -194,8 +272,16 @@ public final class SecretaryConversation {
                         conversation.appendMessage(ids.nextId(), "system", message, now), detail);
             });
             if (resolution.message != null) {
+                if (confirm && revision >= 0) {
+                    try { currentDay.prepare(); }
+                    catch (RuntimeException failure) {
+                        logger.error("SecretaryConversation", "Saved but day refresh failed", failure);
+                    }
+                }
                 synchronized (lock) {
                     var current = state.getValue();
+                    if (current.review != null && id.equals(current.review.getId()))
+                        state.setValue(current.withReview(null, ""));
                     if (current.pendingProposal != null && id.equals(current.pendingProposal.id))
                         state.setValue(current.withDetails(null, "", true));
                     publishMessage(resolution.message);
@@ -236,20 +322,27 @@ public final class SecretaryConversation {
     private void refreshDetails(String error) {
         SecretaryScreenState previous = state.getValue();
         AgentTaskChangeSet pending = previous.pendingProposal;
+        AssistantReview review = previous.review;
         try {
-            pending = readPendingProposal();
-        } catch (RuntimeException failure) {
+            var stored = conversation.pendingProposal();
+            if (stored != null && ReviewCodec.isReview(stored.payloadJson)) {
+                review = ReviewCodec.decode(stored.payloadJson);
+                pending = null;
+            } else {
+                pending = readPendingProposal(stored);
+                review = null;
+            }
+        } catch (Exception failure) {
             logger.error("SecretaryConversation", "Could not refresh assistant details", failure);
             if (error == null || error.isEmpty()) error = "Die Assistentendaten konnten nicht geladen werden.";
         }
         synchronized (lock) {
             SecretaryScreenState current = state.getValue();
-            state.setValue(current.withDetails(pending, error, false));
+            state.setValue(current.withDetails(pending, error, false).withReview(review, ""));
         }
     }
 
-    private AgentTaskChangeSet readPendingProposal() {
-        AgentConversationStore.Proposal proposal = conversation.pendingProposal();
+    private AgentTaskChangeSet readPendingProposal(AgentConversationStore.Proposal proposal) {
         if (proposal == null) return null;
         try {
             return codec.proposal(proposal.payloadJson);

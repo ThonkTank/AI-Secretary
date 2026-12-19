@@ -30,6 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.thonktank.autosecretary.DayPalette
+import de.thonktank.autosecretary.agent.AssistantReview
+import de.thonktank.autosecretary.agent.ReviewEdit
 import de.thonktank.autosecretary.domain.model.AgentTaskOperation
 import java.time.LocalTime
 
@@ -44,6 +46,9 @@ class SecretaryComposeHostView @JvmOverloads constructor(
         fun onConfirm(proposalId: String)
         fun onReject(proposalId: String)
         fun onOpenTask(key: String)
+        fun onEditReview(edit: ReviewEdit) {}
+        fun onDecideReview(id: String, revision: Int, confirm: Boolean) {}
+        fun onCancelAnalysis() {}
     }
 
     private var state by mutableStateOf(SecretaryScreenState.empty())
@@ -87,6 +92,8 @@ class SecretaryComposeHostView @JvmOverloads constructor(
         val history = rememberLazyListState()
         var hasShownMessages by rememberSaveable { mutableStateOf(false) }
         val newest = state.messages.lastOrNull()
+        val review = state.review
+        var showConversation by rememberSaveable(review?.id) { mutableStateOf(false) }
         val showRetry = newest?.role == "user" && !state.sending
         val followNewest = !history.canScrollBackward
         LaunchedEffect(newest?.id, state.pendingProposal?.id, showRetry) {
@@ -101,13 +108,19 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                 androidx.compose.foundation.text.BasicText("Assistent", Modifier.weight(1f),
                     style = TextStyle(color = colorResource(R.color.journal_canopy_ink), fontSize = 34.sp,
                         fontFamily = FontFamily.Serif))
+                if (review != null) TextButton(if (showConversation) "Vorschau" else "Verlauf",
+                    colorResource(R.color.journal_canopy_ink)) { showConversation = !showConversation }
             }
             Column(Modifier.fillMaxSize().background(surface, paper).border(1.dp, edge, paper).padding(14.dp)) {
                 if (state.error.isNotEmpty())
                     Text(state.error, Color(palette.bad), 13,
                         modifier = Modifier.padding(vertical = 8.dp))
-                // Start measuring at the newest end so paging at the top preserves the visible rows.
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = history, reverseLayout = true,
+                if (review != null && !showConversation) {
+                    ReviewPanel(review, palette, !state.sending, Modifier.weight(1f),
+                        edit = { installed?.listener?.onEditReview(it) },
+                        decide = { installed?.listener?.onDecideReview(review.id, review.revision, it) })
+                    if (showRetry) TextButton("Erneut senden", ink) { installed?.listener?.onRetry(newest.id) }
+                } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = history, reverseLayout = true,
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)) {
                     state.pendingProposal?.let { proposal -> item(key = "proposal:${proposal.id}") {
                         ProposalCard(proposal.summary, proposal.operations, palette, enabled = !state.sending,
@@ -127,8 +140,13 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                                 .padding(horizontal = if (own) 12.dp else 2.dp, vertical = 8.dp)) {
                                 Text(if (own) "Du" else "Assistent", muted, 11, FontWeight.SemiBold)
                                 Spacer(Modifier.height(4.dp))
-                                androidx.compose.foundation.text.BasicText(message.body,
+                                var full by rememberSaveable(message.id) { mutableStateOf(false) }
+                                androidx.compose.foundation.text.BasicText(if (full || message.body.length <= 800)
+                                    message.body else message.body.take(800) + "…",
                                     style = TextStyle(color = ink, fontSize = 15.sp, lineHeight = 22.sp))
+                                if (message.body.length > 800) TextButton(if (full) "Einklappen" else "Vollständig anzeigen", ink) {
+                                    full = !full
+                                }
                             }
                         }
                     }
@@ -147,20 +165,28 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                             modifier = Modifier.padding(vertical = 24.dp))
                     }
                 }
-                if (state.sending) Text("Lokaler Assistent arbeitet …", muted, 13)
+                if (state.progress.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(state.progress, muted, 13, modifier = Modifier.weight(1f))
+                    TextButton("Abbrechen", ink) { installed?.listener?.onCancelAnalysis() }
+                } else if (state.sending) Text("Lokaler Assistent arbeitet …", muted, 13)
                 val key = taskKey
-                if (key != null) TextButton("Aufgabe öffnen · " + taskTitle, ink) { installed?.listener?.onOpenTask(key) }
+                if (key != null && review == null) TextButton("Aufgabe öffnen · " + taskTitle, ink) { installed?.listener?.onOpenTask(key) }
+                if (draft.length > AssistantReview.MAX_INPUT) Text("Maximal 100.000 Zeichen pro Nachricht.", Color(palette.bad), 13)
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp)
                     .background(Color(palette.leaf2), RoundedCornerShape(15.dp))
                     .border(1.dp, edge, RoundedCornerShape(15.dp)).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    BasicInput(draft, "Nachricht", ink, Color(palette.leaf2), Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    BasicInput(draft, if (review == null) "Nachricht" else "Antwort oder Korrektur", ink,
+                        Color(palette.leaf2), Modifier.weight(1f).heightIn(min = 48.dp, max = 132.dp)) {
                         draft = it
                     }
-                    val canSend = !state.sending && draft.isNotBlank() && draft.trim().length <= 4000
+                    val canSend = !state.sending && draft.isNotBlank() && draft.length <= AssistantReview.MAX_INPUT
                     Box(Modifier.size(48.dp).boundClick(canSend) {
                         val outgoing = draft.trim()
-                        if (outgoing.isNotEmpty() && installed?.listener?.onSend(outgoing) == true) draft = ""
+                        if (outgoing.isNotEmpty() && installed?.listener?.onSend(outgoing) == true) {
+                            draft = ""
+                            showConversation = false
+                        }
                     }.semantics { contentDescription = "Senden" }, contentAlignment = Alignment.Center) {
                         Box(Modifier.size(36.dp).background(Color(palette.accent)
                             .copy(alpha = if (canSend) 1f else .55f), RoundedCornerShape(50)),
@@ -233,7 +259,7 @@ private fun Modifier.boundClick(enabled: Boolean, action: () -> Unit): Modifier 
     }
 }
 
-@Composable private fun ActionButton(
+@Composable internal fun ActionButton(
     label: String,
     palette: DayPalette,
     enabled: Boolean,
@@ -247,12 +273,12 @@ private fun Modifier.boundClick(enabled: Boolean, action: () -> Unit): Modifier 
     }
 }
 
-@Composable private fun TextButton(label: String, color: Color, enabled: Boolean = true, action: () -> Unit) {
+@Composable internal fun TextButton(label: String, color: Color, enabled: Boolean = true, action: () -> Unit) {
     Box(Modifier.heightIn(min = 48.dp).boundClick(enabled, action).padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center) { Text(label, color, 14, FontWeight.SemiBold) }
 }
 
-@Composable private fun Text(
+@Composable internal fun Text(
     value: String,
     color: Color,
     size: Int,
