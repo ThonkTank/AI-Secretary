@@ -29,77 +29,72 @@ final class OccurrencePlanner {
         for (Occurrence row : rows) if (row.state == OccurrenceState.OPEN) includeOrder(row);
     }
 
-    /** Emit complete groups of related rows. The caller owns a single transaction across all groups. */
+    /** The caller owns a single transaction across all batches, including the final cursor update. */
     boolean plan(OccurrenceRollover rollover, Consumer<Changes> emit) {
         var calendar = rollover.calendar;
-        Changes writes;
+        var batches = new Batches(emit);
         if (calendar.task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE)
-            writes = accumulate(calendar.task.id, calendar.dues(), rollover.pending, emit);
+            accumulate(rollover, batches);
         else
-            writes = collapse(calendar.task.id, calendar.dues(), rollover.slots);
-        writes.archive = calendar.task.recurrence == Recurrence.ONCE && !calendar.nextDueChanged
-                && calendar.count() == 0 && !rollover.hasOpen && writes.created.isEmpty() && !rollover.endedToday;
-        if (writes.empty()) return false;
-        emit.accept(writes);
-        return true;
+            collapse(rollover, batches);
+        batches.current.archive = calendar.task.recurrence == Recurrence.ONCE && !calendar.nextDueChanged
+                && calendar.count() == 0 && !rollover.hasOpen && !batches.createdAny() && !rollover.endedToday;
+        return batches.finish();
     }
 
-    private Changes accumulate(TaskId task, List<DueDatePlanner.PlannedDue> dues,
-                               List<Occurrence> pending, Consumer<Changes> emit) {
-        Changes writes = new Changes();
-        for (var due : dues) {
-            writes = writes.beforeNextOccurrence(emit);
+    private void accumulate(OccurrenceRollover rollover, Batches batches) {
+        TaskId task = rollover.calendar.task.id;
+        rollover.calendar.forEachDue(due -> {
+            Changes writes = batches.next();
             Occurrence target = scheduled(task, due.scheduledOn, due.slot, rank(task, due.slot));
             writes.created.add(target);
             int position = 0;
             for (var template : due.templates)
                 writes.steps.add(snapshots.fromTemplate(template, target.id, position++));
             writes.bind(due, target);
-        }
-        for (var origin : pending) {
+        });
+        for (var origin : rollover.pending) {
             if (!remaining.containsKey(origin.id)) continue;
-            writes = writes.beforeNextOccurrence(emit);
+            Changes writes = batches.next();
             Occurrence target = new Occurrence(ids.nextId(), task, origin.scheduledOn, origin.slot,
                     OccurrenceState.OPEN, origin.sortOrder, null, OccurrenceKind.SCHEDULED,
                     Occurrence.carryKey(origin.id), null, 0);
             writes.created.add(target);
             copyUnfinished(writes, origin, target);
         }
-        return writes;
     }
 
-    private Changes collapse(TaskId task, List<DueDatePlanner.PlannedDue> dues,
-                             Map<TaskSlot, OccurrenceRollover.Slot> slots) {
-        Changes writes = new Changes();
-        Map<TaskSlot, Occurrence> active = new EnumMap<>(TaskSlot.class);
-        Map<TaskSlot, List<DueDatePlanner.PlannedDue>> bySlot = new EnumMap<>(TaskSlot.class);
-        for (var due : dues)
-            bySlot.computeIfAbsent(due.slot, ignored -> new ArrayList<>()).add(due);
+    private void collapse(OccurrenceRollover rollover, Batches batches) {
+        TaskId task = rollover.calendar.task.id;
+        // The first genuine date fixes each template's position. Even a step-free due needs an owner.
+        Map<TaskSlot, Set<TaskStepTemplate>> bySlot = new EnumMap<>(TaskSlot.class);
+        rollover.calendar.forEachDue(due ->
+                bySlot.computeIfAbsent(due.slot, ignored -> new LinkedHashSet<>()).addAll(due.templates));
 
+        Map<TaskSlot, Occurrence> active = new EnumMap<>(TaskSlot.class);
         // A schedule change can leave unfinished work in a slot no longer scheduled.
         Set<TaskSlot> order = new LinkedHashSet<>(schedule.slots(task));
-        order.addAll(slots.keySet());
+        order.addAll(rollover.slots.keySet());
         for (TaskSlot slot : order) {
-            var target = collapseSlot(writes, task, slot, slots.get(slot),
-                    bySlot.getOrDefault(slot, Collections.emptyList()));
+            var target = collapseSlot(batches.current, task, slot, rollover.slots.get(slot), bySlot.get(slot));
             if (target != null) active.put(slot, target);
         }
-        for (var due : dues) {
+        // Owners and their frozen steps are ready before the first batch of dated obligations.
+        rollover.calendar.forEachDue(due -> {
             Occurrence owner = active.get(due.slot);
-            if (owner != null) writes.bind(due, owner);
-        }
-        return writes;
+            if (owner != null) batches.next().bind(due, owner);
+        });
     }
 
     private Occurrence collapseSlot(Changes writes, TaskId task, TaskSlot slot,
-                                    OccurrenceRollover.Slot state, List<DueDatePlanner.PlannedDue> dues) {
+                                    OccurrenceRollover.Slot state, Set<TaskStepTemplate> dueTemplates) {
         Occurrence target = state == null ? null : state.retained;
         if (state != null) {
             if (state.expired != null) writes.missed.add(state.expired.missed());
             if (state.endedToday || target != null && !state.appendable) return target;
         }
         Occurrence origin = state == null ? null : state.source(remaining);
-        if (origin == null && dues.isEmpty()) return target;
+        if (origin == null && dueTemplates == null) return target;
 
         Set<String> represented = new HashSet<>();
         int position = 0;
@@ -117,11 +112,11 @@ final class OccurrencePlanner {
                 position = Math.max(position, step.position + 1);
             }
         }
-        // Frozen steps win. For repeated templates the first genuine date wins.
-        for (var due : dues)
-            for (var template : due.templates)
+        if (dueTemplates != null) {
+            for (var template : dueTemplates)
                 if (represented.add(template.id))
                     writes.steps.add(snapshots.fromTemplate(template, target.id, position++));
+        }
         return target;
     }
 
@@ -145,6 +140,32 @@ final class OccurrencePlanner {
         lastOrder.put(row.slot, Math.max(lastOrder.getOrDefault(row.slot, 0), row.sortOrder));
     }
 
+    /** Flush only between complete date/slot groups or carries. A single large execution stays together. */
+    private static final class Batches {
+        private final Consumer<Changes> emit;
+        private Changes current = new Changes();
+        private boolean created;
+
+        Batches(Consumer<Changes> emit) { this.emit = emit; }
+
+        Changes next() {
+            if (current.created.size() + current.steps.size() + current.obligations.size() >= 512) {
+                created |= !current.created.isEmpty();
+                emit.accept(current);
+                current = new Changes();
+            }
+            return current;
+        }
+
+        boolean createdAny() { return created || !current.created.isEmpty(); }
+
+        boolean finish() {
+            if (current.empty()) return false;
+            emit.accept(current);
+            return true;
+        }
+    }
+
     static final class Changes {
         final List<Occurrence> missed = new ArrayList<>();
         final List<Occurrence> created = new ArrayList<>();
@@ -154,13 +175,6 @@ final class OccurrencePlanner {
 
         private boolean empty() {
             return !archive && missed.isEmpty() && created.isEmpty() && steps.isEmpty() && obligations.isEmpty();
-        }
-
-        // Bound temporary snapshots for long backlogs. Never split one execution from its children.
-        private Changes beforeNextOccurrence(Consumer<Changes> emit) {
-            if (created.size() + steps.size() < 512) return this;
-            emit.accept(this);
-            return new Changes();
         }
 
         private void bind(DueDatePlanner.PlannedDue due, Occurrence owner) {
