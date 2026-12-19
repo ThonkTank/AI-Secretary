@@ -43,6 +43,14 @@ public final class RoomTodayQueueReader implements TodayQueueReader {
         return tasks;
     }
 
+    @Override public List<FlowRow> flowRows() {
+        List<FlowRow> result = new ArrayList<>();
+        for (var row : dao.flowRows())
+            result.add(new FlowRow(TaskId.of(row.taskId), TaskSlot.fromStorage(row.slot), row.runId,
+                    row.seedTitle, row.stepId, row.stepTitle, row.readyAt));
+        return result;
+    }
+
     @Override public Map<String, List<String>> openStepIds(List<String> owners) {
         Map<String, List<String>> result = new HashMap<>();
         for (var step : ids.byId(owners, dao::openStepsOfHeldOccurrences))

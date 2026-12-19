@@ -25,11 +25,11 @@ public final class LoadTodayQueue {
         if (target.kind() == TodayPlacement.Kind.OCCURRENCE)
             return reader.canDeferOccurrence(target.ownerId(), target.stepId());
         var sheet = actions(day).sheets.get(target.ownerId());
-        return sheet != null && (target.isWholeExecution() || sheet.ids.contains(target.stepId()));
+        return sheet != null && (target.isWholeExecution() || sheet.ids().contains(target.stepId()));
     }
 
-    private LoadGraphFlowSheets.Actions actions(LocalDate day) {
-        return flows.actions(day, reader.actionableFlows(day));
+    private FlowAgenda actions(LocalDate day) {
+        return flows.actions(day, reader);
     }
 
     AgendaSelection agenda(LocalDate day, CatalogRepository catalog, StepRepository steps) {
@@ -41,7 +41,7 @@ public final class LoadTodayQueue {
         return select(day, actions(day));
     }
 
-    private TodayQueue.Selection select(LocalDate day, LoadGraphFlowSheets.Actions graph) {
+    private TodayQueue.Selection select(LocalDate day, FlowAgenda graph) {
         var holds = placements.resumptions();
         return new TodayQueue.Selection(positions(day, graph, holds), placements.todayPlacements(),
                 placements.hiddenToday(day), holds, day);
@@ -54,7 +54,7 @@ public final class LoadTodayQueue {
         return TodayQueue.hiddenPositions(positions(day, actions(day), Collections.emptyList()), saved, hidden, day);
     }
 
-    private List<TodayQueue.Position> positions(LocalDate day, LoadGraphFlowSheets.Actions graph,
+    private List<TodayQueue.Position> positions(LocalDate day, FlowAgenda graph,
                                                  List<TaskResumption> holds) {
         List<TodayQueue.Position> result = new ArrayList<>();
         Set<TaskId> represented = new HashSet<>();
@@ -62,7 +62,7 @@ public final class LoadTodayQueue {
             var p = sheet.placement;
             represented.add(p.taskId);
             result.add(new TodayQueue.Position(TodayPlacement.Kind.FLOW_TASK_SHEET, p.id, p.taskId,
-                    p.slot, p.displayOn, p.sortOrder, sheet.ids));
+                    p.slot, p.displayOn, p.sortOrder, sheet.ids()));
         }
 
         var slots = placements.endedSlots(day);

@@ -14,11 +14,11 @@ final class AgendaSelection {
     private final LocalDate day;
     private final CatalogRepository catalog;
     private final StepRepository steps;
-    private final LoadGraphFlowSheets.Actions graph;
+    private final FlowAgenda graph;
     private final TodayQueue.Selection selection;
 
     AgendaSelection(LocalDate day, CatalogRepository catalog, StepRepository steps,
-                    LoadGraphFlowSheets.Actions graph, TodayQueue.Selection selection) {
+                    FlowAgenda graph, TodayQueue.Selection selection) {
         this.day = day;
         this.catalog = catalog;
         this.steps = steps;
@@ -53,18 +53,14 @@ final class AgendaSelection {
 
     private List<TodayAgenda.Item> items(List<TodayQueue.Position> rows, Map<TaskId, Task> tasks) {
         List<String> ids = new ArrayList<>();
-        Map<String, Set<String>> sheets = new HashMap<>();
-        for (var row : rows) {
-            if (row.kind == TodayPlacement.Kind.OCCURRENCE) ids.add(row.id);
-            if (row.kind == TodayPlacement.Kind.FLOW_TASK_SHEET) sheets.put(row.id, selection.heldSteps(row));
-        }
+        for (var row : rows) if (row.kind == TodayPlacement.Kind.OCCURRENCE) ids.add(row.id);
         var details = OccurrenceStep.byOccurrence(steps.occurrenceStepsFor(ids));
-        var offers = graph.details(sheets);
+        var offers = graph.details(rows, selection, steps);
         List<TodayAgenda.Item> result = new ArrayList<>();
         for (var row : rows) {
             var held = selection.heldSteps(row);
             if (row.kind == TodayPlacement.Kind.FLOW_TASK_SHEET)
-                result.add(TodayAgenda.Item.flow(row, offers.get(row.id), held));
+                result.add(graph.sheets.get(row.id).item(row, held, offers));
             else {
                 List<OccurrenceStep> values = row.kind == TodayPlacement.Kind.OCCURRENCE
                         ? details.getOrDefault(row.id, Collections.emptyList()) : Collections.emptyList();

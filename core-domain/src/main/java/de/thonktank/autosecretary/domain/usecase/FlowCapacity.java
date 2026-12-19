@@ -31,6 +31,13 @@ final class FlowCapacity {
         return new FlowGraphExecution.Capacity(capacity.totals, capacity.used);
     }
 
+    /** The queue needs only aggregate occupancy of resources demanded by candidate roots. */
+    static FlowGraphExecution.Capacity preview(Collection<CapacityResource> resources, FlowGraphRunRepository runs) {
+        FlowCapacity capacity = new FlowCapacity(resources);
+        if (!resources.isEmpty()) capacity.used.putAll(runs.activeUnitsFor(capacity.totals.keySet()));
+        return new FlowGraphExecution.Capacity(capacity.totals, capacity.used);
+    }
+
     static FlowCapacity load(FlowRepository flows, FlowGraphRunRepository runs,
                              Collection<FlowGraphRun> affected) {
         Set<String> ids = new HashSet<>();

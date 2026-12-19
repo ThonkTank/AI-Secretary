@@ -22,6 +22,8 @@ public interface FlowGraphRunRepository {
     Long nextReadyAtEpochMillis();
     /** All reserved and active units for the requested IDs, even after resource deletion. */
     Map<String, Long> consumingUnitsFor(Set<String> resourceIds);
+    /** Same scope as active(), including claims held by hidden runs, for start previews. */
+    Map<String, Long> activeUnitsFor(Set<String> resourceIds);
     FlowGraphRunRecord insert(FlowCandidate candidate, FlowGraphRun run, long now);
     /** Apply only changes from the current transaction's run, preserving scheduling metadata. */
     void update(FlowRunTransition transition, long now);
