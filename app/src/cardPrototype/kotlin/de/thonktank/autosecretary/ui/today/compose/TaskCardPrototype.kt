@@ -66,7 +66,6 @@ import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TodayAction
 import de.thonktank.autosecretary.presentation.today.TodayActionSink
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState
-import de.thonktank.autosecretary.presentation.today.TodayItemTarget
 import de.thonktank.autosecretary.presentation.today.XpVesselUiModel
 import de.thonktank.autosecretary.ui.leaf.ComposeGrainScope
 import de.thonktank.autosecretary.ui.leaf.ComposeGrainSurface
@@ -93,7 +92,7 @@ fun TaskCardPrototype(
     val removals = rememberPrototypeRemovalAnimations("prototype:task",
         listOfNotNull(row?.actionTarget?.item?.key()))
     if (row == null) return
-    require(row.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE) {
+    require(row.actionTarget.item.isOccurrence) {
         "The card experiment supports normal occurrences only"
     }
     require(detail == null || detail.task.itemId() == row.itemId)

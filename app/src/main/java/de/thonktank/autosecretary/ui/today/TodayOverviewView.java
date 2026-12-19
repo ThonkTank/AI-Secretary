@@ -8,7 +8,6 @@ import de.thonktank.autosecretary.PresentationTrace;
 import de.thonktank.autosecretary.RewardAnchorKey;
 import de.thonktank.autosecretary.RewardAnchorRegistry;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
-import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -449,15 +448,15 @@ public final class TodayOverviewView extends LinearLayout {
             summary = item.steps.isEmpty() ? getContext().getString(R.string.journal_tau, item.reward.resultXp)
                     : getContext().getString(R.string.journal_fraction, done, item.steps.size());
             bindVessel(item, detail, palette);
-            boolean flow = item.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET;
-            SwipeHeader.Action right = item.actionTarget.item.kind == TodayItemTarget.Kind.TASK ? null
+            boolean flow = item.actionTarget.item.isFlowTaskSheet();
+            SwipeHeader.Action right = item.actionTarget.item.isTask() ? null
                     : flow ? flowSwipe(item, detail, expanded)
                     : item.terminalCondition
                     ? new SwipeHeader.Action(R.string.condition_met, () -> actions.emit(TodayAction.requestClose(item.taskId, item.title)))
                     : item.steps.stream().allMatch(step -> step.done)
                     ? new SwipeHeader.Action(R.string.action_complete, () -> actions.emit(TodayAction.collectReady(item.itemId)))
                     : new SwipeHeader.Action(R.string.today_end_day, () -> actions.emit(TodayAction.requestEndDay(item.actionTarget)));
-            var left = item.actionTarget.item.kind == TodayItemTarget.Kind.TASK ? null
+            var left = item.actionTarget.item.isTask() ? null
                     : new SwipeHeader.Action(R.string.swipe_tomorrow, () -> actions.emit(TodayAction.tomorrow(item.actionTarget, null)));
             header.bind(item.actionTarget.item.key(), palette, right, left);
             accessibleSwipe(R.id.action_swipe_left, left);
@@ -503,7 +502,7 @@ public final class TodayOverviewView extends LinearLayout {
         }
 
         private void bindVessel(TimelineTaskUiModel item, FocusTaskUiModel detail, DayPalette palette) {
-            boolean flow = item.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET;
+            boolean flow = item.actionTarget.item.isFlowTaskSheet();
             vessel.setSummary(expanded ? null : summary);
             LinearLayout.LayoutParams vesselParams = (LinearLayout.LayoutParams) vessel.getLayoutParams();
             int width = expanded ? style.dp(48) : LayoutParams.WRAP_CONTENT;
@@ -537,7 +536,7 @@ public final class TodayOverviewView extends LinearLayout {
                     : TodayAction.endDayHint(item.itemId);
             vessel.setOnClickListener(view -> actions.emit(tap));
             boolean canEnd = !item.terminalCondition && !ready
-                    && item.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE;
+                    && item.actionTarget.item.isOccurrence();
             vessel.setOnLongClickListener(canEnd ? view -> {
                 actions.emit(TodayAction.requestEndDay(item.actionTarget));
                 return true;

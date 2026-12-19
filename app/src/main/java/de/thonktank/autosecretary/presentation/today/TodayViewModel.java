@@ -26,7 +26,6 @@ import de.thonktank.autosecretary.data.preferences.FocusStepLimit;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.SetResult;
 import de.thonktank.autosecretary.domain.today.StepExecutionResult;
@@ -212,7 +211,7 @@ public final class TodayViewModel extends ViewModel {
             case HIDE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.HIDE);
             case RESTORE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.RESTORE);
             case TOMORROW -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> today.moveItem.tomorrow(
-                    TodayPlacement.Kind.valueOf(action.target.item.kind.name()), action.id, action.relatedId));
+                    action.target.item.kind, action.id, action.relatedId));
             case REORDER_TASK -> run(command(UiCommand.Kind.MOVE, action.id),
                     () -> today.moveItem.drop(action.id, action.relatedId, action.value != 0));
             case DEFER -> moveTodayItem(action.target.item, MoveTodayItem.Action.LATER);
@@ -423,8 +422,7 @@ public final class TodayViewModel extends ViewModel {
     private void moveTodayItem(TodayItemTarget target, MoveTodayItem.Action action) {
         if (target == null) return;
         run(command(UiCommand.Kind.ORGANIZE, target.id), () -> today.moveItem.execute(
-                TodayPlacement.Kind.valueOf(target.kind.name()),
-                target.id, action));
+                target.kind, target.id, action));
     }
 
     private void startFlowCandidate(String candidateId, Long chosenDelayMillis) {

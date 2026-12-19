@@ -27,26 +27,29 @@ public final class TodayAgenda {
         public final boolean terminal;
         public final List<Step> steps;
 
-        public Item(TodayQueue.Entry entry, LocalDate day, List<OccurrenceStep> ordinarySteps) {
-            key = entry.key();
-            kind = entry.kind;
-            id = entry.id;
-            title = entry.title();
+        private Item(TodayQueue.Position row, Task task, boolean overdue, boolean terminal, List<Step> steps) {
+            key = row.key();
+            kind = row.kind;
+            id = row.id;
+            title = task.title;
+            taskId = task.id;
+            this.overdue = overdue;
+            this.terminal = terminal;
+            this.steps = Collections.unmodifiableList(steps);
+        }
+
+        public static Item task(TodayQueue.Position row, Task task, LocalDate day,
+                                List<OccurrenceStep> steps, Set<String> held) {
             List<Step> values = new ArrayList<>();
-            if (entry.sheet == null) {
-                var task = entry.task.task;
-                taskId = task.id;
-                overdue = RewardPolicy.lateDays(task, entry.task.occurrence, day) > 0;
-                terminal = !task.conditionText.isEmpty();
-                for (var step : ordinarySteps)
+            for (var step : steps)
+                if (!held.contains(step.id))
                     values.add(new Step(step.id, step.text, step.prescription.amount, step.note, step.done));
-            } else {
-                taskId = entry.sheet.task.id;
-                overdue = false;
-                terminal = false;
-                for (var offer : entry.sheet.entries) values.add(Step.offer(offer));
-            }
-            steps = Collections.unmodifiableList(values);
+            boolean overdue = row.kind == TodayPlacement.Kind.OCCURRENCE && RewardPolicy.dueOn(task, row.date).isBefore(day);
+            return new Item(row, task, overdue, !task.conditionText.isEmpty(), values);
+        }
+
+        public static Item flow(TodayQueue.Position row, Task task, List<Step> steps) {
+            return new Item(row, task, false, false, new ArrayList<>(steps));
         }
     }
 
@@ -65,14 +68,8 @@ public final class TodayAgenda {
             this.done = done;
         }
 
-        private static Step offer(FlowTaskSheet.Entry offer) {
-            return switch (offer.kind) {
-                case COLLECTION -> new Step(offer.targetId, offer.title, StepAmount.none(), "", false);
-                case CANDIDATE -> new Step(offer.targetId, offer.title,
-                        offer.candidateTemplate.prescription.amount, offer.candidateTemplate.note, false);
-                case RUN_STEP -> new Step(offer.targetId, offer.title,
-                        offer.runStep.prescription.amount, offer.runStep.note, false);
-            };
+        public static Step offer(String id, String title, StepAmount amount, String note) {
+            return new Step(id, title, amount, note, false);
         }
     }
 

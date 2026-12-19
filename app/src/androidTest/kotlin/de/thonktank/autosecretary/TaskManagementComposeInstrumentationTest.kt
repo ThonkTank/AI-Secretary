@@ -71,7 +71,8 @@ class TaskManagementComposeInstrumentationTest {
         ui.replaceText(search, "Aufgabenblatt")
         ui.await("step search") { it.state.query == "Aufgabenblatt" }
         ui.find(By.text("Abgabe Statistik-Übung"), list)
-        ui.find(By.textContains("Aufgabenblatt"), list)
+        // The query itself is already visible in the search field. Wait for the matching step.
+        ui.find(By.text("Aufgabenblatt lesen"))
 
         ui.replaceText(search, "nicht vorhanden")
         ui.await("empty search") { it.state.query == "nicht vorhanden" }

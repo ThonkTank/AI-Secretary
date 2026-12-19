@@ -14,10 +14,12 @@ public interface FlowRepository {
     List<CapacityResource> capacityResourcesFor(List<String> ids);
     void putCapacityResource(CapacityResource resource);
     void deleteCapacityResource(String id);
+    /** At most one pending candidate per task, seed step and slot. An existing offer wins. */
     boolean insertFlowCandidate(FlowCandidate candidate);
     FlowCandidate findFlowCandidate(String id);
     /** Pending candidates and all previously started runs, including completed and cancelled ones. */
     Set<String> existingFlowSources(List<String> sourceKeys);
+    /** Pending starts in queue order, then creation time and ID. */
     List<FlowCandidate> flowCandidates();
     List<FlowCandidate> flowCandidates(TaskId taskId);
     void deleteFlowCandidate(String id);

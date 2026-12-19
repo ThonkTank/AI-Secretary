@@ -52,7 +52,7 @@ public final class FocusTaskUiModel {
     public String taskId() { return actionTarget.taskId; }
     public String itemId() { return actionTarget.item.id; }
     public boolean occurrenceTarget() {
-        return actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE;
+        return actionTarget.item.isOccurrence();
     }
     public String title() { return actionTarget.title; }
     public boolean terminalCondition() { return actionTarget.terminalCondition; }

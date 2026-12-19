@@ -92,8 +92,8 @@ public final class TodayPlacementRoomTest {
                 Occurrence row = new Occurrence(ids[i], taskId, date, TaskSlot.MORNING,
                         OccurrenceState.OPEN, i, null);
                 repository.today.insertOccurrence(row);
-                repository.placements.putTodayPlacement(new TodayPlacement(
-                        TodayPlacement.Kind.OCCURRENCE, row.id, date, row.slot, i));
+                repository.placements.putTodayPlacements(List.of(new TodayPlacement(
+                        TodayPlacement.Kind.OCCURRENCE, row.id, date, row.slot, i)));
                 rows.add(row);
             }
             Occurrence a = rows.get(0), b = rows.get(1), c = rows.get(2);
@@ -146,8 +146,8 @@ public final class TodayPlacementRoomTest {
         var c = add("C", TaskSlot.MORNING, date);
         var d = add("D", TaskSlot.MIDDAY, date);
         var future = add("Future", TaskSlot.EVENING, date);
-        repository.placements.putTodayPlacement(new TodayPlacement(TodayPlacement.Kind.OCCURRENCE,
-                future.id, date.plusDays(2), future.slot, Integer.MAX_VALUE));
+        repository.placements.putTodayPlacements(List.of(new TodayPlacement(TodayPlacement.Kind.OCCURRENCE,
+                future.id, date.plusDays(2), future.slot, Integer.MAX_VALUE)));
         move(a, MoveTodayItem.Action.HIDE);
         move(c, MoveTodayItem.Action.FIRST);
         assertOrder(c, b, d);
@@ -168,6 +168,24 @@ public final class TodayPlacementRoomTest {
         assertEquals(Integer.MAX_VALUE, saved.get("OCCURRENCE:" + future.id).position);
         date = date.plusDays(1);
         assertOrder(a, b, c, d);
+    }
+
+    @Test public void failedBatchRollsBackTomorrowAndResumptionTogether() {
+        var a = add("First", TaskSlot.MORNING, date);
+        var b = add("Last", TaskSlot.LATER, date);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER reject_today BEFORE INSERT ON today_placements "
+                + "WHEN NEW.position=0 BEGIN SELECT RAISE(ABORT,'reject rank'); END");
+        try {
+            assertThrows(RuntimeException.class, () -> mover().execute(
+                    TodayPlacement.Kind.OCCURRENCE, b.id, MoveTodayItem.Action.LATER));
+        } finally { sql.execSQL("DROP TRIGGER reject_today"); }
+        assertTrue(repository.placements.todayPlacements().isEmpty());
+        assertTrue(repository.placements.resumptions().isEmpty());
+        assertOrder(a, b);
+        later(b);
+        assertOrder(a);
+        assertEquals(b.id, repository.placements.resumptions().get(0).ownerId());
     }
 
     @Test public void failureWritingHiddenPositionRollsBackVisibleMove() {
@@ -253,6 +271,59 @@ public final class TodayPlacementRoomTest {
 
     private long placementWrites() {
         return sqlLog.stream().filter(sql -> sql.startsWith("insert or replace into today_placements")).count();
+    }
+
+    @Test public void heldExecutionUsesCompletedResultsEvenWithLegacyOpenFlag() {
+        var row = add("Training", TaskSlot.MORNING, date);
+        var next = add("Danach", TaskSlot.MIDDAY, date);
+        var completed = de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(
+                "sets", row.id, 0, "Sätze", false, StepAmount.setsReps(2, 5), "", List.of(5, 4));
+        var pending = de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(
+                "open", row.id, 1, "Übrig", false);
+        repository.steps.insertOccurrenceSteps(List.of(completed, pending));
+        database.steps().updateExecutionProgress(completed.id, false);
+        var move = mover();
+        var kind = TodayPlacement.Kind.OCCURRENCE;
+        assertTrue(move.tomorrow(kind, row.id, pending.id));
+        assertOrder(next);
+        assertEquals(next.id, repository.dashboard().focus(date).first.id);
+        assertFalse(move.execute(kind, row.id, MoveTodayItem.Action.HIDE));
+        assertFalse(move.tomorrow(kind, row.id, completed.id));
+        assertEquals(2, database.steps().repetitionResults(completed.id).size());
+        assertFalse(database.steps().occurrenceStep(completed.id).done);
+    }
+
+    @Test public void focusUsesOnlyIdentitiesForHoldsOutsideTheFirstCardAcrossSqliteBatches() {
+        var first = add("Zuerst", TaskSlot.MORNING, date.minusDays(1));
+        var rows = new ArrayList<Occurrence>();
+        var steps = new ArrayList<OccurrenceStep>();
+        var holds = new ArrayList<TaskResumption>();
+        database.runInTransaction(() -> {
+            for (int i = 0; i < 1000; i++) {
+                var row = add("Training " + i, TaskSlot.MIDDAY, date);
+                rows.add(row);
+                var held = de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(
+                        "held-" + i, row.id, 0, "Sätze", false, StepAmount.setsReps(2, 5), "", List.of(5));
+                steps.add(held);
+                holds.add(TaskResumption.deferUntil(TodayPlacement.Kind.OCCURRENCE, row.id, held.id, date.plusDays(1)));
+            }
+            steps.add(de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(
+                    "remaining", rows.get(999).id, 1, "Übrig", false));
+            repository.steps.insertOccurrenceSteps(steps);
+            repository.placements.putResumptions(holds, date);
+        });
+        var reader = repository.dashboard();
+        var focus = measureAgenda(() -> reader.focus(date));
+        assertEquals(first.id, focus.first.id);
+        assertTrue(focus.first.overdue);
+        assertEquals("Training 999", focus.afterTitle);
+        assertEquals(List.of(first.id), stepOwners);
+        assertEquals(2, sqlLog.stream().filter(sql -> sql.startsWith("select s.occurrenceid, s.id from occurrence_steps")).count());
+        assertFalse(sqlLog.stream().anyMatch(sql -> sql.startsWith("select * from repetition_results")));
+        var agenda = measureAgenda(() -> reader.agenda(date));
+        assertEquals(List.of(first.id, rows.get(999).id), stepOwners);
+        assertEquals(2, agenda.items.size());
+        assertEquals(List.of("remaining"), agenda.items.get(1).steps.stream().map(step -> step.id).toList());
     }
 
     @Test public void agendaReadsDetailsOnlyForVisibleWorkAndWidgetStopsAtFocus() {

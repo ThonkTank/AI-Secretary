@@ -17,5 +17,7 @@ public final class TodayPlacement {
         this.kind = kind; this.id = id; this.displayOn = displayOn;
         this.slot = slot; this.position = position;
     }
-    public String key() { return kind.name() + ":" + id; }
+
+    public static String key(Kind kind, String id) { return kind.name() + ":" + id; }
+    public String key() { return key(kind, id); }
 }

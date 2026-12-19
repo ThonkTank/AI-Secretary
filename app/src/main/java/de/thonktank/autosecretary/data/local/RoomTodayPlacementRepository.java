@@ -20,10 +20,6 @@ public final class RoomTodayPlacementRepository implements TodayPlacementReposit
     }
 
     @Override public TodayQueue.AccumulatedSlots endedSlots(LocalDate day) {
-        return endedSlots(dao, day);
-    }
-
-    static TodayQueue.AccumulatedSlots endedSlots(TodayPlacementDao dao, LocalDate day) {
         var slots = new TodayQueue.AccumulatedSlots();
         for (var row : dao.endedSlots(day.toString()))
             slots.ended(row.taskId, TaskSlot.fromStorage(row.slot));
@@ -84,9 +80,12 @@ public final class RoomTodayPlacementRepository implements TodayPlacementReposit
                     e.id, LocalDate.parse(e.displayOn), TaskSlot.fromStorage(e.slot), e.position));
         return result;
     }
-    @Override public void putTodayPlacement(TodayPlacement p) {
-        dao.putTodayPlacement(new TodayPlacementEntity(p.kind.name(), p.id,
-                p.displayOn.toString(), p.slot.storageCode, p.position));
+
+    @Override public void putTodayPlacements(List<TodayPlacement> placements) {
+        List<TodayPlacementEntity> rows = new ArrayList<>(placements.size());
+        for (TodayPlacement p : placements)
+            rows.add(new TodayPlacementEntity(p.kind.name(), p.id, p.displayOn.toString(), p.slot.storageCode, p.position));
+        dao.putTodayPlacements(rows);
     }
 
     @Override public void pruneTodayPlacements() {

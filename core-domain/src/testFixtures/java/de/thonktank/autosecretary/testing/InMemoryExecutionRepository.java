@@ -39,6 +39,8 @@ import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
+import de.thonktank.autosecretary.domain.usecase.LoadTodayQueue;
+import de.thonktank.autosecretary.domain.repository.TodayQueueReader;
 import de.thonktank.autosecretary.domain.usecase.LoadGraphFlowSheets;
 
 import java.time.LocalDate;
@@ -91,7 +93,8 @@ public final class InMemoryExecutionRepository {
     public LoadDashboard dashboard() {
         LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, today, flows,
                 adapter(FlowGraphDefinitionRepository.class), adapter(FlowGraphRunRepository.class));
-        return new LoadDashboard(catalog, steps, today, placements, transactions, graph);
+        return new LoadDashboard(catalog, steps, today, placements, transactions, graph,
+                new LoadTodayQueue(adapter(TodayQueueReader.class), placements, graph));
     }
 
     private <T> T adapter(Class<T> port) {
@@ -157,9 +160,28 @@ public final class InMemoryExecutionRepository {
     public synchronized long maxCatalogOrder() {
         return tasks.values().stream().mapToLong(task -> task.catalogOrder).max().orElse(0);
     }
-    public synchronized List<Task> queueExtras() {
-        return tasks.values().stream().filter(task -> !task.archived && !task.conditionDone
-                && (task.kind == TaskKind.FLOW || task.ongoing && !task.conditionText.isEmpty())).toList();
+    public synchronized List<TodayQueueReader.Open> openTasks() {
+        var result = new ArrayList<TodayQueueReader.Open>();
+        for (var row : openOccurrences()) {
+            Task task = tasks.get(row.taskId);
+            if (row.kind != OccurrenceKind.FLOW_STEP && task.kind == TaskKind.TASK && !task.archived && !task.conditionDone)
+                result.add(new TodayQueueReader.Open(row.id, row.taskId, row.slot, row.scheduledOn,
+                        row.sortOrder, task.missedOccurrenceMode));
+        }
+        return result;
+    }
+
+    public synchronized Map<TaskId, TaskSlot> ongoingTasks() {
+        var result = new LinkedHashMap<TaskId, TaskSlot>();
+        var plan = new de.thonktank.autosecretary.domain.model.TaskSchedule(scheduleEntries());
+        for (Task task : activeTasks()) if (task.ongoing) result.put(task.id, plan.primary(task.id).slot);
+        return result;
+    }
+
+    public synchronized Map<TaskId, Task> actionableFlows(LocalDate day) {
+        var result = new LinkedHashMap<TaskId, Task>();
+        for (Task task : activeTasks()) if (task.kind == TaskKind.FLOW) result.put(task.id, task);
+        return result;
     }
 
     public synchronized List<Task> dashboardExtras(LocalDate day) {

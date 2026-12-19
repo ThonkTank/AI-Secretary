@@ -6,7 +6,6 @@ import de.thonktank.autosecretary.R
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TodayAction
 import de.thonktank.autosecretary.presentation.today.TodayActionSink
-import de.thonktank.autosecretary.presentation.today.TodayItemTarget
 import de.thonktank.autosecretary.presentation.today.XpVesselUiModel
 import java.util.WeakHashMap
 
@@ -21,7 +20,7 @@ object PrototypeGraphicViews {
     fun menuHeader(context: Context, row: TimelineTaskUiModel, palette: DayPalette,
                    actions: TodayActionSink): SwipeHeader = SwipeHeader(context).apply {
         val right = when {
-            row.actionTarget.item.kind == TodayItemTarget.Kind.TASK -> null
+            row.actionTarget.item.isTask -> null
             row.terminalCondition -> SwipeHeader.Action(R.string.condition_met) {
                 actions.emit(TodayAction.requestClose(row.taskId, row.title))
             }
@@ -32,7 +31,7 @@ object PrototypeGraphicViews {
                 actions.emit(TodayAction.requestEndDay(row.actionTarget))
             }
         }
-        val left = if (row.actionTarget.item.kind == TodayItemTarget.Kind.TASK) null
+        val left = if (row.actionTarget.item.isTask) null
             else SwipeHeader.Action(R.string.swipe_tomorrow) {
                 actions.emit(TodayAction.tomorrow(row.actionTarget, null))
             }

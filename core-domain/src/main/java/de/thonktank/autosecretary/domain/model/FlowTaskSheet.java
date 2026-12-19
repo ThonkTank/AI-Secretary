@@ -39,14 +39,17 @@ public final class FlowTaskSheet {
                     template, null, null, wait, finalTau);
         }
 
+        public static String actionTitle(String seed, String step) { return seed + ": " + step; }
+        public static String collectionTitle(String seed) { return seed + ": Tau einsammeln"; }
+
         public static Entry action(FlowRunSummary summary, FlowGraphRun.Step step,
                                    OccurrenceStep occurrence, Long finalTau) {
-            return new Entry(Kind.RUN_STEP, step.id, summary.seedTitle + ": " + step.source.title,
+            return new Entry(Kind.RUN_STEP, step.id, actionTitle(summary.seedTitle, step.source.title),
                     summary.queueOrder, null, occurrence, summary, step.source.waitAfter, finalTau);
         }
 
         public static Entry collection(FlowRunSummary summary) {
-            return new Entry(Kind.COLLECTION, summary.id, summary.seedTitle + ": Tau einsammeln",
+            return new Entry(Kind.COLLECTION, summary.id, collectionTitle(summary.seedTitle),
                     summary.queueOrder, null, null, summary, null, summary.uncollectedTau);
         }
     }
