@@ -10,6 +10,6 @@ Ein stabiler Release bindet den gebauten Commit, die APK und die Metadaten. Vor 
 
 ## Prüfung und Veröffentlichung
 
-Die Pipeline baut den signierten Kandidaten einmal. Die Upgradeprüfung bindet die unterstützte persönliche Installation und das zuletzt veröffentlichte Produkt. Stimmen beide Quellen überein, genügt ein Lauf. Veröffentlicht wird die geprüfte APK nach dem Bytevergleich. Dokumentänderungen und Hosttests folgen der aktuellen [risikobasierten Prüfauswahl](../releasing.md#abschlusszustände-einer-änderung).
+Die Pipeline baut den signierten Kandidaten einmal. Die Upgradeprüfung bindet die unterstützte persönliche Installation und das zuletzt veröffentlichte Produkt. Stimmen beide Quellen überein, genügt ein Lauf. Veröffentlicht wird die geprüfte APK nach dem Bytevergleich. Dokumentänderungen und Hosttests folgen der aktuellen [risikobasierten Prüfauswahl](../releasing.md#automatischer-ablauf).
 
 Die [Release-Anleitung](../releasing.md) beschreibt Nummerierung, Draft-Wiederaufnahme, Quellenprüfung und Veröffentlichung. Schlüsselwiederherstellung und Rotation stehen im [Signing-Runbook](../signing-and-recovery.md).
