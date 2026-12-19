@@ -43,8 +43,9 @@ public final class RoomStepRepository implements StepRepository {
         if (!steps.isEmpty()) dao.insertTemplates(templateEntities(steps));
     }
 
-    @Override public void upsertTemplates(List<TaskStepTemplate> steps) {
-        if (!steps.isEmpty()) dao.upsertTemplates(templateEntities(steps));
+    @Override public void updateTemplates(List<TaskStepTemplate> steps) {
+        if (!steps.isEmpty() && dao.updateTemplates(templateEntities(steps)) != steps.size())
+            throw new IllegalStateException("Missing step template during update");
     }
 
     private List<TaskStepEntity> templateEntities(List<TaskStepTemplate> steps) {
@@ -53,13 +54,10 @@ public final class RoomStepRepository implements StepRepository {
         return entities;
     }
 
-    @Override public void updateTemplate(TaskStepTemplate template) {
-        dao.updateTemplate(mapper.toEntity(template));
+    @Override public void deleteTemplates(List<String> ids) {
+        for (int i = 0; i < ids.size(); i += RoomIdQueries.LIMIT)
+            dao.deleteTemplates(ids.subList(i, Math.min(i + RoomIdQueries.LIMIT, ids.size())));
     }
-
-    @Override public void deleteTemplates(TaskId taskId) { dao.deleteTemplates(taskId.value); }
-
-    @Override public void deleteTemplate(String id) { dao.deleteTemplate(id); }
 
     @Override public List<TaskStepTemplate> templates(TaskId taskId) {
         return mapTemplates(dao.templates(taskId.value));

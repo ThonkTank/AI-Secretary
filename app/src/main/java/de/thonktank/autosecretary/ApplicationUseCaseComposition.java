@@ -41,7 +41,6 @@ import de.thonktank.autosecretary.domain.usecase.LoadFlowGraph;
 import de.thonktank.autosecretary.domain.usecase.LoadFlowRuns;
 import de.thonktank.autosecretary.domain.usecase.LoadGraphFlowSheets;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
-import de.thonktank.autosecretary.domain.usecase.LoadTaskDetails;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayStep;
@@ -116,15 +115,14 @@ final class ApplicationUseCaseComposition {
         LoadTaskCatalog loadTaskCatalog = new LoadTaskCatalog(catalogRepository, stepRepository, transactions);
         LoadAgentTaskCatalog loadAgentTaskCatalog = new LoadAgentTaskCatalog(loadTaskCatalog::forIds);
         var receipts = new RoomTaskWriteReceipts(database.catalog());
+        DeleteTask delete = new DeleteTask(catalogRepository, transactions);
         catalog = new CatalogUseCases(create, update,
                 new MoveTaskPlacement(catalogRepository, todayRepository, transactions),
-                new DeleteTask(catalogRepository, transactions),
-                new LoadTaskDetails(catalogRepository, stepRepository, transactions),
-                loadTaskCatalog,
+                delete, loadTaskCatalog,
                 new MoveScheduleEntry(catalogRepository, todayRepository, transactions),
                 new TransferTaskSteps(catalogRepository, stepRepository, todayRepository, transactions),
                 new SaveTaskConfiguration(transactions, create, update, receipts), loadAgentTaskCatalog,
-                new ApplyAgentTaskChangeSet(catalogRepository, transactions, clock, create, update,
+                new ApplyAgentTaskChangeSet(transactions, clock, create, update, delete,
                         loadAgentTaskCatalog, receipts));
 
         LoadDashboard dashboard = new LoadDashboard(catalogRepository, stepRepository, todayRepository, placements,

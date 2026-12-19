@@ -236,7 +236,8 @@ public class AssistantPromptTest {
         var create = new CreateTask(tasks, steps, today, transactions, clock, ids);
         var update = new UpdateTask(tasks, steps, today, transactions, ids, clock);
         var catalog = new LoadTaskCatalog(tasks, steps, transactions);
-        var apply = new ApplyAgentTaskChangeSet(tasks, transactions, clock, create, update,
+        var apply = new ApplyAgentTaskChangeSet(transactions, clock, create, update,
+                new de.thonktank.autosecretary.domain.usecase.DeleteTask(tasks, transactions),
                 new LoadAgentTaskCatalog(catalog::forIds), new RoomTaskWriteReceipts(database.catalog()));
 
         List<TaskStepDefinition> definitions = new ArrayList<>();

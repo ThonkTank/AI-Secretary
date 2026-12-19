@@ -3,6 +3,7 @@ package de.thonktank.autosecretary.domain.usecase;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.StepEditRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+import java.util.List;
 
 /** Removes a reusable normal step and its selected, untouched execution in one transaction. */
 public final class RemoveTodayStep {
@@ -25,7 +26,7 @@ public final class RemoveTodayStep {
             if (target.started) return Result.PROTECTED;
             // Do not touch other materialized occurrences, their results, timers or XP.
             steps.deleteOccurrenceStep(stepId);
-            steps.deleteTemplate(target.source.id);
+            steps.deleteTemplates(List.of(target.source.id));
             steps.compactTemplatePositions(target.source.taskId);
             if (!target.hasRun) steps.compactOccurrenceStepPositions(target.occurrenceId);
             return Result.REMOVED;

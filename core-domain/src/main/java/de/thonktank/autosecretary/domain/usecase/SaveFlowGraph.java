@@ -49,16 +49,15 @@ public final class SaveFlowGraph {
         if (previous != null) for (FlowGraphDefinition.Lease lease : previous.leases) retainedLeaseIds.add(lease.id);
         Map<String, TaskStepTemplate> oldSteps = new HashMap<>();
         for (TaskStepTemplate step : existing) oldSteps.put(step.id, step);
-        Map<String, String> stepIds = new LinkedHashMap<>();
         List<TaskStepDefinition> definitions = new ArrayList<>();
         for (int i = 0; i < edit.steps.size(); i++) {
             TaskStepDefinition request = edit.steps.get(i);
             String key = edit.graph.stepIds.get(i);
-            if (request.id != null && !oldSteps.containsKey(request.id))
+            TaskStepTemplate old = oldSteps.get(request.id);
+            if (request.id != null && old == null)
                 throw new FlowGraphEditProblem("step", key, "Schritt existiert nicht mehr: " + request.text);
-            String id = request.id == null ? ids.nextId() : request.id;
-            stepIds.put(key, id);
-            TaskStepTemplate old = oldSteps.get(id);
+            // Creation needs stable identities before handing the definition to CreateTask.
+            String id = oldTask == null ? ids.nextId() : request.id;
             boolean start = edit.graph.isRoot(key);
             // The small step dialog does not edit prescriptions or notes.
             // Retain live values that may have changed while this editor was open.
@@ -76,24 +75,18 @@ public final class SaveFlowGraph {
         } else {
             taskId = oldTask.id;
             tasks.updateTask(oldTask.edit(edit.name, oldTask.catalogOrder));
-            Set<String> retained = new HashSet<>(stepIds.values());
-            for (TaskStepTemplate old : oldSteps.values()) if (!retained.contains(old.id)) steps.deleteTemplate(old.id);
-            List<TaskStepTemplate> templates = new ArrayList<>();
-            for (TaskStepDefinition definition : definitions) {
-                TaskStepTemplate old = oldSteps.get(definition.id);
-                templates.add(new TaskStepTemplate(definition.id, taskId, definition.position, definition.text,
-                        definition.weekdayMask, definition.intervalDays, definition.prescription,
-                        definition.note, definition.activationKind));
-            }
-            steps.upsertTemplates(templates);
+            definitions = TaskTemplates.edit(steps, taskId, existing, definitions, ids);
         }
         Set<String> usedResources = new HashSet<>();
         for (FlowGraphEdit.Binding binding : edit.bindings) usedResources.add(binding.lease.resourceKey);
         Map<String, String> resourceIds = persistResources(edit.resources, usedResources);
+        Map<String, String> stepIds = new LinkedHashMap<>();
         List<FlowGraphDefinition.Node> nodes = new ArrayList<>();
         for (int i = 0; i < definitions.size(); i++) {
             TaskStepDefinition definition = definitions.get(i);
-            FlowDelayPolicy requested = edit.waits.get(edit.graph.stepIds.get(i));
+            String key = edit.graph.stepIds.get(i);
+            stepIds.put(key, definition.id);
+            FlowDelayPolicy requested = edit.waits.get(key);
             FlowGraphDefinition.Node live = previous == null ? null : previous.nodes.get(definition.id);
             // The editor owns mode and default. Only execution remembers the last chosen duration.
             FlowDelayPolicy wait = live != null && live.waitAfter.mode == requested.mode

@@ -9,7 +9,6 @@ import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.lifecycle.viewmodel.CreationExtras;
 
-import de.thonktank.autosecretary.domain.model.TaskDetails;
 import de.thonktank.autosecretary.domain.model.TaskEditConflict;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -203,14 +202,14 @@ public final class TaskEditorViewModel extends ViewModel {
         setContent(EditorUiState.loading(taskId));
         worker.execute(() -> {
             try {
-                TaskDetails details = catalog.loadTaskDetails.execute(TaskId.of(taskId));
+                var details = catalog.loadTaskCatalog.find(TaskId.of(taskId));
                 if (details == null) {
                     finish(key);
                     failLoad(generation, texts.text(R.string.error_task_missing),
                             new IllegalArgumentException("Missing task " + taskId));
                     return;
                 }
-                if (details.kind == de.thonktank.autosecretary.domain.model.TaskKind.FLOW) {
+                if (details.task.kind == de.thonktank.autosecretary.domain.model.TaskKind.FLOW) {
                     finish(key);
                     synchronized (lock) {
                         if (generation != openGeneration) return;

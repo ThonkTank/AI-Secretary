@@ -910,11 +910,11 @@ public final class PresentationStateRobolectricTest {
         Bundle beforeCommit = new Bundle(originalHandle.<Bundle>get("editor"));
         String session = beforeCommit.getString("session_id");
         worker.runAll();
-        EditorUiState applied = EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id));
+        EditorUiState applied = EditorUiState.edit(tasks.catalog.loadTaskCatalog.find(id));
         assertEquals(List.of("A", "B"), applied.draft.steps.stream().map(step -> step.text).toList());
         // Retrying the identical request must keep the database-generated ID of the new B step.
         tasks.catalog.saveTaskConfiguration.updateOnce(session, id, first.baseline.definition(), first.definition());
-        assertEquals(applied.baseline, EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id)).baseline);
+        assertEquals(applied.baseline, EditorUiState.edit(tasks.catalog.loadTaskCatalog.find(id)).baseline);
         editorViewModel.onCleared();
 
         var freshHandle = new SavedStateHandle();
@@ -928,7 +928,7 @@ public final class PresentationStateRobolectricTest {
         editorInput(TaskEditorAction.changeStep(editorValue().draft.steps.get(0).id, EditorStepChange.title("A!")));
         addEditorStep("C");
         editorInput(TaskEditorAction.save());
-        EditorUiState newer = EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id));
+        EditorUiState newer = EditorUiState.edit(tasks.catalog.loadTaskCatalog.find(id));
         assertEquals("Neue Fassung", newer.draft.title);
         assertEquals(TaskSlot.EVENING, newer.draft.slot);
         assertEquals(List.of("A!", "B", "C"), newer.draft.steps.stream().map(step -> step.text).toList());
@@ -943,8 +943,8 @@ public final class PresentationStateRobolectricTest {
             assertFalse(editorValue().open);
             assertNull(editorViewModel.state().getValue().firstRequest());
             tasks.catalog.saveTaskConfiguration.updateOnce(session, id, first.baseline.definition(), first.definition());
-            if (deleted) assertNull(tasks.catalog.loadTaskDetails.execute(id));
-            else assertEquals(newer.baseline, EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id)).baseline);
+            if (deleted) assertNull(tasks.catalog.loadTaskCatalog.find(id));
+            else assertEquals(newer.baseline, EditorUiState.edit(tasks.catalog.loadTaskCatalog.find(id)).baseline);
             editorViewModel.onCleared();
             editorViewModel = null;
         }

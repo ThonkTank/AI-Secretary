@@ -25,7 +25,7 @@ public final class AgentTaskSnapshot {
         if (item == null || item.task.kind != TaskKind.TASK)
             throw new IllegalArgumentException("Only normal tasks can be exposed to the agent");
         Task task = item.task;
-        TaskDefinition definition = TaskDefinition.from(task, item.steps, item.schedule);
+        TaskDefinition definition = item.definition();
         return new AgentTaskSnapshot(task.id, task.archived || task.conditionDone, definition);
     }
 

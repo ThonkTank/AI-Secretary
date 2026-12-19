@@ -115,13 +115,13 @@ class FlowProductEditorInstrumentationTest {
                 catalog.update.execute(id, definition(storedTitle, storedNote))
                 click(By.desc(save), "Abweichenden Stand erkennen")
                 awaitText(R.string.editor_conflict_title)
-                assertEquals(storedTitle, catalog.loadTaskDetails.execute(id).title)
+                assertEquals(storedTitle, catalog.loadTaskCatalog.find(id).task.title)
                 conflictControl(By.res("task-editor:conflict:TITLE:true")).click()
                 conflictControl(By.res("task-editor:conflict:NOTE:false")).click()
                 conflictControl(By.desc(save).enabled(true)).click()
                 assertTrue("Die gewählte Kombination wurde nicht in Room gespeichert",
                     device.wait(Condition<UiDevice, Boolean> {
-                        val stored = catalog.loadTaskDetails.execute(id)
+                        val stored = catalog.loadTaskCatalog.find(id).task
                         stored.title == myTitle && stored.note == storedNote
                     }, 10_000))
                 assertTrue(device.wait(Until.gone(By.res("task-editor:conflict")), 5_000))

@@ -134,7 +134,9 @@ public final class TransferTaskStepsTest {
             result.sort((left, right) -> Integer.compare(left.position, right.position));
             return result;
         }
-        public void updateTemplate(TaskStepTemplate value) { templates.put(value.id, value); }
+        public void updateTemplates(List<TaskStepTemplate> values) {
+            for (var value : values) templates.put(value.id, value);
+        }
         public List<OpenStepOrder> openStepOrders(TaskId source, TaskId target) { return List.of(); }
         public ComboProgress combo(String ownerId) { return combos.get(ownerId); }
         public void putCombo(ComboProgress combo) { combos.put(combo.ownerId, combo); }

@@ -75,7 +75,7 @@ public final class TaskWritePathTest {
         repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry("morning", id, TaskSlot.MORNING, 1024)));
         TaskDefinition opened = app.catalog.loadAgentTaskCatalog.execute(List.of(id)).get(0).definition;
         app.catalog.saveTaskConfiguration.updateOnce("editor", id, opened, definition("Editor"));
-        assertEquals("Abnahme erfolgt", app.catalog.loadTaskDetails.execute(id).condition);
+        assertEquals("Abnahme erfolgt", app.catalog.loadTaskCatalog.find(id).task.conditionText);
         var snapshot = app.catalog.loadAgentTaskCatalog.execute(List.of(id)).get(0);
         var proposal = new AgentTaskChangeSet("proposal", "Umbenennen", List.of(
                 AgentTaskOperation.update(id, snapshot.fingerprint, definition("Agent"))));

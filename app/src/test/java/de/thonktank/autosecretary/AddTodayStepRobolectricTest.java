@@ -166,7 +166,7 @@ public final class AddTodayStepRobolectricTest {
         List<OccurrenceStep> original = repository.steps.occurrenceSteps(occurrenceId);
         cases.today.moveTodayStep.execute(original.get(2).id, original.get(0).id);
         // An older execution can retain a step whose reusable source was removed elsewhere.
-        repository.steps.deleteTemplate(original.get(2).sourceTemplateId);
+        repository.steps.deleteTemplates(List.of(original.get(2).sourceTemplateId));
 
         assertTrue(cases.today.addTodayStep.executeOnce("append", occurrenceId, plain("D", 99)));
 

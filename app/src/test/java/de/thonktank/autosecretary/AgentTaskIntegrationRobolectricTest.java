@@ -63,6 +63,29 @@ public final class AgentTaskIntegrationRobolectricTest {
 
     @After public void close() { database.close(); }
 
+    @Test public void twentyUpdatesReuseTheDefinitionsCheckedForConfirmation() {
+        for (int i = 0; i < AgentTaskChangeSet.MAX_OPERATIONS; i++)
+            app.catalog.create.execute(task("Alt " + i));
+        List<AgentTaskOperation> operations = new ArrayList<>();
+        for (AgentTaskSnapshot snapshot : inventory()) {
+            var renamed = new TaskDefinition("Neu " + snapshot.id.value, null, TaskSlot.MORNING,
+                    Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
+                    null, null, null, null, "", snapshot.definition.steps);
+            operations.add(AgentTaskOperation.update(snapshot.id, snapshot.fingerprint, renamed));
+        }
+        var proposal = new AgentTaskChangeSet("rename", "Umbenennen", operations);
+        queries.clear();
+        assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
+        for (String table : List.of("tasks", "task_steps", "task_schedule_entries"))
+            assertEquals(table, 1, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM " + table + " ")).count());
+        queries.clear();
+        assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
+        assertFalse(queries.stream().anyMatch(sql -> sql.startsWith("SELECT * FROM task")));
+        var saved = inventory();
+        assertEquals(AgentTaskChangeSet.MAX_OPERATIONS, saved.size());
+        for (var snapshot : saved) assertEquals("Neu " + snapshot.id.value, snapshot.definition.title);
+    }
+
     @Test public void oneConfirmationSchedulesAllCreationsAndCadenceChangesOnTheSameDay() {
         TaskId previous = app.catalog.create.execute(TaskDefinition.basic("Alt", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, List.of("Schritt")));
@@ -189,8 +212,8 @@ public final class AgentTaskIntegrationRobolectricTest {
             reads.incrementAndGet();
             return new de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions).forIds(ids);
         });
-        ApplyAgentTaskChangeSet apply = new ApplyAgentTaskChangeSet(repository.catalog,
-                repository.transactions, clock, app.catalog.create, app.catalog.update, countedCatalog,
+        ApplyAgentTaskChangeSet apply = new ApplyAgentTaskChangeSet(repository.transactions, clock,
+                app.catalog.create, app.catalog.update, app.catalog.delete, countedCatalog,
                 new de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts(database.catalog()));
 
         List<AgentTaskOperation> operations = new ArrayList<>();

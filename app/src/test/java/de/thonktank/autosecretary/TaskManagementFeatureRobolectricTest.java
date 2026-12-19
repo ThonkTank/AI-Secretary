@@ -638,7 +638,7 @@ public final class TaskManagementFeatureRobolectricTest {
                 .findFirst().orElseThrow();
         TaskStepTemplate moving = repository.steps.templates(source.id).get(0);
         TaskStepTemplate invalid = repository.steps.templates(source.id).get(1);
-        repository.steps.upsertTemplates(java.util.Collections.singletonList(de.thonktank.autosecretary.testing.StepTestFixtures.template(
+        repository.steps.updateTemplates(java.util.Collections.singletonList(de.thonktank.autosecretary.testing.StepTestFixtures.template(
                 invalid.id, source.id, 4, invalid.text, invalid.weekdayMask,
                 invalid.prescription, invalid.note)));
 
