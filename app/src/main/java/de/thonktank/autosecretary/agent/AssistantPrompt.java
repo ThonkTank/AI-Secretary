@@ -138,7 +138,11 @@ final class AssistantPrompt {
     }
 
     private boolean isDayQuestion() {
-        String normalized = userInput.trim().toLowerCase(Locale.GERMAN).replaceFirst("[?!.]+$", "").trim();
+        return isDayQuestion(userInput);
+    }
+
+    static boolean isDayQuestion(String input) {
+        String normalized = input.trim().toLowerCase(Locale.GERMAN).replaceFirst("[?!.]+$", "").trim();
         return switch (normalized) {
             case "was steht heute noch an", "was steht heute an", "was steht noch an",
                  "was ist heute noch offen", "was ist heute offen", "was ist heute noch zu tun" -> true;
