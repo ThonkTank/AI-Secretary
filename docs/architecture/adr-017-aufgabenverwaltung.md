@@ -40,7 +40,7 @@ normalisiert. Schema 13 entfernt Slot, Zeitmaske und die alte Definitionsreihenf
 Ein Reorder liest und normalisiert ausschließlich Quell- und Zielslot über den schmalen
 `CatalogRepository` und `TodayRepository`. Ein passendes offenes Heute-Vorkommen wechselt Slot und Rang
 sofort. Abgeschlossene oder geerntete Vorkommen bleiben historische Snapshots. `CreateTask`,
-`UpdateTask`, Today-Verschieben und Alles-Sortierung delegieren auf `TaskScheduleService`; ein
+`UpdateTask` und Alles-Sortierung delegieren auf `TaskScheduleService`; ein
 zweiter Legacy-Mutationspfad existiert nicht. Create und Update erhalten Definitionen und
 Zeitplanung als getrennte Ports; Schedule- und Step-Commands kennen das breitere
 Today-/Ausführungsrepository nicht. Erst der Composition Root bündelt die Ports im
