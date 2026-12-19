@@ -43,6 +43,11 @@ seine Ressourcen in einen Snapshot auf.
 
 ### Ein Run beginnt nur durch eine Nutzeraktion
 
+Die Trennung von Kandidat, gestarteter Ausführung und transaktionaler Kapazitätszulassung gilt
+weiterhin. Die folgenden Symbol- und Zustandsnamen beschreiben die historische Einführung;
+für den heutigen produktiven Start, Abschluss und die Tau-Sammlung gelten die
+[Featurepfade](architecture-map.md#featurepfade) (`GraphFlowRuntime`, `LoadGraphFlowSheets`).
+
 `StepFlowRun` wird ausschließlich durch `StartFlowCandidate` erzeugt. Der Use Case lädt den
 Kandidaten und die aktuelle Definition innerhalb einer Transaktion erneut, löst den Pfad,
 prüft die am Seed erworbenen Ressourcen gegen die aktuelle Belegung, erzeugt Run-, Step- und
@@ -68,7 +73,12 @@ Seine stabile ID wird aus Task und Slot gebildet. Eine eigene persistente
 `FlowTaskSheetPlacement` hält Datum und Today-Sortierposition; sie ist weder Run noch
 Occurrence-Historie.
 
-Das Blatt enthält typisierte Einträge:
+Die folgende Aufzählung beschreibt die ursprünglichen Eintragstypen, nicht die heutige
+vollständige Aktionsmenge. Maßgeblich ist
+[`FlowTaskSheet.Entry.Kind`](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/model/FlowTaskSheet.java),
+einschließlich `COLLECTION` mit Lauf-ID für die ausdrückliche Tau-Sammlung.
+
+Das Blatt enthielt bei der Einführung typisierte Einträge:
 
 - `FlowCandidateEntry` startet genau einen Kandidaten;
 - `FlowRunStepEntry` bearbeitet genau den angebotenen Schritt eines gestarteten Runs.
@@ -90,10 +100,15 @@ Occurrences und `FlowTaskSheet`. Zeilenaktionen verwenden getrennte Kandidaten- 
 Run-Step-Ziele. Eine View erhält die ausführbare Aktion und leitet keine Fachsemantik aus
 Stringpräfixen, Listenpositionen oder Aggregate-Flags ab.
 
-`DeferTodayItem` verschiebt bei einer normalen Aufgabe deren Occurrence und bei einem
+Historischer Aktionsvertrag (abgelöst): `DeferTodayItem` verschiebt bei einer normalen Aufgabe deren Occurrence und bei einem
 `FlowTaskSheet` genau dessen Placement. „Später“ verändert weder Kandidaten, Run-Zustände,
 Ready-Zeit noch Ressourcen. Die Aktion wird für jedes fokussierbare Blatt angeboten, sobald im
 gleichen Today-Kontext ein weiteres ausführbares Blatt existiert.
+
+Heute gilt der gemeinsame [Platzierungsvertrag](../implementation/today-placement-actions.md)
+mit `MoveTodayItem` und `TodayQueue`, einschließlich allein verbleibender Blätter. Die offene
+Widget-„Später“-Aktion wird in [#498](https://github.com/ThonkTank/AI-Secretary/issues/498)
+verfolgt.
 
 Sammelabschluss und Widget dürfen einen Flow-Kandidaten oder einen delay-pflichtigen Run-Schritt
 nicht ohne die erforderliche Eingabe abschließen. Das Widget projiziert dasselbe Blatt und
@@ -110,7 +125,10 @@ Die sichtbaren Satztexte „Satz x von y“ und „x/y erledigt“ entfallen ers
 Füllzustand, aktueller Punkt, Auswahlring, Accessibility-Beschreibung und RangeInfo bleiben der
 vollständige Fortschrittsvertrag.
 
-### Schema-23-Migration
+### Historische Schema-23-Migration
+
+Die folgenden Angaben dokumentieren die Einführung. Für aktuell unterstützte Upgradequellen
+gilt der [Releasevertrag](../releasing.md).
 
 Schema 23 führt Kandidaten und Blatt-Placements ein und baut Run-/Occurrence-Tabellen so um,
 dass der Zielzustand keine alten Blattfelder oder Zustände enthält.
@@ -126,11 +144,15 @@ dass der Zielzustand keine alten Blattfelder oder Zustände enthält.
 - Nach der Migration gibt es keinen produktiven Legacy-Adapter, der alte Zustände während der
   Laufzeit erneut interpretiert.
 
-Der unterstützte Upgradepfad bleibt ab Produktionsschema 8 erhalten. Ein exportiertes
+Bei der Einführung blieb der unterstützte Upgradepfad ab Produktionsschema 8 erhalten. Ein exportiertes
 Schema-22-Upgradefixture deckt mehrere Kandidaten, laufende und wartende Ketten, angebotene
 Folgeschritte und belegte Ressourcen ab.
 
-### Verifikation und Veröffentlichung
+### Historische Verifikation und Veröffentlichung
+
+Die damalige Geräte-/Animationsmatrix ist kein heutiger Pflichtprüfumfang. Maßgeblich sind
+[ADR-042](adr-042-persoenliches-android-zielprofil.md) und der aktuelle
+[Releasevertrag](../releasing.md).
 
 Die fachliche Abnahme umfasst Domain-, Transaktions-, Room-, Migrations-, Today-, Alles-, Widget-,
 Golden- und Accessibility-Verträge sowie normale und animationsaktive Gerätepfade.
@@ -142,7 +164,8 @@ Nachweise oder Baumabweichungen erzwingen den vollständigen Main-Lauf. Produkti
 Signatur-, Hash-, Upgrade- und Publish-Prüfungen laufen immer auf dem exakten Main-Commit; ein
 PR-APK wird nie veröffentlicht.
 
-Phasenabschluss und Veröffentlichung folgen ADR-030. Die Roadmap ergänzt vor dem Merge visueller
+Phasenabschluss und Veröffentlichung folgten damals
+[ADR-030](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/adr-030-minimale-trainingsarchitektur-und-automatisierter-abschluss.md). Die Roadmap ergänzt vor dem Merge visueller
 Änderungen eine explizite Prüfung der erzeugten Golden-/Screenshot-Artefakte, aber kein
 nachgelagertes physisches Gerätegate.
 
@@ -157,6 +180,7 @@ Der Cutover benötigt eine reale Room-Migration und eine zusammenhängende Umste
 Today, Alles und Widget. Die Migration ist die einzige Kompatibilitätsgrenze; nach ihrem Erfolg
 bleiben weder parallele Modelle noch Laufzeit-Reconciliation für Schema 22 bestehen.
 
-Die vollständige PR-Matrix bleibt Sicherheitsgrenze. Der in der Roadmap vorgesehene
-inhaltsgleiche Main-Nachweis reduziert ausschließlich nachweislich identische Wiederholung und
-lässt die exakte Produktionskandidaten- und Upgradeprüfung unverändert.
+Die damalige vollständige PR-Matrix war die Sicherheitsgrenze. Der in der Roadmap vorgesehene
+inhaltsgleiche Main-Nachweis reduzierte ausschließlich nachweislich identische Wiederholung und
+ließ die exakte Produktionskandidaten- und Upgradeprüfung unverändert. Die heutigen Grenzen
+stehen im oben verlinkten Releasevertrag.
