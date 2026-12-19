@@ -58,7 +58,7 @@ public final class ComboDecayRoomTest {
     @After public void tearDown() { database.close(); }
 
     private Occurrence schedule() {
-        var task = app.catalog.create.execute(TaskDefinition.basic("Rückstand", TaskSlot.MORNING,
+        var task = app.catalog.definitions.create(TaskDefinition.basic("Rückstand", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, List.of()));
         app.today.materializeDue.execute();
         return repository.today.openOccurrence(task);

@@ -54,8 +54,8 @@ public interface TimerSessionDao {
     @Query(FOR_OCCURRENCES + "o.kind='SCHEDULED' AND o.state='OPEN' AND o.scheduledOn<:day")
     List<TimerSessionEntity> forRollover(String day);
 
-    @Query(FOR_OCCURRENCES + "o.taskId=:taskId")
-    List<TimerSessionEntity> forTask(String taskId);
+    @Query(FOR_OCCURRENCES + "o.taskId IN (:ids) ORDER BY o.taskId, ts.id")
+    List<TimerSessionEntity> forTasks(List<String> ids);
 
     @Query(FOR_OCCURRENCES + "o.flowRunId=:runId")
     List<TimerSessionEntity> forFlowRun(String runId);

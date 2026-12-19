@@ -296,7 +296,7 @@ public final class TaskEditorViewModel extends ViewModel {
         setContent(TaskEditorStateReducer.saving(draft, true));
         worker.execute(() -> {
             try {
-                catalog.delete.execute(TaskId.of(taskId));
+                catalog.definitions.delete(TaskId.of(taskId));
                 finish(key);
                 publishIfCurrent(generation, EditorUiState.closed());
             } catch (RuntimeException error) {

@@ -1,6 +1,5 @@
 package de.thonktank.autosecretary.domain.usecase;
 
-import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.domain.model.AgentTaskChangeResult;
 import de.thonktank.autosecretary.domain.model.AgentTaskChangeSet;
 import de.thonktank.autosecretary.domain.model.AgentTaskOperation;
@@ -9,7 +8,6 @@ import de.thonktank.autosecretary.domain.model.TaskCatalog;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.repository.TaskWriteReceipts;
-import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -18,31 +16,23 @@ import java.util.Map;
 
 /** Applies one confirmed agent proposal atomically through the normal task use cases. */
 public final class ApplyAgentTaskChangeSet {
-    private final DatedCommands commands;
-    private final CreateTask create;
-    private final UpdateTask update;
-    private final DeleteTask delete;
+    private final TaskDefinitions definitions;
     private final TaskWriteReceipts receipts;
     private final LoadAgentTaskCatalog agentCatalog;
 
-    public ApplyAgentTaskChangeSet(TransactionRunner transactions, Clock clock,
-                                   CreateTask create, UpdateTask update, DeleteTask delete,
+    public ApplyAgentTaskChangeSet(TaskDefinitions definitions,
                                    LoadAgentTaskCatalog agentCatalog, TaskWriteReceipts receipts) {
-        if (delete == null || transactions == null || clock == null || create == null || update == null
-                || agentCatalog == null || receipts == null)
+        if (definitions == null || agentCatalog == null || receipts == null)
             throw new IllegalArgumentException("Agent task dependencies are required");
         this.receipts = receipts;
-        this.commands = new DatedCommands(transactions, clock);
-        this.create = create;
-        this.update = update;
-        this.delete = delete;
+        this.definitions = definitions;
         this.agentCatalog = agentCatalog;
     }
 
     public AgentTaskChangeResult execute(AgentTaskChangeSet changeSet) {
         if (changeSet == null) return AgentTaskChangeResult.rejected("Vorschlag fehlt.");
         try {
-            return commands.run(day -> applyInsideTransaction(changeSet, day));
+            return definitions.onCurrentDay(day -> applyInsideTransaction(changeSet, day));
         } catch (IllegalArgumentException invalid) {
             return AgentTaskChangeResult.rejected(invalid.getMessage());
         } catch (RuntimeException failure) {
@@ -58,11 +48,10 @@ public final class ApplyAgentTaskChangeSet {
             if (operation.taskId != null) targets.add(operation.taskId);
         Map<TaskId, TaskCatalog.Item> items = agentCatalog.itemsById(targets);
         // Each task occurs at most once. Validate every target before the first write.
-        List<TaskId> created = new ArrayList<>();
-        List<Runnable> writes = new ArrayList<>();
+        List<TaskDefinitions.Change> writes = new ArrayList<>();
         for (AgentTaskOperation operation : changeSet.operations) {
             if (operation.kind == AgentTaskOperation.Kind.CREATE) {
-                writes.add(() -> created.add(create.executeInsideTransaction(operation.definition, day)));
+                writes.add(new TaskDefinitions.Create(operation.definition));
                 continue;
             }
             TaskCatalog.Item item = items.get(operation.taskId);
@@ -75,12 +64,12 @@ public final class ApplyAgentTaskChangeSet {
                 return AgentTaskChangeResult.stale("Eine Aufgabe wurde seit dem Vorschlag geändert.");
             if (operation.kind == AgentTaskOperation.Kind.UPDATE) {
                 if (snapshot.archived) return AgentTaskChangeResult.rejected("Archivierte Aufgaben sind nur lesbar.");
-                writes.add(() -> update.applyInsideTransaction(item, snapshot.definition, operation.definition, day));
+                writes.add(new TaskDefinitions.Edit(item, snapshot.definition, operation.definition));
             } else {
-                writes.add(() -> delete.execute(item.task.id));
+                writes.add(new TaskDefinitions.Delete(item.task.id));
             }
         }
-        for (Runnable write : writes) write.run();
+        List<TaskId> created = definitions.apply(writes, day);
         receipts.record(TaskWriteReceipts.Scope.AGENT_PROPOSAL, changeSet.id, created);
         return AgentTaskChangeResult.applied(created);
     }

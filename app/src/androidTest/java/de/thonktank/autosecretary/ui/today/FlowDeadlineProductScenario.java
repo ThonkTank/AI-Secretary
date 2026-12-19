@@ -89,7 +89,7 @@ final class FlowDeadlineProductScenario {
                         hasText(restored, next), restored);
                 assertEquals(initialXp, dashboard(container).xp);
             }
-        } finally { container.catalog.delete.execute(task); }
+        } finally { container.catalog.definitions.delete(task); }
     }
 
     private void assertConcurrentWakeups(AppContainer container, Context context) {

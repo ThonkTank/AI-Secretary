@@ -52,7 +52,7 @@ public final class TaskScheduleServiceTest {
         store.add(open("uo", untouched.id, TaskSlot.MIDDAY, 77));
 
         ScheduleMoveResult result = new TaskScheduleService(store.catalog, store.today,
-                store.transactions, () -> "unused").move(
+                store.transactions).move(
                 new ScheduleMoveRequest(ScheduleEntryId.of("m"), TaskSlot.EVENING,
                         Optional.empty()));
 
@@ -74,7 +74,7 @@ public final class TaskScheduleServiceTest {
         store.add(routine, new TaskScheduleEntry("e", routine.id, TaskSlot.EVENING, 1_024));
         store.transactions.inTransaction(() -> {
             var current = new TaskSchedule(store.catalog.scheduleEntries(routine.id));
-            new TaskScheduleService(store.catalog, store.today, store.transactions, () -> "unused")
+            new DefinitionOrder(store.catalog, () -> "unused")
                     .sync(routine.id, current.placements(routine.id), TaskDefinition.basic("routine", TaskSlot.MORNING,
                             Recurrence.DAILY, 1, 0, List.of()));
             return null;

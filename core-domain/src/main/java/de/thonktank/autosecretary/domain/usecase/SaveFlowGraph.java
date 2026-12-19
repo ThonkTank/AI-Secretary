@@ -2,7 +2,7 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.*;
-import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+import java.time.LocalDate;
 import java.util.*;
 
 /** One save boundary for the dedicated editor. Never edits or cancels an existing execution. */
@@ -11,15 +11,14 @@ public final class SaveFlowGraph {
     private final StepRepository steps;
     private final FlowRepository resources;
     private final FlowGraphDefinitionRepository graphs;
-    private final TransactionRunner transactions;
-    private final CreateTask create;
+    private final TaskDefinitions taskWriter;
     private final IdGenerator ids;
 
     public SaveFlowGraph(CatalogRepository tasks, StepRepository steps, FlowRepository resources,
-                        FlowGraphDefinitionRepository graphs, TransactionRunner transactions,
-                        CreateTask create, IdGenerator ids) {
+                        FlowGraphDefinitionRepository graphs,
+                        TaskDefinitions taskWriter, IdGenerator ids) {
         this.tasks = tasks; this.steps = steps; this.resources = resources; this.graphs = graphs;
-        this.transactions = transactions; this.create = create; this.ids = ids;
+        this.taskWriter = taskWriter; this.ids = ids;
     }
 
     public TaskId execute(FlowGraphEdit edit) {
@@ -29,16 +28,16 @@ public final class SaveFlowGraph {
     /** Reuse the same key and immutable input when recovering an interrupted save attempt. */
     public TaskId execute(FlowGraphEdit edit, String requestKey) {
         if (requestKey == null || requestKey.trim().isEmpty()) throw new IllegalArgumentException("Save request identity is missing");
-        return transactions.inTransaction(() -> {
+        return taskWriter.onCurrentDay(day -> {
             TaskId existing = graphs.findSaveResult(requestKey);
             if (existing != null) return existing;
-            TaskId saved = save(edit);
+            TaskId saved = save(edit, day);
             graphs.recordSaveResult(requestKey, saved);
             return saved;
         });
     }
 
-    private TaskId save(FlowGraphEdit edit) {
+    private TaskId save(FlowGraphEdit edit, LocalDate day) {
         Task oldTask = edit.taskId == null ? null : tasks.findTask(edit.taskId);
         if (edit.taskId != null && oldTask == null)
             throw new IllegalArgumentException("Ablauf existiert nicht mehr");
@@ -56,7 +55,7 @@ public final class SaveFlowGraph {
             TaskStepTemplate old = oldSteps.get(request.id);
             if (request.id != null && old == null)
                 throw new FlowGraphEditProblem("step", key, "Schritt existiert nicht mehr: " + request.text);
-            // Creation needs stable identities before handing the definition to CreateTask.
+            // Creation needs stable identities before handing the definition to TaskDefinitions.
             String id = oldTask == null ? ids.nextId() : request.id;
             boolean start = edit.graph.isRoot(key);
             // The small step dialog does not edit prescriptions or notes.
@@ -69,9 +68,9 @@ public final class SaveFlowGraph {
         }
         TaskId taskId;
         if (oldTask == null) {
-            taskId = create.executeInsideTransaction(new TaskDefinition(edit.name, null, TaskSlot.MORNING,
+            taskId = taskWriter.createInsideTransaction(new TaskDefinition(edit.name, null, TaskSlot.MORNING,
                     Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
-                    null, null, null, null, "", definitions));
+                    null, null, null, null, "", definitions), day);
         } else {
             taskId = oldTask.id;
             tasks.updateTask(oldTask.edit(edit.name, oldTask.catalogOrder));

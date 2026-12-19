@@ -28,8 +28,7 @@ import de.thonktank.autosecretary.domain.usecase.AddTodayStep;
 import de.thonktank.autosecretary.domain.usecase.ApplyAgentTaskChangeSet;
 import de.thonktank.autosecretary.domain.usecase.ApplyComboDecay;
 import de.thonktank.autosecretary.domain.usecase.CatalogUseCases;
-import de.thonktank.autosecretary.domain.usecase.CreateTask;
-import de.thonktank.autosecretary.domain.usecase.DeleteTask;
+import de.thonktank.autosecretary.domain.usecase.TaskDefinitions;
 import de.thonktank.autosecretary.domain.usecase.EditStep;
 import de.thonktank.autosecretary.domain.usecase.EditStepNote;
 import de.thonktank.autosecretary.domain.usecase.FlowUseCases;
@@ -52,7 +51,6 @@ import de.thonktank.autosecretary.domain.usecase.RewardAccounting;
 import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
-import de.thonktank.autosecretary.domain.usecase.UpdateTask;
 import de.thonktank.autosecretary.timer.TimerManager;
 import java.util.function.IntSupplier;
 
@@ -109,21 +107,18 @@ final class ApplicationUseCaseComposition {
         LoadGraphFlowSheets graphSheets =
                 new LoadGraphFlowSheets(stepRepository, todayRepository, flowRepository, graphRuns);
 
-        CreateTask create = new CreateTask(catalogRepository, stepRepository, todayRepository,
+        var taskDefinitions = new TaskDefinitions(catalogRepository, stepRepository, todayRepository,
                 transactions, clock, ids);
-        UpdateTask update = new UpdateTask(catalogRepository, stepRepository, todayRepository,
-                transactions, ids, clock);
         LoadTaskCatalog loadTaskCatalog = new LoadTaskCatalog(catalogRepository, stepRepository, transactions);
         LoadAgentTaskCatalog loadAgentTaskCatalog = new LoadAgentTaskCatalog(loadTaskCatalog::forIds);
         var receipts = new RoomTaskWriteReceipts(database.catalog());
-        DeleteTask delete = new DeleteTask(catalogRepository, transactions);
-        catalog = new CatalogUseCases(create, update,
+        catalog = new CatalogUseCases(taskDefinitions,
                 new MoveTaskPlacement(catalogRepository, todayRepository, transactions),
-                delete, loadTaskCatalog,
+                loadTaskCatalog,
                 new MoveScheduleEntry(catalogRepository, todayRepository, transactions),
                 new TransferTaskSteps(catalogRepository, stepRepository, todayRepository, transactions),
-                new SaveTaskConfiguration(transactions, create, update, receipts), loadAgentTaskCatalog,
-                new ApplyAgentTaskChangeSet(transactions, clock, create, update, delete,
+                new SaveTaskConfiguration(taskDefinitions, receipts), loadAgentTaskCatalog,
+                new ApplyAgentTaskChangeSet(taskDefinitions,
                         loadAgentTaskCatalog, receipts));
 
         var queue = new LoadTodayQueue(new RoomTodayQueueReader(database), placements, graphSheets);
@@ -152,7 +147,7 @@ final class ApplicationUseCaseComposition {
                 new LoadFlowGraph(catalogRepository,
                         stepRepository, flowRepository, definitions, transactions),
                 new SaveFlowGraph(catalogRepository,
-                        stepRepository, flowRepository, definitions, transactions, create, ids),
+                        stepRepository, flowRepository, definitions, taskDefinitions, ids),
                 new LoadFlowRuns(graphRuns, catalogRepository, flowRepository, transactions));
     }
 

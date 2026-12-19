@@ -257,8 +257,12 @@ public interface TodayDao {
     List<RewardBookingEntity> rewardBookings(List<String> occurrenceIds);
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertComboObligations(List<ComboObligationEntity> obligations);
-    @Query("SELECT MAX(scheduledOn) FROM combo_obligations WHERE taskId = :taskId AND kind = 'TASK'")
-    String lastPlannedOn(String taskId);
+    class LastPlan {
+        public String taskId, scheduledOn;
+    }
+    @Query("SELECT taskId, MAX(scheduledOn) AS scheduledOn FROM combo_obligations "
+            + "WHERE taskId IN (:taskIds) AND kind = 'TASK' GROUP BY taskId ORDER BY taskId")
+    List<LastPlan> lastPlannedOn(List<String> taskIds);
     @Query("SELECT * FROM combo_obligations WHERE state='OPEN'")
     List<ComboObligationEntity> openComboObligations();
     // Retain every tie on the first day. Slot priority and the final ID tie-break belong to the domain.

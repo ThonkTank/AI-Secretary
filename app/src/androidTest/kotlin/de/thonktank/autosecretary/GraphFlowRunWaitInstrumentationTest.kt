@@ -121,7 +121,7 @@ class GraphFlowRunWaitInstrumentationTest {
                 }
             }
         } finally {
-            container.catalog.delete.execute(task)
+            container.catalog.definitions.delete(task)
             container.database.openHelper.writableDatabase.execSQL(
                 "DELETE FROM capacity_resources WHERE name=?", arrayOf(resourceName),
             )

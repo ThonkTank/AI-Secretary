@@ -287,7 +287,7 @@ public final class SecretaryViewModelRobolectricTest {
     }
 
     @Test public void mixedDraftSurvivesReopeningAndOnlySelectedRevisionCanWrite() throws Exception {
-        app.catalog.create.execute(TaskDefinition.basic("Alt", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of()));
+        app.catalog.definitions.create(TaskDefinition.basic("Alt", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of()));
         var interpreter = new FormInterpreter(new RoomAssistantTaskLookup(database.catalog(),
                 app.catalog.loadAgentTaskCatalog), DATE, TaskSlot.MIDDAY);
         AgentInference inference = new AgentInference() {
@@ -360,9 +360,9 @@ public final class SecretaryViewModelRobolectricTest {
     }
 
     @Test public void directTodayQuestionIncludesNewDueDefinitionsWithoutOtherReaders() throws Exception {
-        app.catalog.create.execute(TaskDefinition.basic("Morgenroutine",
+        app.catalog.definitions.create(TaskDefinition.basic("Morgenroutine",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Wasser trinken")));
-        app.catalog.create.execute(TaskDefinition.basic("Abendroutine",
+        app.catalog.definitions.create(TaskDefinition.basic("Abendroutine",
                 TaskSlot.EVENING, Recurrence.DAILY, 1, 0, List.of("Lesen", "Aufräumen")));
         assertTrue(AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(DATE), DATE), null).items.isEmpty());
 
@@ -373,7 +373,7 @@ public final class SecretaryViewModelRobolectricTest {
     }
 
     @Test public void queuedTodayQuestionUsesDayAtActualReadAfterMidnight() throws Exception {
-        TaskId task = app.catalog.create.execute(TaskDefinition.basic("Tagesroutine",
+        TaskId task = app.catalog.definitions.create(TaskDefinition.basic("Tagesroutine",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
         app.today.materializeDue.execute();
         RoomRepositoryFixture repository = new RoomRepositoryFixture(database);
@@ -549,7 +549,7 @@ public final class SecretaryViewModelRobolectricTest {
                 StepPrescription.forAmount(StepAmount.duration(900)), "Lesezeichen", StepActivationKind.SCHEDULED);
         var task = new TaskDefinition("Lesen", 15, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES, null, null, 2, null, "Bibliothek", List.of(step));
-        assertEquals(TaskId.of("domain-1"), app.catalog.create.execute(task));
+        assertEquals(TaskId.of("domain-1"), app.catalog.definitions.create(task));
         String id = "legacy-" + operation;
         try (InputStream input = getClass().getResourceAsStream("/agent/0.2.226/" + operation + ".json")) {
             assertNotNull(input);

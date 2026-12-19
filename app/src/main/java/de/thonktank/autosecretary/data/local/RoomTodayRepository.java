@@ -44,9 +44,13 @@ public final class RoomTodayRepository implements TodayRepository {
         runOwnerQueries = new RoomIdQueries(database, RoomIdQueries.LIMIT / 2);
     }
 
-    @Override public LocalDate lastPlannedOn(TaskId taskId) {
-        String day = dao.lastPlannedOn(taskId.value);
-        return day == null ? null : LocalDate.parse(day);
+    @Override public Map<TaskId, LocalDate> lastPlannedOn(List<TaskId> taskIds) {
+        List<String> keys = new ArrayList<>();
+        for (TaskId id : taskIds) keys.add(id.value);
+        Map<TaskId, LocalDate> result = new HashMap<>();
+        for (var row : idQueries.byId(keys, dao::lastPlannedOn))
+            result.put(TaskId.of(row.taskId), LocalDate.parse(row.scheduledOn));
+        return result;
     }
 
     @Override public void insertOccurrences(List<Occurrence> values) {

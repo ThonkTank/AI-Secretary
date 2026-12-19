@@ -360,7 +360,7 @@ public final class AddTodayStepRobolectricTest {
     private TaskId seed() { return seed(Recurrence.DAILY, List.of(plain("Bestehend", 0))); }
 
     private TaskId seed(Recurrence recurrence, List<TaskStepDefinition> steps) {
-        TaskId task = cases.catalog.create.execute(new TaskDefinition("Routine", null, TaskSlot.MORNING,
+        TaskId task = cases.catalog.definitions.create(new TaskDefinition("Routine", null, TaskSlot.MORNING,
                 recurrence, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", MissedOccurrenceMode.ACCUMULATE, steps));
         cases.today.materializeDue.execute();

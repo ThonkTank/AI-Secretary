@@ -275,7 +275,7 @@ class StepEditorHostRobolectricTest {
     }
 
     private fun orphanNoteStep(): String {
-        tasks.catalog.create.execute(TaskDefinition("Notiz", null, TaskSlot.MORNING, Recurrence.DAILY,
+        tasks.catalog.definitions.create(TaskDefinition("Notiz", null, TaskSlot.MORNING, Recurrence.DAILY,
             1, 0, 1, TaskBoundKind.FOREVER, null, null, null, null, "",
             listOf(StepTestFixtures.definition(null, 0, "Rudern", 0, StepAmount.setsReps(3, 12), "40 kg"))))
         tasks.today.materializeDue.execute()

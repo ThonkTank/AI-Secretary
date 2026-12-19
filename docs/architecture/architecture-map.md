@@ -523,7 +523,22 @@ lädt eine Aufgabe, die Verwaltung den Bestand. Bei einer Bestätigung lädt der
 alle betroffenen Einträge gemeinsam in der Schreibtransaktion. Er prüft sämtliche
 Fingerabdrücke vor dem ersten Schreiben und verwendet die geprüften Einträge für die
 Änderungen in Vorschlagsreihenfolge. Jede Aufgabe kommt höchstens einmal im Vorschlag vor.
-[Bestätigung und Wiederholung mit 20 Aufgaben](../../app/src/test/java/de/thonktank/autosecretary/AgentTaskIntegrationRobolectricTest.java)
+
+[TaskDefinitions](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/TaskDefinitions.java)
+bindet den Planungstag beim Eintritt in die Schreibtransaktion. Einzeländerungen und
+bestätigte Vorschläge verwenden dieselben Operationen für Anlegen, Ändern und Löschen.
+Der Ablaufeditor nutzt die gemeinsame Anlage und speichert den Graphen im selben Commit.
+Beim Verlängern ausgeschöpfter Reihen mit gleichem Rhythmus liest Room die letzten echten
+Planungstermine gemeinsam je Aufgabe. Vor dem Löschen erfasst Room die zugehörigen Timer
+in einer Abfrage. Erst der äußere Commit gibt die Änderungen an den Timerdienst weiter.
+
+[DefinitionOrder](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/schedule/DefinitionOrder.java)
+liest den höchsten Rang im Katalog und je Tagesabschnitt erst beim ersten Anhängen.
+So zählt eine vorherige Löschung bereits mit. Eine spätere Änderung kann die neue
+Platzierung wegen der eindeutigen Ziele im Auftrag nicht entfernen. Der nächste Auftrag
+liest die Ränge erneut. Das Verschieben bestehender Platzierungen mit Abgleich offener
+Ausführungen bleibt bei `TaskScheduleService`.
+[Bestätigung und Wiederholung mit 100 Aufgaben](../../app/src/test/java/de/thonktank/autosecretary/AgentTaskIntegrationRobolectricTest.java)
 
 `TaskTemplates` gleicht die Schrittvorlagen für Aufgaben und Abläufe nach ID und
 vollständigem Schrittwert einschließlich Position ab. Neue Vorlagen werden eingefügt,

@@ -89,7 +89,7 @@ public final class TaskWritePathTest {
     }
 
     @Test public void agentCreateCannotTakeAnExistingStepTemplate() {
-        TaskId source = app.catalog.create.execute(definition("Quelle"));
+        TaskId source = app.catalog.definitions.create(definition("Quelle"));
         var existing = app.catalog.loadAgentTaskCatalog.execute(List.of(source)).get(0);
         var proposal = new AgentTaskChangeSet("copy", "Kopie", List.of(AgentTaskOperation.create(existing.definition)));
         assertEquals(AgentTaskChangeResult.Status.REJECTED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
@@ -111,7 +111,7 @@ public final class TaskWritePathTest {
                 original.intervalDays, original.prescription, "Notiz", original.activationKind);
         app.today.editStep.save(stepId, original, edited);
         assertEquals("Neu", database.steps().occurrenceStep(stepId).text);
-        TaskId target = app.catalog.create.execute(definition("Ziel"));
+        TaskId target = app.catalog.definitions.create(definition("Ziel"));
         app.today.materializeDue.execute();
         assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, app.catalog.transferTaskSteps.execute(
                 new StepMoveRequest(TaskStepId.of(original.id), target, Optional.empty())));
@@ -165,7 +165,7 @@ public final class TaskWritePathTest {
                 StepPrescription.forAmount(StepAmount.setsReps(2, 8)), "", StepActivationKind.SCHEDULED);
         var task = new TaskDefinition("Training", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0, 1,
                 TaskBoundKind.FOREVER, null, null, null, null, "", List.of(step));
-        var id = app.catalog.create.execute(task);
+        var id = app.catalog.definitions.create(task);
         app.today.materializeDue.execute();
         String stepId = repository.steps.occurrenceSteps(repository.today.openOccurrence(id).id).get(0).id;
         timers.start(stepId, "Satzpause", TimerSession.Kind.REST, 20);
@@ -359,7 +359,7 @@ public final class TaskWritePathTest {
             StepPrescription.forAmount(StepAmount.duration(30)), "", StepActivationKind.SCHEDULED);
         var task = new TaskDefinition("Training", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0, 1,
             TaskBoundKind.FOREVER, null, null, null, null, "", List.of(step));
-        var taskId = app.catalog.create.execute(task);
+        var taskId = app.catalog.definitions.create(task);
         app.today.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(taskId);
         String stepId = repository.steps.occurrenceSteps(occurrence.id).get(0).id;
@@ -530,6 +530,7 @@ public final class TaskWritePathTest {
             ids.add(repository.today.findOccurrence(repository.steps.findOccurrenceStep(step).occurrenceId).taskId);
             sessions.add(startTimer(step));
         }
+        String unrelated = startTimer(openStep());
         var operations = app.catalog.loadAgentTaskCatalog.execute(ids).stream()
                 .map(task -> AgentTaskOperation.delete(task.id, task.fingerprint)).toList();
         var proposal = new AgentTaskChangeSet("deletions", "Beide entfernen", operations);
@@ -552,6 +553,8 @@ public final class TaskWritePathTest {
         for (TaskId id : ids) assertNull(repository.catalog.findTask(id));
         for (String id : sessions) assertNull(database.timers().find(id));
         assertTrue(cancelled.containsAll(sessions));
+        assertNotNull(database.timers().find(unrelated));
+        assertTrue(timers.snapshot().sessions.stream().anyMatch(session -> unrelated.equals(session.id)));
         assertEquals(2, cancelled.size());
         app.catalog.applyAgentTaskChangeSet.execute(proposal);
         assertEquals(2, cancelled.size());
@@ -601,7 +604,7 @@ public final class TaskWritePathTest {
         var quantitative = new TaskStepDefinition(null, 0, "Sätze", 0, 0,
                 StepPrescription.forAmount(StepAmount.setsReps(2, 8)), "", StepActivationKind.SCHEDULED);
         var simple = definition("Pause").steps.get(0).withIdentity(null, 1);
-        TaskId id = app.catalog.create.execute(new TaskDefinition("Training", null, TaskSlot.MORNING,
+        TaskId id = app.catalog.definitions.create(new TaskDefinition("Training", null, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, 1, TaskBoundKind.FOREVER, null, null, null, null, "",
                 List.of(quantitative, simple)));
         app.today.materializeDue.execute();
@@ -616,7 +619,7 @@ public final class TaskWritePathTest {
     }
 
     private String openStep() {
-        TaskId id = app.catalog.create.execute(definition("Test"));
+        TaskId id = app.catalog.definitions.create(definition("Test"));
         app.today.materializeDue.execute();
         return repository.steps.occurrenceSteps(repository.today.openOccurrence(id).id).get(0).id;
     }

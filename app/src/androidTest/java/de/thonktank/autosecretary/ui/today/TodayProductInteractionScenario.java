@@ -40,9 +40,9 @@ final class TodayProductInteractionScenario {
         String secondTitle = "Heute B " + suffix;
         List<TaskId> created = new ArrayList<>();
         try {
-            TaskId first = container.catalog.create.execute(definition(firstTitle));
+            TaskId first = container.catalog.definitions.create(definition(firstTitle));
             created.add(first);
-            TaskId second = container.catalog.create.execute(definition(secondTitle));
+            TaskId second = container.catalog.definitions.create(definition(secondTitle));
             created.add(second);
             container.today.materializeDue.execute();
             List<TodayQueue.Entry> initial = queue(container);
@@ -157,7 +157,7 @@ final class TodayProductInteractionScenario {
             }
 
         } finally {
-            for (TaskId id : created) container.catalog.delete.execute(id);
+            for (TaskId id : created) container.catalog.definitions.delete(id);
         }
     }
 
@@ -167,11 +167,11 @@ final class TodayProductInteractionScenario {
         var app = AutoSecretaryApplication.from(context).container();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         String first = "Ziehen A " + suffix, second = "Ziehen B " + suffix;
-        var a = app.catalog.create.execute(definition(first));
-        var b = app.catalog.create.execute(definition(second));
+        var a = app.catalog.definitions.create(definition(first));
+        var b = app.catalog.definitions.create(definition(second));
         try (ProductActivitySession session = new ProductActivitySession(instrumentation)) {
-            app.catalog.update.setPriority(a, TaskPriority.HIGH);
-            app.catalog.update.setPriority(b, TaskPriority.HIGH);
+            app.catalog.definitions.setPriority(a, TaskPriority.HIGH);
+            app.catalog.definitions.setPriority(b, TaskPriority.HIGH);
             app.today.materializeDue.execute();
             var aEntry = queue(app).stream().filter(e -> e.task != null && e.task.task.id.equals(a)).findFirst().get();
             var bEntry = queue(app).stream().filter(e -> e.task != null && e.task.task.id.equals(b)).findFirst().get();
@@ -218,8 +218,8 @@ final class TodayProductInteractionScenario {
             }
             assertEquals(bEntry.key(), keys(queue(app)).get(0));
         } finally {
-            app.catalog.delete.execute(a);
-            app.catalog.delete.execute(b);
+            app.catalog.definitions.delete(a);
+            app.catalog.definitions.delete(b);
         }
     }
 
@@ -256,7 +256,7 @@ final class TodayProductInteractionScenario {
         var created = new ArrayList<TaskId>();
         try (var session = new ProductActivitySession(instrumentation)) {
             app.database.runInTransaction(() -> {
-                for (int i = 0; i < 48; i++) created.add(app.catalog.create.execute(definition(prefix + " · " + i)));
+                for (int i = 0; i < 48; i++) created.add(app.catalog.definitions.create(definition(prefix + " · " + i)));
             });
             app.today.materializeDue.execute();
             var initial = queue(app);
@@ -298,7 +298,7 @@ final class TodayProductInteractionScenario {
             others.remove(first.key());
             assertEquals(others, persisted);
         } finally {
-            app.database.runInTransaction(() -> { for (var id : created) app.catalog.delete.execute(id); });
+            app.database.runInTransaction(() -> { for (var id : created) app.catalog.definitions.delete(id); });
         }
     }
 
@@ -324,7 +324,7 @@ final class TodayProductInteractionScenario {
             View root = activity.getWindow().getDecorView();
             for (boolean all : new boolean[]{false, true}) {
                 String title = "Wischen " + UUID.randomUUID().toString().substring(0, 8);
-                var id = app.catalog.create.execute(definition(title));
+                var id = app.catalog.definitions.create(definition(title));
                 created.add(id);
                 app.today.materializeDue.execute();
                 var owner = queue(app).stream().filter(e -> e.task != null && e.task.task.id.equals(id)).findFirst().get();
@@ -365,7 +365,7 @@ final class TodayProductInteractionScenario {
                 assertFalse(keys(queue(app)).contains(owner.key()));
             }
         } finally {
-            for (var task : created) app.catalog.delete.execute(task);
+            for (var task : created) app.catalog.definitions.delete(task);
         }
     }
 

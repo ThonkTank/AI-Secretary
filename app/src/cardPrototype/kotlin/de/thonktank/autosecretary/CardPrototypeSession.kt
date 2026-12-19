@@ -135,8 +135,8 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
     val today = TodayViewModel(cases.today, cases.catalog,
         DashboardPresenter(clock, cases.today.loadDashboard, DashboardTexts.projection(texts), currentDay), calendar, preferences, clock, logger, texts,
         invalidations, timers, navigator, SavedStateHandle(), todayWorker, mainExecutor)
-    val management = TaskManagementViewModel(cases.catalog.loadTaskCatalog, cases.catalog.update,
-        cases.catalog.moveScheduleEntry, cases.catalog.transferTaskSteps, cases.catalog.delete,
+    val management = TaskManagementViewModel(cases.catalog.loadTaskCatalog, cases.catalog.definitions,
+        cases.catalog.moveScheduleEntry, cases.catalog.transferTaskSteps,
         texts, SavedStateHandle(), managementWorker, invalidations, mainExecutor, navigator, today.taskList)
     private val recorded = CopyOnWriteArrayList<TodayAction>()
     val records: List<TodayAction> get() = recorded.toList()
@@ -158,7 +158,7 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
 
     private fun seed(): TaskId {
         val source = CardPrototypeFixtures.definition(scenario)
-        val task = cases.catalog.create.execute(source)
+        val task = cases.catalog.definitions.create(source)
         val levels = intArrayOf(2, 8, 4, 3, 8, 3, 3, 2)
         database.today().putCombo(ComboEntity(ComboProgress.taskOwner(task), task.value, "TASK",
             105, clock.today().toString()))

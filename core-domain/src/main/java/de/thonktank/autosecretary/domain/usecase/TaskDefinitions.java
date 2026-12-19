@@ -1,0 +1,156 @@
+package de.thonktank.autosecretary.domain.usecase;
+
+import de.thonktank.autosecretary.Clock;
+import de.thonktank.autosecretary.ScheduleCalculator;
+import de.thonktank.autosecretary.domain.model.*;
+import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.schedule.DefinitionOrder;
+import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+
+/** Writes reusable definitions. Editors and confirmed proposals own their conflict checks and receipts. */
+public final class TaskDefinitions {
+    private final CatalogRepository catalog;
+    private final StepRepository steps;
+    private final TodayRepository today;
+    private final TransactionRunner transactions;
+    private final DatedCommands commands;
+    private final IdGenerator ids;
+
+    public TaskDefinitions(CatalogRepository catalog, StepRepository steps, TodayRepository today,
+                           TransactionRunner transactions, Clock clock, IdGenerator ids) {
+        this.catalog = catalog;
+        this.steps = steps;
+        this.today = today;
+        this.transactions = transactions;
+        this.commands = new DatedCommands(transactions, clock);
+        this.ids = ids;
+    }
+
+    <T> T onCurrentDay(Function<LocalDate, T> operation) {
+        return commands.run(operation);
+    }
+
+    public TaskId create(TaskDefinition definition) {
+        return onCurrentDay(day -> createInsideTransaction(definition, day));
+    }
+
+    TaskId createInsideTransaction(TaskDefinition definition, LocalDate day) {
+        return apply(List.of(new Create(definition)), day).get(0);
+    }
+
+    public void update(TaskId id, TaskDefinition definition) {
+        onCurrentDay(day -> {
+            editInsideTransaction(id, null, definition, day);
+            return null;
+        });
+    }
+
+    void editInsideTransaction(TaskId id, TaskDefinition baseline, TaskDefinition draft, LocalDate day) {
+        TaskCatalog.Item item = LoadTaskCatalog.readItem(catalog, steps, id);
+        if (item == null) throw new IllegalArgumentException("Die Aufgabe existiert nicht mehr.");
+        if (item.task.kind == TaskKind.FLOW)
+            throw new IllegalArgumentException("Abläufe werden im Ablaufeditor bearbeitet.");
+        TaskDefinition live = item.definition();
+        TaskDefinition edited = baseline == null ? draft : TaskDefinitionMerge.merge(baseline, draft, live);
+        apply(List.of(new Edit(item, live, edited)), day);
+    }
+
+    public void delete(TaskId id) {
+        onCurrentDay(day -> apply(List.of(new Delete(id)), day));
+    }
+
+    sealed interface Change permits Create, Edit, Delete {}
+    record Create(TaskDefinition definition) implements Change {}
+    record Delete(TaskId id) implements Change {}
+    record Edit(TaskCatalog.Item item, TaskDefinition live, TaskDefinition draft) implements Change {
+        private boolean cadenceChanged() {
+            return item.task.recurrence != draft.recurrence || item.task.weekdayMask != draft.weekdayMask
+                    || item.task.intervalDays != draft.intervalDays;
+        }
+
+        boolean resumesSchedule() {
+            Task current = item.task;
+            return !cadenceChanged() && current.nextDueOn == null && current.boundKind == TaskBoundKind.N_TIMES
+                    && Integer.valueOf(0).equals(current.remainingCount)
+                    && (draft.boundKind != TaskBoundKind.N_TIMES || draft.remainingCount > 0);
+        }
+
+        LocalDate nextDue(LocalDate day, LocalDate lastPlanned) {
+            if (cadenceChanged()) return ScheduleCalculator.firstDue(draft.recurrence, draft.weekdayMask, day);
+            if (!resumesSchedule()) return item.task.nextDueOn;
+            if (lastPlanned != null && !day.isAfter(lastPlanned)) day = lastPlanned.plusDays(1);
+            LocalDate anchor = lastPlanned != null ? lastPlanned : item.task.cadenceAnchorOn;
+            if (draft.recurrence == Recurrence.INTERVAL && anchor != null) {
+                if (day.isBefore(anchor)) return anchor;
+                long offset = ChronoUnit.DAYS.between(day, anchor);
+                return day.plusDays(Math.floorMod(offset, (long) draft.intervalDays));
+            }
+            return ScheduleCalculator.firstDue(draft.recurrence, draft.weekdayMask, day);
+        }
+    }
+
+    /** Caller holds the transaction and supplies at most one change per existing task. */
+    List<TaskId> apply(List<Change> changes, LocalDate day) {
+        List<String> deletions = new ArrayList<>();
+        List<TaskId> resumed = new ArrayList<>();
+        for (Change change : changes) {
+            if (change instanceof Delete deletion) deletions.add(deletion.id.value);
+            if (change instanceof Edit edit && edit.resumesSchedule()) resumed.add(edit.item.task.id);
+        }
+        if (!deletions.isEmpty()) transactions.trackTasks(deletions);
+        Map<TaskId, LocalDate> lastPlanned = resumed.isEmpty() ? Map.of() : today.lastPlannedOn(resumed);
+        var order = new DefinitionOrder(catalog, ids);
+        List<TaskId> created = new ArrayList<>();
+        for (Change change : changes) {
+            if (change instanceof Create addition) {
+                TaskDefinition definition = addition.definition;
+                TaskId id = TaskId.of(ids.nextId());
+                catalog.insertTask(Task.create(id, definition,
+                        ScheduleCalculator.firstDue(definition.recurrence, definition.weekdayMask, day),
+                        order.appendTask()));
+                TaskTemplates.insert(steps, id, definition.steps, ids);
+                order.sync(id, List.of(), definition);
+                created.add(id);
+            } else if (change instanceof Edit edit) {
+                Task current = edit.item.task;
+                TaskDefinition draft = edit.draft;
+                if (draft.boundKind != current.boundKind || !Objects.equals(draft.remainingCount, current.remainingCount))
+                    draft.requirePositiveNewLimit();
+                LocalDate next = edit.nextDue(day, lastPlanned.get(current.id));
+                catalog.updateTask(current.editDefinition(draft, current.catalogOrder, next));
+                if (!edit.live.steps.equals(draft.steps))
+                    TaskTemplates.edit(steps, current.id, edit.item.steps, draft.steps, ids);
+                order.sync(current.id, edit.item.schedule, draft);
+            } else if (change instanceof Delete deletion) {
+                catalog.deleteTask(deletion.id);
+            }
+        }
+        return created;
+    }
+
+    public void setPriority(TaskId id, TaskPriority priority) {
+        transactions.inTransaction(() -> {
+            Task task = catalog.findTask(id);
+            if (task != null && task.priority != priority) catalog.updateTask(task.withPriority(priority));
+            return null;
+        });
+    }
+
+    public void reorderWithinPriority(TaskId sourceId, TaskId targetId, boolean after) {
+        transactions.inTransaction(() -> {
+            for (Task changed : TaskOrdering.moveWithinPriority(catalog.allTasks(), sourceId, targetId, after))
+                catalog.updateTask(changed);
+            return null;
+        });
+    }
+}
