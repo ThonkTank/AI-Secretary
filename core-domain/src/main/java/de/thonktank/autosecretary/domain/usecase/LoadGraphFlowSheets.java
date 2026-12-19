@@ -55,7 +55,11 @@ public final class LoadGraphFlowSheets {
         }
 
         Result display(Map<String, ComboProgress> combos) {
-            return LoadGraphFlowSheets.this.display(work, offers, combos);
+            return assemble(work, offers, rewards(work, offers, combos));
+        }
+
+        Result actions() {
+            return assemble(work, offers, null);
         }
     }
 
@@ -175,8 +179,7 @@ public final class LoadGraphFlowSheets {
         return starts;
     }
 
-    private Result display(Work work, Map<String, OccurrenceStep> offers,
-                           Map<String, ComboProgress> combos) {
+    private Estimates rewards(Work work, Map<String, OccurrenceStep> offers, Map<String, ComboProgress> combos) {
         Map<String, String> owners = new LinkedHashMap<>();
         List<String> finalSteps = new ArrayList<>();
         for (Running row : work.running) {
@@ -191,6 +194,37 @@ public final class LoadGraphFlowSheets {
         Map<String, RewardLedger.StepPreview> previews = finalSteps.isEmpty()
                 ? Collections.emptyMap() : today.stepPreviews(finalSteps);
         Map<String, Long> balances = owners.isEmpty() ? Collections.emptyMap() : today.vesselXpForFlowSteps(owners);
+        return new Estimates(combos, balances, previews);
+    }
+
+    private static final class Estimates {
+        final Map<String, ComboProgress> combos;
+        final Map<String, Long> balances;
+        final Map<String, RewardLedger.StepPreview> previews;
+
+        Estimates(Map<String, ComboProgress> combos, Map<String, Long> balances,
+                  Map<String, RewardLedger.StepPreview> previews) {
+            this.combos = combos;
+            this.balances = balances;
+            this.previews = previews;
+        }
+
+        Long action(FlowGraphRun run, FlowGraphRun.Step step, OccurrenceStep offer) {
+            Long balance = balances.get(run.id);
+            return balance == null ? null : finalTau(run, step, offer, balance, combos.get(offer.comboOwnerId),
+                    previews.getOrDefault(offer.id, RewardLedger.StepPreview.EMPTY));
+        }
+
+        Long start(Admitted row) {
+            if (!row.collectsOnStart) return null;
+            StepAmount amount = row.start.prescription.amount;
+            ComboProgress combo = combos.get(ComboProgress.stepOwner(row.start.id));
+            return (long) RewardPolicy.recordedXp(amount,
+                    RepetitionProgress.forAmount(amount, Collections.emptyList(), false), RewardPolicy.stepXp(combo));
+        }
+    }
+
+    private static Result assemble(Work work, Map<String, OccurrenceStep> offers, Estimates estimates) {
         Map<String, Builder> sheets = new LinkedHashMap<>();
         List<FlowRunSummary> summaries = new ArrayList<>();
         for (Running row : work.running) {
@@ -202,23 +236,14 @@ public final class LoadGraphFlowSheets {
             row.visitActions(offers.keySet(),
                     step -> {
                         OccurrenceStep offer = offers.get(step.id);
-                        Long balance = balances.get(run.id);
-                        Long tau = balance == null ? null : finalTau(run, step, offer, balance,
-                                combos.get(offer.comboOwnerId),
-                                previews.getOrDefault(offer.id, RewardLedger.StepPreview.EMPTY));
+                        Long tau = estimates == null ? null : estimates.action(run, step, offer);
                         sheet.entries.add(FlowTaskSheet.Entry.action(summary, step, offer, tau));
                     },
                     () -> sheet.entries.add(FlowTaskSheet.Entry.collection(summary)));
         }
         for (Admitted row : work.candidates) {
             Builder sheet = sheets.computeIfAbsent(row.placement.id, id -> new Builder(row.task, row.placement));
-            Long tau = null;
-            if (row.collectsOnStart) {
-                StepAmount amount = row.start.prescription.amount;
-                ComboProgress combo = combos.get(ComboProgress.stepOwner(row.start.id));
-                tau = (long) RewardPolicy.recordedXp(amount,
-                        RepetitionProgress.forAmount(amount, Collections.emptyList(), false), RewardPolicy.stepXp(combo));
-            }
+            Long tau = estimates == null ? null : estimates.start(row);
             sheet.entries.add(FlowTaskSheet.Entry.candidate(row.candidate, row.template, row.start.waitAfter, tau));
         }
         List<FlowTaskSheet> visible = new ArrayList<>();

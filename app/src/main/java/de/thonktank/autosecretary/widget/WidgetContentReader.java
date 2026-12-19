@@ -2,8 +2,7 @@ package de.thonktank.autosecretary.widget;
 
 import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.calendar.CalendarResult;
-import de.thonktank.autosecretary.domain.model.Dashboard;
-import de.thonktank.autosecretary.domain.model.FlowRunSummary;
+import de.thonktank.autosecretary.domain.today.TodayAgenda;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationCause;
 
 import java.time.Instant;
@@ -14,17 +13,17 @@ import java.util.function.Supplier;
 /** Owned by the serial widget executor. Invalidation precedes each interruptible read. */
 final class WidgetContentReader {
     private final Supplier<LocalDate> reconcile;
-    private final Function<LocalDate, Dashboard> dashboard;
+    private final Function<LocalDate, TodayAgenda.Focus> focus;
     private final Supplier<CalendarResult> calendar;
     private final WidgetDashboardMapper mapper;
     private LocalDate preparedDay;
     private WidgetDashboardUiModel currentDashboard;
     private Long nextDeadline;
 
-    WidgetContentReader(Supplier<LocalDate> reconcile, Function<LocalDate, Dashboard> dashboard,
+    WidgetContentReader(Supplier<LocalDate> reconcile, Function<LocalDate, TodayAgenda.Focus> focus,
                         Supplier<CalendarResult> calendar, WidgetDashboardMapper mapper) {
         this.reconcile = reconcile;
-        this.dashboard = dashboard;
+        this.focus = focus;
         this.calendar = calendar;
         this.mapper = mapper;
     }
@@ -43,14 +42,9 @@ final class WidgetContentReader {
     WidgetPresenter.CycleData loadPrepared(DayPalette palette, Instant now) {
         LocalDate day = java.util.Objects.requireNonNull(preparedDay);
         if (currentDashboard == null) {
-            Dashboard fresh = dashboard.apply(day);
-            Long next = null;
-            for (FlowRunSummary run : fresh.flowRuns) {
-                Long deadline = run.readyAtEpochMillis;
-                if (deadline != null && (next == null || deadline < next)) next = deadline;
-            }
-            nextDeadline = next;
-            currentDashboard = mapper.map(fresh, day);
+            var fresh = focus.apply(day);
+            nextDeadline = fresh.nextDeadline;
+            currentDashboard = mapper.map(fresh);
         }
         return new WidgetPresenter.CycleData(currentDashboard, calendar.get(), palette, now);
     }

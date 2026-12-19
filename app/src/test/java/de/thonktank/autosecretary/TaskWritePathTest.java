@@ -368,7 +368,7 @@ public final class TaskWritePathTest {
         var data = new de.thonktank.autosecretary.widget.WidgetPresenter.CycleData(
             new de.thonktank.autosecretary.widget.WidgetDashboardMapper(
                 new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(context))
-                .map(app.today.loadDashboard.execute(day), day),
+                .map(app.today.loadDashboard.focus(day)),
             new de.thonktank.autosecretary.calendar.CalendarResult.Success(List.of()),
             DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT),
             day.atTime(LocalTime.NOON).toInstant(java.time.ZoneOffset.UTC));

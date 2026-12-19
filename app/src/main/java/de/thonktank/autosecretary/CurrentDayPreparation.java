@@ -1,6 +1,6 @@
 package de.thonktank.autosecretary;
 
-import de.thonktank.autosecretary.domain.model.Dashboard;
+import de.thonktank.autosecretary.domain.today.TodayAgenda;
 import de.thonktank.autosecretary.domain.usecase.ActivateReadyFlows;
 import de.thonktank.autosecretary.domain.usecase.ApplyComboDecay;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
@@ -48,28 +48,15 @@ public final class CurrentDayPreparation {
         boolean changed() { return changed; }
     }
 
-    public static final class Snapshot {
-        private final LocalDate date;
-        private final Dashboard dashboard;
-
-        public Snapshot(LocalDate date, Dashboard dashboard) {
-            this.date = date;
-            this.dashboard = dashboard;
-        }
-
-        public LocalDate date() { return date; }
-        public Dashboard dashboard() { return dashboard; }
-    }
-
     public boolean prepare() { return prepareDay().changed(); }
 
     public LocalDate prepareDate() { return prepareDay().date(); }
 
-    public Snapshot readCurrent() {
+    public TodayAgenda readCurrent() {
         for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             LocalDate date = prepareDay().date();
-            Dashboard value = dashboard.execute(date);
-            if (date.equals(clock.today())) return new Snapshot(date, value);
+            TodayAgenda value = dashboard.agenda(date);
+            if (date.equals(clock.today())) return value;
         }
         throw unstableDay();
     }

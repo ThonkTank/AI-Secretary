@@ -33,6 +33,7 @@ public final class TodayPlacementRoomTest {
     private int sequence;
     private final List<String> sqlLog = new ArrayList<>();
     private Thread measuredThread;
+    private final List<Object> stepOwners = new ArrayList<>();
     private LocalDate date = LocalDate.of(2026, 9, 12);
     private final Clock clock = new Clock() {
         public LocalDate today() { return date; }
@@ -41,6 +42,8 @@ public final class TodayPlacementRoomTest {
     @Before public void setUp() {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
                 .allowMainThreadQueries().setQueryCallback((sql, args) -> {
+                    if (Thread.currentThread() == measuredThread && sql.startsWith("SELECT * FROM occurrence_steps WHERE occurrenceId IN"))
+                        stepOwners.addAll(args);
                     if (Thread.currentThread() == measuredThread && !sql.contains("room_table_modification_log"))
                         sqlLog.add(sql.toLowerCase(Locale.ROOT).replace("`", ""));
                 }, Runnable::run).build();
@@ -105,7 +108,7 @@ public final class TodayPlacementRoomTest {
             repository = new RoomRepositoryFixture(database);
             assertOrder(c, b);
             Dashboard data = repository.dashboard().execute(date);
-            assertEquals(c.id, new WidgetDashboardMapper((id, args) -> "text").map(data, date).focus.itemId);
+            assertEquals(c.id, new WidgetDashboardMapper((id, args) -> "text").map(repository.dashboard().focus(date)).focus.itemId);
             assertEquals(c.id, DashboardTexts.projection((id, args) -> "text").map(data, date).focus.actionTarget.item.id);
             move(a, MoveTodayItem.Action.RESTORE);
             assertOrder(a, c, b);
@@ -252,6 +255,65 @@ public final class TodayPlacementRoomTest {
         return sqlLog.stream().filter(sql -> sql.startsWith("insert or replace into today_placements")).count();
     }
 
+    @Test public void agendaReadsDetailsOnlyForVisibleWorkAndWidgetStopsAtFocus() {
+        var definition = new TaskDefinition("Rückstand", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null, "",
+                MissedOccurrenceMode.ACCUMULATE, List.of());
+        TaskId id = composition().catalog.create.execute(definition);
+        List<Occurrence> open = new ArrayList<>();
+        List<OccurrenceStep> steps = new ArrayList<>();
+        for (int i = 0; i <= 1000; i++) {
+            var row = new Occurrence("work-" + i, id, date.minusDays(i), TaskSlot.MORNING,
+                    OccurrenceState.OPEN, i, null);
+            open.add(row);
+            steps.add(de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(
+                    "step-" + i, row.id, 0, "Satz " + i, false, StepAmount.setsReps(2, 5), "Notiz", List.of(3)));
+        }
+        repository.today.insertOccurrences(open);
+        repository.steps.insertOccurrenceSteps(steps);
+        var hidden = add("Versteckt", TaskSlot.MORNING, date.minusDays(1200));
+        move(hidden, MoveTodayItem.Action.HIDE);
+        var deferred = add("Morgen", TaskSlot.MORNING, date.minusDays(1100));
+        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, deferred.id, null));
+        var after = add("Danach", TaskSlot.EVENING, date);
+        var history = add("Erledigt", TaskSlot.MIDDAY, date);
+        repository.today.updateOccurrence(history.complete(date));
+
+        var reader = repository.dashboard();
+        var full = reader.execute(date);
+        assertEquals(1000, full.additionalExecutions.size());
+        var expected = AgendaReference.all(full, date);
+        var focus = measureAgenda(() -> reader.focus(date));
+        assertEquals(List.of("work-1000"), stepOwners);
+        assertEquals(expected.items.get(0).key, focus.first.key);
+        assertEquals("Danach", focus.afterTitle);
+        assertEquals("step-1000", focus.first.steps.get(0).id);
+        assertFalse(focus.first.steps.get(0).done);
+        assertEquals("Notiz", focus.first.steps.get(0).note);
+
+        var agenda = measureAgenda(() -> reader.agenda(date));
+        assertEquals(List.of("work-1000", after.id), stepOwners);
+        assertEquals(expected.items.stream().map(row -> row.key).toList(),
+                agenda.items.stream().map(row -> row.key).toList());
+        repository.today.updateOccurrence(open.get(1000).endForToday(date));
+        assertEquals(after.id, measureAgenda(() -> reader.focus(date)).first.id);
+        assertEquals(List.of(after.id), stepOwners);
+    }
+
+    private <T> T measureAgenda(java.util.function.Supplier<T> load) {
+        sqlLog.clear();
+        stepOwners.clear();
+        measuredThread = Thread.currentThread();
+        T value;
+        try { value = load.get(); }
+        finally { measuredThread = null; }
+        assertFalse(sqlLog.toString(), sqlLog.stream().anyMatch(sql -> sql.contains("reward_bookings")
+                || sql.contains("from combo_progress") || sql.contains("from stats")
+                || sql.contains("lastcompletedon=") || sql.contains("select * from occurrences where state in")
+                || sql.startsWith("insert ") || sql.startsWith("delete ") || sql.startsWith("update ")));
+        return value;
+    }
+
     @Test public void accumulatedBacklogCanBeDeferredButOnlyTheVisiblePrimaryCanBeReordered() {
         var definition = new TaskDefinition("Rückstand", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null, "",
@@ -312,7 +374,7 @@ public final class TodayPlacementRoomTest {
         assertOrder(c, a, b);
         move(c, MoveTodayItem.Action.FIRST); assertOrder(c, a, b);
         Dashboard data = repository.dashboard().execute(date);
-        assertEquals(c.id, new WidgetDashboardMapper((id, args) -> "text").map(data, date).focus.itemId);
+        assertEquals(c.id, new WidgetDashboardMapper((id, args) -> "text").map(repository.dashboard().focus(date)).focus.itemId);
         assertEquals(c.id, DashboardTexts.projection((id, args) -> "text").map(data, date).focus.actionTarget.item.id);
     }
     @Test public void singleItemTraversesEmptySectionsThenHidesUntilTomorrow() {
@@ -1112,7 +1174,7 @@ public final class TodayPlacementRoomTest {
             var widgetMapper = new WidgetDashboardMapper((id, args) -> "Text");
             Dashboard dashboard = repository.dashboard().execute(date);
             assertNull(appMapper.map(dashboard, date).focus);
-            assertNull(widgetMapper.map(dashboard, date).focus);
+            assertNull(widgetMapper.map(repository.dashboard().focus(date)).focus);
             var later = appMapper.mapOverview(dashboard, date).otherTasks.get(0);
             assertEquals(occurrence.id, later.row.actionTarget.item.id);
             assertTrue(later.tomorrow);
@@ -1130,7 +1192,7 @@ public final class TodayPlacementRoomTest {
             app.today.materializeDue.execute();
             dashboard = repository.dashboard().execute(date);
             var focus = appMapper.map(dashboard, date).focus;
-            var widget = widgetMapper.map(dashboard, date).focus;
+            var widget = widgetMapper.map(repository.dashboard().focus(date)).focus;
             assertEquals(occurrence.id, focus.actionTarget.item.id);
             assertEquals(occurrence.id, widget.itemId);
             assertEquals(List.of(done, deferred), focus.steps.stream().map(step -> step.id).collect(Collectors.toList()));

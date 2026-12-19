@@ -50,8 +50,7 @@ public final class RoomTodayMovementReader implements TodayMovementReader {
                     placement.slot, placement.displayOn, placement.sortOrder, sheet.targetIds));
         }
 
-        var accumulated = new TodayQueue.AccumulatedSlots();
-        for (var ended : dao.endedSlots(day.toString())) accumulated.ended(ended.taskId, TaskSlot.fromStorage(ended.slot));
+        var accumulated = RoomTodayPlacementRepository.endedSlots(dao, day);
         var open = dao.openQueueRows();
         Map<String, LocalDate> dates = new HashMap<>();
         for (var row : open) dates.computeIfAbsent(row.scheduledOn, LocalDate::parse);
@@ -82,10 +81,7 @@ public final class RoomTodayMovementReader implements TodayMovementReader {
 
     private Map<String, List<String>> heldOccurrenceSteps(LocalDate day, List<TaskResumption> resumptions) {
         Map<String, List<String>> result = new HashMap<>();
-        Set<String> owners = new HashSet<>();
-        for (TaskResumption row : resumptions)
-            if (row.kind() == TodayPlacement.Kind.OCCURRENCE && row.isHeldOn(day) && !row.isWholeExecution())
-                owners.add(row.ownerId());
+        var owners = TodayQueue.heldOccurrences(resumptions, day);
         for (var step : ids.byId(new ArrayList<>(owners), dao::openStepsOfHeldOccurrences))
             result.computeIfAbsent(step.occurrenceId, key -> new ArrayList<>()).add(step.id);
         return result;
