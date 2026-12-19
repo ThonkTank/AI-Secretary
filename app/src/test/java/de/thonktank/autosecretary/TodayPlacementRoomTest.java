@@ -330,7 +330,7 @@ public final class TodayPlacementRoomTest {
         var definition = new TaskDefinition("Rückstand", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null, "",
                 MissedOccurrenceMode.ACCUMULATE, List.of());
-        TaskId id = composition().catalog.create.execute(definition);
+        TaskId id = composition().catalog.definitions.create(definition);
         List<Occurrence> open = new ArrayList<>();
         List<OccurrenceStep> steps = new ArrayList<>();
         for (int i = 0; i <= 1000; i++) {
@@ -391,7 +391,7 @@ public final class TodayPlacementRoomTest {
         var definition = new TaskDefinition("Rückstand", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null, "",
                 MissedOccurrenceMode.ACCUMULATE, List.of());
-        TaskId id = composition().catalog.create.execute(definition);
+        TaskId id = composition().catalog.definitions.create(definition);
         LocalDate first = date.minusDays(2);
         // SQLite BINARY orders these IDs differently from Java String.compareTo.
         String winner = "\uD800\uDC00";
@@ -419,7 +419,7 @@ public final class TodayPlacementRoomTest {
         var definition = new TaskDefinition("Rückstand", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null, "",
                 MissedOccurrenceMode.ACCUMULATE, List.of());
-        TaskId id = composition().catalog.create.execute(definition);
+        TaskId id = composition().catalog.definitions.create(definition);
         Occurrence oldest = new Occurrence("old", id, date.minusDays(2), TaskSlot.MORNING, OccurrenceState.OPEN, 0, null);
         Occurrence newest = new Occurrence("new", id, date.minusDays(1), TaskSlot.MORNING, OccurrenceState.OPEN, 0, null);
         repository.today.insertOccurrence(newest);
@@ -441,13 +441,13 @@ public final class TodayPlacementRoomTest {
         var a = add("A", TaskSlot.MORNING, date).taskId;
         var b = add("B", TaskSlot.MORNING, date).taskId;
         var c = add("C", TaskSlot.MORNING, date).taskId;
-        var update = composition().catalog.update;
-        update.setPriority(b, TaskPriority.HIGH);
+        var definitions = composition().catalog.definitions;
+        definitions.setPriority(b, TaskPriority.HIGH);
         long bOrder = repository.catalog.findTask(b).catalogOrder;
         long first = repository.catalog.findTask(a).catalogOrder;
-        update.reorderWithinPriority(c, b, false);
+        definitions.reorderWithinPriority(c, b, false);
         assertEquals(first, repository.catalog.findTask(a).catalogOrder);
-        update.reorderWithinPriority(c, a, false);
+        definitions.reorderWithinPriority(c, a, false);
         assertEquals(first, repository.catalog.findTask(c).catalogOrder);
         assertEquals(bOrder, repository.catalog.findTask(b).catalogOrder);
         assertTrue(repository.catalog.findTask(a).catalogOrder > bOrder);
@@ -563,7 +563,7 @@ public final class TodayPlacementRoomTest {
                         "", StepActivationKind.SCHEDULED),
                 new TaskStepDefinition(null, 1, "Sätze", 0, 0, StepPrescription.forAmount(StepAmount.setsReps(2, 8)),
                         "", StepActivationKind.SCHEDULED)));
-        var taskId = app.catalog.create.execute(definition);
+        var taskId = app.catalog.definitions.create(definition);
         app.today.materializeDue.execute();
         repository = new RoomRepositoryFixture(database);
         Occurrence occurrence = repository.today.openOccurrence(taskId);
@@ -749,7 +749,7 @@ public final class TodayPlacementRoomTest {
                             StepPrescription.forAmount(StepAmount.setsReps(2, 8)), "A", StepActivationKind.SCHEDULED),
                     new TaskStepDefinition(null, 1, "Dienstag", 2, 0,
                             StepPrescription.forAmount(StepAmount.none()), "B", StepActivationKind.SCHEDULED)));
-            TaskId taskId = app.catalog.create.execute(definition);
+            TaskId taskId = app.catalog.definitions.create(definition);
             app.currentDay(() -> { }).prepare();
             Occurrence original = repository.today.openOccurrence(taskId);
             var monday = repository.steps.occurrenceSteps(original.id);
@@ -845,7 +845,7 @@ public final class TodayPlacementRoomTest {
     @Test public void emptyCollapseExecutionDeferredByLaterReceivesItsFirstDueStep() {
         date = LocalDate.of(2026, 9, 14); // Monday
         var app = composition();
-        TaskId taskId = app.catalog.create.execute(new TaskDefinition("Routine", null, TaskSlot.MORNING,
+        TaskId taskId = app.catalog.definitions.create(new TaskDefinition("Routine", null, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", MissedOccurrenceMode.COLLAPSE,
                 List.of(simpleScheduled(0, "Dienstag", 2, 0))));
@@ -918,7 +918,7 @@ public final class TodayPlacementRoomTest {
                 simpleScheduled(2, "Intervall", 0, 2),
                 simpleScheduled(3, "B", 2, 0),
                 simpleScheduled(4, "D", 2, 0)));
-        TaskId taskId = app.catalog.create.execute(definition);
+        TaskId taskId = app.catalog.definitions.create(definition);
         var preparation = app.currentDay(() -> { });
         preparation.prepare();
         Occurrence original = repository.today.openOccurrence(taskId);
@@ -982,7 +982,7 @@ public final class TodayPlacementRoomTest {
     @Test public void alreadyDoneTemplateIsNotDuplicatedAndItsNextObligationKeepsExistingSemantics() {
         date = LocalDate.of(2026, 9, 14);
         var app = composition();
-        TaskId taskId = app.catalog.create.execute(new TaskDefinition("Routine", null, TaskSlot.MORNING,
+        TaskId taskId = app.catalog.definitions.create(new TaskDefinition("Routine", null, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", MissedOccurrenceMode.COLLAPSE, List.of(
                 simpleScheduled(0, "A", 1, 0), simpleScheduled(1, "C", 3, 0),
@@ -1059,10 +1059,10 @@ public final class TodayPlacementRoomTest {
         var preparation = app.currentDay(wakes::incrementAndGet);
         var partial = new TaskStepDefinition(null, 0, "Sätze", 0, 0,
                 StepPrescription.forAmount(StepAmount.setsReps(2, 8)), "", StepActivationKind.SCHEDULED);
-        TaskId independentId = app.catalog.create.execute(new TaskDefinition("Andere Routine", null,
+        TaskId independentId = app.catalog.definitions.create(new TaskDefinition("Andere Routine", null,
                 TaskSlot.MIDDAY, Recurrence.DAILY, 1, 0, TimeOfDay.MIDDAY.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", List.of(partial)));
-        TaskId retainedId = app.catalog.create.execute(new TaskDefinition("Verschoben", null,
+        TaskId retainedId = app.catalog.definitions.create(new TaskDefinition("Verschoben", null,
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES,
                 null, null, 3, null, "", MissedOccurrenceMode.COLLAPSE, List.of(
                 new TaskStepDefinition(null, 0, "A", 1, 0, partial.prescription, "", StepActivationKind.SCHEDULED),
@@ -1165,7 +1165,7 @@ public final class TodayPlacementRoomTest {
 
     @Test public void endingManyStepsPrunesOnceAndReplayDoesNotRewriteSkippedSteps() {
         var app = composition();
-        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+        var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, List.of("Morgen", "A", "B", "C", "D")));
         app.today.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(task);
@@ -1191,7 +1191,7 @@ public final class TodayPlacementRoomTest {
 
     @Test public void completionReadsOnlyItsOwnStepMarkersOnce() {
         var app = composition();
-        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+        var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, List.of("Heute", "Morgen")));
         app.today.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(task);
@@ -1239,7 +1239,7 @@ public final class TodayPlacementRoomTest {
         repository = new RoomRepositoryFixture(database);
         try {
             var app = composition();
-            TaskId taskId = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+            TaskId taskId = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                     Recurrence.ONCE, 1, 0, List.of("Erledigt", "Verschoben", "Übersprungen")));
             app.today.materializeDue.execute();
             Occurrence occurrence = repository.today.openOccurrence(taskId);
@@ -1334,8 +1334,7 @@ public final class TodayPlacementRoomTest {
     private Occurrence add(String title, TaskSlot slot, LocalDate due) {
         TaskDefinition definition = new TaskDefinition(title, null, slot, Recurrence.ONCE,
                 1, 0, 0, TaskBoundKind.FOREVER, null, null, null, null, "", Collections.emptyList());
-        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
-                repository.transactions, clock, () -> "id-" + (++sequence)).execute(definition);
+        TaskId task = repository.definitions(clock, () -> "id-" + (++sequence)).create(definition);
         Occurrence occurrence = new Occurrence("occ-" + (++sequence), task, due, slot,
                 OccurrenceState.OPEN, sequence, null);
         repository.today.insertOccurrence(occurrence); return occurrence;

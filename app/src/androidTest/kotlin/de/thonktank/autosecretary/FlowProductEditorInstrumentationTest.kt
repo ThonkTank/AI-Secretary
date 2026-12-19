@@ -95,7 +95,7 @@ class FlowProductEditorInstrumentationTest {
         val storedNote = "Parallel ergänzte Notiz"
         fun definition(name: String, note: String) = TaskDefinition(name, null, TaskSlot.MORNING,
             Recurrence.ONCE, 1, 0, 0, TaskBoundKind.FOREVER, null, null, null, null, note, emptyList())
-        val id = catalog.create.execute(definition(title, oldNote))
+        val id = catalog.definitions.create(definition(title, oldNote))
         val save = context.getString(R.string.action_save)
         try {
             ProductActivitySession(instrumentation).use { session ->
@@ -112,7 +112,7 @@ class FlowProductEditorInstrumentationTest {
                 editText(myTitle)
                 click(By.desc(context.getString(R.string.editor_next)), "Änderungen in der Zusammenfassung prüfen")
                 requireNotNull(device.wait(Until.findObject(By.desc(save)), 5_000))
-                catalog.update.execute(id, definition(storedTitle, storedNote))
+                catalog.definitions.update(id, definition(storedTitle, storedNote))
                 click(By.desc(save), "Abweichenden Stand erkennen")
                 awaitText(R.string.editor_conflict_title)
                 assertEquals(storedTitle, catalog.loadTaskCatalog.find(id).task.title)
@@ -126,7 +126,7 @@ class FlowProductEditorInstrumentationTest {
                     }, 10_000))
                 assertTrue(device.wait(Until.gone(By.res("task-editor:conflict")), 5_000))
             }
-        } finally { catalog.delete.execute(id) }
+        } finally { catalog.definitions.delete(id) }
     }
 
     private fun conflictControl(selector: BySelector): UiObject2 {
@@ -245,7 +245,7 @@ class FlowProductEditorInstrumentationTest {
             assertEquals(saved.steps.single { it.text == "Freigeben" }.id, lease.releaseStepId)
             assertTrue(lease.releaseAfterWait)
         } finally {
-            container.catalog.delete.execute(task)
+            container.catalog.definitions.delete(task)
             for (name in listOf(reserveName, machineName)) {
                 container.database.openHelper.writableDatabase.execSQL(
                     "DELETE FROM capacity_resources WHERE name=?", arrayOf(name))
@@ -311,7 +311,7 @@ class FlowProductEditorInstrumentationTest {
 
     private fun deleteTestTasks(vararg titles: String) {
         val catalog = AutoSecretaryApplication.from(instrumentation.targetContext).container().catalog
-        catalog.loadTaskCatalog.execute().items.filter { it.task.title in titles }.forEach { catalog.delete.execute(it.task.id) }
+        catalog.loadTaskCatalog.execute().items.filter { it.task.title in titles }.forEach { catalog.definitions.delete(it.task.id) }
     }
 
     private fun click(selector: BySelector, label: String) {

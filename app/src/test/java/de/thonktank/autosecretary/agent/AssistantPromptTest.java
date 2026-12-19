@@ -8,7 +8,7 @@ import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.data.local.*;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.usecase.ApplyAgentTaskChangeSet;
-import de.thonktank.autosecretary.domain.usecase.CreateTask;
+import de.thonktank.autosecretary.domain.usecase.TaskDefinitions;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
@@ -17,7 +17,6 @@ import de.thonktank.autosecretary.domain.usecase.FlowProgression;
 import de.thonktank.autosecretary.domain.usecase.RewardAccounting;
 import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
-import de.thonktank.autosecretary.domain.usecase.UpdateTask;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -233,11 +232,9 @@ public class AssistantPromptTest {
         };
         var sequence = new java.util.concurrent.atomic.AtomicInteger();
         IdGenerator ids = () -> "large-" + sequence.incrementAndGet();
-        var create = new CreateTask(tasks, steps, today, transactions, clock, ids);
-        var update = new UpdateTask(tasks, steps, today, transactions, ids, clock);
+        var writer = new TaskDefinitions(tasks, steps, today, transactions, clock, ids);
         var catalog = new LoadTaskCatalog(tasks, steps, transactions);
-        var apply = new ApplyAgentTaskChangeSet(transactions, clock, create, update,
-                new de.thonktank.autosecretary.domain.usecase.DeleteTask(tasks, transactions),
+        var apply = new ApplyAgentTaskChangeSet(writer,
                 new LoadAgentTaskCatalog(catalog::forIds), new RoomTaskWriteReceipts(database.catalog()));
 
         List<TaskStepDefinition> definitions = new ArrayList<>();
@@ -251,7 +248,7 @@ public class AssistantPromptTest {
             definitions.add(new TaskStepDefinition(null, i, i == 0 ? "a".repeat(241) : "Schritt " + i,
                     0, 0, prescription, "Notiz " + i, StepActivationKind.SCHEDULED));
         }
-        TaskId id = create.execute(new TaskDefinition("Routine", 30, TaskSlot.MORNING, Recurrence.DAILY,
+        TaskId id = writer.create(new TaskDefinition("Routine", 30, TaskSlot.MORNING, Recurrence.DAILY,
                 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null,
                 "Aufgabennotiz", definitions));
         var placements = new RoomTodayPlacementRepository(database.todayPlacements());
@@ -342,10 +339,10 @@ public class AssistantPromptTest {
             @Override public java.time.LocalTime time() { return java.time.LocalTime.NOON; }
         };
         var ids = new java.util.concurrent.atomic.AtomicInteger();
-        var create = new de.thonktank.autosecretary.domain.usecase.CreateTask(tasks,
+        var writer = new TaskDefinitions(tasks,
                 new RoomStepRepository(database, transactions), new RoomTodayRepository(database),
                 transactions, clock, () -> "routine-" + ids.incrementAndGet());
-        TaskId id = create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+        TaskId id = writer.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, titles));
         AgentTaskSnapshot snapshot = lookup.definition(id.value);
         assertNotNull(snapshot);

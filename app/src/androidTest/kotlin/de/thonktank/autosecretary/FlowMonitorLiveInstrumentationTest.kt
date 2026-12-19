@@ -50,7 +50,7 @@ class FlowMonitorLiveInstrumentationTest {
                     device.wait(Until.hasObject(By.text("$next · Bereit")), 8_000))
             }
         } finally {
-            app.catalog.delete.execute(task)
+            app.catalog.definitions.delete(task)
         }
     }
 

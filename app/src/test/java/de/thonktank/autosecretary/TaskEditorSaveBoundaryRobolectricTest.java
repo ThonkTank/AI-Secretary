@@ -45,7 +45,7 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
     }
 
     private void checkEditorRefresh(boolean failRefresh) throws Exception {
-        TaskId source = app.catalog.create.execute(TaskDefinition.basic("Vortag", TaskSlot.MORNING,
+        TaskId source = app.catalog.definitions.create(TaskDefinition.basic("Vortag", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Erster Schritt", "Zweiter Schritt")));
         app.currentDay(() -> { }).prepare();
         Occurrence before = repository.today.openOccurrence(source);
@@ -132,7 +132,7 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
     }
 
     @Test public void titleOnlySavePreservesConcurrentStepsAndExistingPlacementsWithoutRewritingThem() {
-        TaskId id = app.catalog.create.execute(TaskDefinition.basic(
+        TaskId id = app.catalog.definitions.create(TaskDefinition.basic(
                 "Lesen", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Buch holen")));
         AgentTaskSnapshot opened = app.catalog.loadAgentTaskCatalog.execute(List.of(id)).get(0);
         List<TaskStepDefinition> appended = new ArrayList<>(opened.definition.steps);

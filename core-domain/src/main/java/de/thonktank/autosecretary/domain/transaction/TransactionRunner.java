@@ -20,6 +20,11 @@ public interface TransactionRunner {
         for (String id : ids) trackExecution(Owner.OCCURRENCE, id);
     }
 
+    /** Capture timers before deleting any task in the batch. */
+    default void trackTasks(List<String> ids) {
+        for (String id : ids) trackExecution(Owner.TASK, id);
+    }
+
     /** Changes execution ownership or progress and commits dependent execution state with it. */
     default <T> T inExecutionTransaction(Owner owner, String id, Transaction<T> operation) {
         return inTransaction(() -> {

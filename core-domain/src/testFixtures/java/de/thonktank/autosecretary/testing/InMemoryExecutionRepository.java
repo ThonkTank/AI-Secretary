@@ -1,6 +1,8 @@
 package de.thonktank.autosecretary.testing;
 
 import de.thonktank.autosecretary.Clock;
+import de.thonktank.autosecretary.domain.usecase.IdGenerator;
+import de.thonktank.autosecretary.domain.usecase.TaskDefinitions;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.usecase.FlowProgression;
 import de.thonktank.autosecretary.domain.usecase.RewardAccounting;
@@ -80,6 +82,10 @@ public final class InMemoryExecutionRepository {
     public void pruneTodayPlacements() { /* This execution fixture has no placements. */ }
 
     public Set<String> hiddenToday(LocalDate day) { return java.util.Collections.emptySet(); }
+
+    public TaskDefinitions definitions(Clock clock, IdGenerator ids) {
+        return new TaskDefinitions(catalog, steps, today, transactions, clock, ids);
+    }
 
     public TodayExecution execution(Clock clock) {
         return execution(clock, ComboPolicySource.defaults());
@@ -670,10 +676,13 @@ public final class InMemoryExecutionRepository {
         return new ArrayList<>(comboObligations.values());
     }
 
-    public synchronized LocalDate lastPlannedOn(TaskId taskId) {
-        return comboObligations.values().stream()
-                .filter(row -> row.taskId.equals(taskId) && row.kind == ComboProgress.Kind.TASK)
-                .map(row -> row.scheduledOn).max(LocalDate::compareTo).orElse(null);
+    public synchronized Map<TaskId, LocalDate> lastPlannedOn(List<TaskId> taskIds) {
+        var requested = new java.util.HashSet<>(taskIds);
+        Map<TaskId, LocalDate> dates = new LinkedHashMap<>();
+        for (var row : comboObligations.values())
+            if (row.kind == ComboProgress.Kind.TASK && requested.contains(row.taskId))
+                dates.merge(row.taskId, row.scheduledOn, java.util.function.BinaryOperator.maxBy(LocalDate::compareTo));
+        return dates;
     }
 
     public synchronized List<ComboObligation> firstOpenObligations(LocalDate before) {

@@ -43,7 +43,7 @@ public interface TodayRepository extends DashboardReader {
     Occurrence earliestOpenOccurrence(TaskId taskId);
     Occurrence latestCompletedOccurrence(TaskId taskId);
     /** Most recent genuine task schedule date, including dates collapsed into one execution. */
-    LocalDate lastPlannedOn(TaskId taskId);
+    Map<TaskId, LocalDate> lastPlannedOn(List<TaskId> taskIds);
     void assignRewardBookings(String occurrenceStepId, String occurrenceId);
     /** Apply the booking and both account projections inside the caller's transaction. */
     void postReward(RewardPosting posting);

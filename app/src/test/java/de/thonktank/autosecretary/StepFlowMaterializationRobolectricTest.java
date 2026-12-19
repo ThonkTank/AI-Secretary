@@ -18,7 +18,6 @@ import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
-import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 
@@ -59,7 +58,7 @@ public final class StepFlowMaterializationRobolectricTest {
     @After public void tearDown() { database.close(); }
 
     @Test public void fourDueSeedsBecomeIdempotentCandidatesWithoutRuntimeSnapshots() {
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(laundryTask());
+        repository.definitions(clock, ids).create(laundryTask());
         Task task = repository.catalog.allTasks().get(0);
         var app = new ApplicationUseCaseComposition(database, clock, ids,
                 de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());
@@ -85,7 +84,7 @@ public final class StepFlowMaterializationRobolectricTest {
             @Override public LocalDate today() { return TODAY.minusDays(2); }
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, startedEarlier, ids).execute(laundryTask());
+        repository.definitions(startedEarlier, ids).create(laundryTask());
         Task task = repository.catalog.allTasks().get(0);
         var app = new ApplicationUseCaseComposition(database, clock, ids,
                 de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());

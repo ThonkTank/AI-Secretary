@@ -65,7 +65,7 @@ public final class StepExecutionReadTest {
         }, () -> "id-" + ++id,
                 ComboPolicySource.defaults());
         commands = app.today;
-        var task = app.catalog.create.execute(new TaskDefinition("Routine", 10, TaskSlot.MORNING,
+        var task = app.catalog.definitions.create(new TaskDefinition("Routine", 10, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", List.of(
                         StepTestFixtures.definition(null, 0, "A", 0, StepAmount.none(), ""),
