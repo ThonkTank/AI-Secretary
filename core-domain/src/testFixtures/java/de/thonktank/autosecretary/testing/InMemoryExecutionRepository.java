@@ -36,7 +36,6 @@ import de.thonktank.autosecretary.domain.today.TodayStepOrder;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
-import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
 import de.thonktank.autosecretary.domain.usecase.LoadTodayQueue;
@@ -92,7 +91,7 @@ public final class InMemoryExecutionRepository {
 
     public LoadDashboard dashboard() {
         LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, today, flows,
-                adapter(FlowGraphDefinitionRepository.class), adapter(FlowGraphRunRepository.class));
+                adapter(FlowGraphRunRepository.class));
         return new LoadDashboard(catalog, steps, today, placements, transactions, graph,
                 new LoadTodayQueue(adapter(TodayQueueReader.class), placements, graph));
     }
@@ -242,6 +241,9 @@ public final class InMemoryExecutionRepository {
     }
     public synchronized List<TaskStepTemplate> allTemplates() {
         return templatesFor(new ArrayList<>(tasks.keySet()));
+    }
+    public synchronized List<TaskStepTemplate> planningTemplatesFor(List<TaskId> taskIds) {
+        return templatesFor(taskIds);
     }
     public synchronized List<TaskStepTemplate> templatesFor(List<TaskId> taskIds) {
         Set<TaskId> selected = new HashSet<>(taskIds);

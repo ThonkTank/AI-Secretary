@@ -21,6 +21,8 @@ public interface StepRepository {
     TaskStepTemplate findTemplate(String id);
     List<TaskStepTemplate> allTemplates();
     List<TaskStepTemplate> templatesFor(List<TaskId> taskIds);
+    /** All ordinary templates, flow roots only, plus interval violations for the anchor check. */
+    List<TaskStepTemplate> planningTemplatesFor(List<TaskId> taskIds);
     Set<String> openFlowOfferIds(List<String> runtimeStepIds);
     Map<String, OccurrenceStep> openFlowOffers(List<String> runtimeStepIds);
     void insertOccurrenceSteps(List<OccurrenceStep> steps);

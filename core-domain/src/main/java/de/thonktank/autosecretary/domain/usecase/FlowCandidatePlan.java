@@ -2,7 +2,6 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.MomentSource;
 import de.thonktank.autosecretary.domain.model.*;
-import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 
 import java.time.LocalDate;
@@ -12,27 +11,16 @@ import java.util.*;
 final class FlowCandidatePlan {
     private final Map<TaskId, List<Start>> starts = new HashMap<>();
 
-    FlowCandidatePlan(List<DueDatePlanner.Plan> plans,
-                      FlowGraphDefinitionRepository graphs, FlowRepository flows) {
-        Map<TaskId, List<TaskStepTemplate>> requested = new LinkedHashMap<>();
-        for (DueDatePlanner.Plan plan : plans) {
-            if (plan.task.kind != TaskKind.FLOW) continue;
-            if (graphs == null) throw new IllegalStateException("Graph repository is required for flows");
-            if (plan.count() > 0) requested.put(plan.task.id, plan.templates);
-        }
-        if (requested.isEmpty()) return;
-        Map<TaskId, FlowGraphDefinition> definitions = graphs.loadDefinitions(requested);
+    FlowCandidatePlan(List<DueDatePlanner.Plan> plans, FlowRepository flows) {
         var pending = new ArrayList<Start>();
         Map<TaskSlot, Set<String>> selected = new EnumMap<>(TaskSlot.class);
         for (DueDatePlanner.Plan plan : plans) {
-            TaskId id = plan.task.id;
-            if (!requested.containsKey(id)) continue;
-            var graph = Objects.requireNonNull(definitions.get(id), "Missing flow definition").graph;
+            if (plan.task.kind != TaskKind.FLOW) continue;
             plan.forEachDue(due -> {
                 Set<String> roots = selected.computeIfAbsent(due.slot, ignored -> new HashSet<>());
                 for (var step : due.templates) {
-                    if (!graph.isRoot(step.id) || roots.contains(step.id)) continue;
-                    String key = "flow:" + id.value + ':' + step.id + ':' + due.scheduledOn + ':' + due.slot.storageCode;
+                    if (roots.contains(step.id)) continue;
+                    String key = "flow:" + plan.task.id.value + ':' + step.id + ':' + due.scheduledOn + ':' + due.slot.storageCode;
                     pending.add(new Start(step, due.scheduledOn, due.slot, key));
                     if (pending.size() >= 512) resolve(pending, selected, flows);
                 }
