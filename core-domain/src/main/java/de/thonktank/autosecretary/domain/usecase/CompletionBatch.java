@@ -67,8 +67,13 @@ final class CompletionBatch {
         update(task, states.completeOccurrence(occurrence, day));
     }
 
+    void harvestCondition(Task task, Occurrence occurrence) {
+        today.harvestCondition(occurrence);
+        affected.put(task.id, task);
+    }
+
     void update(Task task, Occurrence occurrence) {
-        today.updateOccurrence(occurrence);
+        today.updateOccurrenceState(occurrence);
         if (occurrence.kind != OccurrenceKind.FLOW_STEP) affected.put(task.id, task);
     }
 

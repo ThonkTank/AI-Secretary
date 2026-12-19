@@ -350,7 +350,7 @@ public final class TodayPlacementRoomTest {
         assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, deferred.id, null));
         var after = add("Danach", TaskSlot.EVENING, date);
         var history = add("Erledigt", TaskSlot.MIDDAY, date);
-        repository.today.updateOccurrence(history.complete(date));
+        repository.today.updateOccurrenceState(history.complete(date));
 
         var reader = repository.dashboard();
         var full = reader.execute(date);
@@ -368,7 +368,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(List.of("work-1000", after.id), stepOwners);
         assertEquals(expected.items.stream().map(row -> row.key).toList(),
                 agenda.items.stream().map(row -> row.key).toList());
-        repository.today.updateOccurrence(open.get(1000).endForToday(date));
+        repository.today.updateOccurrenceState(open.get(1000).endForToday(date));
         assertEquals(after.id, measureAgenda(() -> reader.focus(date)).first.id);
         assertEquals(List.of(after.id), stepOwners);
     }
@@ -431,7 +431,7 @@ public final class TodayPlacementRoomTest {
         assertTrue(mover().execute(TodayPlacement.Kind.OCCURRENCE, oldest.id, MoveTodayItem.Action.RESTORE));
         assertOrder(oldest);
 
-        repository.today.updateOccurrence(oldest.endForToday(date));
+        repository.today.updateOccurrenceState(oldest.endForToday(date));
         assertTrue(queue().isEmpty());
         assertFalse(mover().execute(TodayPlacement.Kind.OCCURRENCE, newest.id, MoveTodayItem.Action.HIDE));
         assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, newest.id, null));
@@ -515,7 +515,7 @@ public final class TodayPlacementRoomTest {
             database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
             repository = new RoomRepositoryFixture(database);
             assertOrder(b, a);
-            repository.today.updateOccurrence(b.complete(date));
+            repository.today.updateOccurrenceState(b.complete(date));
             var sql = database.getOpenHelper().getWritableDatabase();
             sql.execSQL("CREATE TRIGGER dashboard_must_not_delete BEFORE DELETE ON today_placements "
                     + "BEGIN SELECT RAISE(ABORT,'dashboard read deleted data'); END");

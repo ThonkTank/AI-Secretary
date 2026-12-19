@@ -24,18 +24,16 @@ import java.util.Map;
 public interface TodayRepository extends DashboardReader {
     void insertOccurrences(List<Occurrence> occurrences);
     void insertOccurrence(Occurrence occurrence);
-    void updateOccurrence(Occurrence occurrence);
-    void deleteOccurrence(String id);
+    /** Only state and completion day change. */
+    void updateOccurrenceState(Occurrence occurrence);
+    /** Harvesting a condition may also convert a scheduled execution to its condition identity. */
+    void harvestCondition(Occurrence occurrence);
     Occurrence findOccurrence(String id);
-    Occurrence findOccurrence(TaskId taskId, LocalDate scheduledOn, TaskSlot slot);
-    List<Occurrence> openOccurrences(TaskId taskId, LocalDate scheduledOn);
-    List<Occurrence> openOccurrences(TaskId taskId);
     Occurrence openOccurrence(TaskId taskId, TaskSlot slot);
     Occurrence openOccurrence(TaskId taskId);
     boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot);
     /** Older open non-flow executions in settlement order that may require settlement or timer reconciliation. */
     List<SettlementCandidate> settlementCandidates(LocalDate day);
-    List<Occurrence> openOccurrences(TaskSlot slot);
     /** Read in the same transaction as the planning candidates. */
     OpenWork openWork();
     /** Due collisions, today's endings and the latest open and latest overall collapse rows per slot. */

@@ -147,7 +147,7 @@ public final class MaterializeDueOccurrences {
     }
 
     private void apply(TaskCalendar task, OccurrencePlanner.Changes writes) {
-        for (Occurrence row : writes.missed) today.updateOccurrence(row);
+        for (Occurrence row : writes.missed) today.updateOccurrenceState(row);
         if (!writes.created.isEmpty()) today.insertOccurrences(writes.created);
         if (!writes.steps.isEmpty()) steps.insertOccurrenceSteps(writes.steps);
         if (!writes.obligations.isEmpty()) today.insertComboObligations(writes.obligations);

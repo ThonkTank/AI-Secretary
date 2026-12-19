@@ -18,7 +18,7 @@ import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.ScheduleExecutions;
 
 import org.junit.Test;
 
@@ -34,7 +34,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 
-public final class TaskScheduleServiceTest {
+public final class MoveScheduleEntryTest {
     @Test public void reorderReadsAndNormalizesOnlySourceAndTargetSlots() {
         ScheduleDouble store = new ScheduleDouble();
         Task morningTask = task("morning");
@@ -51,8 +51,8 @@ public final class TaskScheduleServiceTest {
         store.add(open("older", TaskId.of("no-placement"), TaskSlot.EVENING, 1));
         store.add(open("uo", untouched.id, TaskSlot.MIDDAY, 77));
 
-        ScheduleMoveResult result = new TaskScheduleService(store.catalog, store.today,
-                store.transactions).move(
+        ScheduleMoveResult result = new MoveScheduleEntry(store.catalog, store.today,
+                store.transactions).execute(
                 new ScheduleMoveRequest(ScheduleEntryId.of("m"), TaskSlot.EVENING,
                         Optional.empty()));
 
@@ -89,13 +89,13 @@ public final class TaskScheduleServiceTest {
         Task routine = task("routine");
         store.add(routine, new TaskScheduleEntry("e", routine.id, TaskSlot.EVENING, 1_024));
         store.add(routine, new TaskScheduleEntry("m", routine.id, TaskSlot.MORNING, 1_024));
-        MoveTaskPlacement move = new MoveTaskPlacement(store.catalog, store.today, store.transactions);
+        MoveScheduleEntry move = new MoveScheduleEntry(store.catalog, store.today, store.transactions);
 
-        assertEquals(ScheduleMoveResult.MOVED, move.execute(routine.id, null, TaskSlot.MIDDAY));
+        assertEquals(ScheduleMoveResult.MOVED, move.moveToEnd(routine.id, null, TaskSlot.MIDDAY));
         assertEquals(TaskSlot.MIDDAY, store.schedule.get("m").slot);
         assertEquals(List.of("m"), store.written);
         assertEquals(ScheduleMoveResult.NOT_FOUND,
-                move.execute(routine.id, TaskSlot.MORNING, TaskSlot.LATER));
+                move.moveToEnd(routine.id, TaskSlot.MORNING, TaskSlot.LATER));
         assertEquals(List.of("m"), store.written);
     }
 
@@ -133,7 +133,7 @@ public final class TaskScheduleServiceTest {
     /** Focused double: it cannot accidentally provide catalog, template, reward or global reads. */
     private static final class ScheduleDouble {
         final CatalogRepository catalog = adapter(CatalogRepository.class);
-        final TodayRepository today = adapter(TodayRepository.class);
+        final ScheduleExecutions today = adapter(ScheduleExecutions.class);
         final TransactionRunner transactions = adapter(TransactionRunner.class);
         final Map<TaskId, Task> tasks = new LinkedHashMap<>();
         final Map<String, TaskScheduleEntry> schedule = new LinkedHashMap<>();
@@ -203,27 +203,42 @@ public final class TaskScheduleServiceTest {
             }
         }
         public void deleteScheduleEntry(String id) { schedule.remove(id); }
-        public Occurrence openOccurrence(TaskId taskId, TaskSlot slot) {
-            for (Occurrence value : occurrences.values())
-                if (value.taskId.equals(taskId) && value.slot == slot
-                        && value.state == OccurrenceState.OPEN) return value;
-            return null;
+        public ScheduleExecutions.MoveSource moveSource(TaskId task, TaskSlot from, TaskSlot to) {
+            assertTrue(inTransaction);
+            var open = occurrences.values().stream().filter(row -> row.taskId.equals(task)
+                    && row.slot == from && row.kind != OccurrenceKind.FLOW_STEP && row.state == OccurrenceState.OPEN)
+                    .min(java.util.Comparator.comparing(row -> row.scheduledOn)).orElse(null);
+            if (open == null) return null;
+            boolean occupied = occurrences.values().stream().anyMatch(row -> row.taskId.equals(task)
+                    && row.slot == to && row.scheduledOn.equals(open.scheduledOn));
+            return new ScheduleExecutions.MoveSource(open.id, occupied);
         }
-        public List<Occurrence> openOccurrences(TaskSlot slot) {
+        public List<ScheduleExecutions.Order> openOrders(TaskSlot slot) {
+            assertTrue(inTransaction);
             readSlots.add(slot);
-            List<Occurrence> result = new ArrayList<>();
-            for (Occurrence value : occurrences.values())
-                if (value.slot == slot && value.state == OccurrenceState.OPEN) result.add(value);
+            List<ScheduleExecutions.Order> result = new ArrayList<>();
+            for (Occurrence row : occurrences.values()) {
+                if (row.slot != slot || row.state != OccurrenceState.OPEN) continue;
+                boolean placed = schedule.values().stream().anyMatch(entry ->
+                        entry.taskId.equals(row.taskId) && entry.slot == slot);
+                result.add(new ScheduleExecutions.Order(row.taskId, placed ? null : row.id,
+                        row.sortOrder, row.sortOrder));
+            }
             return result;
         }
-        public Occurrence findOccurrence(TaskId taskId, LocalDate date, TaskSlot slot) {
-            for (Occurrence value : occurrences.values())
-                if (value.taskId.equals(taskId) && value.scheduledOn.equals(date)
-                        && value.slot == slot) return value;
-            return null;
+        public void moveOpenOccurrence(String id, TaskSlot slot, int rank) {
+            assertTrue(inTransaction);
+            Occurrence row = occurrences.get(id);
+            occurrences.put(id, new Occurrence(id, row.taskId, row.scheduledOn, slot, row.state, rank,
+                    row.completedOn, row.kind, row.sourceKey, row.flowRunId, row.flowExecutionSequence));
         }
-        public void updateOccurrence(Occurrence occurrence) {
-            occurrences.put(occurrence.id, occurrence);
+        public void rankOpenTask(TaskId task, TaskSlot slot, int rank) {
+            for (Occurrence row : occurrences.values())
+                if (row.taskId.equals(task) && row.slot == slot && row.state == OccurrenceState.OPEN)
+                    moveOpenOccurrence(row.id, slot, rank);
+        }
+        public void rankOpenOccurrence(String id, int rank) {
+            moveOpenOccurrence(id, occurrences.get(id).slot, rank);
         }
     }
 }

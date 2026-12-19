@@ -6,7 +6,6 @@ import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
 import androidx.room.RawQuery;
-import androidx.room.Update;
 import androidx.sqlite.db.SupportSQLiteQuery;
 
 import java.util.List;
@@ -15,24 +14,30 @@ import java.util.List;
 public interface TodayDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) void insertOccurrences(List<OccurrenceEntity> rows);
     @Insert(onConflict = OnConflictStrategy.IGNORE) void insertOccurrence(OccurrenceEntity value);
-    @Update void updateOccurrence(OccurrenceEntity occurrence);
+    @Query("UPDATE occurrences SET state=:state, completedOn=:day WHERE id=:id")
+    void updateOccurrenceState(String id, String state, String day);
+    @Query("UPDATE occurrences SET state=:state, completedOn=:day, kind='CONDITION', sourceKey=:source "
+            + "WHERE id=:id")
+    void harvestCondition(String id, String state, String day, String source);
     @Query("DELETE FROM occurrences WHERE id = :id") void deleteOccurrence(String id);
     @Query("SELECT * FROM occurrences WHERE id = :id LIMIT 1") OccurrenceEntity occurrence(String id);
-    @Query("SELECT * FROM occurrences WHERE taskId = :taskId AND scheduledOn = :scheduledOn "
-            + "AND slot = :slot LIMIT 1")
-    OccurrenceEntity occurrence(String taskId, String scheduledOn, String slot);
+    class MoveSource {
+        public String id;
+        public boolean occupied;
+    }
+
+    @Query("SELECT o.id, EXISTS(SELECT 1 FROM occurrences target WHERE target.taskId=o.taskId "
+            + "AND target.slot=:targetSlot AND target.scheduledOn=o.scheduledOn) AS occupied "
+            + "FROM occurrences o WHERE o.taskId=:taskId AND o.slot=:sourceSlot AND o.state='OPEN' "
+            + "AND o.kind!='FLOW_STEP' ORDER BY o.scheduledOn LIMIT 1")
+    MoveSource moveSource(String taskId, String sourceSlot, String targetSlot);
+
     @Query("SELECT * FROM occurrences WHERE taskId = :taskId AND state = :state "
             + "AND kind != 'FLOW_STEP' LIMIT 1")
     OccurrenceEntity openForTask(String taskId, String state);
     @Query("SELECT * FROM occurrences WHERE taskId = :taskId AND slot = :slot "
             + "AND state = :state AND kind != 'FLOW_STEP' ORDER BY scheduledOn LIMIT 1")
     OccurrenceEntity openForTaskSlot(String taskId, String slot, String state);
-    @Query("SELECT * FROM occurrences WHERE taskId = :taskId AND state = :state "
-            + "AND kind != 'FLOW_STEP' ORDER BY scheduledOn, slot")
-    List<OccurrenceEntity> openOccurrencesForTask(String taskId, String state);
-    @Query("SELECT * FROM occurrences WHERE taskId = :taskId AND scheduledOn = :scheduledOn "
-            + "AND state = :state AND kind != 'FLOW_STEP'")
-    List<OccurrenceEntity> occurrences(String taskId, String scheduledOn, String state);
     @Query("SELECT EXISTS(SELECT 1 FROM occurrences WHERE taskId=:taskId AND slot=:slot AND state='OPEN')")
     boolean hasOpenOccurrenceIncludingFlow(String taskId, String slot);
 
@@ -56,9 +61,28 @@ public interface TodayDao {
 
     @Query("SELECT * FROM occurrences WHERE state = :state")
     List<OccurrenceEntity> occurrencesByState(String state);
-    @Query("SELECT * FROM occurrences WHERE state = :state AND slot = :slot "
-            + "ORDER BY sortOrder, scheduledOn, id")
-    List<OccurrenceEntity> occurrencesByStateAndSlot(String state, String slot);
+
+    class OpenOrder {
+        public String taskId, unplacedId;
+        public int firstRank, lastRank;
+    }
+
+    // Read after the placement mutation. A backlog shares one rank only while its task
+    // has a placement in this slot. Former placements need a stable, individual tail.
+    @Query("SELECT o.taskId, CASE WHEN s.id IS NULL THEN o.id END AS unplacedId, "
+            + "MIN(o.sortOrder) AS firstRank, MAX(o.sortOrder) AS lastRank "
+            + "FROM occurrences o LEFT JOIN task_schedule_entries s ON s.taskId=o.taskId AND s.slot=o.slot "
+            + "WHERE o.state='OPEN' AND o.slot=:slot GROUP BY o.taskId, unplacedId "
+            + "ORDER BY firstRank, MIN(o.scheduledOn), unplacedId")
+    List<OpenOrder> openOrders(String slot);
+
+    @Query("UPDATE occurrences SET slot=:slot, sortOrder=:rank WHERE id=:id AND state='OPEN'")
+    void moveOpenOccurrence(String id, String slot, int rank);
+    @Query("UPDATE occurrences SET sortOrder=:rank WHERE taskId=:taskId AND slot=:slot "
+            + "AND state='OPEN' AND sortOrder!=:rank")
+    void rankOpenTask(String taskId, String slot, int rank);
+    @Query("UPDATE occurrences SET sortOrder=:rank WHERE id=:id AND state='OPEN'")
+    void rankOpenOccurrence(String id, int rank);
 
     class OpenSlot {
         public String taskId, slot, firstDate;

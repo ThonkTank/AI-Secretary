@@ -88,6 +88,12 @@ final class RoomRepositoryFixture {
                 .stream().map(row -> row.toDomain()).toList();
     }
 
+    Occurrence findOccurrence(TaskId task, LocalDate day, TaskSlot slot) {
+        return occurrences(task).stream()
+                .filter(row -> row.slot == slot && row.scheduledOn.equals(day))
+                .findFirst().orElse(null);
+    }
+
     List<Occurrence> occurrences(TaskId task) {
         return history.occurrencesForTask(task.value).stream().map(new TaskEntityMapper()::toDomain).toList();
     }

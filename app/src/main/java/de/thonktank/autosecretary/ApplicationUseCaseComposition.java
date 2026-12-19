@@ -19,9 +19,7 @@ import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepositor
 import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
-import de.thonktank.autosecretary.domain.schedule.MoveTaskPlacement;
 import de.thonktank.autosecretary.domain.steps.TransferTaskSteps;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.usecase.AddTodayStep;
@@ -89,7 +87,7 @@ final class ApplicationUseCaseComposition {
         transactions = roomTransactions;
         CatalogRepository catalogRepository = new RoomCatalogRepository(database);
         StepRepository stepRepository = new RoomStepRepository(database, transactions);
-        TodayRepository todayRepository = new RoomTodayRepository(database);
+        var todayRepository = new RoomTodayRepository(database);
         var placements = new RoomTodayPlacementRepository(database.todayPlacements());
         FlowRepository flowRepository = new RoomFlowRepository(database);
 
@@ -113,7 +111,6 @@ final class ApplicationUseCaseComposition {
         LoadAgentTaskCatalog loadAgentTaskCatalog = new LoadAgentTaskCatalog(loadTaskCatalog::forIds);
         var receipts = new RoomTaskWriteReceipts(database.catalog());
         catalog = new CatalogUseCases(taskDefinitions,
-                new MoveTaskPlacement(catalogRepository, todayRepository, transactions),
                 loadTaskCatalog,
                 new MoveScheduleEntry(catalogRepository, todayRepository, transactions),
                 new TransferTaskSteps(catalogRepository, stepRepository, todayRepository, transactions),
