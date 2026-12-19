@@ -186,7 +186,7 @@ public final class AddTodayStepRobolectricTest {
         String occurrenceId = occurrence(task).id;
         assertUnavailable("missing", "missing");
         assertNotNull(cases.today.addTodayStep.loadIfAvailable(occurrenceId));
-        db.today().deleteOccurrence(occurrenceId);
+        db.occurrences().deleteOccurrence(occurrenceId);
         assertUnavailable("deleted-occurrence", occurrenceId);
 
         TaskId secondTask = seed();

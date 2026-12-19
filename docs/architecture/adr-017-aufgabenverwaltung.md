@@ -3,6 +3,10 @@
 - Status: angenommen
 - Datum: 2026-08-21
 
+Die Bezeichnungen der Schnittstellen und Ansichten dokumentieren den damaligen Stand.
+Die [Architekturkarte](architecture-map.md#today-datenfluss) beschreibt die heutigen
+Schreibrechte für Ausführungen, Schritttransfers und Buchungen.
+
 ## Kontext
 
 Der Heute-Tab ist absichtlich auf das Abarbeiten bereits materialisierter Vorkommen optimiert.

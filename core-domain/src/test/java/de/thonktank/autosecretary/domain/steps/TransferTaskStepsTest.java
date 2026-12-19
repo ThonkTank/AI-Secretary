@@ -2,7 +2,6 @@ package de.thonktank.autosecretary.domain.steps;
 
 import static org.junit.Assert.assertEquals;
 
-import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.StepAmount;
 import de.thonktank.autosecretary.domain.model.Task;
@@ -14,7 +13,7 @@ import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.StepRewardTransfer;
 
 import org.junit.Test;
 
@@ -38,11 +37,12 @@ public final class TransferTaskStepsTest {
         store.templates.put("step", de.thonktank.autosecretary.testing.StepTestFixtures.template("step", source.id, 0,
                 "Schritt", 0, StepAmount.none(), ""));
 
-        StepTransferResult result = new TransferTaskSteps(store.catalog, store.steps, store.today,
+        StepTransferResult result = new TransferTaskSteps(store.catalog, store.steps, store,
                 store.transactions).execute(new StepMoveRequest(
                 TaskStepId.of("step"), target.id, Optional.empty()));
 
         assertEquals(StepTransferResult.DEFINITION_ONLY_FOR_FUTURE, result);
+        assertEquals(target.id, store.accountTarget);
         assertEquals(target.id, store.templates.get("step").taskId);
     }
 
@@ -96,14 +96,13 @@ public final class TransferTaskStepsTest {
                 null, "");
     }
 
-    private static final class StepDouble {
+    private static final class StepDouble implements StepRewardTransfer {
         final CatalogRepository catalog = adapter(CatalogRepository.class);
         final StepRepository steps = adapter(StepRepository.class);
-        final TodayRepository today = adapter(TodayRepository.class);
         final TransactionRunner transactions = adapter(TransactionRunner.class);
         final Map<TaskId, Task> tasks = new LinkedHashMap<>();
         final Map<String, TaskStepTemplate> templates = new LinkedHashMap<>();
-        final Map<String, ComboProgress> combos = new LinkedHashMap<>();
+        TaskId accountTarget;
 
         private <T> T adapter(Class<T> port) {
             return port.cast(Proxy.newProxyInstance(port.getClassLoader(), new Class<?>[]{port},
@@ -138,7 +137,12 @@ public final class TransferTaskStepsTest {
             for (var value : values) templates.put(value.id, value);
         }
         public List<OpenStepOrder> openStepOrders(TaskId source, TaskId target) { return List.of(); }
-        public ComboProgress combo(String ownerId) { return combos.get(ownerId); }
-        public void putCombo(ComboProgress combo) { combos.put(combo.ownerId, combo); }
+        @Override public void moveStepAccount(String templateId, TaskId target) {
+            assertEquals("step", templateId);
+            accountTarget = target;
+        }
+        @Override public void assignRewardBookings(String stepId, String occurrenceId) {
+            throw new AssertionError("A definition-only move cannot transfer execution bookings");
+        }
     }
 }

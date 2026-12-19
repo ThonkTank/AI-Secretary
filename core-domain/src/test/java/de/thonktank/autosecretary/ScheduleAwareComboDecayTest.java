@@ -232,7 +232,7 @@ public final class ScheduleAwareComboDecayTest {
 
         Fixture(ComboPolicy policy) {
             ComboPolicySource source = () -> policy;
-            decay = new ApplyComboDecay(repository.today, repository.transactions, clock, source);
+            decay = new ApplyComboDecay(repository, repository.transactions, clock, source);
         }
 
         OccurrenceStep createIntervalTaskAndMaterialize() {

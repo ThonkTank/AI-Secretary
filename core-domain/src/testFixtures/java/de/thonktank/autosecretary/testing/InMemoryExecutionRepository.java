@@ -35,7 +35,9 @@ import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.steps.OpenStepOrder;
 import de.thonktank.autosecretary.domain.steps.StepPositionCompaction;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
+import de.thonktank.autosecretary.domain.repository.RewardRepository;
+import de.thonktank.autosecretary.domain.repository.ComboDecayRepository;
 import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
@@ -65,10 +67,11 @@ import java.lang.reflect.Proxy;
  * Cross-use-case execution store for completion acceptance tests. Management use cases use
  * focused schedule/step doubles and cannot reach this aggregate by accident.
  */
-public final class InMemoryExecutionRepository {
+public final class InMemoryExecutionRepository implements OccurrenceRepository, RewardRepository, ComboDecayRepository {
     public final CatalogRepository catalog = adapter(CatalogRepository.class);
     public final StepRepository steps = adapter(StepRepository.class);
-    public final TodayRepository today = adapter(TodayRepository.class);
+    public final OccurrenceRepository today = this;
+    public final RewardRepository rewards = this;
     public final TodayPlacementRepository placements = adapter(TodayPlacementRepository.class);
     public final FlowRepository flows = adapter(FlowRepository.class);
     public final TransactionRunner transactions = adapter(TransactionRunner.class);
@@ -97,13 +100,13 @@ public final class InMemoryExecutionRepository {
 
     public TodayExecution execution(Clock clock, ComboPolicySource policies) {
         return new TodayExecution(catalog, steps, today, placements, transactions, clock,
-                new RewardAccounting(catalog, today, policies), FlowProgression.NONE, StepExecutionService.RestPause.NONE);
+                new RewardAccounting(catalog, rewards, policies), FlowProgression.NONE, StepExecutionService.RestPause.NONE);
     }
 
     public LoadDashboard dashboard() {
-        LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, today, flows,
+        LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, rewards, flows,
                 adapter(FlowGraphRunRepository.class));
-        return new LoadDashboard(catalog, steps, today, placements, transactions, graph,
+        return new LoadDashboard(catalog, steps, today, rewards, placements, transactions, graph,
                 new LoadTodayQueue(adapter(TodayQueueReader.class), placements, graph));
     }
 
@@ -555,16 +558,6 @@ public final class InMemoryExecutionRepository {
             updates.add(new TodayStepPositionUpdate(rows.get(index).id, index));
         updateOccurrenceStepPositions(updates);
     }
-    public synchronized void assignRewardBookings(String occurrenceStepId,
-                                                             String occurrenceId) {
-        bookings.replaceAll((id, value) -> occurrenceStepId.equals(value.occurrenceStepId)
-                ? new RewardBooking(value.id, value.transactionId, value.originOccurrenceId, occurrenceId,
-                        value.occurrenceStepId, value.ownerId, value.kind, value.target,
-                        value.xpDelta, value.comboPointDelta, value.bookedOn, value.reversesBookingId,
-                        value.plannedXp)
-                : value);
-    }
-
     public synchronized int xp() { return xp; }
     public synchronized void setXp(int value) { xp = Math.max(0, value); }
     public synchronized ComboProgress combo(String ownerId) { return combos.get(ownerId); }

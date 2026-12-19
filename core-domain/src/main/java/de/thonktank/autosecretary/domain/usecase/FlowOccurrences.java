@@ -32,13 +32,13 @@ final class FlowOccurrences {
     }
 
     private final StepRepository steps;
-    private final TodayRepository today;
+    private final OccurrenceRepository today;
     private final FlowRepository flows;
     private final FlowGraphRunRepository runs;
     private final IdGenerator ids;
     private final StepSnapshotFactory snapshots;
 
-    FlowOccurrences(StepRepository steps, TodayRepository today, FlowRepository flows,
+    FlowOccurrences(StepRepository steps, OccurrenceRepository today, FlowRepository flows,
                     FlowGraphRunRepository runs, IdGenerator ids) {
         this.steps = steps;
         this.today = today;

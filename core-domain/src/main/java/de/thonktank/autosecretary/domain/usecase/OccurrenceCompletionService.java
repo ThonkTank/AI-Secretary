@@ -13,7 +13,7 @@ import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.usecase.CompletionBatch.CompletionInput;
@@ -31,7 +31,7 @@ import java.util.function.Predicate;
 public final class OccurrenceCompletionService {
     private final CatalogRepository catalog;
     private final StepRepository steps;
-    private final TodayRepository today;
+    private final OccurrenceRepository today;
     private final TodayPlacementRepository placements;
     private final DatedCommands commands;
     private final RewardAccounting rewards;
@@ -39,7 +39,7 @@ public final class OccurrenceCompletionService {
     private final FlowProgression flows;
 
     OccurrenceCompletionService(CatalogRepository catalog, StepRepository steps,
-                                TodayRepository today, TodayPlacementRepository placements,
+                                OccurrenceRepository today, TodayPlacementRepository placements,
                                 DatedCommands commands, RewardAccounting rewards,
                                 CompletionStateMachine states, FlowProgression flows) {
         this.catalog = catalog;
@@ -89,12 +89,12 @@ public final class OccurrenceCompletionService {
 
     private CompletionSnapshot.Result forHarvest(Occurrence occurrence, Task task, LocalDate day) {
         return new CompletionSnapshot.Result(occurrence, task, day, steps.occurrenceSteps(occurrence.id),
-                today.harvestBalance(occurrence.id));
+                rewards.balances().harvestBalance(occurrence.id));
     }
 
     private CompletionSnapshot.Before snapshot(Occurrence occurrence, Task task, LocalDate day) {
         return new CompletionSnapshot.Before(occurrence, task, day, steps.occurrenceSteps(occurrence.id),
-                today.completionLedger(occurrence.id));
+                rewards.balances().completionLedger(occurrence.id));
     }
 
     /** The caller has excluded every occurrence with a whole or step resumption. */
@@ -170,7 +170,7 @@ public final class OccurrenceCompletionService {
             List<TaskResumption> newSkips = new ArrayList<>();
             boolean continuing = current.stream().anyMatch(step -> !step.done && held.contains(step.id));
             var before = new CompletionSnapshot.Before(occurrence, task, day, current,
-                    today.completionLedger(occurrence.id));
+                    rewards.balances().completionLedger(occurrence.id));
             var writes = batch();
             var result = writes.completeSteps(before, CompletionInput.POSITIVE_ACTUALS, held, () -> transactionId);
             if (continuing) for (OccurrenceStep step : result.steps) {
@@ -277,7 +277,7 @@ public final class OccurrenceCompletionService {
         };
         if (blocked) return RewardReceipt.none();
         boolean endedToday = occurrence.state == OccurrenceState.ENDED_FOR_TODAY;
-        var balance = today.harvestBalance(occurrence.id);
+        var balance = rewards.balances().harvestBalance(occurrence.id);
         RewardReceipt receipt = RewardReceipt.none();
         boolean reopenCondition = false;
         if (balance.activeCompletionId == null) {
@@ -286,7 +286,7 @@ public final class OccurrenceCompletionService {
                     && balance.remaining() == 0;
             if (!endedToday && !completedWithZeroXp) return receipt;
         } else {
-            RewardBooking original = today.findRewardBooking(balance.activeCompletionId);
+            RewardBooking original = rewards.balances().findRewardBooking(balance.activeCompletionId);
             receipt = rewards.reverse(occurrence, original, day);
             reopenCondition = task.ongoing && task.conditionDone;
             if (reopenCondition) task = task.reopenCondition();

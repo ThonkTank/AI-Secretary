@@ -11,7 +11,7 @@ import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.repository.PlanningCatalog;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
@@ -33,7 +33,7 @@ import java.util.Set;
 public final class MaterializeDueOccurrences {
     private final PlanningCatalog catalog;
     private final StepRepository steps;
-    private final TodayRepository today;
+    private final OccurrenceRepository today;
     private final TodayPlacementRepository placements;
     private final TransactionRunner transactions;
     private final Clock clock;
@@ -42,14 +42,14 @@ public final class MaterializeDueOccurrences {
     private final FlowRepository flows;
 
     public MaterializeDueOccurrences(PlanningCatalog catalog, StepRepository steps,
-                              TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
+                              OccurrenceRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock, IdGenerator ids) {
         this(catalog, steps, today, placements, flows, transactions, clock,
                 new SystemMomentSource(), ids);
     }
 
     public MaterializeDueOccurrences(PlanningCatalog catalog, StepRepository steps,
-                              TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
+                              OccurrenceRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock,
                               MomentSource moments, IdGenerator ids) {
         this.catalog = catalog;

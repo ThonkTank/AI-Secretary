@@ -16,7 +16,7 @@ public final class GraphFlowRuntime implements FlowProgression {
         return occurrence.kind != OccurrenceKind.FLOW_STEP;
     }
     private final CatalogRepository catalog;
-    private final TodayRepository today;
+    private final OccurrenceRepository today;
     private final FlowRepository flows;
     private final FlowGraphDefinitionRepository definitions;
     private final FlowGraphRunRepository runs;
@@ -29,7 +29,7 @@ public final class GraphFlowRuntime implements FlowProgression {
     private final StepCompletion completion;
     private final RewardAccounting rewards;
 
-    public GraphFlowRuntime(CatalogRepository catalog, StepRepository steps, TodayRepository today,
+    public GraphFlowRuntime(CatalogRepository catalog, StepRepository steps, OccurrenceRepository today,
                             FlowRepository flows, FlowGraphDefinitionRepository definitions,
                             FlowGraphRunRepository runs, TransactionRunner transactions,
                             Clock clock, MomentSource moments, IdGenerator ids, RewardAccounting rewards) {
@@ -39,7 +39,7 @@ public final class GraphFlowRuntime implements FlowProgression {
         execution = new FlowGraphExecution(ids);
         occurrences = new FlowOccurrences(steps, today, flows, runs, ids);
         this.rewards = rewards;
-        completion = new StepCompletion(steps, today, rewards, new CompletionStateMachine());
+        completion = new StepCompletion(steps, rewards, new CompletionStateMachine());
     }
 
     public Result start(String candidateId, Long chosenDelayMillis) {
@@ -199,7 +199,7 @@ public final class GraphFlowRuntime implements FlowProgression {
     }
 
     private long earnedTau(FlowGraphRun run, String sourceId) {
-        long total = today.vesselXpForFlowStep(run.id, ComboProgress.stepOwner(sourceId));
+        long total = rewards.balances().vesselXpForFlowStep(run.id, ComboProgress.stepOwner(sourceId));
         if (total < 0L) throw new IllegalStateException("Flow step reward ledger is negative");
         return total;
     }
@@ -212,7 +212,7 @@ public final class GraphFlowRuntime implements FlowProgression {
 
     private RewardReceipt credit(FlowGraphExecution.Change change, Occurrence occurrence, LocalDate day) {
         if (change.paymentKey == null) return RewardReceipt.none();
-        RewardBooking prior = today.findRewardBooking(change.paymentKey);
+        RewardBooking prior = rewards.balances().findRewardBooking(change.paymentKey);
         if (prior != null) return RewardReceipt.of(prior);
         if (change.paymentTau == 0L) return RewardReceipt.none();
         Task task = Objects.requireNonNull(catalog.findTask(change.run.taskId));

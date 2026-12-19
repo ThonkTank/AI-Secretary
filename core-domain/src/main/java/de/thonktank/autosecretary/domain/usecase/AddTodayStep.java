@@ -4,7 +4,7 @@ import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TaskWriteReceipts;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.OccurrenceReader;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 import java.util.Collections;
@@ -28,13 +28,13 @@ public final class AddTodayStep {
 
     private final CatalogRepository catalog;
     private final StepRepository steps;
-    private final TodayRepository today;
+    private final OccurrenceReader today;
     private final TransactionRunner transactions;
     private final IdGenerator ids;
     private final StepSnapshotFactory snapshots;
     private final TaskWriteReceipts receipts;
 
-    public AddTodayStep(CatalogRepository catalog, StepRepository steps, TodayRepository today,
+    public AddTodayStep(CatalogRepository catalog, StepRepository steps, OccurrenceReader today,
                         TransactionRunner transactions, IdGenerator ids, TaskWriteReceipts receipts) {
         this.catalog = catalog;
         this.steps = steps;

@@ -71,7 +71,7 @@ public final class TaskManagementFeatureRobolectricTest {
                     if (Thread.currentThread() == measuring) queries.add(sql.trim());
                 }, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
-        transfers = new TransferTaskSteps(repository.catalog, repository.steps, repository.today, repository.transactions);
+        transfers = new TransferTaskSteps(repository.catalog, repository.steps, repository.rewards, repository.transactions);
         ids = new SequenceIds();
         clock = new Clock() {
             @Override public LocalDate today() { return TODAY; }
@@ -124,8 +124,8 @@ public final class TaskManagementFeatureRobolectricTest {
                     assertEquals(1, repository.openComboObligations(account, TaskSlot.MORNING).size());
             }
         }
-        new ApplyComboDecay(repository.today, repository.transactions, clock).execute(TODAY.plusDays(1));
-        assertTrue(repository.today.openComboObligations().stream().allMatch(row -> row.slot == TaskSlot.EVENING));
+        new ApplyComboDecay(repository.rewards, repository.transactions, clock).execute(TODAY.plusDays(1));
+        assertTrue(repository.rewards.openComboObligations().stream().allMatch(row -> row.slot == TaskSlot.EVENING));
     }
 
     @Test public void orderReconciliationGroupsBacklogsAndOnlyWritesChangedOpenRanks() {
@@ -183,7 +183,7 @@ public final class TaskManagementFeatureRobolectricTest {
         repository.today.insertOccurrence(conflict);
         assertEquals(ScheduleMoveResult.REJECTED_TODAY_SLOT_OCCUPIED, command.execute(request));
         assertEquals(TaskSlot.MORNING, repository.catalog.findScheduleEntry(entry.id).slot);
-        database.today().deleteOccurrence(conflict.id);
+        database.occurrences().deleteOccurrence(conflict.id);
 
         var sql = database.getOpenHelper().getWritableDatabase();
         sql.execSQL("CREATE TRIGGER stop_tail BEFORE UPDATE ON occurrences WHEN OLD.id='newer' "
@@ -238,8 +238,13 @@ public final class TaskManagementFeatureRobolectricTest {
         de.thonktank.autosecretary.domain.model.RewardReceipt receipt =
                 repository.execution(clock).steps.toggleStep(snapshot.id);
         String bookingId = receipt.bookings.get(0).id;
-        int xpBefore = repository.today.xp();
-        int comboBefore = repository.today.combo("step:" + moving.id).points;
+        int xpBefore = repository.rewards.xp();
+        var comboBefore = repository.rewards.combo(snapshot.comboOwnerId);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER reject_account_replacement BEFORE INSERT ON combo_progress "
+                + "BEGIN SELECT RAISE(ABORT,'transfer cannot recreate accounts'); END");
+        sql.execSQL("CREATE TRIGGER reject_balance_update BEFORE UPDATE OF ownerId,kind,points,settledThroughOn "
+                + "ON combo_progress BEGIN SELECT RAISE(ABORT,'transfer cannot change balances'); END");
 
         assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED,
                 transfers.execute(new StepMoveRequest(
@@ -248,18 +253,20 @@ public final class TaskManagementFeatureRobolectricTest {
         TaskStepTemplate moved = repository.steps.templates(target.id).stream()
                 .filter(value -> value.id.equals(moving.id)).findFirst().orElseThrow();
         assertNotNull(moved);
-        assertEquals(target.id, repository.today.combo("step:" + moving.id).taskId);
+        assertEquals(target.id, repository.rewards.combo("step:" + moving.id).taskId);
         OccurrenceStep movedSnapshot = repository.steps.findOccurrenceStep(snapshot.id);
         assertEquals(targetOccurrence.id, movedSnapshot.occurrenceId);
         assertTrue(movedSnapshot.done);
-        assertTrue(repository.today.rewardBookings(targetOccurrence.id).stream()
+        assertTrue(repository.rewards.rewardBookings(targetOccurrence.id).stream()
                 .anyMatch(value -> snapshot.id.equals(value.occurrenceStepId)));
         assertEquals("The immutable ledger row keeps its original occurrence",
-                sourceOccurrence.id, database.today().ledgerRewardBooking(bookingId).occurrenceId);
-        assertEquals(xpBefore, repository.today.xp());
-        assertEquals(comboBefore, repository.today.combo("step:" + moving.id).points);
-        assertEquals("step:" + moving.id,
-                repository.today.combo("step:" + moving.id).ownerId);
+                sourceOccurrence.id, database.rewards().ledgerRewardBooking(bookingId).occurrenceId);
+        assertEquals(xpBefore, repository.rewards.xp());
+        var comboAfter = repository.rewards.combo(snapshot.comboOwnerId);
+        assertEquals(comboBefore.points, comboAfter.points);
+        assertEquals(comboBefore.settledThroughOn, comboAfter.settledThroughOn);
+        assertEquals(comboBefore.kind, comboAfter.kind);
+        assertEquals(comboBefore.ownerId, comboAfter.ownerId);
     }
 
     @Test public void deletingFormerSourcePreservesTransferredRewardUntilActualOwnerIsDeleted() {
@@ -309,7 +316,7 @@ public final class TaskManagementFeatureRobolectricTest {
                     new StepMoveRequest(TaskStepId.of(moving.id), owner.id, java.util.Optional.empty())));
         }
         Occurrence effective = occurrence(owner.id);
-        List<RewardBooking> before = repository.today.rewardBookings(effective.id);
+        List<RewardBooking> before = repository.rewards.rewardBookings(effective.id);
         assertEquals(undo ? 2 : 1, before.size());
         assertTrue(before.stream().anyMatch(value -> value.id.equals(earned.id)));
         if (undo) assertTrue(before.stream().anyMatch(value -> value.id.equals(reversal.id)));
@@ -325,7 +332,7 @@ public final class TaskManagementFeatureRobolectricTest {
         assertEquals(null, repository.catalog.findTask(source.id));
         assertEquals(effective.id, repository.steps.findOccurrenceStep(snapshot.id).occurrenceId);
         assertEquals(!undo, repository.steps.findOccurrenceStep(snapshot.id).done);
-        List<RewardBooking> after = repository.today.rewardBookings(effective.id);
+        List<RewardBooking> after = repository.rewards.rewardBookings(effective.id);
         assertEquals("Former owner deletion must not erase transferred ledger evidence",
                 before.size(), after.size());
         for (RewardBooking expected : before) {
@@ -343,18 +350,18 @@ public final class TaskManagementFeatureRobolectricTest {
             assertEquals(expected.bookedOn, actual.bookedOn);
             assertEquals(expected.reversesBookingId, actual.reversesBookingId);
             assertEquals(expected.plannedXp, actual.plannedXp);
-            RewardBooking byId = repository.today.findRewardBooking(expected.id);
+            RewardBooking byId = repository.rewards.findRewardBooking(expected.id);
             assertNotNull(byId);
             assertEquals(actual.originOccurrenceId, byId.originOccurrenceId);
             assertEquals(actual.effectiveOccurrenceId, byId.effectiveOccurrenceId);
         }
         assertEquals(before.stream().map(value -> value.id).collect(java.util.stream.Collectors.toList()),
-                repository.today.rewardBookings(Arrays.asList(effective.id)).stream()
+                repository.rewards.rewardBookings(Arrays.asList(effective.id)).stream()
                         .map(value -> value.id).collect(java.util.stream.Collectors.toList()));
 
         definitions.delete(owner.id);
-        assertEquals(null, repository.today.findRewardBooking(earned.id));
-        if (undo) assertEquals(null, repository.today.findRewardBooking(reversal.id));
+        assertEquals(null, repository.rewards.findRewardBooking(earned.id));
+        if (undo) assertEquals(null, repository.rewards.findRewardBooking(reversal.id));
     }
 
     @Test public void swappingStepsInsideOneTaskKeepsIdsAndReordersTheOpenSnapshot() {
@@ -648,8 +655,8 @@ public final class TaskManagementFeatureRobolectricTest {
         assertEquals(rightOccurrence.id,
                 repository.steps.findOccurrenceStep(firstSnapshot.id).occurrenceId);
         assertEquals(leftOccurrence.id,
-                database.today().ledgerRewardBooking(bookingId).occurrenceId);
-        assertTrue(repository.today.rewardBookings(rightOccurrence.id).stream()
+                database.rewards().ledgerRewardBooking(bookingId).occurrenceId);
+        assertTrue(repository.rewards.rewardBookings(rightOccurrence.id).stream()
                 .anyMatch(value -> value.id.equals(bookingId)));
     }
 
@@ -743,11 +750,11 @@ public final class TaskManagementFeatureRobolectricTest {
         var failure = org.junit.Assert.assertThrows(RuntimeException.class, () -> transfers.execute(request));
         assertTrue(failure.toString(), failure.toString().contains("transfer failure"));
         assertEquals(source.id, repository.steps.findTemplate(step.sourceTemplateId).taskId);
-        assertEquals(source.id, repository.today.combo(step.comboOwnerId).taskId);
+        assertEquals(source.id, repository.rewards.combo(step.comboOwnerId).taskId);
         assertEquals(step.occurrenceId, repository.steps.findOccurrenceStep(step.id).occurrenceId);
         assertEquals(1, repository.steps.findOccurrenceStep(original.get(1).id).position);
         assertEquals(1, repository.steps.occurrenceSteps(occurrence(target.id).id).size());
-        assertEquals(step.occurrenceId, repository.today.findRewardBooking(booking).effectiveOccurrenceId);
+        assertEquals(step.occurrenceId, repository.rewards.findRewardBooking(booking).effectiveOccurrenceId);
     }
 
     @Test public void moveUsesOneReadForAllOpenPositionsAndWritesFinalPositionsOnce() {

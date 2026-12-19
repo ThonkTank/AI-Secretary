@@ -15,7 +15,7 @@ import java.util.StringJoiner;
 final class RoomDecayPeriods {
     private static final int BATCH = RoomIdQueries.LIMIT / 3;
 
-    static List<ComboDecayPeriod> pending(TodayDao dao, List<ComboDecayPeriod> periods) {
+    static List<ComboDecayPeriod> pending(RewardDao dao, List<ComboDecayPeriod> periods) {
         List<ComboDecayPeriod> result = new ArrayList<>();
         for (int start = 0; start < periods.size(); start += BATCH) {
             List<ComboDecayPeriod> batch = periods.subList(start, Math.min(start + BATCH, periods.size()));

@@ -275,8 +275,8 @@ public final class UseCaseRobolectricTest {
                 OccurrenceState.OPEN, 0, null));
         database.steps().insertOccurrenceSteps(List.of(new OccurrenceStepEntity("moved", "open",
                 0, "Transfer", false, "SETS_REPS", 2, 8, null, "", "", null, "step:original")));
-        repository.today.putCombo(new ComboProgress("step:original", old, ComboProgress.Kind.STEP, 7, yesterday));
-        repository.today.putCombo(new ComboProgress(ComboProgress.taskOwner(old), old,
+        repository.rewards.putCombo(new ComboProgress("step:original", old, ComboProgress.Kind.STEP, 7, yesterday));
+        repository.rewards.putCombo(new ComboProgress(ComboProgress.taskOwner(old), old,
                 ComboProgress.Kind.TASK, 3, yesterday));
 
         queries.clear();
@@ -360,7 +360,7 @@ public final class UseCaseRobolectricTest {
             database.steps().putRepetitionResults(results);
             rows.clear();
             results.clear();
-            if (count > 0) repository.today.putCombo(new ComboProgress("step:step-" + (count - 1),
+            if (count > 0) repository.rewards.putCombo(new ComboProgress("step:step-" + (count - 1),
                     task, ComboProgress.Kind.STEP, 4, TODAY));
             queries.clear();
             Dashboard dashboard = repository.dashboard().execute(TODAY);
@@ -585,7 +585,7 @@ public final class UseCaseRobolectricTest {
         org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException.class,
                 app.today.materializeDue::execute);
         assertTrue(repository.occurrences(task).isEmpty());
-        assertTrue(repository.today.openComboObligations().isEmpty());
+        assertTrue(repository.rewards.openComboObligations().isEmpty());
         assertEquals(first, repository.catalog.findTask(task).calendar.nextDueOn);
         db.execSQL("DROP TRIGGER reject_last");
         assertTrue(app.today.materializeDue.execute());
@@ -593,7 +593,7 @@ public final class UseCaseRobolectricTest {
         assertEquals(1, repository.occurrences(task).size());
         var owner = repository.today.openOccurrence(task);
         assertEquals(1, repository.steps.occurrenceSteps(owner.id).size());
-        var obligations = repository.today.openComboObligations();
+        var obligations = repository.rewards.openComboObligations();
         assertEquals(2000, obligations.size());
         assertTrue(obligations.stream().allMatch(row -> owner.id.equals(row.occurrenceId)));
         assertEquals(TODAY.plusDays(1), repository.catalog.findTask(task).calendar.nextDueOn);
@@ -615,7 +615,7 @@ public final class UseCaseRobolectricTest {
         org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException.class,
                 app.today.materializeDue::execute);
         assertTrue(repository.occurrences(task).isEmpty());
-        assertTrue(repository.today.openComboObligations().isEmpty());
+        assertTrue(repository.rewards.openComboObligations().isEmpty());
         assertEquals(first, repository.catalog.findTask(task).calendar.nextDueOn);
         assertEquals(Integer.valueOf(300), repository.catalog.findTask(task).calendar.remainingCount);
         db.execSQL("DROP TRIGGER reject_last");
@@ -625,7 +625,7 @@ public final class UseCaseRobolectricTest {
         assertEquals(300, rows.size());
         assertEquals(300, rows.stream().map(row -> row.scheduledOn).distinct().count());
         assertEquals(300, repository.steps.occurrenceStepsFor(rows.stream().map(row -> row.id).toList()).size());
-        assertEquals(600, repository.today.openComboObligations().size());
+        assertEquals(600, repository.rewards.openComboObligations().size());
         assertEquals(Integer.valueOf(0), repository.catalog.findTask(task).calendar.remainingCount);
     }
 
@@ -644,7 +644,7 @@ public final class UseCaseRobolectricTest {
         assertTrue(app.today.materializeDue.execute());
         assertNull(repository.catalog.findTask(task).calendar.nextDueOn);
         assertTrue(repository.today.planningOccurrences(TODAY).isEmpty());
-        assertEquals(1, database.today().openWork().size());
+        assertEquals(1, database.occurrences().openWork().size());
         var open = repository.today.openWork();
         assertTrue(open.startedBefore(TODAY.minusDays(999)));
         assertFalse(open.startedBefore(TODAY.minusDays(1000)));
@@ -653,7 +653,7 @@ public final class UseCaseRobolectricTest {
         assertFalse(app.today.materializeDue.execute());
         assertFalse(repository.catalog.findTask(task).archived);
         assertEquals(1001, repository.occurrences(task).size());
-        assertTrue(repository.today.openComboObligations().isEmpty());
+        assertTrue(repository.rewards.openComboObligations().isEmpty());
     }
 
     @Test public void collapseKeepsLatestOpenInStorageOrderAlongsideNewerHistory() {
@@ -855,9 +855,9 @@ public final class UseCaseRobolectricTest {
         complete.completeOccurrence(occurrence.id);
 
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
-        assertEquals(10, repository.today.xp());
-        assertEquals(2, repository.today.combo("task:" + occurrence.taskId.value).points);
-        assertEquals(2, repository.today.combo(repository.steps.findOccurrenceStep(stepId).comboOwnerId).points);
+        assertEquals(10, repository.rewards.xp());
+        assertEquals(2, repository.rewards.combo("task:" + occurrence.taskId.value).points);
+        assertEquals(2, repository.rewards.combo(repository.steps.findOccurrenceStep(stepId).comboOwnerId).points);
     }
 
     @Test public void deferMovesSelectedTaskToSectionEnd() {
@@ -927,13 +927,13 @@ public final class UseCaseRobolectricTest {
         assertNull(reader.focus(TODAY).first);
         assertTrue(repository.catalog.findTask(ongoing.id).archived);
         assertTrue(repository.catalog.findTask(ongoing.id).conditionDone);
-        assertEquals(10, repository.today.xp());
+        assertEquals(10, repository.rewards.xp());
 
         Occurrence completion = repository.occurrences(ongoing.id).get(0);
         assertEquals(OccurrenceKind.CONDITION, completion.kind);
         assertEquals(RewardBooking.Kind.CONDITION_COMPLETION,
-                repository.today.rewardBookings(completion.id).get(0).kind);
-        assertEquals(10, repository.today.rewardBookings(completion.id).stream()
+                repository.rewards.rewardBookings(completion.id).get(0).kind);
+        assertEquals(10, repository.rewards.rewardBookings(completion.id).stream()
                 .filter(value -> value.target
                         == de.thonktank.autosecretary.domain.model.RewardBooking.Target.HEAD)
                 .mapToInt(value -> value.xpDelta).sum());
@@ -943,7 +943,7 @@ public final class UseCaseRobolectricTest {
         assertFalse(repository.catalog.findTask(ongoing.id).archived);
         assertFalse(repository.catalog.findTask(ongoing.id).conditionDone);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(completion.id).state);
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
     }
 
     @Test public void rolloverReadsOneExecutionRegardlessOfPartialStepCount() {
@@ -953,7 +953,7 @@ public final class UseCaseRobolectricTest {
             queries.clear();
             assertTrue(settlement.execute());
             assertTrue(count + " steps used " + queries.size() + " reads", queries.size() <= 20);
-            var bookings = repository.today.rewardBookings(occurrence);
+            var bookings = repository.rewards.rewardBookings(occurrence);
             assertEquals(count + 1, bookings.size());
             assertEquals(count + 1, bookings.stream().map(row -> row.transactionId).distinct().count());
             assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence).state);
@@ -981,7 +981,7 @@ public final class UseCaseRobolectricTest {
         assertEquals(320, commands.completeRemainingSteps(fill).xp);
         assertCompletionReads();
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(fill).state);
-        assertEquals(320, repository.today.xp());
+        assertEquals(320, repository.rewards.xp());
         for (var step : repository.steps.occurrenceSteps(fill))
             assertEquals(List.of(5, 10), step.repetitionProgress.repetitions());
 
@@ -1018,7 +1018,7 @@ public final class UseCaseRobolectricTest {
         repository.today.insertComboObligations(obligations);
         obligationWriteBinds.clear();
         repository.transactions.inTransaction(() -> {
-            repository.today.resolveAssignedObligations(owners, occurrence, slot, TODAY);
+            repository.rewards.resolveAssignedObligations(owners, occurrence, slot, TODAY);
             return null;
         });
         assertEquals(List.of(999, lastBindings), obligationWriteBinds);
@@ -1060,7 +1060,7 @@ public final class UseCaseRobolectricTest {
         }
         assertEquals(List.of(6, 6, 10), reads);
         assertEquals(1000, repository.today.openOccurrences().size());
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
     }
 
     @Test public void rolloverReadsSharedAccountsAndFinalScheduleOnceAcrossPositiveExecutions() {
@@ -1075,11 +1075,11 @@ public final class UseCaseRobolectricTest {
             // Room asks for changes() after each update. This counts reads of application data.
             reads.add((int) queries.stream().filter(sql -> !sql.equals("SELECT changes()")).count());
             assertEquals(TODAY.minusDays(count + 1), repository.catalog.findTask(task).lastScheduledOn);
-            assertEquals(2 * count, repository.today.combo(ComboProgress.taskOwner(task)).points);
+            assertEquals(2 * count, repository.rewards.combo(ComboProgress.taskOwner(task)).points);
             assertNull(repository.today.openOccurrence(task));
         }
         assertEquals(List.of(9, 9), reads);
-        assertEquals(82, repository.today.combo("step:shared").points);
+        assertEquals(82, repository.rewards.combo("step:shared").points);
         assertFalse(settlement.execute());
     }
 
@@ -1105,8 +1105,8 @@ public final class UseCaseRobolectricTest {
         sql.execSQL("CREATE TRIGGER reject_projection BEFORE UPDATE ON tasks "
                 + "WHEN NEW.id='" + tasks.get(39).value + "' BEGIN SELECT RAISE(ABORT,'projection'); END");
         org.junit.Assert.assertThrows(RuntimeException.class, () -> settlement.execute());
-        assertEquals(0, repository.today.xp());
-        assertEquals(80, repository.today.openComboObligations().size());
+        assertEquals(0, repository.rewards.xp());
+        assertEquals(80, repository.rewards.openComboObligations().size());
         assertEquals(40, repository.today.openOccurrences().size());
         assertNull(repository.catalog.findTask(tasks.get(0)).lastCompletedOn);
 
@@ -1114,8 +1114,8 @@ public final class UseCaseRobolectricTest {
         queries.clear();
         assertTrue(settlement.execute());
         assertEquals(10, queries.stream().filter(query -> !query.equals("SELECT changes()")).count());
-        assertEquals(120, repository.today.xp());
-        assertTrue(repository.today.openComboObligations().isEmpty());
+        assertEquals(120, repository.rewards.xp());
+        assertTrue(repository.rewards.openComboObligations().isEmpty());
         for (TaskId id : tasks) assertEquals(TODAY, repository.catalog.findTask(id).lastCompletedOn);
         assertFalse(settlement.execute());
     }
@@ -1156,13 +1156,13 @@ public final class UseCaseRobolectricTest {
                 + "WHEN NEW.effectiveOccurrenceId='past-10' AND NEW.target='HEAD' "
                 + "BEGIN SELECT RAISE(ABORT,'second harvest'); END");
         org.junit.Assert.assertThrows(RuntimeException.class, () -> settlement.execute());
-        assertEquals(0, repository.today.xp());
-        assertNull(repository.today.combo("step:shared"));
-        assertNull(repository.today.combo(ComboProgress.taskOwner(task)));
+        assertEquals(0, repository.rewards.xp());
+        assertNull(repository.rewards.combo("step:shared"));
+        assertNull(repository.rewards.combo(ComboProgress.taskOwner(task)));
         for (int day : List.of(2, 10)) {
             assertFalse(repository.steps.findOccurrenceStep("step-" + day).done);
             assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence("past-" + day).state);
-            assertTrue(repository.today.rewardBookings("past-" + day).isEmpty());
+            assertTrue(repository.rewards.rewardBookings("past-" + day).isEmpty());
         }
 
         db.execSQL("DROP TRIGGER reject_second");
@@ -1171,19 +1171,19 @@ public final class UseCaseRobolectricTest {
         assertEquals(1, queries.stream().filter(sql -> sql.contains(" AS activeDay")).count());
         assertFalse(queries.stream().anyMatch(sql -> sql.startsWith("SELECT * FROM reward_bookings")));
         assertFalse(repository.steps.findOccurrenceStep("step-3").done);
-        assertTrue(repository.today.rewardBookings("past-3").isEmpty());
+        assertTrue(repository.rewards.rewardBookings("past-3").isEmpty());
         assertEquals(3, earnedHeadXp("past-2"));
         assertEquals(6, earnedHeadXp("past-10"));
-        assertEquals(9, repository.today.xp());
-        assertEquals(4, repository.today.combo("step:shared").points);
-        assertEquals(4, repository.today.combo(ComboProgress.taskOwner(task)).points);
+        assertEquals(9, repository.rewards.xp());
+        assertEquals(4, repository.rewards.combo("step:shared").points);
+        assertEquals(4, repository.rewards.combo(ComboProgress.taskOwner(task)).points);
         assertEquals(TODAY.minusDays(2), repository.catalog.findTask(task).lastScheduledOn);
         assertFalse(settlement.execute());
-        assertEquals(9, repository.today.xp());
+        assertEquals(9, repository.rewards.xp());
     }
 
     private int earnedHeadXp(String occurrence) {
-        return repository.today.rewardBookings(occurrence).stream()
+        return repository.rewards.rewardBookings(occurrence).stream()
                 .filter(row -> row.target == RewardBooking.Target.HEAD).mapToInt(row -> row.xpDelta).sum();
     }
 
@@ -1242,7 +1242,7 @@ public final class UseCaseRobolectricTest {
                 && sql.contains("slot=") && sql.contains("state='OPEN'")));
         assertEquals(OccurrenceState.ENDED_FOR_TODAY, repository.today.findOccurrence(ended.id).state);
 
-        database.today().deleteOccurrence("same");
+        database.occurrences().deleteOccurrence("same");
         assertTrue(repository.dashboard().execute(TODAY).tasks.get(0).undoAvailable);
         commands.undoOccurrence(ended.id);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(ended.id).state);
@@ -1261,14 +1261,14 @@ public final class UseCaseRobolectricTest {
         repository.today.insertOccurrence(older); repository.today.insertOccurrence(newer);
         var complete = repository.execution(clock).occurrences;
         complete.completeOccurrence(older.id); complete.completeOccurrence(newer.id);
-        assertEquals(30, repository.today.xp());
+        assertEquals(30, repository.rewards.xp());
         assertEquals(TODAY.plusDays(1), repository.catalog.findTask(task.id).calendar.nextDueOn);
 
         queries.clear();
         RewardReceipt undo = repository.execution(clock).occurrences.undoOccurrence(older.id);
 
         assertEquals(-15, undo.xp);
-        assertEquals(15, repository.today.xp());
+        assertEquals(15, repository.rewards.xp());
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(older.id).state);
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(newer.id).state);
         assertEquals(TODAY.plusDays(1), repository.catalog.findTask(task.id).calendar.nextDueOn);

@@ -85,12 +85,12 @@ class DatabaseInvalidationSourceTest {
 
         try {
             database.runInTransaction {
-                database.today().putStats(StatsEntity(10))
-                database.today().putStats(StatsEntity(20))
+                database.rewards().putStats(StatsEntity(10))
+                database.rewards().putStats(StatsEntity(20))
             }
 
             assertEquals(setOf("stats"), emissions.next())
-            assertEquals(20, database.today().stats()?.xp)
+            assertEquals(20, database.rewards().stats()?.xp)
         } finally {
             emissions.cancel()
         }
@@ -104,7 +104,7 @@ class DatabaseInvalidationSourceTest {
         try {
             try {
                 database.runInTransaction {
-                    database.today().putStats(StatsEntity(99))
+                    database.rewards().putStats(StatsEntity(99))
                     throw ExpectedRollback()
                 }
             } catch (_: ExpectedRollback) {
@@ -113,7 +113,7 @@ class DatabaseInvalidationSourceTest {
             yield()
 
             assertTrue(emissions.tryReceive().isFailure)
-            assertNull(database.today().stats())
+            assertNull(database.rewards().stats())
         } finally {
             emissions.cancel()
         }
@@ -128,13 +128,13 @@ class DatabaseInvalidationSourceTest {
                 day, null, null, null, 0L, false, null, "NONE",
                 null, null, null, null, ""
             ))
-            database.today().insertOccurrence(OccurrenceEntity("source", "task", day, "OPEN", 0, null))
-            database.today().insertOccurrence(OccurrenceEntity("target", "task", "2026-09-13", "OPEN", 1, null))
+            database.occurrences().insertOccurrence(OccurrenceEntity("source", "task", day, "OPEN", 0, null))
+            database.occurrences().insertOccurrence(OccurrenceEntity("target", "task", "2026-09-13", "OPEN", 1, null))
             database.steps().insertOccurrenceSteps(listOf(OccurrenceStepEntity(
                 "step", "source", 0, "Step", true, "NONE", null, null, null,
                 "", "", null, "task"
             )))
-            database.today().insertRewardBooking(RewardBookingEntity(
+            database.rewards().insertRewardBooking(RewardBookingEntity(
                 "booking", "transaction", "source", "source", "step", "task",
                 "STEP_COMPLETION", "VESSEL", 5, 1, day, null, 5
             ))
@@ -146,7 +146,7 @@ class DatabaseInvalidationSourceTest {
             try {
                 database.runInTransaction {
                     database.steps().relocateOccurrenceStep("step", "target", 0)
-                    database.today().assignRewardBookings("step", "target")
+                    database.rewards().assignRewardBookings("step", "target")
                     throw ExpectedRollback()
                 }
             } catch (_: ExpectedRollback) {
@@ -154,18 +154,18 @@ class DatabaseInvalidationSourceTest {
             }
             yield()
             assertTrue(emissions.tryReceive().isFailure)
-            assertEquals("source", database.today().ledgerRewardBooking("booking").effectiveOccurrenceId)
+            assertEquals("source", database.rewards().ledgerRewardBooking("booking").effectiveOccurrenceId)
 
             database.runInTransaction {
                 database.steps().relocateOccurrenceStep("step", "target", 0)
-                database.today().assignRewardBookings("step", "target")
+                database.rewards().assignRewardBookings("step", "target")
             }
             assertEquals(setOf("occurrence_steps", "reward_bookings"), emissions.next())
-            val booking = database.today().ledgerRewardBooking("booking")
+            val booking = database.rewards().ledgerRewardBooking("booking")
             assertEquals("source", booking.occurrenceId)
             assertEquals("target", booking.effectiveOccurrenceId)
-            assertTrue(database.today().rewardBookings("source").isEmpty())
-            assertEquals("booking", database.today().rewardBookings("target").single().id)
+            assertTrue(database.rewards().rewardBookings("source").isEmpty())
+            assertEquals("booking", database.rewards().rewardBookings("target").single().id)
         } finally {
             emissions.cancel()
         }

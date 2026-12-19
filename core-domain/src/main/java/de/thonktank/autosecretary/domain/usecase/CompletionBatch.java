@@ -7,7 +7,7 @@ import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
 import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 
 import java.time.LocalDate;
@@ -20,13 +20,13 @@ import java.util.function.Supplier;
 
 /** A single command or day settlement. Post in execution order, project once from final rows. */
 final class CompletionBatch {
-    private final TodayRepository today;
+    private final OccurrenceRepository today;
     private final StepRepository steps;
     private final CompletionStateMachine states;
     private final Map<TaskId, Task> affected = new LinkedHashMap<>();
     final RewardAccounting.Batch accounts;
 
-    CompletionBatch(TodayRepository today, StepRepository steps, RewardAccounting rewards,
+    CompletionBatch(OccurrenceRepository today, StepRepository steps, RewardAccounting rewards,
                     CompletionStateMachine states) {
         this.today = today;
         this.steps = steps;

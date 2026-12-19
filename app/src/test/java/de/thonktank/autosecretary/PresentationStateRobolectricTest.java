@@ -1104,7 +1104,7 @@ public final class PresentationStateRobolectricTest {
         assertEquals(2, value().rewards.pending.size());
         assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, second),
                 value().rewards.pending.get(1).source);
-        assertEquals(2, repository.today.rewardBookings(occurrence).size());
+        assertEquals(2, repository.rewards.rewardBookings(occurrence).size());
     }
 
     @Test public void todayCommandFailuresRetainTheirFeedbackPolicyAndAllowRetry() {
@@ -1142,7 +1142,7 @@ public final class PresentationStateRobolectricTest {
 
         assertFalse(repository.steps.findOccurrenceStep(first).done);
         assertFalse(repository.steps.findOccurrenceStep(second).done);
-        assertTrue(repository.today.rewardBookings(occurrence).isEmpty());
+        assertTrue(repository.rewards.rewardBookings(occurrence).isEmpty());
 
         viewModel.dispatch(TodayAction.toggleStep(first));
         viewModel.dispatch(TodayAction.advanceStep(second));
@@ -1152,7 +1152,7 @@ public final class PresentationStateRobolectricTest {
         assertTrue(value().runningActions.isEmpty());
         assertTrue(value().requests.isEmpty());
         assertEquals(2, value().rewards.pending.size());
-        assertEquals(2, repository.today.rewardBookings(occurrence).size());
+        assertEquals(2, repository.rewards.rewardBookings(occurrence).size());
         assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, second),
                 value().rewards.pending.get(1).source);
     }
@@ -1260,7 +1260,7 @@ public final class PresentationStateRobolectricTest {
         TaskManagementViewModel management = newTaskManagementViewModel(new SavedStateHandle());
         try {
             databaseQueries.clear();
-            database.today().putStats(new de.thonktank.autosecretary.data.local.StatsEntity(20));
+            database.rewards().putStats(new de.thonktank.autosecretary.data.local.StatsEntity(20));
             refreshDatabase();
             assertFalse(databaseQueries.stream().anyMatch(sql -> sql.trim().equalsIgnoreCase("select * from tasks")));
 

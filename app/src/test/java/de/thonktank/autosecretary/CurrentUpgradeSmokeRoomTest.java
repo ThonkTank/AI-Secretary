@@ -251,7 +251,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                             + " FROM reward_bookings b ORDER BY b.id"));
                     assertEquals(stats, rows(sql, "SELECT * FROM stats ORDER BY id"));
                     assertEquals(combos, rows(sql, "SELECT * FROM combo_progress ORDER BY ownerId"));
-                    var repo = new de.thonktank.autosecretary.data.local.RoomTodayRepository(migrated);
+                    var repo = new de.thonktank.autosecretary.data.local.RoomRewardRepository(migrated);
                     assertEquals(sourceIds, repo.rewardBookings(source).stream().map(b -> b.id)
                             .collect(java.util.stream.Collectors.toList()));
                     assertEquals(targetIds, repo.rewardBookings(target).stream().map(b -> b.id)
@@ -348,14 +348,15 @@ public final class CurrentUpgradeSmokeRoomTest {
             AppDatabase migrated = openMigrated(context, name);
             try {
                 var sql = migrated.getOpenHelper().getWritableDatabase();
-                var repo = new de.thonktank.autosecretary.data.local.RoomTodayRepository(migrated);
+                var repo = new de.thonktank.autosecretary.data.local.RoomRewardRepository(migrated);
+                var executions = new de.thonktank.autosecretary.data.local.RoomOccurrenceRepository(migrated);
                 var useCases = new ApplicationUseCaseComposition(migrated, clock,
                         () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
                 assertEquals(expected, rows(sql, evidence));
                 assertEquals(41, repo.xp());
                 assertEquals(1, repo.combo(owner).points);
                 assertEquals(0, repo.combo(taskOwner).points);
-                assertEquals("OPEN", repo.findOccurrence(target).state.name());
+                assertEquals("OPEN", executions.findOccurrence(target).state.name());
                 assertEquals(1, count(sql, "SELECT done FROM occurrence_steps WHERE id='" + step + "'"));
                 assertEquals(initialNet, repo.rewardBookings(target).stream().mapToInt(b -> b.xpDelta).sum());
 
@@ -386,7 +387,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                 var harvest = useCases.today.occurrences.collectReadyOccurrence(target);
                 assertEquals(harvestXp, harvest.xp);
                 assertEquals(zeroHarvest ? 0 : 1, harvest.bookings.size());
-                assertEquals("COMPLETED", repo.findOccurrence(target).state.name());
+                assertEquals("COMPLETED", executions.findOccurrence(target).state.name());
                 assertEquals(41 + harvestXp, repo.xp());
                 assertEquals(0, useCases.today.occurrences.collectReadyOccurrence(target).xp);
                 assertEquals(expected, rows(sql, evidence));
@@ -395,23 +396,24 @@ public final class CurrentUpgradeSmokeRoomTest {
             AppDatabase reopened = openMigrated(context, name);
             try {
                 var sql = reopened.getOpenHelper().getWritableDatabase();
-                var repo = new de.thonktank.autosecretary.data.local.RoomTodayRepository(reopened);
+                var repo = new de.thonktank.autosecretary.data.local.RoomRewardRepository(reopened);
+                var executions = new de.thonktank.autosecretary.data.local.RoomOccurrenceRepository(reopened);
                 var useCases = new ApplicationUseCaseComposition(reopened, clock,
                         () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
                 assertEquals(expected, rows(sql, evidence));
                 assertEquals(renewed, repo.findRewardBooking(newReversal).reversesBookingId);
                 assertEquals(10, repo.findRewardBooking(newEarned).xpDelta);
-                assertEquals("COMPLETED", repo.findOccurrence(target).state.name());
+                assertEquals("COMPLETED", executions.findOccurrence(target).state.name());
                 assertEquals(41 + harvestXp, repo.xp());
                 var undo = useCases.today.occurrences.undoOccurrence(target);
                 assertEquals(-harvestXp, undo.xp);
                 assertEquals(zeroHarvest ? 0 : 1, undo.bookings.size());
-                assertEquals("OPEN", repo.findOccurrence(target).state.name());
+                assertEquals("OPEN", executions.findOccurrence(target).state.name());
                 assertEquals(1, count(sql, "SELECT done FROM occurrence_steps WHERE id='" + step + "'"));
                 assertEquals(41, repo.xp());
                 assertEquals(0, repo.combo(taskOwner).points);
                 assertEquals(harvestXp, useCases.today.occurrences.collectReadyOccurrence(target).xp);
-                assertEquals("COMPLETED", repo.findOccurrence(target).state.name());
+                assertEquals("COMPLETED", executions.findOccurrence(target).state.name());
                 assertEquals(41 + harvestXp, repo.xp());
                 assertEquals(zeroHarvest ? 0 : 3, count(sql, "SELECT COUNT(*) FROM reward_bookings "
                         + "WHERE target='HEAD' AND effectiveOccurrenceId='" + target + "'"));
@@ -733,7 +735,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                 assertEquals(positive ? -7 : 0, undo.xp);
                 assertEquals(positive ? 1 : 0, undo.bookings.size());
                 if (positive) assertEquals("old-harvest", undo.bookings.get(0).reversesBookingId);
-                assertEquals(41, repository.today.xp());
+                assertEquals(41, repository.rewards.xp());
                 assertEquals("OPEN", repository.today.findOccurrence(target).state.name());
                 for (List<String> row : expectedTarget)
                     row.set(2, Integer.toString(java.util.Arrays.asList(order).indexOf(row.get(0).substring(9))));
@@ -747,7 +749,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                 var taskId = de.thonktank.autosecretary.domain.model.TaskId.of(task);
                 assertEquals(expectedTarget, rows(sql, targetRows));
                 var move = new de.thonktank.autosecretary.domain.steps.TransferTaskSteps(
-                        repository.catalog, repository.steps, repository.today, repository.transactions);
+                        repository.catalog, repository.steps, repository.rewards, repository.transactions);
                 var result = move.execute(new de.thonktank.autosecretary.domain.steps.StepMoveRequest(
                         de.thonktank.autosecretary.domain.model.TaskStepId.of("template-c"), taskId,
                         java.util.Optional.of(de.thonktank.autosecretary.domain.model.TaskStepId.of("template-a"))));
@@ -757,8 +759,8 @@ public final class CurrentUpgradeSmokeRoomTest {
                 assertEquals(List.of("snapshot-c", "snapshot-a", "snapshot-b"),
                         repository.steps.occurrenceSteps(target).stream().map(row -> row.id).toList());
                 assertEquals(expectedOther, rows(sql, otherRows));
-                assertEquals(positive ? 3 : 0, repository.today.rewardBookings(target).size());
-                assertEquals(41, repository.today.xp());
+                assertEquals(positive ? 3 : 0, repository.rewards.rewardBookings(target).size());
+                assertEquals(41, repository.rewards.xp());
                 try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
             } finally { reopened.close(); }
         } finally { context.deleteDatabase(name); }

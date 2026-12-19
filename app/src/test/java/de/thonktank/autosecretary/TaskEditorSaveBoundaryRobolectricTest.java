@@ -54,9 +54,9 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
         String unfinishedStep = originalSteps.get(1).id;
         app.today.steps.toggleStep(step);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(before.id).state);
-        assertTrue(repository.today.rewardBookings(before.id).stream().anyMatch(
+        assertTrue(repository.rewards.rewardBookings(before.id).stream().anyMatch(
                 booking -> booking.target == RewardBooking.Target.VESSEL && booking.xpDelta > 0));
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
 
         day = day.plusDays(1);
         var wakes = new java.util.concurrent.atomic.AtomicInteger();
@@ -93,15 +93,15 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
                     repository.today.findOccurrence(before.id).state);
             assertTrue(repository.steps.findOccurrenceStep(step).done);
             assertFalse(repository.steps.findOccurrenceStep(unfinishedStep).done);
-            var head = repository.today.rewardBookings(before.id).stream()
+            var head = repository.rewards.rewardBookings(before.id).stream()
                     .filter(booking -> booking.target == RewardBooking.Target.HEAD).toList();
             assertEquals(1, head.size());
             assertTrue(head.get(0).xpDelta > 0);
-            assertEquals(head.get(0).xpDelta, repository.today.xp());
+            assertEquals(head.get(0).xpDelta, repository.rewards.xp());
             app.currentDay(() -> { }).prepare();
             assertEquals(1L, repository.catalog.allTasks().stream()
                     .filter(task -> task.title.equals("Neue Aufgabe")).count());
-            assertEquals(head.get(0).xpDelta, repository.today.xp());
+            assertEquals(head.get(0).xpDelta, repository.rewards.xp());
         } finally {
             editor.onCleared();
             assertTrue(worker.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS));

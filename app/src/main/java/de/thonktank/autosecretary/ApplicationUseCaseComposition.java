@@ -8,7 +8,8 @@ import de.thonktank.autosecretary.data.local.RoomStepRepository;
 import de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts;
 import de.thonktank.autosecretary.data.local.RoomTodayQueueReader;
 import de.thonktank.autosecretary.data.local.RoomTodayPlacementRepository;
-import de.thonktank.autosecretary.data.local.RoomTodayRepository;
+import de.thonktank.autosecretary.data.local.RoomOccurrenceRepository;
+import de.thonktank.autosecretary.data.local.RoomRewardRepository;
 import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
 import de.thonktank.autosecretary.data.local.RoomFlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.data.local.RoomFlowGraphRunRepository;
@@ -87,7 +88,8 @@ final class ApplicationUseCaseComposition {
         transactions = roomTransactions;
         CatalogRepository catalogRepository = new RoomCatalogRepository(database);
         StepRepository stepRepository = new RoomStepRepository(database, transactions);
-        var todayRepository = new RoomTodayRepository(database);
+        var occurrenceRepository = new RoomOccurrenceRepository(database);
+        var rewardRepository = new RoomRewardRepository(database);
         var placements = new RoomTodayPlacementRepository(database.todayPlacements());
         FlowRepository flowRepository = new RoomFlowRepository(database);
 
@@ -95,47 +97,48 @@ final class ApplicationUseCaseComposition {
                 new RoomFlowGraphDefinitionRepository(database, stepRepository);
         FlowGraphRunRepository graphRuns =
                 new RoomFlowGraphRunRepository(database);
-        var rewards = new RewardAccounting(catalogRepository, todayRepository, policies);
+        var rewards = new RewardAccounting(catalogRepository, rewardRepository, policies);
         GraphFlowRuntime flowRuntime =
                 new GraphFlowRuntime(catalogRepository,
-                        stepRepository, todayRepository, flowRepository, definitions, graphRuns,
+                        stepRepository, occurrenceRepository, flowRepository, definitions, graphRuns,
                         transactions, clock, moments, ids, rewards);
         LoadGraphFlowSheets graphSheets =
-                new LoadGraphFlowSheets(stepRepository, todayRepository, flowRepository, graphRuns);
+                new LoadGraphFlowSheets(stepRepository, rewardRepository, flowRepository, graphRuns);
 
-        var taskDefinitions = new TaskDefinitions(catalogRepository, stepRepository, todayRepository,
+        var taskDefinitions = new TaskDefinitions(catalogRepository, stepRepository, occurrenceRepository,
                 transactions, clock, ids);
         LoadTaskCatalog loadTaskCatalog = new LoadTaskCatalog(catalogRepository, stepRepository, transactions);
         LoadAgentTaskCatalog loadAgentTaskCatalog = new LoadAgentTaskCatalog(loadTaskCatalog::forIds);
         var receipts = new RoomTaskWriteReceipts(database.catalog());
         catalog = new CatalogUseCases(taskDefinitions,
                 loadTaskCatalog,
-                new MoveScheduleEntry(catalogRepository, todayRepository, transactions),
-                new TransferTaskSteps(catalogRepository, stepRepository, todayRepository, transactions),
+                new MoveScheduleEntry(catalogRepository, occurrenceRepository, transactions),
+                new TransferTaskSteps(catalogRepository, stepRepository, rewardRepository, transactions),
                 new SaveTaskConfiguration(taskDefinitions, receipts), loadAgentTaskCatalog,
                 new ApplyAgentTaskChangeSet(taskDefinitions,
                         loadAgentTaskCatalog, receipts));
 
         var queue = new LoadTodayQueue(new RoomTodayQueueReader(database), placements, graphSheets);
-        LoadDashboard dashboard = new LoadDashboard(catalogRepository, stepRepository, todayRepository, placements,
+        LoadDashboard dashboard = new LoadDashboard(catalogRepository, stepRepository, occurrenceRepository,
+                rewardRepository, placements,
                 transactions, graphSheets, queue);
         StepExecutionService.RestPause restPause = timers == null
                 ? StepExecutionService.RestPause.NONE
                 : new RoomSetRest(database, roomTransactions, timers.sessionStarter(), restDefaultSeconds);
-        var execution = new TodayExecution(catalogRepository, stepRepository, todayRepository,
+        var execution = new TodayExecution(catalogRepository, stepRepository, occurrenceRepository,
                 placements, transactions, clock, rewards, flowRuntime, restPause);
         var stepEdits = new RoomStepEditRepository(database);
         today = new TodayUseCases(execution,
-                new MoveTodayStep(stepRepository, todayRepository, transactions),
-                new ApplyComboDecay(todayRepository, transactions, clock, policies),
-                new MaterializeDueOccurrences(catalogRepository, stepRepository, todayRepository, placements,
+                new MoveTodayStep(stepRepository, occurrenceRepository, transactions),
+                new ApplyComboDecay(rewardRepository, transactions, clock, policies),
+                new MaterializeDueOccurrences(catalogRepository, stepRepository, occurrenceRepository, placements,
                         flowRepository, transactions, clock, moments, ids),
                 dashboard, new MoveTodayItem(
                         placements, queue, transactions, clock),
                 new EditStepNote(stepEdits, transactions),
                 new EditStep(stepEdits, transactions),
                 new AddTodayStep(
-                        catalogRepository, stepRepository, todayRepository, transactions, ids, receipts),
+                        catalogRepository, stepRepository, occurrenceRepository, transactions, ids, receipts),
                 new RemoveTodayStep(stepRepository, stepEdits, transactions));
 
         flows = new FlowUseCases(flowRuntime,

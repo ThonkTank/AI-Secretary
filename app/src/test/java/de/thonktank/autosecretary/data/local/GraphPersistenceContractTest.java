@@ -560,7 +560,7 @@ public final class GraphPersistenceContractTest {
     }
 
     private void occurrence(String id, String runId, String state, String template, boolean done) {
-        room.today().insertOccurrence(new OccurrenceEntity(id, "task", DATE.toString(), state, 51,
+        room.occurrences().insertOccurrence(new OccurrenceEntity(id, "task", DATE.toString(), state, 51,
                 state.equals("OPEN") ? null : DATE.toString(), "MORNING", "FLOW_STEP", "occ-" + id, runId, 1));
         room.steps().insertOccurrenceSteps(List.of(new OccurrenceStepEntity(id + "-step", id, 0, "Ausführung", done,
                 "NONE", null, null, null, "Notiz", "", template, "step:" + template)));

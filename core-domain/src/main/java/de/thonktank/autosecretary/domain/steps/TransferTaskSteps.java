@@ -1,15 +1,13 @@
 package de.thonktank.autosecretary.domain.steps;
 
-import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.StepRewardTransfer;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import static de.thonktank.autosecretary.domain.steps.StepTransferResult.*;
@@ -18,14 +16,14 @@ import static de.thonktank.autosecretary.domain.steps.StepTransferResult.*;
 public final class TransferTaskSteps {
     private final CatalogRepository catalog;
     private final StepRepository steps;
-    private final TodayRepository today;
+    private final StepRewardTransfer rewards;
     private final TransactionRunner transactions;
 
     public TransferTaskSteps(CatalogRepository catalog, StepRepository steps,
-                             TodayRepository today, TransactionRunner transactions) {
+                             StepRewardTransfer rewards, TransactionRunner transactions) {
         this.catalog = catalog;
         this.steps = steps;
-        this.today = today;
+        this.rewards = rewards;
         this.transactions = transactions;
     }
 
@@ -73,23 +71,15 @@ public final class TransferTaskSteps {
                 steps.templatesFor(ids), steps.openStepOrders(source.id, target.id));
         if (plan.templates.isEmpty()) return plan.result;
 
-        List<ComboProgress> accounts = new ArrayList<>();
-        if (!swap || !source.id.equals(target.id)) {
-            reparent(accounts, first.id, target.id);
-            if (swap) reparent(accounts, anchor.id, source.id);
-        }
         steps.updateTemplates(plan.templates);
-        for (ComboProgress account : accounts) today.putCombo(account);
+        if (!swap || !source.id.equals(target.id)) {
+            rewards.moveStepAccount(first.id, target.id);
+            if (swap) rewards.moveStepAccount(anchor.id, source.id);
+        }
         for (var change : plan.positions) {
             steps.relocateOccurrenceStep(change.stepId, change.occurrenceId, change.position);
-            if (change.transferred) today.assignRewardBookings(change.stepId, change.occurrenceId);
+            if (change.transferred) rewards.assignRewardBookings(change.stepId, change.occurrenceId);
         }
         return plan.result;
-    }
-
-    private void reparent(List<ComboProgress> accounts, String templateId, TaskId taskId) {
-        ComboProgress combo = today.combo(ComboProgress.stepOwner(templateId));
-        if (combo != null && !combo.taskId.equals(taskId))
-            accounts.add(new ComboProgress(combo.ownerId, taskId, combo.kind, combo.points, combo.settledThroughOn));
     }
 }
