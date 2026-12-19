@@ -56,11 +56,14 @@ public interface TodayRepository extends DashboardReader {
     List<RewardBooking> rewardBookings(String occurrenceId);
     List<RewardBooking> rewardBookings(List<String> occurrenceIds);
     List<ComboObligation> openComboObligations();
-    /** Direct bindings plus the original slot's outstanding carry group in COLLAPSE only. */
-    List<ComboObligation> openAssignedObligations(List<String> owners, String occurrenceId, TaskSlot collapseSlot);
-    List<ComboObligation> resolvedComboObligations(String ownerId, String occurrenceId, LocalDate resolvedOn);
     void insertComboObligations(List<ComboObligation> obligations);
-    void updateComboObligation(ComboObligation obligation);
+    /** Follow carry links within this task and schedule date. Broken links and cycles have no source. */
+    Occurrence carrySource(String predecessorId, TaskId taskId, LocalDate scheduledOn);
+    /** Resolve open direct bindings and, only in COLLAPSE, the original slot's outstanding group. */
+    void resolveAssignedObligations(List<String> owners, String occurrenceId, TaskSlot collapseSlot,
+                                    LocalDate resolvedOn);
+    /** Undo only direct bindings for this account and booking day, across placement changes. */
+    void reopenObligations(String ownerId, String occurrenceId, LocalDate resolvedOn);
     /** Subtract receipts (also zero-point ones) from disjoint periods, preserving input and day order. */
     List<ComboDecayPeriod> pendingDecayPeriods(List<ComboDecayPeriod> candidates);
     ComboDecayEvent comboDecayEvent(String ownerId, LocalDate eventOn);

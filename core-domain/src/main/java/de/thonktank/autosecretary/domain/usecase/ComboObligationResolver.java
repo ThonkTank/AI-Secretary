@@ -1,6 +1,5 @@
 package de.thonktank.autosecretary.domain.usecase;
 
-import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.Task;
@@ -9,7 +8,6 @@ import de.thonktank.autosecretary.domain.repository.TodayRepository;
 
 import java.time.LocalDate;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 
 /** Resolves attendance obligations independently from the points awarded for that attendance. */
@@ -31,28 +29,20 @@ final class ComboObligationResolver {
         // A second result for A must never consume the next open date B.
         TaskSlot collapseSlot = task.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE
                 ? source.scheduledSlot() : null;
-        for (ComboObligation value : repository.openAssignedObligations(owners, source.id, collapseSlot))
-            repository.updateComboObligation(value.resolve(date));
+        repository.resolveAssignedObligations(owners, source.id, collapseSlot, date);
     }
 
     void reopen(String ownerId, Occurrence occurrence, LocalDate date) {
         Occurrence source = scheduledSource(occurrence);
         if (source == null) return;
-        for (ComboObligation value : repository.resolvedComboObligations(ownerId, source.id, date))
-            repository.updateComboObligation(value.reopen());
+        repository.reopenObligations(ownerId, source.id, date);
     }
 
     /** ACCUMULATE carries copy the due date and explicitly identify their predecessor. */
     private Occurrence scheduledSource(Occurrence current) {
-        if (current == null || current.carriedFromId() == null) return current;
-        var seen = new HashSet<String>();
-        while (current.carriedFromId() != null) {
-            if (!seen.add(current.id)) return null;
-            Occurrence prior = repository.findOccurrence(current.carriedFromId());
-            if (prior == null || !prior.taskId.equals(current.taskId)
-                    || !prior.scheduledOn.equals(current.scheduledOn)) return null;
-            current = prior;
-        }
-        return current;
+        if (current == null) return null;
+        String predecessor = current.carriedFromId();
+        return predecessor == null ? current
+                : repository.carrySource(predecessor, current.taskId, current.scheduledOn);
     }
 }

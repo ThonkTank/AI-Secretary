@@ -266,7 +266,17 @@ Bei „Einzeln nachholen“ gilt die gespeicherte Ausführungs-ID, bei einer For
 explizite Kette ihrer Vorgänger mit gleicher Aufgabe und gleichem Termin. Eine Korrektur
 kann damit keinen anderen offenen Tag erfüllen. „Zusammenfassen“ berücksichtigt zusätzlich
 den bisherigen Rückstand der ursprünglichen Tageszeit. Später direkt derselben Ausführung
-zugeordnete Termine bleiben auch nach einem Wechsel der Tageszeit erreichbar. Das
+zugeordnete Termine bleiben auch nach einem Wechsel der Tageszeit erreichbar.
+
+Room folgt einer Fortsetzung in einer rekursiven Abfrage. Fehlende, zyklische oder
+fachlich fremde Vorgänger liefern keinen Ursprung und lösen keinen Termin auf.
+In derselben Transaktion wie die XP-Buchung wechselt Room den Zustand aller
+passenden offenen Termine je Kontengruppe mit einem Update. Rückgängig öffnet
+ausschließlich direkt gebundene Termine desselben Kontos und Buchungstags.
+Die Zahl der betroffenen Zeilen wächst mit dem Rückstand. Die Zahl der Updates
+hängt von der Zahl der Konten und der SQLite-Parametergrenze ab.
+Der [Grenztest](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+prüft beide Seiten der Batchgrenze. Das
 [Room-Szenario](../../app/src/test/java/de/thonktank/autosecretary/XpComboRobolectricTest.java)
 prüft Verschieben, Zurückstellen, Abschluss, Undo und erneuten Abschluss. Die Produktfrage
 zu bereits erledigten, erneut fälligen Vorlagen und die Lebensdauer bei Aufgabenwechsel

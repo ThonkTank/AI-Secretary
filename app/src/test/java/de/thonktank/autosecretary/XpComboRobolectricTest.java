@@ -15,6 +15,7 @@ import android.net.Uri;
 import android.content.Intent;
 
 import androidx.room.Room;
+import androidx.sqlite.db.SimpleSQLiteQuery;
 import androidx.test.core.app.ApplicationProvider;
 
 import de.thonktank.autosecretary.domain.model.ComboObligation;
@@ -97,8 +98,10 @@ public final class XpComboRobolectricTest {
     private final List<Integer> decayReadBinds = new java.util.ArrayList<>();
     private final AtomicInteger comboWrites = new AtomicInteger();
     private final List<Integer> comboReadBinds = Collections.synchronizedList(new java.util.ArrayList<>());
+    private final AtomicInteger occurrenceReads = new AtomicInteger();
+    private final List<SimpleSQLiteQuery> obligationWrites = Collections.synchronizedList(new java.util.ArrayList<>());
     private final AtomicInteger ledgerReads = new AtomicInteger();
-    private final java.util.List<androidx.sqlite.db.SimpleSQLiteQuery> obligationReads = Collections.synchronizedList(new java.util.ArrayList<>());
+    private final List<SimpleSQLiteQuery> obligationReads = Collections.synchronizedList(new java.util.ArrayList<>());
 
     @Before public void setUp() {
         Context context = ApplicationProvider.getApplicationContext();
@@ -113,8 +116,12 @@ public final class XpComboRobolectricTest {
                         comboReadBinds.add(args.size());
                     if (sql.startsWith("SELECT") && sql.contains("FROM reward_bookings WHERE effectiveOccurrenceId"))
                         ledgerReads.incrementAndGet();
+                    if ((sql.startsWith("SELECT") || sql.startsWith("WITH")) && sql.contains("FROM occurrences"))
+                        occurrenceReads.incrementAndGet();
+                    if (sql.startsWith("UPDATE") && sql.contains("combo_obligations"))
+                        obligationWrites.add(new SimpleSQLiteQuery("EXPLAIN QUERY PLAN " + sql, args.toArray()));
                     if (sql.startsWith("SELECT") && sql.contains("FROM combo_obligations"))
-                        obligationReads.add(new androidx.sqlite.db.SimpleSQLiteQuery("EXPLAIN QUERY PLAN " + sql, args.toArray()));
+                        obligationReads.add(new SimpleSQLiteQuery("EXPLAIN QUERY PLAN " + sql, args.toArray()));
                 }, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
         clock = new MutableClock(today);
@@ -180,6 +187,97 @@ public final class XpComboRobolectricTest {
         assertTrue(remaining.stream().allMatch(row -> row.scheduledOn.isAfter(first.scheduledOn)));
         assertEquals(1, repository.resolvedComboObligations(step.comboOwnerId,
                 first.slot, first.id, clock.date).size());
+    }
+
+    @Test public void collapsedBacklogUsesOneTransitionPerActionIncludingUndo() {
+        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Schritt")));
+        clock.date = today.plusDays(999);
+        commands.materializeDue.execute();
+        var occurrence = repository.today.openOccurrence(task);
+        var step = repository.steps.occurrenceSteps(occurrence.id).get(0);
+        assertEquals(1000, repository.openComboObligations(step.comboOwnerId, occurrence.slot).size());
+        obligationReads.clear();
+        commands.steps.toggleStep(step.id);
+        assertEquals(1, obligationWrites.size());
+        assertTrue(obligationReads.isEmpty());
+        assertEquals(1000, repository.resolvedComboObligations(step.comboOwnerId,
+                occurrence.slot, occurrence.id, clock.date).size());
+        obligationReads.clear();
+        commands.steps.toggleStep(step.id);
+        assertEquals(2, obligationWrites.size());
+        assertTrue(obligationReads.isEmpty());
+        assertEquals(1000, repository.openComboObligations(step.comboOwnerId, occurrence.slot).size());
+    }
+
+    @Test public void longCarryChainResolvesAndReopensOnlyItsOriginalDate() {
+        var task = accumulatedTraining();
+        var first = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        commands.occurrences.endForToday(first.id, clock.date);
+        clock.date = clock.date.plusDays(1);
+        commands.materializeDue.execute();
+        var carry = repository.today.openOccurrence(task, first.slot);
+        var step = repository.steps.occurrenceSteps(carry.id).get(0);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("UPDATE occurrences SET sourceKey='carry:prior-1000' WHERE id=?", new Object[]{carry.id});
+        sql.execSQL("WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1000) "
+                + "INSERT INTO occurrences(id,taskId,scheduledOn,state,sortOrder,completedOn,slot,kind,sourceKey) "
+                + "SELECT 'prior-'||n,taskId,scheduledOn,state,sortOrder,completedOn,slot,kind,"
+                + "'carry:'||CASE WHEN n=1 THEN id ELSE 'prior-'||(n-1) END FROM occurrences,seq WHERE id=?",
+                new Object[]{first.id});
+        obligationWrites.clear();
+        occurrenceReads.set(0);
+        commands.steps.recordRepetitionResult(step.id, 5);
+        assertEquals(2, occurrenceReads.get());
+        assertEquals(1, repository.resolvedComboObligations(step.comboOwnerId, first.slot, first.id, clock.date).size());
+        occurrenceReads.set(0);
+        commands.steps.correctRepetitionResult(step.id, 0, 0);
+        assertEquals(2, occurrenceReads.get());
+        assertEquals(3, repository.openComboObligations(step.comboOwnerId, first.slot).size());
+        assertEquals(2, obligationWrites.size());
+        // A lookup by account alone would also visit every other open date of this step.
+        for (var query : obligationWrites) {
+            try (var plan = sql.query(query)) {
+                assertTrue(plan.moveToFirst());
+                assertTrue(plan.getString(3), plan.getString(3).contains("occurrenceId=?"));
+            }
+        }
+    }
+
+    @Test public void brokenCarryLinksNeverFallBackToAnotherExecution() {
+        var task = accumulatedTraining();
+        var original = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        var other = app.catalog.create.execute(TaskDefinition.basic("Andere Aufgabe", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of()));
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("UPDATE occurrences SET sourceKey='carry:missing' WHERE id=?", new Object[]{original.id});
+        assertNull(repository.today.carrySource(original.id, task, original.scheduledOn));
+        sql.execSQL("UPDATE occurrences SET sourceKey='carry:'||id WHERE id=?", new Object[]{original.id});
+        assertNull(repository.today.carrySource(original.id, task, original.scheduledOn));
+        sql.execSQL("UPDATE occurrences SET sourceKey='CARRY:opaque' WHERE id=?", new Object[]{original.id});
+        assertNull(repository.today.carrySource(original.id, other, original.scheduledOn));
+        assertNull(repository.today.carrySource(original.id, task, clock.date));
+        assertEquals(original.id, repository.today.carrySource(original.id, task, original.scheduledOn).id);
+    }
+
+    @Test public void failedAttendanceRollsBackStepAccountAndBookingTogetherAndCanRetry() {
+        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Schritt")));
+        commands.materializeDue.execute();
+        var occurrence = repository.today.openOccurrence(task);
+        var step = repository.steps.occurrenceSteps(occurrence.id).get(0);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TEMP TRIGGER reject_attendance BEFORE UPDATE ON combo_obligations "
+                + "BEGIN SELECT RAISE(ABORT, 'reject attendance'); END");
+        assertThrows(android.database.sqlite.SQLiteException.class, () -> commands.steps.toggleStep(step.id));
+        sql.execSQL("DROP TRIGGER reject_attendance");
+        assertFalse(repository.steps.findOccurrenceStep(step.id).done);
+        assertNull(repository.today.combo(step.comboOwnerId));
+        assertTrue(repository.today.rewardBookings(occurrence.id).isEmpty());
+        assertEquals(1, repository.openComboObligations(step.comboOwnerId, occurrence.slot).size());
+        commands.steps.toggleStep(step.id);
+        assertEquals(1, repository.today.rewardBookings(occurrence.id).size());
+        assertTrue(repository.openComboObligations(step.comboOwnerId, occurrence.slot).isEmpty());
     }
 
     private TaskId accumulatedTraining() {
@@ -651,7 +749,10 @@ public final class XpComboRobolectricTest {
         assertTrue(commands.applyComboDecay.execute());
         assertFalse(commands.applyComboDecay.execute());
         assertFalse(obligationReads.isEmpty());
-        for (var query : obligationReads) {
+        assertFalse(obligationWrites.isEmpty());
+        var plans = new java.util.ArrayList<>(obligationReads);
+        plans.addAll(obligationWrites);
+        for (var query : plans) {
             try (var plan = sql.query(query)) {
                 assertTrue(plan.moveToFirst());
                 assertTrue(plan.getString(3), plan.getString(3).contains("SEARCH"));

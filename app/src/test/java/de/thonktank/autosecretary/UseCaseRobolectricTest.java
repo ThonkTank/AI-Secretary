@@ -71,6 +71,7 @@ public final class UseCaseRobolectricTest {
 
     private volatile Runnable beforeTemplatesRead;
     private final List<String> queries = new CopyOnWriteArrayList<>();
+    private final List<Integer> obligationWriteBinds = new ArrayList<>();
     private final List<Object> templateTaskIds = new ArrayList<>();
     private AppDatabase database;
     private RoomRepositoryFixture repository;
@@ -82,6 +83,7 @@ public final class UseCaseRobolectricTest {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, arguments) -> {
+                    if (sql.startsWith("UPDATE combo_obligations")) obligationWriteBinds.add(arguments.size());
                     if (sql.startsWith("SELECT * FROM task_steps WHERE taskId IN"))
                         templateTaskIds.addAll(arguments);
                     if (beforeTemplatesRead != null && sql.startsWith("SELECT * FROM task_steps WHERE taskId =")) {
@@ -711,19 +713,29 @@ public final class UseCaseRobolectricTest {
         assertEquals(1, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM reward_bookings")).count());
     }
 
-    @Test public void assignmentReadsReserveTwoBindingsAndIncludeBothSidesOfTheBatchBoundary() {
+    @Test public void assignmentWritesReserveBindingsAcrossBothBatchBoundaries() {
+        assertAssignmentBatches(null, 994, 7);
+        assertAssignmentBatches(TaskSlot.MORNING, 997, 4);
+    }
+
+    private void assertAssignmentBatches(TaskSlot slot, int count, int lastBindings) {
         var occurrence = partialRoutine(1);
         var task = repository.today.findOccurrence(occurrence).taskId;
         List<String> owners = new ArrayList<>();
-        for (int i = 0; i < 998; i++) owners.add("owner-" + (1000 + i));
-        var obligations = List.of(owners.get(0), owners.get(997)).stream().map(owner ->
+        for (int i = 0; i < count; i++) owners.add(occurrence + "-owner-" + i);
+        var obligations = List.of(owners.get(0), owners.get(count - 1)).stream().map(owner ->
                 de.thonktank.autosecretary.domain.model.ComboObligation.open(owner, task,
                         ComboProgress.Kind.STEP, TaskSlot.MORNING, TODAY, occurrence)).toList();
         repository.today.insertComboObligations(obligations);
-        queries.clear();
-        var assigned = repository.today.openAssignedObligations(owners, occurrence, null);
-        assertEquals(2, queries.stream().filter(sql -> sql.contains("FROM combo_obligations")).count());
-        assertEquals(List.of(owners.get(0), owners.get(997)), assigned.stream().map(row -> row.ownerId).toList());
+        obligationWriteBinds.clear();
+        repository.transactions.inTransaction(() -> {
+            repository.today.resolveAssignedObligations(owners, occurrence, slot, TODAY);
+            return null;
+        });
+        assertEquals(List.of(999, lastBindings), obligationWriteBinds);
+        for (var row : obligations)
+            assertEquals(row.id, repository.resolvedComboObligations(row.ownerId,
+                    row.slot, occurrence, TODAY).get(0).id);
     }
 
     private String partialRoutine(int count) {

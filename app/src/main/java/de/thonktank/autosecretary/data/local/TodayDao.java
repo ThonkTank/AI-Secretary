@@ -193,14 +193,36 @@ public interface TodayDao {
     List<RewardBookingEntity> rewardBookings(List<String> occurrenceIds);
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertComboObligations(List<ComboObligationEntity> obligations);
-    @Update void updateComboObligation(ComboObligationEntity obligation);
     @Query("SELECT MAX(scheduledOn) FROM combo_obligations WHERE taskId = :taskId AND kind = 'TASK'")
     String lastPlannedOn(String taskId);
     @Query("SELECT * FROM combo_obligations WHERE state='OPEN'")
     List<ComboObligationEntity> openComboObligations();
-    @Query("SELECT * FROM combo_obligations WHERE state='OPEN' AND ownerId IN (:owners) "
-            + "AND (occurrenceId=:occurrenceId OR slot=:collapseSlot)")
-    List<ComboObligationEntity> openAssignedObligations(List<String> owners, String occurrenceId, String collapseSlot);
+    // UNION visits each link at most once. A cycle, a missing row or a foreign link has no terminal row.
+    // Unknown legacy kinds decode as SCHEDULED, just as in OccurrenceKind.fromStorage.
+    @Query("WITH RECURSIVE chain(id, parentId) AS (SELECT NULL, :predecessorId UNION "
+            + "SELECT o.id, CASE WHEN o.kind NOT IN ('CONDITION','FLOW_STEP') "
+            + "AND substr(o.sourceKey,1,6)='carry:' THEN substr(o.sourceKey,7) END "
+            + "FROM chain c JOIN occurrences o ON o.id=c.parentId "
+            + "WHERE o.taskId=:taskId AND o.scheduledOn=:scheduledOn) "
+            + "SELECT * FROM occurrences WHERE id=(SELECT id FROM chain WHERE parentId IS NULL)")
+    OccurrenceEntity carrySource(String predecessorId, String taskId, String scheduledOn);
+
+    String RESOLVE_OPEN = "UPDATE combo_obligations SET state='RESOLVED', resolvedOn=:day "
+            + "WHERE state='OPEN' AND ownerId IN (:owners) ";
+
+    // Bind the index prefix through occurrenceId even after the execution changed slots.
+    String DIRECT_BINDING = "AND slot IN (:slots) AND occurrenceId=:occurrenceId";
+
+    @Query(RESOLVE_OPEN + DIRECT_BINDING)
+    void resolveDirectObligations(List<String> owners, List<String> slots, String occurrenceId, String day);
+
+    @Query(RESOLVE_OPEN + "AND (occurrenceId=:occurrenceId OR slot=:collapseSlot)")
+    void resolveCollapsedObligations(List<String> owners, String occurrenceId, String collapseSlot, String day);
+
+    @Query("UPDATE combo_obligations SET state='OPEN', resolvedOn=NULL "
+            + "WHERE state='RESOLVED' AND ownerId=:ownerId " + DIRECT_BINDING + " AND resolvedOn=:day")
+    void reopenObligations(String ownerId, List<String> slots, String occurrenceId, String day);
+
     @Query("SELECT * FROM combo_obligations WHERE occurrenceId=:occurrenceId AND ownerId=:ownerId "
             + "AND slot IN (:slots) AND state='RESOLVED' AND resolvedOn=:resolvedOn")
     List<ComboObligationEntity> resolvedComboObligations(String ownerId, List<String> slots,
