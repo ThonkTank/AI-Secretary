@@ -145,20 +145,20 @@ public final class UseCaseRobolectricTest {
         org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException.class, () -> definitions.update(id, cleared));
         assertEquals(List.of(999, 2), templateDeleteBinds);
         assertEquals("Alt", repository.catalog.findTask(id).title);
-        assertEquals(1001, repository.steps.templates(id).size());
+        assertEquals(1001, repository.stepTemplates.templates(id).size());
 
         sql.execSQL("DROP TRIGGER fail_last");
         templateDeleteBinds.clear();
         definitions.update(id, cleared);
         assertEquals(List.of(999, 2), templateDeleteBinds);
         assertEquals("Neu", repository.catalog.findTask(id).title);
-        assertTrue(repository.steps.templates(id).isEmpty());
+        assertTrue(repository.stepTemplates.templates(id).isEmpty());
     }
 
     @Test public void editorReadsOneRevisionWhileAnotherThreadSaves() throws Exception {
         TaskId id = repository.definitions(clock, ids).create(TaskDefinition.basic("Alt", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt A")));
-        var reader = new LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions);
+        var reader = new LoadTaskCatalog(repository.catalog, repository.stepTemplates, repository.transactions);
         var reading = new java.util.concurrent.CountDownLatch(1);
         var writerStarted = new java.util.concurrent.CountDownLatch(1);
         var workers = java.util.concurrent.Executors.newFixedThreadPool(2);
@@ -240,8 +240,8 @@ public final class UseCaseRobolectricTest {
                 new TaskSchedule(repository.catalog.scheduleEntries(task.id)).slots(task.id).stream()
                         .collect(java.util.stream.Collectors.toList()));
         assertEquals(TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
-                new LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions).find(task.id).timeOfDayMask());
-        TaskCatalog.Item catalog = new LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions).execute().items.get(0);
+                new LoadTaskCatalog(repository.catalog, repository.stepTemplates, repository.transactions).find(task.id).timeOfDayMask());
+        TaskCatalog.Item catalog = new LoadTaskCatalog(repository.catalog, repository.stepTemplates, repository.transactions).execute().items.get(0);
         assertEquals(Arrays.asList(TaskSlot.MORNING, TaskSlot.EVENING), catalog.schedule.stream()
                 .map(value -> value.slot).collect(java.util.stream.Collectors.toList()));
 
@@ -816,8 +816,8 @@ public final class UseCaseRobolectricTest {
         assertEquals(17, updated.calendar.weekdayMask);
         assertEquals(Integer.valueOf(25), updated.estimatedMinutes);
         assertEquals("Notiz", updated.note);
-        assertEquals(2, repository.steps.templates(task.id).size());
-        assertEquals("Erster Schritt", repository.steps.templates(task.id).get(0).text);
+        assertEquals(2, repository.stepTemplates.templates(task.id).size());
+        assertEquals("Erster Schritt", repository.stepTemplates.templates(task.id).get(0).text);
     }
 
     @Test public void editingArchivedDefinitionKeepsItArchived() {
@@ -836,7 +836,7 @@ public final class UseCaseRobolectricTest {
         assertTrue(updated.archived);
         assertEquals("Archiv geändert", updated.title);
         assertEquals(TaskSlot.EVENING, repository.catalog.scheduleEntries(task.id).get(0).slot);
-        assertEquals("Neu", repository.steps.templates(task.id).get(0).text);
+        assertEquals("Neu", repository.stepTemplates.templates(task.id).get(0).text);
     }
 
     @Test public void toggleAndCompleteAreIdempotentCommandsWithIsolatedXpPolicy() {

@@ -3,16 +3,13 @@ package de.thonktank.autosecretary.domain.steps;
 import static org.junit.Assert.assertEquals;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
-import de.thonktank.autosecretary.domain.model.StepAmount;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepId;
-import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.StepTransferRepository;
 import de.thonktank.autosecretary.domain.repository.StepRewardTransfer;
 
 import org.junit.Test;
@@ -23,9 +20,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 
 public final class TransferTaskStepsTest {
     @Test public void focusedDoubleExposesOnlyTheStepOrganizationPort() {
@@ -34,11 +28,9 @@ public final class TransferTaskStepsTest {
         Task target = task("target");
         store.tasks.put(source.id, source);
         store.tasks.put(target.id, target);
-        store.templates.put("step", de.thonktank.autosecretary.testing.StepTestFixtures.template("step", source.id, 0,
-                "Schritt", 0, StepAmount.none(), ""));
+        store.templates.put("step", template(source, "step", 0));
 
-        StepTransferResult result = new TransferTaskSteps(store.catalog, store.steps, store,
-                store.transactions).execute(new StepMoveRequest(
+        StepTransferResult result = new TransferTaskSteps(store.tasks::get, store, store, store).execute(new StepMoveRequest(
                 TaskStepId.of("step"), target.id, Optional.empty()));
 
         assertEquals(StepTransferResult.DEFINITION_ONLY_FOR_FUTURE, result);
@@ -83,9 +75,8 @@ public final class TransferTaskStepsTest {
         assertEquals(List.of(), plan.positions);
     }
 
-    private static TaskStepTemplate template(Task task, String id, int position) {
-        return de.thonktank.autosecretary.testing.StepTestFixtures.template(id, task.id, position,
-                id, 0, StepAmount.none(), "");
+    private static TemplatePlacement template(Task task, String id, int position) {
+        return new TemplatePlacement(id, task.id, position, 0, 0);
     }
 
     private static Task task(String id) {
@@ -96,47 +87,29 @@ public final class TransferTaskStepsTest {
                 null, "");
     }
 
-    private static final class StepDouble implements StepRewardTransfer {
-        final CatalogRepository catalog = adapter(CatalogRepository.class);
-        final StepRepository steps = adapter(StepRepository.class);
-        final TransactionRunner transactions = adapter(TransactionRunner.class);
+    private static final class StepDouble implements StepTransferRepository, StepRewardTransfer, TransactionRunner {
         final Map<TaskId, Task> tasks = new LinkedHashMap<>();
-        final Map<String, TaskStepTemplate> templates = new LinkedHashMap<>();
+        final Map<String, TemplatePlacement> templates = new LinkedHashMap<>();
         TaskId accountTarget;
 
-        private <T> T adapter(Class<T> port) {
-            return port.cast(Proxy.newProxyInstance(port.getClassLoader(), new Class<?>[]{port},
-                    (proxy, method, arguments) -> invoke(port, method, arguments)));
-        }
-
-        private Object invoke(Class<?> port, Method method, Object[] arguments) throws Throwable {
-            try {
-                return getClass().getMethod(method.getName(), method.getParameterTypes())
-                        .invoke(this, arguments);
-            } catch (NoSuchMethodException missing) {
-                throw new AssertionError("Unexpected " + port.getSimpleName() + " call: "
-                        + method.getName());
-            } catch (InvocationTargetException failure) {
-                throw failure.getCause();
-            }
-        }
-
-        public <T> T inTransaction(TransactionRunner.Transaction<T> operation) {
+        @Override public <T> T inTransaction(TransactionRunner.Transaction<T> operation) {
             return operation.execute();
         }
-        public Task findTask(TaskId id) { return tasks.get(id); }
-        public TaskStepTemplate findTemplate(String id) { return templates.get(id); }
-        public List<TaskStepTemplate> templatesFor(List<TaskId> ids) {
-            List<TaskStepTemplate> result = new ArrayList<>();
-            for (TaskStepTemplate value : templates.values())
-                if (ids.contains(value.taskId)) result.add(value);
+        @Override public TemplatePlacement placement(String id) { return templates.get(id); }
+        @Override public List<TemplatePlacement> placements(TaskId source, TaskId target) {
+            List<TemplatePlacement> result = new ArrayList<>();
+            for (TemplatePlacement value : templates.values())
+                if (source.equals(value.taskId) || target.equals(value.taskId)) result.add(value);
             result.sort((left, right) -> Integer.compare(left.position, right.position));
             return result;
         }
-        public void updateTemplates(List<TaskStepTemplate> values) {
-            for (var value : values) templates.put(value.id, value);
+        @Override public void placeTemplate(TemplatePlacement value) {
+            templates.put(value.id, value);
         }
-        public List<OpenStepOrder> openStepOrders(TaskId source, TaskId target) { return List.of(); }
+        @Override public List<OpenStepOrder> openStepOrders(TaskId source, TaskId target) { return List.of(); }
+        @Override public void relocateOccurrenceStep(String stepId, String occurrenceId, int position) {
+            throw new AssertionError("A definition-only move cannot transfer executions");
+        }
         @Override public void moveStepAccount(String templateId, TaskId target) {
             assertEquals("step", templateId);
             accountTarget = target;

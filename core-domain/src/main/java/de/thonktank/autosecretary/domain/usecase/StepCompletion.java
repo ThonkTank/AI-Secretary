@@ -4,17 +4,17 @@ import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 
 import java.time.LocalDate;
 
 /** Shared by direct and graph commands. Only an actual transition may advance the graph. */
 final class StepCompletion {
-    private final StepRepository steps;
+    private final ExecutionStepRepository steps;
     private final RewardAccounting rewards;
     private final CompletionStateMachine states;
 
-    StepCompletion(StepRepository steps, RewardAccounting rewards,
+    StepCompletion(ExecutionStepRepository steps, RewardAccounting rewards,
                    CompletionStateMachine states) {
         this.steps = steps;
         this.rewards = rewards;

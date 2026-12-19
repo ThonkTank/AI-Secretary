@@ -3,17 +3,17 @@ package de.thonktank.autosecretary.data.local;
 import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.StepTemplateReader;
 
 import java.util.*;
 
 /** One live definition per task. The editor and runtime own the surrounding transaction. */
 public final class RoomFlowGraphDefinitionRepository implements FlowGraphDefinitionRepository {
     private final AppDatabase database;
-    private final StepRepository steps;
+    private final StepTemplateReader steps;
     private final FlowEntityMapper mapper = new FlowEntityMapper();
 
-    public RoomFlowGraphDefinitionRepository(AppDatabase database, StepRepository steps) {
+    public RoomFlowGraphDefinitionRepository(AppDatabase database, StepTemplateReader steps) {
         this.database = database;
         this.steps = steps;
     }

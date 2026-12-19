@@ -270,7 +270,7 @@ public final class AgentTaskIntegrationRobolectricTest {
         LoadAgentTaskCatalog countedCatalog = new LoadAgentTaskCatalog(ids -> {
             assertTrue(database.inTransaction());
             reads.incrementAndGet();
-            return new de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions).forIds(ids);
+            return new de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog(repository.catalog, repository.stepTemplates, repository.transactions).forIds(ids);
         });
         ApplyAgentTaskChangeSet apply = new ApplyAgentTaskChangeSet(app.catalog.definitions, countedCatalog,
                 new de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts(database.catalog()));

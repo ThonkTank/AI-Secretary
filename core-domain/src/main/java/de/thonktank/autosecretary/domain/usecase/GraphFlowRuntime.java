@@ -29,7 +29,7 @@ public final class GraphFlowRuntime implements FlowProgression {
     private final StepCompletion completion;
     private final RewardAccounting rewards;
 
-    public GraphFlowRuntime(CatalogRepository catalog, StepRepository steps, OccurrenceRepository today,
+    public GraphFlowRuntime(CatalogRepository catalog, ExecutionStepRepository steps, OccurrenceRepository today,
                             FlowRepository flows, FlowGraphDefinitionRepository definitions,
                             FlowGraphRunRepository runs, TransactionRunner transactions,
                             Clock clock, MomentSource moments, IdGenerator ids, RewardAccounting rewards) {

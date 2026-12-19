@@ -68,7 +68,7 @@ public final class StepQuickEditRobolectricTest {
         TaskStepDefinition desired = definition(opened.definition(), "Neu", StepAmount.setsReps(4, 9),
                 RestTimerPolicy.custom(90), "", 0, 3);
         assertFalse(cases.today.editStep.save(execution, opened.definition(), desired));
-        TaskStepTemplate template = repository.steps.findTemplate(source);
+        TaskStepTemplate template = repository.findTemplate(source);
         assertEquals("Neu", template.text); assertEquals("", template.note);
         assertEquals(3, template.intervalDays); assertEquals(0, template.weekdayMask);
         assertEquals(desired.prescription, template.prescription);
@@ -92,7 +92,7 @@ public final class StepQuickEditRobolectricTest {
         assertEquals(new StepPrescription(sets.prescription.amount, RestTimerPolicy.custom(45)),
                 repository.steps.findOccurrenceStep(execution).prescription);
         assertEquals(new StepPrescription(sets.prescription.amount, RestTimerPolicy.custom(90)),
-                repository.steps.findTemplate(source).prescription);
+                repository.findTemplate(source).prescription);
 
         var current = cases.today.editStep.load(execution).definition();
         var duration = definition(current, current.text, StepAmount.duration(30),
@@ -119,8 +119,8 @@ public final class StepQuickEditRobolectricTest {
         assertTrue(cases.today.editStep.load(runtime).prescriptionProtected);
         assertTrue(cases.today.editStep.save(selected, opened.definition(),
                 definition(opened.definition(), "Neu", StepAmount.duration(20), RestTimerPolicy.off(), "", 0, 0)));
-        assertEquals(StepAmount.duration(20), repository.steps.findTemplate(opened.source.id).prescription.amount);
-        assertEquals("NONE", db.steps().graphStep(runtime).amountKind);
+        assertEquals(StepAmount.duration(20), repository.findTemplate(opened.source.id).prescription.amount);
+        assertEquals("NONE", db.stepEdits().graphStep(runtime).amountKind);
         for (String id : List.of(selected, other.id)) {
             assertEquals("NONE", db.steps().occurrenceStep(id).amountKind);
             assertEquals("Neu", db.steps().occurrenceStep(id).text);
@@ -141,8 +141,8 @@ public final class StepQuickEditRobolectricTest {
         sql.execSQL("UPDATE occurrence_steps SET flowRunStepId=NULL WHERE id=?", new Object[]{id});
         sql.execSQL("UPDATE tasks SET archived=1 WHERE id=?", new Object[]{task.value});
         assertEquals(RemoveTodayStep.Result.UNAVAILABLE, cases.today.removeTodayStep.execute(id));
-        assertNotNull(db.steps().template(template));
-        assertNotNull(db.steps().template(source));
+        assertNotNull(db.stepTemplates().template(template));
+        assertNotNull(db.stepTemplates().template(source));
         assertNotNull(db.steps().occurrenceStep(id));
     }
 
@@ -158,7 +158,7 @@ public final class StepQuickEditRobolectricTest {
         assertEquals(StepAmount.setsReps(3, 12), changed.prescription.amount);
         assertEquals("Neu", changed.text); assertEquals("Neue Notiz", changed.note);
         assertEquals(List.of(10), changed.repetitionProgress.repetitions());
-        assertEquals(StepAmount.duration(75), repository.steps.findTemplate(source).prescription.amount);
+        assertEquals(StepAmount.duration(75), repository.findTemplate(source).prescription.amount);
         assertEquals(before, snapshot("repetition_results", "reward_bookings", "stats", "combo_progress"));
     }
 
@@ -196,7 +196,7 @@ public final class StepQuickEditRobolectricTest {
         EditableStep opened = cases.today.editStep.load(source);
         assertFalse(cases.today.editStep.save(source, opened.definition(),
                 definition(opened.definition(), "Start neu", StepAmount.duration(30), RestTimerPolicy.off(), "", 0, 0)));
-        assertEquals("Start neu", repository.steps.findTemplate(source).text);
+        assertEquals("Start neu", repository.findTemplate(source).text);
         assertEquals(0, count("step_flow_runs")); assertEquals(0, count("occurrence_steps"));
         repository.transactions.inTransaction(() -> {
             assertEquals("Start neu", repository.graphDefinitions.find(task).nodes.get(source).title);
@@ -241,7 +241,7 @@ public final class StepQuickEditRobolectricTest {
         seed();
         cases.today.steps.recordSetResult(execution, new SetResult(10));
         cases.today.steps.finishStepForToday(execution);
-        db.steps().deleteTemplate(source);
+        db.stepTemplates().deleteTemplate(source);
         assertThrows(IllegalArgumentException.class, () -> cases.today.editStep.load(execution));
         OccurrenceStep before = repository.steps.findOccurrenceStep(execution);
         mount(new SavedStateHandle()); idle();
@@ -264,7 +264,7 @@ public final class StepQuickEditRobolectricTest {
     }
 
     @Test public void orphanNoteFallbackRestoresDraftAndCancelKeepsStoredNote() {
-        seed(); db.steps().deleteTemplate(source);
+        seed(); db.stepTemplates().deleteTemplate(source);
         SavedStateHandle handle = new SavedStateHandle(); mount(handle);
         model.dispatch(TodayAction.editStep(execution)); idle();
         assertNotNull(noteDraft());
@@ -290,7 +290,7 @@ public final class StepQuickEditRobolectricTest {
 
     private void assertLegacyNoteRestoration(boolean orphan) {
         seed();
-        if (orphan) db.steps().deleteTemplate(source);
+        if (orphan) db.stepTemplates().deleteTemplate(source);
         List<String> before = snapshot("tasks", "task_steps", "occurrence_steps", "repetition_results",
                 "reward_bookings", "stats", "combo_progress", "timer_sessions");
         // This is the old on-device payload, not a round trip through today's serializer.
@@ -347,7 +347,7 @@ public final class StepQuickEditRobolectricTest {
     }
 
     @Test public void orphanNoteStorageFailureKeepsDraftAndCanBeRetried() {
-        seed(); db.steps().deleteTemplate(source); mount(new SavedStateHandle());
+        seed(); db.stepTemplates().deleteTemplate(source); mount(new SavedStateHandle());
         model.dispatch(TodayAction.editStep(execution)); idle();
         model.changeStepNote("Noch offen");
         db.getOpenHelper().getWritableDatabase().execSQL(
@@ -390,7 +390,7 @@ public final class StepQuickEditRobolectricTest {
                 opened.source.prescription.rest, opened.note, 0, 0);
         cases.today.editStep.save(execution, opened.definition(), desired);
         assertEquals("Zwischenzeitliche Notiz", repository.steps.findOccurrenceStep(execution).note);
-        assertEquals("Zwischenzeitliche Notiz", repository.steps.findTemplate(source).note);
+        assertEquals("Zwischenzeitliche Notiz", repository.findTemplate(source).note);
     }
 
     @Test public void savedDraftKeepsBaselineInvalidInputsAndNeverRestoresSaving() {
@@ -415,11 +415,11 @@ public final class StepQuickEditRobolectricTest {
         model.saveStepDialog(); idle();
         assertTrue(stepDraft().validated);
         assertFalse(stepDraft().saving);
-        assertEquals("Rudern", repository.steps.findTemplate(source).text);
+        assertEquals("Rudern", repository.findTemplate(source).text);
         changeStep(draft, EditorStepChange.title("Owner gespeichert"));
         model.saveStepDialog(); idle();
         assertNull(stepDraft());
-        assertEquals("Owner gespeichert", repository.steps.findTemplate(source).text);
+        assertEquals("Owner gespeichert", repository.findTemplate(source).text);
         assertEquals("Owner gespeichert", repository.steps.findOccurrenceStep(execution).text);
     }
 
@@ -442,7 +442,7 @@ public final class StepQuickEditRobolectricTest {
         model.saveStepDialog(); idle();
 
         assertNull(stepDraft());
-        TaskStepTemplate saved = repository.steps.findTemplate(source);
+        TaskStepTemplate saved = repository.findTemplate(source);
         assertEquals("Vier Sätze", saved.text);
         assertEquals("Neue Notiz", saved.note);
         assertEquals(StepAmount.setsReps(4, 8), saved.prescription.amount);
@@ -474,7 +474,7 @@ public final class StepQuickEditRobolectricTest {
         assertSame(current, stepDraft());
         assertEquals("Andere Ausführung", stepDraft().step.text);
         assertEquals("Andere Notiz", stepDraft().step.note);
-        assertEquals("Rudern", repository.steps.findTemplate(source).text);
+        assertEquals("Rudern", repository.findTemplate(source).text);
     }
 
     @Test public void oldAmountFieldEventsDoNotUndoTheCurrentSelectionOrOtherDraftFields() {
@@ -489,7 +489,7 @@ public final class StepQuickEditRobolectricTest {
                 EditorStepChange.restSeconds(45));
         model.saveStepDialog(); idle();
 
-        TaskStepTemplate saved = repository.steps.findTemplate(source);
+        TaskStepTemplate saved = repository.findTemplate(source);
         assertEquals("Behalten", saved.note);
         assertEquals(StepAmount.duration(130), saved.prescription.amount);
         assertEquals(RestTimerPolicy.off(), saved.prescription.rest);
@@ -506,14 +506,14 @@ public final class StepQuickEditRobolectricTest {
         assertEquals("Entwurf", stepDraft().step.text);
         model.cancelStepDialog();
         assertNull(stepDraft());
-        assertEquals("Rudern", repository.steps.findTemplate(source).text);
+        assertEquals("Rudern", repository.findTemplate(source).text);
     }
 
     @Test public void failedSaveLeavesEditableDraftOpen() {
         seed(); mount(new SavedStateHandle());
         model.dispatch(TodayAction.editStep(execution)); idle();
         changeStep(stepDraft(), EditorStepChange.title("Noch offen"), EditorStepChange.note("Auch ungespeichert"));
-        db.steps().deleteTemplate(source);
+        db.stepTemplates().deleteTemplate(source);
         model.saveStepDialog(); idle();
         StepEditDraft draft = stepDraft();
         assertNotNull(draft); assertFalse(draft.saving);
@@ -566,9 +566,9 @@ public final class StepQuickEditRobolectricTest {
         model.saveStepDialog();
         model.saveStepDialog(); idle();
         assertNull(model.state().getValue().stepDialog);
-        assertEquals(2, repository.steps.templates(task).size());
+        assertEquals(2, repository.stepTemplates.templates(task).size());
         assertEquals(2, repository.steps.occurrenceSteps(occurrence).size());
-        TaskStepTemplate added = repository.steps.templates(task).get(1);
+        TaskStepTemplate added = repository.stepTemplates.templates(task).get(1);
         OccurrenceStep snapshot = repository.steps.occurrenceSteps(occurrence).get(1);
         assertEquals(title, added.text);
         assertEquals(desired.note, added.note);
@@ -618,13 +618,13 @@ public final class StepQuickEditRobolectricTest {
         assertEquals(opened.requestId, failed.requestId);
         assertTrue(failed.editable());
         assertFalse(failed.error.isEmpty());
-        assertEquals(1, repository.steps.templates(task).size());
+        assertEquals(1, repository.stepTemplates.templates(task).size());
         assertFalse(cases.today.addTodayStep.wasApplied(opened.requestId));
 
         db.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_create");
         model.saveStepDialog(); idle();
         assertNull(model.state().getValue().stepDialog);
-        assertEquals(2, repository.steps.templates(task).size());
+        assertEquals(2, repository.stepTemplates.templates(task).size());
         assertEquals(desired.prescription, repository.steps.occurrenceSteps(occurrence).get(1).prescription);
         assertTrue(cases.today.addTodayStep.wasApplied(opened.requestId));
     }
@@ -641,7 +641,7 @@ public final class StepQuickEditRobolectricTest {
         assertEquals("Noch nicht speichern", createDraft().step.text);
         assertTrue(createDraft().editable());
         assertFalse(createDraft().error.isEmpty());
-        assertEquals(1, repository.steps.templates(task).size());
+        assertEquals(1, repository.stepTemplates.templates(task).size());
         assertEquals(before, snapshot("task_steps", "occurrence_steps", "occurrences", "task_write_receipts"));
     }
 
@@ -669,10 +669,10 @@ public final class StepQuickEditRobolectricTest {
         assertEquals(firstOccurrence, createDraft().occurrenceId);
         model.saveStepDialog(); idle();
         assertNull(model.state().getValue().stepDialog);
-        assertEquals(2, repository.steps.templates(first).size());
+        assertEquals(2, repository.stepTemplates.templates(first).size());
         assertEquals("Bleibt bei der ersten Aufgabe",
                 repository.steps.occurrenceSteps(firstOccurrence).get(1).text);
-        assertTrue(repository.steps.templates(second).isEmpty());
+        assertTrue(repository.stepTemplates.templates(second).isEmpty());
         assertTrue(repository.steps.occurrenceSteps(secondTarget.item.id).isEmpty());
     }
 
@@ -721,7 +721,7 @@ public final class StepQuickEditRobolectricTest {
         assertEquals("Schon gespeichert", createDraft().step.text);
         worker.runAll(); idle();
         assertNull(model.state().getValue().stepDialog);
-        assertEquals(1, repository.steps.templates(task).size());
+        assertEquals(1, repository.stepTemplates.templates(task).size());
         assertNull(repository.steps.findOccurrenceStep(added));
         assertEquals(before, snapshot("task_steps", "occurrence_steps", "task_write_receipts"));
     }
@@ -745,7 +745,7 @@ public final class StepQuickEditRobolectricTest {
         model.onCleared();
         idle();
         assertSame(saving, createDraft());
-        assertEquals(2, repository.steps.templates(task).size());
+        assertEquals(2, repository.stepTemplates.templates(task).size());
         assertTrue(cases.today.addTodayStep.wasApplied(saving.requestId));
         List<String> committed = snapshot("task_steps", "occurrence_steps", "task_write_receipts");
 
@@ -785,14 +785,14 @@ public final class StepQuickEditRobolectricTest {
         oldWorker.runAll(); idle();
         assertEquals("Neue Eingabe nach Wiederherstellung", createDraft().step.text);
         assertFalse(cases.today.addTodayStep.wasApplied(requestId));
-        assertEquals(1, repository.steps.templates(task).size());
+        assertEquals(1, repository.stepTemplates.templates(task).size());
 
         model.saveStepDialog();
         newWorker.runAll(); idle();
         assertNull(model.state().getValue().stepDialog);
-        assertEquals(2, repository.steps.templates(task).size());
+        assertEquals(2, repository.stepTemplates.templates(task).size());
         assertEquals(2, repository.steps.occurrenceSteps(occurrence).size());
-        assertEquals("Neue Eingabe nach Wiederherstellung", repository.steps.templates(task).get(1).text);
+        assertEquals("Neue Eingabe nach Wiederherstellung", repository.stepTemplates.templates(task).get(1).text);
         assertEquals("Neue Eingabe nach Wiederherstellung",
                 repository.steps.occurrenceSteps(occurrence).get(1).text);
         assertTrue(cases.today.addTodayStep.wasApplied(requestId));
@@ -941,7 +941,7 @@ public final class StepQuickEditRobolectricTest {
         TaskId task = cases.catalog.definitions.create(new TaskDefinition("Training", null, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", List.of(step)));
-        source = db.steps().templates(task.value).get(0).id;
+        source = db.stepTemplates().templates(task.value).get(0).id;
         cases.today.materializeDue.execute();
         execution = value("SELECT id FROM occurrence_steps WHERE sourceTemplateId='" + source + "'");
         assertNotNull(execution); return task;
@@ -953,7 +953,7 @@ public final class StepQuickEditRobolectricTest {
         TaskId task = cases.flows.saveGraph.execute(new FlowGraphEdit(null, "Ablauf",
                 new FlowTileGraph(List.of("a", "b"), List.of(new FlowTileGraph.Link("a", "b"))),
                 steps, new LinkedHashMap<>(Map.of("a", FlowDelayPolicy.fixed(0), "b", FlowDelayPolicy.fixed(0))), List.of(), List.of()));
-        source = db.steps().templates(task.value).get(0).id;
+        source = db.stepTemplates().templates(task.value).get(0).id;
         return task;
     }
     private TaskStepDefinition definition(TaskStepDefinition old, String text, StepAmount amount,

@@ -8,12 +8,12 @@ import java.util.function.Function;
 
 /** A read-only, transactionally consistent projection of the single graph execution model. */
 public final class LoadGraphFlowSheets {
-    private final StepRepository steps;
+    private final ExecutionStepReader steps;
     private final RewardReader rewards;
     private final FlowRepository flows;
     private final FlowGraphRunRepository runs;
 
-    public LoadGraphFlowSheets(StepRepository steps, RewardReader rewards, FlowRepository flows,
+    public LoadGraphFlowSheets(ExecutionStepReader steps, RewardReader rewards, FlowRepository flows,
                                FlowGraphRunRepository runs) {
         this.steps = steps;
         this.rewards = rewards;

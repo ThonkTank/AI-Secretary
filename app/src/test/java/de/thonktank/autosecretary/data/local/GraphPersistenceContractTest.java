@@ -33,12 +33,12 @@ public final class GraphPersistenceContractTest {
             TaskStepEntity step = new TaskStepEntity("template" + i, "task", i, "Schritt " + i);
             step.activationKind = i == 0 ? "SCHEDULED" : "FOLLOW_UP";
             step.intervalDays = i == 0 ? 5 : 0;
-            room.steps().insertTemplates(List.of(step));
+            room.stepTemplates().insertTemplates(List.of(step));
         }
         room.flows().insertCapacityResource(new CapacityResourceEntity("rack", "Wäscheständer", "wäscheständer", 3));
         room.runInTransaction(() -> {
             TaskId taskId = TaskId.of("task");
-            var templates = new RoomStepRepository(room, new RoomTransactionRunner(room));
+            var templates = new RoomStepTemplateRepository(room);
             var nodes = templates.templates(taskId).stream().map(step -> new FlowGraphDefinition.Node(
                     step.id, step.text, step.prescription, step.note, step.position == 0
                             ? FlowDelayPolicy.rememberLast(25).remember(50) : FlowDelayPolicy.fixed(0))).toList();

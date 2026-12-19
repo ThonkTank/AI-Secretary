@@ -45,7 +45,7 @@ public final class FlowGraphEditorPersistenceTest {
         };
         definitions = repository.definitions(clock, ids);
         save = saver();
-        load = new LoadFlowGraph(repository.catalog, repository.steps, repository.flows, graphs, repository.transactions);
+        load = new LoadFlowGraph(repository.catalog, repository.stepTemplates, repository.flows, graphs, repository.transactions);
     }
 
     @After public void tearDown() { database.close(); }
@@ -317,9 +317,9 @@ public final class FlowGraphEditorPersistenceTest {
     @Test public void livePrescriptionAndUntouchedCapacityAreNotOverwrittenByAnOlderEditor() {
         TaskId id = save.execute(withRack(twoSteps()).edit());
         FlowEditorDraft editing = FlowEditorDraft.from(load.execute(id));
-        TaskStepTemplate old = repository.steps.templates(id).get(0);
+        TaskStepTemplate old = repository.stepTemplates.templates(id).get(0);
         StepPrescription changed = new StepPrescription(StepAmount.setsReps(3, 8), RestTimerPolicy.inherit());
-        repository.steps.updateTemplates(Collections.singletonList(new TaskStepTemplate(old.id, id, old.position,
+        repository.stepTemplates.updateTemplates(Collections.singletonList(new TaskStepTemplate(old.id, id, old.position,
                 old.text, old.weekdayMask, old.intervalDays, changed, "Neue Notiz", old.activationKind)));
         String resourceId = editing.capacities.resources.get(0).persistedId;
         repository.flows.putCapacityResource(new CapacityResource(resourceId, "Live-Name", 2));
@@ -356,10 +356,10 @@ public final class FlowGraphEditorPersistenceTest {
     @Test public void deletedOrForeignPersistedStepIsRejectedWithoutRecreatingIt() {
         TaskId id = save.execute(twoSteps().edit());
         FlowEditorDraft editing = FlowEditorDraft.from(load.execute(id));
-        repository.steps.deleteTemplates(List.of(editing.steps.get(0).id));
+        repository.stepTemplates.deleteTemplates(List.of(editing.steps.get(0).id));
         assertThrows(IllegalArgumentException.class, () -> save.execute(editing.rename("Nicht speichern").edit()));
         assertEquals("Ablauf", repository.catalog.findTask(id).title);
-        assertEquals(1, repository.steps.templates(id).size());
+        assertEquals(1, repository.stepTemplates.templates(id).size());
     }
 
     @Test public void recoveringTheSameSaveAttemptDoesNotCreateAnotherTaskOrResurrectADeletedOne() {
@@ -375,7 +375,7 @@ public final class FlowGraphEditorPersistenceTest {
     }
 
     private SaveFlowGraph saver() {
-        return new SaveFlowGraph(repository.catalog, repository.steps, repository.flows, graphs, definitions, ids);
+        return new SaveFlowGraph(repository.catalog, repository.stepTemplates, repository.flows, graphs, definitions, ids);
     }
     private FlowEditorDraft twoSteps() {
         FlowEditorDraft draft = FlowEditorDraft.empty().rename("Ablauf").addStep("Start", FlowDelayPolicy.fixed(1000))

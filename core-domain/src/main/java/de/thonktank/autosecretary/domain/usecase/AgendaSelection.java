@@ -2,7 +2,7 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepReader;
 import de.thonktank.autosecretary.domain.today.TodayAgenda;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 
@@ -13,11 +13,11 @@ import java.util.*;
 final class AgendaSelection {
     private final LocalDate day;
     private final CatalogRepository catalog;
-    private final StepRepository steps;
+    private final ExecutionStepReader steps;
     private final FlowAgenda graph;
     private final TodayQueue.Selection selection;
 
-    AgendaSelection(LocalDate day, CatalogRepository catalog, StepRepository steps,
+    AgendaSelection(LocalDate day, CatalogRepository catalog, ExecutionStepReader steps,
                     FlowAgenda graph, TodayQueue.Selection selection) {
         this.day = day;
         this.catalog = catalog;

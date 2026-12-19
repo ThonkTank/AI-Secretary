@@ -162,7 +162,7 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
         val levels = intArrayOf(2, 8, 4, 3, 8, 3, 3, 2)
         database.rewards().putCombo(ComboEntity(ComboProgress.taskOwner(task), task.value, "TASK",
             105, clock.today().toString()))
-        database.steps().templates(task.value).forEachIndexed { index, step ->
+        database.stepTemplates().templates(task.value).forEachIndexed { index, step ->
             val level = levels[index % levels.size]
             database.rewards().putCombo(ComboEntity(ComboProgress.stepOwner(step.id), task.value, "STEP",
                 level * (level + 1) / 2, clock.today().toString()))

@@ -128,7 +128,7 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
         assertThrows(IllegalArgumentException.class, () ->
                 app.catalog.saveTaskConfiguration.updateOnce("stale", id, replacement, replacement));
         assertEquals("Ablauf", app.flows.loadGraph.execute(id).task.title);
-        assertEquals("Start", repository.steps.templates(id).get(0).text);
+        assertEquals("Start", repository.stepTemplates.templates(id).get(0).text);
     }
 
     @Test public void titleOnlySavePreservesConcurrentStepsAndExistingPlacementsWithoutRewritingThem() {
@@ -141,7 +141,7 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
         AgentTaskChangeSet proposal = new AgentTaskChangeSet("append", "Schritt ergänzen", List.of(
                 AgentTaskOperation.update(id, opened.fingerprint, daily(opened.definition.title, appended))));
         assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
-        List<String> stepIds = repository.steps.templates(id).stream().map(step -> step.id).toList();
+        List<String> stepIds = repository.stepTemplates.templates(id).stream().map(step -> step.id).toList();
         String placementId = repository.catalog.scheduleEntries(id).get(0).id;
 
         // A metadata-only edit must succeed even if SQLite refuses every template or placement mutation.
@@ -155,7 +155,7 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
         app.catalog.saveTaskConfiguration.updateOnce("title-edit", id, opened.definition,
                 daily("Abends lesen", opened.definition.steps));
         assertEquals("Abends lesen", repository.catalog.findTask(id).title);
-        assertEquals(stepIds, repository.steps.templates(id).stream().map(step -> step.id).toList());
+        assertEquals(stepIds, repository.stepTemplates.templates(id).stream().map(step -> step.id).toList());
         assertEquals(2, stepIds.size());
         assertEquals(placementId, repository.catalog.scheduleEntries(id).get(0).id);
         assertTrue(app.catalog.saveTaskConfiguration.alreadyUpdated("title-edit"));

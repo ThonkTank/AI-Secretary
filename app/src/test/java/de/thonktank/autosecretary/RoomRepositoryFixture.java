@@ -11,6 +11,8 @@ import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 
 import de.thonktank.autosecretary.data.local.TaskEntityMapper;
+import de.thonktank.autosecretary.data.local.StepTemplateDao;
+import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.data.local.OccurrenceDao;
 import de.thonktank.autosecretary.data.local.RewardDao;
 import de.thonktank.autosecretary.data.local.RewardBookingEntity;
@@ -24,14 +26,17 @@ import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.data.local.RoomCatalogRepository;
 import de.thonktank.autosecretary.data.local.RoomFlowRepository;
-import de.thonktank.autosecretary.data.local.RoomStepRepository;
+import de.thonktank.autosecretary.data.local.RoomExecutionStepRepository;
+import de.thonktank.autosecretary.data.local.RoomStepTemplateRepository;
+import de.thonktank.autosecretary.data.local.RoomStepTransferRepository;
 import de.thonktank.autosecretary.data.local.RoomOccurrenceRepository;
 import de.thonktank.autosecretary.data.local.RoomRewardRepository;
 import de.thonktank.autosecretary.data.local.RoomTodayPlacementRepository;
 import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
+import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
@@ -41,7 +46,9 @@ import java.util.List;
 /** Composes the real Room adapters for cross-slice integration tests. */
 final class RoomRepositoryFixture {
     final CatalogRepository catalog;
-    final StepRepository steps;
+    final ExecutionStepRepository steps;
+    final StepTemplateRepository stepTemplates;
+    final RoomStepTransferRepository transfers;
     final RoomOccurrenceRepository today;
     final RoomRewardRepository rewards;
     final TodayPlacementRepository placements;
@@ -50,28 +57,37 @@ final class RoomRepositoryFixture {
     final de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository graphDefinitions;
     final de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository graphRuns;
 
+    private final StepTemplateDao templates;
     private final OccurrenceDao history;
     private final RewardDao bookings;
     private final RoomTodayQueueReader queue;
 
     RoomRepositoryFixture(AppDatabase database) {
         queue = new RoomTodayQueueReader(database);
+        templates = database.stepTemplates();
         history = database.occurrences();
         bookings = database.rewards();
         transactions = new RoomTransactionRunner(database);
         catalog = new RoomCatalogRepository(database);
-        steps = new RoomStepRepository(database, transactions);
+        steps = new RoomExecutionStepRepository(database, transactions);
+        stepTemplates = new RoomStepTemplateRepository(database);
+        transfers = new RoomStepTransferRepository(database);
         today = new RoomOccurrenceRepository(database);
         rewards = new RoomRewardRepository(database);
         placements = new RoomTodayPlacementRepository(database.todayPlacements());
         flows = new RoomFlowRepository(database);
-        graphDefinitions = new de.thonktank.autosecretary.data.local.RoomFlowGraphDefinitionRepository(database, steps);
+        graphDefinitions = new de.thonktank.autosecretary.data.local.RoomFlowGraphDefinitionRepository(database, stepTemplates);
         graphRuns = new de.thonktank.autosecretary.data.local.RoomFlowGraphRunRepository(database);
     }
 
     /** Seed historical evidence independently of the current balance. */
     void insertBookingRow(RewardBooking booking) {
         bookings.insertRewardBooking(RewardBookingEntity.fromDomain(booking));
+    }
+
+    TaskStepTemplate findTemplate(String id) {
+        var row = templates.template(id);
+        return row == null ? null : new TaskEntityMapper().toDomain(row);
     }
 
     CapacityResource findCapacityResource(String id) {
@@ -103,7 +119,7 @@ final class RoomRepositoryFixture {
     }
 
     TaskDefinitions definitions(Clock clock, IdGenerator ids) {
-        return new TaskDefinitions(catalog, steps, today, transactions, clock, ids);
+        return new TaskDefinitions(catalog, stepTemplates, today, transactions, clock, ids);
     }
 
     TodayExecution execution(Clock clock) {

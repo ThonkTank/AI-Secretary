@@ -44,7 +44,7 @@ public class AssistantPromptTest {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries().build();
         tasks = new RoomCatalogRepository(database);
         var transactions = new RoomTransactionRunner(database);
-        var catalog = new LoadTaskCatalog(tasks, new RoomStepRepository(database, transactions), transactions);
+        var catalog = new LoadTaskCatalog(tasks, new RoomStepTemplateRepository(database), transactions);
         lookup = new RoomAssistantTaskLookup(database.catalog(), new LoadAgentTaskCatalog(ids -> {
             loaded.addAll(ids);
             return catalog.forIds(ids);
@@ -224,7 +224,8 @@ public class AssistantPromptTest {
 
     @Test public void largeExistingTaskCanBeRenamedAndExtendedAfterProposalPersistence() throws Exception {
         var transactions = new RoomTransactionRunner(database);
-        var steps = new RoomStepRepository(database, transactions);
+        var steps = new RoomExecutionStepRepository(database, transactions);
+        var templates = new RoomStepTemplateRepository(database);
         var today = new RoomOccurrenceRepository(database);
         var rewards = new RoomRewardRepository(database);
         var clock = new de.thonktank.autosecretary.Clock() {
@@ -233,8 +234,8 @@ public class AssistantPromptTest {
         };
         var sequence = new java.util.concurrent.atomic.AtomicInteger();
         IdGenerator ids = () -> "large-" + sequence.incrementAndGet();
-        var writer = new TaskDefinitions(tasks, steps, today, transactions, clock, ids);
-        var catalog = new LoadTaskCatalog(tasks, steps, transactions);
+        var writer = new TaskDefinitions(tasks, templates, today, transactions, clock, ids);
+        var catalog = new LoadTaskCatalog(tasks, templates, transactions);
         var apply = new ApplyAgentTaskChangeSet(writer,
                 new LoadAgentTaskCatalog(catalog::forIds), new RoomTaskWriteReceipts(database.catalog()));
 
@@ -341,7 +342,7 @@ public class AssistantPromptTest {
         };
         var ids = new java.util.concurrent.atomic.AtomicInteger();
         var writer = new TaskDefinitions(tasks,
-                new RoomStepRepository(database, transactions), new RoomOccurrenceRepository(database),
+                new RoomStepTemplateRepository(database), new RoomOccurrenceRepository(database),
                 transactions, clock, () -> "routine-" + ids.incrementAndGet());
         TaskId id = writer.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, titles));

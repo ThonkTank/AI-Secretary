@@ -8,7 +8,7 @@ import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.SetResult;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
 import de.thonktank.autosecretary.domain.today.AdvanceTodayStepResult;
 import de.thonktank.autosecretary.domain.today.StepExecutionResult;
@@ -24,7 +24,7 @@ import java.util.UUID;
 /** Transactional owner of step progress, step completion rewards and execution ordering. */
 public final class StepExecutionService {
     private final CatalogRepository catalog;
-    private final StepRepository steps;
+    private final ExecutionStepRepository steps;
     private final OccurrenceRepository today;
     private final DatedCommands commands;
     private final RewardAccounting rewards;
@@ -44,7 +44,7 @@ public final class StepExecutionService {
         };
     }
 
-    StepExecutionService(CatalogRepository catalog, StepRepository steps,
+    StepExecutionService(CatalogRepository catalog, ExecutionStepRepository steps,
                          OccurrenceRepository today, DatedCommands commands,
                          RewardAccounting rewards, CompletionStateMachine states,
                          FlowProgression flows, RestPause restPause) {

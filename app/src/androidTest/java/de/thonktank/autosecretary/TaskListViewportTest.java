@@ -92,7 +92,7 @@ public final class TaskListViewportTest {
                         null, null, null, i, false, null, "FOREVER", null, null, null, null, ""));
                 app.database.catalog().putScheduleEntries(Collections.singletonList(
                         new TaskScheduleEntity("am-" + id, id, "MORNING", i)));
-                app.database.steps().insertTemplates(Collections.singletonList(
+                app.database.stepTemplates().insertTemplates(Collections.singletonList(
                         new TaskStepEntity("step-" + id, id, 0, "Messschritt")));
             }
         });

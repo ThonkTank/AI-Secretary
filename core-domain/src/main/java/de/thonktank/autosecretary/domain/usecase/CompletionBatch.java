@@ -6,7 +6,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
 import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 
@@ -21,12 +21,12 @@ import java.util.function.Supplier;
 /** A single command or day settlement. Post in execution order, project once from final rows. */
 final class CompletionBatch {
     private final OccurrenceRepository today;
-    private final StepRepository steps;
+    private final ExecutionStepRepository steps;
     private final CompletionStateMachine states;
     private final Map<TaskId, Task> affected = new LinkedHashMap<>();
     final RewardAccounting.Batch accounts;
 
-    CompletionBatch(OccurrenceRepository today, StepRepository steps, RewardAccounting rewards,
+    CompletionBatch(OccurrenceRepository today, ExecutionStepRepository steps, RewardAccounting rewards,
                     CompletionStateMachine states) {
         this.today = today;
         this.steps = steps;

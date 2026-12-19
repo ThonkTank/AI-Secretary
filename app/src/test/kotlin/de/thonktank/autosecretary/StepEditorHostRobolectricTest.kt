@@ -280,7 +280,7 @@ class StepEditorHostRobolectricTest {
             listOf(StepTestFixtures.definition(null, 0, "Rudern", 0, StepAmount.setsReps(3, 12), "40 kg"))))
         tasks.today.materializeDue.execute()
         val step = repository.steps.occurrenceSteps(repository.today.openOccurrences()[0].id)[0]
-        database.steps().deleteTemplate(step.sourceTemplateId)
+        database.stepTemplates().deleteTemplate(step.sourceTemplateId)
         return step.id
     }
 

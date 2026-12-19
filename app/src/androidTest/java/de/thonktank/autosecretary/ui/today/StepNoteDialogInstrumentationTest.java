@@ -149,7 +149,7 @@ public final class StepNoteDialogInstrumentationTest {
         save();
 
         assertNull("Editing an orphan must not recreate its deleted template",
-                container.database.steps().template(templateId));
+                container.database.stepTemplates().template(templateId));
         assertExecutionStored("45 kg\nOhne Vorlage");
         session.recreate();
         openNote();
@@ -169,14 +169,14 @@ public final class StepNoteDialogInstrumentationTest {
         assertEquals("47 kg\nNach Neustart speichern", input().getText());
         assertKeyboardVisible();
         assertExecutionStored(ORIGINAL);
-        assertNull(container.database.steps().template(templateId));
+        assertNull(container.database.stepTemplates().template(templateId));
         save();
         assertExecutionStored("47 kg\nNach Neustart speichern");
-        assertNull(container.database.steps().template(templateId));
+        assertNull(container.database.stepTemplates().template(templateId));
     }
 
     private void removeTemplate() {
-        container.database.steps().deleteTemplate(templateId);
+        container.database.stepTemplates().deleteTemplate(templateId);
         noteTargetId = occurrenceStepId;
         session.recreate();
     }
@@ -193,7 +193,7 @@ public final class StepNoteDialogInstrumentationTest {
                 TaskSlot.MORNING, Recurrence.ONCE, 1, 0, 0, TaskBoundKind.FOREVER,
                 null, null, null, null, "", List.of(step)));
         created.add(task);
-        templateId = container.database.steps().templates(task.value).get(0).id;
+        templateId = container.database.stepTemplates().templates(task.value).get(0).id;
         noteTargetId = templateId;
         container.today.materializeDue.execute();
         if (!flow) {
@@ -280,7 +280,7 @@ public final class StepNoteDialogInstrumentationTest {
     }
 
     private void assertStored(String expected) {
-        assertEquals(expected, container.database.steps().template(templateId).note);
+        assertEquals(expected, container.database.stepTemplates().template(templateId).note);
         assertExecutionStored(expected);
     }
 

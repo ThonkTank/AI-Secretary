@@ -15,7 +15,7 @@ import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.OccurrenceReader;
 import de.thonktank.autosecretary.domain.repository.RewardReader;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepReader;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.today.TodayAgenda;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
@@ -34,7 +34,7 @@ import java.util.Set;
 
 public final class LoadDashboard {
     private final CatalogRepository catalog;
-    private final StepRepository steps;
+    private final ExecutionStepReader steps;
     private final OccurrenceReader occurrences;
     private final RewardReader balances;
     private final TodayPlacementRepository placements;
@@ -42,7 +42,7 @@ public final class LoadDashboard {
     private final LoadTodayQueue queue;
     private final TransactionRunner transactions;
 
-    public LoadDashboard(CatalogRepository catalog, StepRepository steps,
+    public LoadDashboard(CatalogRepository catalog, ExecutionStepReader steps,
                          OccurrenceReader occurrences, RewardReader balances,
                          TodayPlacementRepository placements,
                          TransactionRunner transactions,

@@ -3,10 +3,7 @@ package de.thonktank.autosecretary.data.local;
 import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.SetResult;
-import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskSlot;
-import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.steps.OpenStepOrder;
 import de.thonktank.autosecretary.domain.steps.StepPositionCompaction;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
@@ -20,76 +17,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Focused Room adapter for reusable and materialized step rows and their atomic set results. */
-public final class RoomStepRepository implements StepRepository {
-    private final StepDao dao;
+/** Materialized steps and atomic set results. */
+public final class RoomExecutionStepRepository implements ExecutionStepRepository {
+    private final ExecutionStepDao dao;
     private final RoomIdQueries idQueries;
     private final TaskEntityMapper mapper;
     private final TransactionRunner transactions;
 
-    public RoomStepRepository(AppDatabase database, TransactionRunner transactions) {
-        this(database, new TaskEntityMapper(), transactions);
-    }
-
-    RoomStepRepository(AppDatabase database, TaskEntityMapper mapper,
-                       TransactionRunner transactions) {
+    public RoomExecutionStepRepository(AppDatabase database, TransactionRunner transactions) {
         this.dao = database.steps();
         idQueries = new RoomIdQueries(database);
-        this.mapper = mapper;
+        mapper = new TaskEntityMapper();
         this.transactions = transactions;
     }
 
-    @Override public void insertTemplates(List<TaskStepTemplate> steps) {
-        if (!steps.isEmpty()) dao.insertTemplates(templateEntities(steps));
-    }
-
-    @Override public void updateTemplates(List<TaskStepTemplate> steps) {
-        if (!steps.isEmpty() && dao.updateTemplates(templateEntities(steps)) != steps.size())
-            throw new IllegalStateException("Missing step template during update");
-    }
-
-    private List<TaskStepEntity> templateEntities(List<TaskStepTemplate> steps) {
-        List<TaskStepEntity> entities = new ArrayList<>(steps.size());
-        for (TaskStepTemplate step : steps) entities.add(mapper.toEntity(step));
-        return entities;
-    }
-
-    @Override public void deleteTemplates(List<String> ids) {
-        for (int i = 0; i < ids.size(); i += RoomIdQueries.LIMIT)
-            dao.deleteTemplates(ids.subList(i, Math.min(i + RoomIdQueries.LIMIT, ids.size())));
-    }
-
-    @Override public List<TaskStepTemplate> templates(TaskId taskId) {
-        return mapTemplates(dao.templates(taskId.value));
-    }
-
-    @Override public List<TaskStepTemplate> allTemplates() {
-        return mapTemplates(dao.allTemplates());
-    }
-
-    private List<TaskStepTemplate> mapTemplates(List<TaskStepEntity> entities) {
-        List<TaskStepTemplate> result = new ArrayList<>(entities.size());
-        for (TaskStepEntity entity : entities) result.add(mapper.toDomain(entity));
-        return result;
-    }
-
-    @Override public TaskStepTemplate findTemplate(String id) {
-        TaskStepEntity entity = dao.template(id);
-        return entity == null ? null : mapper.toDomain(entity);
-    }
-
-    @Override public List<TaskStepTemplate> templatesFor(List<TaskId> taskIds) {
-        return mapTemplates(idQueries.byId(taskKeys(taskIds), dao::templatesFor));
-    }
-
-    @Override public List<TaskStepTemplate> planningTemplatesFor(List<TaskId> taskIds) {
-        return mapTemplates(idQueries.byId(taskKeys(taskIds), dao::planningTemplatesFor));
-    }
-
-    private static List<String> taskKeys(List<TaskId> taskIds) {
-        List<String> values = new ArrayList<>();
-        for (TaskId id : taskIds) values.add(id.value);
-        return values;
+    @Override public int nextExecutionPosition(String occurrenceId) {
+        return dao.nextExecutionPosition(occurrenceId);
     }
 
     @Override public void insertOccurrenceSteps(List<OccurrenceStep> steps) {
@@ -185,27 +128,6 @@ public final class RoomStepRepository implements StepRepository {
         });
     }
 
-    @Override public List<OpenStepOrder> openStepOrders(TaskId source, TaskId target) {
-        List<StepDao.OrderRow> rows = dao.openStepOrders(source.value, target.value);
-        List<OpenStepOrder> orders = new ArrayList<>();
-        for (int i = 0; i < rows.size();) {
-            StepDao.OrderRow first = rows.get(i);
-            List<OpenStepOrder.Entry> entries = new ArrayList<>();
-            while (i < rows.size() && first.occurrenceId.equals(rows.get(i).occurrenceId)) {
-                StepDao.OrderRow row = rows.get(i++);
-                if (row.stepId != null)
-                    entries.add(new OpenStepOrder.Entry(row.stepId, row.sourceTemplateId, row.position, row.tieOrder));
-            }
-            orders.add(new OpenStepOrder(TaskId.of(first.taskId), TaskSlot.fromStorage(first.slot),
-                    first.occurrenceId, entries));
-        }
-        return orders;
-    }
-
-    @Override public void relocateOccurrenceStep(String stepId, String occurrenceId, int position) {
-        dao.relocateOccurrenceStep(stepId, occurrenceId, position);
-    }
-
     @Override public void deleteOccurrenceStep(String id) { dao.deleteOccurrenceStep(id); }
 
     @Override public void updateOccurrenceStepPositions(List<TodayStepPositionUpdate> updates) {
@@ -213,14 +135,8 @@ public final class RoomStepRepository implements StepRepository {
             dao.updateOccurrenceStepPosition(update.stepId, update.position);
     }
 
-    @Override public void compactTemplatePositions(TaskId taskId) {
-        List<TaskStepEntity> rows = dao.templates(taskId.value);
-        for (int index : StepPositionCompaction.changedIndices(rows, row -> row.position))
-            dao.updateTemplatePosition(rows.get(index).id, index);
-    }
-
     @Override public void compactOccurrenceStepPositions(String occurrenceId) {
-        List<OccurrenceStepEntity> rows = dao.occurrenceSteps(occurrenceId);
+        var rows = dao.positions(occurrenceId);
         if (rows.stream().anyMatch(row -> row.flowRunStepId != null)) return;
         List<TodayStepPositionUpdate> updates = new ArrayList<>();
         for (int index : StepPositionCompaction.changedIndices(rows, row -> row.position))
@@ -255,7 +171,7 @@ public final class RoomStepRepository implements StepRepository {
 
     private static void appendResult(List<SetResult> values, RepetitionResultEntity row) {
         if (row.slotIndex == values.size()) values.add(setResult(row));
-        else android.util.Log.w("RoomStepRepository", "Ignoring non-contiguous result for "
+        else android.util.Log.w("RoomExecutionStepRepository", "Ignoring non-contiguous result for "
                 + row.stepId + " at slot " + row.slotIndex);
     }
 

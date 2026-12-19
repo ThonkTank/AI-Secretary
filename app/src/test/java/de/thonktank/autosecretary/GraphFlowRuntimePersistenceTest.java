@@ -59,7 +59,7 @@ public final class GraphFlowRuntimePersistenceTest {
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
         var writer = repository.definitions(clock, ids);
-        save = new SaveFlowGraph(repository.catalog, repository.steps, repository.flows, definitions,
+        save = new SaveFlowGraph(repository.catalog, repository.stepTemplates, repository.flows, definitions,
                 writer, ids);
         runtime = new GraphFlowRuntime(repository.catalog, repository.steps, repository.today, repository.flows,
                 definitions, runs, repository.transactions, clock, () -> now, ids,
@@ -164,7 +164,7 @@ public final class GraphFlowRuntimePersistenceTest {
     @Test public void longBacklogOffersOnlyTheFirstUnusedSourcePerRootAndSlot() {
         var task = save.execute(FlowEditorDraft.empty().rename("Rückstand")
                 .addStep("Start", FlowDelayPolicy.fixed(0)).edit());
-        var root = repository.steps.templates(task).get(0).id;
+        var root = repository.stepTemplates.templates(task).get(0).id;
         var first = DATE.minusDays(2000);
         String prefix = "flow:" + task.value + ":" + root + ":";
         var started = new FlowCandidate("started", task, root, prefix + first + ":MORNING",
@@ -205,14 +205,14 @@ public final class GraphFlowRuntimePersistenceTest {
         var task = save.execute(FlowEditorDraft.empty().rename("Kette")
                 .appendStep("Start", FlowDelayPolicy.rememberLast(100))
                 .appendStep("Folge", FlowDelayPolicy.fixed(0)).edit());
-        var root = repository.steps.templates(task).get(0).id;
+        var root = repository.stepTemplates.templates(task).get(0).id;
         var db = database.getOpenHelper().getWritableDatabase();
         database.runInTransaction(() -> {
             db.execSQL("UPDATE task_steps SET activationKind='SCHEDULED'");
             db.execSQL("UPDATE flow_step_waits SET lastUsedDelayMillis=300 WHERE stepId=?", new Object[]{root});
             for (int i = 0; i < 250; i++) {
                 String child = "child-" + i;
-                database.steps().insertTemplates(List.of(new TaskStepEntity(child, task.value, i + 2, "Teil")));
+                database.stepTemplates().insertTemplates(List.of(new TaskStepEntity(child, task.value, i + 2, "Teil")));
                 db.execSQL("INSERT INTO flow_step_waits(stepId,mode,defaultDelayMillis) VALUES (?,'FIXED',0)",
                         new Object[]{child});
                 db.execSQL("INSERT INTO step_transitions VALUES (?,?)", new Object[]{root, child});
@@ -220,7 +220,7 @@ public final class GraphFlowRuntimePersistenceTest {
         });
         var graph = repository.transactions.inTransaction(() -> definitions.find(task));
         assertEquals(252, graph.nodes.size());
-        assertEquals(graph.graph.roots(), repository.steps.planningTemplatesFor(List.of(task)).stream()
+        assertEquals(graph.graph.roots(), repository.catalog.planningTemplatesFor(List.of(task)).stream()
                 .map(row -> row.id).toList());
         var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         assertTrue(app.today.materializeDue.execute());
@@ -261,13 +261,13 @@ public final class GraphFlowRuntimePersistenceTest {
                 requested.add(TaskId.of(task.id));
                 database.catalog().insertTask(task);
                 String step = "step-" + i;
-                database.steps().insertTemplates(List.of(new TaskStepEntity(step, task.id, 0, "Start")));
+                database.stepTemplates().insertTemplates(List.of(new TaskStepEntity(step, task.id, 0, "Start")));
                 db.execSQL("INSERT INTO flow_step_waits(stepId,mode,defaultDelayMillis) VALUES (?,'FIXED',?)",
                         new Object[]{step, i});
             }
         });
         var sql = readsDuring(() -> database.runInTransaction(() -> {
-            var templates = repository.steps.planningTemplatesFor(requested);
+            var templates = repository.catalog.planningTemplatesFor(requested);
             assertEquals(1000, templates.size());
             Set<String> seeds = new HashSet<>();
             for (var template : templates) seeds.add(template.id);
@@ -548,7 +548,7 @@ public final class GraphFlowRuntimePersistenceTest {
         var reads = readsDuring(() -> save.execute(edit, "create"));
         assertEquals(1, reads.stream().filter(q -> q.contains("FROM capacity_resources")).count());
         TaskId task = save.execute(edit, "create");
-        var loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.steps,
+        var loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.stepTemplates,
                 repository.flows, definitions, repository.transactions).execute(task));
         String resource = loaded.capacities.resources.stream().filter(r -> r.name.equals("Plätze"))
                 .findFirst().orElseThrow().persistedId;
@@ -777,7 +777,7 @@ public final class GraphFlowRuntimePersistenceTest {
             FlowTileGraph graph = draft.graph.place(keys.get(3), keys.get(1), FlowTileGraph.Placement.RIGHT, false);
             if (narrow) graph = graph.after(keys.get(2), List.of(keys.get(1)));
             TaskId task = save.execute(draft.withGraph(graph).edit());
-            FlowEditorDraft loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.steps,
+            FlowEditorDraft loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.stepTemplates,
                     repository.flows, definitions, repository.transactions).execute(task));
             String d = loaded.steps.stream().filter(s -> s.text.equals("D")).findFirst().orElseThrow().id;
             assertEquals(narrow ? 1 : 2, loaded.graph.predecessors(d).size());
@@ -873,7 +873,7 @@ public final class GraphFlowRuntimePersistenceTest {
     @Test public void olderRenameRetainsRuntimeChoiceAndExplicitConfigurationChangesResetIt() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Original")
                 .appendStep("Start", FlowDelayPolicy.rememberLast(60_000L)).edit());
-        LoadFlowGraph reader = new LoadFlowGraph(repository.catalog, repository.steps, repository.flows,
+        LoadFlowGraph reader = new LoadFlowGraph(repository.catalog, repository.stepTemplates, repository.flows,
                 definitions, repository.transactions);
         FlowEditorDraft oldEditor = FlowEditorDraft.from(reader.execute(task));
         String stepId = oldEditor.steps.get(0).id;
@@ -1143,7 +1143,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 .addStep("Zuerst", FlowDelayPolicy.fixed(0)).addStep("Später", FlowDelayPolicy.fixed(0)).edit());
         String first = candidate(task, "Zuerst");
         String second = candidate(task, "Später");
-        FlowEditorDraft loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.steps,
+        FlowEditorDraft loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.stepTemplates,
                 repository.flows, definitions, repository.transactions).execute(task));
         List<String> keys = loaded.graph.stepIds;
         save.execute(loaded.withGraph(loaded.graph.join(List.of(keys.get(0)), keys.get(1)))

@@ -11,7 +11,7 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
@@ -30,7 +30,7 @@ import java.util.function.Predicate;
 /** Transactional orchestrator for completion, reward projection, undo and scheduling. */
 public final class OccurrenceCompletionService {
     private final CatalogRepository catalog;
-    private final StepRepository steps;
+    private final ExecutionStepRepository steps;
     private final OccurrenceRepository today;
     private final TodayPlacementRepository placements;
     private final DatedCommands commands;
@@ -38,7 +38,7 @@ public final class OccurrenceCompletionService {
     private final CompletionStateMachine states;
     private final FlowProgression flows;
 
-    OccurrenceCompletionService(CatalogRepository catalog, StepRepository steps,
+    OccurrenceCompletionService(CatalogRepository catalog, ExecutionStepRepository steps,
                                 OccurrenceRepository today, TodayPlacementRepository placements,
                                 DatedCommands commands, RewardAccounting rewards,
                                 CompletionStateMachine states, FlowProgression flows) {
