@@ -9,7 +9,7 @@ Eine kleine, private ADHS-Task-App für Android mit **jetzt**, **danach** und ei
 - Wiederholungen: täglich, alle N Tage und ausgewählte Wochentage, auch mehrmals täglich
 - Fristen und Laufzeitgrenzen sowie Schritte mit Wochentagen, Mengen und Notizen
 - Gemeinsame Aufgabenliste mit „Heute“ und „Alle“, Suche und Priorität. Über das Filtermenü öffnet sich die Verwaltung zum Bearbeiten und Ordnen.
-- Der Assistent funktioniert ab Installation im Flugmodus. Sein Sprachmodell (Qwen3-0.6B, rund 639 MB) gehört zur APK. Beim ersten Modellaufruf legt die App eine private Modellkopie an. Eine direkte Frage nach den offenen Aufgaben heute beantwortet sie aus der Tagesansicht. Tageskontext, Aufgaben und Gespräch bleiben auf dem Gerät. Vorgeschlagene Aufgabenänderungen brauchen eine Bestätigung.
+- Der Assistent funktioniert ab Installation im Flugmodus. Sein Sprachmodell (Qwen3.5-0.8B, rund 639 MB) gehört zur APK. Beim ersten Modellaufruf legt die App eine private Modellkopie an. Eine direkte Frage nach den offenen Aufgaben heute beantwortet sie aus der Tagesansicht. Tageskontext, Aufgaben und Gespräch bleiben auf dem Gerät. Vorgeschlagene Aufgabenänderungen brauchen eine Bestätigung.
 - Ist-Wiederholungen direkt erfassen und Schritte oder Schrittnotizen im Heute-Tab bearbeiten
 - Sanftes Verschieben mit „Später“, XP-Stufen, Routinegefäßen und einer sichtbaren Kombo-Maserung
 - Uhrzeitabhängiger Heute-Screen im Design „Tiefer Wald, goldener Sonnenaufgang“
@@ -18,6 +18,16 @@ Eine kleine, private ADHS-Task-App für Android mit **jetzt**, **danach** und ei
 - Optionen für automatische, helle oder dunkle Darstellung und einen geprüften GitHub-Updatekanal
 - Das Widget zeigt fällige Aufgaben. Selbst gestartete Timer können ihr Ende per Benachrichtigung melden.
 - Tägliche und manuelle Updateprüfung mit signiertem In-App-Download und Android-Installer
+
+## Aufgaben im Assistenten planen
+
+Schreibe frei oder füge eine Liste mit bis zu 100.000 Zeichen ein. Ein Vorschlag kann bis zu 100 Aufgaben umfassen. Absätze helfen bei langen Listen. Eine feste Schreibweise brauchst du nicht.
+
+> Ich möchte montags und donnerstags morgens 30 Minuten trainieren. Zuerst 5 Minuten aufwärmen, dann 3 Sätze Kniebeugen mit je 10 Wiederholungen und 60 Sekunden Pause. Benenne außerdem Einkauf in Wocheneinkauf um.
+
+Der Assistent zeigt die erkannten Angaben vor dem Speichern. Klappe einen Eintrag auf, vergleiche ihn mit deiner Nachricht und korrigiere ihn bei Bedarf im Aufgabeneditor. Du kannst im Chat antworten oder einzelne Änderungen abwählen. Das lokale Modell kann Angaben auslassen oder falsch zuordnen. Prüfe deshalb auch als bereit markierte Aufgaben.
+
+Mögliche Duplikate erfordern eine Entscheidung. Löschungen sind einzeln auszuwählen. Mit „Bestätigen“ speicherst du alle ausgewählten Änderungen gemeinsam. Die Analyse lässt sich abbrechen. Eine schon vorhandene Vorschau bleibt dabei erhalten.
 
 ## Einstieg für Änderungen
 

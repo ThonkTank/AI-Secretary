@@ -62,6 +62,8 @@ data class AssistantReview(val id: String, val revision: Int, val rows: List<Rev
             if (questions.size > 3) " Weitere Fragen stehen bei den Einträgen." else ""
     }
 
+    fun nextRevision(): AssistantReview = copy(revision = revision + 1)
+
     fun replace(index: Int, row: ReviewRow): AssistantReview =
         copy(revision = revision + 1, rows = rows.toMutableList().apply { set(index, row) })
 
