@@ -5,7 +5,6 @@ import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.FlowCandidate;
 import de.thonktank.autosecretary.domain.model.FlowTaskSheetPlacement;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 
 import java.util.ArrayList;
@@ -60,12 +59,6 @@ public final class RoomFlowRepository implements FlowRepository {
     @Override public void deleteFlowCandidate(String id) { dao.deleteFlowCandidate(id); }
     @Override public void insertPlacementIfAbsent(FlowTaskSheetPlacement value) {
         dao.insertPlacementIfAbsent(mapper.toEntity(value));
-    }
-    @Override public FlowTaskSheetPlacement findFlowTaskSheetPlacement(TaskId taskId,
-                                                                       TaskSlot slot) {
-        FlowTaskSheetPlacementEntity value = dao.flowTaskSheetPlacement(
-                taskId.value, slot.storageCode);
-        return value == null ? null : mapper.toDomain(value);
     }
     @Override public List<FlowTaskSheetPlacement> flowTaskSheetPlacementsFor(Set<TaskId> taskIds) {
         List<String> ids = new ArrayList<>();

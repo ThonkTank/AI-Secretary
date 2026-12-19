@@ -34,9 +34,6 @@ public interface FlowDao {
     @Query("DELETE FROM flow_candidates WHERE id = :id") void deleteFlowCandidate(String id);
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertPlacementIfAbsent(FlowTaskSheetPlacementEntity placement);
-    @Query("SELECT * FROM flow_task_sheet_placements WHERE taskId = :taskId AND slot = :slot "
-            + "LIMIT 1")
-    FlowTaskSheetPlacementEntity flowTaskSheetPlacement(String taskId, String slot);
     @Query("SELECT * FROM flow_task_sheet_placements WHERE taskId IN (:ids) ORDER BY taskId, slot")
     List<FlowTaskSheetPlacementEntity> flowTaskSheetPlacementsFor(List<String> ids);
 }

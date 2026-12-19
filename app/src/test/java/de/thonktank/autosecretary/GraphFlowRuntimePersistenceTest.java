@@ -86,7 +86,7 @@ public final class GraphFlowRuntimePersistenceTest {
         var result = app.flows.runtime.start(candidate(task, "Start"), null);
         assertEquals(GraphFlowRuntime.Status.CHANGED, result.status);
         var closed = repository.allOccurrences().get(0);
-        assertEquals(DATE, repository.flows.findFlowTaskSheetPlacement(task, closed.slot).displayOn);
+        assertEquals(DATE, repository.flows.flowTaskSheetPlacementsFor(Set.of(task)).get(0).displayOn);
         assertEquals(DATE, closed.scheduledOn);
         assertEquals(DATE, closed.completedOn);
         var ledger = repository.today.rewardBookings(closed.id);
@@ -200,7 +200,9 @@ public final class GraphFlowRuntimePersistenceTest {
         String runId = runtime.start(started, null).runId;
         assertTrue(run(runId).collected);
         String pending = candidate(task, "Los");
-        var placement = repository.flows.findFlowTaskSheetPlacement(task, TaskSlot.MORNING);
+        var placement = repository.flows.flowTaskSheetPlacementsFor(Set.of(task)).get(0);
+        assertEquals(saved.slot, placement.slot);
+        assertEquals(saved.sortOrder, repository.allOccurrences().get(0).sortOrder);
         assertEquals(saved.id, placement.id);
         assertEquals(saved.displayOn, placement.displayOn);
         assertEquals(saved.sortOrder, placement.sortOrder);
@@ -223,6 +225,57 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(1, sql.stream().filter(q -> q.contains("FROM occurrence_steps")).count());
         assertTrue(sql.stream().anyMatch(q -> q.startsWith("SELECT s.flowRunStepId FROM occurrence_steps")));
         assertFalse(sql.stream().anyMatch(q -> q.contains("repetition_results")));
+    }
+
+    @Test public void simultaneousForksReconcileOnceAndAllocateAsOneBatch() {
+        var draft = FlowEditorDraft.empty().rename("Gemeinsamer Wecker")
+                .addStep("Start", FlowDelayPolicy.fixed(100))
+                .addStep("Links", FlowDelayPolicy.fixed(0))
+                .addStep("Rechts", FlowDelayPolicy.fixed(0));
+        var keys = draft.graph.stepIds;
+        var task = save.execute(draft.withGraph(new FlowTileGraph(keys, List.of(
+                new FlowTileGraph.Link(keys.get(0), keys.get(1)),
+                new FlowTileGraph.Link(keys.get(0), keys.get(2))))).edit());
+        for (int i = 0; i < 12; i++) runtime.start(candidate(task, "Start"), null);
+        now += 100;
+        var sql = readsDuring(() -> assertTrue(runtime.activateReady()));
+        var open = repository.today.openOccurrences();
+        assertEquals(24, open.size());
+        for (var record : repository.transactions.inTransaction(runs::active)) {
+            assertEquals(4, record.nextExecutionSequence);
+            for (int i = 0; i < 2; i++) {
+                int sequence = i + 2;
+                var row = open.stream().filter(o -> o.flowRunId.equals(record.run.id)
+                        && o.flowExecutionSequence == sequence).findFirst().orElseThrow();
+                assertEquals(record.run.availableSteps().get(i).id,
+                        repository.steps.occurrenceSteps(row.id).get(0).flowRunStepId);
+            }
+        }
+        assertFalse(runtime.activateReady());
+        // One active snapshot (four queries), one identity check, one allocation read and one key check.
+        assertEquals(7, sql.size());
+    }
+
+    @Test public void failedOfferBatchRollsBackWaitsCountersAndAllSiblings() {
+        var task = save.execute(FlowEditorDraft.empty().rename("Wiederholen")
+                .appendStep("Start", FlowDelayPolicy.fixed(100))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        for (int i = 0; i < 2; i++) runtime.start(candidate(task, "Start"), null);
+        now += 100;
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER reject_second_offer BEFORE INSERT ON occurrence_steps "
+                + "WHEN EXISTS(SELECT 1 FROM occurrence_steps WHERE done=0) "
+                + "BEGIN SELECT RAISE(ABORT, 'offer failure'); END");
+        assertThrows(RuntimeException.class, runtime::activateReady);
+        assertTrue(repository.today.openOccurrences().isEmpty());
+        for (var record : repository.transactions.inTransaction(runs::active)) {
+            assertEquals(2, record.nextExecutionSequence);
+            assertEquals(FlowGraphRun.State.WAITING_TIME, record.run.steps.get(record.run.startStepId).state);
+        }
+        sql.execSQL("DROP TRIGGER reject_second_offer");
+        assertTrue(runtime.activateReady());
+        assertEquals(2, repository.today.openOccurrences().size());
+        assertFalse(runtime.activateReady());
     }
 
     private List<String> readsDuring(Runnable action) {
@@ -261,6 +314,7 @@ public final class GraphFlowRuntimePersistenceTest {
             for (String table : List.of("flow_run_steps", "flow_run_edges", "flow_run_resources"))
                 assertEquals(table, 1, reads.stream().filter(q -> q.contains("FROM " + table + " WHERE runId IN")).count());
         }
+        assertEquals(1, startReads.stream().filter(q -> q.startsWith("SELECT s.flowRunStepId FROM occurrence_steps")).count());
         assertFalse(startReads.stream().anyMatch(q -> q.contains("FROM repetition_results")));
         assertEquals(1, finalReads.stream().filter(q -> q.contains("FROM reward_bookings WHERE id")).count());
     }
