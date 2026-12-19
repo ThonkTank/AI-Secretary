@@ -37,6 +37,9 @@ public interface CatalogDao {
             + "ORDER BY catalogOrder, id LIMIT :limit")
     android.database.Cursor assistantTaskExcerpt(int limit);
 
+    @Query("SELECT title FROM tasks WHERE taskKind='TASK' AND archived=0 AND conditionDone=0")
+    android.database.Cursor activeAssistantTitles();
+
     @Query("SELECT * FROM tasks WHERE id IN (:ids) ORDER BY id")
     List<TaskEntity> tasksFor(List<String> ids);
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1") TaskEntity task(String id);

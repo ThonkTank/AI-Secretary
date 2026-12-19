@@ -22,17 +22,17 @@ def stage(cache, target):
     cache.mkdir(parents=True, exist_ok=True)
     model = cache / SHA256
     if not model.exists() or digest(model) != SHA256:
-        with tempfile.NamedTemporaryFile(dir=cache, delete=False) as download:
-            partial = Path(download.name)
-            try:
+        download = tempfile.NamedTemporaryFile(dir=cache, delete=False)
+        partial = Path(download.name)
+        try:
+            with download:
                 with urlopen(URL, timeout=120) as source:
                     shutil.copyfileobj(source, download, length=1024 * 1024)
-                download.flush()
-                if digest(partial) != SHA256:
-                    raise ValueError("Downloaded assistant model checksum mismatch")
-                os.replace(partial, model)
-            finally:
-                partial.unlink(missing_ok=True)
+            if digest(partial) != SHA256:
+                raise ValueError("Downloaded assistant model checksum mismatch")
+            os.replace(partial, model)
+        finally:
+            partial.unlink(missing_ok=True)
     target.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(model, target / NAME)
 
