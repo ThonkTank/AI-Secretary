@@ -70,7 +70,7 @@ object TaskEditorStateReducer {
             is TaskEditorAction.IntervalChanged -> if (draft.recurrence == Recurrence.INTERVAL)
                 updateInterval(state, action.value) else state
             is TaskEditorAction.TimeToggled -> if (draft.recurrence != Recurrence.ONCE)
-                toggleTime(state, action.value) else state
+                toggleTime(state, action.value) else state.withDraft(draft.copy(slot = action.value.slot))
             is TaskEditorAction.DeadlineSelected -> if (draft.recurrence == Recurrence.ONCE)
                 updateDeadline(state, action.value) else state
             is TaskEditorAction.BoundKindSelected -> if (draft.recurrence != Recurrence.ONCE)

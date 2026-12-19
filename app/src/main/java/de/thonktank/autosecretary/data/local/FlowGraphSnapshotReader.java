@@ -11,21 +11,11 @@ import java.util.List;
 import java.util.Map;
 
 /** Named-column read adapter for the prepared schema-25 execution snapshot. */
-public final class FlowGraphSnapshotReader {
+final class FlowGraphSnapshotReader {
     private static final String GRAPH_COLUMNS = "id,taskId,startStepId,alreadyPaidTau,collected,cancelled";
     private final SupportSQLiteDatabase database;
 
     public FlowGraphSnapshotReader(SupportSQLiteDatabase database) { this.database = database; }
-
-    /** Call inside the caller's transaction so steps, waits and claims belong to one revision. */
-    public FlowGraphRun find(String runId) {
-        requireTransaction();
-        Object[] args = {runId};
-        try (Cursor header = database.query("SELECT " + GRAPH_COLUMNS + " FROM step_flow_runs WHERE id=?", args)) {
-            if (!header.moveToFirst()) return null;
-            return assemble(new Row(header), readChildren("runId=?", args));
-        }
-    }
 
     List<FlowGraphRunRecord> readRecords(String runFilter, Object[] args) {
         requireTransaction();
@@ -33,16 +23,27 @@ public final class FlowGraphSnapshotReader {
         try (Cursor cursor = database.query("SELECT " + GRAPH_COLUMNS + ",sourceKey,scheduledOn,slot,queueOrder,"
                 + "nextExecutionSequence,createdAtEpochMillis,updatedAtEpochMillis" + fromRuns
                 + " ORDER BY queueOrder,createdAtEpochMillis,id", args)) {
-            if (!cursor.moveToFirst()) return Collections.emptyList();
-            Map<String, Children> children = readChildren("runId IN (SELECT id" + fromRuns + ")", args);
             List<FlowGraphRunRecord> records = new ArrayList<>();
             Row row = new Row(cursor);
-            do {
-                records.add(new FlowGraphRunRecord(assemble(row, children), row.text("sourceKey"),
-                        LocalDate.parse(row.text("scheduledOn")), TaskSlot.fromStorage(row.text("slot")),
-                        row.number("queueOrder"), Math.toIntExact(row.number("nextExecutionSequence")),
-                        row.number("createdAtEpochMillis"), row.number("updatedAtEpochMillis")));
-            } while (cursor.moveToNext());
+            // Resolve the selection once. Children use just the selected IDs, in bounded batches.
+            int count = cursor.getCount();
+            for (int start = 0; start < count; start += RoomIdQueries.LIMIT) {
+                int size = Math.min(RoomIdQueries.LIMIT, count - start);
+                String[] ids = new String[size];
+                for (int i = 0; i < size; i++) {
+                    cursor.moveToPosition(start + i);
+                    ids[i] = row.text("id");
+                }
+                String params = String.join(",", Collections.nCopies(size, "?"));
+                var children = readChildren("runId IN (" + params + ")", ids);
+                for (int i = 0; i < size; i++) {
+                    cursor.moveToPosition(start + i);
+                    records.add(new FlowGraphRunRecord(assemble(row, children), row.text("sourceKey"),
+                            LocalDate.parse(row.text("scheduledOn")), TaskSlot.fromStorage(row.text("slot")),
+                            row.number("queueOrder"), Math.toIntExact(row.number("nextExecutionSequence")),
+                            row.number("createdAtEpochMillis"), row.number("updatedAtEpochMillis")));
+                }
+            }
             return Collections.unmodifiableList(records);
         }
     }
@@ -74,10 +75,9 @@ public final class FlowGraphSnapshotReader {
             Row row = new Row(cursor);
             while (cursor.moveToNext()) {
                 Children children = byRun.computeIfAbsent(row.text("runId"), ignored -> new Children());
-                StepPrescription prescription = new StepPrescription(StepAmount.fromStorage(
-                        StepAmountKind.fromStorage(row.text("amountKind")), row.optionalInt("plannedSets"),
-                        row.optionalInt("plannedReps"), row.optionalInt("plannedDurationSeconds")),
-                        RestTimerPolicy.fromStorage(row.text("restTimerMode"), row.optionalInt("restTimerSeconds")));
+                StepPrescription prescription = StoredPrescription.read(row.text("amountKind"), row.optionalInt("plannedSets"),
+                        row.optionalInt("plannedReps"), row.optionalInt("plannedDurationSeconds"),
+                        row.text("restTimerMode"), row.optionalInt("restTimerSeconds"));
                 FlowGraphDefinition.Node node = new FlowGraphDefinition.Node(row.text("sourceTemplateId"),
                         row.text("text"), prescription, row.text("note"), new FlowDelayPolicy(
                         FlowDelayPolicy.Mode.valueOf(row.text("delayMode")), row.number("defaultDelayMillis"),

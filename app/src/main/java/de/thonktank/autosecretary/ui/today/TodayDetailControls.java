@@ -13,7 +13,6 @@ import de.thonktank.autosecretary.UiStyle;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
-import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.ui.leaf.GrainOcclusion;
 
@@ -77,7 +76,7 @@ public final class TodayDetailControls {
             return;
         }
         bound = true;
-        boolean occurrence = selected.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE;
+        boolean occurrence = selected.actionTarget.item.isOccurrence();
         add.setVisibility(occurrence ? View.VISIBLE : View.GONE);
         add.setTextColor(palette.ink2);
         add.setOnClickListener(occurrence ? view -> actions.emit(TodayAction.createStep(selected.itemId())) : null);

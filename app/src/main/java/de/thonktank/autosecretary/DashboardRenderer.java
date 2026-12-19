@@ -63,6 +63,7 @@ public final class DashboardRenderer {
     private TodayUiModel boundDashboard;
     private TaskListCatalog boundCatalog;
     private DayPalette boundPalette;
+    private Boolean boundOrder;
     private final java.util.EnumMap<NavigationDestination, TodayOverviewView.ScrollPosition> listPositions =
             new java.util.EnumMap<>(NavigationDestination.class);
     private CompletedTodayView completedToday;
@@ -106,13 +107,14 @@ public final class DashboardRenderer {
         if (mounted != shell.navigation || composeMounted != useCompose) mount(shell.navigation, useCompose);
         if (shell.navigation.isTaskList()) {
             TaskListCatalog catalog = taskManagementState == null ? TaskListCatalog.empty() : taskManagementState.listCatalog;
+            Boolean order = taskManagementState == null ? null : taskManagementState.presentation.priorityOrder;
             if (composeMounted) {
                 selectedKey = todayState.today().focus == null ? null
                         : todayState.today().focus.actionTarget.item.key();
-                composeToday.bind(todayState, shell.palette, catalog, all, todayActions,
+                composeToday.bind(todayState, shell.palette, catalog, order, all, todayActions,
                         taskManagementActions, listActions, navigate, rewardAnchors,
                         managementState != null && managementState.catalogLoading);
-            } else bindToday(todayState, shell.palette, catalog);
+            } else bindToday(todayState, shell.palette, catalog, order);
         }
         else if (shell.navigation == NavigationDestination.MANAGEMENT)
             taskManagement.bind(taskManagementState, shell.palette, taskManagementActions,
@@ -196,6 +198,7 @@ public final class DashboardRenderer {
         boundDashboard = null;
         boundCatalog = null;
         boundPalette = null;
+        boundOrder = null;
         content.removeAllViews();
         if (assistant != null) assistant.setVisibility(destination == NavigationDestination.ASSISTANT ? View.VISIBLE : View.GONE);
         scroll.setVisibility(useCompose || destination == NavigationDestination.MANAGEMENT || destination == NavigationDestination.ASSISTANT
@@ -299,7 +302,7 @@ public final class DashboardRenderer {
         content.addView(completedToday, completedParams);
     }
 
-    private void bindToday(TodayScreenState state, DayPalette palette, TaskListCatalog catalog) {
+    private void bindToday(TodayScreenState state, DayPalette palette, TaskListCatalog catalog, Boolean order) {
         TodayUiModel dashboard = state.today();
         FocusTaskUiModel selected = dashboard.focus;
         String key = selected == null ? null : selected.actionTarget.item.key();
@@ -309,13 +312,14 @@ public final class DashboardRenderer {
         int before = anchor == null ? 0 : windowY(anchor);
         selectedKey = key;
         // Timer and input snapshots retain these immutable list inputs.
-        boolean listChanged = boundDashboard != dashboard || boundCatalog != catalog || boundPalette != palette;
+        boolean listChanged = boundDashboard != dashboard || boundCatalog != catalog || boundPalette != palette
+                || !java.util.Objects.equals(boundOrder, order);
         if (listChanged) {
             boundDashboard = dashboard;
             boundCatalog = catalog;
             boundPalette = palette;
+            boundOrder = order;
             boolean all = mounted == NavigationDestination.ALL_TASKS;
-            Boolean order = catalog.priorityOrder;
             boolean priority = TaskListStateOwner.priorityFor(all, order);
             listRule.setBackgroundColor(UiStyle.alpha(context.getColor(R.color.journal_canopy_edge), .60f));
             listControls.bind(all, order, catalog.filter, palette,

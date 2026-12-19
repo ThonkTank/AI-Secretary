@@ -58,7 +58,7 @@ public final class WidgetCalendarRecoveryTest {
         var reads = new AtomicInteger();
         var reader = new WidgetContentReader(() -> DAY, day -> {
             reads.incrementAndGet();
-            return dashboard();
+            return de.thonktank.autosecretary.AgendaReference.focus(dashboard(), day);
         }, calendar::loadToday, new WidgetDashboardMapper(texts));
         var presenter = new WidgetPresenter(context);
         var palette = DayPalette.at(time, DayPalette.Mode.AUTO);

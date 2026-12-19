@@ -2,11 +2,7 @@ package de.thonktank.autosecretary.ui.today
 
 import android.content.Context
 import de.thonktank.autosecretary.DayPalette
-import de.thonktank.autosecretary.R
-import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel
-import de.thonktank.autosecretary.presentation.today.TodayAction
 import de.thonktank.autosecretary.presentation.today.TodayActionSink
-import de.thonktank.autosecretary.presentation.today.TodayItemTarget
 import de.thonktank.autosecretary.presentation.today.XpVesselUiModel
 import java.util.WeakHashMap
 

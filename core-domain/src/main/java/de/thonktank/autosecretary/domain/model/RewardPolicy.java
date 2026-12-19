@@ -16,11 +16,11 @@ public final class RewardPolicy {
     }
 
     /** An actual-results completion never supplies missing planned repetitions. */
-    public static RecordedStep recordedStep(OccurrenceStep step, RewardLedger ledger, int currentPlan) {
-        Integer frozen = ledger.stepVesselPlan(step.id);
+    public static RecordedStep recordedStep(OccurrenceStep step, RewardLedger.StepBalance balance, int currentPlan) {
+        Integer frozen = balance.plannedXp;
         int plan = frozen == null ? currentPlan : frozen;
         int total = recordedXp(step.prescription.amount, step.repetitionProgress, plan);
-        return new RecordedStep(plan, frozen != null, total, total - ledger.stepVesselXp(step.id));
+        return new RecordedStep(plan, frozen != null, total, Math.subtractExact(total, balance.xp));
     }
 
     public static int recordedXp(StepAmount amount, RepetitionProgress progress, int plannedXp) {
@@ -57,7 +57,7 @@ public final class RewardPolicy {
     }
 
     public static int routineXp(int collectedStepXp, ComboProgress combo) {
-        return routine(collectedStepXp, combo).resultXp;
+        return routine(collectedStepXp, combo).exactXp();
     }
 
     public static int singleTaskXp(long lateDays, ComboProgress combo) {
@@ -84,7 +84,11 @@ public final class RewardPolicy {
 
     public static LocalDate effectiveDueDate(Task task, Occurrence occurrence) {
         if (task == null || occurrence == null) return null;
-        return task.deadlineOn == null ? occurrence.scheduledOn : task.deadlineOn;
+        return dueOn(task, occurrence.scheduledOn);
+    }
+
+    public static LocalDate dueOn(Task task, LocalDate scheduledOn) {
+        return task.deadlineOn == null ? scheduledOn : task.deadlineOn;
     }
 
     public static long lateDays(Task task, Occurrence occurrence, LocalDate today) {

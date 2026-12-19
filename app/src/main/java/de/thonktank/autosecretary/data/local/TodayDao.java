@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary.data.local;
 
 import androidx.room.Dao;
+import androidx.room.Embedded;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
@@ -12,6 +13,7 @@ import java.util.List;
 
 @Dao
 public interface TodayDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE) void insertOccurrences(List<OccurrenceEntity> rows);
     @Insert(onConflict = OnConflictStrategy.IGNORE) void insertOccurrence(OccurrenceEntity value);
     @Update void updateOccurrence(OccurrenceEntity occurrence);
     @Query("DELETE FROM occurrences WHERE id = :id") void deleteOccurrence(String id);
@@ -34,16 +36,23 @@ public interface TodayDao {
     @Query("SELECT EXISTS(SELECT 1 FROM occurrences WHERE taskId=:taskId AND slot=:slot AND state='OPEN')")
     boolean hasOpenOccurrenceIncludingFlow(String taskId, String slot);
 
+    class SettlementRow {
+        @Embedded public OccurrenceEntity occurrence;
+        public boolean preserved;
+    }
+
     // Keep every possible source of work. The domain still evaluates actual progress, reversals
     // and resumptions, and the transaction runner reconciles timers even without any earnings.
-    @Query("SELECT o.id FROM occurrences o WHERE o.state='OPEN' AND o.kind!='FLOW_STEP' "
+    @Query("SELECT o.*, EXISTS (SELECT 1 FROM task_resumptions r "
+            + "WHERE r.kind='OCCURRENCE' AND r.ownerId=o.id) AS preserved "
+            + "FROM occurrences o WHERE o.state='OPEN' AND o.kind!='FLOW_STEP' "
             + "AND o.scheduledOn<:day AND ("
             + "EXISTS (SELECT 1 FROM reward_bookings b WHERE b.effectiveOccurrenceId=o.id) "
             + "OR EXISTS (SELECT 1 FROM occurrence_steps s WHERE s.occurrenceId=o.id AND ("
             + "EXISTS (SELECT 1 FROM repetition_results r WHERE r.stepId=s.id) "
             + "OR EXISTS (SELECT 1 FROM timer_sessions t WHERE t.stepId=s.id)))) "
             + "ORDER BY o.rowid")
-    List<String> settlementCandidates(String day);
+    List<SettlementRow> settlementCandidates(String day);
 
     @Query("SELECT * FROM occurrences WHERE state = :state")
     List<OccurrenceEntity> occurrencesByState(String state);
@@ -104,25 +113,180 @@ public interface TodayDao {
     @RawQuery List<FlowBalance> flowBalances(SupportSQLiteQuery query);
     @Query("UPDATE reward_bookings SET effectiveOccurrenceId=:occurrenceId WHERE occurrenceStepId=:occurrenceStepId")
     void assignRewardBookings(String occurrenceStepId, String occurrenceId);
+    // Match RewardLedger's last unreversed original. A reversal can sort before it,
+    // and only a reversal on this same effective occurrence suppresses the original.
+    // Without the step index SQLite can scan every non-reversal in the database.
+    String STEP_VESSEL = " FROM reward_bookings b INDEXED BY index_reward_bookings_occurrenceStepId "
+            + "WHERE b.occurrenceStepId=:stepId "
+            + "AND b.effectiveOccurrenceId=:occurrenceId AND b.target='VESSEL' ";
+
+    String ACTIVE_ORIGINAL = "b.reversesBookingId IS NULL AND NOT EXISTS ("
+            + "SELECT 1 FROM reward_bookings r WHERE r.reversesBookingId=b.id "
+            + "AND r.effectiveOccurrenceId=b.effectiveOccurrenceId)";
+
+    @Query("SELECT b.*" + STEP_VESSEL + "AND " + ACTIVE_ORIGINAL + " ORDER BY b.bookedOn DESC,b.id DESC LIMIT 1")
+    RewardBookingEntity activeStepOriginal(String occurrenceId, String stepId);
+
+    final class StepBalanceRow {
+        public int xp;
+        public int combo;
+        public Integer plannedXp;
+    }
+
+    // Reversals and orphan adjustments contribute signed deltas and can retain the plan.
+    @Query("SELECT COALESCE(SUM(b.xpDelta),0) AS xp, COALESCE(SUM(b.comboPointDelta),0) AS combo, "
+            + "(SELECT b.plannedXp" + STEP_VESSEL + "AND b.plannedXp IS NOT NULL "
+            + "ORDER BY b.bookedOn DESC,b.id DESC LIMIT 1) AS plannedXp" + STEP_VESSEL)
+    StepBalanceRow stepBalance(String occurrenceId, String stepId);
+
+    final class DisplayRow {
+        public String occurrenceId;
+        public String stepId;
+        public long vessel;
+        public long head;
+        public long collected;
+        public Integer plannedXp;
+    }
+
+    // The common single plan is already in the group. For multiple plans use an indexed scalar
+    // lookup on API 26. Display includes HEAD plans, corrections do not.
+    String LAST_PLAN = "SELECT p.plannedXp FROM reward_bookings p INDEXED BY index_reward_bookings_occurrenceStepId "
+            + "WHERE p.occurrenceStepId=b.occurrenceStepId AND p.effectiveOccurrenceId=b.effectiveOccurrenceId "
+            + "AND p.plannedXp IS NOT NULL ";
+    String NEWEST = "ORDER BY p.bookedOn DESC,p.id DESC LIMIT 1";
+
+    String HARVEST_TOTALS = "SUM(CASE WHEN b.target='VESSEL' THEN b.xpDelta ELSE 0 END) AS vessel, "
+            + "SUM(CASE WHEN b.kind='PARTIAL_HARVEST' AND b.plannedXp>0 THEN b.plannedXp ELSE 0 END) AS collected, ";
+    String BY_EXECUTION_STEP = "FROM reward_bookings b WHERE b.effectiveOccurrenceId IN (:occurrenceIds) "
+            + "GROUP BY b.effectiveOccurrenceId,b.occurrenceStepId";
+
+    @Query("SELECT b.effectiveOccurrenceId AS occurrenceId, b.occurrenceStepId AS stepId, "
+            + HARVEST_TOTALS
+            + "SUM(CASE WHEN b.target='HEAD' THEN b.xpDelta ELSE 0 END) AS head, "
+            + "CASE WHEN b.occurrenceStepId IS NULL THEN NULL WHEN COUNT(b.plannedXp)<=1 THEN MAX(b.plannedXp) "
+            + "ELSE ("
+            + LAST_PLAN + NEWEST + ") END AS plannedXp "
+            + BY_EXECUTION_STEP)
+    List<DisplayRow> displayRewards(List<String> occurrenceIds);
+
+    class HarvestRow {
+        public long vessel;
+        public long collected;
+        public String completionId;
+    }
+
+    final class CompletionRow extends HarvestRow {
+        public String occurrenceId;
+        public String stepId;
+        public int combo;
+        public Integer plannedXp;
+        public String activeDay;
+    }
+
+    // Only the step-less group can hold a completion. Resolve ties by the same BINARY
+    // order as single-step undo. A reversal in another execution does not cancel it.
+    String COMPLETION_ID = "(SELECT c.id FROM reward_bookings c INDEXED BY index_reward_bookings_effectiveOccurrenceId "
+            + "WHERE c.effectiveOccurrenceId=b.effectiveOccurrenceId AND c.occurrenceStepId IS NULL "
+            + "AND c.target='HEAD' AND c.kind NOT IN ('PARTIAL_HARVEST','COMBO_DECAY') "
+            + "AND c.reversesBookingId IS NULL AND NOT EXISTS (SELECT 1 FROM reward_bookings r "
+            + "WHERE r.reversesBookingId=c.id AND r.effectiveOccurrenceId=c.effectiveOccurrenceId) "
+            + "ORDER BY c.bookedOn DESC,c.id DESC LIMIT 1)";
+
+    @Query("SELECT " + HARVEST_TOTALS + COMPLETION_ID + " AS completionId "
+            + "FROM reward_bookings b WHERE b.effectiveOccurrenceId=:occurrenceId GROUP BY b.effectiveOccurrenceId")
+    HarvestRow harvestBalance(String occurrenceId);
+
+    // Settlement needs the day of the last surviving vessel original per step.
+    // The last non-null plan survives reversal and is independent of that day.
+    @Query("SELECT b.effectiveOccurrenceId AS occurrenceId, b.occurrenceStepId AS stepId, "
+            + HARVEST_TOTALS
+            + "CASE WHEN b.occurrenceStepId IS NULL THEN " + COMPLETION_ID + " END AS completionId, "
+            + "SUM(CASE WHEN b.target='VESSEL' THEN b.comboPointDelta ELSE 0 END) AS combo, "
+            + "MAX(CASE WHEN b.target='VESSEL' AND " + ACTIVE_ORIGINAL + " THEN b.bookedOn END) AS activeDay, "
+            + "CASE WHEN b.occurrenceStepId IS NULL THEN NULL "
+            + "WHEN COUNT(b.plannedXp)<=1 THEN MAX(CASE WHEN b.target='VESSEL' THEN b.plannedXp END) "
+            + "ELSE (" + LAST_PLAN + "AND p.target='VESSEL' " + NEWEST + ") END AS plannedXp "
+            + BY_EXECUTION_STEP)
+    List<CompletionRow> completionLedgers(List<String> occurrenceIds);
+
+    final class PreviewRow {
+        public String stepId;
+        public int xp;
+        public int combo;
+        public Integer plannedXp;
+        public boolean active;
+    }
+
+    @Query("SELECT b.occurrenceStepId AS stepId, SUM(b.xpDelta) AS xp, SUM(b.comboPointDelta) AS combo, "
+            + "MAX(CASE WHEN " + ACTIVE_ORIGINAL + " THEN 1 ELSE 0 END) AS active, "
+            + "CASE WHEN COUNT(b.plannedXp)<=1 THEN MAX(b.plannedXp) ELSE ("
+            + LAST_PLAN + "AND p.target='VESSEL' " + NEWEST + ") END AS plannedXp "
+            + "FROM reward_bookings b INDEXED BY index_reward_bookings_occurrenceStepId "
+            + "JOIN occurrence_steps s ON s.id=b.occurrenceStepId AND s.occurrenceId=b.effectiveOccurrenceId "
+            + "WHERE b.occurrenceStepId IN (:stepIds) AND b.target='VESSEL' "
+            + "GROUP BY b.occurrenceStepId,b.effectiveOccurrenceId")
+    List<PreviewRow> stepPreviews(List<String> stepIds);
+
+    @Query("SELECT COALESCE(SUM(xpDelta),0) FROM reward_bookings "
+            + "WHERE effectiveOccurrenceId=:occurrenceId AND target='VESSEL'")
+    long vesselXp(String occurrenceId);
+
     @Query("SELECT * FROM reward_bookings WHERE effectiveOccurrenceId=:occurrenceId ORDER BY bookedOn,id")
     List<RewardBookingEntity> rewardBookings(String occurrenceId);
     @Query("SELECT * FROM reward_bookings WHERE effectiveOccurrenceId IN (:occurrenceIds) ORDER BY bookedOn,id")
     List<RewardBookingEntity> rewardBookings(List<String> occurrenceIds);
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertComboObligations(List<ComboObligationEntity> obligations);
-    @Update void updateComboObligation(ComboObligationEntity obligation);
     @Query("SELECT MAX(scheduledOn) FROM combo_obligations WHERE taskId = :taskId AND kind = 'TASK'")
     String lastPlannedOn(String taskId);
     @Query("SELECT * FROM combo_obligations WHERE state='OPEN'")
     List<ComboObligationEntity> openComboObligations();
-    @Query("SELECT * FROM combo_obligations WHERE state='OPEN' AND ownerId=:ownerId AND slot=:slot")
-    List<ComboObligationEntity> openComboObligations(String ownerId, String slot);
+    // Retain every tie on the first day. Slot priority and the final ID tie-break belong to the domain.
+    @Query("WITH earliest AS (SELECT ownerId, MIN(scheduledOn) AS due FROM combo_obligations "
+            + "WHERE state='OPEN' AND scheduledOn<:before GROUP BY ownerId) "
+            + "SELECT o.* FROM earliest e CROSS JOIN combo_obligations o "
+            + "WHERE o.state='OPEN' AND o.ownerId=e.ownerId AND o.scheduledOn=e.due")
+    List<ComboObligationEntity> firstOpenObligations(String before);
+
+    class OpenDate {
+        public String ownerId, scheduledOn;
+    }
+
+    @Query("SELECT DISTINCT ownerId, scheduledOn FROM combo_obligations "
+            + "WHERE state='OPEN' AND scheduledOn<=:through ORDER BY ownerId, scheduledOn")
+    List<OpenDate> openObligationDates(String through);
+
+    // UNION visits each link at most once. A cycle, a missing row or a foreign link has no terminal row.
+    // Unknown legacy kinds decode as SCHEDULED, just as in OccurrenceKind.fromStorage.
+    @Query("WITH RECURSIVE chain(id, parentId) AS (SELECT NULL, :predecessorId UNION "
+            + "SELECT o.id, CASE WHEN o.kind NOT IN ('CONDITION','FLOW_STEP') "
+            + "AND substr(o.sourceKey,1,6)='carry:' THEN substr(o.sourceKey,7) END "
+            + "FROM chain c JOIN occurrences o ON o.id=c.parentId "
+            + "WHERE o.taskId=:taskId AND o.scheduledOn=:scheduledOn) "
+            + "SELECT * FROM occurrences WHERE id=(SELECT id FROM chain WHERE parentId IS NULL)")
+    OccurrenceEntity carrySource(String predecessorId, String taskId, String scheduledOn);
+
+    String RESOLVE_OPEN = "UPDATE combo_obligations SET state='RESOLVED', resolvedOn=:day "
+            + "WHERE state='OPEN' AND ownerId IN (:owners) ";
+
+    // Bind the index prefix through occurrenceId even after the execution changed slots.
+    String DIRECT_BINDING = "AND slot IN (:slots) AND occurrenceId=:occurrenceId";
+
+    @Query(RESOLVE_OPEN + DIRECT_BINDING)
+    void resolveDirectObligations(List<String> owners, List<String> slots, String occurrenceId, String day);
+
+    @Query(RESOLVE_OPEN + "AND (occurrenceId=:occurrenceId OR slot=:collapseSlot)")
+    void resolveCollapsedObligations(List<String> owners, String occurrenceId, String collapseSlot, String day);
+
+    @Query("UPDATE combo_obligations SET state='OPEN', resolvedOn=NULL "
+            + "WHERE state='RESOLVED' AND ownerId=:ownerId " + DIRECT_BINDING + " AND resolvedOn=:day")
+    void reopenObligations(String ownerId, List<String> slots, String occurrenceId, String day);
+
     @Query("SELECT * FROM combo_obligations WHERE occurrenceId=:occurrenceId AND ownerId=:ownerId "
-            + "AND slot=:slot AND state='RESOLVED' AND resolvedOn=:resolvedOn")
-    List<ComboObligationEntity> resolvedComboObligations(String ownerId, String slot,
+            + "AND slot IN (:slots) AND state='RESOLVED' AND resolvedOn=:resolvedOn")
+    List<ComboObligationEntity> resolvedComboObligations(String ownerId, List<String> slots,
                                                         String occurrenceId, String resolvedOn);
-    @Query("SELECT eventOn FROM combo_decay_events WHERE ownerId = :ownerId AND eventOn IN (:days)")
-    List<String> evaluatedDecayDays(String ownerId, List<String> days);
+    @RawQuery android.database.Cursor decayReceipts(SupportSQLiteQuery query);
     @Query("SELECT * FROM combo_decay_events WHERE ownerId = :ownerId "
             + "AND eventOn = :eventOn LIMIT 1")
     ComboDecayEventEntity comboDecayEvent(String ownerId, String eventOn);

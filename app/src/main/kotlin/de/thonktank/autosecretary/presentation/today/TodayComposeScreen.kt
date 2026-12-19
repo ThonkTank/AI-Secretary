@@ -82,6 +82,12 @@ private const val HIDDEN = "today:hidden"
 private fun hiddenKey(row: TimelineTaskUiModel) = "hidden:${row.actionTarget.item.key()}"
 private fun historyKey(row: CompletedTaskUiModel) = "history:${row.occurrenceId}"
 
+/** Match the shared projection's identity contract rather than List.equals. */
+private class TimelineIdentity(private val rows: List<TimelineItemUiModel>) {
+    override fun equals(other: Any?) = other is TimelineIdentity && rows === other.rows
+    override fun hashCode() = System.identityHashCode(rows)
+}
+
 /** One scroll container for the controls, open rows and history; only visible rows compose. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -89,6 +95,7 @@ internal fun TodayComposeScreen(
     state: TodayScreenState,
     palette: DayPalette,
     catalog: TaskListCatalog,
+    priorityOrder: Boolean?,
     all: Boolean,
     actions: TodayActionSink,
     catalogActions: TaskManagementActionSink,
@@ -103,12 +110,12 @@ internal fun TodayComposeScreen(
     val view = LocalView.current
     val density = LocalDensity.current.density
     val graphics = LocalGraphicsContext.current
-    val priority = TaskListStateOwner.priorityFor(all, catalog.priorityOrder)
-    // Timer/repetition publications must not re-project the entire catalog.
-    val order = remember(dashboard, catalog, all, priority) {
-        TaskListDrop.Order(TaskListProjection.rows(dashboard, catalog, all, priority),
-            dashboard.timeline.mapNotNull { it.task?.actionTarget?.item?.key() }.toSet(), priority)
+    val priority = TaskListStateOwner.priorityFor(all, priorityOrder)
+    // Selection and timer publications retain the authoritative timeline identity.
+    val projection = remember(TimelineIdentity(dashboard.timeline), catalog, all, priority) {
+        TaskListProjection(dashboard, catalog, all, priority)
     }
+    val order = remember(projection) { TaskListDrop.Order(projection.rows, priority) }
     val drag = remember(view, listState, all, priority, density, graphics) {
         TodayTaskDrag(view, listState, density, graphics)
     }
@@ -137,9 +144,7 @@ internal fun TodayComposeScreen(
                 visible.mapNotNull { item -> (item.key as? String)?.let { it to item.offset } }.toMap())
         }
     }
-    val rows = remember(dashboard, order, all, pending) {
-        TodayListRows.project(dashboard, all, order.ordered(pending))
-    }
+    val rows = remember(order, pending) { TodayListRows.project(order.ordered(pending)) }
     // Only the presentation's disclosure is local; restoration still uses TodayAction.
     var hiddenExpanded by rememberSaveable { mutableStateOf(false) }
     val hidden = if (all) emptyList() else dashboard.hiddenTasks
@@ -212,7 +217,7 @@ internal fun TodayComposeScreen(
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 14.dp),
     ) {
         item(key = CONTROLS, contentType = "controls") {
-            TaskListToolbar(all, catalog, palette, listActions, navigate)
+            TaskListToolbar(all, catalog, priorityOrder, palette, listActions, navigate)
             Spacer(Modifier.fillMaxWidth().padding(bottom = 8.dp).height(1.dp)
                 .background(colorResource(R.color.journal_canopy_edge).copy(alpha = .6f)))
         }
@@ -321,6 +326,7 @@ internal fun TodayComposeScreen(
 private fun TaskListToolbar(
     all: Boolean,
     catalog: TaskListCatalog,
+    priorityOrder: Boolean?,
     palette: DayPalette,
     actions: BiConsumer<TaskListFilter, Boolean?>,
     navigate: Consumer<NavigationDestination>,
@@ -330,7 +336,7 @@ private fun TaskListToolbar(
     val selectScope = Consumer<Boolean> { target ->
         navigate.accept(if (target) NavigationDestination.ALL_TASKS else NavigationDestination.TODAY)
     }
-    val priority = TaskListStateOwner.priorityFor(all, catalog.priorityOrder)
+    val priority = TaskListStateOwner.priorityFor(all, priorityOrder)
     val filtered = catalog.filter.active() || priority != all
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
         for (targetAll in listOf(false, true)) {
@@ -343,7 +349,7 @@ private fun TaskListToolbar(
                 text = stringResource(if (targetAll) R.string.task_list_all else R.string.task_list_today),
                 modifier = Modifier.height(48.dp).widthIn(min = 58.dp)
                     .toggleable(value = active, role = Role.Button, onValueChange = {
-                        TaskListControls.selectTab(all, targetAll, catalog.priorityOrder, catalog.filter, actions, selectScope)
+                        TaskListControls.selectTab(all, targetAll, priorityOrder, catalog.filter, actions, selectScope)
                     }).testTag(tag)
                     .padding(top = 9.dp)
                     .then(if (active) Modifier.background(Color(palette.leaf1), shape)
@@ -356,7 +362,7 @@ private fun TaskListToolbar(
         Spacer(Modifier.weight(1f))
         Box(Modifier.height(48.dp).widthIn(min = 58.dp)
             .clickable(role = Role.Button) {
-                TaskListControls.showFilter(context, all, catalog.priorityOrder, catalog.filter,
+                TaskListControls.showFilter(context, all, priorityOrder, catalog.filter,
                     palette, actions, selectScope) { navigate.accept(NavigationDestination.MANAGEMENT) }
             }
             .testTag("${context.packageName}:id/task_list_filter").padding(vertical = 5.dp)
@@ -423,7 +429,7 @@ private fun executionQualifier(row: TodayListRow.Execution, all: Boolean): Strin
     val execution = row.execution ?: return ""
     return listOfNotNull(
         if (execution.tomorrow) stringResource(R.string.task_tomorrow) else null,
-        if (row.occurrences > 1) dateAndSlot(if (all) execution.scheduledOn else null, row.task.slot) else null,
+        if (row.multiple) dateAndSlot(if (all) execution.scheduledOn else null, row.task.slot) else null,
     ).joinToString(" · ")
 }
 

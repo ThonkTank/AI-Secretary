@@ -50,6 +50,32 @@ public final class FlowGraphEditorPersistenceTest {
 
     @After public void tearDown() { database.close(); }
 
+    @Test public void extendingAnExistingGraphUsesTheNewTemplateIdForLinksAndWaits() {
+        TaskId id = save.execute(twoSteps().edit());
+        FlowEditorDraft draft = FlowEditorDraft.from(load.execute(id)).addStep("Danach", FlowDelayPolicy.fixed(5000));
+        var keys = draft.graph.stepIds;
+        var links = new ArrayList<>(draft.graph.links);
+        links.add(new FlowTileGraph.Link(keys.get(1), keys.get(2)));
+        save.execute(draft.withGraph(new FlowTileGraph(keys, links)).edit());
+        var saved = load.execute(id);
+        String added = saved.steps.get(2).id;
+        assertNotEquals(keys.get(2), added);
+        assertEquals(keys.subList(0, 2), saved.definition.graph.stepIds.subList(0, 2));
+        assertTrue(saved.definition.graph.reaches(keys.get(1), added));
+        assertEquals(5000L, saved.definition.nodes.get(added).waitAfter.defaultDelayMillis);
+        assertEquals(StepActivationKind.FOLLOW_UP, saved.steps.get(2).activationKind);
+    }
+
+    @Test public void renamingAFlowLeavesEveryStepTemplateUntouched() {
+        TaskId id = save.execute(twoSteps().edit());
+        FlowEditorDraft draft = FlowEditorDraft.from(load.execute(id));
+        sql.execSQL("CREATE TEMP TRIGGER unchanged BEFORE UPDATE ON task_steps "
+                + "BEGIN SELECT RAISE(ABORT, 'unexpected template write'); END");
+        save.execute(draft.rename("Neuer Name").edit());
+        assertEquals("Neuer Name", load.execute(id).task.title);
+        assertEquals(draft.graph.stepIds, FlowEditorDraft.from(load.execute(id)).graph.stepIds);
+    }
+
     @Test public void aSingleStepPersistsAsAFlowIncludingCadenceWaitAndCapacity() {
         FlowEditorDraft draft = FlowEditorDraft.empty().rename("Ein Ablauf").addStep("Beginnen", FlowDelayPolicy.rememberLast(7_200_000));
         String step = draft.steps.get(0).id;
@@ -118,7 +144,7 @@ public final class FlowGraphEditorPersistenceTest {
         assertEquals("0", scalar("SELECT COUNT(*) FROM task_steps"));
         assertEquals("0", scalar("SELECT COUNT(*) FROM task_schedule_entries"));
         assertEquals(1, repository.flows.capacityResources().size());
-        assertEquals(1, repository.flows.findCapacityResource("existing").capacity);
+        assertEquals(1, repository.findCapacityResource("existing").capacity);
     }
 
     @Test public void failedGraphSaveRollsBackTaskNameDefinitionAndCapacityChanges() {
@@ -127,8 +153,8 @@ public final class FlowGraphEditorPersistenceTest {
         String resource = before.capacities.resources.get(0).key;
         FlowEditorDraft edit = before.rename("Muss zurückrollen").withCapacities(before.capacities.updateResource(resource, "Neu", 2));
         FlowGraphDefinitionRepository failing = new FlowGraphDefinitionRepository() {
-            @Override public Map<TaskId, FlowGraphDefinition> loadDefinitions(Map<TaskId, List<TaskStepTemplate>> templates) {
-                return graphs.loadDefinitions(templates);
+            @Override public FlowGraphDefinition loadDefinition(TaskId id, List<TaskStepTemplate> templates) {
+                return graphs.loadDefinition(id, templates);
             }
             @Override public boolean isFlowTask(TaskId taskId) { return graphs.isFlowTask(taskId); }
             @Override public FlowGraphDefinition find(TaskId taskId) { return graphs.find(taskId); }
@@ -158,10 +184,10 @@ public final class FlowGraphEditorPersistenceTest {
         FlowEditorCapacities edited = draft.capacities.updateResource(first, "Zwischenname", 1)
                 .updateResource(second, "Maschine", 3).updateResource(first, "Ständer", 1);
         save.execute(draft.withCapacities(edited).edit());
-        assertEquals("Ständer", repository.flows.findCapacityResource("one").name);
-        assertEquals(1, repository.flows.findCapacityResource("one").capacity);
-        assertEquals("Maschine", repository.flows.findCapacityResource("two").name);
-        assertEquals(3, repository.flows.findCapacityResource("two").capacity);
+        assertEquals("Ständer", repository.findCapacityResource("one").name);
+        assertEquals(1, repository.findCapacityResource("one").capacity);
+        assertEquals("Maschine", repository.findCapacityResource("two").name);
+        assertEquals(3, repository.findCapacityResource("two").capacity);
         assertEquals(2, repository.flows.capacityResources().size());
     }
 
@@ -172,7 +198,7 @@ public final class FlowGraphEditorPersistenceTest {
         repository.flows.deleteCapacityResource("unused");
         save.execute(editing.rename("Neuer Name").edit());
         assertEquals("Neuer Name", repository.catalog.findTask(taskId).title);
-        assertNull(repository.flows.findCapacityResource("unused"));
+        assertNull(repository.findCapacityResource("unused"));
     }
 
     @Test public void renameDoesNotResetAnExhaustedBoundOrAnyExistingSchedulePlacement() {
@@ -209,7 +235,7 @@ public final class FlowGraphEditorPersistenceTest {
         FlowEditorDraft editing = FlowEditorDraft.from(load.execute(id));
         TaskStepTemplate old = repository.steps.templates(id).get(0);
         StepPrescription changed = new StepPrescription(StepAmount.setsReps(3, 8), RestTimerPolicy.inherit());
-        repository.steps.upsertTemplates(Collections.singletonList(new TaskStepTemplate(old.id, id, old.position,
+        repository.steps.updateTemplates(Collections.singletonList(new TaskStepTemplate(old.id, id, old.position,
                 old.text, old.weekdayMask, old.intervalDays, changed, "Neue Notiz", old.activationKind)));
         String resourceId = editing.capacities.resources.get(0).persistedId;
         repository.flows.putCapacityResource(new CapacityResource(resourceId, "Live-Name", 2));
@@ -231,12 +257,12 @@ public final class FlowGraphEditorPersistenceTest {
         started = execution.complete(started, started.startStepId, null, 4, 100, capacity).run;
         FlowGraphRun snapshot = started;
         repository.transactions.inTransaction(() -> {
-            new FlowGraphSnapshotWriter(sql).insert(new FlowCandidate("candidate", id, snapshot.steps.get(snapshot.startStepId).source.id,
+            repository.graphRuns.insert(new FlowCandidate("candidate", id, snapshot.steps.get(snapshot.startStepId).source.id,
                     "started", DATE, TaskSlot.MORNING, 45, 100), snapshot, 100); return null;
         });
         FlowEditorDraft editing = FlowEditorDraft.from(original);
         save.execute(editing.editStep(editing.steps.get(0).id, "Späterer Name", FlowDelayPolicy.fixed(9000)).edit());
-        FlowGraphRun kept = repository.transactions.inTransaction(() -> new FlowGraphSnapshotReader(sql).find(snapshot.id));
+        FlowGraphRun kept = repository.transactions.inTransaction(() -> repository.graphRuns.find(snapshot.id).run);
         assertEquals("Start", kept.steps.get(kept.startStepId).source.title);
         assertEquals(Long.valueOf(1000), kept.steps.get(kept.startStepId).chosenDelayMillis);
         assertEquals(Long.valueOf(1100), kept.steps.get(kept.startStepId).readyAtEpochMillis);
@@ -246,7 +272,7 @@ public final class FlowGraphEditorPersistenceTest {
     @Test public void deletedOrForeignPersistedStepIsRejectedWithoutRecreatingIt() {
         TaskId id = save.execute(twoSteps().edit());
         FlowEditorDraft editing = FlowEditorDraft.from(load.execute(id));
-        repository.steps.deleteTemplate(editing.steps.get(0).id);
+        repository.steps.deleteTemplates(List.of(editing.steps.get(0).id));
         assertThrows(IllegalArgumentException.class, () -> save.execute(editing.rename("Nicht speichern").edit()));
         assertEquals("Ablauf", repository.catalog.findTask(id).title);
         assertEquals(1, repository.steps.templates(id).size());

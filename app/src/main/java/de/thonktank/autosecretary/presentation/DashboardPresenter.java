@@ -5,7 +5,6 @@ import de.thonktank.autosecretary.CurrentDayPreparation;
 import de.thonktank.autosecretary.presentation.today.DashboardProjection;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
-import de.thonktank.autosecretary.domain.model.Dashboard;
 
 import java.time.LocalDate;
 
@@ -28,15 +27,11 @@ public final class DashboardPresenter {
     }
 
     public TodayUiModel load(LocalDate today) {
-        return mapper.map(loadDomain(today), today);
+        return mapper.map(loadDashboard.execute(today), today);
     }
 
     public TodayUiModel loadOverview(LocalDate today) {
-        return mapper.mapOverview(loadDomain(today), today);
-    }
-
-    public Dashboard loadDomain(LocalDate today) {
-        return loadDashboard.execute(today);
+        return mapper.mapOverview(loadDashboard.execute(today), today);
     }
 
     public LocalDate prepareDate() { return currentDay.prepareDate(); }

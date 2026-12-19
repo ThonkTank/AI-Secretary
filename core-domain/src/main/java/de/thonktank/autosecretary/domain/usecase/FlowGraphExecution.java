@@ -7,6 +7,7 @@ import de.thonktank.autosecretary.domain.model.FlowGraphRun.Lease;
 import de.thonktank.autosecretary.domain.model.FlowGraphRun.State;
 import de.thonktank.autosecretary.domain.model.FlowGraphRun.Step;
 import de.thonktank.autosecretary.domain.model.FlowResourceState;
+import de.thonktank.autosecretary.domain.model.FlowStepDemand;
 import de.thonktank.autosecretary.domain.model.FlowTileGraph;
 
 import java.util.ArrayList;
@@ -60,10 +61,11 @@ public final class FlowGraphExecution {
             if (step.state == State.WAITING_TIME && step.readyAtEpochMillis <= now) {
                 steps.put(step.id, new Step(step.id, step.source, State.DONE,
                         step.chosenDelayMillis, null, step.actionAtEpochMillis, step.earnedTau));
-                release(leases, step.id, true);
                 changed = true;
             }
         }
+        // Release all elapsed waits before allocating in the graph's stable order.
+        Reservations reservations = new Reservations(leases, capacity, run.steps, steps);
         for (String id : run.graph.topologicalOrder()) {
             Step step = steps.get(id);
             if (step.state != State.BLOCKED && step.state != State.WAITING_RESOURCE) continue;
@@ -71,12 +73,7 @@ public final class FlowGraphExecution {
             for (String predecessor : run.graph.predecessors(id))
                 if (steps.get(predecessor).state != State.DONE) { ready = false; break; }
             if (!ready) continue;
-            State next = canReserve(leases, id, capacity) ? State.AVAILABLE : State.WAITING_RESOURCE;
-            if (next == State.AVAILABLE) for (int i = 0; i < leases.size(); i++) {
-                Lease lease = leases.get(i);
-                if (lease.acquireStepId.equals(id) && lease.state == FlowResourceState.PLANNED)
-                    leases.set(i, lease.withState(FlowResourceState.RESERVED));
-            }
+            State next = reservations.reserve(id) ? State.AVAILABLE : State.WAITING_RESOURCE;
             if (next != step.state) {
                 steps.put(id, new Step(id, step.source, next, null, null, null, step.earnedTau));
                 changed = true;
@@ -106,11 +103,12 @@ public final class FlowGraphExecution {
         List<Lease> leases = new ArrayList<>(run.leases);
         for (int i = 0; i < leases.size(); i++) {
             Lease lease = leases.get(i);
-            if (lease.acquireStepId.equals(stepId) && lease.state == FlowResourceState.RESERVED)
+            if (lease.releaseStepId.equals(stepId) && lease.state.consumesCapacity()
+                    && (!lease.releaseAfterWait || delay == 0L))
+                leases.set(i, lease.withState(FlowResourceState.RELEASED));
+            else if (lease.acquireStepId.equals(stepId) && lease.state == FlowResourceState.RESERVED)
                 leases.set(i, lease.withState(FlowResourceState.ACTIVE));
         }
-        release(leases, stepId, false);
-        if (delay == 0L) release(leases, stepId, true);
         FlowGraphRun next = settle(copy(run, steps, leases, run.alreadyPaidTau, false), now, capacity);
         // Collect on the last action only if it has no outstanding wait of its own.
         if (next.allDone()) return collect(next);
@@ -131,14 +129,14 @@ public final class FlowGraphExecution {
             Map<String, Step> steps = new LinkedHashMap<>(run.steps);
             List<Lease> leases = new ArrayList<>(run.leases);
             if (step.state == State.DONE) {
-                List<String> descendants = run.graph.reachableFrom(step.id).stepIds;
+                var descendants = run.graph.reachableIds(step.id);
                 for (String id : descendants) if (!id.equals(step.id)) {
                     Step descendant = steps.get(id);
                     steps.put(id, new Step(id, descendant.source, State.BLOCKED,
                             null, null, null, descendant.earnedTau));
                 }
-                Map<String, Long> required = new HashMap<>();
-                Map<String, Long> used = new HashMap<>(capacity.otherRunsUsed);
+                FlowStepDemand required = new FlowStepDemand();
+                Map<String, Long> used = new HashMap<>();
                 for (int i = 0; i < leases.size(); i++) {
                     Lease lease = leases.get(i);
                     if (lease.state == FlowResourceState.RESERVED
@@ -151,14 +149,12 @@ public final class FlowGraphExecution {
                         used.merge(lease.resourceId, (long) lease.units, Math::addExact);
                     if (lease.state == FlowResourceState.RELEASED && lease.releaseAfterWait
                             && lease.releaseStepId.equals(step.id)) {
-                        required.merge(lease.resourceId, (long) lease.units, Math::addExact);
+                        required.add(lease.resourceId, lease.units);
                         leases.set(i, lease.withState(FlowResourceState.ACTIVE));
                     }
                 }
-                for (Map.Entry<String, Long> entry : required.entrySet())
-                    if (entry.getValue() > capacity.total.getOrDefault(entry.getKey(), 0)
-                            - used.getOrDefault(entry.getKey(), 0L))
-                        throw new IllegalArgumentException("Die benötigte Kapazität ist inzwischen belegt.");
+                if (!capacity.fits(required, used))
+                    throw new IllegalArgumentException("Die benötigte Kapazität ist inzwischen belegt.");
             }
             steps.put(step.id, new Step(step.id, step.source, State.WAITING_TIME,
                     step.chosenDelayMillis, readyAt, step.actionAtEpochMillis, step.earnedTau));
@@ -176,28 +172,42 @@ public final class FlowGraphExecution {
         return new Change(next, true, false, payment, run.collectionKey());
     }
 
-    private static boolean canReserve(List<Lease> leases, String stepId, Capacity capacity) {
-        Map<String, Long> required = new HashMap<>();
-        Map<String, Long> used = new HashMap<>(capacity.otherRunsUsed);
-        for (Lease lease : leases) {
-            if (lease.state.consumesCapacity())
-                used.merge(lease.resourceId, (long) lease.units, Math::addExact);
-            else if (lease.state == FlowResourceState.PLANNED && lease.acquireStepId.equals(stepId))
-                required.merge(lease.resourceId, (long) lease.units, Math::addExact);
-        }
-        for (Map.Entry<String, Long> entry : required.entrySet()) {
-            long total = capacity.total.getOrDefault(entry.getKey(), 0);
-            if (entry.getValue() > total - used.getOrDefault(entry.getKey(), 0L)) return false;
-        }
-        return true;
-    }
+    /** One allocation pass. A step takes all of its planned leases together or none. */
+    private static final class Reservations {
+        private final List<Lease> leases;
+        private final Capacity capacity;
+        private final Map<String, Long> used = new HashMap<>();
+        private final Map<String, List<Integer>> planned = new HashMap<>();
 
-    private static void release(List<Lease> leases, String stepId, boolean afterWait) {
-        for (int i = 0; i < leases.size(); i++) {
-            Lease lease = leases.get(i);
-            if (lease.releaseStepId.equals(stepId) && lease.releaseAfterWait == afterWait
-                    && lease.state.consumesCapacity())
-                leases.set(i, lease.withState(FlowResourceState.RELEASED));
+        Reservations(List<Lease> leases, Capacity capacity, Map<String, Step> before, Map<String, Step> after) {
+            this.leases = leases;
+            this.capacity = capacity;
+            for (int i = 0; i < leases.size(); i++) {
+                Lease lease = leases.get(i);
+                if (lease.state == FlowResourceState.PLANNED) {
+                    planned.computeIfAbsent(lease.acquireStepId, ignored -> new ArrayList<>()).add(i);
+                } else if (lease.state.consumesCapacity()) {
+                    if (lease.releaseAfterWait && before.get(lease.releaseStepId).state == State.WAITING_TIME
+                            && after.get(lease.releaseStepId).state == State.DONE)
+                        leases.set(i, lease.withState(FlowResourceState.RELEASED));
+                    else used.merge(lease.resourceId, (long) lease.units, Math::addExact);
+                }
+            }
+        }
+
+        boolean reserve(String stepId) {
+            List<Integer> indices = planned.get(stepId);
+            if (indices == null) return true;
+            FlowStepDemand required = new FlowStepDemand();
+            for (int index : indices) {
+                Lease lease = leases.get(index);
+                required.add(lease.resourceId, lease.units);
+            }
+            if (!capacity.fits(required, used)) return false;
+            required.units().forEach((id, count) -> used.merge(id, count, Math::addExact));
+            for (int index : indices)
+                leases.set(index, leases.get(index).withState(FlowResourceState.RESERVED));
+            return true;
         }
     }
 
@@ -212,9 +222,18 @@ public final class FlowGraphExecution {
     }
 
     public static final class Capacity {
-        public final Map<String, Integer> total;
+        private final Map<String, Integer> total;
         /** Consuming claims from other runs only; this run is accounted for by the reducer. */
-        public final Map<String, Long> otherRunsUsed;
+        private final Map<String, Long> otherRunsUsed;
+
+        boolean fits(FlowStepDemand required, Map<String, Long> held) {
+            for (var entry : required.units().entrySet()) {
+                String id = entry.getKey();
+                long used = Math.addExact(otherRunsUsed.getOrDefault(id, 0L), held.getOrDefault(id, 0L));
+                if (entry.getValue() > total.getOrDefault(id, 0) - used) return false;
+            }
+            return true;
+        }
 
         public Capacity(Map<String, Integer> total, Map<String, Long> otherRunsUsed) {
             this.total = java.util.Collections.unmodifiableMap(new HashMap<>(total));

@@ -63,7 +63,7 @@ internal fun sameTaskDragRows(previous: TaskListDrop.Order, current: TaskListDro
     val before = previous.ordered(null)
     val after = current.ordered(null)
     return before.size == after.size && before.indices.all {
-        TaskListDrop.rowKey(before[it]) == TaskListDrop.rowKey(after[it])
+        before[it].key == after[it].key
     }
 }
 
@@ -208,7 +208,7 @@ internal class TodayTaskDrag(
         val anchor = hit.key as? String ?: return
         if (!current.allows(key, anchor)) return
         val group = current.group(anchor) ?: return
-        val groupKey = TaskListDrop.rowKey(current.ordered(null)[group.first()])
+        val groupKey = current.ordered(null)[group.first()].key
         if (groupKey != targetGroupKey) {
             targetHeights.clear()
             targetGroupKey = groupKey
@@ -228,7 +228,7 @@ internal class TodayTaskDrag(
         val rows = current.ordered(null)
         // Lazy layout may still describe the previous projection after a read.
         // Never use a neighbour's height or offset as a group member's geometry.
-        if (members.any { it.key != TaskListDrop.rowKey(rows[it.index - 1]) }) return null
+        if (members.any { it.key != rows[it.index - 1].key }) return null
         val first = members.firstOrNull() ?: return null
         val last = members.last()
         members.forEach { item ->
@@ -236,7 +236,7 @@ internal class TodayTaskDrag(
         }
         return taskDragGroupBounds(range, first.index..last.index, first.offset,
             last.offset + last.size) { index ->
-            measured[TaskListDrop.rowKey(rows[index - 1])] ?: estimatedHeight
+            measured[rows[index - 1].key] ?: estimatedHeight
         }
     }
 

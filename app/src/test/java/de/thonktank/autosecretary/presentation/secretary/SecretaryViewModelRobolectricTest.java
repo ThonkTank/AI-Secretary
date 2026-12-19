@@ -276,7 +276,7 @@ public final class SecretaryViewModelRobolectricTest {
         seedHistory(45);
         startViewModel();
         assertFalse(owner.send("  ", null));
-        assertFalse(owner.send("x".repeat(4_001), null));
+        assertFalse(owner.send("x".repeat(AssistantReview.MAX_INPUT + 1), null));
         worker.shutdown();
         owner.loadOlderMessages();
         assertFalse(owner.state().getValue().loadingOlderMessages);
@@ -284,6 +284,61 @@ public final class SecretaryViewModelRobolectricTest {
         assertFalse(owner.state().getValue().sending);
         assertFalse(owner.state().getValue().error.isEmpty());
         assertVisibleSequence(6, 45);
+    }
+
+    @Test public void mixedDraftSurvivesReopeningAndOnlySelectedRevisionCanWrite() throws Exception {
+        app.catalog.create.execute(TaskDefinition.basic("Alt", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of()));
+        var interpreter = new FormInterpreter(new RoomAssistantTaskLookup(database.catalog(),
+                app.catalog.loadAgentTaskCatalog), DATE, TaskSlot.MIDDAY);
+        AgentInference inference = new AgentInference() {
+            public String turn(List<AgentConversationStore.Message> history, java.util.function.Supplier<AssistantDay> day) {
+                throw new AssertionError("Unexpected fallback");
+            }
+            public LocalDate today() { return DATE; }
+            public AssistantReview review(List<AgentConversationStore.Message> history, AssistantReview previous,
+                    java.util.concurrent.atomic.AtomicBoolean cancelled, java.util.function.BiConsumer<Integer,Integer> progress) {
+                return interpreter.interpret(history.get(history.size() - 1).body, previous, cancelled, progress,
+                        (prompt, grammar) -> previous == null
+                                ? "[{\"neu\":\"Yoga\",\"Rhythmus\":\"täglich\"},{\"löschen\":\"Alt\"}]"
+                                : "[{\"Entwurf\":\"Yoga\",\"Tageszeit\":\"abends\"}]");
+            }
+        };
+        worker = Executors.newSingleThreadExecutor();
+        owner = new SecretaryConversation(conversation, app.catalog, app.currentDay(() -> {}), inference,
+                new AgentJsonCodec(), () -> "message-" + ++ids, new SilentLogger(), worker);
+        openHost();
+        awaitIdle();
+        assertTrue(owner.send("Yoga täglich und lösche Alt", null));
+        awaitIdle();
+        var first = owner.state().getValue().review;
+        assertNotNull(owner.state().getValue().error, first);
+        assertFalse(first.getRows().get(1).getSelected());
+        assertFalse(first.getRows().get(0).ready(DATE));
+        assertTrue(owner.send("Abends", null));
+        awaitIdle();
+        stopOwner();
+        worker = Executors.newSingleThreadExecutor();
+        owner = new SecretaryConversation(conversation, app.catalog, app.currentDay(() -> {}), inference,
+                new AgentJsonCodec(), () -> "message-" + ++ids, new SilentLogger(), worker);
+        openHost();
+        awaitIdle();
+        var revised = owner.state().getValue().review;
+        assertEquals(1, revised.getRevision());
+        assertTrue(revised.getRows().get(0).ready(DATE));
+        owner.decideReview(first.getId(), 0, true);
+        awaitIdle();
+        assertEquals(1, app.catalog.loadTaskCatalog.execute().items.size());
+        owner.editReview(new ReviewEdit(first.getId(), 1, 1, ReviewEdit.Toggle.INSTANCE));
+        awaitIdle();
+        assertEquals(2, owner.state().getValue().review.getRevision());
+        owner.decideReview(first.getId(), 2, true);
+        awaitIdle();
+        assertNull(owner.state().getValue().review);
+        assertEquals("APPLIED", conversation.proposal(first.getId()).status);
+        var items = app.catalog.loadTaskCatalog.execute().items;
+        assertEquals(1, items.size());
+        assertEquals("Yoga", items.get(0).task.title);
+        assertEquals(TaskSlot.EVENING, items.get(0).primarySlot());
     }
 
     @Test public void failedDecisionRollsBackTaskAndRemainsRetryable() throws Exception {
@@ -309,7 +364,7 @@ public final class SecretaryViewModelRobolectricTest {
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Wasser trinken")));
         app.catalog.create.execute(TaskDefinition.basic("Abendroutine",
                 TaskSlot.EVENING, Recurrence.DAILY, 1, 0, List.of("Lesen", "Aufräumen")));
-        assertTrue(AssistantDay.from(app.today.loadDashboard.execute(DATE), DATE, null).items.isEmpty());
+        assertTrue(AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(DATE), DATE), null).items.isEmpty());
 
         startDayViewModel();
         owner.send("Was steht heute noch an?", null);
@@ -325,7 +380,7 @@ public final class SecretaryViewModelRobolectricTest {
         Occurrence previous = repository.today.openOccurrence(task, TaskSlot.MORNING);
         assertNotNull(previous);
         app.today.occurrences.completeOccurrence(previous.id);
-        assertTrue(AssistantDay.from(app.today.loadDashboard.execute(DATE), DATE, null).items.isEmpty());
+        assertTrue(AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(DATE), DATE), null).items.isEmpty());
 
         startDayViewModel();
         CountDownLatch entered = new CountDownLatch(1);
@@ -361,7 +416,7 @@ public final class SecretaryViewModelRobolectricTest {
         assertTrue(state.error, state.error.isEmpty());
         assertEquals(2, state.messages.size());
         String actual = state.messages.get(1).body;
-        AssistantDay beforeReference = AssistantDay.from(app.today.loadDashboard.execute(date), date, null);
+        AssistantDay beforeReference = AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(date), date), null);
 
         // Only after capturing the isolated chat reply, establish the reference with the
         // existing application use cases in their normal preparation order.
@@ -369,7 +424,7 @@ public final class SecretaryViewModelRobolectricTest {
         app.today.materializeDue.execute();
         app.today.applyComboDecay.execute();
         app.flows.activateReadyFlows.execute();
-        AssistantDay expected = AssistantDay.from(app.today.loadDashboard.execute(date), date, null);
+        AssistantDay expected = AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(date), date), null);
         assertFalse("Fixture must have open tasks after preparation", expected.items.isEmpty());
         StringBuilder answer = new StringBuilder("Heute ist noch offen:");
         for (AssistantDay.Item item : expected.items) {

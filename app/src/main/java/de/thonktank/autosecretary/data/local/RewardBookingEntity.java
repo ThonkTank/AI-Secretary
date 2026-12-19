@@ -6,6 +6,7 @@ import androidx.room.Entity;
 import androidx.room.ForeignKey;
 import androidx.room.Index;
 import androidx.room.PrimaryKey;
+import de.thonktank.autosecretary.domain.model.RewardBooking;
 
 @Entity(tableName = "reward_bookings",
         foreignKeys = {
@@ -32,6 +33,13 @@ public final class RewardBookingEntity {
     @NonNull public final String bookedOn;
     @Nullable public final String reversesBookingId;
     @Nullable public final Integer plannedXp;
+
+    public static RewardBookingEntity fromDomain(RewardBooking value) {
+        return new RewardBookingEntity(value.id, value.transactionId,
+                value.originOccurrenceId, value.effectiveOccurrenceId, value.occurrenceStepId, value.ownerId,
+                value.kind.name(), value.target.name(), value.xpDelta, value.comboPointDelta,
+                value.bookedOn.toString(), value.reversesBookingId, value.plannedXp);
+    }
 
     public RewardBookingEntity(@NonNull String id, @NonNull String transactionId,
                                @NonNull String occurrenceId, @NonNull String effectiveOccurrenceId,

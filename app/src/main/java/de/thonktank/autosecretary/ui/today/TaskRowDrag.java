@@ -19,13 +19,13 @@ import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 import java.util.function.Consumer;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Keeps the lifted sheet in viewport coordinates as the virtualized rows underneath scroll. */
 final class TaskRowDrag {
     private final ViewportColumn column;
     private final int[] point = new int[2];
     private TaskListDrop.Order order;
+    private List<TaskListProjection.Row> items;
     private final Map<View, Integer> shifts = new java.util.IdentityHashMap<>();
     private boolean priority, all, moved, after, consuming, pointerDown;
     private final android.view.ViewTreeObserver.OnScrollChangedListener scrolled = this::refreshLift;
@@ -46,18 +46,24 @@ final class TaskRowDrag {
 
     TaskRowDrag(ViewportColumn column) { this.column = column; }
 
-    void bind(List<TaskListProjection.Row> items, Set<String> today, boolean priority, boolean all,
+    void bind(List<TaskListProjection.Row> items, boolean priority, boolean all,
               TodayActionSink todayActions, TaskManagementActionSink catalogActions, Consumer<List<TaskListProjection.Row>> submit) {
         if (this.priority != priority || this.all != all) {
             cancel();
             pending = null;
+            this.items = null;
         }
         this.submit = submit;
         this.priority = priority;
         this.all = all;
         this.todayActions = todayActions;
         this.catalogActions = catalogActions;
-        order = new TaskListDrop.Order(items, today, priority);
+        if (this.items == items) {
+            submitOrder();
+            return;
+        }
+        this.items = items;
+        order = new TaskListDrop.Order(items, priority);
         if (source != null && (!order.eligible(source) || target != null && !order.allows(source, target))) cancel();
         submitOrder();
     }

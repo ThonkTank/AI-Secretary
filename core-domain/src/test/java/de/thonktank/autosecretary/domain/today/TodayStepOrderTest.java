@@ -26,7 +26,7 @@ public final class TodayStepOrderTest {
 
         assertEquals(TodayStepMoveResult.Status.MOVED, result.status);
         assertEquals(Arrays.asList("c", "done-a", "a", "done-b", "b"),
-                ids(result.orderedSteps));
+                result.orderedStepIds);
         assertEquals(Arrays.asList("c", "a", "b"), result.openStepIds);
         assertEquals(Arrays.asList("c", "a", "b"), updateIds(result));
     }
@@ -34,7 +34,7 @@ public final class TodayStepOrderTest {
     @Test public void nullTargetMovesToEndAndCurrentEndIsNoOp() {
         TodayStepMoveResult moved = move(open, mixed, "a", null, null);
         assertEquals(Arrays.asList("b", "done-a", "c", "done-b", "a"),
-                ids(moved.orderedSteps));
+                moved.orderedStepIds);
         assertEquals(TodayStepMoveResult.Status.MOVED, moved.status);
         assertEquals(TodayStepMoveResult.Status.NO_CHANGE,
                 move(open, mixed, "c", null, null).status);
@@ -62,14 +62,10 @@ public final class TodayStepOrderTest {
     private static TodayStepMoveResult move(Occurrence occurrence, List<OccurrenceStep> steps,
                                             String movingId, String beforeId,
                                             OccurrenceStep target) {
-        return TodayStepOrder.move(new TodayOccurrenceSnapshot(occurrence, steps, target),
-                movingId, beforeId);
-    }
-
-    private static List<String> ids(List<OccurrenceStep> values) {
-        List<String> result = new java.util.ArrayList<>();
-        for (OccurrenceStep value : values) result.add(value.id);
-        return result;
+        var slots = steps.stream().map(step ->
+                new TodayStepOrder.Entry(step.id, step.position, step.done)).toList();
+        return new TodayStepOrder(occurrence.id, slots).move(occurrence, movingId, beforeId,
+                target == null ? null : target.occurrenceId);
     }
 
     private static List<String> updateIds(TodayStepMoveResult result) {

@@ -32,7 +32,7 @@ public final class NormalTaskActions {
 
     /** TASK cards use their vessel and menu, never header swipes. */
     public static boolean hasHeaderSwipes(TimelineTaskUiModel row) {
-        return row.actionTarget.item.kind != TodayItemTarget.Kind.TASK;
+        return !row.actionTarget.item.isTask();
     }
 
     public static Choice right(TimelineTaskUiModel row) {
@@ -41,7 +41,7 @@ public final class NormalTaskActions {
 
     public static Choice right(TimelineTaskUiModel row, FocusTaskUiModel detail, boolean expanded) {
         if (!hasHeaderSwipes(row)) return null;
-        if (row.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET) {
+        if (row.actionTarget.item.isFlowTaskSheet()) {
             if (detail == null) return null;
             var choices = new java.util.ArrayList<Choice>();
             for (var step : detail.steps) if (!step.done)
@@ -77,12 +77,8 @@ public final class NormalTaskActions {
     }
 
     public static FocusTaskUiModel menuDetail(TodayUiModel today, boolean all, String key) {
-        FocusTaskUiModel detail = null;
-        for (var entry : today.openTasks)
-            if (entry.row.actionTarget.item.key().equals(key)) detail = entry.detail;
-        if (all) for (var entry : today.otherTasks)
-            if (entry.row.actionTarget.item.key().equals(key)) detail = entry.detail;
-        return detail;
+        var execution = today.execution(key, all);
+        return execution == null ? null : execution.detail;
     }
 
     public static int stepLabel(StepExecutionUiAction action) {

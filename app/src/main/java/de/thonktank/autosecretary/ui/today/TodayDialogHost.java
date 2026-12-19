@@ -8,19 +8,16 @@ import android.widget.Toast;
 import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink;
 import de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.NormalTaskActions;
-import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.today.TodayRequest;
 import de.thonktank.autosecretary.presentation.today.TodayScreenState;
 import de.thonktank.autosecretary.presentation.today.TodayViewModel;
 
 import java.util.ArrayList;
-import java.util.List;
 
 /** Owns the visible Android window for the current Today draft or request. */
 public final class TodayDialogHost {
@@ -74,7 +71,7 @@ public final class TodayDialogHost {
         // Do not freeze actions from an initial placeholder. Both owners publish
         // their terminal read state; an empty or failed read is not a permanent wait.
         if (request.kind == TodayRequest.Kind.TASK_MENU
-                && request.target.item.kind != TodayItemTarget.Kind.TASK
+                && !request.target.item.isTask()
                 && (todayState.loading || (catalog.filter.active() && catalogLoading))) return;
         handledRequestId = request.id;
         if (request.kind == TodayRequest.Kind.ERROR) {
@@ -88,9 +85,16 @@ public final class TodayDialogHost {
             Toast.makeText(activity, request.message, Toast.LENGTH_LONG).show();
             acknowledgeRequest(request.id);
         } else if (request.kind == TodayRequest.Kind.TASK_MENU) {
-            var entries = new ArrayList<>(List.of(activity.getString(R.string.task_edit),
-                    activity.getString(R.string.task_move), activity.getString(R.string.task_delete), activity.getString(R.string.task_priority)));
-            var gestures = new ArrayList<SwipeHeader.Action>();
+            var entries = new ArrayList<SwipeHeader.Action>();
+            entries.add(new SwipeHeader.Action(R.string.task_edit,
+                    () -> todayViewModel.dispatch(TodayAction.editTask(request.id))));
+            entries.add(new SwipeHeader.Action(R.string.task_delete,
+                    () -> todayViewModel.dispatch(TodayAction.requestDeleteTask(request.id))));
+            entries.add(new SwipeHeader.Action(R.string.task_priority, () -> {
+                acknowledgeRequest(request.id);
+                TaskListControls.choosePriority(activity, TaskId.of(request.target.taskId),
+                        taskManagementActions);
+            }));
             var row = NormalTaskActions.menuRow(todayState.today(), catalog, all, request.target.item.key());
             if (row != null) {
                 var key = row.actionTarget.item.key();
@@ -101,41 +105,16 @@ public final class TodayDialogHost {
                 var right = NormalTaskActions.right(row, detail, expanded);
                 var left = NormalTaskActions.left(row);
                 for (var choice : new NormalTaskActions.Choice[]{right, left})
-                    if (choice != null) gestures.add(new SwipeHeader.Action(choice.label(),
-                            () -> StepActionDispatch.perform(activity, choice, todayViewModel::dispatch)));
+                    if (choice != null) entries.add(new SwipeHeader.Action(choice.label(), () -> {
+                        acknowledgeRequest(request.id);
+                        StepActionDispatch.perform(activity, choice, todayViewModel::dispatch);
+                    }));
             }
-            for (var gesture : gestures) entries.add(activity.getString(gesture.label()));
+            String[] labels = new String[entries.size()];
+            for (int i = 0; i < entries.size(); i++)
+                labels[i] = activity.getString(entries.get(i).label());
             todayRequestWindow = new AlertDialog.Builder(activity).setTitle(request.title)
-                    .setItems(entries.toArray(new String[0]),
-                            (dialog, which) -> {
-                                if (which == 0) todayViewModel.dispatch(
-                                        TodayAction.editTask(request.id));
-                                else if (which == 1) todayViewModel.dispatch(
-                                        TodayAction.requestMoveTask(request.id));
-                                else if (which == 2) todayViewModel.dispatch(
-                                        TodayAction.requestDeleteTask(request.id));
-                                else if (which >= 4) {
-                                    acknowledgeRequest(request.id);
-                                    gestures.get(which - 4).perform().run();
-                                } else {
-                                    acknowledgeRequest(request.id);
-                                    TaskListControls.choosePriority(activity,
-                                            TaskId.of(request.target.taskId),
-                                            taskManagementActions);
-                                }
-                            })
-                    .setOnCancelListener(dialog -> acknowledgeRequest(request.id)).show();
-        } else if (request.kind == TodayRequest.Kind.CHOOSE_MOVE) {
-            TaskSlot[] slots = TaskSlot.values();
-            todayRequestWindow = new AlertDialog.Builder(activity).setTitle(R.string.task_move)
-                    .setSingleChoiceItems(slotLabels(), request.target.slot.ordinal(),
-                            (dialog, which) -> {
-                                todayViewModel.dispatch(TodayAction.moveTask(
-                                        request.id, slots[which]));
-                                dialog.dismiss();
-                            })
-                    .setNegativeButton(R.string.cancel,
-                            (dialog, which) -> acknowledgeRequest(request.id))
+                    .setItems(labels, (dialog, which) -> entries.get(which).perform().run())
                     .setOnCancelListener(dialog -> acknowledgeRequest(request.id)).show();
         } else if (request.kind == TodayRequest.Kind.CONFIRM_DELETE) {
             String loss = request.routine ? activity.getString(R.string.delete_routine_loss)
@@ -192,11 +171,6 @@ public final class TodayDialogHost {
         if (pending == null || pending.kind != kind) return false;
         acknowledgeRequest(requestId);
         return true;
-    }
-
-    private String[] slotLabels() {
-        return new String[]{activity.getString(R.string.slot_morning), activity.getString(R.string.slot_midday),
-                activity.getString(R.string.slot_evening), activity.getString(R.string.slot_later)};
     }
 
     public void saveInstanceState(Bundle outState) {

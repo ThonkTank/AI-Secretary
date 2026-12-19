@@ -11,7 +11,7 @@ import java.util.Set;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
-import de.thonktank.autosecretary.domain.model.TaskDetails;
+import de.thonktank.autosecretary.domain.model.TaskCatalog;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
@@ -64,6 +64,13 @@ public final class EditorUiState {
 
     public static EditorUiState loading(String taskId) { return base(true, true, taskId); }
 
+    /** A proposal reuses the editor without opening a second persistence path. */
+    public static EditorUiState review(String taskId, TaskEditorDraft draft, TaskEditorDraft original) {
+        return new EditorUiState(true, false, false, taskId, draft,
+                new TaskEditorNavigation(Page.SUMMARY, false, null), TaskEditorFeedback.empty(),
+                original == null ? null : original.snapshot());
+    }
+
     private static EditorUiState base(boolean open, boolean loading, String taskId) {
         TaskEditorDraft draft = new TaskEditorDraft("", TaskSlot.MORNING, null,
                 Recurrence.ONCE, 2, 0, 0, TaskBoundKind.FOREVER, null, null, null, null,
@@ -73,12 +80,13 @@ public final class EditorUiState {
                         false, null), TaskEditorFeedback.empty(), null);
     }
 
-    public static EditorUiState edit(TaskDetails details) {
+    public static EditorUiState edit(TaskCatalog.Item item) {
+        var details = item.task;
         List<EditorStepState> steps = new ArrayList<>();
-        for (TaskStepTemplate value : details.stepTemplates) steps.add(EditorStepState.from(value));
-        TaskEditorDraft draft = new TaskEditorDraft(details.title, details.slot,
+        for (TaskStepTemplate value : item.steps) steps.add(EditorStepState.from(value));
+        TaskEditorDraft draft = new TaskEditorDraft(details.title, item.primarySlot(),
                 details.estimatedMinutes, details.recurrence, details.intervalDays,
-                details.weekdayMask, details.timeOfDayMask, details.boundKind,
+                details.weekdayMask, item.timeOfDayMask(), details.boundKind,
                 details.boundUntilOn, details.boundWeeks, details.remainingCount,
                 details.deadlineOn, details.note, details.missedOccurrenceMode, steps, 1);
         return new EditorUiState(true, false, false, details.id.value, draft,

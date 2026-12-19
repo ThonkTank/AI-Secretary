@@ -66,12 +66,12 @@ class TodayComposeHostRobolectricTest {
             val definition = TaskDefinition.basic("Aufgabe $index", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, emptyList())
             val task = Task.create(TaskId.of("task-$index"), definition, date.plusDays(1), index.toLong())
-            object : TaskListCatalog.Placement(task, TaskSlot.MORNING) {}
+            catalogItem(task, TaskSlot.MORNING)
         }
-        val catalog = TaskListCatalog(TaskListFilter.defaults(), false, placements)
+        val catalog = TaskListCatalog(TaskCatalog(placements), TaskListFilter.defaults())
         val empty = TodayUiModel.empty()
         withHost { host ->
-            bind(host, empty, catalog, all = true)
+            bind(host, empty, catalog, all = true, priorityOrder = false)
             row("template:task-0|MORNING").assertIsDisplayed()
             row("template:task-1199|MORNING").assertDoesNotExist()
             // Index 0 is the existing controls; the last template is item 1200.
@@ -79,11 +79,11 @@ class TodayComposeHostRobolectricTest {
             row("template:task-1199|MORNING").assertIsDisplayed()
             row("template:task-0|MORNING").assertDoesNotExist()
 
-            bind(host, empty, catalog, all = false)
+            bind(host, empty, catalog, all = false, priorityOrder = false)
             compose.onNodeWithText(host.context.getString(R.string.today_no_open_work)).assertIsDisplayed()
             row("template:task-1199|MORNING").assertDoesNotExist()
 
-            bind(host, empty, catalog, all = true)
+            bind(host, empty, catalog, all = true, priorityOrder = false)
             row("template:task-1199|MORNING").assertIsDisplayed()
             row("template:task-0|MORNING").assertDoesNotExist()
 
@@ -92,14 +92,14 @@ class TodayComposeHostRobolectricTest {
             compose.runOnUiThread { host.closeTransientState() }
             compose.waitForIdle()
             compose.onNodeWithTag("today:list").assertDoesNotExist()
-            bind(host, empty, catalog, all = true)
+            bind(host, empty, catalog, all = true, priorityOrder = false)
             row("template:task-1199|MORNING").assertIsDisplayed()
         }
     }
 
     @Test fun listToolbarUsesAuthoritativeScopeAndPreservesFilterOnTodaySelection() {
         val filter = TaskListFilter.defaults().withQuery("Test").withStatus(TaskListFilter.Status.ARCHIVED)
-        val catalog = TaskListCatalog(filter, false, emptyList())
+        val catalog = TaskListCatalog(TaskCatalog(emptyList()), filter)
         val changes = mutableListOf<Pair<TaskListFilter, Boolean?>>()
         val navigation = mutableListOf<NavigationDestination>()
         val sequence = mutableListOf<String>()
@@ -114,7 +114,7 @@ class TodayComposeHostRobolectricTest {
         withHost { host ->
             val today = compose.onNodeWithTag("today:scope:today")
             val all = compose.onNodeWithTag("${host.context.packageName}:id/navigation_all_tasks")
-            bind(host, TodayUiModel.empty(), catalog, all = true, listActions = apply, navigate = navigate)
+            bind(host, TodayUiModel.empty(), catalog, all = true, listActions = apply, navigate = navigate, priorityOrder = false)
             all.assertIsOn()
             today.assertIsOff()
             // Label, checked state and the single click action belong to one unmerged node.
@@ -143,7 +143,7 @@ class TodayComposeHostRobolectricTest {
             }
             all.assertIsOn() // navigation request is not an optimistic scope change.
             bind(host, TodayUiModel.empty(), TaskListCatalog.empty(), all = false,
-                listActions = apply, navigate = navigate)
+                listActions = apply, navigate = navigate, priorityOrder = false)
             today.assertIsOn()
             all.assertIsOff()
             compose.onNodeWithText(host.context.getString(R.string.task_list_filter)).assertIsDisplayed()
@@ -153,7 +153,7 @@ class TodayComposeHostRobolectricTest {
                 assertEquals(listOf(NavigationDestination.TODAY, NavigationDestination.ALL_TASKS), navigation)
             }
             // The selected Today control still has a meaningful status-repair action.
-            bind(host, TodayUiModel.empty(), catalog, all = false, listActions = apply, navigate = navigate)
+            bind(host, TodayUiModel.empty(), catalog, all = false, listActions = apply, navigate = navigate, priorityOrder = false)
             today.assertIsOn().assertHasClickAction().performClick()
             compose.runOnIdle {
                 assertEquals(listOf("filter", "navigation", "navigation", "filter"), sequence)
@@ -659,7 +659,7 @@ class TodayComposeHostRobolectricTest {
             compose.onNodeWithText("Ausgewählter Schritt").assertIsDisplayed()
             assertMenuTarget()
 
-            val filtered = TaskListCatalog(TaskListFilter.defaults().withQuery("kein Treffer"), null, emptyList())
+            val filtered = TaskListCatalog(TaskCatalog(emptyList()), TaskListFilter.defaults().withQuery("kein Treffer"))
             bind(host, inline, filtered, all = false)
             row(key).assertDoesNotExist()
             row("focus:$key").assertDoesNotExist()
@@ -728,22 +728,22 @@ class TodayComposeHostRobolectricTest {
             val definition = TaskDefinition.basic("Aufgabe $index", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, emptyList())
             val task = Task.create(TaskId.of("catalog-$index"), definition, LocalDate.of(2026, 12, 9), index.toLong())
-            object : TaskListCatalog.Placement(task, TaskSlot.MORNING) {}
+            catalogItem(task, TaskSlot.MORNING)
         }
         val filter = TaskListFilter.defaults().withQuery("Aufgabe")
-        val catalog = TaskListCatalog(filter, false, placements)
-        val placeholder = TaskListCatalog(filter, false, emptyList())
+        val catalog = TaskListCatalog(TaskCatalog(placements), filter)
+        val placeholder = TaskListCatalog(TaskCatalog(emptyList()), filter)
         val focusKey = "focus:" + focus.actionTarget.item.key()
         withHost { host ->
-            bind(host, model, catalog, all = true)
+            bind(host, model, catalog, all = true, priorityOrder = false)
             compose.onNodeWithTag("today:list").performScrollToIndex(41)
             row(focusKey).assertIsDisplayed()
             row("template:catalog-0|MORNING").assertDoesNotExist()
             compose.runOnUiThread { host.closeTransientState() }
             compose.waitForIdle()
-            bind(host, TodayUiModel.empty(), placeholder, all = true, todayLoading = true, catalogLoading = true)
-            bind(host, model, placeholder, all = true, catalogLoading = true)
-            bind(host, model, catalog, all = true)
+            bind(host, TodayUiModel.empty(), placeholder, all = true, priorityOrder = false, todayLoading = true, catalogLoading = true)
+            bind(host, model, placeholder, all = true, priorityOrder = false, catalogLoading = true)
+            bind(host, model, catalog, all = true, priorityOrder = false)
             row(focusKey).assertIsDisplayed()
             row("template:catalog-0|MORNING").assertDoesNotExist()
             compose.runOnIdle { assertTrue(actions.isEmpty()) }
@@ -973,12 +973,10 @@ class TodayComposeHostRobolectricTest {
         val definition = TaskDefinition.basic("Vorlage", TaskSlot.MORNING, Recurrence.DAILY,
             1, 0, emptyList())
         val due = LocalDate.of(2026, 12, 17)
-        val catalog = TaskListCatalog(TaskListFilter.defaults(), true, listOf(
-            object : TaskListCatalog.Placement(
-                Task.create(TaskId.of("template-a"), definition, due, 1L), TaskSlot.MORNING) {},
-            object : TaskListCatalog.Placement(
-                Task.create(TaskId.of("template-b"), definition, due, 2L), TaskSlot.MORNING) {},
-        ))
+        val catalog = TaskListCatalog(TaskCatalog(listOf(
+            catalogItem(Task.create(TaskId.of("template-a"), definition, due, 1L), TaskSlot.MORNING),
+            catalogItem(Task.create(TaskId.of("template-b"), definition, due, 2L), TaskSlot.MORNING),
+        )), TaskListFilter.defaults())
         fun assertOrder(source: String, anchor: String, after: Boolean) {
             row(source).assertIsDisplayed()
             row(anchor).assertIsDisplayed()
@@ -1001,8 +999,7 @@ class TodayComposeHostRobolectricTest {
                 }
                 if (all) {
                     val inserted = Task.create(TaskId.of("template-before"), definition, due, 0L)
-                    val changed = TaskListCatalog(TaskListFilter.defaults(), true,
-                        listOf(object : TaskListCatalog.Placement(inserted, TaskSlot.MORNING) {}) + catalog.placements)
+                    val changed = TaskListCatalog(TaskCatalog(listOf(catalogItem(inserted, TaskSlot.MORNING)) + catalog.source.items), TaskListFilter.defaults())
                     dragTaskBetween(source, anchor, all, abort = false) {
                         bind(host, TodayUiModel.empty(), changed, all = true)
                     }
@@ -1052,12 +1049,10 @@ class TodayComposeHostRobolectricTest {
         val due = LocalDate.of(2026, 12, 17)
         val a = Task.create(TaskId.of("group-a"), definition, due, 1L)
         val b = Task.create(TaskId.of("group-b"), definition, due, 2L)
-        val catalog = TaskListCatalog(TaskListFilter.defaults(), true, listOf(
-            object : TaskListCatalog.Placement(a, TaskSlot.MORNING) {},
-            object : TaskListCatalog.Placement(a, TaskSlot.EVENING) {},
-            object : TaskListCatalog.Placement(b, TaskSlot.MORNING) {},
-            object : TaskListCatalog.Placement(b, TaskSlot.EVENING) {},
-        ))
+        val catalog = TaskListCatalog(TaskCatalog(listOf(
+            catalogItem(a, TaskSlot.MORNING, TaskSlot.EVENING),
+            catalogItem(b, TaskSlot.MORNING, TaskSlot.EVENING),
+        )), TaskListFilter.defaults())
         val aFirst = "template:group-a|MORNING"
         val aLast = "template:group-a|EVENING"
         val bFirst = "template:group-b|MORNING"
@@ -1140,9 +1135,9 @@ class TodayComposeHostRobolectricTest {
                      timers: TimerManager.Snapshot = TimerManager.Snapshot.empty(),
                      todayLoading: Boolean = false, catalogLoading: Boolean = false,
                      listActions: BiConsumer<TaskListFilter, Boolean?> = BiConsumer { _, _ -> },
-                     navigate: Consumer<NavigationDestination> = Consumer { }) {
+                     navigate: Consumer<NavigationDestination> = Consumer { }, priorityOrder: Boolean? = null) {
         compose.runOnUiThread {
-            host.bind(TodayScreenStateFixtures.today(model, FocusStepLimit.AUTO, timers).withLoading(todayLoading), palette, catalog, all,
+            host.bind(TodayScreenStateFixtures.today(model, FocusStepLimit.AUTO, timers).withLoading(todayLoading), palette, catalog, priorityOrder, all,
                 TodayActionSink { actions.add(it) }, TaskManagementActionSink { catalogActions.add(it) },
                 listActions, navigate, anchors, catalogLoading)
         }

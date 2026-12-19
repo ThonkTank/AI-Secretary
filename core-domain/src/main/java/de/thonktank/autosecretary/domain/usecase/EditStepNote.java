@@ -1,15 +1,15 @@
 package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.StepNote;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.StepEditRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 /** Updates only notes in the selected execution and its reusable source. */
 public final class EditStepNote {
-    private final StepRepository steps;
+    private final StepEditRepository steps;
     private final TransactionRunner transactions;
 
-    public EditStepNote(StepRepository steps, TransactionRunner transactions) {
+    public EditStepNote(StepEditRepository steps, TransactionRunner transactions) {
         this.steps = steps; this.transactions = transactions;
     }
 

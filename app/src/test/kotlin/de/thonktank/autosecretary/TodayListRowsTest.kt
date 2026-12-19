@@ -8,6 +8,11 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneOffset
 
+internal fun catalogItem(task: Task, vararg slots: TaskSlot): TaskCatalog.Item =
+    TaskCatalog.Item(task, emptyList(), slots.map {
+        TaskScheduleEntry("${task.id.value}|${it.name}", task.id, it, task.catalogOrder)
+    })
+
 class TodayListRowsTest {
     private val date = LocalDate.of(2026, 12, 8)
     private fun task(id: String, execution: String, order: Long): TodayUiModel.OpenTask {
@@ -24,20 +29,33 @@ class TodayListRowsTest {
             listOf(first), emptyList(), listOf(second))
         val definition = TaskDefinition.basic("Später", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, emptyList())
         val future = Task.create(TaskId.of("future"), definition, date.plusDays(2), 3L)
-        val catalog = TaskListCatalog(TaskListFilter.defaults(), false, listOf(
-            object : TaskListCatalog.Placement(future, TaskSlot.MORNING) {},
-            object : TaskListCatalog.Placement(future, TaskSlot.EVENING) {},
-        ))
-        val today = TodayListRows.project(model, catalog, false)
-        val all = TodayListRows.project(model, catalog, true)
+        val catalog = TaskListCatalog(TaskCatalog(listOf(catalogItem(future, TaskSlot.MORNING, TaskSlot.EVENING))), TaskListFilter.defaults())
+        val today = TodayListRows.project(model, catalog, false, false)
+        val all = TodayListRows.project(model, catalog, true, false)
         assertEquals(listOf("OCCURRENCE:run-1"), today.map { it.key })
         assertEquals(listOf("OCCURRENCE:run-1", "OCCURRENCE:run-2",
             "template:future|MORNING", "template:future|EVENING"), all.map { it.key })
         val runs = all.filterIsInstance<TodayListRow.Execution>()
         assertSame(first, runs[0].execution)
         assertSame(second, runs[1].execution)
-        assertTrue(runs.all { it.occurrences == 2 })
+        assertEquals(2, runs.size)
+        assertTrue(runs.all { it.multiple })
         assertTrue(TodayListRows.supports(model, true))
+    }
+
+    @Test fun sameCatalogSupportsBothSortOrdersWithoutRebuildingTheCatalog() {
+        val definition = TaskDefinition.basic("Aufgabe", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, emptyList())
+        val normal = Task.create(TaskId.of("normal"), definition, date, 1L)
+        val high = Task.create(TaskId.of("high"), definition, date, 2L).withPriority(TaskPriority.HIGH)
+        val catalog = TaskListCatalog(TaskCatalog(listOf(
+            catalogItem(normal, TaskSlot.MORNING, TaskSlot.EVENING),
+            catalogItem(high, TaskSlot.EVENING),
+        )), TaskListFilter.defaults())
+        val model = TodayUiModel.empty()
+        assertEquals(listOf("template:normal|MORNING", "template:normal|EVENING", "template:high|EVENING"),
+            TodayListRows.project(model, catalog, true, false).map { it.key })
+        assertEquals(listOf("template:high|EVENING", "template:normal|MORNING", "template:normal|EVENING"),
+            TodayListRows.project(model, catalog, true, true).map { it.key })
     }
 
     @Test fun normalMenuUsesCurrentScopeRowAndExactExecutionIdentity() {
@@ -61,7 +79,7 @@ class TodayListRowsTest {
         assertSame(second.row, NormalTaskActions.menuRow(model, catalog, true, second.row.actionTarget.item.key()))
         assertNull(NormalTaskActions.menuRow(model, catalog, true, "OCCURRENCE:missing"))
         assertNull(NormalTaskActions.menuRow(model,
-            TaskListCatalog(TaskListFilter.defaults().withQuery("excluded"), false, emptyList()), true, key))
+            TaskListCatalog(TaskCatalog(emptyList()), TaskListFilter.defaults().withQuery("excluded")), true, key))
         assertEquals(TodayAction.Kind.REQUEST_END_DAY, NormalTaskActions.right(todayRow).action().kind)
         val completed = TimelineTaskUiModel.of(row.actionTarget, row.taskId, row.title, row.slot,
             row.softTime, listOf(TimelineStepUiModel.completion(true)), false, false, 1L, row.reward)
@@ -128,7 +146,7 @@ class TodayListRowsTest {
         assertSame(focus, NormalTaskActions.menuDetail(model, false, key))
         assertNull(NormalTaskActions.menuRow(model, TaskListCatalog.empty(), false, "FLOW_TASK_SHEET:other"))
         assertNull(NormalTaskActions.menuRow(model,
-            TaskListCatalog(TaskListFilter.defaults().withQuery("excluded"), false, emptyList()), false, key))
+            TaskListCatalog(TaskCatalog(emptyList()), TaskListFilter.defaults().withQuery("excluded")), false, key))
         val choice = NormalTaskActions.right(row, NormalTaskActions.menuDetail(model, false, key), false)
         assertEquals(R.string.swipe_start_flow, choice.label())
         assertEquals("candidate-1", choice.stepAction().stepId)
@@ -139,9 +157,9 @@ class TodayListRowsTest {
         val definition = TaskDefinition.basic("Aufgabe", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, emptyList())
         val placements = (0 until 1200).map { index ->
             val item = Task.create(TaskId.of("task-$index"), definition, date.plusDays(1), index.toLong())
-            object : TaskListCatalog.Placement(item, TaskSlot.MORNING) {}
+            catalogItem(item, TaskSlot.MORNING)
         }
-        val rows = TodayListRows.project(TodayUiModel.empty(), TaskListCatalog(TaskListFilter.defaults(), false, placements), true)
+        val rows = TodayListRows.project(TodayUiModel.empty(), TaskListCatalog(TaskCatalog(placements), TaskListFilter.defaults()), true, false)
         assertEquals(1200, rows.size)
         assertEquals(1200, rows.map { it.key }.toSet().size)
         assertEquals("template:task-1199|MORNING", rows.last().key)

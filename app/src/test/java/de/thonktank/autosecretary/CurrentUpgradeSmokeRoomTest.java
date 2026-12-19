@@ -746,7 +746,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                 var repository = new RoomRepositoryFixture(reopened);
                 var taskId = de.thonktank.autosecretary.domain.model.TaskId.of(task);
                 assertEquals(expectedTarget, rows(sql, targetRows));
-                var move = new de.thonktank.autosecretary.domain.steps.MoveTaskStep(
+                var move = new de.thonktank.autosecretary.domain.steps.TransferTaskSteps(
                         repository.catalog, repository.steps, repository.today, repository.transactions);
                 var result = move.execute(new de.thonktank.autosecretary.domain.steps.StepMoveRequest(
                         de.thonktank.autosecretary.domain.model.TaskStepId.of("template-c"), taskId,

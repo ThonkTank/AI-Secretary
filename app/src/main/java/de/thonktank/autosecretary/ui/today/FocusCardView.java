@@ -153,7 +153,7 @@ public final class FocusCardView extends ViewGroup {
         backlog.setTextColor(model.palette.hint);
         backlog.setVisibility(task.backlogCount == 0 ? GONE : VISIBLE);
         WoodGrainView.applyTextHalo(title, model.palette.leaf1);
-        boolean flow = task.actionTarget.item.kind == de.thonktank.autosecretary.presentation.today.TodayItemTarget.Kind.FLOW_TASK_SHEET;
+        boolean flow = task.actionTarget.item.isFlowTaskSheet();
         title.setPadding(0, 0, flow ? 0 : style.dp(82), 0);
         boolean vessel = !task.steps.isEmpty() && !flow;
         ring.setVisibility(vessel ? VISIBLE : GONE);

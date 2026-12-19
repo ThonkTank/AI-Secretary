@@ -32,6 +32,7 @@ import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.testing.InMemoryExecutionRepository;
+import de.thonktank.autosecretary.testing.MidnightClock;
 import de.thonktank.autosecretary.testing.StepTestFixtures;
 
 import org.junit.Before;
@@ -57,6 +58,59 @@ public final class CompletionInMemoryTest {
         execution = repository.execution(clock);
     }
 
+    @Test public void agendaKeepsExecutionAndConditionIdentitiesWithoutLoadingHistory() {
+        var occurrence = dailyRoutine("Routine", "Schritt");
+        create("Vorhaben", TaskSlot.LATER, Recurrence.ONCE, List.of(), true, "Fertig");
+        var reader = repository.dashboard();
+        var focus = reader.focus(TODAY);
+        assertEquals(occurrence.id, focus.first.id);
+        assertEquals("Schritt", focus.first.steps.get(0).title);
+        assertEquals("Vorhaben", focus.afterTitle);
+        execution.occurrences.completeOccurrence(occurrence.id);
+        var remaining = reader.agenda(TODAY).items;
+        assertEquals(1, remaining.size());
+        assertTrue(remaining.get(0).terminal);
+        assertEquals("TASK:" + remaining.get(0).taskId.value, remaining.get(0).key);
+    }
+
+    @Test public void conditionIdentityBookingAndHistoryShareTheCommandDay() {
+        create("Vorhaben", TaskSlot.LATER, Recurrence.ONCE, List.of(), true, "Fertig");
+        var task = repository.allTasks().get(0);
+        var commands = repository.execution(new MidnightClock(TODAY));
+        var receipt = commands.occurrences.closeCondition(task.id);
+        var closed = repository.allOccurrences().get(0);
+        assertEquals("condition:" + task.id.value + ":" + TODAY, closed.id);
+        assertEquals(TODAY, closed.scheduledOn);
+        assertEquals(TODAY, closed.completedOn);
+        assertEquals(TODAY, receipt.bookings.get(0).bookedOn);
+        assertEquals(TODAY, repository.findTask(task.id).lastCompletedOn);
+        assertTrue(commands.occurrences.undoOccurrence(closed.id).bookings.isEmpty());
+        assertTrue(repository.findTask(task.id).conditionDone);
+    }
+
+    @Test public void undoReopensTheObligationOnTheDayItValidated() {
+        var occurrence = dailyRoutine("Routine", "Schritt");
+        execution.occurrences.completeOccurrence(occurrence.id);
+        var owner = ComboProgress.taskOwner(occurrence.taskId);
+        assertEquals(1, repository.resolvedComboObligations(owner, occurrence.id, TODAY).size());
+        var commands = repository.execution(new MidnightClock(TODAY));
+        var reversal = commands.occurrences.undoOccurrence(occurrence.id);
+        assertEquals(TODAY, reversal.bookings.get(0).bookedOn);
+        assertTrue(repository.resolvedComboObligations(owner, occurrence.id, TODAY).isEmpty());
+        assertEquals(OccurrenceState.OPEN, repository.findOccurrence(occurrence.id).state);
+    }
+
+    @Test public void zeroResultClosesOnTheDayOfTheStep() {
+        var occurrence = dailyRoutine("Routine");
+        repository.insertOccurrenceSteps(List.of(StepTestFixtures.occurrence("zero", occurrence.id,
+                0, "Satz", false, StepAmount.setsReps(1, 10), "", List.of(), null, "owner")));
+        var commands = repository.execution(new MidnightClock(TODAY));
+        commands.steps.recordRepetitionResult("zero", 0);
+        assertEquals(TODAY, repository.findOccurrence(occurrence.id).completedOn);
+        assertEquals(TODAY, repository.findTask(occurrence.taskId).lastCompletedOn);
+        assertEquals(0, repository.xp());
+    }
+
     @Test public void sharedCommandsUseSelectedGainExceptForExplicitConditionClosure() {
         var selected = repository.execution(clock,
                 () -> new ComboPolicy(5, 1, ComboDecayTrigger.DAILY_OVERDUE));
@@ -71,6 +125,26 @@ public final class CompletionInMemoryTest {
         assertEquals(5, selected.steps.toggleStep(step.id).comboPointDelta);
         assertEquals(5, selected.occurrences.harvestOccurrence(routine.id).comboPointDelta);
         assertEquals(-5, selected.occurrences.undoOccurrence(routine.id).comboPointDelta);
+    }
+
+    @Test public void batchCarriesSharedAccountForwardInStepOrderAndRetainsLegacyActuals() {
+        var occurrence = dailyRoutine("Routine");
+        var amount = StepAmount.setsReps(2, 10);
+        repository.insertOccurrenceSteps(List.of(
+                StepTestFixtures.occurrence("first", occurrence.id, 0, "A", false,
+                        StepAmount.none(), "", List.of(), null, "shared"),
+                StepTestFixtures.occurrence("second", occurrence.id, 1, "B", false,
+                        amount, "", List.of(10), null, "shared"),
+                StepTestFixtures.occurrence("legacy", occurrence.id, 2, "C", false,
+                        amount, "", List.of(1200), null, "other")));
+
+        var receipt = execution.occurrences.completeRemainingSteps(occurrence.id);
+
+        assertEquals(List.of(10, 15, 605), receipt.bookings.stream().map(row -> row.xpDelta).toList());
+        assertEquals(4, repository.combo("shared").points);
+        assertEquals(List.of(1200, 10), repository.findOccurrenceStep("legacy").repetitionProgress.repetitions());
+        assertTrue(execution.occurrences.completeRemainingSteps(occurrence.id).bookings.isEmpty());
+        assertEquals(4, repository.combo("shared").points);
     }
 
     @Test public void completionUndoAndRecompletionUseExactImmutableBookingsAndSchedule() {

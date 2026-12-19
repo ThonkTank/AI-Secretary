@@ -46,6 +46,9 @@ public interface AgentDao {
     @Query("SELECT * FROM agent_proposals WHERE id=:id LIMIT 1")
     AgentProposalEntity proposal(String id);
 
+    @Query("UPDATE agent_proposals SET payloadJson=:payload WHERE id=:id AND status='PENDING' AND payloadJson=:expected")
+    int replaceDraft(String id, String expected, String payload);
+
     @Query("UPDATE agent_proposals SET status=:status, resolvedAtEpochMillis=:resolvedAt "
             + "WHERE id=:id AND status='PENDING'")
     int resolveProposal(String id, String status, long resolvedAt);

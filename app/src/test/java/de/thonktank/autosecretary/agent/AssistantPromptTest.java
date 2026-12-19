@@ -14,6 +14,7 @@ import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.usecase.FlowProgression;
+import de.thonktank.autosecretary.domain.usecase.RewardAccounting;
 import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.domain.usecase.UpdateTask;
@@ -235,7 +236,8 @@ public class AssistantPromptTest {
         var create = new CreateTask(tasks, steps, today, transactions, clock, ids);
         var update = new UpdateTask(tasks, steps, today, transactions, ids, clock);
         var catalog = new LoadTaskCatalog(tasks, steps, transactions);
-        var apply = new ApplyAgentTaskChangeSet(tasks, transactions, create, update,
+        var apply = new ApplyAgentTaskChangeSet(transactions, clock, create, update,
+                new de.thonktank.autosecretary.domain.usecase.DeleteTask(tasks, transactions),
                 new LoadAgentTaskCatalog(catalog::forIds), new RoomTaskWriteReceipts(database.catalog()));
 
         List<TaskStepDefinition> definitions = new ArrayList<>();
@@ -261,7 +263,7 @@ public class AssistantPromptTest {
         assertEquals(101, execution.size());
         String completedId = execution.get(0).id;
         new TodayExecution(tasks, steps, today, placements, transactions, clock,
-                ComboPolicySource.defaults(), FlowProgression.NONE, StepExecutionService.RestPause.NONE)
+                new RewardAccounting(tasks, today, ComboPolicySource.defaults()), FlowProgression.NONE, StepExecutionService.RestPause.NONE)
                 .steps.toggleStep(completedId);
         assertTrue(steps.findOccurrenceStep(completedId).done);
         int xp = today.xp();

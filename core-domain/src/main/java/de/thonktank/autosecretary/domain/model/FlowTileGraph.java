@@ -100,23 +100,28 @@ public final class FlowTileGraph {
     public boolean reaches(String source, String target) {
         requireStep(source);
         requireStep(target);
-        return reachableIds(source).contains(target);
+        return source.equals(target) || outgoing.get(source).contains(target)
+                || reachableIds(source).contains(target);
     }
 
-    private Set<String> reachableIds(String source) {
+    /** The source and its descendants, without constructing another topology. */
+    public Set<String> reachableIds(String source) {
+        requireStep(source);
         Set<String> result = new LinkedHashSet<>();
+        expand(source, outgoing, result);
+        return Collections.unmodifiableSet(result);
+    }
+
+    private static void expand(String source, Map<String, List<String>> edges, Set<String> reached) {
         List<String> pending = new ArrayList<>();
-        pending.add(source);
-        for (int i = 0; i < pending.size(); i++) {
-            String current = pending.get(i);
-            if (result.add(current)) pending.addAll(outgoing.get(current));
-        }
-        return result;
+        if (reached.add(source)) pending.add(source);
+        for (int i = 0; i < pending.size(); i++)
+            for (String next : edges.getOrDefault(pending.get(i), Collections.emptyList()))
+                if (reached.add(next)) pending.add(next);
     }
 
     /** Other alternative roots are absent, including their edges into shared successors. */
     public FlowTileGraph reachableFrom(String root) {
-        requireStep(root);
         Set<String> reachable = reachableIds(root);
         List<String> nodes = new ArrayList<>();
         for (String id : stepIds) if (reachable.contains(id)) nodes.add(id);
@@ -165,9 +170,10 @@ public final class FlowTileGraph {
         if (parents == null || parents.isEmpty())
             throw new FlowDefinitionException("Mindestens einen Vorgänger auswählen");
         Set<String> wanted = new LinkedHashSet<>(parents);
+        Set<String> descendants = reachableIds(id);
         for (String parent : wanted) {
             requireStep(parent);
-            if (reaches(id, parent)) throw new FlowDefinitionException("Schritt liegt im eigenen Folgestapel");
+            if (descendants.contains(parent)) throw new FlowDefinitionException("Schritt liegt im eigenen Folgestapel");
         }
         Set<Link> edges = new LinkedHashSet<>(links);
         for (String old : predecessors(id)) if (!wanted.contains(old)) {
@@ -178,7 +184,7 @@ public final class FlowTileGraph {
             edges.add(new Link(parent, id));
             for (String next : successors(parent)) {
                 if (next.equals(id)) continue;
-                if (reaches(id, next)) edges.remove(new Link(parent, next));
+                if (descendants.contains(next)) edges.remove(new Link(parent, next));
                 else if (!predecessors(id).contains(parent) && !reaches(next, id)) {
                     // Occupying a new lane also inserts before that lane's continuation.
                     edges.remove(new Link(parent, next));
@@ -230,10 +236,7 @@ public final class FlowTileGraph {
             else if (b) entering.add(edge);
             else leaving.add(edge);
         }
-        for (Link before : entering) for (Link after : leaving)
-            if (!new FlowTileGraph(stepIds, new ArrayList<>(edges))
-                    .reaches(before.source, after.target))
-                edges.add(new Link(before.source, after.target));
+        reconnect(edges, entering, leaving);
         List<String> tails = new ArrayList<>();
         for (String id : moved)
             if (outgoing.get(id).stream().noneMatch(moved::contains)) tails.add(id);
@@ -264,6 +267,24 @@ public final class FlowTileGraph {
         for (String id : stepIds) if (moved.contains(id)) movedOrder.add(id);
         ordered.addAll(at, movedOrder);
         return new FlowTileGraph(ordered, new ArrayList<>(edges));
+    }
+
+    /** Bridge the gap in edge order. Each new bridge can make later ones redundant. */
+    private static void reconnect(Set<Link> edges, List<Link> entering, List<Link> leaving) {
+        if (entering.isEmpty() || leaving.isEmpty()) return;
+        Map<String, List<String>> remaining = new HashMap<>();
+        for (Link edge : edges)
+            remaining.computeIfAbsent(edge.source, ignored -> new ArrayList<>()).add(edge.target);
+        for (Link before : entering) {
+            Set<String> reached = new LinkedHashSet<>();
+            expand(before.source, remaining, reached);
+            for (Link after : leaving) {
+                if (reached.contains(after.target)) continue;
+                edges.add(new Link(before.source, after.target));
+                remaining.computeIfAbsent(before.source, ignored -> new ArrayList<>()).add(after.target);
+                expand(after.target, remaining, reached);
+            }
+        }
     }
 
     private void requireStep(String id) {

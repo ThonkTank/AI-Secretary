@@ -198,13 +198,13 @@ public final class DashboardCharacterizationTest {
         var renderer = new DashboardRenderer(context, scroll, content, recorded, action -> {},
                 "test", new RewardAnchorRegistry(), action -> {}, (filter, order) -> { });
         var focus = DashboardFixtures.taskWithSteps();
-        var entries = new ArrayList<TimelineItemUiModel>();
+        var entries = new ArrayList<TodayUiModel.OpenTask>();
         for (int i = 0; i < 1200; i++) {
             var task = i == 0 ? focus : FocusTaskFixtures.task("task-" + i, "Aufgabe " + i).build();
-            entries.add(TimelineItemUiModel.task(FocusTaskFixtures.timeline(task, "", i)));
+            entries.add(new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(task, "", i), task));
         }
-        var day = TodayScreenStateFixtures.today(new TodayUiModel(new XpProgress(0), focus, entries,
-                List.of(), List.of(), List.of(new TodayUiModel.OpenTask(entries.get(0).task, focus)), List.of()));
+        var day = TodayScreenStateFixtures.today(TodayUiModel.overview(new XpProgress(0),
+                List.of(), List.of(), entries, List.of(), List.of()).select(focus.actionTarget.item.key()));
         var palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);
         var shell = TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette);
         var catalog = TaskManagementUiState.empty();
@@ -243,6 +243,13 @@ public final class DashboardCharacterizationTest {
             var menuAction = recorded.lastToday(TodayAction.Kind.OPEN_TASK_MENU);
             org.junit.Assert.assertNotNull(menuAction);
             assertEquals(focus.actionTarget.item.key(), menuAction.target.item.key());
+            var closed = day.today().select(null);
+            renderer.render(shell, TodayScreenStateFixtures.today(closed), new TaskManagementScreenState(catalog, List.of()), options(palette));
+            var reopened = closed.select(focus.actionTarget.item.key());
+            renderer.render(shell, TodayScreenStateFixtures.today(reopened), new TaskManagementScreenState(catalog, List.of()), options(palette));
+            assertSame(day.today().timeline, reopened.timeline);
+            assertSame(card, content.findViewById(R.id.dashboard_focus));
+            assertEquals(List.of("rows=1200"), projections);
             renderer.render(shell, day, new TaskManagementScreenState(catalog.withQuery("kein Treffer"), List.of()), options(palette));
             assertEquals(List.of("rows=1200", "rows=0"), projections);
             menus.clear();

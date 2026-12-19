@@ -109,12 +109,11 @@ public final class TaskListStateOwner {
     }
 
     @Nullable public synchronized NavigationDestination openExecution(String key, TaskListCatalog catalog) {
-        boolean inToday = contains(overview.openTasks, key);
-        if (!inToday && !contains(overview.otherTasks, key)) return null;
-        boolean targetAll = !inToday;
-        if (catalog != null && catalog.filter.active() && TaskListProjection.rows(overview, catalog, targetAll, false).stream()
-                .noneMatch(row -> row.entry() != null && row.entry().task != null
-                        && row.entry().task.actionTarget.item.key().equals(key)))
+        var execution = overview.execution(key, false);
+        boolean targetAll = execution == null;
+        if (targetAll) execution = overview.execution(key, true);
+        if (execution == null) return null;
+        if (catalog != null && !catalog.includes(catalog.definition(execution.row.actionTarget)))
             updateFilter(ignored -> TaskListFilter.defaults());
         if (all == null || all != targetAll || !key.equals(selected)) {
             rememberScope(targetAll);
@@ -126,11 +125,5 @@ public final class TaskListStateOwner {
     private void rememberScope(boolean showAll) {
         all = showAll;
         saved.set(SCOPE, showAll);
-    }
-
-    private static boolean contains(Iterable<TodayUiModel.OpenTask> entries, String key) {
-        for (TodayUiModel.OpenTask entry : entries)
-            if (entry.row.actionTarget.item.key().equals(key)) return true;
-        return false;
     }
 }

@@ -1,7 +1,6 @@
 package de.thonktank.autosecretary.presentation.today
 
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog
-import de.thonktank.autosecretary.presentation.tasklist.TaskListDrop
 import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection
 import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner
 
@@ -13,7 +12,7 @@ internal sealed interface TodayListRow {
     data class Execution(
         val task: TimelineTaskUiModel,
         val execution: TodayUiModel.OpenTask?,
-        val occurrences: Int,
+        val multiple: Boolean,
     ) : TodayListRow {
         override val key = task.actionTarget.item.key()
         override val contentType = "execution"
@@ -30,15 +29,10 @@ internal sealed interface TodayListRow {
 }
 
 internal object TodayListRows {
-    fun project(dashboard: TodayUiModel, catalog: TaskListCatalog, all: Boolean): List<TodayListRow> =
-        project(dashboard, all, TaskListProjection.rows(dashboard, catalog, all,
-            TaskListStateOwner.priorityFor(all, catalog.priorityOrder)))
+    fun project(dashboard: TodayUiModel, catalog: TaskListCatalog, all: Boolean, priorityOrder: Boolean? = null): List<TodayListRow> =
+        project(TaskListProjection.rows(dashboard, catalog, all, TaskListStateOwner.priorityFor(all, priorityOrder)))
 
-    fun project(dashboard: TodayUiModel, all: Boolean, projected: List<TaskListProjection.Row>): List<TodayListRow> {
-        val executions = LinkedHashMap<String, TodayUiModel.OpenTask>()
-        for (item in dashboard.openTasks) executions[item.row.actionTarget.item.key()] = item
-        if (all) for (item in dashboard.otherTasks) executions[item.row.actionTarget.item.key()] = item
-        val occurrences = executions.values.groupingBy { it.row.taskId }.eachCount()
+    fun project(projected: List<TaskListProjection.Row>): List<TodayListRow> {
         val calendarDuplicates = mutableMapOf<String, Int>()
         return projected.map { row ->
             val entry = row.entry()
@@ -46,7 +40,7 @@ internal object TodayListRows {
                 entry == null -> TodayListRow.Template(requireNotNull(row.definition()))
                 entry.task != null -> {
                     val task = entry.task
-                    TodayListRow.Execution(task, executions[TaskListDrop.rowKey(row)], occurrences[task.taskId] ?: 0)
+                    TodayListRow.Execution(task, row.execution, row.multiple)
                 }
                 else -> {
                     val event = requireNotNull(entry.event)

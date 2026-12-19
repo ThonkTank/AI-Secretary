@@ -55,11 +55,11 @@ public final class WidgetDashboardMapperTest {
         Dashboard dashboard = new Dashboard(0, List.of(
                 new DashboardTask(first, earlier, List.of(), false),
                 new DashboardTask(invoice, old, List.of(), false)), Map.of(), List.of(), List.of(), List.of(position));
-        var result = mapper.map(dashboard, TODAY);
+        var result = mapper.map(AgendaReference.focus(dashboard, TODAY));
         assertEquals("Rechnung", result.focus.title);
         assertEquals("Erste", result.afterTitle);
         assertFalse(result.focus.overdue);
-        assertTrue(mapper.map(dashboard, TODAY.plusDays(2)).focus.overdue);
+        assertTrue(mapper.map(AgendaReference.focus(dashboard, TODAY.plusDays(2))).focus.overdue);
     }
 
     @Test public void mapsDomainStraightIntoWidgetOwnedContent() {
@@ -76,7 +76,7 @@ public final class WidgetDashboardMapperTest {
                         Collections.emptyList(), false)));
 
         WidgetDashboardUiModel result = new WidgetDashboardMapper(
-                new AndroidUiTextProvider(context)).map(dashboard, TODAY);
+                new AndroidUiTextProvider(context)).map(AgendaReference.focus(dashboard, TODAY));
 
         assertNotNull(result.focus);
         assertEquals("Gym", result.focus.title);

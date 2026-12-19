@@ -1,12 +1,9 @@
 package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.Occurrence;
-import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
-import de.thonktank.autosecretary.domain.today.TodayStepOrder;
-import de.thonktank.autosecretary.domain.today.TodayOccurrenceSnapshot;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 /** Persists an execution-only step order without changing reusable templates. */
@@ -26,16 +23,11 @@ public final class MoveTodayStep {
         if (stepId == null || stepId.isEmpty())
             throw new IllegalArgumentException("Step identity is required");
         return transactions.inTransaction(() -> {
-            OccurrenceStep moving = steps.findOccurrenceStep(stepId);
-            if (moving == null)
-                return TodayStepOrder.move(new TodayOccurrenceSnapshot(null,
-                        java.util.Collections.emptyList(), null), stepId, beforeStepId);
-            Occurrence occurrence = today.findOccurrence(moving.occurrenceId);
-            OccurrenceStep before = beforeStepId == null ? null
-                    : steps.findOccurrenceStep(beforeStepId);
-            TodayStepMoveResult result = TodayStepOrder.move(new TodayOccurrenceSnapshot(
-                    occurrence, steps.occurrenceSteps(moving.occurrenceId), before),
-                    stepId, beforeStepId);
+            String owner = steps.occurrenceIdForStep(stepId);
+            if (owner == null) return TodayStepMoveResult.missingStep();
+            Occurrence occurrence = today.findOccurrence(owner);
+            String targetOwner = beforeStepId == null ? null : steps.occurrenceIdForStep(beforeStepId);
+            TodayStepMoveResult result = steps.stepOrder(owner).move(occurrence, stepId, beforeStepId, targetOwner);
             if (result.moved()) steps.updateOccurrenceStepPositions(result.positionUpdates);
             return result;
         });

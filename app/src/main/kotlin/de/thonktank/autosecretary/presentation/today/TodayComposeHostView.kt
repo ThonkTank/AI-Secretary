@@ -31,6 +31,7 @@ class TodayComposeHostView @JvmOverloads constructor(
         state: TodayScreenState,
         palette: DayPalette,
         catalog: TaskListCatalog,
+        priorityOrder: Boolean?,
         all: Boolean,
         actions: TodayActionSink,
         catalogActions: TaskManagementActionSink,
@@ -40,7 +41,7 @@ class TodayComposeHostView @JvmOverloads constructor(
         catalogLoading: Boolean,
     ) {
         require(supports(state, all)) { "Preview cannot silently omit unsupported Today rows" }
-        input = Input(state, palette, catalog, all, actions, catalogActions, listActions, navigate, rewardAnchors, catalogLoading)
+        input = Input(state, palette, catalog, priorityOrder, all, actions, catalogActions, listActions, navigate, rewardAnchors, catalogLoading)
     }
 
     fun rejectPendingDrop() { rejectionGeneration++ }
@@ -58,7 +59,7 @@ class TodayComposeHostView @JvmOverloads constructor(
         val value = input ?: return
         // Both tabs retain independent saved scroll anchors and transient display state.
         scopes.SaveableStateProvider(if (value.all) "all" else "today") {
-            TodayComposeScreen(value.state, value.palette, value.catalog, value.all,
+            TodayComposeScreen(value.state, value.palette, value.catalog, value.priorityOrder, value.all,
                 value.actions, value.catalogActions, value.listActions, value.navigate, value.rewardAnchors,
                 value.catalogLoading, rejectionGeneration)
         }
@@ -68,6 +69,7 @@ class TodayComposeHostView @JvmOverloads constructor(
         val state: TodayScreenState,
         val palette: DayPalette,
         val catalog: TaskListCatalog,
+        val priorityOrder: Boolean?,
         val all: Boolean,
         val actions: TodayActionSink,
         val catalogActions: TaskManagementActionSink,

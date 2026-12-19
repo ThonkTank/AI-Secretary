@@ -49,16 +49,15 @@ public final class SaveFlowGraph {
         if (previous != null) for (FlowGraphDefinition.Lease lease : previous.leases) retainedLeaseIds.add(lease.id);
         Map<String, TaskStepTemplate> oldSteps = new HashMap<>();
         for (TaskStepTemplate step : existing) oldSteps.put(step.id, step);
-        Map<String, String> stepIds = new LinkedHashMap<>();
         List<TaskStepDefinition> definitions = new ArrayList<>();
         for (int i = 0; i < edit.steps.size(); i++) {
             TaskStepDefinition request = edit.steps.get(i);
             String key = edit.graph.stepIds.get(i);
-            if (request.id != null && !oldSteps.containsKey(request.id))
+            TaskStepTemplate old = oldSteps.get(request.id);
+            if (request.id != null && old == null)
                 throw new FlowGraphEditProblem("step", key, "Schritt existiert nicht mehr: " + request.text);
-            String id = request.id == null ? ids.nextId() : request.id;
-            stepIds.put(key, id);
-            TaskStepTemplate old = oldSteps.get(id);
+            // Creation needs stable identities before handing the definition to CreateTask.
+            String id = oldTask == null ? ids.nextId() : request.id;
             boolean start = edit.graph.isRoot(key);
             // The small step dialog does not edit prescriptions or notes.
             // Retain live values that may have changed while this editor was open.
@@ -76,24 +75,18 @@ public final class SaveFlowGraph {
         } else {
             taskId = oldTask.id;
             tasks.updateTask(oldTask.edit(edit.name, oldTask.catalogOrder));
-            Set<String> retained = new HashSet<>(stepIds.values());
-            for (TaskStepTemplate old : oldSteps.values()) if (!retained.contains(old.id)) steps.deleteTemplate(old.id);
-            List<TaskStepTemplate> templates = new ArrayList<>();
-            for (TaskStepDefinition definition : definitions) {
-                TaskStepTemplate old = oldSteps.get(definition.id);
-                templates.add(new TaskStepTemplate(definition.id, taskId, definition.position, definition.text,
-                        definition.weekdayMask, definition.intervalDays, definition.prescription,
-                        definition.note, definition.activationKind));
-            }
-            steps.upsertTemplates(templates);
+            definitions = TaskTemplates.edit(steps, taskId, existing, definitions, ids);
         }
         Set<String> usedResources = new HashSet<>();
         for (FlowGraphEdit.Binding binding : edit.bindings) usedResources.add(binding.lease.resourceKey);
-        Map<String, String> resourceIds = persistResources(edit.resources, usedResources);
+        Map<String, CapacityResource> resolved = persistResources(edit.resources, usedResources);
+        Map<String, String> stepIds = new LinkedHashMap<>();
         List<FlowGraphDefinition.Node> nodes = new ArrayList<>();
         for (int i = 0; i < definitions.size(); i++) {
             TaskStepDefinition definition = definitions.get(i);
-            FlowDelayPolicy requested = edit.waits.get(edit.graph.stepIds.get(i));
+            String key = edit.graph.stepIds.get(i);
+            stepIds.put(key, definition.id);
+            FlowDelayPolicy requested = edit.waits.get(key);
             FlowGraphDefinition.Node live = previous == null ? null : previous.nodes.get(definition.id);
             // The editor owns mode and default. Only execution remembers the last chosen duration.
             FlowDelayPolicy wait = live != null && live.waitAfter.mode == requested.mode
@@ -106,29 +99,30 @@ public final class SaveFlowGraph {
         for (FlowTileGraph.Link link : edit.graph.links)
             links.add(new FlowTileGraph.Link(stepIds.get(link.source), stepIds.get(link.target)));
         List<FlowGraphDefinition.Lease> leases = new ArrayList<>();
-        Map<String, Map<String, Long>> acquired = new HashMap<>();
+        Map<String, FlowStepDemand> acquired = new HashMap<>();
         for (FlowGraphEdit.Binding binding : edit.bindings) {
             FlowGraphEdit.Lease lease = binding.lease;
             if (lease.persistedId != null && !retainedLeaseIds.contains(lease.persistedId))
                 throw new FlowGraphEditProblem("lease", lease.key, "Kapazitätszuordnung existiert nicht mehr");
-            String resourceId = resourceIds.get(lease.resourceKey);
+            CapacityResource resource = resolved.get(lease.resourceKey);
             String acquireId = stepIds.get(lease.acquireStepId);
-            long total = acquired.computeIfAbsent(acquireId, ignored -> new HashMap<>())
-                    .merge(resourceId, (long) lease.units, Math::addExact);
-            if (total > resources.findCapacityResource(resourceId).capacity)
+            long total = acquired.computeIfAbsent(acquireId, ignored -> new FlowStepDemand())
+                    .add(resource.id, lease.units);
+            if (total > resource.capacity)
                 throw new FlowGraphEditProblem("lease", lease.key, "Die Zuordnungen dieses Schritts überschreiten die Kapazität");
             leases.add(new FlowGraphDefinition.Lease(lease.persistedId == null ? ids.nextId() : lease.persistedId,
-                    resourceId, acquireId, stepIds.get(lease.releaseStepId), lease.units, binding.releaseAfterWait));
+                    resource.id, acquireId, stepIds.get(lease.releaseStepId), lease.units, binding.releaseAfterWait));
         }
         graphs.replace(new FlowGraphDefinition(taskId, new FlowTileGraph(new ArrayList<>(stepIds.values()), links), nodes, leases));
         return taskId;
     }
 
-    private Map<String, String> persistResources(List<FlowGraphEdit.Resource> drafts, Set<String> used) {
+    private Map<String, CapacityResource> persistResources(List<FlowGraphEdit.Resource> drafts, Set<String> used) {
+        if (drafts.isEmpty()) return Collections.emptyMap();
         Map<String, CapacityResource> existing = new LinkedHashMap<>();
         for (CapacityResource resource : resources.capacityResources()) existing.put(resource.id, resource);
         Map<String, CapacityResource> before = new LinkedHashMap<>(existing);
-        Map<String, String> resolved = new HashMap<>();
+        Map<String, CapacityResource> resolved = new HashMap<>();
         List<CapacityResource> writes = new ArrayList<>();
         for (FlowGraphEdit.Resource draft : drafts) {
             String id = draft.persistedId == null ? ids.nextId() : draft.persistedId;
@@ -140,7 +134,7 @@ public final class SaveFlowGraph {
                 CapacityResource changed = new CapacityResource(id, draft.name, draft.capacity);
                 existing.put(id, changed); writes.add(changed);
             }
-            resolved.put(draft.key, id);
+            resolved.put(draft.key, existing.get(id));
         }
         Set<String> names = new HashSet<>();
         for (CapacityResource resource : existing.values()) if (!names.add(resource.normalizedName)) {

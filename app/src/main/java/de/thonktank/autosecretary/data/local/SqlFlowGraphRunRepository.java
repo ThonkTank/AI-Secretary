@@ -44,10 +44,29 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
         return activeRecords(Objects.requireNonNull(taskId));
     }
 
+    private static final String ACTIVE = "collected=0 AND cancelled=0";
+
     private List<FlowGraphRunRecord> activeRecords(TaskId taskId) {
-        String filter = "collected=0 AND cancelled=0" + (taskId == null ? "" : " AND taskId=?");
+        String filter = ACTIVE + (taskId == null ? "" : " AND taskId=?");
         Object[] args = taskId == null ? new Object[]{} : new Object[]{taskId.value};
         return new FlowGraphSnapshotReader(database()).readRecords(filter, args);
+    }
+
+    // Include restored BLOCKED steps whose predecessors are already done, even without a timer.
+    // A due predecessor selects its entire run. Admission and allocation stay in FlowGraphExecution.
+    private static final String ACTIVATION = ACTIVE + " AND EXISTS ("
+            + "SELECT 1 FROM flow_run_steps r WHERE r.runId=step_flow_runs.id AND ("
+            + "(r.state='WAITING_TIME' AND r.readyAtEpochMillis<=?) "
+            + "OR r.state='WAITING_RESOURCE' "
+            + "OR (r.state='BLOCKED' AND NOT EXISTS (SELECT 1 FROM flow_run_edges e "
+            + "JOIN flow_run_steps p ON p.id=e.sourceStepId WHERE e.targetStepId=r.id AND p.state!='DONE')) "
+            // Zero offers require repair. Duplicates must reach the existing integrity check.
+            + "OR (r.state='AVAILABLE' AND 1!=(SELECT COUNT(*)" + StepDao.OFFER_SOURCE
+            + "WHERE " + StepDao.OPEN_OFFER + "))))";
+
+    @Override public List<FlowGraphRunRecord> activationCandidates(long now) {
+        requireTime(now);
+        return new FlowGraphSnapshotReader(database()).readRecords(ACTIVATION, new Object[]{now});
     }
 
     @Override public Long nextReadyAtEpochMillis() {
@@ -58,33 +77,39 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
         }
     }
 
-    @Override public Map<String, Long> consumingUnits() {
-        return readConsumingUnits("", new Object[0]);
+    @Override public Map<String, Long> consumingUnitsFor(Set<String> resourceIds) {
+        return units(resourceIds, "");
     }
 
-    @Override public Map<String, Long> consumingUnitsExcluding(String runId) {
-        requireIdentity(runId);
-        return readConsumingUnits(" AND runId<>?", new Object[]{runId});
+    @Override public Map<String, Long> activeUnitsFor(Set<String> resourceIds) {
+        return units(resourceIds, " AND EXISTS (SELECT 1 FROM step_flow_runs WHERE id=flow_run_resources.runId AND "
+                + ACTIVE + ")");
     }
 
-    private Map<String, Long> readConsumingUnits(String filter, Object[] args) {
-        Map<String, Long> result = new LinkedHashMap<>();
-        // Do not join current definitions or capacities: deleting/editing either must not
-        // hide an already reserved resource. The reducer treats a missing total as zero.
-        try (Cursor cursor = database().query("SELECT resourceId,SUM(units) FROM flow_run_resources "
-                + "WHERE state IN ('RESERVED','ACTIVE')" + filter + " GROUP BY resourceId ORDER BY resourceId",
-                args)) {
-            while (cursor.moveToNext()) result.put(cursor.getString(0), cursor.getLong(1));
+    private Map<String, Long> units(Set<String> resourceIds, String scope) {
+        SupportSQLiteDatabase db = database();
+        List<String> ids = new ArrayList<>(resourceIds);
+        Map<String, Long> result = new HashMap<>();
+        // Frozen claims survive removal of their definition. Never join to current resources.
+        for (int i = 0; i < ids.size(); i += RoomIdQueries.LIMIT) {
+            List<String> batch = ids.subList(i, Math.min(i + RoomIdQueries.LIMIT, ids.size()));
+            String params = String.join(",", Collections.nCopies(batch.size(), "?"));
+            try (Cursor cursor = db.query("SELECT resourceId,SUM(units) FROM flow_run_resources "
+                    + "WHERE resourceId IN (" + params + ") AND state IN ('RESERVED','ACTIVE')"
+                    + scope + " GROUP BY resourceId",
+                    batch.toArray())) {
+                while (cursor.moveToNext()) result.put(cursor.getString(0), cursor.getLong(1));
+            }
         }
         return Collections.unmodifiableMap(result);
     }
 
-    @Override public void insert(FlowCandidate candidate, FlowGraphRun run, long now) {
-        new FlowGraphSnapshotWriter(database()).insert(candidate, run, now);
+    @Override public FlowGraphRunRecord insert(FlowCandidate candidate, FlowGraphRun run, long now) {
+        return new FlowGraphSnapshotWriter(database()).insert(candidate, run, now);
     }
 
-    @Override public void update(FlowGraphRun run, long now) {
-        new FlowGraphSnapshotWriter(database()).update(run, now);
+    @Override public void update(FlowRunTransition transition, long now) {
+        new FlowGraphSnapshotWriter(database()).update(transition, now);
     }
 
     @Override public boolean reorder(String runId, long queueOrder, long now) {
@@ -98,31 +123,9 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
         return true;
     }
 
-    @Override public int allocateExecutionSequence(String runId, long now) {
-        requireIdentity(runId); requireTime(now);
-        int allocated;
-        try (Cursor row = database().query("SELECT nextExecutionSequence, "
-                + "(SELECT COALESCE(MAX(flowExecutionSequence),0) FROM occurrences WHERE flowRunId=r.id) "
-                + "FROM step_flow_runs r WHERE id=? AND collected=0 AND cancelled=0", new Object[]{runId})) {
-            if (!row.moveToFirst()) throw new IllegalStateException("No active flow execution to attach an occurrence to");
-            int next = Math.toIntExact(row.getLong(0));
-            if (next < 0) throw new IllegalArgumentException("Flow execution metadata is invalid");
-            allocated = Math.toIntExact(Math.max(next, Math.addExact(row.getLong(1), 1L)));
-        }
-        // Older counters can lag behind retained history. Also respect the actual unique key
-        // if a legacy row's sequence metadata differs; never replace its history or children.
-        while (hasExecutionKey(runId, allocated)) allocated = Math.addExact(allocated, 1);
-        int next = Math.addExact(allocated, 1);
-        database().execSQL("UPDATE step_flow_runs SET nextExecutionSequence=?,updatedAtEpochMillis=? WHERE id=?",
-                new Object[]{next, now, runId});
-        return allocated;
-    }
-
-    private boolean hasExecutionKey(String runId, int sequence) {
-        try (Cursor existing = database().query("SELECT 1 FROM occurrences WHERE sourceKey=?",
-                new Object[]{"flow-step:" + runId + ':' + sequence})) {
-            return existing.moveToFirst();
-        }
+    @Override public Map<String, Allocation> allocateExecutions(Map<String, Demand> byRun) {
+        for (String id : byRun.keySet()) requireIdentity(id);
+        return new FlowExecutionAllocator(database()).reserve(byRun);
     }
 
     private SupportSQLiteDatabase database() {

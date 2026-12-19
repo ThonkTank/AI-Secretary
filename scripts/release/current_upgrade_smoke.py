@@ -12,34 +12,17 @@ import re
 import subprocess
 import sys
 
-from release_tool import version_from_tag, file_sha256
+from release_tool import ReleaseContractError, file_sha256, latest_production_source
 from room_schema import database_version, latest_export, local_schema_version
-from upgrade_fixture_tool import (COMMIT, UpgradeFixtureError,
+from upgrade_fixture_tool import (UpgradeFixtureError,
                                   read_json, write_json, validate_current_smoke, verify_source)
 
 
 def select_source(plan: dict, releases: list[dict]) -> dict:
-    prefix = plan["tagPrefix"]
-    candidates = []
-    for release in releases:
-        if release.get("draft") is not False or release.get("prerelease") is not False:
-            continue
-        tag = release.get("tag_name", "")
-        version = version_from_tag(tag, prefix)
-        if version is None:
-            continue
-        candidates.append((version, release))
-    if not candidates:
-        raise UpgradeFixtureError("Current published production source is missing")
-    highest = max(version for version, _ in candidates)
-    latest = [release for version, release in candidates if version == highest]
-    if len(latest) != 1:
-        raise UpgradeFixtureError("Current published source is ambiguous")
-    if highest >= plan["versionCode"]:
-        raise UpgradeFixtureError("Candidate must be newer than current published source")
-    release = latest[0]
-    if not COMMIT.fullmatch(release.get("target_commitish", "")):
-        raise UpgradeFixtureError("Current release does not pin an immutable commit")
+    try:
+        release = latest_production_source(plan, releases)
+    except ReleaseContractError as error:
+        raise UpgradeFixtureError(str(error)) from error
     assets = [asset.get("name") for asset in release.get("assets", [])]
     for asset in (plan["apkAsset"], plan["metadataAsset"]):
         if assets.count(asset) != 1:

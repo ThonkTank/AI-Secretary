@@ -5,23 +5,15 @@ import de.thonktank.autosecretary.MomentSource;
 import de.thonktank.autosecretary.SystemMomentSource;
 import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.Occurrence;
-import de.thonktank.autosecretary.domain.model.OccurrenceStep;
-import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskSlot;
-import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
-import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
-import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
-import de.thonktank.autosecretary.domain.model.ComboObligation;
-import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 
@@ -49,8 +41,6 @@ public final class MaterializeDueOccurrences {
     private final IdGenerator ids;
     private final MomentSource moments;
     private final FlowRepository flows;
-    private final FlowGraphDefinitionRepository graphs;
-    private final DueDatePlanner planner = new DueDatePlanner();
 
     public MaterializeDueOccurrences(CatalogRepository catalog, StepRepository steps,
                               TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
@@ -63,14 +53,6 @@ public final class MaterializeDueOccurrences {
                               TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock,
                               MomentSource moments, IdGenerator ids) {
-        this(catalog, steps, today, placements, flows, transactions, clock, moments, ids, null);
-    }
-
-    public MaterializeDueOccurrences(CatalogRepository catalog, StepRepository steps,
-                              TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
-                              TransactionRunner transactions, Clock clock,
-                              MomentSource moments, IdGenerator ids,
-                              FlowGraphDefinitionRepository graphs) {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
@@ -80,7 +62,6 @@ public final class MaterializeDueOccurrences {
         this.moments = moments;
         this.ids = ids;
         this.flows = flows;
-        this.graphs = graphs;
     }
 
     public enum PreparationResult {
@@ -109,7 +90,7 @@ public final class MaterializeDueOccurrences {
                                              SettlePreviousPartialOccurrences settlement) {
         return transactions.inTransaction(() -> {
             if (!preparedDay.equals(clock.today())) return PreparationResult.DAY_CHANGED;
-            boolean settled = settlement != null && settlement.execute(preparedDay);
+            boolean settled = settlement != null && settlement.settleInTransaction(preparedDay);
             if (!preparedDay.equals(clock.today()))
                 return settled ? PreparationResult.DAY_CHANGED_AFTER_SETTLEMENT
                         : PreparationResult.DAY_CHANGED;
@@ -122,136 +103,69 @@ public final class MaterializeDueOccurrences {
         List<Task> active = catalog.activeTasks();
         List<TaskId> taskIds = new ArrayList<>();
         for (Task task : active) taskIds.add(task.id);
-        Map<TaskId, List<TaskStepTemplate>> templates = TaskStepTemplate.byTask(steps.templatesFor(taskIds));
         TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntriesFor(taskIds));
         List<Occurrence> planningRows = today.planningOccurrences(currentDate);
         Map<TaskId, List<Occurrence>> occurrences = groupOccurrences(planningRows);
+        List<DueDatePlanner.Plan> plans = DueDatePlanner.throughToday(
+                active, schedule, currentDate, occurrences, steps::planningTemplatesFor);
         boolean hasAccumulatingTasks = active.stream().anyMatch(task ->
                 task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE);
         List<Occurrence> pending = hasAccumulatingTasks
                 ? today.pendingAccumulatedCarries(currentDate) : Collections.emptyList();
         Map<TaskId, List<Occurrence>> carries = groupOccurrences(pending);
-        Set<String> occurrenceIds = new java.util.LinkedHashSet<>();
-        for (Occurrence occurrence : pending) occurrenceIds.add(occurrence.id);
-        for (Task task : active) {
-            if (task.kind != TaskKind.FLOW
-                    && task.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE)
-                OccurrenceCarryForward.addStepSources(
-                        occurrences.getOrDefault(task.id, Collections.emptyList()), currentDate, occurrenceIds);
-        }
-        Map<String, List<OccurrenceStep>> stepsByOccurrence = groupSteps(
-                steps.occurrenceStepsFor(new ArrayList<>(occurrenceIds)));
-        Map<TaskSlot, Integer> globalNextOrders = nextOrders(planningRows);
-        Set<String> resumableOccurrences = Collections.emptySet();
+        Set<String> held = Collections.emptySet();
         if (planningRows.stream().anyMatch(row -> row.state == OccurrenceState.OPEN
                 && row.scheduledOn.isBefore(currentDate))) {
             transactions.trackExecution(TransactionRunner.Owner.ROLLOVER, currentDate.toString());
-            resumableOccurrences = TaskResumption.occurrencesToPreserve(placements.resumptions());
+            held = placements.preservedOccurrenceIds();
         }
-        FlowCandidatePlan candidates = new FlowCandidatePlan(active, schedule, currentDate,
-                occurrences, templates, planner, graphs, flows);
+        Map<TaskId, OccurrenceRollover> rollovers = new HashMap<>();
+        List<String> carry = new ArrayList<>();
+        List<String> append = new ArrayList<>();
+        for (var plan : plans) {
+            if (plan.task.kind == TaskKind.FLOW) continue;
+            TaskId id = plan.task.id;
+            var rollover = new OccurrenceRollover(plan, currentDate,
+                    occurrences.getOrDefault(id, Collections.emptyList()),
+                    carries.getOrDefault(id, Collections.emptyList()), held);
+            rollover.requestSteps(carry, append);
+            rollovers.put(id, rollover);
+        }
+        var planner = new OccurrencePlanner(currentDate, schedule, planningRows,
+                steps.carrySources(carry), steps.retainedStepOrders(append), ids);
+        FlowCandidatePlan candidates = new FlowCandidatePlan(plans, flows);
         boolean changed = false;
-        for (Task task : active) {
-            if (task.kind == TaskKind.FLOW) {
+        for (var plan : plans) {
+            Task task = plan.task;
+            if (task.kind == TaskKind.FLOW)
                 changed |= candidates.insert(task.id, schedule, currentDate, flows, ids, moments);
-                changed |= advancePlan(task, candidates.plan(task.id));
-            } else {
-                changed |= prepareTask(task, currentDate,
-                        occurrences.getOrDefault(task.id, Collections.emptyList()),
-                        carries.getOrDefault(task.id, Collections.emptyList()),
-                        templates.getOrDefault(task.id, Collections.emptyList()),
-                        globalNextOrders, stepsByOccurrence, schedule, resumableOccurrences);
+            else
+                changed |= planner.plan(rollovers.get(task.id), writes -> apply(task, writes));
+            if (plan.nextDueChanged || plan.count() > 0) {
+                catalog.updateTask(task.afterPlanning(plan.nextDue, plan.count()));
+                changed = true;
             }
         }
         placements.pruneTodayPlacements();
         return changed;
     }
 
-    private boolean prepareTask(Task task, LocalDate today, List<Occurrence> history,
-                                List<Occurrence> pendingCarries, List<TaskStepTemplate> templates,
-                                Map<TaskSlot, Integer> globalNextOrders,
-                                Map<String, List<OccurrenceStep>> stepsByOccurrence,
-                                TaskSchedule schedule, Set<String> resumableOccurrences) {
-        DueDatePlanner.Plan planned = planner.throughToday(
-                task, schedule, today, history, templates);
-        List<ComboObligation> obligations = new ArrayList<>();
-        boolean changed;
-        boolean hasOpen;
-        if (task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE) {
-            AccumulatingOccurrenceAssembler assembler =
-                    new AccumulatingOccurrenceAssembler(steps, this.today, ids);
-            for (DueDatePlanner.PlannedDue due : planned.dues) {
-                Occurrence occurrence = assembler.assemble(task, due, globalNextOrders, schedule);
-                addObligations(obligations, due, occurrence);
-            }
-            boolean carried = assembler.carryEndedOccurrences(pendingCarries, stepsByOccurrence);
-            changed = !planned.dues.isEmpty() || carried;
-            hasOpen = changed || hasOpen(history);
-        } else {
-            OccurrenceCarryForward.Result carry = new OccurrenceCarryForward()
-                    .collect(this.today, today, history, stepsByOccurrence, resumableOccurrences);
-            OccurrenceAssembler.Result assembled = new OccurrenceAssembler(steps, this.today, ids).assemble(
-                    task, today, history, globalNextOrders, carry, planned, schedule, stepsByOccurrence);
-            for (DueDatePlanner.PlannedDue due : planned.dues) {
-                Occurrence occurrence = assembled.activeBySlot.get(due.slot);
-                if (occurrence != null) addObligations(obligations, due, occurrence);
-            }
-            changed = carry.changed || assembled.changed;
-            hasOpen = !assembled.activeBySlot.isEmpty();
-        }
-        if (!obligations.isEmpty()) this.today.insertComboObligations(obligations);
-
-        if (advancePlan(task, planned)) {
-            changed = true;
-        } else if (task.recurrence == Recurrence.ONCE && !hasOpen && history.stream().noneMatch(value ->
-                value.state == OccurrenceState.ENDED_FOR_TODAY && today.equals(value.completedOn))) {
+    private void apply(Task task, OccurrencePlanner.Changes writes) {
+        for (Occurrence row : writes.missed) today.updateOccurrence(row);
+        if (!writes.created.isEmpty()) today.insertOccurrences(writes.created);
+        if (!writes.steps.isEmpty()) steps.insertOccurrenceSteps(writes.steps);
+        if (!writes.obligations.isEmpty()) today.insertComboObligations(writes.obligations);
+        if (writes.archive) {
             transactions.trackExecution(TransactionRunner.Owner.TASK, task.id.value);
             catalog.updateTask(task.withOccurrenceState(true, null, task.lastScheduledOn,
                     task.lastCompletedOn, task.hasCompletedOccurrence));
-            changed = true;
         }
-        return changed;
-    }
-
-    private boolean advancePlan(Task task, DueDatePlanner.Plan planned) {
-        if (!planned.nextDueChanged && planned.dues.isEmpty()) return false;
-        catalog.updateTask(task.afterPlanning(planned.nextDue, planned.dues.size()));
-        return true;
-    }
-
-    private static void addObligations(List<ComboObligation> writes, DueDatePlanner.PlannedDue due,
-                                       Occurrence occurrence) {
-        TaskId taskId = occurrence.taskId;
-        writes.add(ComboObligation.open(ComboProgress.taskOwner(taskId), taskId,
-                ComboProgress.Kind.TASK, due.slot, due.scheduledOn, occurrence.id));
-        for (TaskStepTemplate template : due.templates)
-            writes.add(ComboObligation.open(ComboProgress.stepOwner(template.id), taskId,
-                    ComboProgress.Kind.STEP, due.slot, due.scheduledOn, occurrence.id));
-    }
-
-    private static boolean hasOpen(List<Occurrence> history) {
-        for (Occurrence value : history) if (value.state == OccurrenceState.OPEN) return true;
-        return false;
-    }
-
-    private static Map<TaskSlot, Integer> nextOrders(List<Occurrence> values) {
-        Map<TaskSlot, Integer> result = new HashMap<>();
-        for (Occurrence value : values) if (value.state == de.thonktank.autosecretary.domain.model.OccurrenceState.OPEN)
-            result.put(value.slot, Math.max(result.getOrDefault(value.slot, 0), value.sortOrder));
-        return result;
     }
 
     private static Map<TaskId, List<Occurrence>> groupOccurrences(List<Occurrence> values) {
         Map<TaskId, List<Occurrence>> result = new HashMap<>();
         for (Occurrence value : values)
             result.computeIfAbsent(value.taskId, ignored -> new ArrayList<>()).add(value);
-        return result;
-    }
-
-    private static Map<String, List<OccurrenceStep>> groupSteps(List<OccurrenceStep> values) {
-        Map<String, List<OccurrenceStep>> result = new HashMap<>();
-        for (OccurrenceStep value : values)
-            result.computeIfAbsent(value.occurrenceId, ignored -> new ArrayList<>()).add(value);
         return result;
     }
 }

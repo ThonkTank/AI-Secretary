@@ -8,22 +8,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Priority moves the definition and all its placements together. Day order moves one execution. */
 public final class TaskListDrop {
-    public static String rowKey(TaskListProjection.Row row) {
-        if (row.entry() == null) return "template:" + row.definition().cardKey;
-        return row.entry().task == null ? null : row.entry().task.actionTarget.item.key();
-    }
-
-    public static boolean movable(TaskListProjection.Row row, Set<String> today, boolean priority) {
-        String key = rowKey(row);
-        return key != null && (priority ? row.orderingTask() != null : today.contains(key));
+    public static boolean movable(TaskListProjection.Row row, boolean priority) {
+        return priority ? row.orderingTask() != null : row.inToday;
     }
 
     public static String group(TaskListProjection.Row row, boolean priority) {
-        return priority ? row.orderingTask().id.value : rowKey(row);
+        return priority ? row.orderingTask().id.value : row.key;
     }
 
     public static boolean compatible(TaskListProjection.Row source, TaskListProjection.Row target,
@@ -52,13 +45,13 @@ public final class TaskListDrop {
         private final Map<String, TaskListProjection.Row> eligible = new HashMap<>();
         private final Map<String, Group> groups = new HashMap<>();
 
-        public Order(List<TaskListProjection.Row> rows, Set<String> today, boolean priority) {
+        public Order(List<TaskListProjection.Row> rows, boolean priority) {
             this.rows = rows;
             this.priority = priority;
             for (int i = 0; i < rows.size(); i++) {
                 var row = rows.get(i);
-                if (!movable(row, today, priority)) continue;
-                String key = rowKey(row);
+                if (!movable(row, priority)) continue;
+                String key = row.key;
                 eligible.put(key, row);
                 String owner = TaskListDrop.group(row, priority);
                 Group group = groups.get(owner);

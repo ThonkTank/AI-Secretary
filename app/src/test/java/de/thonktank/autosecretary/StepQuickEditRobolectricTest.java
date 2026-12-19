@@ -80,6 +80,72 @@ public final class StepQuickEditRobolectricTest {
         assertEquals(before, snapshot("tasks", "task_schedule_entries", "stats", "reward_bookings", "timer_sessions"));
     }
 
+    @Test public void amountChangePreservesIndependentPausesAndClearsObsoleteColumns() {
+        seed();
+        var original = cases.today.editStep.load(execution).definition();
+        var sql = db.getOpenHelper().getWritableDatabase();
+        sql.execSQL("UPDATE occurrence_steps SET restTimerMode='CUSTOM',restTimerSeconds=45");
+        sql.execSQL("UPDATE task_steps SET restTimerMode='CUSTOM',restTimerSeconds=90");
+        var sets = definition(original, original.text, StepAmount.setsReps(5, 8),
+                original.prescription.rest, original.note, 0, 0);
+        assertFalse(cases.today.editStep.save(execution, original, sets));
+        assertEquals(new StepPrescription(sets.prescription.amount, RestTimerPolicy.custom(45)),
+                repository.steps.findOccurrenceStep(execution).prescription);
+        assertEquals(new StepPrescription(sets.prescription.amount, RestTimerPolicy.custom(90)),
+                repository.steps.findTemplate(source).prescription);
+
+        var current = cases.today.editStep.load(execution).definition();
+        var duration = definition(current, current.text, StepAmount.duration(30),
+                RestTimerPolicy.off(), current.note, 0, 0);
+        cases.today.editStep.save(execution, current, duration);
+        for (String table : List.of("occurrence_steps", "task_steps"))
+            assertEquals("1", value("SELECT COUNT(*) FROM " + table + " WHERE plannedSets IS NULL AND "
+                    + "plannedReps IS NULL AND plannedDurationSeconds=30 AND restTimerMode='OFF' AND restTimerSeconds IS NULL"));
+    }
+
+    @Test public void newlyPausedTimerOnAnotherOfferProtectsTheEntireRuntimeStep() {
+        seedFlow();
+        cases.today.materializeDue.execute();
+        cases.flows.startFlowCandidate.execute(value("SELECT id FROM flow_candidates LIMIT 1"), null);
+        String runtime = value("SELECT id FROM flow_run_steps WHERE state='AVAILABLE'");
+        String selected = value("SELECT id FROM occurrence_steps WHERE flowRunStepId='" + runtime + "'");
+        var opened = cases.today.editStep.load(selected);
+        assertFalse(opened.prescriptionProtected);
+        var other = db.steps().occurrenceStep(selected);
+        other.id = "second-offer";
+        db.steps().insertOccurrenceSteps(List.of(other));
+        db.timers().put(new TimerSessionEntity("timer", other.id, "Pause", "REST", "PAUSED",
+                60, 32000, 90000, 120000, 1234, false, 7));
+        assertTrue(cases.today.editStep.load(runtime).prescriptionProtected);
+        assertTrue(cases.today.editStep.save(selected, opened.definition(),
+                definition(opened.definition(), "Neu", StepAmount.duration(20), RestTimerPolicy.off(), "", 0, 0)));
+        assertEquals(StepAmount.duration(20), repository.steps.findTemplate(opened.source.id).prescription.amount);
+        assertEquals("NONE", db.steps().graphStep(runtime).amountKind);
+        for (String id : List.of(selected, other.id)) {
+            assertEquals("NONE", db.steps().occurrenceStep(id).amountKind);
+            assertEquals("Neu", db.steps().occurrenceStep(id).text);
+        }
+    }
+
+    @Test public void removalRefusesUnrelatedTemplatesArchivedTasksAndLinkedRuntimeIdentities() {
+        TaskId task = seed();
+        String id = execution;
+        String template = source;
+        seedFlow();
+        var sql = db.getOpenHelper().getWritableDatabase();
+        sql.execSQL("UPDATE occurrence_steps SET sourceTemplateId=? WHERE id=?", new Object[]{source, id});
+        assertEquals(RemoveTodayStep.Result.UNAVAILABLE, cases.today.removeTodayStep.execute(id));
+        sql.execSQL("UPDATE occurrence_steps SET sourceTemplateId=?,flowRunStepId='absent' WHERE id=?",
+                new Object[]{template, id});
+        assertEquals(RemoveTodayStep.Result.UNAVAILABLE, cases.today.removeTodayStep.execute(id));
+        sql.execSQL("UPDATE occurrence_steps SET flowRunStepId=NULL WHERE id=?", new Object[]{id});
+        sql.execSQL("UPDATE tasks SET archived=1 WHERE id=?", new Object[]{task.value});
+        assertEquals(RemoveTodayStep.Result.UNAVAILABLE, cases.today.removeTodayStep.execute(id));
+        assertNotNull(db.steps().template(template));
+        assertNotNull(db.steps().template(source));
+        assertNotNull(db.steps().occurrenceStep(id));
+    }
+
     @Test public void progressArrivingAfterOpenDefersPrescriptionAndKeepsEarnedHistory() {
         seed();
         EditableStep opened = cases.today.editStep.load(execution);

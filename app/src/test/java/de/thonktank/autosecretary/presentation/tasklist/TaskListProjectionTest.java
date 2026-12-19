@@ -5,6 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.Task;
+import de.thonktank.autosecretary.domain.model.TaskCatalog;
+import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskPriority;
@@ -14,7 +16,6 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 import org.junit.Test;
 
 public final class TaskListProjectionTest {
@@ -42,18 +43,21 @@ public final class TaskListProjectionTest {
         var source = Task.create(TaskId.of("source"), definition, due, 1);
         var anchor = Task.create(TaskId.of("anchor"), definition, due, 2);
         var high = Task.create(TaskId.of("high"), definition, due, 3).withPriority(TaskPriority.HIGH);
-        var catalog = new TaskListCatalog(TaskListFilter.defaults(), null, List.of(
-                new TaskListCatalog.Placement(source, TaskSlot.MORNING),
-                new TaskListCatalog.Placement(source, TaskSlot.EVENING),
-                new TaskListCatalog.Placement(anchor, TaskSlot.MORNING),
-                new TaskListCatalog.Placement(high, TaskSlot.MORNING)));
+        var catalog = new TaskListCatalog(new TaskCatalog(List.of(
+                new TaskCatalog.Item(source, List.of(), List.of(
+                        new TaskScheduleEntry("sm", source.id, TaskSlot.MORNING, 1),
+                        new TaskScheduleEntry("se", source.id, TaskSlot.EVENING, 1))),
+                new TaskCatalog.Item(anchor, List.of(), List.of(
+                        new TaskScheduleEntry("am", anchor.id, TaskSlot.MORNING, 2))),
+                new TaskCatalog.Item(high, List.of(), List.of(
+                        new TaskScheduleEntry("hm", high.id, TaskSlot.MORNING, 3))))), TaskListFilter.defaults());
         var rows = TaskListProjection.rows(TodayUiModel.empty(), catalog, true, true);
-        String sourceKey = TaskListDrop.rowKey(rows.get(1));
-        String secondKey = TaskListDrop.rowKey(rows.get(2));
-        String anchorKey = TaskListDrop.rowKey(rows.get(3));
-        var order = new TaskListDrop.Order(rows, Set.of(), true);
+        String sourceKey = rows.get(1).key;
+        String secondKey = rows.get(2).key;
+        String anchorKey = rows.get(3).key;
+        var order = new TaskListDrop.Order(rows, true);
         assertFalse(order.allows(sourceKey, secondKey));
-        assertFalse(order.allows(sourceKey, TaskListDrop.rowKey(rows.get(0))));
+        assertFalse(order.allows(sourceKey, rows.get(0).key));
         assertEquals(1, order.group(sourceKey).first());
         assertEquals(2, order.group(sourceKey).last());
         assertEquals(null, order.drop(sourceKey, anchorKey, false)); // already adjacent
@@ -61,9 +65,9 @@ public final class TaskListProjectionTest {
         assertTrue(order.pendingStillApplies(pending));
         var preview = order.ordered(pending);
         assertEquals(List.of(rows.get(0), rows.get(3), rows.get(1), rows.get(2)), preview);
-        assertEquals(preview, new TaskListDrop.Order(rows, Set.of(), true).ordered(pending));
-        assertFalse(new TaskListDrop.Order(preview, Set.of(), true).pendingStillApplies(pending));
-        assertFalse(new TaskListDrop.Order(rows.subList(0, 3), Set.of(), true).pendingStillApplies(pending));
+        assertEquals(preview, new TaskListDrop.Order(rows, true).ordered(pending));
+        assertFalse(new TaskListDrop.Order(preview, true).pendingStillApplies(pending));
+        assertFalse(new TaskListDrop.Order(rows.subList(0, 3), true).pendingStillApplies(pending));
         assertEquals(rows, order.ordered(null)); // explicit rejection restores the original projection
     }
 
@@ -72,19 +76,21 @@ public final class TaskListProjectionTest {
         var due = LocalDate.of(2026, 12, 12);
         var normal = Task.create(TaskId.of("normal"), definition, due, 1);
         var high = Task.create(TaskId.of("high"), definition, due, 2).withPriority(TaskPriority.HIGH);
-        var catalog = new TaskListCatalog(TaskListFilter.defaults(), null, List.of(
-                new TaskListCatalog.Placement(normal, TaskSlot.MORNING),
-                new TaskListCatalog.Placement(normal, TaskSlot.EVENING),
-                new TaskListCatalog.Placement(high, TaskSlot.MORNING)));
+        var catalog = new TaskListCatalog(new TaskCatalog(List.of(
+                new TaskCatalog.Item(normal, List.of(), List.of(
+                        new TaskScheduleEntry("nm", normal.id, TaskSlot.MORNING, 1),
+                        new TaskScheduleEntry("ne", normal.id, TaskSlot.EVENING, 1))),
+                new TaskCatalog.Item(high, List.of(), List.of(
+                        new TaskScheduleEntry("hm", high.id, TaskSlot.MORNING, 2))))), TaskListFilter.defaults());
         assertTrue(TaskListProjection.rows(TodayUiModel.empty(), catalog, false, false).isEmpty());
         var all = TaskListProjection.rows(TodayUiModel.empty(), catalog, true, true);
         assertEquals(3, all.size());
         assertEquals(high.id, all.get(0).definition().task.id);
         assertTrue(all.stream().allMatch(row -> row.entry() == null));
         assertEquals(TaskListDrop.group(all.get(1), true), TaskListDrop.group(all.get(2), true));
-        assertFalse(TaskListDrop.rowKey(all.get(1)).equals(TaskListDrop.rowKey(all.get(2))));
-        assertFalse(TaskListDrop.movable(all.get(0), Set.of(), false));
-        assertTrue(TaskListDrop.movable(all.get(0), Set.of(), true));
+        assertFalse(all.get(1).key.equals(all.get(2).key));
+        assertFalse(TaskListDrop.movable(all.get(0), false));
+        assertTrue(TaskListDrop.movable(all.get(0), true));
         assertFalse(TaskListDrop.compatible(all.get(0), all.get(1), true));
     }
 }

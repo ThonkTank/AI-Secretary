@@ -2,9 +2,6 @@ package de.thonktank.autosecretary.domain.today;
 
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import java.time.LocalDate;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
 
 /** A deferred execution or step, or a step skipped while another step is deferred. */
 public final class TaskResumption {
@@ -45,11 +42,7 @@ public final class TaskResumption {
     public String ownerId() { return ownerId; }
     public String stepId() { return stepId; }
     public LocalDate resumeOn() { return resumeOn; }
-    public String ownerKey() { return kind.name() + ":" + ownerId; }
-
-    public boolean belongsTo(TodayPlacement.Kind kind, String ownerId) {
-        return this.kind == kind && this.ownerId.equals(ownerId);
-    }
+    public String ownerKey() { return TodayPlacement.key(kind, ownerId); }
 
     public boolean isWholeExecution() { return WHOLE_EXECUTION.equals(stepId); }
     public boolean isSkippedStep() { return !isWholeExecution() && SKIPPED_STEP.equals(resumeOn); }
@@ -59,14 +52,5 @@ public final class TaskResumption {
 
     public boolean isDeferredStepOn(LocalDate day) {
         return !isWholeExecution() && !isSkippedStep() && resumeOn.isAfter(day);
-    }
-
-    /** Occurrence markers retain the original execution across day changes, including after its return date. */
-    public static Set<String> occurrencesToPreserve(List<TaskResumption> rows) {
-        Set<String> result = new HashSet<>();
-        for (TaskResumption row : rows) {
-            if (row.kind == TodayPlacement.Kind.OCCURRENCE) result.add(row.ownerId);
-        }
-        return result;
     }
 }

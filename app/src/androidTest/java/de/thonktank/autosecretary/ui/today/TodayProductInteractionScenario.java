@@ -20,7 +20,6 @@ import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
 import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
-import de.thonktank.autosecretary.presentation.tasklist.TaskListDrop;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner;
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState;
@@ -276,12 +275,12 @@ final class TodayProductInteractionScenario {
         PresentationAwaiter.await(instrumentation, "Authoritative task order was not published", () -> {
             var provider = new ViewModelProvider(activity);
             var today = provider.get(TodayViewModel.class).state().getValue().today();
-            var catalog = provider.get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class)
-                    .state().getValue().content.listCatalog;
-            var rows = TaskListProjection.rows(today, catalog, all,
-                    TaskListStateOwner.priorityFor(all, catalog.priorityOrder));
+            var management = provider.get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class)
+                    .state().getValue().content;
+            var rows = TaskListProjection.rows(today, management.listCatalog, all,
+                    TaskListStateOwner.priorityFor(all, management.presentation.priorityOrder));
             var order = new ArrayList<String>();
-            for (var row : rows) order.add(TaskListDrop.rowKey(row));
+            for (var row : rows) order.add(row.key);
             return order.indexOf(anchor) >= 0 && order.indexOf(moved) > order.indexOf(anchor);
         }, activity.getWindow().getDecorView());
     }

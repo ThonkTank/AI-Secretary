@@ -6,7 +6,7 @@ import de.thonktank.autosecretary.data.local.RoomSetRest;
 import de.thonktank.autosecretary.data.local.RoomStepEditRepository;
 import de.thonktank.autosecretary.data.local.RoomStepRepository;
 import de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts;
-import de.thonktank.autosecretary.data.local.RoomTodayMovementReader;
+import de.thonktank.autosecretary.data.local.RoomTodayQueueReader;
 import de.thonktank.autosecretary.data.local.RoomTodayPlacementRepository;
 import de.thonktank.autosecretary.data.local.RoomTodayRepository;
 import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
@@ -22,8 +22,7 @@ import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
 import de.thonktank.autosecretary.domain.schedule.MoveTaskPlacement;
-import de.thonktank.autosecretary.domain.steps.MoveTaskStep;
-import de.thonktank.autosecretary.domain.steps.SwapTaskSteps;
+import de.thonktank.autosecretary.domain.steps.TransferTaskSteps;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.usecase.AddTodayStep;
 import de.thonktank.autosecretary.domain.usecase.ApplyAgentTaskChangeSet;
@@ -38,17 +37,18 @@ import de.thonktank.autosecretary.domain.usecase.GraphFlowRuntime;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
+import de.thonktank.autosecretary.domain.usecase.LoadTodayQueue;
 import de.thonktank.autosecretary.domain.usecase.LoadFlowGraph;
 import de.thonktank.autosecretary.domain.usecase.LoadFlowRuns;
 import de.thonktank.autosecretary.domain.usecase.LoadGraphFlowSheets;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
-import de.thonktank.autosecretary.domain.usecase.LoadTaskDetails;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayStep;
 import de.thonktank.autosecretary.domain.usecase.RemoveTodayStep;
 import de.thonktank.autosecretary.domain.usecase.SaveFlowGraph;
 import de.thonktank.autosecretary.domain.usecase.SaveTaskConfiguration;
+import de.thonktank.autosecretary.domain.usecase.RewardAccounting;
 import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
@@ -101,12 +101,13 @@ final class ApplicationUseCaseComposition {
         FlowGraphRunRepository graphRuns =
                 new SqlFlowGraphRunRepository(
                         () -> database.getOpenHelper().getWritableDatabase());
+        var rewards = new RewardAccounting(catalogRepository, todayRepository, policies);
         GraphFlowRuntime flowRuntime =
                 new GraphFlowRuntime(catalogRepository,
                         stepRepository, todayRepository, flowRepository, definitions, graphRuns,
-                        transactions, clock, moments, ids, policies);
+                        transactions, clock, moments, ids, rewards);
         LoadGraphFlowSheets graphSheets =
-                new LoadGraphFlowSheets(stepRepository, todayRepository, flowRepository, definitions, graphRuns);
+                new LoadGraphFlowSheets(stepRepository, todayRepository, flowRepository, graphRuns);
 
         CreateTask create = new CreateTask(catalogRepository, stepRepository, todayRepository,
                 transactions, clock, ids);
@@ -115,38 +116,37 @@ final class ApplicationUseCaseComposition {
         LoadTaskCatalog loadTaskCatalog = new LoadTaskCatalog(catalogRepository, stepRepository, transactions);
         LoadAgentTaskCatalog loadAgentTaskCatalog = new LoadAgentTaskCatalog(loadTaskCatalog::forIds);
         var receipts = new RoomTaskWriteReceipts(database.catalog());
+        DeleteTask delete = new DeleteTask(catalogRepository, transactions);
         catalog = new CatalogUseCases(create, update,
                 new MoveTaskPlacement(catalogRepository, todayRepository, transactions),
-                new DeleteTask(catalogRepository, transactions),
-                new LoadTaskDetails(catalogRepository, stepRepository, transactions),
-                loadTaskCatalog,
+                delete, loadTaskCatalog,
                 new MoveScheduleEntry(catalogRepository, todayRepository, transactions),
-                new MoveTaskStep(catalogRepository, stepRepository, todayRepository, transactions),
-                new SwapTaskSteps(catalogRepository, stepRepository, todayRepository, transactions),
+                new TransferTaskSteps(catalogRepository, stepRepository, todayRepository, transactions),
                 new SaveTaskConfiguration(transactions, create, update, receipts), loadAgentTaskCatalog,
-                new ApplyAgentTaskChangeSet(catalogRepository, transactions, create, update,
+                new ApplyAgentTaskChangeSet(transactions, clock, create, update, delete,
                         loadAgentTaskCatalog, receipts));
 
+        var queue = new LoadTodayQueue(new RoomTodayQueueReader(database), placements, graphSheets);
         LoadDashboard dashboard = new LoadDashboard(catalogRepository, stepRepository, todayRepository, placements,
-                transactions, graphSheets);
+                transactions, graphSheets, queue);
         StepExecutionService.RestPause restPause = timers == null
                 ? StepExecutionService.RestPause.NONE
                 : new RoomSetRest(database, roomTransactions, timers.sessionStarter(), restDefaultSeconds);
         var execution = new TodayExecution(catalogRepository, stepRepository, todayRepository,
-                placements, transactions, clock, policies, flowRuntime, restPause);
+                placements, transactions, clock, rewards, flowRuntime, restPause);
         var stepEdits = new RoomStepEditRepository(database);
         today = new TodayUseCases(execution,
                 new MoveTodayStep(stepRepository, todayRepository, transactions),
                 new ApplyComboDecay(todayRepository, transactions, clock, policies),
                 new MaterializeDueOccurrences(catalogRepository, stepRepository, todayRepository, placements,
-                        flowRepository, transactions, clock, moments, ids, definitions),
+                        flowRepository, transactions, clock, moments, ids),
                 dashboard, new MoveTodayItem(
-                        placements, new RoomTodayMovementReader(database, graphSheets), transactions, clock),
-                new EditStepNote(stepRepository, transactions),
+                        placements, queue, transactions, clock),
+                new EditStepNote(stepEdits, transactions),
                 new EditStep(stepEdits, transactions),
                 new AddTodayStep(
                         catalogRepository, stepRepository, todayRepository, transactions, ids, receipts),
-                new RemoveTodayStep(catalogRepository, stepRepository, stepEdits, todayRepository, transactions));
+                new RemoveTodayStep(stepRepository, stepEdits, transactions));
 
         flows = new FlowUseCases(flowRuntime,
                 new LoadFlowGraph(catalogRepository,

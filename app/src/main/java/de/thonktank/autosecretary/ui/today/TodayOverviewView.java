@@ -8,7 +8,6 @@ import de.thonktank.autosecretary.PresentationTrace;
 import de.thonktank.autosecretary.RewardAnchorKey;
 import de.thonktank.autosecretary.RewardAnchorRegistry;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
-import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -31,9 +30,7 @@ import de.thonktank.autosecretary.ui.leaf.LeafSurface;
 import de.thonktank.autosecretary.ui.leaf.WoodGrainView;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import de.thonktank.autosecretary.presentation.management.TaskManagementAction;
 import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
@@ -54,6 +51,7 @@ public final class TodayOverviewView extends LinearLayout {
     private final RewardAnchorRegistry rewardAnchors;
     private boolean hiddenExpanded;
     private DayPalette palette;
+    private TaskListProjection projection;
 
     public TodayOverviewView(Context context, TodayActionSink actions,
                              RewardAnchorRegistry rewardAnchors) {
@@ -113,26 +111,17 @@ public final class TodayOverviewView extends LinearLayout {
     public void bind(TodayUiModel dashboard, DayPalette palette, TaskListCatalog catalog, boolean all,
                      boolean priority, TaskManagementActionSink catalogActions) {
         this.palette = palette;
-        List<TaskListProjection.Row> items = TaskListProjection.rows(dashboard, catalog, all, priority);
-        if (PresentationTrace.enabled())
-            PresentationTrace.emit("task-list", "projected", "rows=" + items.size());
-        int taskCount = (int) items.stream().filter(item -> item.entry() == null || item.entry().task != null).count();
+        if (projection == null || !projection.matches(dashboard, catalog, all, priority)) {
+            projection = new TaskListProjection(dashboard, catalog, all, priority);
+            if (PresentationTrace.enabled())
+                PresentationTrace.emit("task-list", "projected", "rows=" + projection.rows.size());
+        }
+        int taskCount = projection.taskCount;
         ViewCompat.setAccessibilityPaneTitle(timeline, getResources().getQuantityString(
                 R.plurals.today_open_tasks, taskCount, taskCount));
-        Map<String, TodayUiModel.OpenTask> executions = new HashMap<>();
-        List<TodayUiModel.OpenTask> available = new java.util.ArrayList<>(dashboard.openTasks);
-        if (all) available.addAll(dashboard.otherTasks);
-        Map<String, Integer> occurrences = new HashMap<>();
-        for (var task : available) {
-            String key = task.row.actionTarget.item.key();
-            if (executions.put(key, task) == null) occurrences.merge(task.row.taskId, 1, Integer::sum);
-        }
         String selected = dashboard.focus == null ? null : dashboard.focus.actionTarget.item.key();
-        var todayKeys = new java.util.HashSet<String>();
-        for (var entry : dashboard.timeline)
-            if (entry.task != null) todayKeys.add(entry.task.actionTarget.item.key());
-        drag.bind(items, todayKeys, priority, all, actions, catalogActions, ordered ->
-                submitRows(ordered, selected, executions, occurrences, all, catalogActions));
+        drag.bind(projection.rows, priority, all, actions, catalogActions, ordered ->
+                submitRows(ordered, selected, all, catalogActions));
         hiddenItems = dashboard.hiddenTasks;
         hiddenToggle.setText(getContext().getString(R.string.today_hidden_group, dashboard.hiddenTasks.size()));
         hiddenToggle.setTextColor(palette.ink2);
@@ -146,20 +135,18 @@ public final class TodayOverviewView extends LinearLayout {
     public void rejectPendingDrop() { drag.rejectPendingDrop(); }
 
     private void submitRows(List<TaskListProjection.Row> items, String selected,
-                            Map<String, TodayUiModel.OpenTask> executions, Map<String, Integer> occurrences,
                             boolean all, TaskManagementActionSink catalogActions) {
         timeline.submit(new ViewportColumn.Rows() {
+            public List<?> order() { return items; }
             public int size() { return Math.max(1, items.size()); }
             public String key(int index) {
                 if (items.isEmpty()) return "empty";
-                TaskListProjection.Row item = items.get(index);
-                if (item.entry() == null) return "template:" + item.definition().cardKey;
-                if (item.entry().task != null) return item.entry().task.actionTarget.item.key();
-                return "calendar:" + index;
+                String key = items.get(index).key;
+                return key == null ? "calendar:" + index : key;
             }
             public View bind(int index, View previous) {
                 View row = items.isEmpty() ? emptyRow(previous)
-                        : bindRow(items.get(index), index, previous, selected, executions, occurrences, all, catalogActions);
+                        : bindRow(items.get(index), index, previous, selected, all, catalogActions);
                 row.setLayoutParams(rowLayout(row, index));
                 return row;
             }
@@ -176,8 +163,7 @@ public final class TodayOverviewView extends LinearLayout {
     }
 
     private View bindRow(TaskListProjection.Row projected, int index, View previous, String selected,
-                         Map<String, TodayUiModel.OpenTask> executions, Map<String, Integer> occurrences, boolean allDates,
-                         TaskManagementActionSink catalogActions) {
+                         boolean allDates, TaskManagementActionSink catalogActions) {
         TimelineItemUiModel item = projected.entry();
         if (item == null) {
             var definition = projected.definition();
@@ -190,16 +176,15 @@ public final class TodayOverviewView extends LinearLayout {
             event.bind(item.event, palette);
             return event;
         }
-        String key = item.task.actionTarget.item.key();
-        var execution = executions.get(key);
+        String key = projected.key;
+        var execution = projected.execution;
         TaskRow task = previous == null ? new TaskRow(false) : (TaskRow) previous;
         task.setShape(key.equals(selected) ? LEAF : index % 2 == 0 ? REVERSED : FORWARD);
         task.setRotation(key.equals(selected) ? 0 : index % 2 == 0 ? .5f : -.6f);
         task.bind(item.task, palette, execution == null ? null : execution.detail, key.equals(selected));
         if (execution != null) {
-            boolean multiple = occurrences.get(item.task.taskId) > 1;
             String qualifier = execution.tomorrow ? getContext().getString(R.string.task_tomorrow) : "";
-            if (multiple) qualifier += (qualifier.isEmpty() ? "" : " · ") + dateAndSlot(allDates ? execution.scheduledOn : null, item.task.actionTarget.slot);
+            if (projected.multiple) qualifier += (qualifier.isEmpty() ? "" : " · ") + dateAndSlot(allDates ? execution.scheduledOn : null, item.task.actionTarget.slot);
             if (!qualifier.isEmpty()) task.qualify(qualifier);
         }
         return task;
@@ -287,11 +272,12 @@ public final class TodayOverviewView extends LinearLayout {
     private void applyHidden() {
         boolean show = hiddenExpanded && hiddenToggle.getVisibility() == VISIBLE;
         hiddenRows.setVisibility(show ? VISIBLE : GONE);
+        List<TimelineTaskUiModel> items = show ? hiddenItems : java.util.Collections.emptyList();
         hiddenRows.submit(new ViewportColumn.Rows() {
-            public int size() { return show ? hiddenItems.size() : 0; }
-            public String key(int i) { return hiddenItems.get(i).actionTarget.item.key(); }
+            public List<?> order() { return items; }
+            public String key(int i) { return items.get(i).actionTarget.item.key(); }
             public View bind(int i, View previous) {
-                TimelineTaskUiModel item = hiddenItems.get(i);
+                TimelineTaskUiModel item = items.get(i);
                 TaskRow row = previous == null ? new TaskRow(true) : (TaskRow) previous;
                 row.bind(item, palette, null, false);
                 if (previous == null) row.setLayoutParams(rowLayout(row, i));
@@ -496,7 +482,7 @@ public final class TodayOverviewView extends LinearLayout {
         }
 
         private void bindVessel(TimelineTaskUiModel item, FocusTaskUiModel detail, DayPalette palette) {
-            boolean flow = item.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET;
+            boolean flow = item.actionTarget.item.isFlowTaskSheet();
             vessel.setSummary(expanded ? null : summary);
             LinearLayout.LayoutParams vesselParams = (LinearLayout.LayoutParams) vessel.getLayoutParams();
             int width = expanded ? style.dp(48) : LayoutParams.WRAP_CONTENT;
@@ -530,7 +516,7 @@ public final class TodayOverviewView extends LinearLayout {
                     : TodayAction.endDayHint(item.itemId);
             vessel.setOnClickListener(view -> actions.emit(tap));
             boolean canEnd = !item.terminalCondition && !ready
-                    && item.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE;
+                    && item.actionTarget.item.isOccurrence();
             vessel.setOnLongClickListener(canEnd ? view -> {
                 actions.emit(TodayAction.requestEndDay(item.actionTarget));
                 return true;

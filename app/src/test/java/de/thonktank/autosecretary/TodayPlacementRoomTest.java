@@ -33,6 +33,7 @@ public final class TodayPlacementRoomTest {
     private int sequence;
     private final List<String> sqlLog = new ArrayList<>();
     private Thread measuredThread;
+    private final List<Object> stepOwners = new ArrayList<>();
     private LocalDate date = LocalDate.of(2026, 9, 12);
     private final Clock clock = new Clock() {
         public LocalDate today() { return date; }
@@ -41,6 +42,8 @@ public final class TodayPlacementRoomTest {
     @Before public void setUp() {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
                 .allowMainThreadQueries().setQueryCallback((sql, args) -> {
+                    if (Thread.currentThread() == measuredThread && sql.startsWith("SELECT * FROM occurrence_steps WHERE occurrenceId IN"))
+                        stepOwners.addAll(args);
                     if (Thread.currentThread() == measuredThread && !sql.contains("room_table_modification_log"))
                         sqlLog.add(sql.toLowerCase(Locale.ROOT).replace("`", ""));
                 }, Runnable::run).build();
@@ -89,8 +92,8 @@ public final class TodayPlacementRoomTest {
                 Occurrence row = new Occurrence(ids[i], taskId, date, TaskSlot.MORNING,
                         OccurrenceState.OPEN, i, null);
                 repository.today.insertOccurrence(row);
-                repository.placements.putTodayPlacement(new TodayPlacement(
-                        TodayPlacement.Kind.OCCURRENCE, row.id, date, row.slot, i));
+                repository.placements.putTodayPlacements(List.of(new TodayPlacement(
+                        TodayPlacement.Kind.OCCURRENCE, row.id, date, row.slot, i)));
                 rows.add(row);
             }
             Occurrence a = rows.get(0), b = rows.get(1), c = rows.get(2);
@@ -105,7 +108,7 @@ public final class TodayPlacementRoomTest {
             repository = new RoomRepositoryFixture(database);
             assertOrder(c, b);
             Dashboard data = repository.dashboard().execute(date);
-            assertEquals(c.id, new WidgetDashboardMapper((id, args) -> "text").map(data, date).focus.itemId);
+            assertEquals(c.id, new WidgetDashboardMapper((id, args) -> "text").map(repository.dashboard().focus(date)).focus.itemId);
             assertEquals(c.id, DashboardTexts.projection((id, args) -> "text").map(data, date).focus.actionTarget.item.id);
             move(a, MoveTodayItem.Action.RESTORE);
             assertOrder(a, c, b);
@@ -143,8 +146,8 @@ public final class TodayPlacementRoomTest {
         var c = add("C", TaskSlot.MORNING, date);
         var d = add("D", TaskSlot.MIDDAY, date);
         var future = add("Future", TaskSlot.EVENING, date);
-        repository.placements.putTodayPlacement(new TodayPlacement(TodayPlacement.Kind.OCCURRENCE,
-                future.id, date.plusDays(2), future.slot, Integer.MAX_VALUE));
+        repository.placements.putTodayPlacements(List.of(new TodayPlacement(TodayPlacement.Kind.OCCURRENCE,
+                future.id, date.plusDays(2), future.slot, Integer.MAX_VALUE)));
         move(a, MoveTodayItem.Action.HIDE);
         move(c, MoveTodayItem.Action.FIRST);
         assertOrder(c, b, d);
@@ -165,6 +168,24 @@ public final class TodayPlacementRoomTest {
         assertEquals(Integer.MAX_VALUE, saved.get("OCCURRENCE:" + future.id).position);
         date = date.plusDays(1);
         assertOrder(a, b, c, d);
+    }
+
+    @Test public void failedBatchRollsBackTomorrowAndResumptionTogether() {
+        var a = add("First", TaskSlot.MORNING, date);
+        var b = add("Last", TaskSlot.LATER, date);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER reject_today BEFORE INSERT ON today_placements "
+                + "WHEN NEW.position=0 BEGIN SELECT RAISE(ABORT,'reject rank'); END");
+        try {
+            assertThrows(RuntimeException.class, () -> mover().execute(
+                    TodayPlacement.Kind.OCCURRENCE, b.id, MoveTodayItem.Action.LATER));
+        } finally { sql.execSQL("DROP TRIGGER reject_today"); }
+        assertTrue(repository.placements.todayPlacements().isEmpty());
+        assertTrue(repository.placements.resumptions().isEmpty());
+        assertOrder(a, b);
+        later(b);
+        assertOrder(a);
+        assertEquals(b.id, repository.placements.resumptions().get(0).ownerId());
     }
 
     @Test public void failureWritingHiddenPositionRollsBackVisibleMove() {
@@ -252,6 +273,118 @@ public final class TodayPlacementRoomTest {
         return sqlLog.stream().filter(sql -> sql.startsWith("insert or replace into today_placements")).count();
     }
 
+    @Test public void heldExecutionUsesCompletedResultsEvenWithLegacyOpenFlag() {
+        var row = add("Training", TaskSlot.MORNING, date);
+        var next = add("Danach", TaskSlot.MIDDAY, date);
+        var completed = de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(
+                "sets", row.id, 0, "Sätze", false, StepAmount.setsReps(2, 5), "", List.of(5, 4));
+        var pending = de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(
+                "open", row.id, 1, "Übrig", false);
+        repository.steps.insertOccurrenceSteps(List.of(completed, pending));
+        database.steps().updateExecutionProgress(completed.id, false);
+        var move = mover();
+        var kind = TodayPlacement.Kind.OCCURRENCE;
+        assertTrue(move.tomorrow(kind, row.id, pending.id));
+        assertOrder(next);
+        assertEquals(next.id, repository.dashboard().focus(date).first.id);
+        assertFalse(move.execute(kind, row.id, MoveTodayItem.Action.HIDE));
+        assertFalse(move.tomorrow(kind, row.id, completed.id));
+        assertEquals(2, database.steps().repetitionResults(completed.id).size());
+        assertFalse(database.steps().occurrenceStep(completed.id).done);
+    }
+
+    @Test public void focusUsesOnlyIdentitiesForHoldsOutsideTheFirstCardAcrossSqliteBatches() {
+        var first = add("Zuerst", TaskSlot.MORNING, date.minusDays(1));
+        var rows = new ArrayList<Occurrence>();
+        var steps = new ArrayList<OccurrenceStep>();
+        var holds = new ArrayList<TaskResumption>();
+        database.runInTransaction(() -> {
+            for (int i = 0; i < 1000; i++) {
+                var row = add("Training " + i, TaskSlot.MIDDAY, date);
+                rows.add(row);
+                var held = de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(
+                        "held-" + i, row.id, 0, "Sätze", false, StepAmount.setsReps(2, 5), "", List.of(5));
+                steps.add(held);
+                holds.add(TaskResumption.deferUntil(TodayPlacement.Kind.OCCURRENCE, row.id, held.id, date.plusDays(1)));
+            }
+            steps.add(de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(
+                    "remaining", rows.get(999).id, 1, "Übrig", false));
+            repository.steps.insertOccurrenceSteps(steps);
+            repository.placements.putResumptions(holds, date);
+        });
+        var reader = repository.dashboard();
+        var focus = measureAgenda(() -> reader.focus(date));
+        assertEquals(first.id, focus.first.id);
+        assertTrue(focus.first.overdue);
+        assertEquals("Training 999", focus.afterTitle);
+        assertEquals(List.of(first.id), stepOwners);
+        assertEquals(2, sqlLog.stream().filter(sql -> sql.startsWith("select s.occurrenceid, s.id from occurrence_steps")).count());
+        assertFalse(sqlLog.stream().anyMatch(sql -> sql.startsWith("select * from repetition_results")));
+        var agenda = measureAgenda(() -> reader.agenda(date));
+        assertEquals(List.of(first.id, rows.get(999).id), stepOwners);
+        assertEquals(2, agenda.items.size());
+        assertEquals(List.of("remaining"), agenda.items.get(1).steps.stream().map(step -> step.id).toList());
+    }
+
+    @Test public void agendaReadsDetailsOnlyForVisibleWorkAndWidgetStopsAtFocus() {
+        var definition = new TaskDefinition("Rückstand", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null, "",
+                MissedOccurrenceMode.ACCUMULATE, List.of());
+        TaskId id = composition().catalog.create.execute(definition);
+        List<Occurrence> open = new ArrayList<>();
+        List<OccurrenceStep> steps = new ArrayList<>();
+        for (int i = 0; i <= 1000; i++) {
+            var row = new Occurrence("work-" + i, id, date.minusDays(i), TaskSlot.MORNING,
+                    OccurrenceState.OPEN, i, null);
+            open.add(row);
+            steps.add(de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(
+                    "step-" + i, row.id, 0, "Satz " + i, false, StepAmount.setsReps(2, 5), "Notiz", List.of(3)));
+        }
+        repository.today.insertOccurrences(open);
+        repository.steps.insertOccurrenceSteps(steps);
+        var hidden = add("Versteckt", TaskSlot.MORNING, date.minusDays(1200));
+        move(hidden, MoveTodayItem.Action.HIDE);
+        var deferred = add("Morgen", TaskSlot.MORNING, date.minusDays(1100));
+        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, deferred.id, null));
+        var after = add("Danach", TaskSlot.EVENING, date);
+        var history = add("Erledigt", TaskSlot.MIDDAY, date);
+        repository.today.updateOccurrence(history.complete(date));
+
+        var reader = repository.dashboard();
+        var full = reader.execute(date);
+        assertEquals(1000, full.additionalExecutions.size());
+        var expected = AgendaReference.all(full, date);
+        var focus = measureAgenda(() -> reader.focus(date));
+        assertEquals(List.of("work-1000"), stepOwners);
+        assertEquals(expected.items.get(0).key, focus.first.key);
+        assertEquals("Danach", focus.afterTitle);
+        assertEquals("step-1000", focus.first.steps.get(0).id);
+        assertFalse(focus.first.steps.get(0).done);
+        assertEquals("Notiz", focus.first.steps.get(0).note);
+
+        var agenda = measureAgenda(() -> reader.agenda(date));
+        assertEquals(List.of("work-1000", after.id), stepOwners);
+        assertEquals(expected.items.stream().map(row -> row.key).toList(),
+                agenda.items.stream().map(row -> row.key).toList());
+        repository.today.updateOccurrence(open.get(1000).endForToday(date));
+        assertEquals(after.id, measureAgenda(() -> reader.focus(date)).first.id);
+        assertEquals(List.of(after.id), stepOwners);
+    }
+
+    private <T> T measureAgenda(java.util.function.Supplier<T> load) {
+        sqlLog.clear();
+        stepOwners.clear();
+        measuredThread = Thread.currentThread();
+        T value;
+        try { value = load.get(); }
+        finally { measuredThread = null; }
+        assertFalse(sqlLog.toString(), sqlLog.stream().anyMatch(sql -> sql.contains("reward_bookings")
+                || sql.contains("from combo_progress") || sql.contains("from stats")
+                || sql.contains("lastcompletedon=") || sql.contains("select * from occurrences where state in")
+                || sql.startsWith("insert ") || sql.startsWith("delete ") || sql.startsWith("update ")));
+        return value;
+    }
+
     @Test public void accumulatedBacklogCanBeDeferredButOnlyTheVisiblePrimaryCanBeReordered() {
         var definition = new TaskDefinition("Rückstand", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null, "",
@@ -312,7 +445,7 @@ public final class TodayPlacementRoomTest {
         assertOrder(c, a, b);
         move(c, MoveTodayItem.Action.FIRST); assertOrder(c, a, b);
         Dashboard data = repository.dashboard().execute(date);
-        assertEquals(c.id, new WidgetDashboardMapper((id, args) -> "text").map(data, date).focus.itemId);
+        assertEquals(c.id, new WidgetDashboardMapper((id, args) -> "text").map(repository.dashboard().focus(date)).focus.itemId);
         assertEquals(c.id, DashboardTexts.projection((id, args) -> "text").map(data, date).focus.actionTarget.item.id);
     }
     @Test public void singleItemTraversesEmptySectionsThenHidesUntilTomorrow() {
@@ -619,7 +752,7 @@ public final class TodayPlacementRoomTest {
             assertFalse(second.done);
             assertEquals(List.of(first, second.id), queue().get(0).task.steps.stream()
                     .map(s -> s.id).collect(Collectors.toList()));
-            var obligations = repository.today.openComboObligations(
+            var obligations = repository.openComboObligations(
                     ComboProgress.stepOwner(second.sourceTemplateId), TaskSlot.MORNING);
             assertEquals(1, obligations.size());
             assertEquals(date, obligations.get(0).scheduledOn);
@@ -629,7 +762,7 @@ public final class TodayPlacementRoomTest {
             assertEquals(List.of(first, second.id), repository.steps.occurrenceSteps(original.id).stream()
                     .map(s -> s.id).collect(Collectors.toList()));
             assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
-            assertEquals(1, repository.today.openComboObligations(
+            assertEquals(1, repository.openComboObligations(
                     ComboProgress.stepOwner(second.sourceTemplateId), TaskSlot.MORNING).size());
             assertEquals(previousXp, repository.today.xp());
 
@@ -637,15 +770,15 @@ public final class TodayPlacementRoomTest {
             String obligationId = obligations.get(0).id;
             app.today.steps.toggleStep(second.id);
             assertTrue(repository.steps.findOccurrenceStep(second.id).done);
-            assertTrue(repository.today.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
-            assertEquals(List.of(obligationId), repository.today.resolvedComboObligations(
+            assertTrue(repository.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
+            assertEquals(List.of(obligationId), repository.resolvedComboObligations(
                     owner, TaskSlot.MORNING, original.id, date).stream()
                     .map(o -> o.id).collect(Collectors.toList()));
             app.today.steps.toggleStep(second.id);
             assertFalse(repository.steps.findOccurrenceStep(second.id).done);
-            assertEquals(List.of(obligationId), repository.today.openComboObligations(
+            assertEquals(List.of(obligationId), repository.openComboObligations(
                     owner, TaskSlot.MORNING).stream().map(o -> o.id).collect(Collectors.toList()));
-            assertTrue(repository.today.resolvedComboObligations(
+            assertTrue(repository.resolvedComboObligations(
                     owner, TaskSlot.MORNING, original.id, date).isEmpty());
             assertEquals(previousXp, repository.today.xp());
             app.today.steps.toggleStep(second.id);
@@ -659,7 +792,7 @@ public final class TodayPlacementRoomTest {
             assertEquals(List.of(first, second.id), repository.steps.occurrenceSteps(original.id)
                     .stream().map(s -> s.id).collect(Collectors.toList()));
             assertEquals(previousXp + harvest.xp, repository.today.xp());
-            assertTrue(repository.today.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
+            assertTrue(repository.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
 
             var reversal = app.today.occurrences.undoOccurrence(original.id);
             assertEquals(-harvest.xp, reversal.xp);
@@ -667,7 +800,7 @@ public final class TodayPlacementRoomTest {
             assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(original.id).state);
             assertTrue(repository.steps.findOccurrenceStep(first).done);
             assertTrue(repository.steps.findOccurrenceStep(second.id).done);
-            assertTrue(repository.today.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
+            assertTrue(repository.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
             assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
             var recollected = app.today.occurrences.collectReadyOccurrence(original.id);
             assertTrue(recollected.xp > 0);
@@ -718,7 +851,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(List.of(first.id), queue().get(0).task.steps.stream()
                 .map(s -> s.id).collect(Collectors.toList()));
         String owner = ComboProgress.stepOwner(first.sourceTemplateId);
-        var obligations = repository.today.openComboObligations(owner, TaskSlot.MORNING);
+        var obligations = repository.openComboObligations(owner, TaskSlot.MORNING);
         assertEquals(1, obligations.size());
         assertEquals(original.id, obligations.get(0).occurrenceId);
         assertEquals(date, obligations.get(0).scheduledOn);
@@ -729,7 +862,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(List.of(first.id), repository.steps.occurrenceSteps(original.id).stream()
                 .map(s -> s.id).collect(Collectors.toList()));
         assertEquals(List.of(obligations.get(0).id),
-                repository.today.openComboObligations(owner, TaskSlot.MORNING).stream()
+                repository.openComboObligations(owner, TaskSlot.MORNING).stream()
                         .map(o -> o.id).collect(Collectors.toList()));
         assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
         assertEquals(previousXp, repository.today.xp());
@@ -830,10 +963,10 @@ public final class TodayPlacementRoomTest {
         var monday = repository.steps.occurrenceSteps(original.id);
         String a = monday.get(0).id, c = monday.get(1).id;
         String owner = ComboProgress.stepOwner(monday.get(1).sourceTemplateId);
-        var mondayObligation = repository.today.openComboObligations(owner, TaskSlot.MORNING).get(0);
+        var mondayObligation = repository.openComboObligations(owner, TaskSlot.MORNING).get(0);
         app.today.steps.toggleStep(c);
-        assertTrue(repository.today.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
-        assertEquals(List.of(mondayObligation.id), repository.today.resolvedComboObligations(
+        assertTrue(repository.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
+        assertEquals(List.of(mondayObligation.id), repository.resolvedComboObligations(
                 owner, TaskSlot.MORNING, original.id, date).stream().map(o -> o.id).collect(Collectors.toList()));
         assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, original.id, a));
 
@@ -844,7 +977,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(c, tuesday.get(1).id);
         assertTrue(tuesday.get(1).done);
         // Characterization of the pre-existing obligation policy; #504 owns its correction.
-        var open = repository.today.openComboObligations(owner, TaskSlot.MORNING);
+        var open = repository.openComboObligations(owner, TaskSlot.MORNING);
         assertEquals(1, open.size());
         var tuesdayObligation = open.get(0);
         assertEquals(date, tuesdayObligation.scheduledOn);
@@ -854,7 +987,7 @@ public final class TodayPlacementRoomTest {
         app.today.steps.toggleStep(a);
         app.today.steps.toggleStep(tuesday.get(2).id);
         assertTrue(app.today.occurrences.collectReadyOccurrence(original.id).xp > 0);
-        assertEquals(List.of(tuesdayObligation.id), repository.today.openComboObligations(
+        assertEquals(List.of(tuesdayObligation.id), repository.openComboObligations(
                 owner, TaskSlot.MORNING).stream().map(o -> o.id).collect(Collectors.toList()));
 
         date = date.plusDays(1);
@@ -862,7 +995,7 @@ public final class TodayPlacementRoomTest {
         var decay = repository.today.comboDecayEvent(owner, date);
         assertNotNull(decay);
         assertNotNull(decay.bookingId);
-        assertEquals(List.of(tuesdayObligation.id), repository.today.openComboObligations(
+        assertEquals(List.of(tuesdayObligation.id), repository.openComboObligations(
                 owner, TaskSlot.MORNING).stream().map(o -> o.id).collect(Collectors.toList()));
     }
 
@@ -1000,6 +1133,73 @@ public final class TodayPlacementRoomTest {
         assertEquals(occurrence.id, queue().get(0).id);
     }
 
+    @Test public void endingManyStepsPrunesOnceAndReplayDoesNotRewriteSkippedSteps() {
+        var app = composition();
+        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, List.of("Morgen", "A", "B", "C", "D")));
+        app.today.materializeDue.execute();
+        var occurrence = repository.today.openOccurrence(task);
+        var steps = repository.steps.occurrenceSteps(occurrence.id);
+        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, steps.get(0).id));
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            sqlLog.clear();
+            measuredThread = Thread.currentThread();
+            app.today.occurrences.endForToday(occurrence.id, date);
+            measuredThread = null;
+            var markers = repository.placements.resumptions();
+            assertEquals(5, markers.size());
+            assertEquals(4, markers.stream().filter(TaskResumption::isSkippedStep).count());
+            assertTrue(markers.stream().anyMatch(row -> row.stepId().equals(steps.get(0).id)
+                    && row.isDeferredStepOn(date)));
+            assertEquals(attempt == 0 ? 1 : 0, sqlLog.stream()
+                    .filter(sql -> sql.startsWith("delete from task_resumptions")).count());
+            if (attempt > 0) assertFalse(sqlLog.stream().anyMatch(sql ->
+                    sql.startsWith("insert") && sql.contains("task_resumptions")));
+        }
+    }
+
+    @Test public void completionReadsOnlyItsOwnStepMarkersOnce() {
+        var app = composition();
+        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, List.of("Heute", "Morgen")));
+        app.today.materializeDue.execute();
+        var occurrence = repository.today.openOccurrence(task);
+        var steps = repository.steps.occurrenceSteps(occurrence.id);
+        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, steps.get(1).id));
+        var other = add("Andere", TaskSlot.MORNING, date);
+        assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, other.id, null));
+
+        measuredThread = Thread.currentThread();
+        app.today.occurrences.completeOccurrence(occurrence.id);
+        measuredThread = null;
+        assertTrue(repository.steps.findOccurrenceStep(steps.get(0).id).done);
+        assertFalse(repository.steps.findOccurrenceStep(steps.get(1).id).done);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+        assertTrue(repository.placements.preservedOccurrenceIds().contains(other.id));
+        assertScopedStepRead();
+
+        date = date.plusDays(1);
+        assertEquals(Set.of(other.id, occurrence.id), repository.placements.preservedOccurrenceIds());
+        assertTrue(app.today.occurrences.collectReadyOccurrence(occurrence.id).bookings.isEmpty());
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+        app.today.occurrences.completeRemainingSteps(occurrence.id);
+        sqlLog.clear();
+        measuredThread = Thread.currentThread();
+        assertTrue(app.today.occurrences.collectReadyOccurrence(occurrence.id).xp > 0);
+        measuredThread = null;
+        assertScopedStepRead();
+        assertEquals(Set.of(other.id), repository.placements.preservedOccurrenceIds());
+        assertEquals(1, sqlLog.stream().filter(sql -> sql.startsWith("select * from occurrence_steps")).count());
+    }
+
+    private void assertScopedStepRead() {
+        var reads = sqlLog.stream().filter(sql -> sql.startsWith("select") && sql.contains("from task_resumptions"))
+                .collect(Collectors.toList());
+        assertEquals(reads.toString(), 1, reads.size());
+        assertTrue(reads.toString(), reads.get(0).contains("ownerid=?"));
+    }
+
     @Test public void completedDeferredAndSkippedStepsProjectAcrossDaysAndAwardXpOnce() {
         var context = ApplicationProvider.<android.content.Context>getApplicationContext();
         String name = "mixed-resumption";
@@ -1045,7 +1245,7 @@ public final class TodayPlacementRoomTest {
             var widgetMapper = new WidgetDashboardMapper((id, args) -> "Text");
             Dashboard dashboard = repository.dashboard().execute(date);
             assertNull(appMapper.map(dashboard, date).focus);
-            assertNull(widgetMapper.map(dashboard, date).focus);
+            assertNull(widgetMapper.map(repository.dashboard().focus(date)).focus);
             var later = appMapper.mapOverview(dashboard, date).otherTasks.get(0);
             assertEquals(occurrence.id, later.row.actionTarget.item.id);
             assertTrue(later.tomorrow);
@@ -1063,7 +1263,7 @@ public final class TodayPlacementRoomTest {
             app.today.materializeDue.execute();
             dashboard = repository.dashboard().execute(date);
             var focus = appMapper.map(dashboard, date).focus;
-            var widget = widgetMapper.map(dashboard, date).focus;
+            var widget = widgetMapper.map(repository.dashboard().focus(date)).focus;
             assertEquals(occurrence.id, focus.actionTarget.item.id);
             assertEquals(occurrence.id, widget.itemId);
             assertEquals(List.of(done, deferred), focus.steps.stream().map(step -> step.id).collect(Collectors.toList()));

@@ -2,18 +2,16 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.ScheduleCalculator;
+import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.Task;
-import de.thonktank.autosecretary.domain.model.TaskOrdering;
+import de.thonktank.autosecretary.domain.model.TaskBoundKind;
+import de.thonktank.autosecretary.domain.model.TaskCatalog;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskDefinitionMerge;
-import de.thonktank.autosecretary.domain.model.TaskSchedule;
-import de.thonktank.autosecretary.domain.model.TaskBoundKind;
-import de.thonktank.autosecretary.domain.model.TaskKind;
-import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TaskKind;
+import de.thonktank.autosecretary.domain.model.TaskOrdering;
 import de.thonktank.autosecretary.domain.model.TaskPriority;
-import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
-import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
@@ -22,11 +20,7 @@ import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 public final class UpdateTask {
     private final CatalogRepository catalog;
@@ -64,41 +58,42 @@ public final class UpdateTask {
 
     public void execute(TaskId id, TaskDefinition definition) {
         transactions.inTransaction(() -> {
-            executeInsideTransaction(id, definition);
+            editInsideTransaction(id, null, definition);
             return null;
         });
     }
 
-    void executeInsideTransaction(TaskId id, TaskDefinition definition) {
-        editInsideTransaction(id, null, definition);
+    void editInsideTransaction(TaskId id, TaskDefinition baseline, TaskDefinition draft) {
+        LocalDate day = clock == null ? null : clock.today();
+        TaskCatalog.Item item = LoadTaskCatalog.readItem(catalog, steps, id);
+        if (item == null) throw new IllegalArgumentException("Die Aufgabe existiert nicht mehr.");
+        if (item.task.kind == TaskKind.FLOW)
+            throw new IllegalArgumentException("Abläufe werden im Ablaufeditor bearbeitet.");
+        TaskDefinition live = item.definition();
+        TaskDefinition edited = baseline == null ? draft : TaskDefinitionMerge.merge(baseline, draft, live);
+        applyInsideTransaction(item, live, edited, day);
     }
 
-    /** The normal editor supplies its loaded definition. The chat has already verified the live fingerprint. */
-    void editInsideTransaction(TaskId id, TaskDefinition baseline, TaskDefinition draft) {
-        Task current = catalog.findTask(id);
-        if (current == null) throw new IllegalArgumentException("Die Aufgabe existiert nicht mehr.");
-        if (current.kind == TaskKind.FLOW)
-            throw new IllegalArgumentException("Abläufe werden im Ablaufeditor bearbeitet.");
-        List<TaskStepTemplate> existing = steps.templates(id);
-        TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntries(id));
-        TaskDefinition live = TaskDefinition.from(current, existing, schedule.placements(id));
-        TaskDefinition edited = baseline == null ? draft : TaskDefinitionMerge.merge(baseline, draft, live);
+    /** The caller has merged the editor draft or verified the chat fingerprint against this very item. */
+    void applyInsideTransaction(TaskCatalog.Item item, TaskDefinition live, TaskDefinition edited, LocalDate day) {
+        Task current = item.task;
         if (edited.boundKind != current.boundKind || !Objects.equals(edited.remainingCount, current.remainingCount))
             edited.requirePositiveNewLimit();
-        LocalDate nextDue = planningCursor(current, edited);
+        LocalDate nextDue = planningCursor(current, edited, day);
         catalog.updateTask(current.editDefinition(edited, current.catalogOrder, nextDue));
-        if (!live.steps.equals(edited.steps)) syncTemplates(id, existing, edited.steps);
-        new TaskScheduleService(catalog, today, transactions, ids).sync(id, schedule, edited);
+        if (!live.steps.equals(edited.steps))
+            TaskTemplates.edit(steps, current.id, item.steps, edited.steps, ids);
+        new TaskScheduleService(catalog, today, transactions, ids).sync(current.id, item.schedule, edited);
     }
 
-    private LocalDate planningCursor(Task current, TaskDefinition edited) {
+    private LocalDate planningCursor(Task current, TaskDefinition edited, LocalDate day) {
         boolean cadenceChanged = current.recurrence != edited.recurrence
                 || current.weekdayMask != edited.weekdayMask || current.intervalDays != edited.intervalDays;
         boolean extended = current.nextDueOn == null && current.boundKind == TaskBoundKind.N_TIMES
                 && current.remainingCount != null && current.remainingCount == 0
                 && (edited.boundKind != TaskBoundKind.N_TIMES || edited.remainingCount > 0);
         if (!cadenceChanged && !extended) return current.nextDueOn;
-        LocalDate day = clock == null ? current.nextDueOn : clock.today();
+        if (day == null) day = current.nextDueOn;
         if (day == null) return current.nextDueOn;
         if (extended && !cadenceChanged) {
             LocalDate lastPlanned = today.lastPlannedOn(current.id);
@@ -111,25 +106,5 @@ public final class UpdateTask {
             }
         }
         return ScheduleCalculator.firstDue(edited.recurrence, edited.weekdayMask, day);
-    }
-
-    private void syncTemplates(TaskId taskId, List<TaskStepTemplate> existing, List<TaskStepDefinition> definitions) {
-        Set<String> existingIds = new HashSet<>();
-        for (TaskStepTemplate value : existing) existingIds.add(value.id);
-        Set<String> retained = new HashSet<>();
-        List<TaskStepTemplate> updated = new ArrayList<>();
-        for (int i = 0; i < definitions.size(); i++) {
-            TaskStepDefinition step = definitions.get(i);
-            if (step.id != null && !existingIds.contains(step.id))
-                throw new IllegalArgumentException("Schrittvorlage existiert nicht mehr: " + step.id);
-            String identity = step.id == null ? ids.nextId() : step.id;
-            retained.add(identity);
-            updated.add(new TaskStepTemplate(identity, taskId, i, step.text,
-                    step.weekdayMask, step.intervalDays, step.prescription, step.note,
-                    step.activationKind));
-        }
-        for (TaskStepTemplate old : existing)
-            if (!retained.contains(old.id)) steps.deleteTemplate(old.id);
-        steps.upsertTemplates(updated);
     }
 }

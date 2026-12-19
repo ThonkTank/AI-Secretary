@@ -3,14 +3,18 @@ package de.thonktank.autosecretary.data.local;
 import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.FlowCandidate;
+import de.thonktank.autosecretary.domain.model.FlowDelayPolicy;
+import de.thonktank.autosecretary.domain.model.FlowStart;
+import de.thonktank.autosecretary.domain.model.FlowStepDemand;
 import de.thonktank.autosecretary.domain.model.FlowTaskSheetPlacement;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Room adapter for flow definitions, runs, transitions and resources. */
@@ -34,10 +38,6 @@ public final class RoomFlowRepository implements FlowRepository {
         for (CapacityResourceEntity value : resources) result.add(mapper.toDomain(value));
         return result;
     }
-    @Override public CapacityResource findCapacityResource(String id) {
-        CapacityResourceEntity value = dao.capacityResource(id);
-        return value == null ? null : mapper.toDomain(value);
-    }
     @Override public void putCapacityResource(CapacityResource value) {
         CapacityResourceEntity entity = mapper.toEntity(value);
         if (dao.insertCapacityResource(entity) == -1L) dao.updateCapacityResource(entity);
@@ -58,18 +58,27 @@ public final class RoomFlowRepository implements FlowRepository {
     @Override public List<FlowCandidate> flowCandidates() {
         return mapCandidates(dao.flowCandidates());
     }
+    @Override public Map<String, FlowStart> startsFor(Set<String> seeds) {
+        Map<String, FlowStart> starts = new HashMap<>();
+        TaskEntityMapper templates = new TaskEntityMapper();
+        for (var row : idQueries.byId(new ArrayList<>(seeds), dao::startsFor)) {
+            var wait = row.delay;
+            var delay = new FlowDelayPolicy(FlowDelayPolicy.Mode.valueOf(wait.mode),
+                    wait.defaultDelayMillis, wait.lastUsedDelayMillis);
+            starts.put(row.template.id, new FlowStart(templates.toDomain(row.template), delay,
+                    row.terminal, new FlowStepDemand()));
+        }
+        for (var row : idQueries.byId(new ArrayList<>(starts.keySet()), dao::acquisitionsFor))
+            starts.get(row.acquireStepId).demand.add(row.resourceId, row.units);
+        return starts;
+    }
+
     @Override public List<FlowCandidate> flowCandidates(TaskId taskId) {
         return mapCandidates(dao.flowCandidates(taskId.value));
     }
     @Override public void deleteFlowCandidate(String id) { dao.deleteFlowCandidate(id); }
     @Override public void insertPlacementIfAbsent(FlowTaskSheetPlacement value) {
         dao.insertPlacementIfAbsent(mapper.toEntity(value));
-    }
-    @Override public FlowTaskSheetPlacement findFlowTaskSheetPlacement(TaskId taskId,
-                                                                       TaskSlot slot) {
-        FlowTaskSheetPlacementEntity value = dao.flowTaskSheetPlacement(
-                taskId.value, slot.storageCode);
-        return value == null ? null : mapper.toDomain(value);
     }
     @Override public List<FlowTaskSheetPlacement> flowTaskSheetPlacementsFor(Set<TaskId> taskIds) {
         List<String> ids = new ArrayList<>();

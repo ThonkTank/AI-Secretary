@@ -19,9 +19,9 @@ public interface CatalogDao {
     @Query("SELECT * FROM tasks WHERE archived = 0 AND conditionDone = 0")
     List<TaskEntity> activeTasks();
     @Query("SELECT COALESCE(MAX(catalogOrder), 0) FROM tasks") long maxCatalogOrder();
-    @Query("SELECT * FROM tasks WHERE (archived=0 AND conditionDone=0 "
-            + "AND (taskKind='FLOW' OR (ongoing=1 AND conditionText!=''))) "
-            + "OR (archived=1 AND lastCompletedOn=:day)")
+    String QUEUE_EXTRAS = "SELECT * FROM tasks WHERE (archived=0 AND conditionDone=0 "
+            + "AND (taskKind='FLOW' OR (ongoing=1 AND conditionText!='')))";
+    @Query(QUEUE_EXTRAS + " OR (archived=1 AND lastCompletedOn=:day)")
     List<TaskEntity> dashboardExtras(String day);
     @Query("SELECT * FROM tasks") List<TaskEntity> allTasks();
     String ASSISTANT_NAMES = "SELECT id, title, (SELECT slot FROM task_schedule_entries "
@@ -36,6 +36,9 @@ public interface CatalogDao {
     @Query(ASSISTANT_NAMES
             + "ORDER BY catalogOrder, id LIMIT :limit")
     android.database.Cursor assistantTaskExcerpt(int limit);
+
+    @Query("SELECT title FROM tasks WHERE taskKind='TASK' AND archived=0 AND conditionDone=0")
+    android.database.Cursor activeAssistantTitles();
 
     @Query("SELECT * FROM tasks WHERE id IN (:ids) ORDER BY id")
     List<TaskEntity> tasksFor(List<String> ids);

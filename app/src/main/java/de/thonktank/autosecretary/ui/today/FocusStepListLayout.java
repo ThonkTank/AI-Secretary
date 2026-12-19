@@ -116,8 +116,7 @@ public final class FocusStepListLayout extends ViewGroup {
         empty.setText(R.string.today_step_empty);
         empty.setTextColor(palette.hint);
         empty.setVisibility(detailed && model.task.steps.isEmpty()
-                && model.task.actionTarget.item.kind
-                == de.thonktank.autosecretary.presentation.today.TodayItemTarget.Kind.OCCURRENCE
+                && model.task.actionTarget.item.isOccurrence()
                 ? VISIBLE : GONE);
 
         Map<String, FocusStepRowView> retained = new LinkedHashMap<>();

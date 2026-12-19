@@ -5,9 +5,9 @@ Aufgabenkarte zusammen. Er erteilt keine Freigabe zur produktiven Umstellung.
 
 ## Implementierte Grenze
 
-- `TodayListRows` verwendet weiterhin `TaskListProjection.rows` und
-  `TaskListStateOwner.priorityFor`. Es ergänzt ausschließlich die Darstellungsidentität
-  und die Ausführungsdetails. Schlüssel: TodayItemTarget, katalogeigener cardKey und
+- `TodayListRows` übernimmt die Zeilen der gemeinsamen `TaskListProjection`
+  einschließlich Ausführung und Mehrfachkennzeichen. Es ergänzt nur die Darstellungsidentität.
+  Der Sortieroverride kommt getrennt aus dem Managementzustand (`TaskListStateOwner.priorityFor`). Schlüssel: TodayItemTarget, katalogeigener cardKey und
   Kalenderinhalt mit Duplikatordinal (die heutige Kalenderprojektion besitzt keine Provider-ID).
 - `TodayComposeHostView` nimmt die bestehenden atomaren TodayScreenState-, Catalog-
   und Palette-Snapshots sowie die bestehenden ActionSinks entgegen. Es ist kein neuer
@@ -43,7 +43,7 @@ bisherigen Pfad. Keine persistierte Renderer-Einstellung und keine öffentliche 
 ## Prüfungen und Folgegrenze
 
 TodayListRowsTest prüft unterschiedliche Ausführungen/Platzierungen derselben Aufgabe,
-Scope/Sortierung, Kalenderidentität und alle 1.200 Platzierungen. TodayComposeHostRobolectricTest
+Scope/Sortierung (beide Sortierungen desselben Katalogs), Kalenderidentität und alle 1.200 Platzierungen. TodayComposeHostRobolectricTest
 prüft die tatsächlich lazy gerenderte 1.200er-Liste, getrennte Scrollanker,
 Disposal/Wiederbetreten sowie eine Karte, die erst nach autoritativer Auswahl aufklappt.
 Der Hosttest prüft außerdem aktive REST hinter einem DURATION-Timer (laufend/pausiert,

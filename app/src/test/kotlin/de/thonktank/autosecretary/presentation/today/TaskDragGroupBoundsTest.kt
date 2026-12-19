@@ -1,5 +1,7 @@
 package de.thonktank.autosecretary.presentation.today
 
+import de.thonktank.autosecretary.catalogItem
+import de.thonktank.autosecretary.domain.model.TaskCatalog
 import de.thonktank.autosecretary.domain.model.Recurrence
 import de.thonktank.autosecretary.domain.model.Task
 import de.thonktank.autosecretary.domain.model.TaskDefinition
@@ -23,22 +25,18 @@ class TaskDragGroupBoundsTest {
         val source = Task.create(TaskId.of("source"), definition, due, 1L)
         val middle = Task.create(TaskId.of("middle"), definition, due, 2L)
         val anchor = Task.create(TaskId.of("anchor"), definition, due, 3L)
-        val catalog = TaskListCatalog(TaskListFilter.defaults(), null, listOf(
-            object : TaskListCatalog.Placement(source, TaskSlot.MORNING) {},
-            object : TaskListCatalog.Placement(middle, TaskSlot.MORNING) {},
-            object : TaskListCatalog.Placement(anchor, TaskSlot.MORNING) {},
-            object : TaskListCatalog.Placement(anchor, TaskSlot.EVENING) {},
-        ))
+        val catalog = TaskListCatalog(TaskCatalog(listOf(
+            catalogItem(source, TaskSlot.MORNING),
+            catalogItem(middle, TaskSlot.MORNING),
+            catalogItem(anchor, TaskSlot.MORNING, TaskSlot.EVENING),
+        )), TaskListFilter.defaults())
         val rows = TaskListProjection.rows(TodayUiModel.empty(), catalog, true, true)
-        val order = TaskListDrop.Order(rows, emptySet(), true)
-        val equivalent = TaskListDrop.Order(TaskListProjection.rows(TodayUiModel.empty(), catalog, true, true),
-            emptySet(), true)
+        val order = TaskListDrop.Order(rows, true)
+        val equivalent = TaskListDrop.Order(TaskListProjection.rows(TodayUiModel.empty(), catalog, true, true), true)
         assertTrue(sameTaskDragRows(order, equivalent))
         val inserted = Task.create(TaskId.of("inserted"), definition, due, 0L)
-        val changedCatalog = TaskListCatalog(TaskListFilter.defaults(), null,
-            listOf(object : TaskListCatalog.Placement(inserted, TaskSlot.MORNING) {}) + catalog.placements)
-        val changed = TaskListDrop.Order(TaskListProjection.rows(TodayUiModel.empty(), changedCatalog, true, true),
-            emptySet(), true)
+        val changedCatalog = TaskListCatalog(TaskCatalog(listOf(catalogItem(inserted, TaskSlot.MORNING)) + catalog.source.items), TaskListFilter.defaults())
+        val changed = TaskListDrop.Order(TaskListProjection.rows(TodayUiModel.empty(), changedCatalog, true, true), true)
         assertFalse(sameTaskDragRows(order, changed))
         val sourceKey = "template:source|MORNING"
         val anchorKey = "template:anchor|MORNING"

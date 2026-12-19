@@ -43,8 +43,16 @@ public final class TaskWritePathTest {
     private long millis = 100_000;
     private final List<String> cancelled = new ArrayList<>();
 
+    private final List<String> timerReads = new ArrayList<>();
+    private Thread measuredThread;
+
     @Before public void setup() {
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries().build();
+        database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries()
+                .setQueryCallback((sql, args) -> {
+                    if (Thread.currentThread() == measuredThread && sql.startsWith("SELECT")
+                            && (sql.contains("timer_sessions") || sql.contains("occurrence_steps")))
+                        timerReads.add(sql);
+                }, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
         timers = timers();
         app = composition(timers);
@@ -67,7 +75,7 @@ public final class TaskWritePathTest {
         repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry("morning", id, TaskSlot.MORNING, 1024)));
         TaskDefinition opened = app.catalog.loadAgentTaskCatalog.execute(List.of(id)).get(0).definition;
         app.catalog.saveTaskConfiguration.updateOnce("editor", id, opened, definition("Editor"));
-        assertEquals("Abnahme erfolgt", app.catalog.loadTaskDetails.execute(id).condition);
+        assertEquals("Abnahme erfolgt", app.catalog.loadTaskCatalog.find(id).task.conditionText);
         var snapshot = app.catalog.loadAgentTaskCatalog.execute(List.of(id)).get(0);
         var proposal = new AgentTaskChangeSet("proposal", "Umbenennen", List.of(
                 AgentTaskOperation.update(id, snapshot.fingerprint, definition("Agent"))));
@@ -105,7 +113,7 @@ public final class TaskWritePathTest {
         assertEquals("Neu", database.steps().occurrenceStep(stepId).text);
         TaskId target = app.catalog.create.execute(definition("Ziel"));
         app.today.materializeDue.execute();
-        assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, app.catalog.moveTaskStep.execute(
+        assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, app.catalog.transferTaskSteps.execute(
                 new StepMoveRequest(TaskStepId.of(original.id), target, Optional.empty())));
         assertEquals(repository.today.openOccurrence(target).id, database.steps().occurrenceStep(stepId).occurrenceId);
         app.today.steps.toggleStep(stepId, null);
@@ -213,6 +221,58 @@ public final class TaskWritePathTest {
         assertFalse(repository.steps.findOccurrenceStep(step).done);
     }
 
+    @Test public void recoveryReadsAllTimersAndTheirOwnersOnceIncludingObsoleteRows() {
+        String running = startTimer(openStep());
+        String paused = startTimer(openStep());
+        timers.pause(paused);
+        String obsoleteStep = openStep();
+        String obsolete = startTimer(obsoleteStep);
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE occurrence_steps SET done=1 WHERE id=?", new Object[]{obsoleteStep});
+        scheduled.clear();
+        cancelled.clear();
+        TimerManager cold = timers();
+        measuredThread = Thread.currentThread();
+        try {
+            cold.reconcile();
+        } finally {
+            measuredThread = null;
+        }
+        assertEquals(timerReads.toString(), 1, timerReads.size());
+        assertEquals(List.of(running), scheduled);
+        assertEquals(List.of(obsolete), cancelled);
+        assertNull(database.timers().find(obsolete));
+        assertEquals("PAUSED", database.timers().find(paused).state);
+        assertEquals(new RoomTimerSessionStore(database).all(), cold.snapshot().sessions);
+    }
+
+    @Test public void recoveryRollsBackTheWholeSetBeforeChangingCacheOrAlarms() {
+        startTimer(openStep());
+        startTimer(openStep());
+        var before = timers.snapshot().sessions;
+        var store = new RoomTimerSessionStore(database);
+        assertEquals(before, store.all());
+        scheduled.clear();
+        boot = 8;
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER reject_second_rebase BEFORE INSERT ON timer_sessions "
+                + "WHEN NEW.id = '" + before.get(1).id + "' "
+                + "BEGIN SELECT RAISE(ABORT,'test failure'); END");
+        var completions = new ArrayList<Boolean>();
+        timers.reconcile(() -> completions.add(true));
+        assertEquals(List.of(true), completions);
+        assertEquals(before, store.all());
+        assertEquals(before, timers.snapshot().sessions);
+        assertTrue(scheduled.isEmpty());
+        assertTrue(cancelled.isEmpty());
+
+        sql.execSQL("DROP TRIGGER reject_second_rebase");
+        timers.reconcile();
+        assertEquals(store.all(), timers.snapshot().sessions);
+        for (TimerSession session : store.all()) assertEquals(boot, session.bootCount);
+        assertEquals(List.of(before.get(0).id, before.get(1).id), scheduled);
+    }
+
     @Test public void schedulingFailureCannotInterruptRecoveryOfOtherTimers() {
         String first = startTimer(openStep());
         String second = startTimer(openStep());
@@ -308,7 +368,7 @@ public final class TaskWritePathTest {
         var data = new de.thonktank.autosecretary.widget.WidgetPresenter.CycleData(
             new de.thonktank.autosecretary.widget.WidgetDashboardMapper(
                 new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(context))
-                .map(app.today.loadDashboard.execute(day), day),
+                .map(app.today.loadDashboard.focus(day)),
             new de.thonktank.autosecretary.calendar.CalendarResult.Success(List.of()),
             DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT),
             day.atTime(LocalTime.NOON).toInstant(java.time.ZoneOffset.UTC));

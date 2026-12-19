@@ -10,7 +10,6 @@ public final class TodayRequest {
         ERROR,
         INFO,
         TASK_MENU,
-        CHOOSE_MOVE,
         CONFIRM_DELETE,
         CONFIRM_CLOSE,
         CONFIRM_END_DAY,
@@ -42,7 +41,7 @@ public final class TodayRequest {
         if ((kind == Kind.ERROR || kind == Kind.INFO)
                 && (message == null || message.trim().isEmpty()))
             throw new IllegalArgumentException("Today feedback text is required");
-        if ((kind == Kind.TASK_MENU || kind == Kind.CHOOSE_MOVE
+        if ((kind == Kind.TASK_MENU
                 || kind == Kind.CONFIRM_DELETE) && target == null)
             throw new IllegalArgumentException("Today task request target is required");
         if (kind == Kind.CONFIRM_CLOSE && (taskId == null || taskId.trim().isEmpty()
@@ -64,7 +63,7 @@ public final class TodayRequest {
     }
 
     public static TodayRequest task(String id, Kind kind, TaskActionTarget target) {
-        if (kind != Kind.TASK_MENU && kind != Kind.CHOOSE_MOVE
+        if (kind != Kind.TASK_MENU
                 && kind != Kind.CONFIRM_DELETE)
             throw new IllegalArgumentException("Task request kind is required");
         return new TodayRequest(id, kind, null, target, null, null, false);
@@ -76,7 +75,7 @@ public final class TodayRequest {
     }
 
     public static TodayRequest endDay(String id, TaskActionTarget target, java.time.LocalDate day) {
-        if (target.item.kind != TodayItemTarget.Kind.OCCURRENCE || day == null)
+        if (!target.item.isOccurrence() || day == null)
             throw new IllegalArgumentException("Day-end request must name an occurrence and a day");
         return new TodayRequest(id, Kind.CONFIRM_END_DAY, null, target, null, null, false, day);
     }

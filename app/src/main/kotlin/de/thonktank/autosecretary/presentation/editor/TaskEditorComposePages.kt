@@ -270,15 +270,15 @@ private fun EditorSchedulePage(
         }
         else -> Unit
     }
-    if (state.draft.recurrence != Recurrence.ONCE) {
-        Label(R.string.field_timeofday_label, palette, Modifier.padding(top = 24.dp, bottom = 10.dp))
-        ChipFlow {
-            timeChoices.forEach { (label, value) ->
-                EditorChip(label, state.draft.timeOfDayMask and value.bit != 0, palette) {
-                    onAction(TaskEditorAction.toggleTime(value))
-                }
-            }
+    Label(R.string.field_timeofday_label, palette, Modifier.padding(top = 24.dp, bottom = 10.dp))
+    ChipFlow {
+        timeChoices.forEach { (label, value) ->
+            val selected = if (state.draft.recurrence == Recurrence.ONCE) state.draft.slot == value.slot
+                else state.draft.timeOfDayMask and value.bit != 0
+            EditorChip(label, selected, palette) { onAction(TaskEditorAction.toggleTime(value)) }
         }
+    }
+    if (state.draft.recurrence != Recurrence.ONCE) {
         if (state.hasIssue(ValidationIssue.Field.TIMES)) ErrorText(R.string.err_timeofday_empty, palette)
         Label(R.string.field_backlog_label, palette, Modifier.padding(top = 26.dp, bottom = 8.dp))
         ChipFlow {

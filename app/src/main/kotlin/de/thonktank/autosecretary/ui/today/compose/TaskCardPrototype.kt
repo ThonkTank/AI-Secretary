@@ -68,7 +68,6 @@ import de.thonktank.autosecretary.presentation.today.TodayAction
 import de.thonktank.autosecretary.presentation.today.NormalTaskActions
 import de.thonktank.autosecretary.presentation.today.TodayActionSink
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState
-import de.thonktank.autosecretary.presentation.today.TodayItemTarget
 import de.thonktank.autosecretary.presentation.today.XpVesselUiModel
 import de.thonktank.autosecretary.ui.leaf.ComposeGrainScope
 import de.thonktank.autosecretary.ui.leaf.ComposeGrainSurface
@@ -198,7 +197,7 @@ private fun ComposeGrainScope.TaskHeader(
             if (progress.isNotEmpty())
                 CardText("task:status", progress, if (row.overdue) palette.bad else palette.hint, 12, palette)
         }
-        val flow = row.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET
+        val flow = row.actionTarget.item.isFlowTaskSheet()
         if (flow && expanded) {
             PrototypeGraphicViews.FlowChains(detail?.chains ?: emptyList(), palette, actions, registry, Modifier.weight(1f))
         } else {
@@ -210,7 +209,7 @@ private fun ComposeGrainScope.TaskHeader(
         else stringResource(R.string.journal_tau, row.reward.resultXp)
         val summary = if (shortQualifier && baseSummary != null) "$qualifier · $baseSummary" else baseSummary
         val canEnd = !row.terminalCondition && !ready &&
-            row.actionTarget.item.kind == TodayItemTarget.Kind.OCCURRENCE
+            row.actionTarget.item.isOccurrence()
         val tap = {
             actions.emit(when {
                 flow -> TodayAction.selectTask(row.actionTarget)
@@ -262,7 +261,7 @@ private fun ComposeGrainScope.StandaloneFocusHeader(
     actions: TodayActionSink,
     registry: RewardAnchorRegistry?,
 ) {
-    val flow = task.actionTarget.item.kind == TodayItemTarget.Kind.FLOW_TASK_SHEET
+    val flow = task.actionTarget.item.isFlowTaskSheet()
     val hasVessel = task.steps.isNotEmpty() && !flow
     Row(Modifier.fillMaxWidth().heightIn(min = 73.dp).padding(start = 18.dp, end = 8.dp, top = 6.dp),
         verticalAlignment = Alignment.CenterVertically) {
@@ -404,7 +403,7 @@ private fun ComposeGrainScope.TaskSteps(
         if (detail.task.steps.isNotEmpty() || detail.task.allowDefer) {
             FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
-                if (detail.task.actionTarget.item.kind != TodayItemTarget.Kind.FLOW_TASK_SHEET &&
+                if (!detail.task.actionTarget.item.isFlowTaskSheet() &&
                     detail.task.steps.isNotEmpty() && detail.task.remainingSteps > 0 && detail.task.allowBulkComplete) {
                     PrototypeButton("task:complete-rest", stringResource(R.string.action_complete_rest), palette,
                         primary = true, rewardKey = RewardAnchorKey(RewardAnchorKey.Kind.REST, itemId),

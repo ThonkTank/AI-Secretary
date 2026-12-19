@@ -22,9 +22,11 @@ public final class ViewportColumnTest {
         activity.setContentView(scroll);
         scroll.addView(column);
         int[] extraHeight = {0};
+        var keys = java.util.stream.IntStream.range(0, 300).mapToObj(Integer::toString).toList();
+        var keyReads = new AtomicInteger();
         ViewportColumn.Rows rows = new ViewportColumn.Rows() {
-            public int size() { return 300; }
-            public String key(int i) { return Integer.toString(i); }
+            public java.util.List<?> order() { return keys; }
+            public String key(int i) { keyReads.incrementAndGet(); return keys.get(i); }
             public View bind(int i, View previous) {
                 View view = previous == null ? new View(activity) : previous;
                 view.setFocusableInTouchMode(true);
@@ -62,6 +64,10 @@ public final class ViewportColumnTest {
         assertEquals(0, detached.get());
         assertTrue(selected.hasFocus());
         assertTrue(column.getChildCount() < 40);
+        column.submit(rows, "200");
+        assertNotNull(column.row("200"));
+        assertNull(column.row("100"));
+        assertEquals(keys.size(), keyReads.get());
     }
 
     private static void layout(ScrollView view) {

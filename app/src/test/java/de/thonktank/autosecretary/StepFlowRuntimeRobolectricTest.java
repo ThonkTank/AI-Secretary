@@ -82,7 +82,7 @@ public final class StepFlowRuntimeRobolectricTest {
                 today.focus.steps.get(0).activeAction.kind);
         assertEquals(TWO_HOURS, today.focus.steps.get(0).activeAction.proposedDelayMillis);
         assertFalse(today.focus.allowBulkComplete);
-        WidgetDashboardUiModel widget = new WidgetDashboardMapper(texts()).map(dashboard, TODAY);
+        WidgetDashboardUiModel widget = new WidgetDashboardMapper(texts()).map(useCases.today.loadDashboard.focus(TODAY));
         assertTrue(widget.focus.requiresApp);
         assertTrue(widget.focus.steps.get(0).requiresApp);
     }
@@ -100,6 +100,22 @@ public final class StepFlowRuntimeRobolectricTest {
         assertEquals(Long.valueOf(TWO_HOURS), run.steps.get(run.startStepId).chosenDelayMillis);
         assertEquals(1, consumingUnits("washer"));
         assertEquals(1, consumingUnits("dry"));
+    }
+
+    @Test public void compactReadsKeepWakeupWithoutACardAndFollowFrozenOffers() {
+        var reader = useCases.today.loadDashboard;
+        start("colors", TWO_HOURS);
+        var wait = reader.focus(TODAY);
+        assertNull(wait.first);
+        assertEquals(Long.valueOf(moments.nowEpochMillis() + TWO_HOURS), wait.nextDeadline);
+        moments.advance(TWO_HOURS);
+        useCases.flows.activateReadyFlows.execute();
+        var expected = AgendaReference.focus(reader.execute(TODAY), TODAY);
+        var actual = reader.focus(TODAY);
+        assertEquals(expected.nextDeadline, actual.nextDeadline);
+        assertEquals(expected.first.key, actual.first.key);
+        assertEquals(expected.first.steps.get(0).id, actual.first.steps.get(0).id);
+        assertEquals("Buntwäsche: Aufhängen", reader.agenda(TODAY).items.get(0).steps.get(0).title);
     }
 
     @Test public void washerAndDryingCapacityRejectCompetingStartsWithoutLosingCandidates() {
@@ -249,12 +265,10 @@ public final class StepFlowRuntimeRobolectricTest {
         String sheet = useCases.today.loadDashboard.execute(TODAY).flowTaskSheets.get(0).placement.id;
         String fk = "OCCURRENCE:" + full.id, pk = "OCCURRENCE:" + partial.id;
         String sk = "FLOW_TASK_SHEET:" + sheet;
-        repository.placements.putTodayPlacement(new TodayPlacement(TodayPlacement.Kind.OCCURRENCE,
-                full.id, TODAY, TaskSlot.MORNING, 0));
-        repository.placements.putTodayPlacement(new TodayPlacement(TodayPlacement.Kind.OCCURRENCE,
-                partial.id, TODAY, TaskSlot.MORNING, 1));
-        repository.placements.putTodayPlacement(new TodayPlacement(TodayPlacement.Kind.FLOW_TASK_SHEET,
-                sheet, TODAY, TaskSlot.MORNING, 2));
+        repository.placements.putTodayPlacements(List.of(
+                new TodayPlacement(TodayPlacement.Kind.OCCURRENCE, full.id, TODAY, TaskSlot.MORNING, 0),
+                new TodayPlacement(TodayPlacement.Kind.OCCURRENCE, partial.id, TODAY, TaskSlot.MORNING, 1),
+                new TodayPlacement(TodayPlacement.Kind.FLOW_TASK_SHEET, sheet, TODAY, TaskSlot.MORNING, 2)));
         var move = useCases.today.moveItem;
         assertTrue(move.tomorrow(TodayPlacement.Kind.OCCURRENCE, full.id, fullStep.id));
         assertTrue(move.tomorrow(TodayPlacement.Kind.OCCURRENCE, partial.id, partialSteps.get(1).id));
@@ -273,7 +287,10 @@ public final class StepFlowRuntimeRobolectricTest {
         assertTrue(move.drop(pk, sk, false));
         data = useCases.today.loadDashboard.execute(TODAY);
         assertEquals(partial.id, mapper().map(data, TODAY).focus.itemId());
-        assertEquals(partial.id, new WidgetDashboardMapper((id, args) -> "text").map(data, TODAY).focus.itemId);
+        assertEquals(partial.id, new WidgetDashboardMapper((id, args) -> "text").map(useCases.today.loadDashboard.focus(TODAY)).focus.itemId);
+        var agenda = useCases.today.loadDashboard.agenda(TODAY);
+        assertEquals(List.of(pk, sk), agenda.items.stream().map(item -> item.key).toList());
+        assertEquals(List.of(partialSteps.get(0).id), agenda.items.get(0).steps.stream().map(step -> step.id).toList());
         assertEquals(2, repository.placements.resumptions().size());
         assertEquals(4, repository.flows.flowCandidates(task.id).size());
         assertTrue(activeRuns().isEmpty());
