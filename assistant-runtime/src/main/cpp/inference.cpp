@@ -23,8 +23,19 @@ using Sampler = std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)>;
 std::mutex inference_mutex;
 Model model(nullptr, llama_model_free);
 
-std::string generate(const std::string &path, const std::string &prompt, const std::string &grammar) {
+struct Cancellation {
+    JNIEnv *env;
+    jobject flag;
+    jmethodID get;
+    void check() const {
+        if (env->CallBooleanMethod(flag, get)) throw std::runtime_error("Verarbeitung abgebrochen.");
+    }
+};
+
+std::string generate(const std::string &path, const std::string &prompt, const std::string &grammar,
+                     const Cancellation &cancel) {
     std::lock_guard<std::mutex> lock(inference_mutex);
+    cancel.check();
     if (!model) {
         static std::once_flag init;
         std::call_once(init, llama_backend_init);
@@ -35,7 +46,7 @@ std::string generate(const std::string &path, const std::string &prompt, const s
     }
     const auto *vocab = llama_model_get_vocab(model.get());
     constexpr int context_size = 4096;
-    constexpr int output_limit = 384;
+    constexpr int output_limit = 896;
     std::vector<llama_token> tokens(context_size);
     int count = llama_tokenize(vocab, prompt.data(), prompt.size(), tokens.data(), tokens.size(), false, true);
     if (count <= 0 || count + output_limit > context_size)
@@ -53,12 +64,14 @@ std::string generate(const std::string &path, const std::string &prompt, const s
     llama_sampler_chain_add(sampler.get(), constraint);
     llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
     for (int offset = 0; offset < count; offset += params.n_batch) {
+        cancel.check();
         int length = std::min(count - offset, static_cast<int>(params.n_batch));
         if (llama_decode(context.get(), llama_batch_get_one(tokens.data() + offset, length)))
             throw std::runtime_error("Der lokale Assistent konnte die Frage nicht lesen.");
     }
     std::string output;
     for (int i = 0; i < output_limit; ++i) {
+        cancel.check();
         llama_token token = llama_sampler_sample(sampler.get(), context.get(), -1);
         if (llama_vocab_is_eog(vocab, token)) return output;
         char chunk[256];
@@ -80,9 +93,11 @@ std::string generate(const std::string &path, const std::string &prompt, const s
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_de_thonktank_autosecretary_agent_NativeInference_generate(
-        JNIEnv *env, jclass, jbyteArray path, jbyteArray prompt, jbyteArray grammar) {
+        JNIEnv *env, jclass, jbyteArray path, jbyteArray prompt, jbyteArray grammar, jobject flag) {
     try {
-        auto output = generate(bytes(env, path), bytes(env, prompt), bytes(env, grammar));
+        auto get = env->GetMethodID(env->GetObjectClass(flag), "get", "()Z");
+        if (!get) return nullptr;
+        auto output = generate(bytes(env, path), bytes(env, prompt), bytes(env, grammar), {env, flag, get});
         auto result = env->NewByteArray(output.size());
         if (result) env->SetByteArrayRegion(result, 0, output.size(),
                 reinterpret_cast<const jbyte *>(output.data()));

@@ -31,4 +31,11 @@ public interface AssistantTaskLookup {
     List<Name> candidates(String question, String latestInput);
     List<Name> matches(String target, String latestInput);
     AgentTaskSnapshot definition(String id);
+
+    default java.util.Set<String> duplicates(java.util.Set<String> normalizedTitles) {
+        java.util.Set<String> result = new java.util.HashSet<>();
+        for (String title : normalizedTitles)
+            if (!matches(title, title).isEmpty()) result.add(title);
+        return result;
+    }
 }

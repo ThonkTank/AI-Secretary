@@ -143,7 +143,7 @@ public final class AppContainer {
         this.updateInstaller = new UpdateInstaller();
         this.agentConversation = new RoomAgentConversationStore(database, useCases.transactions);
         this.agentInference = new BundledAssistant(app, new de.thonktank.autosecretary.agent.RoomAssistantTaskLookup(
-                database.catalog(), catalog.loadAgentTaskCatalog));
+                database.catalog(), catalog.loadAgentTaskCatalog), clock);
     }
 
     public synchronized SecretaryConversation secretary() {

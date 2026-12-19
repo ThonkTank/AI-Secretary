@@ -22,6 +22,7 @@ data class ReviewRow(
     val duplicate: Boolean = false,
     val allowDuplicate: Boolean = false,
     val choices: List<String> = emptyList(),
+    val pendingFields: String = "",
 ) {
     fun editor(): EditorUiState = EditorUiState.review(target, draft, original)
     val needsTarget get() = kind != Kind.CREATE && target == null
