@@ -12,6 +12,8 @@ import java.util.List;
 public interface CatalogRepository {
     void insertTask(Task task);
     void updateTask(Task task);
+    /** Only the next due date and remaining allowance change when a plan advances. */
+    void updatePlanningProgress(Task planned);
     Task findTask(TaskId id);
     List<Task> activeTasks();
     /** Definitions that can contribute without an ordinary occurrence on the requested day. */

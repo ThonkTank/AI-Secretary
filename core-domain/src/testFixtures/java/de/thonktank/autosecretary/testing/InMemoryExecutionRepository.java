@@ -14,6 +14,7 @@ import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
+import de.thonktank.autosecretary.domain.model.OpenWork;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
@@ -150,6 +151,7 @@ public final class InMemoryExecutionRepository {
             throw new IllegalStateException("Duplicate task ID: " + task.id.value);
     }
     public synchronized void updateTask(Task task) { tasks.put(task.id, task); }
+    public synchronized void updatePlanningProgress(Task planned) { updateTask(planned); }
     public synchronized Task findTask(TaskId id) { return tasks.get(id); }
     public synchronized List<Task> activeTasks() {
         List<Task> result = new ArrayList<>();
@@ -365,6 +367,13 @@ public final class InMemoryExecutionRepository {
                 .thenComparing(value -> value.scheduledOn).thenComparing(value -> value.id));
         return result;
     }
+    public synchronized OpenWork openWork() {
+        var open = new OpenWork();
+        for (Occurrence row : openOccurrences())
+            open.include(row.taskId, row.slot, row.scheduledOn, row.sortOrder);
+        return open;
+    }
+
     public synchronized List<Occurrence> planningOccurrences(LocalDate day) {
         return allOccurrences();
     }

@@ -13,17 +13,16 @@ final class OccurrenceRollover {
     boolean hasOpen;
     boolean endedToday;
 
-    OccurrenceRollover(DueDatePlanner.Plan calendar, LocalDate day, List<Occurrence> history,
+    OccurrenceRollover(DueDatePlanner.Plan calendar, LocalDate day, OpenWork open, List<Occurrence> history,
                        List<Occurrence> pending, Set<String> held) {
         this.calendar = calendar;
         this.pending = pending;
         boolean collapse = calendar.task.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE;
+        hasOpen = !collapse && open.contains(calendar.task.id);
         for (Occurrence row : history) {
             boolean ended = row.state == OccurrenceState.ENDED_FOR_TODAY && day.equals(row.completedOn);
             endedToday |= ended;
-            if (!collapse) {
-                hasOpen |= row.state == OccurrenceState.OPEN;
-            } else if (row.kind != OccurrenceKind.FLOW_STEP) {
+            if (collapse && row.kind != OccurrenceKind.FLOW_STEP) {
                 slots.computeIfAbsent(row.slot, ignored -> new Slot()).include(row, ended);
             }
         }
