@@ -65,20 +65,22 @@ public final class TodayUiModel {
                         List<CompletedTaskUiModel> completedToday,
                         List<FlowRunSummary> flowRuns) {
         this(xpProgress, focus, timeline, completedToday, flowRuns,
-                Collections.emptyList(), Collections.emptyList());
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
     }
 
-    public TodayUiModel(XpProgress xpProgress, FocusTaskUiModel focus,
-                        List<TimelineItemUiModel> timeline, List<CompletedTaskUiModel> completedToday,
-                        List<FlowRunSummary> flowRuns, List<OpenTask> openTasks,
-                        List<TimelineTaskUiModel> hiddenTasks) {
-        this(xpProgress, focus, timeline, completedToday, flowRuns, openTasks, hiddenTasks, Collections.emptyList());
+    /** The ordered executions are the sole source of timeline rows in a selectable overview. */
+    public static TodayUiModel overview(XpProgress xp, List<CompletedTaskUiModel> completed,
+                                        List<FlowRunSummary> runs, List<OpenTask> open,
+                                        List<TimelineTaskUiModel> hidden, List<OpenTask> other) {
+        List<TimelineItemUiModel> timeline = new ArrayList<>(open.size());
+        for (var task : open) timeline.add(TimelineItemUiModel.task(task.row));
+        return new TodayUiModel(xp, null, timeline, completed, runs, open, hidden, other);
     }
 
-    public TodayUiModel(XpProgress xpProgress, FocusTaskUiModel focus,
-                        List<TimelineItemUiModel> timeline, List<CompletedTaskUiModel> completedToday,
-                        List<FlowRunSummary> flowRuns, List<OpenTask> openTasks,
-                        List<TimelineTaskUiModel> hiddenTasks, List<OpenTask> otherTasks) {
+    private TodayUiModel(XpProgress xpProgress, FocusTaskUiModel focus,
+                         List<TimelineItemUiModel> timeline, List<CompletedTaskUiModel> completedToday,
+                         List<FlowRunSummary> flowRuns, List<OpenTask> openTasks,
+                         List<TimelineTaskUiModel> hiddenTasks, List<OpenTask> otherTasks) {
         this.otherTasks = Collections.unmodifiableList(new ArrayList<>(otherTasks));
         if (xpProgress == null || timeline == null || completedToday == null || flowRuns == null)
             throw new IllegalArgumentException("Today projection is required");

@@ -71,10 +71,10 @@ public final class DashboardProjection {
                 row = timeline(item.sheet, item.slot);
                 if (overview) detail = focus(item.sheet, dashboard, index, row.actionTarget);
             }
-            timeline.add(TimelineItemUiModel.task(row));
             if (overview) choices.add(new TodayUiModel.OpenTask(row, detail, item.sheet != null
                     ? item.sheet.placement.displayOn : item.task.occurrence == null ? null
                     : item.task.occurrence.scheduledOn, false));
+            else timeline.add(TimelineItemUiModel.task(row));
         }
         List<TimelineTaskUiModel> hidden = new ArrayList<>();
         if (overview) {
@@ -125,8 +125,9 @@ public final class DashboardProjection {
                         sheet.placement.displayOn, postponed.contains(key)));
             }
         }
-        return new TodayUiModel(new XpProgress(dashboard.xp), focus,
-                timeline, completed, dashboard.flowRuns, choices, hidden, other);
+        var xp = new XpProgress(dashboard.xp);
+        return overview ? TodayUiModel.overview(xp, completed, dashboard.flowRuns, choices, hidden, other)
+                : new TodayUiModel(xp, focus, timeline, completed, dashboard.flowRuns);
     }
 
     /** A row and its expanded card share the action identity, due state and complete ledger reward. */

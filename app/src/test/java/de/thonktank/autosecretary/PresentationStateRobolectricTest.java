@@ -1,7 +1,6 @@
 package de.thonktank.autosecretary;
 
 import de.thonktank.autosecretary.domain.model.XpProgress;
-import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListDrop;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
@@ -1480,7 +1479,7 @@ public final class PresentationStateRobolectricTest {
         var open = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(visible, "", 1), visible);
         var replacement = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(full, "", 1), full, TODAY, false, true);
         var extra = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(later, "", 2), later, TODAY, true);
-        var overview = new TodayUiModel(new XpProgress(0), null, List.of(TimelineItemUiModel.task(open.row)),
+        var overview = TodayUiModel.overview(new XpProgress(0),
                 List.of(), List.of(), List.of(open), List.of(), List.of(extra, replacement))
                 .withCalendar(DashboardFixtures.calendarEvents());
         var catalog = TaskListCatalog.empty();
