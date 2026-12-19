@@ -343,12 +343,17 @@ public final class GraphPersistenceContractTest {
             for (int i = 0; i < 1000; i++) ids.add("unused-" + i);
             ids.add("rack");
             assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(ids));
+            assertEquals(Map.of("rack", 2L), repository().activeUnitsFor(ids));
             db.execSQL("UPDATE capacity_resources SET capacity=1 WHERE id='rack'");
             assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(Set.of("rack")));
             db.execSQL("DELETE FROM step_resource_leases WHERE resourceId='rack'");
             db.execSQL("DELETE FROM capacity_resources WHERE id='rack'");
             assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(Set.of("rack")));
             assertEquals(FlowResourceState.ACTIVE, repository().find("active").run.leases.get(0).state);
+            // Preview follows active() even if an old terminal run retained a claim.
+            db.execSQL("UPDATE step_flow_runs SET cancelled=1 WHERE id='reserved'");
+            assertEquals(Map.of("rack", 1L), repository().activeUnitsFor(ids));
+            assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(ids));
         });
     }
 

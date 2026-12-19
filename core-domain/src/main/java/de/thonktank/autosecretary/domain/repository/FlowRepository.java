@@ -19,6 +19,7 @@ public interface FlowRepository {
     FlowCandidate findFlowCandidate(String id);
     /** Pending candidates and all previously started runs, including completed and cancelled ones. */
     Set<String> existingFlowSources(List<String> sourceKeys);
+    /** Pending starts in queue order, then creation time and ID. */
     List<FlowCandidate> flowCandidates();
     List<FlowCandidate> flowCandidates(TaskId taskId);
     void deleteFlowCandidate(String id);

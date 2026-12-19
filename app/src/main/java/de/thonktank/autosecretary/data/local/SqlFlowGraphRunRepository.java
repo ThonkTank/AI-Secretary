@@ -78,6 +78,15 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
     }
 
     @Override public Map<String, Long> consumingUnitsFor(Set<String> resourceIds) {
+        return units(resourceIds, "");
+    }
+
+    @Override public Map<String, Long> activeUnitsFor(Set<String> resourceIds) {
+        return units(resourceIds, " AND EXISTS (SELECT 1 FROM step_flow_runs WHERE id=flow_run_resources.runId AND "
+                + ACTIVE + ")");
+    }
+
+    private Map<String, Long> units(Set<String> resourceIds, String scope) {
         SupportSQLiteDatabase db = database();
         List<String> ids = new ArrayList<>(resourceIds);
         Map<String, Long> result = new HashMap<>();
@@ -86,7 +95,8 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
             List<String> batch = ids.subList(i, Math.min(i + RoomIdQueries.LIMIT, ids.size()));
             String params = String.join(",", Collections.nCopies(batch.size(), "?"));
             try (Cursor cursor = db.query("SELECT resourceId,SUM(units) FROM flow_run_resources "
-                    + "WHERE resourceId IN (" + params + ") AND state IN ('RESERVED','ACTIVE') GROUP BY resourceId",
+                    + "WHERE resourceId IN (" + params + ") AND state IN ('RESERVED','ACTIVE')"
+                    + scope + " GROUP BY resourceId",
                     batch.toArray())) {
                 while (cursor.moveToNext()) result.put(cursor.getString(0), cursor.getLong(1));
             }
