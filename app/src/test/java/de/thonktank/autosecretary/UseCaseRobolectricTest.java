@@ -841,7 +841,8 @@ public final class UseCaseRobolectricTest {
         assertTrue("Read count " + queries.size(), queries.size() <= 20);
         for (String table : List.of("occurrence_steps", "repetition_results", "timer_sessions"))
             assertEquals(table, 1, queries.stream().filter(sql -> sql.contains(" FROM " + table)).count());
-        assertEquals(1, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM reward_bookings")).count());
+        assertEquals(1, queries.stream().filter(sql -> sql.contains(" AS activeDay")).count());
+        assertFalse(queries.stream().anyMatch(sql -> sql.startsWith("SELECT * FROM reward_bookings")));
     }
 
     @Test public void assignmentWritesReserveBindingsAcrossBothBatchBoundaries() {
@@ -935,7 +936,8 @@ public final class UseCaseRobolectricTest {
         db.execSQL("DROP TRIGGER reject_second");
         queries.clear();
         assertTrue(settlement.execute());
-        assertEquals(1, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM reward_bookings")).count());
+        assertEquals(1, queries.stream().filter(sql -> sql.contains(" AS activeDay")).count());
+        assertFalse(queries.stream().anyMatch(sql -> sql.startsWith("SELECT * FROM reward_bookings")));
         assertFalse(repository.steps.findOccurrenceStep("step-3").done);
         assertTrue(repository.today.rewardBookings("past-3").isEmpty());
         assertEquals(3, earnedHeadXp("past-2"));

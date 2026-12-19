@@ -529,10 +529,33 @@ public final class InMemoryExecutionRepository {
     }
     public synchronized RewardBooking findRewardBooking(String id) { return bookings.get(id); }
 
+    /** Preserve repository order within each execution. */
+    private static Map<String, List<RewardBooking>> byEffectiveOccurrence(List<RewardBooking> rows) {
+        Map<String, List<RewardBooking>> result = new LinkedHashMap<>();
+        for (RewardBooking row : rows)
+            result.computeIfAbsent(row.effectiveOccurrenceId, ignored -> new ArrayList<>()).add(row);
+        return result;
+    }
+
+    public synchronized Map<String, RewardLedger> completionLedgers(List<String> occurrenceIds) {
+        Map<String, RewardLedger> result = new LinkedHashMap<>();
+        byEffectiveOccurrence(rewardBookings(occurrenceIds))
+                .forEach((id, rows) -> result.put(id, new ReferenceLedger(rows).completion()));
+        return result;
+    }
+
+    public synchronized RewardLedger completionLedger(String occurrenceId) {
+        return new ReferenceLedger(rewardBookings(occurrenceId)).completion();
+    }
+
+    public synchronized RewardLedger.HarvestBalance harvestBalance(String occurrenceId) {
+        return completionLedger(occurrenceId).balance;
+    }
+
     public synchronized Map<String, RewardLedger.Display> displayRewards(List<String> occurrenceIds) {
         Map<String, RewardLedger.Display> result = new LinkedHashMap<>();
-        RewardBooking.byEffectiveOccurrence(rewardBookings(occurrenceIds))
-                .forEach((id, rows) -> result.put(id, new RewardLedger(rows).display()));
+        byEffectiveOccurrence(rewardBookings(occurrenceIds))
+                .forEach((id, rows) -> result.put(id, new ReferenceLedger(rows).display()));
         return result;
     }
 
@@ -563,11 +586,11 @@ public final class InMemoryExecutionRepository {
     }
 
     public synchronized RewardBooking activeStepOriginal(OccurrenceStep step) {
-        return new RewardLedger(rewardBookings(step.occurrenceId)).activeStepOriginal(step.id);
+        return new ReferenceLedger(rewardBookings(step.occurrenceId)).activeStepOriginal(step.id);
     }
 
     public synchronized RewardLedger.StepBalance stepBalance(OccurrenceStep step) {
-        return new RewardLedger(rewardBookings(step.occurrenceId)).stepBalance(step.id);
+        return new ReferenceLedger(rewardBookings(step.occurrenceId)).stepBalance(step.id);
     }
 
     public synchronized long vesselXp(String occurrenceId) {

@@ -26,7 +26,6 @@ import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
@@ -34,7 +33,7 @@ import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 final class RoomRepositoryFixture {
     final CatalogRepository catalog;
     final StepRepository steps;
-    final TodayRepository today;
+    final RoomTodayRepository today;
     final TodayPlacementRepository placements;
     final FlowRepository flows;
     final TransactionRunner transactions;

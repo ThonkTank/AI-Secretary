@@ -155,16 +155,59 @@ public interface TodayDao {
             + "AND p.plannedXp IS NOT NULL ";
     String NEWEST = "ORDER BY p.bookedOn DESC,p.id DESC LIMIT 1";
 
+    String HARVEST_TOTALS = "SUM(CASE WHEN b.target='VESSEL' THEN b.xpDelta ELSE 0 END) AS vessel, "
+            + "SUM(CASE WHEN b.kind='PARTIAL_HARVEST' AND b.plannedXp>0 THEN b.plannedXp ELSE 0 END) AS collected, ";
+    String BY_EXECUTION_STEP = "FROM reward_bookings b WHERE b.effectiveOccurrenceId IN (:occurrenceIds) "
+            + "GROUP BY b.effectiveOccurrenceId,b.occurrenceStepId";
+
     @Query("SELECT b.effectiveOccurrenceId AS occurrenceId, b.occurrenceStepId AS stepId, "
-            + "SUM(CASE WHEN b.target='VESSEL' THEN b.xpDelta ELSE 0 END) AS vessel, "
+            + HARVEST_TOTALS
             + "SUM(CASE WHEN b.target='HEAD' THEN b.xpDelta ELSE 0 END) AS head, "
-            + "SUM(CASE WHEN b.kind='PARTIAL_HARVEST' AND b.plannedXp>0 THEN b.plannedXp ELSE 0 END) AS collected, "
             + "CASE WHEN b.occurrenceStepId IS NULL THEN NULL WHEN COUNT(b.plannedXp)<=1 THEN MAX(b.plannedXp) "
             + "ELSE ("
             + LAST_PLAN + NEWEST + ") END AS plannedXp "
-            + "FROM reward_bookings b WHERE b.effectiveOccurrenceId IN (:occurrenceIds) "
-            + "GROUP BY b.effectiveOccurrenceId,b.occurrenceStepId")
+            + BY_EXECUTION_STEP)
     List<DisplayRow> displayRewards(List<String> occurrenceIds);
+
+    class HarvestRow {
+        public long vessel;
+        public long collected;
+        public String completionId;
+    }
+
+    final class CompletionRow extends HarvestRow {
+        public String occurrenceId;
+        public String stepId;
+        public int combo;
+        public Integer plannedXp;
+        public String activeDay;
+    }
+
+    // Only the step-less group can hold a completion. Resolve ties by the same BINARY
+    // order as single-step undo. A reversal in another execution does not cancel it.
+    String COMPLETION_ID = "(SELECT c.id FROM reward_bookings c INDEXED BY index_reward_bookings_effectiveOccurrenceId "
+            + "WHERE c.effectiveOccurrenceId=b.effectiveOccurrenceId AND c.occurrenceStepId IS NULL "
+            + "AND c.target='HEAD' AND c.kind NOT IN ('PARTIAL_HARVEST','COMBO_DECAY') "
+            + "AND c.reversesBookingId IS NULL AND NOT EXISTS (SELECT 1 FROM reward_bookings r "
+            + "WHERE r.reversesBookingId=c.id AND r.effectiveOccurrenceId=c.effectiveOccurrenceId) "
+            + "ORDER BY c.bookedOn DESC,c.id DESC LIMIT 1)";
+
+    @Query("SELECT " + HARVEST_TOTALS + COMPLETION_ID + " AS completionId "
+            + "FROM reward_bookings b WHERE b.effectiveOccurrenceId=:occurrenceId GROUP BY b.effectiveOccurrenceId")
+    HarvestRow harvestBalance(String occurrenceId);
+
+    // Settlement needs the day of the last surviving vessel original per step.
+    // The last non-null plan survives reversal and is independent of that day.
+    @Query("SELECT b.effectiveOccurrenceId AS occurrenceId, b.occurrenceStepId AS stepId, "
+            + HARVEST_TOTALS
+            + "CASE WHEN b.occurrenceStepId IS NULL THEN " + COMPLETION_ID + " END AS completionId, "
+            + "SUM(CASE WHEN b.target='VESSEL' THEN b.comboPointDelta ELSE 0 END) AS combo, "
+            + "MAX(CASE WHEN b.target='VESSEL' AND " + ACTIVE_ORIGINAL + " THEN b.bookedOn END) AS activeDay, "
+            + "CASE WHEN b.occurrenceStepId IS NULL THEN NULL "
+            + "WHEN COUNT(b.plannedXp)<=1 THEN MAX(CASE WHEN b.target='VESSEL' THEN b.plannedXp END) "
+            + "ELSE (" + LAST_PLAN + "AND p.target='VESSEL' " + NEWEST + ") END AS plannedXp "
+            + BY_EXECUTION_STEP)
+    List<CompletionRow> completionLedgers(List<String> occurrenceIds);
 
     final class PreviewRow {
         public String stepId;
