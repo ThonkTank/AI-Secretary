@@ -60,8 +60,7 @@ final class RoomRepositoryFixture {
         placements = new RoomTodayPlacementRepository(database.todayPlacements());
         flows = new RoomFlowRepository(database);
         graphDefinitions = new de.thonktank.autosecretary.data.local.RoomFlowGraphDefinitionRepository(database, steps);
-        graphRuns = new de.thonktank.autosecretary.data.local.SqlFlowGraphRunRepository(
-                () -> database.getOpenHelper().getWritableDatabase());
+        graphRuns = new de.thonktank.autosecretary.data.local.RoomFlowGraphRunRepository(database);
     }
 
     /** Seed historical evidence independently of the current balance. */

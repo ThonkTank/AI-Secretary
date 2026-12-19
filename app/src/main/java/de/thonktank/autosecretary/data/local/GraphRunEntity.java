@@ -18,7 +18,7 @@ public final class GraphRunEntity {
     @NonNull public String scheduledOn = "";
     @NonNull public String slot = "";
     public long queueOrder;
-    public int nextExecutionSequence;
+    public long nextExecutionSequence;
     public long createdAtEpochMillis;
     public long updatedAtEpochMillis;
     public long alreadyPaidTau;

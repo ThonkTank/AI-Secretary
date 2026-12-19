@@ -18,11 +18,11 @@ public final class GraphRunStepEntity {
     @NonNull public String sourceTemplateId = "";
     @NonNull public String text = "";
     @NonNull public String amountKind = "";
-    @Nullable public Integer plannedSets;
-    @Nullable public Integer plannedReps;
-    @Nullable public Integer plannedDurationSeconds;
+    @Nullable public Long plannedSets;
+    @Nullable public Long plannedReps;
+    @Nullable public Long plannedDurationSeconds;
     @NonNull public String restTimerMode = "";
-    @Nullable public Integer restTimerSeconds;
+    @Nullable public Long restTimerSeconds;
     @NonNull public String note = "";
     @NonNull public String delayMode = "";
     public long defaultDelayMillis;

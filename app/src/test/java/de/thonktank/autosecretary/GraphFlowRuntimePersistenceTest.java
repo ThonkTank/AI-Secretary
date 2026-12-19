@@ -2,7 +2,6 @@ package de.thonktank.autosecretary;
 
 import static org.junit.Assert.*;
 import androidx.room.Room;
-import androidx.sqlite.db.SupportSQLiteDatabase;
 import androidx.test.core.app.ApplicationProvider;
 import de.thonktank.autosecretary.data.local.*;
 import de.thonktank.autosecretary.domain.model.*;
@@ -52,10 +51,9 @@ public final class GraphFlowRuntimePersistenceTest {
                             && (sql.startsWith("SELECT") || sql.startsWith("WITH")))
                         measuredReads.add(new androidx.sqlite.db.SimpleSQLiteQuery(sql, args.toArray()));
                 }, Runnable::run).build();
-        SupportSQLiteDatabase sql = database.getOpenHelper().getWritableDatabase();
         repository = new RoomRepositoryFixture(database);
         definitions = repository.graphDefinitions;
-        runs = new SqlFlowGraphRunRepository(() -> sql);
+        runs = repository.graphRuns;
         clock = new Clock() {
             @Override public LocalDate today() { return DATE; }
             @Override public LocalTime time() { return LocalTime.NOON; }
@@ -379,7 +377,8 @@ public final class GraphFlowRuntimePersistenceTest {
         }
         assertFalse(runtime.activateReady());
         // One active snapshot (four queries), one identity check, one allocation read and one key check.
-        assertEquals(7, sql.size());
+        // Each run changes three steps, its header and one execution counter.
+        assertReadBudget(sql, 7, 12 * 5);
     }
 
     @Test public void failedOfferBatchRollsBackWaitsCountersAndAllSiblings() {
@@ -404,6 +403,12 @@ public final class GraphFlowRuntimePersistenceTest {
         assertFalse(runtime.activateReady());
     }
 
+    private static void assertReadBudget(List<String> queries, int dataReads, int checkedWrites) {
+        // Room checks affected rows on this connection without loading any application table.
+        assertEquals(checkedWrites, Collections.frequency(queries, "SELECT changes()"));
+        assertEquals(dataReads + checkedWrites, queries.size());
+    }
+
     private List<String> readsDuring(Runnable action) {
         measuredThread = Thread.currentThread();
         measuredReads = new ArrayList<>();
@@ -415,6 +420,20 @@ public final class GraphFlowRuntimePersistenceTest {
         }
     }
 
+
+    @Test public void executionIdentitiesSelectTheHeaderDirectlyAndReorderingNeedsNoSnapshot() {
+        TaskId task = training();
+        String id = runtime.start(candidate(task, "Start"), null).runId;
+        var record = repository.transactions.inTransaction(() -> runs.find(id));
+        String step = step(id, "Sätze").id;
+        database.runInTransaction(() -> {
+            // Header, ordered steps, edges and claims. No preliminary ID query.
+            assertEquals(4, readsDuring(() -> assertEquals(id, runs.findByStepId(step).run.id)).size());
+            assertEquals(4, readsDuring(() -> assertEquals(id, runs.findBySourceKey(record.sourceKey).run.id)).size());
+            assertEquals(1, readsDuring(() -> assertNull(runs.findByStepId("missing"))).size());
+            assertReadBudget(readsDuring(() -> assertTrue(runs.reorder(id, record.queueOrder + 1, now))), 0, 1);
+        });
+    }
 
     @Test public void startAndFinalActionUseTheirOwnSnapshotAndReturnTheCommittedBooking() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Zwei Schritte")
@@ -492,7 +511,8 @@ public final class GraphFlowRuntimePersistenceTest {
         for (int i = 0; i < 30; i++) waiting.add(runtime.start(candidate(task, "Start"), null).runId);
         now += 100;
         var reads = readsDuring(() -> assertTrue(runtime.activateReady()));
-        assertEquals(4, reads.size());
+        // One step and the header per completed wait.
+        assertReadBudget(reads, 4, waiting.size() * 2);
         for (String id : waiting) assertTrue(run(id).collectionAvailable());
         assertIdleActivation();
     }
