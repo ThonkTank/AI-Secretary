@@ -98,6 +98,12 @@ public interface StepDao {
     @Query("SELECT * FROM task_steps WHERE id = :id LIMIT 1") TaskStepEntity template(String id);
     @Query("SELECT * FROM task_steps ORDER BY taskId, position")
     List<TaskStepEntity> allTemplates();
+    // A missing anchor must still fail planning even if only a descendant has an interval.
+    @Query("SELECT s.* FROM task_steps s JOIN tasks t ON t.id=s.taskId WHERE s.taskId IN (:taskIds) "
+            + "AND (t.taskKind!='FLOW' OR (s.intervalDays>0 AND COALESCE(t.cadenceAnchorOn,'')='') "
+            + "OR " + FlowDao.ROOT + ") ORDER BY s.taskId, s.position")
+    List<TaskStepEntity> planningTemplatesFor(List<String> taskIds);
+
     @Query("SELECT * FROM task_steps WHERE taskId IN (:taskIds) ORDER BY taskId, position")
     List<TaskStepEntity> templatesFor(List<String> taskIds);
     @Insert

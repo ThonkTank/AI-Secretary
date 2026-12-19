@@ -107,7 +107,7 @@ final class ApplicationUseCaseComposition {
                         stepRepository, todayRepository, flowRepository, definitions, graphRuns,
                         transactions, clock, moments, ids, rewards);
         LoadGraphFlowSheets graphSheets =
-                new LoadGraphFlowSheets(stepRepository, todayRepository, flowRepository, definitions, graphRuns);
+                new LoadGraphFlowSheets(stepRepository, todayRepository, flowRepository, graphRuns);
 
         CreateTask create = new CreateTask(catalogRepository, stepRepository, todayRepository,
                 transactions, clock, ids);
@@ -139,7 +139,7 @@ final class ApplicationUseCaseComposition {
                 new MoveTodayStep(stepRepository, todayRepository, transactions),
                 new ApplyComboDecay(todayRepository, transactions, clock, policies),
                 new MaterializeDueOccurrences(catalogRepository, stepRepository, todayRepository, placements,
-                        flowRepository, transactions, clock, moments, ids, definitions),
+                        flowRepository, transactions, clock, moments, ids),
                 dashboard, new MoveTodayItem(
                         placements, queue, transactions, clock),
                 new EditStepNote(stepEdits, transactions),
