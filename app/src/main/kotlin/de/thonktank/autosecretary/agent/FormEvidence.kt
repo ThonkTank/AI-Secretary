@@ -24,7 +24,7 @@ internal class FormEvidence(private val source: String) {
         for (field in listOf("Dauer", "Pause", "Sätze", "Wiederholungen", "Anzahl", "Intervall", "Wochen", "Position", "bis")) {
             if (!entry.has(field)) continue
             val value = entry.getString(field)
-            if (numbers.findAll(value).any { it.value.replace(',', '.') !in stated }) {
+            if (numbers.findAll(value.replace("1/2", "0.5")).any { it.value.replace(',', '.') !in stated }) {
                 entry.remove(field)
                 questions.add("Bitte prüfe die nicht eindeutig belegte Angabe für $field („$value“).")
             }

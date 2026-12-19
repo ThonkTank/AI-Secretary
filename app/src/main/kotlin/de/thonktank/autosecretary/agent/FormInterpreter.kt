@@ -203,7 +203,10 @@ class FormInterpreter(
         @JvmStatic fun key(value: String) = value.trim().lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ")
 
         /** Bound each model call without cutting a UTF-16 pair. Only layout determines the cuts. */
-        internal fun split(text: String): List<String> {
+        internal fun split(text: String): List<String> =
+            text.split(Regex("""\r?\n[ \t]*\r?\n""")).flatMap(::splitParagraph)
+
+        private fun splitParagraph(text: String): List<String> {
             val result = mutableListOf<String>()
             var start = 0
             while (start < text.length) {

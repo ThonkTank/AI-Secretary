@@ -2,7 +2,7 @@ package de.thonktank.autosecretary
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import de.thonktank.autosecretary.agent.AssistantReview
+import de.thonktank.autosecretary.agent.ReviewCodec
 import de.thonktank.autosecretary.agent.FormInterpreter
 import de.thonktank.autosecretary.agent.RoomAssistantTaskLookup
 import org.json.JSONArray
@@ -120,7 +120,7 @@ class AssistantParityTest {
             drafts.forEachIndexed { index, draft ->
                 editor.catalog.saveTaskConfiguration.createOnce("manual-$index", draft.definition())
             }
-            val change = review.changeSet(clock.today())
+            val change = ReviewCodec.decode(ReviewCodec.encode(review)).changeSet(clock.today())
             val result = agent.catalog.applyAgentTaskChangeSet.execute(change)
             assertEquals(50, result.createdTaskIds.size)
             assertEquals(result.createdTaskIds, agent.catalog.applyAgentTaskChangeSet.execute(change).createdTaskIds)

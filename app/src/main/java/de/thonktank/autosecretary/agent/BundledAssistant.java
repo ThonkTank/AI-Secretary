@@ -44,6 +44,8 @@ public final class BundledAssistant implements AgentInference {
         return interpreter().duplicates(review);
     }
 
+    @Override public java.time.LocalDate today() { return clock.today(); }
+
     @Override public AssistantReview choose(AssistantReview review, int index, String choice) {
         return interpreter().choose(review, index, choice);
     }
@@ -53,6 +55,7 @@ public final class BundledAssistant implements AgentInference {
         String input = history.get(history.size() - 1).body;
         if (AssistantPrompt.isDayQuestion(input)) return null;
         try {
+            progress.accept(0, 0);
             String path = modelFile(cancelled).getPath();
             return interpreter().interpret(input, previous, cancelled, progress,
                     (prompt, grammar) -> NativeInference.reply(path, prompt, grammar, cancelled));

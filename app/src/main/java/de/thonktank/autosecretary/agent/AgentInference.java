@@ -18,6 +18,8 @@ public interface AgentInference {
 
     default AssistantReview checkDuplicates(AssistantReview review) { return review; }
 
+    default java.time.LocalDate today() { return java.time.LocalDate.now(); }
+
     default AssistantReview choose(AssistantReview review, int index, String choice) {
         throw new IllegalArgumentException("Auswahl nicht verfügbar.");
     }
