@@ -16,9 +16,8 @@ import de.thonktank.autosecretary.UiCommand;
 
 import de.thonktank.autosecretary.domain.model.TaskCatalog;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.usecase.UpdateTask;
+import de.thonktank.autosecretary.domain.usecase.TaskDefinitions;
 import de.thonktank.autosecretary.domain.repository.TaskCatalogQuery;
-import de.thonktank.autosecretary.domain.usecase.DeleteTask;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveRequest;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveResult;
@@ -57,10 +56,9 @@ public final class TaskManagementViewModel extends ViewModel {
     private static final String SAVED_REQUESTS = "all_tasks_requests";
     private static final String SAVED_REQUEST_SEQUENCE = "all_tasks_request_sequence";
 
-    private final UpdateTask update;
+    private final TaskDefinitions definitions;
     private final MoveScheduleEntry moveSchedule;
     private final TransferTaskSteps transferSteps;
-    private final DeleteTask deleteTask;
     private final UiTextProvider texts;
     private final AppNavigator navigator;
     private final SavedStateHandle savedState;
@@ -76,16 +74,15 @@ public final class TaskManagementViewModel extends ViewModel {
     private TaskManagementScreenState current;
     private long requestSequence;
 
-    public TaskManagementViewModel(TaskCatalogQuery catalog, UpdateTask update, MoveScheduleEntry moveSchedule,
-                      TransferTaskSteps transferSteps, DeleteTask deleteTask,
+    public TaskManagementViewModel(TaskCatalogQuery catalog, TaskDefinitions definitions, MoveScheduleEntry moveSchedule,
+                      TransferTaskSteps transferSteps,
                       UiTextProvider texts, SavedStateHandle savedState,
                       ExecutorService worker, PresentationInvalidationSource invalidations,
                       Executor collectionExecutor, AppNavigator navigator, TaskListStateOwner taskList) {
         this.taskList = taskList;
-        this.update = update;
+        this.definitions = definitions;
         this.moveSchedule = moveSchedule;
         this.transferSteps = transferSteps;
-        this.deleteTask = deleteTask;
         this.texts = texts;
         if (navigator == null) throw new IllegalArgumentException("Navigator is required");
         this.navigator = navigator;
@@ -148,12 +145,12 @@ public final class TaskManagementViewModel extends ViewModel {
                     ((TaskManagementAction.CardToggled) action).cardKey));
         else if (action instanceof TaskManagementAction.SetPriority change) {
             run(new UiCommand(UiCommand.Kind.ORGANIZE, change.taskId.value), () -> {
-                update.setPriority(change.taskId, change.priority);
+                definitions.setPriority(change.taskId, change.priority);
                 return 0;
             });
         } else if (action instanceof TaskManagementAction.ReorderPriority move) {
             run(new UiCommand(UiCommand.Kind.MOVE, move.source.value), () -> {
-                update.reorderWithinPriority(move.source, move.target, move.after);
+                definitions.reorderWithinPriority(move.source, move.target, move.after);
                 return 0;
             });
         } else if (action instanceof TaskManagementAction.EditTask) {
@@ -201,7 +198,7 @@ public final class TaskManagementViewModel extends ViewModel {
     private void delete(TaskId taskId) {
         UiCommand key = new UiCommand(UiCommand.Kind.DELETE, taskId.value);
         run(key, () -> {
-            deleteTask.execute(taskId);
+            definitions.delete(taskId);
             return 0;
         });
     }
@@ -363,8 +360,8 @@ public final class TaskManagementViewModel extends ViewModel {
                                               @NonNull CreationExtras extras) {
             if (!modelClass.isAssignableFrom(TaskManagementViewModel.class))
                 throw new IllegalArgumentException("Unsupported ViewModel " + modelClass);
-            return (T) new TaskManagementViewModel(container.catalog.loadTaskCatalog, container.catalog.update,
-                    container.catalog.moveScheduleEntry, container.catalog.transferTaskSteps, container.catalog.delete, container.texts,
+            return (T) new TaskManagementViewModel(container.catalog.loadTaskCatalog, container.catalog.definitions,
+                    container.catalog.moveScheduleEntry, container.catalog.transferTaskSteps, container.texts,
                     SavedStateHandleSupport.createSavedStateHandle(extras), workers.get(),
                     container.presentationInvalidations, null, navigator, taskList);
         }

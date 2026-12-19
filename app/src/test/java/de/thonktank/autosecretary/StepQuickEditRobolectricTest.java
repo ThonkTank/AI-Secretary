@@ -648,7 +648,7 @@ public final class StepQuickEditRobolectricTest {
     @Test public void creatingAfterFocusChangesStillWritesOnlyToTheOriginallySelectedOccurrence() {
         TaskId first = seed();
         String firstOccurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
-        TaskId second = cases.catalog.create.execute(new TaskDefinition("Andere Aufgabe", null,
+        TaskId second = cases.catalog.definitions.create(new TaskDefinition("Andere Aufgabe", null,
                 TaskSlot.MIDDAY, Recurrence.ONCE, 1, 0, 0, TaskBoundKind.FOREVER,
                 null, null, null, null, "", List.of()));
         cases.today.materializeDue.execute();
@@ -938,7 +938,7 @@ public final class StepQuickEditRobolectricTest {
     private TaskId seed() {
         TaskStepDefinition step = new TaskStepDefinition(null, 0, "Rudern", 0, 0,
                 StepPrescription.forAmount(StepAmount.setsReps(3, 12)), "40 kg", StepActivationKind.SCHEDULED);
-        TaskId task = cases.catalog.create.execute(new TaskDefinition("Training", null, TaskSlot.MORNING,
+        TaskId task = cases.catalog.definitions.create(new TaskDefinition("Training", null, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", List.of(step)));
         source = db.steps().templates(task.value).get(0).id;

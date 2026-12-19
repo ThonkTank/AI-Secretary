@@ -8,6 +8,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
+import de.thonktank.autosecretary.Clock;
+import de.thonktank.autosecretary.TaskEditorViewModel;
 import java.util.function.Supplier;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -19,10 +23,47 @@ public final class BundledAssistant implements AgentInference {
     private final Context app;
 
     private final AssistantTaskLookup tasks;
+    private final Clock clock;
 
     public BundledAssistant(Context app, AssistantTaskLookup tasks) {
+        this(app, tasks, new de.thonktank.autosecretary.SystemClock(
+                new de.thonktank.autosecretary.SystemZoneIdProvider()));
+    }
+
+    public BundledAssistant(Context app, AssistantTaskLookup tasks, Clock clock) {
         this.app = app.getApplicationContext();
         this.tasks = tasks;
+        this.clock = clock;
+    }
+
+    private FormInterpreter interpreter() {
+        return new FormInterpreter(tasks, clock.today(), TaskEditorViewModel.defaultSlot(clock.time()));
+    }
+
+    @Override public AssistantReview checkDuplicates(AssistantReview review) {
+        return interpreter().duplicates(review);
+    }
+
+    @Override public java.time.LocalDate today() { return clock.today(); }
+
+    @Override public AssistantReview choose(AssistantReview review, int index, String choice) {
+        return interpreter().choose(review, index, choice);
+    }
+
+    @Override public synchronized AssistantReview review(List<AgentConversationStore.Message> history,
+            AssistantReview previous, AtomicBoolean cancelled, BiConsumer<Integer, Integer> progress) throws IOException {
+        String input = history.get(history.size() - 1).body;
+        if (AssistantPrompt.isDayQuestion(input)) return null;
+        try {
+            progress.accept(0, 0);
+            String path = modelFile(cancelled).getPath();
+            return interpreter().interpret(input, previous, cancelled, progress,
+                    (prompt, grammar) -> NativeInference.reply(path, prompt, grammar, cancelled));
+        } catch (IllegalStateException failure) {
+            throw new IOException(failure.getMessage(), failure);
+        } catch (LinkageError unavailable) {
+            throw new IOException("Die Modelllaufzeit konnte nicht geladen werden.", unavailable);
+        }
     }
 
     @Override public synchronized String turn(List<AgentConversationStore.Message> history, Supplier<AssistantDay> day) throws IOException {
@@ -30,7 +71,7 @@ public final class BundledAssistant implements AgentInference {
             AssistantPrompt prompt = new AssistantPrompt(history, day, tasks);
             JSONObject today = prompt.todayOverviewIfRequested();
             if (today != null) return today.toString();
-            String output = NativeInference.reply(modelFile().getPath(), prompt.text(), prompt.grammar());
+            String output = NativeInference.reply(modelFile(new AtomicBoolean()).getPath(), prompt.text(), prompt.grammar());
             return prompt.response(new JSONObject(output), UUID.randomUUID().toString()).toString();
         } catch (IllegalStateException inferenceFailed) {
             throw new IOException(inferenceFailed.getMessage(), inferenceFailed);
@@ -41,7 +82,7 @@ public final class BundledAssistant implements AgentInference {
         }
     }
 
-    private File modelFile() throws IOException {
+    private File modelFile(AtomicBoolean cancelled) throws IOException {
         // llama.cpp maps the weights from a regular file. AtomicFile also recovers interrupted extraction.
         File file = new File(app.getNoBackupFilesDir(), MODEL);
         if (file.length() == MODEL_BYTES) return file;
@@ -52,6 +93,7 @@ public final class BundledAssistant implements AgentInference {
             int read;
             long count = 0;
             while ((read = source.read(buffer)) != -1) {
+                if (cancelled.get()) throw new IOException("Verarbeitung abgebrochen.");
                 destination.write(buffer, 0, read);
                 count += read;
             }

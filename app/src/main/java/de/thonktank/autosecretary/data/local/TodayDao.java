@@ -59,11 +59,31 @@ public interface TodayDao {
     @Query("SELECT * FROM occurrences WHERE state = :state AND slot = :slot "
             + "ORDER BY sortOrder, scheduledOn, id")
     List<OccurrenceEntity> occurrencesByStateAndSlot(String state, String slot);
+
+    class OpenSlot {
+        public String taskId, slot, firstDate;
+        public int lastOrder;
+    }
+
+    @Query("SELECT taskId, slot, MIN(scheduledOn) AS firstDate, MAX(sortOrder) AS lastOrder "
+            + "FROM occurrences WHERE state='OPEN' GROUP BY taskId, slot")
+    List<OpenSlot> openWork();
+
+    String OPEN_TASKS = " FROM occurrences o JOIN tasks t ON t.id=o.taskId "
+            + "WHERE o.state='OPEN' AND o.kind!='FLOW_STEP' AND t.taskKind='TASK' "
+            + "AND t.archived=0 AND t.conditionDone=0 ";
+
+    // Keep ties. Storage order decides rollover, while the queue uses sort order and Java ID order.
+    String OPEN_ON_DAY = " d CROSS JOIN occurrences o WHERE o.taskId=d.taskId AND o.slot=d.slot "
+            + "AND o.scheduledOn=d.day AND o.state='OPEN' AND o.kind!='FLOW_STEP' ";
+
     // SQLite versions on the API 26 floor support CTEs and scalar indexed lookups.
     @Query("WITH slots(slot) AS (VALUES ('MORNING'),('MIDDAY'),('EVENING'),('LATER')), "
             + "activeSlots AS (SELECT t.id AS taskId, t.nextDueOn, t.missedOccurrenceMode, slots.slot "
             + "FROM tasks t CROSS JOIN slots WHERE t.archived=0 AND t.conditionDone=0), "
-            + "needed(id) AS (SELECT id FROM occurrences WHERE state='OPEN' "
+            + "latest AS (SELECT o.taskId, o.slot, MAX(o.scheduledOn) AS day" + OPEN_TASKS
+            + "AND t.missedOccurrenceMode='COLLAPSE' GROUP BY o.taskId, o.slot), "
+            + "needed(id) AS (SELECT o.id FROM latest" + OPEN_ON_DAY
             + "UNION ALL SELECT id FROM occurrences WHERE state='ENDED_FOR_TODAY' AND completedOn=:day "
             + "UNION ALL SELECT o.id FROM activeSlots a JOIN occurrences o ON o.taskId=a.taskId "
             + "AND o.slot=a.slot AND a.nextDueOn!='' AND o.scheduledOn BETWEEN a.nextDueOn AND :day AND o.kind!='FLOW_STEP' "
@@ -88,9 +108,22 @@ public interface TodayDao {
     @Query("SELECT * FROM occurrences WHERE taskId = :taskId AND state = :state "
             + "AND kind != 'FLOW_STEP' ORDER BY scheduledOn ASC LIMIT 1")
     OccurrenceEntity earliestOccurrence(String taskId, String state);
-    @Query("SELECT * FROM occurrences WHERE taskId = :taskId AND state IN (:states) "
-            + "AND kind != 'FLOW_STEP' ORDER BY completedOn DESC, scheduledOn DESC LIMIT 1")
-    OccurrenceEntity latestCompletedOccurrence(String taskId, List<String> states);
+
+    class ScheduleRow {
+        public String taskId, scheduledOn, completedOn;
+        public boolean hasOpen;
+    }
+
+    // One row even after undo of the last harvest. Both dates must come from the same execution.
+    @Query("SELECT t.id AS taskId, EXISTS(SELECT 1 FROM occurrences o "
+            + "INDEXED BY index_occurrences_taskId WHERE o.taskId=t.id "
+            + "AND o.kind!='FLOW_STEP' AND o.state='OPEN') AS hasOpen, h.scheduledOn, h.completedOn "
+            + "FROM tasks t LEFT JOIN occurrences h ON h.id=(SELECT x.id FROM occurrences x "
+            + "INDEXED BY index_occurrences_taskId WHERE x.taskId=t.id AND x.kind!='FLOW_STEP' "
+            + "AND x.state IN (:states) ORDER BY x.completedOn DESC, x.scheduledOn DESC LIMIT 1) "
+            + "WHERE t.id IN (:taskIds) ORDER BY t.id")
+    List<ScheduleRow> scheduleInputs(List<String> taskIds, List<String> states);
+
     @Query("SELECT * FROM occurrences WHERE state IN (:states) AND completedOn = :date")
     List<OccurrenceEntity> completedOccurrences(List<String> states, String date);
     @Insert(onConflict = OnConflictStrategy.REPLACE) void putStats(StatsEntity stats);
@@ -237,8 +270,12 @@ public interface TodayDao {
     List<RewardBookingEntity> rewardBookings(List<String> occurrenceIds);
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     void insertComboObligations(List<ComboObligationEntity> obligations);
-    @Query("SELECT MAX(scheduledOn) FROM combo_obligations WHERE taskId = :taskId AND kind = 'TASK'")
-    String lastPlannedOn(String taskId);
+    class LastPlan {
+        public String taskId, scheduledOn;
+    }
+    @Query("SELECT taskId, MAX(scheduledOn) AS scheduledOn FROM combo_obligations "
+            + "WHERE taskId IN (:taskIds) AND kind = 'TASK' GROUP BY taskId ORDER BY taskId")
+    List<LastPlan> lastPlannedOn(List<String> taskIds);
     @Query("SELECT * FROM combo_obligations WHERE state='OPEN'")
     List<ComboObligationEntity> openComboObligations();
     // Retain every tie on the first day. Slot priority and the final ID tie-break belong to the domain.
@@ -256,15 +293,24 @@ public interface TodayDao {
             + "WHERE state='OPEN' AND scheduledOn<=:through ORDER BY ownerId, scheduledOn")
     List<OpenDate> openObligationDates(String through);
 
-    // UNION visits each link at most once. A cycle, a missing row or a foreign link has no terminal row.
+    class OriginRow {
+        public String executionId;
+        @Embedded public OccurrenceEntity origin;
+    }
+
+    // UNION stops cycles independently per execution. Only a terminal row can resolve attendance.
     // Unknown legacy kinds decode as SCHEDULED, just as in OccurrenceKind.fromStorage.
-    @Query("WITH RECURSIVE chain(id, parentId) AS (SELECT NULL, :predecessorId UNION "
-            + "SELECT o.id, CASE WHEN o.kind NOT IN ('CONDITION','FLOW_STEP') "
-            + "AND substr(o.sourceKey,1,6)='carry:' THEN substr(o.sourceKey,7) END "
+    String PREDECESSOR = "CASE WHEN o.kind NOT IN ('CONDITION','FLOW_STEP') "
+            + "AND substr(o.sourceKey,1,6)='carry:' THEN substr(o.sourceKey,7) END ";
+    @Query("WITH RECURSIVE chain(executionId,taskId,scheduledOn,id,parentId) AS ("
+            + "SELECT o.id,o.taskId,o.scheduledOn,o.id," + PREDECESSOR
+            + "FROM occurrences o WHERE o.id IN (:ids) UNION "
+            + "SELECT c.executionId,c.taskId,c.scheduledOn,o.id," + PREDECESSOR
             + "FROM chain c JOIN occurrences o ON o.id=c.parentId "
-            + "WHERE o.taskId=:taskId AND o.scheduledOn=:scheduledOn) "
-            + "SELECT * FROM occurrences WHERE id=(SELECT id FROM chain WHERE parentId IS NULL)")
-    OccurrenceEntity carrySource(String predecessorId, String taskId, String scheduledOn);
+            + "WHERE o.taskId=c.taskId AND o.scheduledOn=c.scheduledOn) "
+            + "SELECT c.executionId,o.* FROM chain c JOIN occurrences o ON o.id=c.id "
+            + "WHERE c.parentId IS NULL ORDER BY c.executionId")
+    List<OriginRow> scheduledOrigins(List<String> ids);
 
     String RESOLVE_OPEN = "UPDATE combo_obligations SET state='RESOLVED', resolvedOn=:day "
             + "WHERE state='OPEN' AND ownerId IN (:owners) ";

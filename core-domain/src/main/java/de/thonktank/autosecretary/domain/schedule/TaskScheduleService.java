@@ -2,53 +2,29 @@ package de.thonktank.autosecretary.domain.schedule;
 
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.Task;
-import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
-import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
-/** The sole application service allowed to mutate persisted task placements. */
+/** Moves existing placements and reconciles their open executions. */
 public final class TaskScheduleService {
     private final CatalogRepository catalog;
     private final TodayRepository today;
     private final TransactionRunner transactions;
-    private final IdGenerator ids;
 
     public TaskScheduleService(CatalogRepository catalog, TodayRepository today,
-                               TransactionRunner transactions,
-                               IdGenerator ids) {
+                               TransactionRunner transactions) {
         this.catalog = catalog;
         this.today = today;
         this.transactions = transactions;
-        this.ids = ids;
-    }
-
-    /** Uses the task snapshot already read in the caller's create/edit transaction. */
-    public void sync(TaskId id, List<TaskScheduleEntry> current, TaskDefinition definition) {
-        Map<TaskSlot, TaskScheduleEntry> existing = new EnumMap<>(TaskSlot.class);
-        for (TaskScheduleEntry entry : current) {
-            if (!entry.taskId.equals(id)) throw new IllegalArgumentException("Foreign placement");
-            existing.put(entry.slot, entry);
-        }
-        List<TaskScheduleEntry> additions = new ArrayList<>();
-        for (TaskSlot slot : TaskSchedule.desiredSlots(definition)) {
-            if (existing.remove(slot) == null)
-                additions.add(new TaskScheduleEntry(ids.nextId(), id, slot,
-                        TaskSchedule.nextOrder(catalog.maxScheduleOrder(slot))));
-        }
-        for (TaskScheduleEntry removed : existing.values())
-            catalog.deleteScheduleEntry(removed.id);
-        if (!additions.isEmpty()) catalog.putScheduleEntries(additions);
     }
 
     public ScheduleMoveResult move(ScheduleMoveRequest request) {

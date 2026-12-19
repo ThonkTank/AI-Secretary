@@ -16,7 +16,6 @@ import de.thonktank.autosecretary.data.local.StepDetailsUpdate;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
-import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayStep;
 
@@ -51,7 +50,7 @@ public final class TodayStepOrderRoomTest {
     @Test public void roomWritesOnlyChangedPositionsAndNeverTemplatesOrRepetitions() {
         MutableClock clock = new MutableClock();
         de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(TaskDefinition.basic(
+        repository.definitions(clock, ids).create(TaskDefinition.basic(
                 "Routine", TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 Arrays.asList("A", "B", "C", "D", "E")));
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();

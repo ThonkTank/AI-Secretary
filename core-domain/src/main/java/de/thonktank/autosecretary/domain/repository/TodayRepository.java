@@ -6,12 +6,14 @@ import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
+import de.thonktank.autosecretary.domain.model.OpenWork;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
 import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 
 import java.time.LocalDate;
 import java.util.Collections;
@@ -34,13 +36,16 @@ public interface TodayRepository extends DashboardReader {
     /** Older open non-flow executions in settlement order that may require settlement or timer reconciliation. */
     List<SettlementCandidate> settlementCandidates(LocalDate day);
     List<Occurrence> openOccurrences(TaskSlot slot);
-    /** Open rows, due-date collisions, same-day endings and the latest collapse candidate per slot. */
+    /** Read in the same transaction as the planning candidates. */
+    OpenWork openWork();
+    /** Due collisions, today's endings and the latest open and latest overall collapse rows per slot. */
     List<Occurrence> planningOccurrences(LocalDate day);
     List<Occurrence> pendingAccumulatedCarries(LocalDate day);
     Occurrence earliestOpenOccurrence(TaskId taskId);
-    Occurrence latestCompletedOccurrence(TaskId taskId);
+    /** Final non-flow state per task, latest harvest ordered by completion day then scheduled day. */
+    Map<TaskId, ScheduleProjector.Input> scheduleInputs(List<TaskId> taskIds);
     /** Most recent genuine task schedule date, including dates collapsed into one execution. */
-    LocalDate lastPlannedOn(TaskId taskId);
+    Map<TaskId, LocalDate> lastPlannedOn(List<TaskId> taskIds);
     void assignRewardBookings(String occurrenceStepId, String occurrenceId);
     /** Apply the booking and both account projections inside the caller's transaction. */
     void postReward(RewardPosting posting);
@@ -67,8 +72,8 @@ public interface TodayRepository extends DashboardReader {
     /** Distinct open dates in ascending order per account, through the inclusive cutoff. */
     Map<String, List<LocalDate>> openObligationDates(LocalDate through);
     void insertComboObligations(List<ComboObligation> obligations);
-    /** Follow carry links within this task and schedule date. Broken links and cycles have no source. */
-    Occurrence carrySource(String predecessorId, TaskId taskId, LocalDate scheduledOn);
+    /** Follow each stored chain within the same task and date. Broken links and cycles have no entry. */
+    Map<String, Occurrence> scheduledOrigins(List<String> occurrenceIds);
     /** Resolve open direct bindings and, only in COLLAPSE, the original slot's outstanding group. */
     void resolveAssignedObligations(List<String> owners, String occurrenceId, TaskSlot collapseSlot,
                                     LocalDate resolvedOn);

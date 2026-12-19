@@ -10,6 +10,7 @@ import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
+import de.thonktank.autosecretary.domain.model.OpenWork;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
@@ -17,6 +18,7 @@ import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -43,9 +45,13 @@ public final class RoomTodayRepository implements TodayRepository {
         runOwnerQueries = new RoomIdQueries(database, RoomIdQueries.LIMIT / 2);
     }
 
-    @Override public LocalDate lastPlannedOn(TaskId taskId) {
-        String day = dao.lastPlannedOn(taskId.value);
-        return day == null ? null : LocalDate.parse(day);
+    @Override public Map<TaskId, LocalDate> lastPlannedOn(List<TaskId> taskIds) {
+        List<String> keys = new ArrayList<>();
+        for (TaskId id : taskIds) keys.add(id.value);
+        Map<TaskId, LocalDate> result = new HashMap<>();
+        for (var row : idQueries.byId(keys, dao::lastPlannedOn))
+            result.put(TaskId.of(row.taskId), LocalDate.parse(row.scheduledOn));
+        return result;
     }
 
     @Override public void insertOccurrences(List<Occurrence> values) {
@@ -104,6 +110,13 @@ public final class RoomTodayRepository implements TodayRepository {
         return mapOccurrences(dao.occurrencesByStateAndSlot(OccurrenceState.OPEN.storageCode(),
                 slot.storageCode));
     }
+    @Override public OpenWork openWork() {
+        var open = new OpenWork();
+        for (var row : dao.openWork())
+            open.include(TaskId.of(row.taskId), TaskSlot.fromStorage(row.slot),
+                    LocalDate.parse(row.firstDate), row.lastOrder);
+        return open;
+    }
     @Override public List<Occurrence> planningOccurrences(LocalDate day) {
         return mapOccurrences(dao.planningOccurrences(day.toString()));
     }
@@ -115,10 +128,19 @@ public final class RoomTodayRepository implements TodayRepository {
                 OccurrenceState.OPEN.storageCode());
         return value == null ? null : mapper.toDomain(value);
     }
-    @Override public Occurrence latestCompletedOccurrence(TaskId taskId) {
-        OccurrenceEntity value = dao.latestCompletedOccurrence(taskId.value, harvestedStates());
-        return value == null ? null : mapper.toDomain(value);
+    @Override public Map<TaskId, ScheduleProjector.Input> scheduleInputs(List<TaskId> taskIds) {
+        List<String> keys = new ArrayList<>();
+        for (TaskId id : taskIds) keys.add(id.value);
+        var states = harvestedStates();
+        var batches = new RoomIdQueries(database, RoomIdQueries.LIMIT - states.size());
+        Map<TaskId, ScheduleProjector.Input> result = new HashMap<>();
+        for (var row : batches.byId(keys, ids -> dao.scheduleInputs(ids, states)))
+            result.put(TaskId.of(row.taskId), new ScheduleProjector.Input(row.hasOpen,
+                    row.scheduledOn == null ? null : LocalDate.parse(row.scheduledOn),
+                    row.completedOn == null ? null : LocalDate.parse(row.completedOn)));
+        return result;
     }
+
     @Override public List<Occurrence> completedOccurrences(LocalDate date) {
         List<String> states = harvestedStates();
         states.add(OccurrenceState.ENDED_FOR_TODAY.storageCode());
@@ -297,9 +319,11 @@ public final class RoomTodayRepository implements TodayRepository {
         return mapObligations(dao.openComboObligations());
     }
 
-    @Override public Occurrence carrySource(String predecessorId, TaskId taskId, LocalDate scheduledOn) {
-        OccurrenceEntity source = dao.carrySource(predecessorId, taskId.value, scheduledOn.toString());
-        return source == null ? null : mapper.toDomain(source);
+    @Override public Map<String, Occurrence> scheduledOrigins(List<String> ids) {
+        Map<String, Occurrence> origins = new HashMap<>();
+        for (var row : idQueries.byId(ids, dao::scheduledOrigins))
+            origins.put(row.executionId, mapper.toDomain(row.origin));
+        return origins;
     }
 
     @Override public void resolveAssignedObligations(List<String> owners, String occurrenceId,

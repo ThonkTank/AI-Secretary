@@ -296,7 +296,7 @@ public final class TaskEditorViewModel extends ViewModel {
         setContent(TaskEditorStateReducer.saving(draft, true));
         worker.execute(() -> {
             try {
-                catalog.delete.execute(TaskId.of(taskId));
+                catalog.definitions.delete(TaskId.of(taskId));
                 finish(key);
                 publishIfCurrent(generation, EditorUiState.closed());
             } catch (RuntimeException error) {
@@ -431,7 +431,7 @@ public final class TaskEditorViewModel extends ViewModel {
         return RequestSequence.number("task-editor:", id);
     }
 
-    static TaskSlot defaultSlot(LocalTime time) {
+    public static TaskSlot defaultSlot(LocalTime time) {
         if (time.isBefore(LocalTime.of(11, 0))) return TaskSlot.MORNING;
         if (time.isBefore(LocalTime.of(17, 0))) return TaskSlot.MIDDAY;
         if (time.isBefore(LocalTime.of(21, 0))) return TaskSlot.EVENING;

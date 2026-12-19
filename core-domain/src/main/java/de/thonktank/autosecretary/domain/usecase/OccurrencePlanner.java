@@ -17,7 +17,7 @@ final class OccurrencePlanner {
     private final IdGenerator ids;
     private final StepSnapshotFactory snapshots;
 
-    OccurrencePlanner(LocalDate day, TaskSchedule schedule, List<Occurrence> rows,
+    OccurrencePlanner(LocalDate day, TaskSchedule schedule, OpenWork open,
                       Map<String, List<OccurrenceStep>> remaining,
                       Map<String, List<OpenStepOrder.Entry>> retained, IdGenerator ids) {
         this.day = day;
@@ -26,7 +26,7 @@ final class OccurrencePlanner {
         this.retained = retained;
         this.ids = ids;
         snapshots = new StepSnapshotFactory(ids);
-        for (Occurrence row : rows) if (row.state == OccurrenceState.OPEN) includeOrder(row);
+        for (TaskSlot slot : TaskSlot.values()) lastOrder.put(slot, open.lastOrder(slot));
     }
 
     /** The caller owns a single transaction across all batches, including the final cursor update. */
@@ -128,16 +128,12 @@ final class OccurrencePlanner {
 
     private Occurrence scheduled(TaskId task, LocalDate date, TaskSlot slot, int order) {
         Occurrence row = new Occurrence(ids.nextId(), task, date, slot, OccurrenceState.OPEN, order, null);
-        includeOrder(row);
+        lastOrder.merge(slot, order, Math::max);
         return row;
     }
 
     private int rank(TaskId task, TaskSlot slot) {
-        return schedule.ranks(slot).getOrDefault(task, lastOrder.getOrDefault(slot, 0) + 1);
-    }
-
-    private void includeOrder(Occurrence row) {
-        lastOrder.put(row.slot, Math.max(lastOrder.getOrDefault(row.slot, 0), row.sortOrder));
+        return schedule.ranks(slot).getOrDefault(task, lastOrder.get(slot) + 1);
     }
 
     /** Flush only between complete date/slot groups or carries. A single large execution stays together. */

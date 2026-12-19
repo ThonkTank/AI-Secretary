@@ -57,5 +57,10 @@ public final class SecretaryScreenBinding implements SecretaryComposeHostView.Li
     @Override public void onLoadOlderMessages() { model.loadOlderMessages(); }
     @Override public void onConfirm(String id) { model.confirm(id); }
     @Override public void onReject(String id) { model.reject(id); }
+    @Override public void onEditReview(de.thonktank.autosecretary.agent.ReviewEdit edit) { model.editReview(edit); }
+    @Override public void onDecideReview(String id, int revision, boolean confirm) {
+        model.decideReview(id, revision, confirm);
+    }
+    @Override public void onCancelAnalysis() { model.cancelAnalysis(); }
     @Override public void onOpenTask(String key) { openTask.accept(key); }
 }

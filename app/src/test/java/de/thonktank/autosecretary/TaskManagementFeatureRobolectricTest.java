@@ -26,8 +26,6 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepId;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
-import de.thonktank.autosecretary.domain.usecase.CreateTask;
-import de.thonktank.autosecretary.domain.usecase.DeleteTask;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
@@ -241,9 +239,9 @@ public final class TaskManagementFeatureRobolectricTest {
             assertEquals(effective.id, booking.effectiveOccurrenceId);
         }
 
-        DeleteTask delete = new DeleteTask(repository.catalog, repository.transactions);
-        delete.execute(source.id);
-        if (moveAgain) delete.execute(target.id);
+        var definitions = repository.definitions(clock, ids);
+        definitions.delete(source.id);
+        if (moveAgain) definitions.delete(target.id);
         assertEquals(null, repository.catalog.findTask(source.id));
         assertEquals(effective.id, repository.steps.findOccurrenceStep(snapshot.id).occurrenceId);
         assertEquals(!undo, repository.steps.findOccurrenceStep(snapshot.id).done);
@@ -274,7 +272,7 @@ public final class TaskManagementFeatureRobolectricTest {
                 repository.today.rewardBookings(Arrays.asList(effective.id)).stream()
                         .map(value -> value.id).collect(java.util.stream.Collectors.toList()));
 
-        delete.execute(owner.id);
+        definitions.delete(owner.id);
         assertEquals(null, repository.today.findRewardBooking(earned.id));
         if (undo) assertEquals(null, repository.today.findRewardBooking(reversal.id));
     }
@@ -304,8 +302,7 @@ public final class TaskManagementFeatureRobolectricTest {
                         "stable-source", 0, "Römische Liege", 0, 0,
                         StepAmount.repetitions(20), "Eigene Notiz",
                         StepActivationKind.SCHEDULED)));
-        new CreateTask(repository.catalog, repository.steps, repository.today,
-                repository.transactions, clock, ids).execute(sourceDefinition);
+        repository.definitions(clock, ids).create(sourceDefinition);
         create("Ziel", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Zielschritt"));
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, ids).execute();
@@ -742,7 +739,7 @@ public final class TaskManagementFeatureRobolectricTest {
 
     private void create(String title, TaskSlot slot, Recurrence recurrence,
                         java.util.List<String> steps) {
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
+        repository.definitions(clock, ids).create(
                 TaskDefinition.basic(title, slot, recurrence, 1, 0, steps));
     }
 

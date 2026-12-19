@@ -41,7 +41,6 @@ import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
-import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
@@ -72,7 +71,7 @@ public final class GymRoutineAcceptanceRobolectricTest {
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", steps);
 
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(gym);
+        repository.definitions(clock, ids).create(gym);
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         TodayUiModel dashboard = DashboardTexts.projection(new AndroidUiTextProvider(context)).map(
                 repository.dashboard().execute(TODAY), TODAY);
@@ -153,8 +152,7 @@ public final class GymRoutineAcceptanceRobolectricTest {
         TaskDefinition gym = new TaskDefinition("Gym", null, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", definitions);
-        new CreateTask(repository.catalog, repository.steps, repository.today,
-                repository.transactions, clock, ids).execute(gym);
+        repository.definitions(clock, ids).create(gym);
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, ids).execute();
         List<de.thonktank.autosecretary.domain.model.OccurrenceStep> materialized =

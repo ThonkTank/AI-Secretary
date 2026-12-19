@@ -16,6 +16,8 @@ public interface CatalogDao {
 
     @Insert void insertTask(TaskEntity task);
     @Update void updateTask(TaskEntity task);
+    @Query("UPDATE tasks SET nextDueOn=:nextDueOn, remainingCount=:remainingCount WHERE id=:id")
+    void updatePlanningProgress(String id, String nextDueOn, Integer remainingCount);
     @Query("SELECT * FROM tasks WHERE archived = 0 AND conditionDone = 0")
     List<TaskEntity> activeTasks();
     @Query("SELECT COALESCE(MAX(catalogOrder), 0) FROM tasks") long maxCatalogOrder();
@@ -36,6 +38,9 @@ public interface CatalogDao {
     @Query(ASSISTANT_NAMES
             + "ORDER BY catalogOrder, id LIMIT :limit")
     android.database.Cursor assistantTaskExcerpt(int limit);
+
+    @Query("SELECT title FROM tasks WHERE taskKind='TASK' AND archived=0 AND conditionDone=0")
+    android.database.Cursor activeAssistantTitles();
 
     @Query("SELECT * FROM tasks WHERE id IN (:ids) ORDER BY id")
     List<TaskEntity> tasksFor(List<String> ids);

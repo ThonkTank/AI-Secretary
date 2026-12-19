@@ -26,7 +26,6 @@ import de.thonktank.autosecretary.data.preferences.FocusStepLimit;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.SetResult;
 import de.thonktank.autosecretary.domain.today.StepExecutionResult;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
@@ -34,7 +33,6 @@ import de.thonktank.autosecretary.domain.usecase.CatalogUseCases;
 import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
 import de.thonktank.autosecretary.domain.usecase.FlowUseCases;
-import de.thonktank.autosecretary.domain.schedule.ScheduleMoveResult;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.DashboardPresenter;
 import de.thonktank.autosecretary.presentation.RequestSequence;
@@ -232,12 +230,6 @@ public final class TodayViewModel extends ViewModel {
                 if (request != null)
                     navigator.navigate(AppDestination.editTask(TaskId.of(request.taskId)));
             }
-            case REQUEST_MOVE_TASK -> replaceTaskRequest(action.id, TodayRequest.Kind.TASK_MENU,
-                    TodayRequest.Kind.CHOOSE_MOVE);
-            case MOVE_TASK -> {
-                TodayRequest request = consume(action.id, TodayRequest.Kind.CHOOSE_MOVE);
-                if (request != null) move(request.taskId, request.target.slot, action.slot);
-            }
             case REQUEST_DELETE_TASK -> replaceTaskRequest(action.id, TodayRequest.Kind.TASK_MENU,
                     TodayRequest.Kind.CONFIRM_DELETE);
             case CONFIRM_DELETE_TASK -> {
@@ -385,17 +377,9 @@ public final class TodayViewModel extends ViewModel {
         runTodayReward(command(UiCommand.Kind.CLOSE, taskId),
                 () -> today.occurrences.closeCondition(TaskId.of(taskId)));
     }
-    private void move(String taskId, @Nullable TaskSlot sourceSlot, TaskSlot targetSlot) {
-        run(command(UiCommand.Kind.MOVE, taskId), () -> {
-            ScheduleMoveResult result = catalog.moveTaskPlacement.execute(
-                    TaskId.of(taskId), sourceSlot, targetSlot);
-            if (result != ScheduleMoveResult.MOVED)
-                throw new IllegalArgumentException(scheduleMoveMessage(result));
-        });
-    }
     private void delete(String taskId) {
         run(command(UiCommand.Kind.DELETE, taskId),
-                () -> catalog.delete.execute(TaskId.of(taskId)));
+                () -> catalog.definitions.delete(TaskId.of(taskId)));
     }
 
     private void completeOccurrence(String occurrenceId) {
@@ -645,16 +629,6 @@ public final class TodayViewModel extends ViewModel {
         timerPermissionWarningShown = true;
         savedState.set(SAVED_TIMER_PERMISSION_WARNED, true);
         enqueue(TodayRequest.timerPermissions(nextRequestId()));
-    }
-
-    private String scheduleMoveMessage(ScheduleMoveResult result) {
-        switch (result) {
-            case REJECTED_INACTIVE_TASK: return texts.text(R.string.error_management_inactive);
-            case REJECTED_DUPLICATE_SLOT: return texts.text(R.string.error_schedule_duplicate);
-            case REJECTED_TODAY_SLOT_OCCUPIED:
-                return texts.text(R.string.error_schedule_today_occupied);
-            default: return texts.text(R.string.error_task_missing);
-        }
     }
 
     public void setFlowForeground(boolean foreground) {

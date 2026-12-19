@@ -74,4 +74,8 @@ public final class RoomAgentConversationStore implements AgentConversationStore 
     @Override public boolean resolve(String id, String status, long resolvedAt) {
         return dao.resolveProposal(id, status, resolvedAt) == 1;
     }
+
+    @Override public boolean replaceDraft(String id, String expected, String payload) {
+        return dao.replaceDraft(id, expected, payload) == 1;
+    }
 }

@@ -59,4 +59,16 @@ public final class RoomAssistantTaskLookup implements AssistantTaskLookup {
         List<AgentTaskSnapshot> found = snapshots.execute(List.of(TaskId.of(id)));
         return found.isEmpty() || found.get(0).archived ? null : found.get(0);
     }
+
+    @Override public java.util.Set<String> duplicates(java.util.Set<String> titles) {
+        java.util.Set<String> found = new java.util.HashSet<>();
+        if (titles.isEmpty()) return found;
+        try (Cursor rows = catalog.activeAssistantTitles()) {
+            while (rows.moveToNext()) {
+                String key = FormInterpreter.key(rows.getString(0));
+                if (titles.contains(key)) found.add(key);
+            }
+        }
+        return found;
+    }
 }

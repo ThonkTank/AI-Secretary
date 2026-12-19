@@ -22,6 +22,7 @@ import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.ComboPolicy;
 import de.thonktank.autosecretary.domain.model.ComboDecayTrigger;
 import de.thonktank.autosecretary.domain.model.Occurrence;
+import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
@@ -40,7 +41,6 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.StepAmount;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
-import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.usecase.SettlePreviousPartialOccurrences;
@@ -125,7 +125,7 @@ public final class XpComboRobolectricTest {
     @After public void tearDown() { database.close(); }
 
     @Test public void movingThenDeferringKeepsBothScheduledSlotsBoundToTheRetainedExecution() {
-        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+        var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
         commands.materializeDue.execute();
         var original = repository.today.openOccurrence(task);
@@ -182,7 +182,7 @@ public final class XpComboRobolectricTest {
     }
 
     @Test public void collapsedBacklogUsesOneTransitionPerActionIncludingUndo() {
-        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+        var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
         clock.date = today.plusDays(999);
         commands.materializeDue.execute();
@@ -239,21 +239,27 @@ public final class XpComboRobolectricTest {
     @Test public void brokenCarryLinksNeverFallBackToAnotherExecution() {
         var task = accumulatedTraining();
         var original = repository.today.openOccurrence(task, TaskSlot.MORNING);
-        var other = app.catalog.create.execute(TaskDefinition.basic("Andere Aufgabe", TaskSlot.MORNING,
+        var other = app.catalog.definitions.create(TaskDefinition.basic("Andere Aufgabe", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of()));
         var sql = database.getOpenHelper().getWritableDatabase();
         sql.execSQL("UPDATE occurrences SET sourceKey='carry:missing' WHERE id=?", new Object[]{original.id});
-        assertNull(repository.today.carrySource(original.id, task, original.scheduledOn));
+        assertTrue(repository.today.scheduledOrigins(List.of(original.id)).isEmpty());
         sql.execSQL("UPDATE occurrences SET sourceKey='carry:'||id WHERE id=?", new Object[]{original.id});
-        assertNull(repository.today.carrySource(original.id, task, original.scheduledOn));
+        assertTrue(repository.today.scheduledOrigins(List.of(original.id)).isEmpty());
         sql.execSQL("UPDATE occurrences SET sourceKey='CARRY:opaque' WHERE id=?", new Object[]{original.id});
-        assertNull(repository.today.carrySource(original.id, other, original.scheduledOn));
-        assertNull(repository.today.carrySource(original.id, task, clock.date));
-        assertEquals(original.id, repository.today.carrySource(original.id, task, original.scheduledOn).id);
+        var child = new Occurrence("child", other, original.scheduledOn, TaskSlot.MORNING,
+                OccurrenceState.OPEN, 1, null, OccurrenceKind.SCHEDULED, "carry:" + original.id, null, 0);
+        repository.today.insertOccurrence(child);
+        assertTrue(repository.today.scheduledOrigins(List.of(child.id)).isEmpty());
+        sql.execSQL("UPDATE occurrences SET taskId=?,scheduledOn=? WHERE id='child'",
+                new Object[]{task.value, clock.date.toString()});
+        assertTrue(repository.today.scheduledOrigins(List.of(child.id)).isEmpty());
+        sql.execSQL("UPDATE occurrences SET scheduledOn=? WHERE id='child'", new Object[]{original.scheduledOn.toString()});
+        assertEquals(original.id, repository.today.scheduledOrigins(List.of(child.id)).get(child.id).id);
     }
 
     @Test public void failedAttendanceRollsBackStepAccountAndBookingTogetherAndCanRetry() {
-        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+        var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
         commands.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(task);
@@ -275,7 +281,7 @@ public final class XpComboRobolectricTest {
     private TaskId accumulatedTraining() {
         var step = de.thonktank.autosecretary.testing.StepTestFixtures.definition(
                 null, 0, "Sätze", 0, StepAmount.setsReps(2, 5), "");
-        var task = app.catalog.create.execute(new TaskDefinition("Training", 10, TaskSlot.MORNING,
+        var task = app.catalog.definitions.create(new TaskDefinition("Training", 10, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", MissedOccurrenceMode.ACCUMULATE, List.of(step)));
         clock.date = today.plusDays(1);
@@ -284,7 +290,7 @@ public final class XpComboRobolectricTest {
     }
 
     @Test public void rewardProjectionsRequireATransactionAndRollbackWithTheLedgerInsert() {
-        var task = app.catalog.create.execute(TaskDefinition.basic("Termin", TaskSlot.MORNING,
+        var task = app.catalog.definitions.create(TaskDefinition.basic("Termin", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of()));
         commands.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(task);
@@ -303,7 +309,7 @@ public final class XpComboRobolectricTest {
     }
 
     @Test public void overflowRollsBackTheEntireCompletionAndRetryCreditsOnlyOnce() {
-        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+        var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
         commands.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(task);
@@ -329,7 +335,7 @@ public final class XpComboRobolectricTest {
     }
 
     @Test public void firstEarningWritesOnlyTheFinalComboForEachBooking() {
-        var task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+        var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
         commands.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(task);
@@ -352,7 +358,7 @@ public final class XpComboRobolectricTest {
         var task = new TaskDefinition("Routine", 10, TaskSlot.MORNING, Recurrence.DAILY,
                 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", definitions);
-        var taskId = app.catalog.create.execute(task);
+        var taskId = app.catalog.definitions.create(task);
         commands.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(taskId);
         var steps = repository.steps.occurrenceSteps(occurrence.id);
@@ -373,7 +379,7 @@ public final class XpComboRobolectricTest {
 
     @Test public void stepAndRoutineUseTheirOwnFactorsAndTodayUndoIsExact() {
         de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
+        repository.definitions(clock, ids).create(
                 TaskDefinition.basic("Routine", TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, Collections.singletonList("Schritt")));
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
@@ -441,7 +447,7 @@ public final class XpComboRobolectricTest {
         app = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
                 ComboPolicySource.defaults());
         commands = app.today;
-        app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+        app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Arrays.asList("Altbestand", "Neu")));
         commands.materializeDue.execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
@@ -493,7 +499,7 @@ public final class XpComboRobolectricTest {
 
     @Test public void restCompletionOnlyFillsBeforeSeparateHarvest() {
         de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
+        repository.definitions(clock, ids).create(
                 TaskDefinition.basic("Routine", TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, Arrays.asList("Eins", "Zwei")));
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
@@ -513,7 +519,7 @@ public final class XpComboRobolectricTest {
 
     @Test public void widgetStyleCompletionFillsAndHarvestsAtomically() {
         de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
+        repository.definitions(clock, ids).create(
                 TaskDefinition.basic("Routine", TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, Arrays.asList("Eins", "Zwei")));
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
@@ -531,7 +537,7 @@ public final class XpComboRobolectricTest {
     @Test public void lateCompletionKeepsXpPolicyAndEarnsTheSameComboGain() {
         de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
         clock.date = today.minusDays(6);
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
+        repository.definitions(clock, ids).create(
                 TaskDefinition.basic("Verspätet", TaskSlot.MORNING, Recurrence.ONCE,
                         1, 0, Collections.emptyList()));
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
@@ -550,7 +556,7 @@ public final class XpComboRobolectricTest {
     @Test public void lateRoutineStepEarnsTheSameComboGain() {
         de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
         clock.date = today.minusDays(1);
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
+        repository.definitions(clock, ids).create(
                 TaskDefinition.basic("Routine", TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, Collections.singletonList("Schritt")));
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
@@ -567,7 +573,7 @@ public final class XpComboRobolectricTest {
 
     @Test public void onTimeSingleTaskUsesOneFactorAndConfiguredDefaultGain() {
         de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
+        repository.definitions(clock, ids).create(
                 TaskDefinition.basic("Heute", TaskSlot.MORNING, Recurrence.ONCE,
                         1, 0, Collections.emptyList()));
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
@@ -822,7 +828,7 @@ public final class XpComboRobolectricTest {
         PendingIntent previousAlarm = timerAlarm(context, previousTimer);
         assertTrue(hasAlarm(alarms, previousAlarm));
         assertNotNull(database.timers().find(previousTimer.id));
-        TaskId other = app.catalog.create.execute(TaskDefinition.basic("Widget-Ziel",
+        TaskId other = app.catalog.definitions.create(TaskDefinition.basic("Widget-Ziel",
                 TaskSlot.EVENING, Recurrence.ONCE, 1, 0, List.of()));
         commands.materializeDue.execute();
         String widgetId = repository.today.openOccurrence(other, TaskSlot.EVENING).id;
@@ -1006,7 +1012,7 @@ public final class XpComboRobolectricTest {
 
     private BinarySource binaryRolloverSource() {
         clock.date = today.minusDays(1);
-        TaskId task = app.catalog.create.execute(TaskDefinition.basic("Binär",
+        TaskId task = app.catalog.definitions.create(TaskDefinition.basic("Binär",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Erster", "Zweiter")));
         commands.materializeDue.execute();
         Occurrence source = repository.today.openOccurrence(task);
@@ -1134,7 +1140,7 @@ public final class XpComboRobolectricTest {
 
         String widgetId = null;
         if (widget) {
-            TaskId other = app.catalog.create.execute(TaskDefinition.basic("Widget-Ziel",
+            TaskId other = app.catalog.definitions.create(TaskDefinition.basic("Widget-Ziel",
                     TaskSlot.EVENING, Recurrence.ONCE, 1, 0, List.of()));
             commands.materializeDue.execute();
             widgetId = repository.today.openOccurrence(other, TaskSlot.EVENING).id;
@@ -1244,7 +1250,7 @@ public final class XpComboRobolectricTest {
         TaskDefinition task = new TaskDefinition("Quantitativ", 10, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", Collections.singletonList(step));
-        new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(task);
+        repository.definitions(clock, ids).create(task);
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
     }
 

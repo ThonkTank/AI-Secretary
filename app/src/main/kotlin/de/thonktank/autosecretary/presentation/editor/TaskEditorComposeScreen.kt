@@ -67,6 +67,7 @@ fun TaskEditorComposeScreen(
     modifier: Modifier = Modifier,
     contentTopInset: Dp = 0.dp,
     contentBottomInset: Dp = 0.dp,
+    previewOnly: Boolean = false,
 ) {
     if (!state.open || state.loading) return
     val context = LocalContext.current
@@ -108,7 +109,7 @@ fun TaskEditorComposeScreen(
                 onAction = onAction,
                 modifier = Modifier.weight(1f),
             )
-            EditorFooter(state, palette, layout, onAction)
+            EditorFooter(state, palette, layout, onAction, previewOnly)
         }
         if (state.feedback.prompt != EditorUiState.Prompt.NONE) {
             EditorPrompt(state, palette, layout, onAction)
@@ -275,6 +276,7 @@ private fun EditorFooter(
     palette: DayPalette,
     layout: EditorLayout,
     onAction: (TaskEditorAction) -> Unit,
+    previewOnly: Boolean,
 ) {
     val detail = state.navigation.expandedStepId != null
     val primaryText = stringResource(
@@ -287,7 +289,8 @@ private fun EditorFooter(
     )
     val primary: @Composable () -> Unit = {
         EditorButton(
-            text = primaryText,
+            text = if (previewOnly && !detail && state.navigation.page == EditorUiState.Page.SUMMARY)
+                "Zur Vorschau" else primaryText,
             palette = palette,
             onClick = {
                 when {
@@ -324,7 +327,7 @@ private fun EditorFooter(
                 onClick = { state.navigation.expandedStepId?.let { onAction(TaskEditorAction.removeStep(it)) } },
                 destructive = true,
             )
-            state.navigation.page == EditorUiState.Page.SUMMARY && state.taskId != null -> EditorButton(
+            !previewOnly && state.navigation.page == EditorUiState.Page.SUMMARY && state.taskId != null -> EditorButton(
                 text = stringResource(R.string.action_delete),
                 palette = palette,
                 onClick = { onAction(TaskEditorAction.requestDelete()) },

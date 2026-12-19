@@ -14,6 +14,21 @@ import static org.junit.Assert.assertEquals;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public final class TodayRequestSavedStateAdapterTest {
+    @Test public void obsoleteMoveDialogIsSkippedWithoutLosingTheNextMenu() {
+        var adapter = new TodayRequestSavedStateAdapter();
+        var target = TaskActionTarget.of("task", TodayItemTarget.occurrence("occ"), "Titel",
+                TaskSlot.MORNING, false, false);
+        Bundle saved = adapter.encode(List.of(
+                TodayRequest.task("old", TodayRequest.Kind.TASK_MENU, target),
+                TodayRequest.task("next", TodayRequest.Kind.TASK_MENU, target)));
+        ArrayList<Bundle> items = saved.getParcelableArrayList("items");
+        items.get(0).putString("kind", "CHOOSE_MOVE");
+        List<TodayRequest> restored = adapter.decode(saved);
+        assertEquals(1, restored.size());
+        assertEquals("next", restored.get(0).id);
+        assertEquals(TodayRequest.Kind.TASK_MENU, restored.get(0).kind);
+    }
+
     @Test public void invalidDayDropsOnlyItsOwnRequest() {
         var adapter = new TodayRequestSavedStateAdapter();
         var target = TaskActionTarget.of("task", TodayItemTarget.occurrence("occ"), "Titel",

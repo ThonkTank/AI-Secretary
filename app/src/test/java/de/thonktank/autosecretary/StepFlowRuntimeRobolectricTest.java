@@ -53,7 +53,7 @@ public final class StepFlowRuntimeRobolectricTest {
         };
         useCases = new ApplicationUseCaseComposition(database, clock, moments, ids,
                 de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());
-        useCases.catalog.create.execute(laundryTask());
+        useCases.catalog.definitions.create(laundryTask());
         task = repository.catalog.allTasks().get(0);
         useCases.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 3));
         assertTrue(useCases.today.materializeDue.execute());
@@ -214,7 +214,7 @@ public final class StepFlowRuntimeRobolectricTest {
     }
 
     @Test public void deferMovesOnlySheetBehindNormalWork() {
-        useCases.catalog.create.execute(TaskDefinition.basic("Abwasch", TaskSlot.MORNING,
+        useCases.catalog.definitions.create(TaskDefinition.basic("Abwasch", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.singletonList("Spülen")));
         useCases.today.materializeDue.execute();
         String sheetId = useCases.today.loadDashboard.execute(TODAY)
@@ -230,7 +230,7 @@ public final class StepFlowRuntimeRobolectricTest {
     }
 
     @Test public void normalAndFlowCardsShareLaterAndTitleOrderingWithoutStartingWork() {
-        useCases.catalog.create.execute(TaskDefinition.basic("Abwasch", TaskSlot.MORNING,
+        useCases.catalog.definitions.create(TaskDefinition.basic("Abwasch", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.singletonList("Spülen")));
         useCases.today.materializeDue.execute();
         String normal = repository.today.openOccurrences().get(0).id;
@@ -253,9 +253,9 @@ public final class StepFlowRuntimeRobolectricTest {
     }
 
     @Test public void mixedQueueUsesCanonicalRanksWithPartiallyAndFullyDeferredSteps() {
-        TaskId fullTask = useCases.catalog.create.execute(TaskDefinition.basic("Ganz zurückgestellt",
+        TaskId fullTask = useCases.catalog.definitions.create(TaskDefinition.basic("Ganz zurückgestellt",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Einzelschritt")));
-        TaskId partialTask = useCases.catalog.create.execute(TaskDefinition.basic("Teilweise zurückgestellt",
+        TaskId partialTask = useCases.catalog.definitions.create(TaskDefinition.basic("Teilweise zurückgestellt",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Erster", "Zweiter")));
         useCases.today.materializeDue.execute();
         var full = repository.today.openOccurrence(fullTask);

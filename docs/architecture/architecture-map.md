@@ -139,9 +139,27 @@ enthält auch den Schutz durch eine Zurückstellung der Ausführung oder eines S
 Der Transaktionsbesitzer erfasst die Timer aller Kandidaten gemeinsam. Für ungeschützte
 Ausführungen lädt die Abrechnung Aufgaben und Schrittsalden gebündelt. Bei `ACCUMULATE`
 bleiben Rückstände mit aktiver Schrittbuchung am Planungstag offen. Erst für die übrigen
-Kandidaten lädt sie Schritte und Ergebnisse. Die Abrechnung behält die Kandidatenreihenfolge
-bei, weil mehrere Ausführungen dieselben Kombo-Konten verändern können. Ein Fehler
-rollt den gesamten Durchlauf zurück.
+Kandidaten lädt sie Schritte und Ergebnisse.
+
+[CompletionBatch](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/CompletionBatch.java)
+verarbeitet alle Kandidaten in ihrer ursprünglichen Reihenfolge. Der manuelle Abschluss
+verwendet denselben Pfad für eine Ausführung. Innerhalb der Schreibtransaktion lädt
+`RewardAccounting.Batch` die beteiligten Konten und die Ursprünge fortgesetzter
+Ausführungen in Gruppen. Die erste Kopfbuchung liest den Gesamtstand. Jede weitere
+Buchung verwendet die bereits fortgeschriebenen XP und Kombopunkte. Die einzelnen
+Buchungen und ihre Kennungen bleiben erhalten.
+
+Erst nach den Abschlüssen erhält der `ScheduleProjector` je betroffener Aufgabe
+den Offenstatus und das Datumspaar der letzten Ernte. Bei gleichem Abschlussdatum
+zählt der spätere geplante Termin. Ablaufschritte zählen für beide Angaben nicht.
+So schreibt der Abschluss den Aufgabenstand einmal je Aufgabe und lässt den
+Planungsfortschritt unverändert. Ein Fehler bis zum letzten Update rollt den gesamten
+Durchlauf zurück. Beim Wiederholen beginnen die Berechnungen mit dem gespeicherten Stand.
+
+Die Zahl der Leseabfragen wächst an den SQLite-Parametergrenzen. SQLite verarbeitet
+weiterhin die zugehörigen Historien und Vorgängerketten. Die Zahl der Buchungen
+wächst mit der tatsächlich abgerechneten Arbeit.
+[Abfragegrenzen, Reihenfolge und Rollback](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
 Beim Rückgängigmachen von „Für heute beenden“ im Modus
 `COLLAPSE` zählt jede offene Ausführung derselben Aufgabe im selben Tagesabschnitt,
@@ -151,8 +169,13 @@ einschließlich Ablaufschritten. [Abfrage- und Konflikttests](../../app/src/test
 und weiteren Rückständen. Für Verschieben, Widget und Assistent liest
 [LoadTodayQueue](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/LoadTodayQueue.java)
 zunächst nur die Felder für die Reihenfolge, die fortlaufenden Bedingungen und die
-Ziele der Ablaufblätter. Beide Wege verwenden `TodayQueue.AccumulatedSlots` für die
-älteste Ausführung pro Abschnitt und `TodayQueue` für Platzierungen und Sichtbarkeit.
+Ziele der Ablaufblätter. Bei `ACCUMULATE` liefert Room für diese Tagesfolge nur die
+Kandidaten des ältesten offenen Tages je Aufgabe und Abschnitt. Bei Gleichstand
+entscheiden Sortierwert und Java-ID-Reihenfolge. Beide Wege verwenden
+`TodayQueue.AccumulatedSlots` für die älteste Ausführung pro Abschnitt und
+`TodayQueue` für Platzierungen und Sichtbarkeit. Wird die erste Ausführung
+ausgeblendet, rückt am selben Tag kein späterer Rückstand nach.
+[Vergleich mit der vollständigen Liste](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
 Bei einer Zurückstellung einzelner Schritte braucht die Auswahl die offenen Schritt-IDs.
 Für normale Schritte gilt dabei wie beim Zurückstellen selbst `StepDao.IS_OPEN`.
 Ein vollständig erfasster Satzplan zählt auch bei einem alten offenen Flag als erledigt.
@@ -214,7 +237,16 @@ Gegenbuchung vorliegt. Die [Room-Tests](../../app/src/test/java/de/thonktank/aut
 vergleichen beide Projektionen mit der geordneten Historie und prüfen Abfragepläne,
 lange Korrekturfolgen und die SQLite-Parametergrenze.
 
-Bei der Tagesvorbereitung zählt `DueDatePlanner` freie Termine je Aufgabe über alle
+Bei der Tagesvorbereitung liest [OpenWork](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/model/OpenWork.java)
+je Aufgabe und Abschnitt das früheste offene Datum und den höchsten Sortierwert.
+Damit bleiben offene Einzelaufgaben aktiv, der Timerabgleich erkennt ältere Arbeit
+und neue Einträge berücksichtigen auch frühere Platzierungen und Ablaufschritte.
+In derselben Transaktion lädt Room die einzelnen Ausführungen für Terminkollisionen,
+heutige Tagesabschlüsse und Überträge. Bei `COLLAPSE` können die jüngste offene
+Ausführung und die jüngste Ausführung insgesamt verschieden sein. Unter gleich
+datierten offenen Ausführungen entscheidet die Speicherreihenfolge.
+
+`DueDatePlanner` zählt freie Termine je Aufgabe über alle
 Tagesabschnitte. Belegte Termine verbrauchen kein Restkontingent. Die Planung merkt sich
 Kollisionen, betroffene Abschnitte, Anzahl und nächsten Termin. Aus denselben Eingaben
 kann sie die Termine in Kalenderreihenfolge erneut durchlaufen, ohne die gesamte Folge
@@ -235,7 +267,8 @@ erzeugt ein weiterer Durchlauf die Kombo-Verpflichtungen aller echten Termine f�
 gemeinsame Ausführung. Überträge erzeugen keine neuen Verpflichtungen. Ab 512 Zeilen
 beginnt mit dem nächsten Termin oder Übertrag eine neue Schreibgruppe. Ein einzelner
 Termin kann größer sein. `MaterializeDueOccurrences` schreibt alle Gruppen und den
-Planungsfortschritt in derselben Transaktion.
+Planungsfortschritt in derselben Transaktion. Für den Fortschritt aktualisiert Room
+nur `nextDueOn` und `remainingCount`.
 [Abfrageumfang, Rangfolge und Rollback](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
 Pro Aufgabe, Startschritt und Abschnitt kann genau ein Ablaufangebot warten.
@@ -370,7 +403,7 @@ Der Auftrag gibt die berechnete Reihenfolge nach dem Schreiben direkt zurück.
 Die [Room-Vergleichstests](../../app/src/test/java/de/thonktank/autosecretary/StepExecutionReadTest.java)
 prüfen Buchungen gegen die vollständige Historie, Abfragepläne und die gespeicherte Reihenfolge.
 
-Bei einem Sammelabschluss hält `CompletionSnapshot.Batch` Aufgabe, Ausführung, Tag, Schritte
+Bei einem Sammelabschluss hält `CompletionSnapshot.Before` Aufgabe, Ausführung, Tag, Schritte
 und `RewardLedger` innerhalb der Transaktion zusammen. Room liefert je wirksamer Ausführung
 und Schritt die vorzeichenbehafteten XP und Kombopunkte, den letzten gesetzten Gefäßplan
 und den Tag des letzten aktiven Originals. Eine Gegenbuchung zählt dafür nur beim selben
@@ -432,7 +465,7 @@ kann damit keinen anderen offenen Tag erfüllen. „Zusammenfassen“ berücksic
 den bisherigen Rückstand der ursprünglichen Tageszeit. Später direkt derselben Ausführung
 zugeordnete Termine bleiben auch nach einem Wechsel der Tageszeit erreichbar.
 
-Room folgt einer Fortsetzung in einer rekursiven Abfrage. Fehlende, zyklische oder
+Room folgt den Vorgängerketten einer Gruppe in einer rekursiven Abfrage. Fehlende, zyklische oder
 fachlich fremde Vorgänger liefern keinen Ursprung und lösen keinen Termin auf.
 In derselben Transaktion wie die XP-Buchung wechselt Room den Zustand aller
 passenden offenen Termine je Kontengruppe mit einem Update. Rückgängig öffnet
@@ -508,7 +541,22 @@ lädt eine Aufgabe, die Verwaltung den Bestand. Bei einer Bestätigung lädt der
 alle betroffenen Einträge gemeinsam in der Schreibtransaktion. Er prüft sämtliche
 Fingerabdrücke vor dem ersten Schreiben und verwendet die geprüften Einträge für die
 Änderungen in Vorschlagsreihenfolge. Jede Aufgabe kommt höchstens einmal im Vorschlag vor.
-[Bestätigung und Wiederholung mit 20 Aufgaben](../../app/src/test/java/de/thonktank/autosecretary/AgentTaskIntegrationRobolectricTest.java)
+
+[TaskDefinitions](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/TaskDefinitions.java)
+bindet den Planungstag beim Eintritt in die Schreibtransaktion. Einzeländerungen und
+bestätigte Vorschläge verwenden dieselben Operationen für Anlegen, Ändern und Löschen.
+Der Ablaufeditor nutzt die gemeinsame Anlage und speichert den Graphen im selben Commit.
+Beim Verlängern ausgeschöpfter Reihen mit gleichem Rhythmus liest Room die letzten echten
+Planungstermine gemeinsam je Aufgabe. Vor dem Löschen erfasst Room die zugehörigen Timer
+in einer Abfrage. Erst der äußere Commit gibt die Änderungen an den Timerdienst weiter.
+
+[DefinitionOrder](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/schedule/DefinitionOrder.java)
+liest den höchsten Rang im Katalog und je Tagesabschnitt erst beim ersten Anhängen.
+So zählt eine vorherige Löschung bereits mit. Eine spätere Änderung kann die neue
+Platzierung wegen der eindeutigen Ziele im Auftrag nicht entfernen. Der nächste Auftrag
+liest die Ränge erneut. Das Verschieben bestehender Platzierungen mit Abgleich offener
+Ausführungen bleibt bei `TaskScheduleService`.
+[Bestätigung und Wiederholung mit 100 Aufgaben](../../app/src/test/java/de/thonktank/autosecretary/AgentTaskIntegrationRobolectricTest.java)
 
 `TaskTemplates` gleicht die Schrittvorlagen für Aufgaben und Abläufe nach ID und
 vollständigem Schrittwert einschließlich Position ab. Neue Vorlagen werden eingefügt,

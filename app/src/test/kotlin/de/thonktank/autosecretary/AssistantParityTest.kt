@@ -2,8 +2,12 @@ package de.thonktank.autosecretary
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import de.thonktank.autosecretary.agent.AssistantReview
-import de.thonktank.autosecretary.agent.ReviewRow
+import de.thonktank.autosecretary.agent.ReviewCodec
+import de.thonktank.autosecretary.agent.FormInterpreter
+import de.thonktank.autosecretary.agent.RoomAssistantTaskLookup
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicBoolean
 import de.thonktank.autosecretary.domain.model.*
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource
 import de.thonktank.autosecretary.editor.TaskEditorStateReducer
@@ -80,19 +84,43 @@ class AssistantParityTest {
 
     @Test fun fiftyTasksAnd137StepsHaveTheSameStoredValuesAndTodayOccurrences() {
         val drafts = (0 until 50).map(::manual)
-        val review = AssistantReview("test", 0, drafts.map {
-            ReviewRow(AgentTaskOperation.Kind.CREATE, it.title, it)
-        })
-        assertEquals(137, review.rows.sumOf { it.draft.steps.size })
         val editorDb = database()
         val assistantDb = database()
         try {
             val editor = app(editorDb)
             val agent = app(assistantDb)
+            val language = FormInterpreter(RoomAssistantTaskLookup(assistantDb.catalog(),
+                agent.catalog.loadAgentTaskCatalog), clock.today(), TaskSlot.MIDDAY)
+            val input = drafts.indices.joinToString("\n\n") { request(it) }
+            assertTrue(input.length > 5068)
+            // Repeatable CI contract. Real weights are exercised separately in the installed app.
+            val review = requireNotNull(language.interpret(input, null, AtomicBoolean(), { _, _ -> }) { prompt, _ ->
+                val reply = JSONArray()
+                drafts.indices.filter { prompt.contains(request(it)) }.forEach { i ->
+                    val task = JSONObject().put("neu", "Training $i").put("Dauer", "${45 + i} Minuten")
+                        .put("Notiz", "Plan $i")
+                    when (i % 4) {
+                        0 -> task.put("Rhythmus", "einmalig").put("Tageszeit", "abends").put("bis", "morgen")
+                        1 -> task.put("Wochentage", "Mo, Mi und Fr").put("Tageszeit", "morgens").put("Wochen", "6")
+                        2 -> task.put("Intervall", "14").put("Tageszeit", "morgens").put("Anzahl", "12")
+                        else -> task.put("Rhythmus", "täglich").put("Tageszeit", "morgens und abends")
+                            .put("Rückstand", "sammeln")
+                    }
+                    reply.put(task)
+                    reply.put(JSONObject().put("Schritt", "Aufwärmen").put("Dauer", "10 Minuten"))
+                    reply.put(JSONObject().put("Schritt", "Bankdrücken").put("Sätze", "3")
+                        .put("Wiederholungen", "12").put("Pause", "90 Sekunden").put("Notiz", "Langsam"))
+                    if (i % 4 != 0) reply.put(JSONObject().put("Schritt", "Rudern")
+                        .put("Wiederholungen", "10").put("Wochentage", "Montag"))
+                }
+                reply.toString()
+            })
+            assertEquals(50, review.rows.size)
+            assertEquals(137, review.rows.sumOf { it.draft.steps.size })
             drafts.forEachIndexed { index, draft ->
                 editor.catalog.saveTaskConfiguration.createOnce("manual-$index", draft.definition())
             }
-            val change = review.changeSet(clock.today())
+            val change = ReviewCodec.decode(ReviewCodec.encode(review)).changeSet(clock.today())
             val result = agent.catalog.applyAgentTaskChangeSet.execute(change)
             assertEquals(50, result.createdTaskIds.size)
             assertEquals(result.createdTaskIds, agent.catalog.applyAgentTaskChangeSet.execute(change).createdTaskIds)
@@ -112,5 +140,17 @@ class AssistantParityTest {
             editorDb.close()
             assistantDb.close()
         }
+    }
+
+    private fun request(index: Int): String {
+        val whenDue = when (index % 4) {
+            0 -> "einmalig abends bis morgen"
+            1 -> "Mo, Mi und Fr morgens für 6 Wochen"
+            2 -> "alle 14 Tage morgens, 12 Termine"
+            else -> "täglich morgens und abends, Rückstände sammeln"
+        }
+        return "Training $index – $whenDue, ${45 + index} Minuten, Notiz: Plan $index\n" +
+            "- Aufwärmen, 10 Minuten\n- Bankdrücken, 3×12, 90 Sekunden Pause, Notiz: Langsam" +
+            if (index % 4 != 0) "\n- Rudern, 10 Wiederholungen, nur montags" else ""
     }
 }
