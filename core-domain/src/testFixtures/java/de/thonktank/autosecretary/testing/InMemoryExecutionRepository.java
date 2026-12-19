@@ -32,7 +32,8 @@ import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
+import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
 import de.thonktank.autosecretary.domain.steps.OpenStepOrder;
 import de.thonktank.autosecretary.domain.steps.StepPositionCompaction;
 import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
@@ -69,7 +70,8 @@ import java.lang.reflect.Proxy;
  */
 public final class InMemoryExecutionRepository implements OccurrenceRepository, RewardRepository, ComboDecayRepository {
     public final CatalogRepository catalog = adapter(CatalogRepository.class);
-    public final StepRepository steps = adapter(StepRepository.class);
+    public final ExecutionStepRepository steps = adapter(ExecutionStepRepository.class);
+    public final StepTemplateRepository stepTemplates = adapter(StepTemplateRepository.class);
     public final OccurrenceRepository today = this;
     public final RewardRepository rewards = this;
     public final TodayPlacementRepository placements = adapter(TodayPlacementRepository.class);
@@ -91,7 +93,7 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
     public Set<String> hiddenToday(LocalDate day) { return java.util.Collections.emptySet(); }
 
     public TaskDefinitions definitions(Clock clock, IdGenerator ids) {
-        return new TaskDefinitions(catalog, steps, today, transactions, clock, ids);
+        return new TaskDefinitions(catalog, stepTemplates, today, transactions, clock, ids);
     }
 
     public TodayExecution execution(Clock clock) {
@@ -287,9 +289,6 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
             if (value.taskId.equals(taskId)) result.add(value);
         result.sort(Comparator.comparingInt(value -> value.position));
         return result;
-    }
-    public synchronized TaskStepTemplate findTemplate(String id) {
-        return templates.get(id);
     }
     public synchronized List<TaskStepTemplate> allTemplates() {
         return templatesFor(new ArrayList<>(tasks.keySet()));
@@ -509,26 +508,11 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
     public synchronized void updateExecutionProgress(OccurrenceStep before, OccurrenceStep step) {
         occurrenceSteps.put(step.id, step);
     }
-    public synchronized List<OpenStepOrder> openStepOrders(TaskId source, TaskId target) {
-        List<OpenStepOrder> result = new ArrayList<>();
-        Map<String, Long> tieOrder = new LinkedHashMap<>();
-        for (String id : occurrenceSteps.keySet()) tieOrder.put(id, (long) tieOrder.size());
-        for (TaskId task : List.of(source, target)) {
-            for (Occurrence row : openOccurrences(task)) {
-                if (row.kind == OccurrenceKind.FLOW_STEP) continue;
-                List<OpenStepOrder.Entry> entries = new ArrayList<>();
-                for (OccurrenceStep step : occurrenceSteps(row.id))
-                    entries.add(new OpenStepOrder.Entry(step.id, step.sourceTemplateId, step.position, tieOrder.get(step.id)));
-                result.add(new OpenStepOrder(task, row.slot, row.id, entries));
-            }
-            if (source.equals(target)) break;
-        }
-        return result;
+    public synchronized int nextTemplatePosition(TaskId id) {
+        return templates(id).stream().mapToInt(row -> row.position).max().orElse(-1) + 1;
     }
-
-    public synchronized void relocateOccurrenceStep(String stepId, String occurrenceId, int position) {
-        OccurrenceStep step = occurrenceSteps.get(stepId);
-        if (step != null) occurrenceSteps.put(stepId, step.relocate(occurrenceId, position));
+    public synchronized int nextExecutionPosition(String id) {
+        return occurrenceSteps(id).stream().mapToInt(row -> row.position).max().orElse(-1) + 1;
     }
     public synchronized void deleteOccurrenceStep(String id) {
         occurrenceSteps.remove(id);

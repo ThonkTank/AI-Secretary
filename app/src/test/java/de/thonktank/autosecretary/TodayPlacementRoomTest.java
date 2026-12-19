@@ -929,9 +929,9 @@ public final class TodayPlacementRoomTest {
         app.today.steps.recordRepetitionResult(a, 5);
         app.today.steps.toggleStep(c);
         // Model a persisted reordered list with gaps, not a malformed template definition.
-        repository.steps.relocateOccurrenceStep(a, original.id, 9);
-        repository.steps.relocateOccurrenceStep(c, original.id, 4);
-        repository.steps.relocateOccurrenceStep(interval, original.id, 6);
+        repository.transfers.relocateOccurrenceStep(a, original.id, 9);
+        repository.transfers.relocateOccurrenceStep(c, original.id, 4);
+        repository.transfers.relocateOccurrenceStep(interval, original.id, 6);
         LocalDate returnOn = date.plusDays(2);
         repository.placements.putResumption(
                 TaskResumption.deferUntil(

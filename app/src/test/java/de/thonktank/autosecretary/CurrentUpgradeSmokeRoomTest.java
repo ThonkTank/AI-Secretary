@@ -727,7 +727,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                 var useCases = new ApplicationUseCaseComposition(database, clock,
                         () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
                 var taskId = de.thonktank.autosecretary.domain.model.TaskId.of(task);
-                assertEquals(List.of(0, 1, 2), repository.steps.templates(taskId).stream()
+                assertEquals(List.of(0, 1, 2), repository.stepTemplates.templates(taskId).stream()
                         .map(row -> row.position).toList());
                 assertEquals(expectedTarget, rows(sql, targetRows));
                 assertEquals(expectedOther, rows(sql, otherRows));
@@ -749,13 +749,13 @@ public final class CurrentUpgradeSmokeRoomTest {
                 var taskId = de.thonktank.autosecretary.domain.model.TaskId.of(task);
                 assertEquals(expectedTarget, rows(sql, targetRows));
                 var move = new de.thonktank.autosecretary.domain.steps.TransferTaskSteps(
-                        repository.catalog, repository.steps, repository.rewards, repository.transactions);
+                        repository.catalog::findTask, repository.transfers, repository.rewards, repository.transactions);
                 var result = move.execute(new de.thonktank.autosecretary.domain.steps.StepMoveRequest(
                         de.thonktank.autosecretary.domain.model.TaskStepId.of("template-c"), taskId,
                         java.util.Optional.of(de.thonktank.autosecretary.domain.model.TaskStepId.of("template-a"))));
                 assertEquals(de.thonktank.autosecretary.domain.steps.StepTransferResult.DEFINITION_AND_TODAY_MOVED, result);
                 assertEquals(List.of("template-c", "template-a", "template-b"),
-                        repository.steps.templates(taskId).stream().map(row -> row.id).toList());
+                        repository.stepTemplates.templates(taskId).stream().map(row -> row.id).toList());
                 assertEquals(List.of("snapshot-c", "snapshot-a", "snapshot-b"),
                         repository.steps.occurrenceSteps(target).stream().map(row -> row.id).toList());
                 assertEquals(expectedOther, rows(sql, otherRows));

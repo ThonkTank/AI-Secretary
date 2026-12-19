@@ -10,7 +10,10 @@ import de.thonktank.autosecretary.data.local.CatalogDao;
 import de.thonktank.autosecretary.data.local.FlowDao;
 import de.thonktank.autosecretary.data.local.FlowDefinitionDao;
 import de.thonktank.autosecretary.data.local.FlowRunDao;
-import de.thonktank.autosecretary.data.local.StepDao;
+import de.thonktank.autosecretary.data.local.ExecutionStepDao;
+import de.thonktank.autosecretary.data.local.StepTemplateDao;
+import de.thonktank.autosecretary.data.local.StepTransferDao;
+import de.thonktank.autosecretary.data.local.StepEditDao;
 import de.thonktank.autosecretary.data.local.OccurrenceDao;
 import de.thonktank.autosecretary.data.local.RewardDao;
 import de.thonktank.autosecretary.data.local.TodayPlacementDao;
@@ -51,7 +54,10 @@ import androidx.room.RoomDatabase;
         exportSchema = true)
 public abstract class AppDatabase extends RoomDatabase {
     public abstract CatalogDao catalog();
-    public abstract StepDao steps();
+    public abstract ExecutionStepDao steps();
+    public abstract StepTemplateDao stepTemplates();
+    public abstract StepTransferDao stepTransfers();
+    public abstract StepEditDao stepEdits();
     public abstract OccurrenceDao occurrences();
     public abstract RewardDao rewards();
     public abstract TodayPlacementDao todayPlacements();

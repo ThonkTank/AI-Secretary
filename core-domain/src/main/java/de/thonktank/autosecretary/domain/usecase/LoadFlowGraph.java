@@ -8,12 +8,12 @@ import java.util.*;
 /** Loads one coherent editor revision, including the shared capacity catalog. */
 public final class LoadFlowGraph {
     private final CatalogRepository tasks;
-    private final StepRepository steps;
+    private final StepTemplateReader steps;
     private final FlowRepository resources;
     private final FlowGraphDefinitionRepository graphs;
     private final TransactionRunner transactions;
 
-    public LoadFlowGraph(CatalogRepository tasks, StepRepository steps, FlowRepository resources,
+    public LoadFlowGraph(CatalogRepository tasks, StepTemplateReader steps, FlowRepository resources,
                          FlowGraphDefinitionRepository graphs, TransactionRunner transactions) {
         this.tasks = tasks; this.steps = steps; this.resources = resources;
         this.graphs = graphs; this.transactions = transactions;

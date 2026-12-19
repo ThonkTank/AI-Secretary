@@ -829,7 +829,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 repository.steps.occurrenceSteps(occurrence).stream()
                         .map(step -> step.text).collect(java.util.stream.Collectors.toList()));
         assertEquals(Arrays.asList("Erster", "Zweiter", "Dritter"),
-                repository.steps.templates(task).stream()
+                repository.stepTemplates.templates(task).stream()
                         .map(step -> step.text).collect(java.util.stream.Collectors.toList()));
     }
 
@@ -849,8 +849,8 @@ public final class TodayActionIntegrationRobolectricTest {
         reopen();
         assertNull(repository.steps.findOccurrenceStep(removed));
         assertEquals(retained, repository.steps.occurrenceSteps(occurrence).get(0).id);
-        assertEquals(1, repository.steps.templates(task).size());
-        assertEquals("Behalten", repository.steps.templates(task).get(0).text);
+        assertEquals(1, repository.stepTemplates.templates(task).size());
+        assertEquals("Behalten", repository.stepTemplates.templates(task).get(0).text);
         assertEquals(de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.UNAVAILABLE,
                 useCases.today.removeTodayStep.execute(removed));
     }
@@ -885,7 +885,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertNotNull(other);
         mount();
         var rows = repository.steps.occurrenceSteps(target.id);
-        var templates = repository.steps.templates(task);
+        var templates = repository.stepTemplates.templates(task);
         var otherBefore = repository.steps.occurrenceSteps(other.id);
         assertEquals(3, otherBefore.size());
         var removed = rows.get(removedIndex);
@@ -902,10 +902,10 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED,
                 useCases.today.removeTodayStep.execute(removed.id));
         reopen();
-        var remainingTemplates = repository.steps.templates(task);
+        var remainingTemplates = repository.stepTemplates.templates(task);
         var remainingRows = repository.steps.occurrenceSteps(target.id);
         assertNull(repository.steps.findOccurrenceStep(removed.id));
-        assertNull(repository.steps.findTemplate(removed.sourceTemplateId));
+        assertNull(repository.findTemplate(removed.sourceTemplateId));
         assertEquals(templates.stream().filter(row -> !row.id.equals(removed.sourceTemplateId))
                         .map(row -> row.id).collect(java.util.stream.Collectors.toList()),
                 remainingTemplates.stream().map(row -> row.id).collect(java.util.stream.Collectors.toList()));
@@ -941,7 +941,7 @@ public final class TodayActionIntegrationRobolectricTest {
         useCases.today.materializeDue.execute();
         var target = repository.today.openOccurrence(task, TaskSlot.MORNING);
         var other = repository.today.openOccurrence(task, TaskSlot.EVENING);
-        var initial = repository.steps.templates(task);
+        var initial = repository.stepTemplates.templates(task);
         assertEquals(de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED,
                 useCases.today.removeTodayStep.execute(repository.steps.occurrenceSteps(target.id).get(0).id));
         reopen();
@@ -989,12 +989,12 @@ public final class TodayActionIntegrationRobolectricTest {
                 sqlite.execSQL("DROP TRIGGER reject_" + table + "_" + operation);
 
         var move = new de.thonktank.autosecretary.domain.steps.TransferTaskSteps(
-                repository.catalog, repository.steps, repository.rewards, repository.transactions);
+                repository.catalog::findTask, repository.transfers, repository.rewards, repository.transactions);
         var result = move.execute(new de.thonktank.autosecretary.domain.steps.StepMoveRequest(
                 TaskStepId.of(initial.get(2).id), task, Optional.of(TaskStepId.of(initial.get(1).id))));
         assertEquals(de.thonktank.autosecretary.domain.steps.StepTransferResult.DEFINITION_AND_TODAY_MOVED, result);
         assertEquals(List.of(initial.get(2).id, initial.get(1).id),
-                repository.steps.templates(task).stream().map(row -> row.id).toList());
+                repository.stepTemplates.templates(task).stream().map(row -> row.id).toList());
     }
 
     @Test public void removalRollsBackBothOrdersWhenSnapshotPositionWriteFails() {
@@ -1002,7 +1002,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of("A", "B", "C")));
         useCases.today.materializeDue.execute();
         var target = repository.today.openOccurrence(task);
-        var templates = repository.steps.templates(task);
+        var templates = repository.stepTemplates.templates(task);
         var rows = repository.steps.occurrenceSteps(target.id);
         database.getOpenHelper().getWritableDatabase().execSQL(
                 "CREATE TRIGGER reject_snapshot_position BEFORE UPDATE OF position ON occurrence_steps "
@@ -1010,10 +1010,10 @@ public final class TodayActionIntegrationRobolectricTest {
         assertThrows(RuntimeException.class, () -> useCases.today.removeTodayStep.execute(rows.get(0).id));
         reopen();
         assertEquals(templates.stream().map(row -> row.id).toList(),
-                repository.steps.templates(task).stream().map(row -> row.id).toList());
+                repository.stepTemplates.templates(task).stream().map(row -> row.id).toList());
         assertEquals(rows.stream().map(row -> row.id).toList(),
                 repository.steps.occurrenceSteps(target.id).stream().map(row -> row.id).toList());
-        assertEquals(List.of(0, 1, 2), repository.steps.templates(task).stream().map(row -> row.position).toList());
+        assertEquals(List.of(0, 1, 2), repository.stepTemplates.templates(task).stream().map(row -> row.position).toList());
         assertEquals(List.of(0, 1, 2), repository.steps.occurrenceSteps(target.id).stream().map(row -> row.position).toList());
         database.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_snapshot_position");
         assertEquals(de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED,
@@ -1037,7 +1037,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.PROTECTED,
                 useCases.today.removeTodayStep.execute(id));
         assertTrue(repository.steps.findOccurrenceStep(id).done);
-        assertEquals(2, repository.steps.templates(task).size());
+        assertEquals(2, repository.stepTemplates.templates(task).size());
     }
 
     @Test public void morningHarvestUndoLeavesEveningQueueIntact() {

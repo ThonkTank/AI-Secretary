@@ -7,7 +7,7 @@ import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.StepTemplateReader;
 import de.thonktank.autosecretary.domain.repository.TaskCatalogQuery;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
@@ -18,10 +18,10 @@ import java.util.Map;
 
 public final class LoadTaskCatalog implements TaskCatalogQuery {
     private final CatalogRepository catalog;
-    private final StepRepository steps;
+    private final StepTemplateReader steps;
     private final TransactionRunner transactions;
 
-    public LoadTaskCatalog(CatalogRepository catalog, StepRepository steps, TransactionRunner transactions) {
+    public LoadTaskCatalog(CatalogRepository catalog, StepTemplateReader steps, TransactionRunner transactions) {
         this.transactions = transactions;
         this.catalog = catalog;
         this.steps = steps;
@@ -35,7 +35,7 @@ public final class LoadTaskCatalog implements TaskCatalogQuery {
         return transactions.inTransaction(() -> readItem(catalog, steps, id));
     }
 
-    static TaskCatalog.Item readItem(CatalogRepository catalog, StepRepository steps, TaskId id) {
+    static TaskCatalog.Item readItem(CatalogRepository catalog, StepTemplateReader steps, TaskId id) {
         Task task = catalog.findTask(id);
         return task == null ? null : new TaskCatalog.Item(task, steps.templates(id),
                 new TaskSchedule(catalog.scheduleEntries(id)).placements(id));

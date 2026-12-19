@@ -8,6 +8,7 @@ import de.thonktank.autosecretary.domain.model.TaskPriority;
 import de.thonktank.autosecretary.domain.model.TaskOrdering;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 
 import java.time.LocalDate;
@@ -67,6 +68,14 @@ public final class RoomCatalogRepository implements CatalogRepository {
 
     @Override public List<TaskScheduleEntry> activePlacements() {
         return mapScheduleEntries(dao.activePlacements());
+    }
+
+    @Override public List<TaskStepTemplate> planningTemplatesFor(List<TaskId> ids) {
+        List<String> keys = new ArrayList<>();
+        for (TaskId id : ids) keys.add(id.value);
+        List<TaskStepTemplate> result = new ArrayList<>();
+        for (var row : idQueries.byId(keys, dao::planningTemplatesFor)) result.add(mapper.toDomain(row));
+        return result;
     }
 
     @Override public void archiveOnce(TaskId taskId) { dao.archiveOnce(taskId.value); }

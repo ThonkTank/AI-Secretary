@@ -76,7 +76,7 @@ public final class AddTodayStepRobolectricTest {
 
         assertTrue(cases.today.addTodayStep.executeOnce("full-input", selected.id, input));
 
-        TaskStepTemplate template = repository.steps.templates(task).get(1);
+        TaskStepTemplate template = repository.stepTemplates.templates(task).get(1);
         OccurrenceStep created = repository.steps.occurrenceSteps(selected.id).get(1);
         assertEquals("Neu", template.text);
         assertEquals(input.note, template.note);
@@ -110,7 +110,7 @@ public final class AddTodayStepRobolectricTest {
             StepPrescription prescription = StepPrescription.forAmount(amounts.get(index));
             TaskStepDefinition input = step("Variante " + index, 0, prescription, "Notiz " + index, 0, 3);
             assertTrue(cases.today.addTodayStep.executeOnce("amount-" + index, occurrenceId, input));
-            TaskStepTemplate template = repository.steps.templates(task).get(index + 1);
+            TaskStepTemplate template = repository.stepTemplates.templates(task).get(index + 1);
             OccurrenceStep created = repository.steps.occurrenceSteps(occurrenceId).get(index + 1);
             assertEquals(3, template.intervalDays);
             assertEquals(0, template.weekdayMask);
@@ -154,7 +154,7 @@ public final class AddTodayStepRobolectricTest {
                 step("Einmal", 0, StepPrescription.forAmount(StepAmount.none()), "", 4, 0)));
         assertTrue(cases.today.addTodayStep.executeOnce("once-interval", occurrenceId,
                 step("Auch einmal", 0, StepPrescription.forAmount(StepAmount.none()), "", 0, 4)));
-        for (TaskStepTemplate template : repository.steps.templates(task)) {
+        for (TaskStepTemplate template : repository.stepTemplates.templates(task)) {
             assertEquals(0, template.weekdayMask);
             assertEquals(0, template.intervalDays);
         }
@@ -166,18 +166,18 @@ public final class AddTodayStepRobolectricTest {
         List<OccurrenceStep> original = repository.steps.occurrenceSteps(occurrenceId);
         cases.today.moveTodayStep.execute(original.get(2).id, original.get(0).id);
         // An older execution can retain a step whose reusable source was removed elsewhere.
-        repository.steps.deleteTemplates(List.of(original.get(2).sourceTemplateId));
+        repository.stepTemplates.deleteTemplates(List.of(original.get(2).sourceTemplateId));
 
         assertTrue(cases.today.addTodayStep.executeOnce("append", occurrenceId, plain("D", 99)));
 
-        assertEquals(List.of("A", "B", "D"), repository.steps.templates(task).stream()
+        assertEquals(List.of("A", "B", "D"), repository.stepTemplates.templates(task).stream()
                 .map(value -> value.text).collect(Collectors.toList()));
         assertEquals(List.of("C", "A", "B", "D"), titles(occurrenceId));
-        assertEquals(2, repository.steps.templates(task).get(2).position);
+        assertEquals(2, repository.stepTemplates.templates(task).get(2).position);
         assertEquals(3, repository.steps.occurrenceSteps(occurrenceId).get(3).position);
         db.close(); openDatabase();
         assertEquals(List.of("C", "A", "B", "D"), titles(occurrenceId));
-        assertEquals(List.of("A", "B", "D"), repository.steps.templates(task).stream()
+        assertEquals(List.of("A", "B", "D"), repository.stepTemplates.templates(task).stream()
                 .map(value -> value.text).collect(Collectors.toList()));
     }
 
@@ -318,7 +318,7 @@ public final class AddTodayStepRobolectricTest {
         TaskStepDefinition input = plain("Neu", 0);
         List<String> before = allWrites();
         assertThrows(IllegalArgumentException.class, () -> cases.today.addTodayStep.executeOnce(
-                "existing", occurrenceId, repository.steps.templates(task).get(0).definition()));
+                "existing", occurrenceId, repository.stepTemplates.templates(task).get(0).definition()));
         TaskStepDefinition followUp = new TaskStepDefinition(null, 0, "Folge", 0, 0,
                 input.prescription, "", StepActivationKind.FOLLOW_UP);
         assertThrows(IllegalArgumentException.class, () -> cases.today.addTodayStep.executeOnce(
@@ -346,7 +346,7 @@ public final class AddTodayStepRobolectricTest {
         assertTrue(cases.today.addTodayStep.executeOnce("retry", occurrenceId, input));
         assertTrue(cases.today.addTodayStep.wasApplied("retry"));
         assertEquals(List.of("Bestehend", "Wiederholung nach Fehler"), titles(occurrenceId));
-        assertEquals(2, repository.steps.templates(task).size());
+        assertEquals(2, repository.stepTemplates.templates(task).size());
     }
 
     private void assertUnavailable(String requestId, String occurrenceId) {

@@ -854,7 +854,7 @@ public final class XpComboRobolectricTest {
             }
         };
         var materialization = new MaterializeDueOccurrences(repository.catalog,
-                new de.thonktank.autosecretary.data.local.RoomStepRepository(database, app.transactions),
+                new de.thonktank.autosecretary.data.local.RoomExecutionStepRepository(database, app.transactions),
                 repository.today, repository.placements, repository.flows, boundary,
                 clock, () -> "id-" + ++id);
         var preparation = new CurrentDayPreparation(clock, commands.loadDashboard, materialization,
@@ -959,7 +959,7 @@ public final class XpComboRobolectricTest {
             }
         };
         var materialization = new MaterializeDueOccurrences(repository.catalog,
-                new de.thonktank.autosecretary.data.local.RoomStepRepository(database, app.transactions),
+                new de.thonktank.autosecretary.data.local.RoomExecutionStepRepository(database, app.transactions),
                 repository.today, repository.placements, repository.flows, boundary,
                 clock, () -> "id-" + ++id);
         var preparation = new CurrentDayPreparation(clock, commands.loadDashboard, materialization,
@@ -1166,7 +1166,7 @@ public final class XpComboRobolectricTest {
                 }
             };
             materialization = new MaterializeDueOccurrences(repository.catalog,
-                    new de.thonktank.autosecretary.data.local.RoomStepRepository(database, app.transactions),
+                    new de.thonktank.autosecretary.data.local.RoomExecutionStepRepository(database, app.transactions),
                     repository.today, repository.placements, repository.flows, boundary,
                     clock, () -> "id-" + ++id);
         } else {

@@ -54,7 +54,7 @@ public final class StepExecutionReadTest {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, args) -> {
-                    if (sql.startsWith("SELECT") && (sql.contains("reward_bookings")
+                    if (sql.startsWith("SELECT") && (sql.contains("reward_bookings") || sql.contains("task_steps")
                             || sql.contains("occurrence_steps") || sql.contains("repetition_results")))
                         reads.add(new SimpleSQLiteQuery("EXPLAIN QUERY PLAN " + sql, args.toArray()));
                 }, Runnable::run).build();
@@ -81,6 +81,25 @@ public final class StepExecutionReadTest {
 
     @After public void tearDown() { database.close(); }
 
+    @Test public void appendReadsOnlyIndependentPositionMaximaAndReplaySkipsBoth() {
+        var db = database.getOpenHelper().getWritableDatabase();
+        commands.steps.recordRepetitionResult(sets.id, 4);
+        db.execSQL("UPDATE task_steps SET position=12 WHERE id=?", new Object[]{plain.sourceTemplateId});
+        db.execSQL("UPDATE occurrence_steps SET position=7 WHERE id=?", new Object[]{sets.id});
+        var input = StepTestFixtures.definition(null, 0, "Neu", 0, StepAmount.none(), "");
+        reads.clear();
+        assertTrue(commands.addTodayStep.executeOnce("append", occurrence.id, input));
+        var measured = reads.stream().map(SimpleSQLiteQuery::getSql).toList();
+        assertEquals(2, measured.size());
+        assertTrue(measured.toString(), measured.stream().allMatch(sql -> sql.contains("MAX(position)")));
+        assertEquals(13, repository.stepTemplates.templates(occurrence.taskId).get(3).position);
+        assertEquals(8, repository.steps.occurrenceSteps(occurrence.id).get(3).position);
+
+        reads.clear();
+        assertTrue(commands.addTodayStep.executeOnce("append", occurrence.id, input));
+        assertTrue(reads.isEmpty());
+    }
+
     @Test public void editorChecksProgressAndTimersWithIndexedExistenceInOneReadEvenForOrphans() {
         var db = database.getOpenHelper().getWritableDatabase();
         // A non-contiguous result still protects a prescription, even if restoration ignores it.
@@ -100,7 +119,7 @@ public final class StepExecutionReadTest {
         reads.clear();
         assertEquals(RemoveTodayStep.Result.PROTECTED, commands.removeTodayStep.execute(sets.id));
         assertEquals(1, reads.size());
-        database.steps().deleteTemplate(sets.sourceTemplateId);
+        database.stepTemplates().deleteTemplate(sets.sourceTemplateId);
         reads.clear();
         assertTrue(commands.editStep.open(sets.id) instanceof StepNote);
         assertEquals(1, reads.size());

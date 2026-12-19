@@ -192,12 +192,12 @@ public final class PresentationStateRobolectricTest {
         assertNull(value().stepDialog);
         assertEquals("42 kg", tasks.today.editStepNote.load(stepId).note);
         String templateId = repository.steps.findOccurrenceStep(stepId).sourceTemplateId;
-        assertEquals("42 kg", repository.steps.findTemplate(templateId).note);
+        assertEquals("42 kg", repository.findTemplate(templateId).note);
         viewModel.dispatch(TodayAction.editStep(stepId));
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
         viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.note("")); viewModel.saveStepDialog();
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
-        assertEquals("", repository.steps.findTemplate(templateId).note);
+        assertEquals("", repository.findTemplate(templateId).note);
     }
 
     @Test public void quickNoteFailureRetainsDraftAndAllowsRetryAfterRestoration() {
@@ -312,7 +312,7 @@ public final class PresentationStateRobolectricTest {
         worker.runAll();
         ShadowLooper.idleMainLooper();
         viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.title("Entwurf"));
-        database.steps().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
+        database.stepTemplates().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
         viewModel.saveStepDialog();
         StepEditDraft saving = stepDraft();
         assertTrue(saving.saving);
@@ -418,7 +418,7 @@ public final class PresentationStateRobolectricTest {
 
     private String orphanNoteStep() {
         String id = noteStep();
-        database.steps().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
+        database.stepTemplates().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
         return id;
     }
 
@@ -466,7 +466,7 @@ public final class PresentationStateRobolectricTest {
                 4, 0, true, "Fertig", false, false, clock.today(), null, null,
                 clock.today(), 1_024L, false, null, TaskBoundKind.FOREVER, null, null,
                 null, null, ""));
-        repository.steps.insertTemplates(java.util.Arrays.asList(
+        repository.stepTemplates.insertTemplates(java.util.Arrays.asList(
                 de.thonktank.autosecretary.testing.StepTestFixtures.template(
                         "ongoing-a", migratedId, 0, "A"),
                 de.thonktank.autosecretary.testing.StepTestFixtures.template(
@@ -658,8 +658,8 @@ public final class PresentationStateRobolectricTest {
         assertSame(withoutB, editorValue());
         input.accept(TaskEditorAction.save());
 
-        assertEquals(List.of(a, c), repository.steps.templates(taskId).stream().map(step -> step.id).toList());
-        assertEquals(List.of("A", "C"), repository.steps.templates(taskId).stream().map(step -> step.text).toList());
+        assertEquals(List.of(a, c), repository.stepTemplates.templates(taskId).stream().map(step -> step.id).toList());
+        assertEquals(List.of("A", "C"), repository.stepTemplates.templates(taskId).stream().map(step -> step.text).toList());
     }
 
     @Test public void conflictChoicesFromOneRenderedCallbackAccumulateBeforeSave() {

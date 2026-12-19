@@ -8,13 +8,13 @@ import java.util.*;
 /** One save boundary for the dedicated editor. Never edits or cancels an existing execution. */
 public final class SaveFlowGraph {
     private final CatalogRepository tasks;
-    private final StepRepository steps;
+    private final StepTemplateRepository steps;
     private final FlowRepository resources;
     private final FlowGraphDefinitionRepository graphs;
     private final TaskDefinitions taskWriter;
     private final IdGenerator ids;
 
-    public SaveFlowGraph(CatalogRepository tasks, StepRepository steps, FlowRepository resources,
+    public SaveFlowGraph(CatalogRepository tasks, StepTemplateRepository steps, FlowRepository resources,
                         FlowGraphDefinitionRepository graphs,
                         TaskDefinitions taskWriter, IdGenerator ids) {
         this.tasks = tasks; this.steps = steps; this.resources = resources; this.graphs = graphs;

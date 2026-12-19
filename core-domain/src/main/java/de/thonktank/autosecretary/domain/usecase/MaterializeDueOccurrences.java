@@ -10,7 +10,7 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.repository.PlanningCatalog;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
@@ -32,7 +32,7 @@ import java.util.Set;
  */
 public final class MaterializeDueOccurrences {
     private final PlanningCatalog catalog;
-    private final StepRepository steps;
+    private final ExecutionStepRepository steps;
     private final OccurrenceRepository today;
     private final TodayPlacementRepository placements;
     private final TransactionRunner transactions;
@@ -41,14 +41,14 @@ public final class MaterializeDueOccurrences {
     private final MomentSource moments;
     private final FlowRepository flows;
 
-    public MaterializeDueOccurrences(PlanningCatalog catalog, StepRepository steps,
+    public MaterializeDueOccurrences(PlanningCatalog catalog, ExecutionStepRepository steps,
                               OccurrenceRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock, IdGenerator ids) {
         this(catalog, steps, today, placements, flows, transactions, clock,
                 new SystemMomentSource(), ids);
     }
 
-    public MaterializeDueOccurrences(PlanningCatalog catalog, StepRepository steps,
+    public MaterializeDueOccurrences(PlanningCatalog catalog, ExecutionStepRepository steps,
                               OccurrenceRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock,
                               MomentSource moments, IdGenerator ids) {
@@ -104,7 +104,7 @@ public final class MaterializeDueOccurrences {
         var open = today.openWork();
         var occurrences = groupOccurrences(today.planningOccurrences(currentDate));
         List<DueDatePlanner.Plan> plans = DueDatePlanner.throughToday(
-                active, schedule, currentDate, occurrences, steps::planningTemplatesFor);
+                active, schedule, currentDate, occurrences, catalog::planningTemplatesFor);
         boolean hasAccumulatingTasks = active.stream().anyMatch(task ->
                 task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE);
         List<Occurrence> pending = hasAccumulatingTasks

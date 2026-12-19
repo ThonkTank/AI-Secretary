@@ -2,7 +2,8 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
+import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
 import de.thonktank.autosecretary.domain.repository.TaskWriteReceipts;
 import de.thonktank.autosecretary.domain.repository.OccurrenceReader;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
@@ -27,16 +28,19 @@ public final class AddTodayStep {
     }
 
     private final CatalogRepository catalog;
-    private final StepRepository steps;
+    private final StepTemplateRepository templates;
+    private final ExecutionStepRepository steps;
     private final OccurrenceReader today;
     private final TransactionRunner transactions;
     private final IdGenerator ids;
     private final StepSnapshotFactory snapshots;
     private final TaskWriteReceipts receipts;
 
-    public AddTodayStep(CatalogRepository catalog, StepRepository steps, OccurrenceReader today,
-                        TransactionRunner transactions, IdGenerator ids, TaskWriteReceipts receipts) {
+    public AddTodayStep(CatalogRepository catalog, StepTemplateRepository templates, ExecutionStepRepository steps,
+                        OccurrenceReader today, TransactionRunner transactions, IdGenerator ids,
+                        TaskWriteReceipts receipts) {
         this.catalog = catalog;
+        this.templates = templates;
         this.steps = steps;
         this.today = today;
         this.transactions = transactions;
@@ -75,15 +79,13 @@ public final class AddTodayStep {
                 throw new IllegalArgumentException("Ein neuer normaler Schritt ohne Vorlagen-ID ist erforderlich.");
             Context target = available(occurrenceId);
             if (target == null) return false;
-            int templatePosition = steps.templates(target.taskId).stream()
-                    .mapToInt(step -> step.position).max().orElse(-1) + 1;
-            int executionPosition = steps.occurrenceSteps(target.occurrenceId).stream()
-                    .mapToInt(step -> step.position).max().orElse(-1) + 1;
+            int templatePosition = templates.nextTemplatePosition(target.taskId);
+            int executionPosition = steps.nextExecutionPosition(target.occurrenceId);
             TaskStepTemplate template = new TaskStepTemplate(ids.nextId(), target.taskId,
                     templatePosition, input.text, target.once ? 0 : input.weekdayMask,
                     target.once ? 0 : input.intervalDays, input.prescription, input.note,
                     StepActivationKind.SCHEDULED);
-            steps.insertTemplates(Collections.singletonList(template));
+            templates.insertTemplates(Collections.singletonList(template));
             // This explicit addition is immediate; cadence affects future materializations only.
             steps.insertOccurrenceSteps(Collections.singletonList(
                     snapshots.fromTemplate(template, target.occurrenceId, executionPosition)));

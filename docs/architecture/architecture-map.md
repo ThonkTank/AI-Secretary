@@ -197,7 +197,7 @@ entscheiden Sortierwert und Java-ID-Reihenfolge. Beide Wege verwenden
 ausgeblendet, rückt am selben Tag kein späterer Rückstand nach.
 [Vergleich mit der vollständigen Liste](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
 Bei einer Zurückstellung einzelner Schritte braucht die Auswahl die offenen Schritt-IDs.
-Für normale Schritte gilt dabei wie beim Zurückstellen selbst `StepDao.IS_OPEN`.
+Für normale Schritte gilt dabei wie beim Zurückstellen selbst `ExecutionStepDao.IS_OPEN`.
 Ein vollständig erfasster Satzplan zählt auch bei einem alten offenen Flag als erledigt.
 
 Die Karten und die Tagesfolge verwenden dieselbe Art und ID (`TodayPlacement.key`).
@@ -535,8 +535,12 @@ bleiben in [#504](https://github.com/ThonkTank/AI-Secretary/issues/504) offen.
 Regeln für Mengen, XP und Tageswechsel fest. [ADR-010](adr-010-reward-ledger-und-gegenbuchungen.md)
 trennt die unveränderliche Buchungsherkunft vom wirksamen Lebensdaueranker in `reward_bookings`.
 
+[StepTransferRepository](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/repository/StepTransferRepository.java)
+beschränkt Vorlagenänderungen auf Aufgabe, Position und Rhythmus. Bei einer einmaligen
+Zielaufgabe entfällt der Rhythmus. Text, Notiz, Mengen, Pausen und Aktivierungsart bleiben
+beim Transfer in der Datenbank. Die Ausführung kann nur Vorkommen und Position wechseln.
 Beim Verschieben und Tauschen von Schritten liest `TransferTaskSteps` die offenen Ausführungen
-beider Aufgaben über `StepDao.openStepOrders` in einer Abfrage. Auch ein leeres Ziel zählt.
+beider Aufgaben über `StepTransferDao.openStepOrders` in einer Abfrage. Auch ein leeres Ziel zählt.
 `StepTransferPlan` prüft die Positionen, wählt je Tageszeit das älteste offene Ziel und
 berechnet die endgültige Reihenfolge. Beim Tausch steht jeder Gegenschritt nur einmal zur
 Verfügung. Ausführungen ohne Zuordnung behalten beim Aufgabenwechsel ihre Reihenfolge.
@@ -627,6 +631,13 @@ Platzierung erhalten einzeln die nachfolgenden Ränge in Reihenfolge von altem R
 Plandatum und ID. Auch eine wiederholte Verschiebung gleicht veraltete Ränge ab.
 [Rückstände, Schreibgrenzen und Rollback](../../app/src/test/java/de/thonktank/autosecretary/TaskManagementFeatureRobolectricTest.java)
 
+Katalog und Graph lesen Vorlagen über `StepTemplateReader`. Die Tagesplanung erhält
+die benötigten Vorlagen über `PlanningCatalog`. Der Tagesblick liest gespeicherte
+Ausführungen über `ExecutionStepReader`. Nur `ExecutionStepRepository` schreibt
+den Fortschritt und die zugehörigen Satzergebnisse. Die Vorlagen bleiben davon
+unabhängig. Beim Hinzufügen und Entfernen in Heute koordiniert der jeweilige
+Anwendungsfall beide Speicher in derselben Transaktion.
+
 `TaskTemplates` gleicht die Schrittvorlagen für Aufgaben und Abläufe nach ID und
 vollständigem Schrittwert einschließlich Position ab. Neue Vorlagen werden eingefügt,
 geänderte aktualisiert und entfernte in Gruppen von bis zu 999 IDs gelöscht. Alle
@@ -666,10 +677,12 @@ zur aktiven Sitzung gehören. Das Verlassen von Heute verwirft einen ausstehende
 Ein bereits offener Entwurf bleibt für die Rückkehr erhalten. Der [TodayDialogHost](../../app/src/main/java/de/thonktank/autosecretary/ui/today/TodayDialogHost.java) bindet den gemeinsamen Compose-Dialog an den aktuellen Entwurf und zeigt danach die nächste bestätigbare Anfrage. `StepEditDraft` liefert das vollständige Formular, `StepNoteDraft` dasselbe Notizfeld ohne erforderliche Vorlagendaten. Speichern und Abbrechen verwenden jeweils einen Einstieg. [Dialogbesitzer](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayStepDialogs.java) · [Screen State](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayScreenState.java) · [Activity](../../app/src/main/java/de/thonktank/autosecretary/MainActivity.java)
 
 `StepCreateDraft` ergänzt die vollständigen Eingaben um eine feste Zielausführung und
-Auftrags-ID. „+ Schritt“ öffnet diesen Entwurf über denselben Host; die Kartensteuerung
-verwaltet kein eigenes Eingabefenster. `AddTodayStep.executeOnce` schreibt Vorlage,
-ausgewählten Snapshot und Wiederholungsbeleg gemeinsam. Der Wizard verwendet dieselben
-Felder innerhalb seines atomar gespeicherten Aufgabenentwurfs.
+Auftrags-ID. „+ Schritt“ öffnet diesen Entwurf über denselben Host. `AddTodayStep.executeOnce` schreibt Vorlage,
+ausgewählten Snapshot und Wiederholungsbeleg gemeinsam. Die nächste Position folgt
+jeweils auf die höchste Position der eigenen Gruppe. Auch bei Lücken und abweichender
+Reihenfolge genügen [zwei Maxima ohne Satzergebnisse](../../app/src/test/java/de/thonktank/autosecretary/StepExecutionReadTest.java).
+Bei vorhandenem Beleg entfallen beide Abfragen. Der Wizard verwendet dieselben Felder
+innerhalb seines atomar gespeicherten Aufgabenentwurfs.
 
 Beide Editoren verwenden dieselben `EditorStepChange`-Feldaktionen. `TodayStepDialogs` prüft
 Dialog- und Schrittidentität und wendet sie auf seinen aktuellen Erstellungs- oder

@@ -145,7 +145,7 @@ class DatabaseInvalidationSourceTest {
         try {
             try {
                 database.runInTransaction {
-                    database.steps().relocateOccurrenceStep("step", "target", 0)
+                    database.stepTransfers().relocateOccurrenceStep("step", "target", 0)
                     database.rewards().assignRewardBookings("step", "target")
                     throw ExpectedRollback()
                 }
@@ -157,7 +157,7 @@ class DatabaseInvalidationSourceTest {
             assertEquals("source", database.rewards().ledgerRewardBooking("booking").effectiveOccurrenceId)
 
             database.runInTransaction {
-                database.steps().relocateOccurrenceStep("step", "target", 0)
+                database.stepTransfers().relocateOccurrenceStep("step", "target", 0)
                 database.rewards().assignRewardBookings("step", "target")
             }
             assertEquals(setOf("occurrence_steps", "reward_bookings"), emissions.next())

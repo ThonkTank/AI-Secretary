@@ -40,11 +40,11 @@ public interface TodayPlacementDao {
     List<TaskSlotRow> ongoingQueueTasks();
 
     @Query("SELECT s.occurrenceId, s.id FROM occurrence_steps s WHERE s.occurrenceId IN (:owners) AND "
-            + StepDao.IS_OPEN + " ORDER BY s.occurrenceId, s.id")
+            + ExecutionStepDao.IS_OPEN + " ORDER BY s.occurrenceId, s.id")
     List<OpenStep> openStepsOfHeldOccurrences(List<String> owners);
 
     @Query("SELECT EXISTS(SELECT 1" + OccurrenceDao.OPEN_TASKS + "AND o.id=:id AND (:stepId='' OR EXISTS "
-            + "(SELECT 1 FROM occurrence_steps s WHERE s.id=:stepId AND s.occurrenceId=o.id AND " + StepDao.IS_OPEN + ")))")
+            + "(SELECT 1 FROM occurrence_steps s WHERE s.id=:stepId AND s.occurrenceId=o.id AND " + ExecutionStepDao.IS_OPEN + ")))")
     boolean canDeferOccurrence(String id, String stepId);
 
     @Query("SELECT * FROM tasks WHERE id IN (SELECT taskId FROM flow_candidates WHERE scheduledOn<=:day "

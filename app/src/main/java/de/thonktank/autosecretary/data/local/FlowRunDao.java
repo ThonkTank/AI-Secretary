@@ -30,8 +30,8 @@ public interface FlowRunDao {
             + "OR r.state='WAITING_RESOURCE' "
             + "OR (r.state='BLOCKED' AND NOT EXISTS (SELECT 1 FROM flow_run_edges e "
             + "JOIN flow_run_steps p ON p.id=e.sourceStepId WHERE e.targetStepId=r.id AND p.state!='DONE')) "
-            + "OR (r.state='AVAILABLE' AND 1!=(SELECT COUNT(*)" + StepDao.OFFER_SOURCE
-            + "WHERE " + StepDao.OPEN_OFFER + "))))" + QUEUE)
+            + "OR (r.state='AVAILABLE' AND 1!=(SELECT COUNT(*)" + ExecutionStepDao.OFFER_SOURCE
+            + "WHERE " + ExecutionStepDao.OPEN_OFFER + "))))" + QUEUE)
     List<GraphRunEntity> activationCandidates(long now);
 
     @Query("SELECT MIN(s.readyAtEpochMillis) FROM flow_run_steps s "

@@ -94,7 +94,7 @@ public final class TaskWritePathTest {
         var proposal = new AgentTaskChangeSet("copy", "Kopie", List.of(AgentTaskOperation.create(existing.definition)));
         assertEquals(AgentTaskChangeResult.Status.REJECTED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
         assertEquals(1, repository.catalog.allTasks().size());
-        assertEquals(source, repository.steps.findTemplate(existing.definition.steps.get(0).id).taskId);
+        assertEquals(source, repository.findTemplate(existing.definition.steps.get(0).id).taskId);
         assertThrows(IllegalArgumentException.class, () -> new TaskDefinition("Doppelt", null,
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, 1, TaskBoundKind.FOREVER,
                 null, null, null, null, "", List.of(existing.definition.steps.get(0),
