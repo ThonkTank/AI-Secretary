@@ -47,8 +47,8 @@ public final class WidgetPresenter {
     public WidgetPresenter(Context context, AppContainer container) {
         this.context = context.getApplicationContext();
         this.container = container;
-        contents = container == null ? null : new WidgetContentReader(container.dashboardPresenter::prepareDate,
-                container.dashboardPresenter::loadDomain, container.calendar::loadToday,
+        contents = container == null ? null : new WidgetContentReader(container.currentDay::prepareDate,
+                container.today.loadDashboard::focus, container.calendar::loadToday,
                 new WidgetDashboardMapper(container.texts));
     }
 

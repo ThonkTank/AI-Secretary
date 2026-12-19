@@ -758,9 +758,16 @@ public final class UseCaseRobolectricTest {
                         "ongoing-schedule", ongoing.id, TaskSlot.LATER, 1_024L)));
         var close = repository.execution(clock).occurrences;
 
+        var reader = repository.dashboard();
+        var condition = reader.focus(TODAY).first;
+        assertTrue(condition.terminal);
+        assertEquals("TASK:ongoing", condition.key);
+        assertTrue(condition.steps.isEmpty());
         close.closeCondition(ongoing.id);
         close.closeCondition(ongoing.id);
 
+        assertTrue(reader.agenda(TODAY).items.isEmpty());
+        assertNull(reader.focus(TODAY).first);
         assertTrue(repository.catalog.findTask(ongoing.id).archived);
         assertTrue(repository.catalog.findTask(ongoing.id).conditionDone);
         assertEquals(10, repository.today.xp());
@@ -775,6 +782,7 @@ public final class UseCaseRobolectricTest {
                 .mapToInt(value -> value.xpDelta).sum());
         repository.execution(clock).occurrences.undoOccurrence(completion.id);
 
+        assertEquals("OCCURRENCE:" + completion.id, reader.focus(TODAY).first.key);
         assertFalse(repository.catalog.findTask(ongoing.id).archived);
         assertFalse(repository.catalog.findTask(ongoing.id).conditionDone);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(completion.id).state);

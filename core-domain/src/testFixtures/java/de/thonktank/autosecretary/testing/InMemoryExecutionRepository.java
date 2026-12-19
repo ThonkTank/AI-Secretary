@@ -33,6 +33,7 @@ import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.today.TodayStepOrder;
+import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
 import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
@@ -156,6 +157,11 @@ public final class InMemoryExecutionRepository {
     public synchronized long maxCatalogOrder() {
         return tasks.values().stream().mapToLong(task -> task.catalogOrder).max().orElse(0);
     }
+    public synchronized List<Task> queueExtras() {
+        return tasks.values().stream().filter(task -> !task.archived && !task.conditionDone
+                && (task.kind == TaskKind.FLOW || task.ongoing && !task.conditionText.isEmpty())).toList();
+    }
+
     public synchronized List<Task> dashboardExtras(LocalDate day) {
         return tasks.values().stream().filter(task -> task.archived ? day.equals(task.lastCompletedOn)
                 : !task.conditionDone && (task.kind == TaskKind.FLOW
@@ -371,6 +377,13 @@ public final class InMemoryExecutionRepository {
                 .max(Comparator.comparing((Occurrence value) -> value.completedOn)
                         .thenComparing(value -> value.scheduledOn)).orElse(null);
     }
+    public synchronized TodayQueue.AccumulatedSlots endedSlots(LocalDate day) {
+        var slots = new TodayQueue.AccumulatedSlots();
+        for (var row : completedOccurrences(day))
+            if (row.state == OccurrenceState.ENDED_FOR_TODAY) slots.ended(row.taskId.value, row.slot);
+        return slots;
+    }
+
     public synchronized List<Occurrence> completedOccurrences(LocalDate date) {
         List<Occurrence> result = new ArrayList<>();
         for (Occurrence value : occurrences.values())

@@ -1277,6 +1277,14 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM combo_progress")).count());
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM occurrence_steps")).count());
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM repetition_results")).count());
+        measuredReads.clear();
+        var expected = entries.stream().map(entry -> entry.targetId).toList();
+        var focus = app.today.loadDashboard.focus(DATE);
+        assertEquals(expected, focus.first.steps.stream().map(step -> step.id).toList());
+        var agenda = app.today.loadDashboard.agenda(DATE);
+        assertEquals(expected, agenda.items.get(0).steps.stream().map(step -> step.id).toList());
+        assertFalse(measuredReads.stream().anyMatch(q -> q.getSql().contains("reward_bookings")
+                || q.getSql().contains("combo_progress") || q.getSql().contains("FROM stats")));
         measuredReads = null;
         for (var entry : entries) assertEquals(Long.valueOf(entry.run.uncollectedTau + 10), entry.finalTau);
     }

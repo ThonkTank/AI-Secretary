@@ -4,6 +4,7 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
+import de.thonktank.autosecretary.domain.today.TodayQueue;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -16,6 +17,17 @@ public final class RoomTodayPlacementRepository implements TodayPlacementReposit
 
     public RoomTodayPlacementRepository(TodayPlacementDao dao) {
         this.dao = dao;
+    }
+
+    @Override public TodayQueue.AccumulatedSlots endedSlots(LocalDate day) {
+        return endedSlots(dao, day);
+    }
+
+    static TodayQueue.AccumulatedSlots endedSlots(TodayPlacementDao dao, LocalDate day) {
+        var slots = new TodayQueue.AccumulatedSlots();
+        for (var row : dao.endedSlots(day.toString()))
+            slots.ended(row.taskId, TaskSlot.fromStorage(row.slot));
+        return slots;
     }
 
     @Override public List<TaskResumption> resumptions() {

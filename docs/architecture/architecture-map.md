@@ -119,7 +119,23 @@ Beim Rückgängigmachen von „Für heute beenden“ im Modus
 `COLLAPSE` zählt jede offene Ausführung derselben Aufgabe im selben Tagesabschnitt,
 einschließlich Ablaufschritten. [Abfrage- und Konflikttests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
-`LoadDashboard` liest die Aufgaben der offenen und am angefragten Tag abgeschlossenen
+`DashboardSelection` bestimmt je Aufgabe und Tagesabschnitt die erste Ausführung,
+weitere Rückstände und fortlaufende Bedingungen. `TodayQueue` berücksichtigt danach
+Platzierungen, ausgeblendete Karten und Zurückstellungen. Alle drei Lesewege von
+`LoadDashboard` verwenden diese Regeln innerhalb ihrer jeweiligen Lesetransaktion.
+
+Für den Assistenten liefert `agenda(day)` die sichtbare Tagesfolge. Das Widget erhält
+über `focus(day)` die erste Karte, den nächsten Titel und die früheste Wartefrist
+aller angezeigten Läufe, auch wenn gerade keine Karte sichtbar ist. Beide Wege lesen
+für beendete Tagesabschnitte nur Aufgabe und Abschnitt. Bei einzelnen zurückgestellten
+Schritten entscheidet der Fortschritt schon vor der Fokuswahl über die Sichtbarkeit.
+Für die übrigen normalen Ausführungen lädt `AgendaSelection` erst nach dieser Auswahl
+die benötigten Schritte. Ablaufangebote verwenden dieselben eingefrorenen Ziele wie
+in der App. Die beiden kompakten Abfragen lesen keine XP-, Buchungs- oder Kombodaten.
+[Abfrageumfang und Tagesfolge](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
+und [Ablauffristen](../../app/src/test/java/de/thonktank/autosecretary/StepFlowRuntimeRobolectricTest.java)
+
+`execute(day)` liest für „Heute“ und „Alle“ die Aufgaben der offenen und am angefragten Tag abgeschlossenen
 Ausführungen sowie aktive Abläufe, fortlaufende Bedingungen und am Tag archivierte
 Abschlüsse. Nur Karten ohne Ausführung brauchen die primäre Zeitplanplatzierung.
 Schritte und Satzergebnisse gewöhnlicher Ausführungen werden gebündelt geladen.
