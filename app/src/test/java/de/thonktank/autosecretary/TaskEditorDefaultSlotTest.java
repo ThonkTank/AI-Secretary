@@ -9,6 +9,17 @@ import org.junit.Test;
 import java.time.LocalTime;
 
 public final class TaskEditorDefaultSlotTest {
+    @Test public void onceUsesOneSelectablePlacementWithoutRecurringMask() {
+        var state = EditorUiState.create(TaskSlot.MORNING);
+        var today = java.time.LocalDate.of(2026, 12, 19);
+        state = de.thonktank.autosecretary.editor.TaskEditorStateReducer.reduce(state,
+                TaskEditorAction.recurrence(de.thonktank.autosecretary.domain.model.Recurrence.ONCE), today).state;
+        state = de.thonktank.autosecretary.editor.TaskEditorStateReducer.reduce(state,
+                TaskEditorAction.toggleTime(de.thonktank.autosecretary.domain.model.TimeOfDay.EVENING), today).state;
+        assertEquals(TaskSlot.EVENING, state.draft.slot);
+        assertEquals(0, state.draft.timeOfDayMask);
+    }
+
     @Test public void newEditorChoosesAContextualDaySlot() {
         assertEquals(TaskSlot.MORNING, TaskEditorViewModel.defaultSlot(LocalTime.of(7, 30)));
         assertEquals(TaskSlot.MIDDAY, TaskEditorViewModel.defaultSlot(LocalTime.of(12, 0)));
