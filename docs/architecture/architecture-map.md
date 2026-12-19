@@ -401,12 +401,21 @@ Ledger-Eintrag rollt auch die Schrittänderungen zurück. Die Anzeige begrenzt z
 Altwerte auf den darstellbaren Bereich.
 
 [ApplyComboDecay](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/ApplyComboDecay.java)
-plant pro Konto zusammenhängende Verfallstage nach der gewählten Terminregel.
+wählt die Buchungsquelle aus den offenen Verpflichtungen des jeweils ältesten
+überfälligen Tages. Bei Gleichstand entscheiden Tagesabschnitt und ID. Für täglichen
+Verfall genügt dieser Tag. Nur für die beiden terminabhängigen Regeln liefert Room
+zusätzlich die unterschiedlichen offenen Fälligkeitstage je Konto bis zur relevanten
+Datumsgrenze. Die Domäne plant daraus zusammenhängende Verfallstage.
+
 [RoomDecayPeriods](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomDecayPeriods.java)
-gleicht die Zeiträume kontenübergreifend mit den Tagesbelegen ab. Nur für Lücken und bei
-positivem Verfall lädt die Domäne die betroffenen Konten gebündelt. Sie verbucht die Tage
+gleicht die Zeiträume kontenübergreifend mit den Tagesbelegen ab. SQLite prüft die
+Belege innerhalb der angefragten Bereiche. Bei lückenloser Folge genügen Anfang und
+Ende, bei Lücken zählen die einzelnen Belegtage. Auch ein Beleg über null Punkte
+schließt seinen Tag ab. Nur für Lücken und bei positivem Verfall lädt die Domäne die
+betroffenen Konten gebündelt. Sie verbucht die Tage
 chronologisch je Konto, auch bei null Punkten, und schreibt den Endstand höchstens einmal.
 Abgleich und Buchungen teilen sich eine Transaktion.
+[Langzeitbestand, Regelwechsel und Wiederholung](../../app/src/test/java/de/thonktank/autosecretary/ComboDecayRoomTest.java)
 
 `ComboObligationResolver` unterscheidet den geplanten Termin von der aktuellen Platzierung.
 Bei „Einzeln nachholen“ gilt die gespeicherte Ausführungs-ID, bei einer Fortsetzung die
