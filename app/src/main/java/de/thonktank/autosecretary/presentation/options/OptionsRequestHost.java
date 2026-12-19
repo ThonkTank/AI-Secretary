@@ -29,9 +29,14 @@ public final class OptionsRequestHost {
         this.requestCalendarPermission = requestCalendarPermission;
     }
 
-    public void installPermissionReturned() {
-        handledRequestId = null;
-        optionsViewModel.dispatch(OptionsAction.installPermissionResult(updatePlatform.canInstallPackages()));
+    public String pendingInstallSettingsId() {
+        return optionsViewModel.pendingInstallSettingsId();
+    }
+
+    public void installPermissionReturned(String requestId) {
+        if (requestId == null || !requestId.equals(pendingInstallSettingsId())) return;
+        optionsViewModel.dispatch(OptionsAction.installPermissionResult(
+                requestId, updatePlatform.canInstallPackages()));
     }
 
     public void show(OptionsRequest request) {
@@ -64,13 +69,15 @@ public final class OptionsRequestHost {
                     () -> acknowledgeRequest(request.id));
         } else if (request.kind == OptionsRequest.Kind.INSTALL_UPDATE
                 && request.verified != null) {
+            if (request.id.equals(pendingInstallSettingsId())) return;
             if (updatePlatform.canInstallPackages()) {
                 if (updatePlatform.openInstaller(request.verified))
                     acknowledgeRequest(request.id);
                 else optionsViewModel.dispatch(OptionsAction.installerFailed(request.id));
             } else {
                 updateDialogs.showInstallPermission(() -> {
-                    if (!updatePlatform.openInstallSettings())
+                    if (optionsViewModel.beginInstallSettings(request.id)
+                            && !updatePlatform.openInstallSettings(request.id))
                         optionsViewModel.dispatch(OptionsAction.installerFailed(request.id));
                 }, () -> acknowledgeRequest(request.id));
             }

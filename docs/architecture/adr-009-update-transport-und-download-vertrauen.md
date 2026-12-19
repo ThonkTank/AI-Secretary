@@ -30,12 +30,37 @@ stellt das Flag wieder her.
 
 Releasefeed, Metadaten und APK haben getrennte Obergrenzen. Deklarierte und tatsächlich
 gelesene Größen werden geprüft; die APK muss zusätzlich exakt der in den Release-Metadaten
-angegebenen Größe entsprechen. Der Download entsteht als `.partial` im
-privaten Cache. Erst nach SHA-256-, Paket-ID-, Versions-, Commit- und APK-Signaturprüfung wird er
-im selben Verzeichnis mit `ATOMIC_MOVE` in eine installierbare `.apk` umbenannt. Vorherige
-temporäre Dateien werden kontrolliert entfernt; fehlschlagende Bereinigung oder atomische
-Finalisierung bricht den Ablauf ab. Nur ein `VerifiedUpdate` kann den Installer-Port erreichen.
-Die installierte und heruntergeladene APK müssen vom gleichen Zertifikat signiert sein.
+angegebenen Größe entsprechen. Das anwendungsweit vorhandene Repository serialisiert Download,
+Wiederverwendung, Restore-Verifikation und Dateibereinigung; Releasechecks bleiben unabhängig.
+Die Datei entsteht als eigene `.partial` im privaten Cache und wird erst nach Längen-, SHA-256-,
+Paket-ID-, Versions- und APK-Signaturprüfung per `ATOMIC_MOVE` ohne Ersetzen finalisiert.
+Die Release-Commit-Bindung wird beim Check geprüft. Der fertige Name bindet Version, APK-Hash
+und einen Fingerabdruck des vollständigen Releasevertrags einschließlich APK-URI. Widersprüche
+derselben stabilen Version werden abgelehnt; übereinstimmende Kandidaten werden nach erneuter
+Prüfung ohne HTTP wiederverwendet. Bei nachweislich falscher Länge oder SHA-256 eines bereits
+gebundenen Kandidaten wird dieselbe Releaseidentität nach erneuter Vertrauensprüfung auf einem
+noch freien, zusätzlich nummerierten Pfad finalisiert. Der beschädigte Pfad bleibt unverändert;
+auch nummerierte Pfade bleiben an denselben vollständigen Vertrag gebunden und werden bei
+Restore sowie Wiederverwendung identisch geprüft. Andere Identitäten derselben Version
+bleiben unzulässig; Lese-/Pfad- oder Signaturfehler werden nicht als Freigabe umgedeutet.
+
+Unter derselben Grenze werden nur eigene verwaiste temporäre Dateien und nach installierter
+Version obsolete Kandidaten entfernt. Hostbestätigung, Ownerende oder neuer Download geben
+noch installierbare Pfade nicht frei. Der real nutzbare Cacheplatz muss vor neuem Download
+mindestens der deklarierten APK-Größe entsprechen; Knappheit oder Fehler beim Schreiben/
+Finalisieren ergeben einen typisierten Fehler, ohne frühere Kandidaten zu löschen. Android darf
+den Cache weiterhin räumen. Ein restaurierter Pfad ist kein Nachweis: Der Repository-Eingang
+`revalidate` prüft Pfad, Vertrag, Länge, Hash, Paket, Version und Signer erneut. Ein Restore verlangt auch bei
+vorhandener gebundener Kopie die intakte referenzierte Datei. Für einen alten Versionspfad
+`update-V.apk` gilt der vollständige Vertrag des gespeicherten Auftrags oder des aktuellen
+Checks. Nur dieser Vertrag wird gebunden. Frühere Metadaten lassen sich nicht rekonstruieren.
+
+Fehlt eine gültige gebundene Ausgabe, wird eine passende Altdatei unter derselben Sperre
+offline über eine eigene `.partial` kopiert, erneut geprüft und atomar gebunden. Dafür muss
+zusätzlich Platz für eine APK verfügbar sein. Alte Datei und URI bleiben unverändert.
+Eine abweichende Länge oder Prüfsumme der Altdatei erlaubt einen erneuten HTTP-Download
+nur bei bereits vorhandener Bindung derselben Identität. Restore lädt nie nach. Nur ein
+`VerifiedUpdate` mit gebundenem Pfad erreicht den Installer-Port.
 
 ## Konsequenzen
 

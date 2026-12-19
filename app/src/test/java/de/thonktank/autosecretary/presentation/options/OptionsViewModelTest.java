@@ -195,7 +195,8 @@ public final class OptionsViewModelTest {
         viewModel.dispatch(OptionsAction.updateAccepted(offer.id, offer.update));
         String firstInstallId = state().firstRequest().id;
 
-        viewModel.dispatch(OptionsAction.installPermissionResult(true));
+        assertTrue(viewModel.beginInstallSettings(firstInstallId));
+        viewModel.dispatch(OptionsAction.installPermissionResult(firstInstallId, true));
 
         assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
         assertNotEquals(firstInstallId, state().firstRequest().id);
@@ -228,6 +229,8 @@ public final class OptionsViewModelTest {
 
         // A late duplicate must neither consume the queued calendar request nor add an error.
         ports.openSettings.get().run();
+        assertEquals(1, ports.settingsLaunches.get());
+        assertNull(host.pendingInstallSettingsId());
         assertEquals(nextId, state().firstRequest().id);
         assertEquals(2, state().requests.size());
         host.show(state().firstRequest());
@@ -272,10 +275,21 @@ public final class OptionsViewModelTest {
         viewModel = create(savedState);
         assertEquals(install.id, state().firstRequest().id);
         host = ports.host(viewModel);
+        assertEquals(install.id, host.pendingInstallSettingsId());
+        ports.openSettings.set(null);
+        host.show(state().firstRequest());
+        assertNull(ports.openSettings.get());
         ports.permissionGranted = true;
-        host.installPermissionReturned();
+        host.installPermissionReturned(install.id);
         OptionsRequest granted = state().firstRequest();
         assertNotEquals(install.id, granted.id);
+        ports.permissionGranted = false;
+        host.installPermissionReturned(install.id);
+        assertSame("A duplicate denial must not consume the rekeyed install", granted,
+                state().firstRequest());
+        ports.permissionGranted = true;
+        host.installPermissionReturned(install.id);
+        assertSame("A duplicate grant must not rekey twice", granted, state().firstRequest());
         viewModel.dispatch(OptionsAction.installerFailed(install.id));
         assertSame(granted, state().firstRequest());
         assertEquals(UpdateUiState.Status.READY, state().update.status);
@@ -293,7 +307,7 @@ public final class OptionsViewModelTest {
         host.show(install);
         ports.openSettings.get().run();
         assertSame(install, state().firstRequest());
-        host.installPermissionReturned();
+        host.installPermissionReturned(install.id);
         assertNull(state().firstRequest());
         assertEquals(UpdateUiState.Status.READY, state().update.status);
         viewModel.dispatch(OptionsAction.manualUpdateSelected());
@@ -306,6 +320,53 @@ public final class OptionsViewModelTest {
         viewModel.dispatch(OptionsAction.manualUpdateSelected());
         assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
         assertEquals(1, repository.downloads.get());
+    }
+
+    @Test public void staleSettingsResultCannotConsumeAnotherActiveLaunch() throws Exception {
+        OptionsRequest first = prepareInstall();
+        InstallHost ports = new InstallHost();
+        ports.settingsStarted = true;
+        OptionsRequestHost host = ports.host(viewModel);
+        host.show(first);
+        Runnable openFirst = ports.openSettings.get();
+        openFirst.run();
+        openFirst.run();
+        ports.dismissSettings.get().run();
+        assertEquals(1, ports.settingsLaunches.get());
+        assertEquals(first.id, host.pendingInstallSettingsId());
+        host.installPermissionReturned(first.id);
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        OptionsRequest second = state().firstRequest();
+        assertNotEquals(first.id, second.id);
+        host.show(second);
+        ports.openSettings.get().run();
+        openFirst.run();
+        assertEquals(2, ports.settingsLaunches.get());
+        host.installPermissionReturned(first.id);
+        viewModel.dispatch(OptionsAction.installPermissionResult(first.id, true));
+        assertEquals(second.id, host.pendingInstallSettingsId());
+        assertSame(second, state().firstRequest());
+        host.installPermissionReturned(second.id);
+        assertNull(host.pendingInstallSettingsId());
+        assertNull(state().firstRequest());
+        assertEquals(1, repository.downloads.get());
+    }
+
+    @Test public void restoredInstallWithoutLaunchIgnoresUnboundResult() throws Exception {
+        OptionsRequest install = prepareInstall();
+        viewModel.onCleared();
+        QueuedUpdateExecutor queued = new QueuedUpdateExecutor();
+        viewModel = create(savedState, queued);
+        viewModel.dispatch(OptionsAction.installPermissionResult(install.id, false));
+        queued.runPending();
+        assertEquals(install.id, state().firstRequest().id);
+        InstallHost ports = new InstallHost();
+        ports.permissionGranted = true;
+        OptionsRequestHost host = ports.host(viewModel);
+        host.installPermissionReturned(install.id);
+        host.show(state().firstRequest());
+        assertEquals(1, ports.installerLaunches.get());
+        assertNull(state().firstRequest());
     }
 
     @Test public void failedInstallerLaunchUsesSameConfirmableError() throws Exception {
@@ -362,7 +423,7 @@ public final class OptionsViewModelTest {
             installerLaunches.incrementAndGet();
             return installerStarted;
         }
-        @Override public boolean openInstallSettings() {
+        @Override public boolean openInstallSettings(String requestId) {
             settingsLaunches.incrementAndGet();
             return settingsStarted;
         }
@@ -407,6 +468,228 @@ public final class OptionsViewModelTest {
         assertEquals(1, repository.downloads.get());
         assertSame(install, state().firstRequest());
         assertEquals(UpdateUiState.Status.READY, state().update.status);
+    }
+
+    @Test public void dueResumeDoesNotConsumeOfferBehindOtherHostWork() throws Exception {
+        viewModel.onCleared();
+        QueuedUpdateExecutor queued = new QueuedUpdateExecutor();
+        viewModel = create(savedState, queued);
+        repository.available = updateInfo(9L, "0.2.9", 1L);
+        viewModel.dispatch(OptionsAction.openFlowSetupSelected());
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        queued.runPending();
+        OptionsRequest offer = state().requests.get(1);
+        assertEquals(OptionsRequest.Kind.UPDATE_AVAILABLE, offer.kind);
+        viewModel.dispatch(OptionsAction.resumed());
+        assertEquals("a declined automatic check must not mark the interval",
+                0L, updatePreferences.lastCheck);
+        viewModel.dispatch(OptionsAction.acknowledgeRequest(state().firstRequest().id));
+        viewModel.dispatch(OptionsAction.updateAccepted(offer.id, offer.update));
+        assertEquals(UpdateUiState.Status.DOWNLOADING, state().update.status);
+        queued.runPending();
+        assertEquals(1, repository.downloads.get());
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
+    }
+
+    @Test public void sameVersionDifferentContractCannotConsumeOffer() throws Exception {
+        repository.available = updateInfo(9L, "0.2.9", 1L);
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        OptionsRequest offer = state().firstRequest();
+        viewModel.dispatch(OptionsAction.updateAccepted(offer.id,
+                updateInfo(9L, "different", 1L)));
+        assertSame(offer, state().firstRequest());
+        assertEquals(0, repository.downloads.get());
+    }
+
+    @Test public void restoredInstallIsNotPublishedUntilWorkerRevalidates() throws Exception {
+        OptionsRequest install = prepareInstall();
+        String id = install.id;
+        viewModel.onCleared();
+        QueuedUpdateExecutor queued = new QueuedUpdateExecutor();
+        viewModel = create(savedState, queued);
+        assertNull("unverified restore must not reach host", state().request(id));
+        assertEquals(UpdateUiState.Status.CHECKING, state().update.status);
+        queued.runPending();
+        assertEquals(id, state().firstRequest().id);
+        assertEquals(UpdateUiState.Status.READY, state().update.status);
+    }
+
+    @Test public void restoredInstallKeepsIdentityAndQueueWhenRepositoryReturnsBoundPath()
+            throws Exception {
+        OptionsRequest original = prepareInstall();
+        viewModel.dispatch(OptionsAction.openFlowSetupSelected());
+        File adopted = new File(context.getCacheDir(), "options-test-bound-update.apk");
+        assertTrue(adopted.isFile() || adopted.createNewFile());
+        repository.restoreResultFile = adopted;
+        viewModel.onCleared();
+        QueuedUpdateExecutor first = new QueuedUpdateExecutor();
+        viewModel = create(savedState, first);
+        assertNull(state().firstRequest());
+        first.runPending();
+        assertEquals(original.id, state().firstRequest().id);
+        assertEquals(adopted, state().firstRequest().verified.apk);
+        assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().requests.get(1).kind);
+        assertEquals(original.verified.apk, repository.lastRestoredPath);
+
+        // The next owner reads the now-bound path from the existing checkpoint.
+        repository.restoreResultFile = null;
+        viewModel.onCleared();
+        QueuedUpdateExecutor second = new QueuedUpdateExecutor();
+        viewModel = create(savedState, second);
+        assertNull(state().firstRequest());
+        second.runPending();
+        assertEquals(original.id, state().firstRequest().id);
+        assertEquals(adopted, repository.lastRestoredPath);
+        assertEquals(adopted, state().firstRequest().verified.apk);
+        assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().requests.get(1).kind);
+        assertEquals(2, repository.revalidations);
+    }
+
+    @Test public void pendingRestoreSurvivesSecondRecreationAndHoldsLaterHostWork()
+            throws Exception {
+        OptionsRequest install = prepareInstall();
+        String id = install.id;
+        viewModel.dispatch(OptionsAction.openFlowSetupSelected());
+        viewModel.onCleared();
+        QueuedUpdateExecutor first = new QueuedUpdateExecutor();
+        viewModel = create(savedState, first);
+        assertNull(state().firstRequest());
+        viewModel.dispatch(OptionsAction.openFlowRunsSelected());
+        viewModel.dispatch(OptionsAction.resumed());
+        assertEquals(0L, updatePreferences.lastCheck);
+        viewModel.onCleared();
+
+        QueuedUpdateExecutor second = new QueuedUpdateExecutor();
+        viewModel = create(savedState, second);
+        first.runPending();
+        assertNull(state().firstRequest());
+        second.runPending();
+        assertEquals(id, state().firstRequest().id);
+        assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().requests.get(1).kind);
+        assertEquals(OptionsRequest.Kind.OPEN_FLOW_RUNS, state().requests.get(2).kind);
+        assertEquals(UpdateUiState.Status.READY, state().update.status);
+    }
+
+    @Test public void failedRestoreReleasesQueueWithoutInstallerWork() throws Exception {
+        OptionsRequest install = prepareInstall();
+        assertTrue(viewModel.beginInstallSettings(install.id));
+        viewModel.dispatch(OptionsAction.openFlowSetupSelected());
+        repository.restoreFailure = new UpdateFailure(UpdateFailure.Kind.CHECKSUM_MISMATCH,
+                "tampered restored file");
+        viewModel.onCleared();
+        QueuedUpdateExecutor queued = new QueuedUpdateExecutor();
+        viewModel = create(savedState, queued);
+        assertNull(state().firstRequest());
+        queued.runPending();
+        assertEquals(UpdateUiState.Status.ERROR, state().update.status);
+        assertEquals(UpdateFailure.Kind.CHECKSUM_MISMATCH, state().update.errorKind);
+        assertNull(viewModel.pendingInstallSettingsId());
+        viewModel.dispatch(OptionsAction.installPermissionResult(install.id, true));
+        assertEquals(install.id, state().firstRequest().id);
+        assertEquals(OptionsRequest.Kind.UPDATE_ERROR, state().firstRequest().kind);
+        assertNull(state().firstRequest().verified);
+        viewModel.dispatch(OptionsAction.acknowledgeRequest(install.id));
+        assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().firstRequest().kind);
+    }
+
+    @Test public void failedRestoreAllowsFreshCheckAndManualDownload() throws Exception {
+        OptionsRequest previous = prepareInstall();
+        repository.restoreFailure = new UpdateFailure(UpdateFailure.Kind.CHECKSUM_MISMATCH,
+                "tampered restored file");
+        viewModel.onCleared();
+        QueuedUpdateExecutor queued = new QueuedUpdateExecutor();
+        viewModel = create(savedState, queued);
+        queued.runPending();
+        assertEquals(OptionsRequest.Kind.UPDATE_ERROR, state().firstRequest().kind);
+        viewModel.dispatch(OptionsAction.acknowledgeRequest(previous.id));
+
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        queued.runPending();
+        OptionsRequest offer = state().firstRequest();
+        assertEquals(OptionsRequest.Kind.UPDATE_AVAILABLE, offer.kind);
+        assertTrue(previous.update.sameRelease(offer.update));
+        viewModel.dispatch(OptionsAction.updateAccepted(offer.id, offer.update));
+        queued.runPending();
+        assertEquals(2, repository.downloads.get());
+        assertEquals(UpdateUiState.Status.READY, state().update.status);
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
+        assertNotEquals(previous.id, state().firstRequest().id);
+    }
+
+    @Test public void deniedPermissionSurvivesProcessLossDuringRestore() throws Exception {
+        OptionsRequest install = restoreTwiceWithPermissionResult(false);
+        assertNull(state().firstRequest());
+
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
+        assertNotEquals(install.id, state().firstRequest().id);
+        assertEquals(1, repository.downloads.get());
+    }
+
+    @Test public void grantedPermissionSurvivesProcessLossAndRekeysBehindQueuedWork() throws Exception {
+        OptionsRequest install = restoreTwiceWithPermissionResult(true);
+        assertEquals(1, state().requests.size());
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
+        assertNotEquals(install.id, state().firstRequest().id);
+    }
+
+    private OptionsRequest restoreTwiceWithPermissionResult(boolean granted) throws Exception {
+        OptionsRequest install = prepareInstall();
+        assertTrue(viewModel.beginInstallSettings(install.id));
+        viewModel.dispatch(OptionsAction.openFlowSetupSelected());
+        viewModel.onCleared();
+        QueuedUpdateExecutor first = new QueuedUpdateExecutor();
+        viewModel = create(savedState, first);
+        viewModel.dispatch(OptionsAction.installPermissionResult(install.id, granted));
+        assertNull(state().firstRequest());
+        viewModel.onCleared();
+
+        QueuedUpdateExecutor second = new QueuedUpdateExecutor();
+        viewModel = create(savedState, second);
+        first.runPending();
+        assertNull(state().firstRequest());
+        second.runPending();
+        assertEquals(UpdateUiState.Status.READY, state().update.status);
+        assertEquals(OptionsRequest.Kind.OPEN_FLOW_SETUP, state().firstRequest().kind);
+        viewModel.dispatch(OptionsAction.acknowledgeRequest(state().firstRequest().id));
+        return install;
+    }
+
+    @Test public void permissionResultBeforeRestoreVerifiesCandidateAndRekeysOnce()
+            throws Exception {
+        OptionsRequest install = prepareInstall();
+        assertTrue(viewModel.beginInstallSettings(install.id));
+        viewModel.onCleared();
+        QueuedUpdateExecutor queued = new QueuedUpdateExecutor();
+        viewModel = create(savedState, queued);
+        viewModel.dispatch(OptionsAction.installPermissionResult(install.id, true));
+        assertNull(state().firstRequest());
+        queued.runPending();
+        assertNotEquals(install.id, state().firstRequest().id);
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
+        assertEquals(1, repository.revalidations);
+        InstallHost host = new InstallHost();
+        host.permissionGranted = true;
+        host.installerStarted = true;
+        host.host(viewModel).show(state().firstRequest());
+        assertEquals(1, host.installerLaunches.get());
+        assertNull(state().firstRequest());
+    }
+
+    @Test public void manualDownloadConsumesMatchingOfferAndPostponeDoesNotMarkCheck()
+            throws Exception {
+        repository.available = updateInfo(9L, "0.2.9", 1L);
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        OptionsRequest offer = state().firstRequest();
+        viewModel.dispatch(OptionsAction.updatePostponed(offer.id, offer.update));
+        assertNull(state().firstRequest());
+        assertEquals(0L, updatePreferences.lastCheck);
+        viewModel.dispatch(OptionsAction.resumed());
+        assertEquals(now.get(), updatePreferences.lastCheck);
+        assertNull(state().firstRequest()); // automatic prompt is postponed
+        viewModel.dispatch(OptionsAction.manualUpdateSelected());
+        assertEquals(1, repository.downloads.get());
+        assertEquals(OptionsRequest.Kind.INSTALL_UPDATE, state().firstRequest().kind);
     }
 
     @Test public void clearedOwnerRejectsLateUpdateResultWithoutAbortingStartedWork() {
@@ -479,6 +762,10 @@ public final class OptionsViewModelTest {
         UpdateInfo available;
         UpdateFailure failure;
         boolean downloaded;
+        int revalidations;
+        UpdateFailure restoreFailure;
+        File restoreResultFile;
+        File lastRestoredPath;
 
         FakeRepository(Context context) { this.context = context; }
 
@@ -487,6 +774,15 @@ public final class OptionsViewModelTest {
             if (failure != null) throw failure;
             return available == null ? UpdateCheckResult.current()
                     : UpdateCheckResult.available(available);
+        }
+
+        @Override public VerifiedUpdate revalidate(UpdateInfo update, File apk)
+                throws UpdateFailure {
+            revalidations++;
+            lastRestoredPath = apk;
+            if (restoreFailure != null) throw restoreFailure;
+            return VerifiedUpdate.fromVerifiedFile(update,
+                    restoreResultFile == null ? apk : restoreResultFile);
         }
 
         @Override public VerifiedUpdate download(UpdateInfo update, IntConsumer progress)

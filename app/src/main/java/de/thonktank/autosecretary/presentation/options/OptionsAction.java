@@ -67,7 +67,11 @@ public abstract class OptionsAction {
     }
     public static final class InstallPermissionResult extends OptionsAction {
         public final boolean granted;
-        private InstallPermissionResult(boolean granted) { this.granted = granted; }
+        public final String requestId;
+        private InstallPermissionResult(String requestId, boolean granted) {
+            this.requestId = requiredText(requestId);
+            this.granted = granted;
+        }
     }
     public static final class InstallerFailed extends OptionsAction {
         public final String requestId;
@@ -106,8 +110,8 @@ public abstract class OptionsAction {
     public static OptionsAction updatePostponed(String requestId, UpdateInfo update) {
         return new UpdatePostponed(requestId, update);
     }
-    public static OptionsAction installPermissionResult(boolean granted) {
-        return new InstallPermissionResult(granted);
+    public static OptionsAction installPermissionResult(String requestId, boolean granted) {
+        return new InstallPermissionResult(requestId, granted);
     }
     public static OptionsAction installerFailed(String requestId) {
         return new InstallerFailed(requestId);
