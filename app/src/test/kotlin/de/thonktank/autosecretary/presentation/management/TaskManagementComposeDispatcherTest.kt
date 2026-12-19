@@ -61,11 +61,46 @@ class TaskManagementComposeDispatcherTest {
 
         val sortState = TaskManagementComposeFixture.state().withMode(TaskManagementUiState.Mode.SORT)
         val schedule = TaskManagementRow.project(sortState).first {
-            it.kind == TaskManagementRow.Kind.SCHEDULE && it.schedule.id == "morning-MORNING"
+            it.kind == TaskManagementRow.Kind.SCHEDULE && it.placement.entry.id == "morning-MORNING"
         }
         val sort = TaskManagementComposeDispatcher(sortState, recorder.callbacks)
         assertTrue(sort.moveScheduleToSlot(schedule, 1))
         assertEquals("schedule:morning-MORNING:MIDDAY:null", recorder.last)
+    }
+
+    @Test
+    fun searchMovesTheMatchedStepAmongAllSiblingsInBothPlacements() {
+        val recorder = Recorder()
+        val state = TaskManagementComposeFixture.state().withQuery(" ANZIEHEN ")
+        val rows = TaskManagementRow.project(state)
+        val dispatcher = TaskManagementComposeDispatcher(state, recorder.callbacks, rows)
+        val matches = rows.filter { it.kind == TaskManagementRow.Kind.STEP }
+        assertEquals(listOf("step:morning|MORNING:morning-step-1",
+            "step:morning|EVENING:morning-step-1"), matches.map { it.key })
+        for (row in matches) {
+            assertTrue(dispatcher.moveStepBy(row, -1))
+            assertEquals("step:morning-step-1:morning:morning-step-0", recorder.last)
+            assertTrue(dispatcher.moveStepBy(row, 1))
+            assertEquals("step:morning-step-1:morning:null", recorder.last)
+            assertFalse(dispatcher.canMoveStepToTask(row, 1))
+        }
+    }
+
+    @Test
+    fun scheduleNeighborsStopAtSlotBoundariesEvenWhenAnotherSlotFollows() {
+        val recorder = Recorder()
+        val state = TaskManagementComposeFixture.state().withMode(TaskManagementUiState.Mode.SORT)
+        val rows = TaskManagementRow.project(state)
+        val dispatcher = TaskManagementComposeDispatcher(state, recorder.callbacks, rows)
+        val first = rows.single { it.key == "schedule:morning-MORNING" }
+        val last = rows.single { it.key == "schedule:bed-MORNING" }
+        val next = rows.single { it.key == "schedule:office-MIDDAY" }
+        assertFalse(dispatcher.canMoveScheduleBy(last, 1))
+        assertFalse(dispatcher.canMoveScheduleBy(next, -1))
+        assertTrue(dispatcher.moveScheduleBy(first, 1))
+        assertEquals("schedule:morning-MORNING:MORNING:null", recorder.last)
+        assertTrue(dispatcher.moveScheduleBy(last, -1))
+        assertEquals("schedule:bed-MORNING:MORNING:morning-MORNING", recorder.last)
     }
 
     @Test

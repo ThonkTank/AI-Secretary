@@ -10,11 +10,16 @@ import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 
-import de.thonktank.autosecretary.*;
+import de.thonktank.autosecretary.domain.model.StepActivationKind;
+import de.thonktank.autosecretary.domain.model.StepPrescription;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertThrows;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.RewardBreakdown;
@@ -61,7 +66,7 @@ public final class TaskManagementUiStateTest {
         assertEquals("gym", state.tasks.get(0).task.id.value);
         assertEquals(TaskSlot.MORNING, state.tasks.get(0).slot);
         assertEquals(TaskSlot.EVENING, state.tasks.get(1).slot);
-        assertTrue(state.tasks.stream().allMatch(value -> value.searchExpanded));
+        assertTrue(state.tasks.stream().allMatch(state::isExpanded));
 
         state = state.withQuery("").withSlots(EnumSet.of(TaskSlot.EVENING))
                 .withRecurrences(EnumSet.of(Recurrence.DAILY));
@@ -79,7 +84,7 @@ public final class TaskManagementUiStateTest {
 
         state = state.withWeekday(2);
         assertEquals(2, state.schedule.size());
-        assertTrue(state.schedule.stream().allMatch(value -> value.taskId.equals("gym")));
+        assertTrue(state.schedule.stream().allMatch(value -> value.task.id.value.equals("gym")));
 
         state = state.withWeekday(1);
         assertEquals(3, state.schedule.size());
@@ -89,7 +94,7 @@ public final class TaskManagementUiStateTest {
         TaskManagementUiState normal = TaskManagementUiState.empty().withCatalog(catalog());
         TaskManagementUiState sorted = normal.withMode(TaskManagementUiState.Mode.SORT).withWeekday(2);
         assertEquals(2, sorted.schedule.size());
-        assertTrue(sorted.schedule.stream().allMatch(row -> row.taskId.equals("gym")));
+        assertTrue(sorted.schedule.stream().allMatch(row -> row.task.id.value.equals("gym")));
         assertEquals(normal.tasks.size(), sorted.tasks.size());
         assertEquals(normal.listCatalog.placements.size(), sorted.listCatalog.placements.size());
         assertEquals(normal.filter, sorted.listCatalog.filter);
@@ -145,12 +150,12 @@ public final class TaskManagementUiStateTest {
 
         assertEquals(3, state.taskPoolSize);
         assertEquals(3, state.tasks.size());
-        state = state.toggleExpanded(TaskListCatalog.cardKey("gym", TaskSlot.EVENING));
+        var expanded = state.toggleExpanded(TaskListCatalog.cardKey("gym", TaskSlot.EVENING));
 
-        assertTrue(state.tasks.stream().filter(value -> value.task.id.value.equals("gym"))
-                .anyMatch(value -> value.slot == TaskSlot.EVENING && value.expanded));
-        assertTrue(state.tasks.stream().filter(value -> value.task.id.value.equals("gym"))
-                .anyMatch(value -> value.slot == TaskSlot.MORNING && !value.expanded));
+        assertTrue(expanded.tasks.stream().filter(value -> value.task.id.value.equals("gym"))
+                .anyMatch(value -> value.slot == TaskSlot.EVENING && expanded.isExpanded(value)));
+        assertTrue(expanded.tasks.stream().filter(value -> value.task.id.value.equals("gym"))
+                .anyMatch(value -> value.slot == TaskSlot.MORNING && !expanded.isExpanded(value)));
     }
 
     @Test public void searchDoesNotInspectTaskOrStepNotes() {
@@ -187,6 +192,50 @@ public final class TaskManagementUiStateTest {
         assertEquals("archive", state.tasks.get(0).task.id.value);
     }
 
+    @Test public void onlySourceAndFilterChangesReplaceTheSharedSelection() {
+        var initial = TaskManagementUiState.empty().withCatalog(catalog());
+        var expanded = initial.toggleExpanded("gym|MORNING");
+        var reordered = expanded.withPresentation(expanded.presentation.withPriorityOrder(true));
+        var tuesday = reordered.withMode(TaskManagementUiState.Mode.SORT).withWeekday(2);
+        assertSame(initial.listCatalog, expanded.listCatalog);
+        assertSame(initial.schedule, reordered.schedule);
+        assertSame(initial.listCatalog, tuesday.listCatalog);
+        assertNotSame(initial.schedule, tuesday.schedule);
+        assertSame(initial.tasks, tuesday.tasks);
+        assertSame(initial.tasks.get(0), tuesday.schedule.get(0));
+        assertFalse(initial.isExpanded(initial.tasks.get(0)));
+        assertTrue(expanded.isExpanded(expanded.tasks.get(0)));
+
+        var filtered = tuesday.withQuery("kniebeugen");
+        assertNotSame(initial.listCatalog, filtered.listCatalog);
+        assertSame(filtered.tasks.get(0).matchingSteps, filtered.tasks.get(1).matchingSteps);
+        assertThrows(UnsupportedOperationException.class, () -> filtered.tasks.get(0).matchingSteps.clear());
+        assertEquals(3, filtered.taskPoolSize);
+        assertEquals(3, filtered.schedulePoolSize);
+        assertEquals(2, filtered.schedule.size());
+        var refreshed = filtered.withCatalog(new TaskCatalog(List.of()));
+        assertTrue(refreshed.tasks.isEmpty());
+        assertTrue(refreshed.schedule.isEmpty());
+        assertTrue(TaskListProjection.rows(TodayUiModel.empty(), refreshed.listCatalog, true, true).isEmpty());
+        assertEquals(2, filtered.tasks.size());
+    }
+
+    @Test public void historicalSlotKeepsItsOrderingTaskButDoesNotPassAnActiveFilter() {
+        var state = TaskManagementUiState.empty().withCatalog(catalog());
+        var target = TaskActionTarget.of("gym", TodayItemTarget.occurrence("old"),
+                "Gym", TaskSlot.MIDDAY, true, false);
+        var execution = TimelineItemUiModel.task(TimelineTaskUiModel.of(
+                target, "gym", "Gym", TaskSlot.MIDDAY, "", List.of(),
+                false, false, 1, RewardBreakdown.fromStage(0, 0)));
+        var today = new TodayUiModel(new XpProgress(0), null, List.of(execution), List.of());
+        var rows = TaskListProjection.rows(today, state.listCatalog, false, true);
+        assertSame(state.tasks.get(0).task, rows.get(0).orderingTask());
+        assertNull(rows.get(0).definition());
+        var filtered = state.withQuery("Gym");
+        assertTrue(TaskListProjection.rows(today, filtered.listCatalog, false, true).isEmpty());
+        assertEquals(2, TaskListProjection.rows(today, filtered.listCatalog, true, true).size());
+    }
+
     private static TaskCatalog catalog() {
         Task gym = Task.restore(TaskId.of("gym"), "Gym", Recurrence.DAILY, 1, 0,
                 false, "", false, false, MONDAY, null, null, MONDAY, 1_024, false, 45,
@@ -204,8 +253,8 @@ public final class TaskManagementUiStateTest {
                 null, null, null, null, "");
         return new TaskCatalog(Arrays.asList(
                 new TaskCatalog.Item(gym, Collections.singletonList(
-                        de.thonktank.autosecretary.testing.StepTestFixtures.template("s1", gym.id, 0, "Kniebeugen", 0,
-                                StepAmount.none(), "tief")), Arrays.asList(
+                        new TaskStepTemplate("s1", gym.id, 0, "Kniebeugen", 0, 0,
+                                StepPrescription.forAmount(StepAmount.none()), "tief", StepActivationKind.SCHEDULED)), Arrays.asList(
                         new TaskScheduleEntry("gm", gym.id, TaskSlot.MORNING, 1_024),
                         new TaskScheduleEntry("ge", gym.id, TaskSlot.EVENING, 1_024))),
                 new TaskCatalog.Item(weekday, Collections.emptyList(), Collections.singletonList(

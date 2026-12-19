@@ -32,7 +32,7 @@ Der produktive Listenumbau und Rückbau gehen vor neuen kollidierenden Initiativ
 | Modul | Verantwortlich für | Abhängigkeiten im Projekt |
 | --- | --- | --- |
 | [core-domain](../../core-domain/build.gradle.kts) | Aufgabendefinitionen, Zeitplanung, Ausführungen, Ergebnisse, XP-Buchungen und Ablaufgraphen. Use Cases legen Transaktionsgrenzen fest und verwenden Repository-Ports. | Keine |
-| [today-core](../../today-core/build.gradle.kts) | Projektionen, Aktionen und Zustandsübergänge für den Tagesblick. | core-domain |
+| [today-core](../../today-core/build.gradle.kts) | Projektionen, Aktionen und Zustandsübergänge für den Tagesblick sowie die gemeinsame Katalogauswahl und Verwaltungszeilen. | core-domain |
 | [assistant-runtime](../../assistant-runtime/src/main/cpp/CMakeLists.txt) | Lokale Inferenz mit JNI und einer festgeschriebenen llama.cpp-Version. Der App-Build stellt die geprüften Modellgewichte bereit. | Keine |
 | [app](../../app/build.gradle.kts) | Room, Android-Einstiege, Kalender, Timer, Widget, Updater, Gesprächsspeicher sowie Views und Compose. `AppContainer` verdrahtet die Module und Plattformdienste. | core-domain, today-core, assistant-runtime |
 
@@ -71,7 +71,21 @@ Zustandsbesitzer liefert weiterhin Aktionen und Bildschirmzustand. Für Umbauten
 Die Liste verwendet Art und ID der Ausführung auch beim Öffnen aus dem Chat. In der
 Tagesreihenfolge verschiebt ein Drop diese Ausführung. In der Prioritätsreihenfolge
 verschiebt er die Definition mit ihren Platzierungen innerhalb derselben Priorität.
-Der View hält Scrollposition, angehobene Zeile und Drop-Vorschau. [Listenprojektion](../../app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListProjection.java) · [Drop-Vertrag](../../app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListDrop.java)
+Der View hält Scrollposition, angehobene Zeile und Drop-Vorschau. [Listenprojektion](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListProjection.java) · [Drop-Vertrag](../../app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListDrop.java)
+
+[TaskListCatalog](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListCatalog.java)
+filtert den Katalog für Heute, Alle und Verwaltung gemeinsam. Die Zuordnung einer
+Ausführung zu einer Karte braucht Aufgabe und Tagesabschnitt. Die Priorität gilt
+weiterhin je Aufgabe, auch wenn ihre Ausführung noch im früheren Abschnitt liegt.
+Ein neuer Katalogstand oder geänderte Filter ersetzen die Auswahl. Das Aufklappen
+einer Karte und ein Wechsel der Listenreihenfolge behalten sie bei. Der Wochentag
+schränkt ausschließlich die Sortieransicht der Verwaltung ein.
+[Auswahl und Wiederverwendung](../../today-core/src/test/java/de/thonktank/autosecretary/presentation/management/TaskManagementUiStateTest.java)
+
+Die Verwaltung verwendet dieselben Zeilen für Darstellung, Gesten und
+Bedienungshilfen. Ein Suchtreffer behält seine Position unter allen Schritten
+der Vorlage. Beim Umsortieren einer Zeitplatzierung zählen die sichtbaren Nachbarn
+im selben Abschnitt. [Verschieberegeln](../../app/src/test/kotlin/de/thonktank/autosecretary/presentation/management/TaskManagementComposeDispatcherTest.kt)
 
 Beim Wiederherstellen eines älteren Prozesses liest die Liste den Umfang aus der Shell
 und Filter und Sortierung aus dem bisherigen Verwaltungsstand. Der Schlüssel
