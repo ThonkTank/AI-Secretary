@@ -28,7 +28,7 @@ public final class WidgetDashboardMapper {
         for (var step : item.steps) {
             if (!step.done) remaining++;
             String subtitle = stepTexts.format(step.amount, step.note);
-            steps.add(flow ? WidgetStepUiModel.requiringApp(step.id, step.title, subtitle, step.done)
+            steps.add(!step.directlyToggleable ? WidgetStepUiModel.requiringApp(step.id, step.title, subtitle, step.done)
                     : WidgetStepUiModel.of(step.id, step.title, subtitle, step.done));
         }
         int action = item.terminal ? R.string.condition_met

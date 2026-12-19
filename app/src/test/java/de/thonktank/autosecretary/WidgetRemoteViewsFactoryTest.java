@@ -30,6 +30,10 @@ import java.time.LocalTime;
 import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.widget.WidgetPresenter;
 import de.thonktank.autosecretary.widget.WidgetUiModel;
+import de.thonktank.autosecretary.widget.WidgetDashboardUiModel;
+import de.thonktank.autosecretary.widget.WidgetStepUiModel;
+import de.thonktank.autosecretary.widget.WidgetTaskUiModel;
+import java.util.List;
 
 @RunWith(RobolectricTestRunner.class)
 public final class WidgetRemoteViewsFactoryTest {
@@ -116,6 +120,19 @@ public final class WidgetRemoteViewsFactoryTest {
     }
 
     @Test @Config(sdk = 35)
+    public void artworkCacheDistinguishesNavigationFromToggleAtBothCompletionStates() {
+        WidgetForestCache cache = new WidgetForestCache();
+        cache.setDensity(context.getResources().getDisplayMetrics().density);
+        DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO);
+        for (boolean done : new boolean[]{false, true}) {
+            Bitmap navigation = cache.dew(done, true, palette);
+            assertNotSame(cache.dew(done, false, palette), navigation);
+            assertSame(navigation, cache.dew(done, true, palette));
+            assertEquals(dp(48), navigation.getWidth());
+        }
+    }
+
+    @Test @Config(sdk = 35)
     public void responsiveRowsBindCompactMetadataAndExposeTheFullAccessibleLabel() {
         View applied = new WidgetRemoteViewsFactory(context, new WidgetForestCache())
                 .create(model(WidgetSizeClassifier.Size.WIDE, DayPalette.Mode.AUTO))
@@ -128,9 +145,84 @@ public final class WidgetRemoteViewsFactoryTest {
         assertEquals("Duschen", title.getText().toString());
         assertEquals("3 Sätze · 8 Wiederholungen", subtitle.getText().toString());
         assertEquals(View.VISIBLE, subtitle.getVisibility());
-        assertEquals(context.getString(R.string.widget_toggle_step,
+        assertEquals(context.getString(R.string.widget_open_step_in_app,
                         "Duschen, 3 Sätze · 8 Wiederholungen"),
                 toggle.getContentDescription());
+    }
+
+    @Test @Config(sdk = 35)
+    public void mappedRepetitionStepsOpenAppAndBinaryStepStillBroadcasts() {
+        WidgetPresenter presenter = new WidgetPresenter(context);
+        WidgetPresenter.CycleData data = new WidgetPresenter.CycleData(
+                WidgetDashboardMapperTest.mapSteps(context), new CalendarResult.PermissionMissing(),
+                DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO));
+        ShadowApplication shadow = Shadow.extract(context);
+        WidgetRemoteViewsFactory factory = new WidgetRemoteViewsFactory(context, new WidgetForestCache());
+        for (WidgetSizeClassifier.Size size : new WidgetSizeClassifier.Size[]{
+                WidgetSizeClassifier.Size.WIDE, WidgetSizeClassifier.Size.TALL,
+                WidgetSizeClassifier.Size.LARGE}) {
+            WidgetUiModel model = presenter.present(data, size);
+            View applied = factory.create(model).apply(context, new FrameLayout(context));
+            int[] targets = {R.id.widget_step_dot_1, R.id.widget_step_dot_2};
+            int[] subtitles = {R.id.widget_step_subtitle_1, R.id.widget_step_subtitle_2};
+            long before = toggleBroadcasts(shadow);
+            for (int i = 0; i < targets.length; i++) {
+                WidgetStepUiModel step = model.steps.get(i);
+                View target = applied.findViewById(targets[i]);
+                TextView subtitle = applied.findViewById(subtitles[i]);
+                assertEquals(context.getString(R.string.widget_open_step_in_app,
+                        step.title + ", " + step.subtitle), target.getContentDescription());
+                assertEquals(step.subtitle, subtitle.getText().toString());
+                assertNotNull(((BitmapDrawable) ((ImageView) target).getDrawable()).getBitmap());
+                assertEquals(dp(48), target.getLayoutParams().height);
+                target.performClick();
+                Intent launched = shadow.getNextStartedActivity();
+                assertNotNull(launched);
+                assertEquals(MainActivity.class.getName(), launched.getComponent().getClassName());
+                assertNull(launched.getStringExtra(TaskActionReceiver.EXTRA_STEP_ID));
+                assertEquals(before, toggleBroadcasts(shadow));
+            }
+            View binary = applied.findViewById(R.id.widget_step_dot_3);
+            assertEquals(context.getString(R.string.widget_toggle_step, "Wasser holen"),
+                    binary.getContentDescription());
+            binary.performClick();
+            assertNull(shadow.getNextStartedActivity());
+            assertEquals(before + 1, toggleBroadcasts(shadow));
+            Intent broadcast = shadow.getBroadcastIntents().stream()
+                    .filter(intent -> TaskActionReceiver.TOGGLE_STEP.equals(intent.getAction()))
+                    .reduce((first, last) -> last).orElseThrow();
+            assertEquals("water", broadcast.getStringExtra(TaskActionReceiver.EXTRA_STEP_ID));
+        }
+    }
+
+    @Test @Config(sdk = 35)
+    public void existingFlowEntryWithoutMetadataStillOffersAnAppOpeningHint() {
+        WidgetDashboardUiModel dashboard = WidgetDashboardUiModel.of(WidgetTaskUiModel.requiringApp(
+                "flow", "placement", "Ablauf", false, "Rest erledigen",
+                List.of(WidgetStepUiModel.requiringApp("collection", "Wäsche sammeln", "", false))), null);
+        WidgetUiModel model = new WidgetPresenter(context).present(new WidgetPresenter.CycleData(
+                dashboard, new CalendarResult.PermissionMissing(),
+                DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO)), WidgetSizeClassifier.Size.WIDE);
+        View applied = new WidgetRemoteViewsFactory(context, new WidgetForestCache())
+                .create(model).apply(context, new FrameLayout(context));
+        TextView subtitle = applied.findViewById(R.id.widget_step_subtitle_1);
+        assertEquals(View.VISIBLE, subtitle.getVisibility());
+        assertEquals(context.getString(R.string.widget_open_app_hint), subtitle.getText().toString());
+        View target = applied.findViewById(R.id.widget_step_dot_1);
+        assertEquals(context.getString(R.string.widget_open_step_in_app, "Wäsche sammeln"),
+                target.getContentDescription());
+        ShadowApplication shadow = Shadow.extract(context);
+        long before = toggleBroadcasts(shadow);
+        target.performClick();
+        Intent launched = shadow.getNextStartedActivity();
+        assertNotNull(launched);
+        assertEquals(MainActivity.class.getName(), launched.getComponent().getClassName());
+        assertEquals(before, toggleBroadcasts(shadow));
+    }
+
+    private static long toggleBroadcasts(ShadowApplication shadow) {
+        return shadow.getBroadcastIntents().stream()
+                .filter(intent -> TaskActionReceiver.TOGGLE_STEP.equals(intent.getAction())).count();
     }
 
     @Test @Config(sdk = 26)

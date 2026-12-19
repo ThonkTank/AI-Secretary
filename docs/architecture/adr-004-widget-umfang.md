@@ -13,7 +13,9 @@ jedoch Inhalt und Interaktion.
 Gemeinsam für alle Größen:
 
 - Tippen auf Fläche oder Titel öffnet das Dashboard.
-- Tau-Aktionen ändern einen Schritt unmittelbar.
+- Tau-Aktionen ändern binäre und direkt togglebare Dauer-Schritte unmittelbar.
+  Mengen-/Satzschritte und Ablaufangebote öffnen die App ohne direkten Schreibauftrag
+  oder zugesagte Fokusnavigation.
 - Wo der Größenausschnitt eine Primäraktion zeigt, schließt sie den aktuellen Block
   unmittelbar ab.
 - Das Plus öffnet den Editor in der App.
@@ -37,8 +39,9 @@ verkleinern.
 
 Ein widgeteigenes UI-Modell wird größenabhängig projiziert. Daten werden pro
 Updatezyklus einmal geladen und anschließend für alle Widget-IDs gerendert.
-Schritttitel und Metadaten werden aus demselben Domain-Dashboard wie die Today-Ansicht, aber
-durch einen widgeteigenen Mapper erzeugt. Gemeinsame Formatierungsregeln liegen im
+Schritttitel, Metadaten und Aktionsfähigkeit stammen aus der kompakten, datierten
+`TodayAgenda.Focus` mit derselben fachlichen Tagesauswahl wie die Today-Ansicht;
+der widgeteigene Mapper projiziert sie in die Darstellung. Gemeinsame Formatierungsregeln liegen im
 `StepTextFormatter`; fertige Fokusmodelle werden nicht geteilt. Die vollständige Kombination
 aus Titel und Metadaten bleibt auch bei visueller Kürzung als Inhaltsbeschreibung verfügbar.
 

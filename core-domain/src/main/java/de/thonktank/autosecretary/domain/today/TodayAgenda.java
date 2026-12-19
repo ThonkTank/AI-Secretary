@@ -43,7 +43,8 @@ public final class TodayAgenda {
             List<Step> values = new ArrayList<>();
             for (var step : steps)
                 if (!held.contains(step.id))
-                    values.add(new Step(step.id, step.text, step.prescription.amount, step.note, step.done));
+                    values.add(new Step(step.id, step.text, step.prescription.amount, step.note, step.done,
+                            step.repetitionProgress == null));
             boolean overdue = row.kind == TodayPlacement.Kind.OCCURRENCE && RewardPolicy.dueOn(task, row.date).isBefore(day);
             return new Item(row, task, overdue, !task.conditionText.isEmpty(), values);
         }
@@ -62,22 +63,26 @@ public final class TodayAgenda {
         public final StepAmount amount;
         public final String note;
         public final boolean done;
+        /** A visible ordinary step can be toggled directly; quantitative and flow offers cannot. */
+        public final boolean directlyToggleable;
 
-        private Step(String id, String title, StepAmount amount, String note, boolean done) {
+        private Step(String id, String title, StepAmount amount, String note, boolean done,
+                     boolean directlyToggleable) {
             this.id = id;
             this.title = title;
             this.amount = amount;
             this.note = note;
             this.done = done;
+            this.directlyToggleable = directlyToggleable;
         }
 
         private static Step offer(FlowTaskSheet.Entry offer) {
             return switch (offer.kind) {
-                case COLLECTION -> new Step(offer.targetId, offer.title, StepAmount.none(), "", false);
+                case COLLECTION -> new Step(offer.targetId, offer.title, StepAmount.none(), "", false, false);
                 case CANDIDATE -> new Step(offer.targetId, offer.title,
-                        offer.candidateTemplate.prescription.amount, offer.candidateTemplate.note, false);
+                        offer.candidateTemplate.prescription.amount, offer.candidateTemplate.note, false, false);
                 case RUN_STEP -> new Step(offer.targetId, offer.title,
-                        offer.runStep.prescription.amount, offer.runStep.note, false);
+                        offer.runStep.prescription.amount, offer.runStep.note, false, false);
             };
         }
     }

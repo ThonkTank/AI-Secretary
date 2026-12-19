@@ -35,6 +35,7 @@ import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
 import de.thonktank.autosecretary.widget.WidgetDashboardMapper;
 import de.thonktank.autosecretary.widget.WidgetDashboardUiModel;
+import de.thonktank.autosecretary.testing.StepTestFixtures;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
@@ -64,27 +65,46 @@ public final class WidgetDashboardMapperTest {
 
     @Test public void mapsDomainStraightIntoWidgetOwnedContent() {
         Context context = ApplicationProvider.getApplicationContext();
-        Task gym = task("gym", "Gym", 1);
-        Occurrence occurrence = occurrence(gym, "gym-today");
-        OccurrenceStep step = de.thonktank.autosecretary.testing.StepTestFixtures.occurrence("squats", occurrence.id, 0,
-                "Kniebeugen", false, StepAmount.setsReps(3, 8), "60 kg",
-                Collections.singletonList(8));
-        Task invoice = task("invoice", "Rechnung bezahlen", 2);
-        Dashboard dashboard = new Dashboard(0, Arrays.asList(
-                new DashboardTask(gym, occurrence, Collections.singletonList(step), false),
-                new DashboardTask(invoice, occurrence(invoice, "invoice-today"),
-                        Collections.emptyList(), false)));
-
-        WidgetDashboardUiModel result = new WidgetDashboardMapper(
-                new AndroidUiTextProvider(context)).map(AgendaReference.focus(dashboard, TODAY));
+        WidgetDashboardUiModel result = mapSteps(context);
 
         assertNotNull(result.focus);
         assertEquals("Gym", result.focus.title);
         assertEquals("Kniebeugen", result.focus.steps.get(0).title);
-        assertEquals("3 × 8 Wdh. · 60 kg",
-                result.focus.steps.get(0).subtitle);
+        assertEquals("3 × 8 Wdh. · 60 kg", result.focus.steps.get(0).subtitle);
         assertFalse(result.focus.steps.get(0).done);
+        assertTrue(result.focus.steps.get(0).requiresApp);
+        assertTrue(result.focus.steps.get(1).done);
+        assertTrue(result.focus.steps.get(1).requiresApp);
+        assertFalse(result.focus.steps.get(2).done);
+        assertFalse(result.focus.steps.get(2).requiresApp);
+        assertTrue(result.focus.steps.get(3).done);
+        assertFalse(result.focus.steps.get(3).requiresApp);
+        assertFalse(result.focus.steps.get(4).requiresApp);
+        assertFalse(result.focus.requiresApp);
         assertEquals("Rechnung bezahlen", result.afterTitle);
+    }
+
+    static WidgetDashboardUiModel mapSteps(Context context) {
+        Task gym = task("gym", "Gym", 1);
+        Occurrence occurrence = occurrence(gym, "gym-today");
+        OccurrenceStep step = StepTestFixtures.occurrence("squats", occurrence.id, 0,
+                "Kniebeugen", false, StepAmount.setsReps(3, 8), "60 kg",
+                Collections.singletonList(8));
+        OccurrenceStep finished = StepTestFixtures.occurrence("rows", occurrence.id, 1,
+                "Rudern", true, StepAmount.setsReps(2, 8), "", Arrays.asList(8, 8));
+        OccurrenceStep binary = StepTestFixtures.occurrence("water", occurrence.id, 2,
+                "Wasser holen", false);
+        OccurrenceStep binaryDone = StepTestFixtures.occurrence("shoes", occurrence.id, 3,
+                "Schuhe anziehen", true);
+        OccurrenceStep duration = StepTestFixtures.occurrence("stretch", occurrence.id, 4,
+                "Dehnen", false, StepAmount.duration(30), "", Collections.emptyList());
+        Task invoice = task("invoice", "Rechnung bezahlen", 2);
+        Dashboard dashboard = new Dashboard(0, Arrays.asList(
+                new DashboardTask(gym, occurrence, Arrays.asList(step, finished, binary, binaryDone, duration), false),
+                new DashboardTask(invoice, occurrence(invoice, "invoice-today"),
+                        Collections.emptyList(), false)));
+
+        return new WidgetDashboardMapper(new AndroidUiTextProvider(context)).map(AgendaReference.focus(dashboard, TODAY));
     }
 
     private static Task task(String id, String title, long order) {
