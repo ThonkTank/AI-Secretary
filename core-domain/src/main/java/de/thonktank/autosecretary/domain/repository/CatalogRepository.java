@@ -16,8 +16,6 @@ public interface CatalogRepository {
     List<Task> activeTasks();
     /** Definitions that can contribute without an ordinary occurrence on the requested day. */
     List<Task> dashboardExtras(LocalDate day);
-    /** Active flows and conditions, excluding archived history. */
-    List<Task> queueExtras();
     List<Task> allTasks();
     List<Task> tasksFor(List<TaskId> ids);
     long maxCatalogOrder();

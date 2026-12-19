@@ -3,12 +3,10 @@ package de.thonktank.autosecretary.domain.usecase;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
-import de.thonktank.autosecretary.domain.repository.TodayMovementReader;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import java.time.LocalDate;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -16,10 +14,10 @@ import java.util.Map;
 public final class MoveTodayItem {
     public enum Action { LATER, FIRST, HIDE, RESTORE }
     private final TodayPlacementRepository repository;
-    private final TodayMovementReader queue;
+    private final LoadTodayQueue queue;
     private final TransactionRunner transactions;
     private final Clock clock;
-    public MoveTodayItem(TodayPlacementRepository repository, TodayMovementReader queue,
+    public MoveTodayItem(TodayPlacementRepository repository, LoadTodayQueue queue,
                          TransactionRunner transactions, Clock clock) {
         this.repository = repository; this.queue = queue;
         this.transactions = transactions; this.clock = clock;
@@ -39,7 +37,7 @@ public final class MoveTodayItem {
         return transactions.inTransaction(() -> {
             LocalDate date = clock.today();
             var saved = TodayQueue.placementsByKey(repository.todayPlacements());
-            var movement = movement(date, saved);
+            var movement = queue.movement(date, saved);
             var entries = movement.visible();
             var source = entries.stream().filter(e -> e.key().equals(sourceKey)).findFirst().orElse(null);
             var target = entries.stream().filter(e -> e.key().equals(targetKey)).findFirst().orElse(null);
@@ -57,19 +55,6 @@ public final class MoveTodayItem {
         });
     }
 
-    private TodayQueue.Movement movement(LocalDate day, Map<String, TodayPlacement> saved) {
-        var hidden = repository.hiddenToday(day);
-        var holds = repository.resumptions();
-        return TodayQueue.movement(queue.positions(day, holds), saved, hidden, holds, day);
-    }
-
-    private List<TodayQueue.Position> hiddenPositions(LocalDate day, Map<String, TodayPlacement> saved) {
-        var hidden = repository.hiddenToday(day);
-        if (hidden.isEmpty()) return Collections.emptyList();
-        return TodayQueue.positions(queue.positions(day, Collections.emptyList()), saved, hidden,
-                Collections.emptyList(), day, true);
-    }
-
     private void savePositions(List<TodayQueue.Position> entries, LocalDate date, Map<String, TodayPlacement> saved) {
         for (int i = 0; i < entries.size(); i++) {
             TodayQueue.Position e = entries.get(i);
@@ -84,8 +69,8 @@ public final class MoveTodayItem {
         return transactions.inTransaction(() -> {
             LocalDate date = clock.today();
             var saved = TodayQueue.placementsByKey(repository.todayPlacements());
-            var movement = action == Action.RESTORE ? null : movement(date, saved);
-            var entries = action == Action.RESTORE ? hiddenPositions(date, saved) : movement.visible();
+            var movement = action == Action.RESTORE ? null : queue.movement(date, saved);
+            var entries = action == Action.RESTORE ? queue.hidden(date, saved) : movement.visible();
             TodayQueue.Position moving = null;
             for (TodayQueue.Position e : entries) if (e.kind == kind && e.id.equals(id)) moving = e;
             if (moving == null) return false;

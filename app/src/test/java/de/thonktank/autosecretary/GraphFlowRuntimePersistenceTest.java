@@ -1333,6 +1333,44 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(preview.longValue(), runtime.complete(action, null).reward.xp);
     }
 
+    @Test public void focusLoadsOnlyVisibleRuntimeOffersButKeepsOtherRunsDeadline() {
+        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Parallel")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        for (TaskSlot slot : List.of(TaskSlot.MORNING, TaskSlot.MORNING, TaskSlot.EVENING))
+            runtime.start(candidate(task, "Start", slot), null);
+        TaskId waiting = save.execute(FlowEditorDraft.empty().rename("Warten")
+                .addStep("Start", FlowDelayPolicy.fixed(300)).edit());
+        runtime.start(candidate(waiting, "Start"), null);
+        var reader = app.today.loadDashboard;
+        var first = AgendaReference.focus(reader.execute(DATE), DATE).first;
+        assertEquals(2, first.steps.size());
+        assertTrue(app.today.moveItem.tomorrow(first.kind, first.id, first.steps.get(0).id));
+        var expected = AgendaReference.all(reader.execute(DATE), DATE);
+        assertEquals(2, expected.items.size());
+
+        measuredThread = Thread.currentThread();
+        measuredReads = new ArrayList<>();
+        try {
+            var focus = reader.focus(DATE);
+            assertEquals(Long.valueOf(now + 300), focus.nextDeadline);
+            assertEquals(expected.items.get(1).title, focus.afterTitle);
+            assertEquals(List.of(first.steps.get(1).id), focus.first.steps.stream().map(s -> s.id).toList());
+            assertEquals(List.of(1), offerDetailBatchSizes());
+            measuredReads.clear();
+            var agenda = reader.agenda(DATE);
+            assertEquals(expected.items.stream().flatMap(item -> item.steps.stream()).map(step -> step.id).toList(),
+                    agenda.items.stream().flatMap(item -> item.steps.stream()).map(step -> step.id).toList());
+            assertEquals(List.of(2), offerDetailBatchSizes());
+        } finally { measuredReads = null; }
+    }
+
+    private List<Integer> offerDetailBatchSizes() {
+        return measuredReads.stream().filter(q -> q.getSql().startsWith("SELECT s.* FROM occurrence_steps s"))
+                .map(q -> q.getArgCount()).toList();
+    }
+
     @Test public void parallelFinalOffersShareOneBalanceReadAndMonitorLoadsNoRewards() {
         var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Parallel")

@@ -58,6 +58,21 @@ public final class CompletionInMemoryTest {
         execution = repository.execution(clock);
     }
 
+    @Test public void agendaKeepsExecutionAndConditionIdentitiesWithoutLoadingHistory() {
+        var occurrence = dailyRoutine("Routine", "Schritt");
+        create("Vorhaben", TaskSlot.LATER, Recurrence.ONCE, List.of(), true, "Fertig");
+        var reader = repository.dashboard();
+        var focus = reader.focus(TODAY);
+        assertEquals(occurrence.id, focus.first.id);
+        assertEquals("Schritt", focus.first.steps.get(0).title);
+        assertEquals("Vorhaben", focus.afterTitle);
+        execution.occurrences.completeOccurrence(occurrence.id);
+        var remaining = reader.agenda(TODAY).items;
+        assertEquals(1, remaining.size());
+        assertTrue(remaining.get(0).terminal);
+        assertEquals("TASK:" + remaining.get(0).taskId.value, remaining.get(0).key);
+    }
+
     @Test public void conditionIdentityBookingAndHistoryShareTheCommandDay() {
         create("Vorhaben", TaskSlot.LATER, Recurrence.ONCE, List.of(), true, "Fertig");
         var task = repository.allTasks().get(0);
