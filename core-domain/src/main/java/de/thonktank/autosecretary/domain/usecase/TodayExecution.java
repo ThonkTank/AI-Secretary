@@ -4,7 +4,7 @@ import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 /** Wires interactive commands and day rollover to the same transaction and reward rules. */
@@ -13,7 +13,7 @@ public final class TodayExecution {
     public final OccurrenceCompletionService occurrences;
     public final SettlePreviousPartialOccurrences settlePreviousPartialOccurrences;
 
-    public TodayExecution(CatalogRepository catalog, StepRepository steps, TodayRepository today,
+    public TodayExecution(CatalogRepository catalog, StepRepository steps, OccurrenceRepository today,
                           TodayPlacementRepository placements, TransactionRunner transactions,
                           Clock clock, RewardAccounting rewards, FlowProgression flows,
                           StepExecutionService.RestPause restPause) {
@@ -24,6 +24,6 @@ public final class TodayExecution {
         occurrences = new OccurrenceCompletionService(catalog, steps, today, placements,
                 commands, rewards, states, flows);
         settlePreviousPartialOccurrences = new SettlePreviousPartialOccurrences(catalog, steps, today,
-                transactions, commands, occurrences);
+                rewards.balances(), transactions, commands, occurrences);
     }
 }

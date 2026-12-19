@@ -9,14 +9,14 @@ import java.util.function.Function;
 /** A read-only, transactionally consistent projection of the single graph execution model. */
 public final class LoadGraphFlowSheets {
     private final StepRepository steps;
-    private final DashboardReader today;
+    private final RewardReader rewards;
     private final FlowRepository flows;
     private final FlowGraphRunRepository runs;
 
-    public LoadGraphFlowSheets(StepRepository steps, DashboardReader today, FlowRepository flows,
+    public LoadGraphFlowSheets(StepRepository steps, RewardReader rewards, FlowRepository flows,
                                FlowGraphRunRepository runs) {
         this.steps = steps;
-        this.today = today;
+        this.rewards = rewards;
         this.flows = flows;
         this.runs = runs;
     }
@@ -153,8 +153,8 @@ public final class LoadGraphFlowSheets {
             }
         }
         Map<String, RewardLedger.StepPreview> previews = finalSteps.isEmpty()
-                ? Collections.emptyMap() : today.stepPreviews(finalSteps);
-        Map<String, Long> balances = owners.isEmpty() ? Collections.emptyMap() : today.vesselXpForFlowSteps(owners);
+                ? Collections.emptyMap() : rewards.stepPreviews(finalSteps);
+        Map<String, Long> balances = owners.isEmpty() ? Collections.emptyMap() : rewards.vesselXpForFlowSteps(owners);
         return new Estimates(combos, balances, previews);
     }
 

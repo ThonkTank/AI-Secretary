@@ -63,7 +63,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 writer, ids);
         runtime = new GraphFlowRuntime(repository.catalog, repository.steps, repository.today, repository.flows,
                 definitions, runs, repository.transactions, clock, () -> now, ids,
-                new RewardAccounting(repository.catalog, repository.today, ComboPolicySource.defaults()));
+                new RewardAccounting(repository.catalog, repository.rewards, ComboPolicySource.defaults()));
     }
 
     @After public void close() { database.close(); }
@@ -87,7 +87,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(DATE, repository.flows.flowTaskSheetPlacementsFor(Set.of(task)).get(0).displayOn);
         assertEquals(DATE, closed.scheduledOn);
         assertEquals(DATE, closed.completedOn);
-        var ledger = repository.today.rewardBookings(closed.id);
+        var ledger = repository.rewards.rewardBookings(closed.id);
         assertEquals(2, ledger.size());
         for (var booking : ledger) assertEquals(DATE, booking.bookedOn);
         assertEquals(DATE, result.reward.bookings.get(0).bookedOn);
@@ -105,9 +105,9 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(StepExecutionResult.Status.COMPLETED,
                 last.today.steps.recordRepetitionResult(step.id, 10).status);
         assertEquals(DATE, repository.today.findOccurrence(offer.id).completedOn);
-        var payment = repository.today.findRewardBooking(run(runId).collectionKey());
+        var payment = repository.rewards.findRewardBooking(run(runId).collectionKey());
         assertEquals(DATE, payment.bookedOn);
-        assertEquals(payment.xpDelta, repository.today.xp());
+        assertEquals(payment.xpDelta, repository.rewards.xp());
     }
 
     @Test public void explicitCollectionUsesItsOwnDayAfterTheWait() {
@@ -125,7 +125,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(paymentDay, payment.bookedOn);
         assertEquals(paymentDay, closed.completedOn);
         assertEquals(GraphFlowRuntime.Status.UNCHANGED, app.flows.runtime.collect(runId).status);
-        assertEquals(payment.xpDelta, repository.today.xp());
+        assertEquals(payment.xpDelta, repository.rewards.xp());
     }
 
     @Test public void planningAndDashboardReadOnlyFlowRoots() {
@@ -318,7 +318,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertIdleActivation();
         var missing = repository.today.openOccurrences().get(6);
         String action = repository.steps.occurrenceSteps(missing.id).get(0).flowRunStepId;
-        database.today().deleteOccurrence(missing.id);
+        database.occurrences().deleteOccurrence(missing.id);
         var selected = repository.transactions.inTransaction(() -> runs.activationCandidates(now));
         assertEquals(List.of(missing.flowRunId), selected.stream().map(row -> row.run.id).toList());
         assertTrue(runtime.activateReady());
@@ -452,7 +452,7 @@ public final class GraphFlowRuntimePersistenceTest {
             assertEquals("flow-collection:" + id, result.reward.bookings.get(0).id);
         });
         assertTrue(run(id).collected);
-        assertEquals(repository.today.findRewardBooking(run(id).collectionKey()).xpDelta, repository.today.xp());
+        assertEquals(repository.rewards.findRewardBooking(run(id).collectionKey()).xpDelta, repository.rewards.xp());
         assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.complete(last, null).status);
         // Admission already holds its graph. The last action needs only its direct lookup.
         for (String table : List.of("flow_run_steps", "flow_run_edges", "flow_run_resources")) {
@@ -472,7 +472,7 @@ public final class GraphFlowRuntimePersistenceTest {
         String id = runtime.start(candidate(task, "Start"), null).runId;
         String action = step(id, "Ende").id;
         var missing = repository.today.openOccurrences().get(0);
-        database.today().deleteOccurrence(missing.id);
+        database.occurrences().deleteOccurrence(missing.id);
         assertFlowAgenda();
 
         var result = runtime.complete(action, null);
@@ -485,7 +485,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(action, completed.flowRunStepId);
         assertTrue(completed.done);
         assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.complete(action, null).status);
-        assertEquals(result.reward.xp, repository.today.xp());
+        assertEquals(result.reward.xp, repository.rewards.xp());
     }
 
     @Test public void existingCollectionKeyReturnsTheOriginalReceiptWithoutPayingAgain() {
@@ -500,7 +500,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(GraphFlowRuntime.Status.CHANGED, replay.status);
         assertEquals(original.id, replay.reward.bookings.get(0).id);
         assertEquals(original.originOccurrenceId, replay.reward.bookings.get(0).originOccurrenceId);
-        assertEquals(original.xpDelta, repository.today.xp());
+        assertEquals(original.xpDelta, repository.rewards.xp());
         assertTrue(run(paid.runId).collected);
     }
 
@@ -745,7 +745,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertFalse(runtime.activateReady());
         assertTrue(projection().flowTaskSheets.stream().flatMap(sheet -> sheet.entries.stream())
                 .anyMatch(entry -> entry.targetId.equals(offeredStep)));
-        assertTrue(repository.today.vesselXpForFlowStep(runId, rewardOwner) > 0);
+        assertTrue(repository.rewards.vesselXpForFlowStep(runId, rewardOwner) > 0);
         List<androidx.sqlite.db.SimpleSQLiteQuery> queries = measuredReads;
         measuredReads = null;
         assertTrue(queries.stream().anyMatch(query -> query.getSql().contains("s.flowRunStepId IN")));
@@ -804,7 +804,7 @@ public final class GraphFlowRuntimePersistenceTest {
         String template = initial.entries.get(0).candidateTemplate.id;
         ComboProgress combo = new ComboProgress(ComboProgress.stepOwner(template), task,
                 ComboProgress.Kind.STEP, 6, DATE);
-        repository.today.putCombo(combo);
+        repository.rewards.putCombo(combo);
         var mapper =
                 de.thonktank.autosecretary.presentation.DashboardTexts.projection(
                         new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(ApplicationProvider.getApplicationContext()));
@@ -821,9 +821,9 @@ public final class GraphFlowRuntimePersistenceTest {
         var ready = mapper.map(after, DATE).focus;
         assertNotNull(ready); assertTrue(ready.steps.isEmpty()); assertEquals(1, ready.chains.size());
         assertEquals(runId, ready.chains.get(0).runId); assertTrue(ready.chains.get(0).vessel.ready);
-        assertEquals(0, repository.today.xp());
-        runtime.collect(runId); int paid = repository.today.xp();
-        runtime.collect(runId); assertEquals(paid, repository.today.xp()); assertTrue(projection().flowTaskSheets.isEmpty());
+        assertEquals(0, repository.rewards.xp());
+        runtime.collect(runId); int paid = repository.rewards.xp();
+        runtime.collect(runId); assertEquals(paid, repository.rewards.xp()); assertTrue(projection().flowTaskSheets.isEmpty());
     }
 
     @Test public void postponingOneReadyRunKeepsItsSiblingCollectable() {
@@ -860,14 +860,14 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(GraphFlowRuntime.Status.CHANGED, first.status);
         assertEquals(RewardReceipt.Target.HEAD, first.reward.target);
         assertTrue(first.reward.xp > 0);
-        int paid = repository.today.xp();
+        int paid = repository.rewards.xp();
         assertEquals(first.reward.xp, paid);
         assertTrue(run(first.runId).collected);
         assertTrue(repository.today.openOccurrences().isEmpty());
         assertTrue(repository.flows.flowCandidates().isEmpty());
         assertEquals(GraphFlowRuntime.Status.NOT_FOUND, runtime.start(candidate, null).status);
         assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.collect(first.runId).status);
-        assertEquals(paid, repository.today.xp());
+        assertEquals(paid, repository.rewards.xp());
     }
 
     @Test public void olderRenameRetainsRuntimeChoiceAndExplicitConfigurationChangesResetIt() {
@@ -933,13 +933,13 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(GraphFlowRuntime.Status.DURATION_REQUIRED, runtime.start(candidate, null).status);
         assertTrue(repository.transactions.inTransaction(runs::active).isEmpty());
         assertTrue(repository.allOccurrences().isEmpty());
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
         assertNotNull(repository.flows.findFlowCandidate(candidate));
         GraphFlowRuntime.Result started = runtime.start(candidate, 200L);
         assertEquals(Long.valueOf(now + 200), runtime.nextReadyAtEpochMillis());
         assertEquals(Long.valueOf(200), repository.transactions.inTransaction(() -> definitions.find(task))
                 .nodes.values().iterator().next().waitAfter.lastUsedDelayMillis);
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
         now += 200;
         assertTrue(runtime.activateReady());
         assertTrue(run(started.runId).collectionAvailable());
@@ -984,10 +984,10 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals("Ende", run(id).availableSteps().get(0).source.title);
         GraphFlowRuntime.Result collected = runtime.complete(step(id, "Ende").id, null);
         assertEquals(RewardReceipt.Target.HEAD, collected.reward.target);
-        assertEquals(collected.reward.xp, repository.today.xp());
+        assertEquals(collected.reward.xp, repository.rewards.xp());
         assertTrue(repository.today.openOccurrences().isEmpty());
         assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.complete(step(id, "Ende").id, null).status);
-        assertEquals(collected.reward.xp, repository.today.xp());
+        assertEquals(collected.reward.xp, repository.rewards.xp());
     }
 
     @Test public void laundryReservesThreeDryingPlacesButOnlyOneMachine() {
@@ -1094,7 +1094,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 ComboPolicySource.defaults()).flows.runtime;
         assertTrue(recreated.activateReady());
         assertTrue(run(id).collectionAvailable());
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
 
         var attempts = compete(4, i -> recreated.collect(id));
         assertEquals(1, attempts.stream().filter(r -> r.status == GraphFlowRuntime.Status.CHANGED).count());
@@ -1106,10 +1106,10 @@ public final class GraphFlowRuntimePersistenceTest {
         var paid = results.stream().filter(r -> r.reward.target == RewardReceipt.Target.HEAD).toList();
         assertEquals(1, paid.size());
         assertTrue(paid.get(0).reward.xp > 0);
-        assertEquals(paid.get(0).reward.xp, repository.today.xp());
+        assertEquals(paid.get(0).reward.xp, repository.rewards.xp());
         FlowGraphRun run = run(runId);
         assertTrue(run.collected);
-        assertNotNull(repository.today.findRewardBooking(run.collectionKey()));
+        assertNotNull(repository.rewards.findRewardBooking(run.collectionKey()));
     }
 
     private static <T> List<T> compete(int count, IntFunction<T> action) throws Exception {
@@ -1183,8 +1183,8 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(GraphFlowRuntime.Status.CHANGED, result.status);
         assertEquals(RewardReceipt.Target.NONE, result.reward.target);
         assertTrue(run(waiting.id).collected);
-        assertNull(repository.today.findRewardBooking(waiting.collectionKey()));
-        assertEquals(0, repository.today.xp());
+        assertNull(repository.rewards.findRewardBooking(waiting.collectionKey()));
+        assertEquals(0, repository.rewards.xp());
         assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.collect(waiting.id).status);
     }
 
@@ -1198,10 +1198,10 @@ public final class GraphFlowRuntimePersistenceTest {
         String candidate = candidate(task, "Start");
         rejectHeadBooking();
         assertThrows(RuntimeException.class, () -> runtime.start(candidate, null));
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
         assertTrue(repository.allOccurrences().isEmpty());
         assertTrue(repository.transactions.inTransaction(runs::active).isEmpty());
-        assertTrue(database.today().allCombos().stream().allMatch(combo -> combo.points == 0));
+        assertTrue(database.rewards().allCombos().stream().allMatch(combo -> combo.points == 0));
         assertNotNull(repository.flows.findFlowCandidate(candidate));
         database.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_graph_head");
         assertEquals(RewardReceipt.Target.HEAD, runtime.start(candidate, null).reward.target);
@@ -1225,7 +1225,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertTrue(projection().flowTaskSheets.isEmpty());
         assertEquals(FlowResourceState.ACTIVE, run(id).leases.get(0).state);
         assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.complete(actionId, null).status);
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
         now += 500; runtime.activateReady();
         assertEquals(actionId, run(id).availableSteps().get(0).id);
         assertEquals(occurrenceId, repository.today.openOccurrences().get(0).id);
@@ -1298,7 +1298,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(FlowGraphRun.State.AVAILABLE, step(runId, "Ende").state);
         assertEquals(earned, run(runId).earnedTau());
         assertEquals(1, repository.today.openOccurrences().size());
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
         database.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_graph_head");
         assertEquals(RewardReceipt.Target.HEAD, runtime.complete(finalStep, null).reward.target);
     }
@@ -1316,7 +1316,7 @@ public final class GraphFlowRuntimePersistenceTest {
         var started = runtime.start(id, null);
         assertTrue(run(started.runId).collected);
         assertEquals(0, started.reward.xp);
-        assertNull(repository.today.findRewardBooking(run(started.runId).collectionKey()));
+        assertNull(repository.rewards.findRewardBooking(run(started.runId).collectionKey()));
         assertEquals(Long.valueOf(started.reward.xp), entry.finalTau);
     }
 
@@ -1330,14 +1330,14 @@ public final class GraphFlowRuntimePersistenceTest {
                 app.today.steps.recordSetResult(offer.id, new SetResult(8)).status);
         assertEquals(StepExecutionResult.Status.CORRECTED,
                 app.today.steps.correctSetResult(offer.id, 0, new SetResult(9)).status);
-        repository.today.putCombo(new ComboProgress(offer.comboOwnerId, task, ComboProgress.Kind.STEP, 6, DATE));
+        repository.rewards.putCombo(new ComboProgress(offer.comboOwnerId, task, ComboProgress.Kind.STEP, 6, DATE));
         var entry = projection().flowTaskSheets.get(0).entries.get(0);
         var completed = runtime.complete(action, null);
         assertEquals(List.of(9), repository.steps.findOccurrenceStep(offer.id).repetitionProgress.repetitions());
         assertEquals(5, step(runId, "Sätze").earnedTau);
         assertEquals(15, completed.reward.xp);
         assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.complete(action, null).status);
-        assertEquals(15, repository.today.xp());
+        assertEquals(15, repository.rewards.xp());
         assertEquals(Long.valueOf(completed.reward.xp), entry.finalTau);
     }
 
@@ -1363,7 +1363,7 @@ public final class GraphFlowRuntimePersistenceTest {
         var sql = database.getOpenHelper().getWritableDatabase();
         sql.execSQL("UPDATE flow_run_steps SET earnedTau=4 WHERE id=?", new Object[]{action});
         sql.execSQL("UPDATE step_flow_runs SET alreadyPaidTau=16 WHERE id=?", new Object[]{runId});
-        repository.today.putCombo(new ComboProgress(ComboProgress.taskOwner(task), task, ComboProgress.Kind.TASK, 1, DATE));
+        repository.rewards.putCombo(new ComboProgress(ComboProgress.taskOwner(task), task, ComboProgress.Kind.TASK, 1, DATE));
 
         Dashboard dashboard = projection();
         // 10 + (4 + ceil(10 * 25/20)) - 16 = 11, then the task multiplier is 1.5.
@@ -1371,7 +1371,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertTrue(previewLabel(dashboard).endsWith("17 Tau"));
         assertEquals(17, runtime.complete(action, null).reward.xp);
         assertEquals(17, step(runId, "Sätze").earnedTau);
-        assertEquals(17, repository.today.findRewardBooking(run(runId).collectionKey()).xpDelta);
+        assertEquals(17, repository.rewards.findRewardBooking(run(runId).collectionKey()).xpDelta);
     }
 
     @Test public void idleMonitorOnlyChecksForActiveRuns() {
@@ -1420,7 +1420,7 @@ public final class GraphFlowRuntimePersistenceTest {
         String id = candidate(task, "Start");
         String root = repository.flows.findFlowCandidate(id).seedStepId;
         String startOwner = ComboProgress.stepOwner(root);
-        repository.today.putCombo(new ComboProgress(startOwner, task, ComboProgress.Kind.STEP, 2, DATE));
+        repository.rewards.putCombo(new ComboProgress(startOwner, task, ComboProgress.Kind.STEP, 2, DATE));
         measuredThread = Thread.currentThread();
         measuredReads = new ArrayList<>();
         Dashboard before = projection();
@@ -1436,7 +1436,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 .appendStep("Später", FlowDelayPolicy.fixed(0)).edit());
         String runId = runtime.start(candidate(chain, "Start"), null).runId;
         String future = ComboProgress.stepOwner(step(runId, "Später").source.id);
-        repository.today.putCombo(new ComboProgress(future, chain, ComboProgress.Kind.STEP, 6, DATE));
+        repository.rewards.putCombo(new ComboProgress(future, chain, ComboProgress.Kind.STEP, 6, DATE));
         assertEquals(6, projection().combos.get(future).points);
     }
 
@@ -1632,7 +1632,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 app.today.steps.recordSetResult(step.id, new SetResult(8)).status);
         assertEquals(StepExecutionResult.Status.CORRECTED,
                 app.today.steps.correctSetResult(step.id, 0, new SetResult(9)).status);
-        List<String> ledgerBefore = repository.today.rewardBookings(occurrence.id).stream()
+        List<String> ledgerBefore = repository.rewards.rewardBookings(occurrence.id).stream()
                 .map(booking -> booking.id).toList();
         long tauBefore = run(runId).earnedTau();
         assertEquals(FlowResourceState.ACTIVE, run(runId).leases.get(0).state);
@@ -1645,20 +1645,20 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(FlowGraphRun.State.AVAILABLE, step(runId, "Sätze").state);
         assertEquals(tauBefore, run(runId).earnedTau());
         assertEquals(FlowResourceState.ACTIVE, run(runId).leases.get(0).state);
-        assertEquals(ledgerBefore, repository.today.rewardBookings(occurrence.id).stream()
+        assertEquals(ledgerBefore, repository.rewards.rewardBookings(occurrence.id).stream()
                 .map(booking -> booking.id).toList());
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
 
         database.getOpenHelper().getWritableDatabase().execSQL("DROP TRIGGER reject_graph_head");
         assertEquals(StepExecutionResult.Status.COMPLETED,
                 app.today.steps.recordSetResult(step.id, new SetResult(10)).status);
         assertEquals(List.of(9, 10), repository.steps.findOccurrenceStep(step.id).repetitionProgress.repetitions());
         assertEquals(FlowResourceState.RELEASED, run(runId).leases.get(0).state);
-        int paid = repository.today.xp();
+        int paid = repository.rewards.xp();
         assertTrue(paid > 0);
         assertEquals(StepExecutionResult.Status.OCCURRENCE_CLOSED,
                 app.today.steps.recordSetResult(step.id, new SetResult(10)).status);
-        assertEquals(paid, repository.today.xp());
+        assertEquals(paid, repository.rewards.xp());
     }
 
     private void rejectHeadBooking() {

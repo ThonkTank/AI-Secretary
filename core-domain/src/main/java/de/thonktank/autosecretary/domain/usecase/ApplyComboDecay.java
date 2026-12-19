@@ -8,7 +8,7 @@ import de.thonktank.autosecretary.domain.model.ComboPolicy;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.ComboDecayRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 import java.time.LocalDate;
@@ -22,20 +22,20 @@ import java.util.function.BinaryOperator;
 
 /** Books decay only for unresolved genuine schedule dates, never for neutral carry days. */
 public final class ApplyComboDecay {
-    private final TodayRepository today;
+    private final ComboDecayRepository rewards;
     private final TransactionRunner transactions;
     private final ComboPolicySource policies;
     private final Clock clock;
 
-    public ApplyComboDecay(TodayRepository today, TransactionRunner transactions,
+    public ApplyComboDecay(ComboDecayRepository rewards, TransactionRunner transactions,
                     Clock clock) {
-        this(today, transactions, clock, ComboPolicySource.defaults());
+        this(rewards, transactions, clock, ComboPolicySource.defaults());
     }
 
-    public ApplyComboDecay(TodayRepository today, TransactionRunner transactions,
+    public ApplyComboDecay(ComboDecayRepository rewards, TransactionRunner transactions,
                     Clock clock,
                     ComboPolicySource policies) {
-        this.today = today;
+        this.rewards = rewards;
         this.transactions = transactions;
         this.policies = policies;
         this.clock = clock;
@@ -49,18 +49,18 @@ public final class ApplyComboDecay {
         return transactions.inTransaction(() -> {
             ComboPolicy policy = policies.current();
             Map<String, ComboObligation> sources = new LinkedHashMap<>();
-            for (var row : today.firstOpenObligations(planningDay))
+            for (var row : rewards.firstOpenObligations(planningDay))
                 sources.merge(row.ownerId, row, FIRST_SLOT);
             if (sources.isEmpty()) return false;
             var candidates = plan(sources, policy.trigger, planningDay);
             Map<String, List<ComboDecayPeriod>> pending = new LinkedHashMap<>();
-            for (ComboDecayPeriod period : today.pendingDecayPeriods(candidates))
+            for (ComboDecayPeriod period : rewards.pendingDecayPeriods(candidates))
                 pending.computeIfAbsent(period.ownerId, ignored -> new ArrayList<>()).add(period);
             if (pending.isEmpty()) return false;
 
             Map<String, ComboProgress> accounts = new HashMap<>();
             if (policy.decayPoints > 0)
-                for (ComboProgress account : today.combosFor(new ArrayList<>(pending.keySet())))
+                for (ComboProgress account : rewards.combosFor(new ArrayList<>(pending.keySet())))
                     accounts.put(account.ownerId, account);
             pending.forEach((owner, periods) -> evaluate(sources.get(owner),
                     periods, policy, accounts.get(owner)));
@@ -80,11 +80,11 @@ public final class ApplyComboDecay {
                     if (change.appliedDelta != 0)
                         deduction = deduction(representative, eventOn, change.appliedDelta);
                 }
-                today.recordDecay(ownerId, eventOn, deduction);
+                rewards.recordDecay(ownerId, eventOn, deduction);
                 if (eventOn.equals(period.last)) break;
             }
         }
-        if (current != null) today.putCombo(current);
+        if (current != null) rewards.putCombo(current);
     }
 
     private static final BinaryOperator<ComboObligation> FIRST_SLOT =
@@ -103,7 +103,7 @@ public final class ApplyComboDecay {
         // Missed dates count the following day. Next-date decay skips the first due date.
         boolean missed = trigger == ComboDecayTrigger.MISSED_OCCURRENCE;
         int offset = missed ? 1 : 0;
-        var dates = today.openObligationDates(day.minusDays(offset));
+        var dates = rewards.openObligationDates(day.minusDays(offset));
         for (String owner : sources.keySet()) {
             List<LocalDate> due = dates.get(owner);
             int start = missed ? 0 : 1;

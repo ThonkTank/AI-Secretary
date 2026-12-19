@@ -9,7 +9,7 @@ import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.SetResult;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
 import de.thonktank.autosecretary.domain.today.AdvanceTodayStepResult;
 import de.thonktank.autosecretary.domain.today.StepExecutionResult;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
@@ -25,7 +25,7 @@ import java.util.UUID;
 public final class StepExecutionService {
     private final CatalogRepository catalog;
     private final StepRepository steps;
-    private final TodayRepository today;
+    private final OccurrenceRepository today;
     private final DatedCommands commands;
     private final RewardAccounting rewards;
     private final CompletionStateMachine states;
@@ -45,7 +45,7 @@ public final class StepExecutionService {
     }
 
     StepExecutionService(CatalogRepository catalog, StepRepository steps,
-                         TodayRepository today, DatedCommands commands,
+                         OccurrenceRepository today, DatedCommands commands,
                          RewardAccounting rewards, CompletionStateMachine states,
                          FlowProgression flows, RestPause restPause) {
         this.catalog = catalog;
@@ -54,7 +54,7 @@ public final class StepExecutionService {
         this.commands = commands;
         this.rewards = rewards;
         this.states = states;
-        this.completion = new StepCompletion(steps, today, rewards, states);
+        this.completion = new StepCompletion(steps, rewards, states);
         this.flows = java.util.Objects.requireNonNull(flows);
         this.restPause = java.util.Objects.requireNonNull(restPause);
     }
@@ -208,7 +208,7 @@ public final class StepExecutionService {
     private void finalizeZeroOccurrenceIfComplete(Occurrence occurrence, LocalDate day) {
         if (occurrence == null || occurrence.state != OccurrenceState.OPEN) return;
         if (occurrence.kind == OccurrenceKind.FLOW_STEP) return;
-        if (steps.hasOpenSteps(occurrence.id) || today.vesselXp(occurrence.id) != 0) return;
+        if (steps.hasOpenSteps(occurrence.id) || rewards.balances().vesselXp(occurrence.id) != 0) return;
         var task = catalog.findTask(occurrence.taskId);
         var batch = new CompletionBatch(today, steps, rewards, states);
         batch.closeZero(occurrence, task, day);
@@ -219,7 +219,7 @@ public final class StepExecutionService {
         if (occurrence == null || occurrence.state != OccurrenceState.OPEN || !step.done)
             return RewardReceipt.none();
         if (!flows.canReopenStep(occurrence, step)) return RewardReceipt.none();
-        RewardBooking original = today.activeStepOriginal(step);
+        RewardBooking original = rewards.balances().activeStepOriginal(step);
         if (original == null) return RewardReceipt.none();
         RewardReceipt receipt = rewards.reverse(occurrence, original, day);
         steps.updateExecutionProgress(step, states.reopenStep(occurrence, step));

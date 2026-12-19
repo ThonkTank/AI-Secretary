@@ -8,7 +8,8 @@ import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.OccurrenceReader;
+import de.thonktank.autosecretary.domain.repository.RewardReader;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 import java.time.LocalDate;
@@ -25,17 +26,19 @@ import java.util.Set;
 public final class SettlePreviousPartialOccurrences {
     private final CatalogRepository catalog;
     private final StepRepository steps;
-    private final TodayRepository today;
+    private final OccurrenceReader today;
+    private final RewardReader balances;
     private final TransactionRunner transactions;
     private final DatedCommands commands;
     private final OccurrenceCompletionService completion;
 
     SettlePreviousPartialOccurrences(CatalogRepository catalog, StepRepository steps,
-            TodayRepository today, TransactionRunner transactions,
+            OccurrenceReader today, RewardReader balances, TransactionRunner transactions,
             DatedCommands commands, OccurrenceCompletionService completion) {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
+        this.balances = balances;
         this.transactions = transactions;
         this.commands = commands;
         this.completion = completion;
@@ -64,7 +67,7 @@ public final class SettlePreviousPartialOccurrences {
 
         Map<TaskId, Task> tasks = new HashMap<>();
         for (Task task : catalog.tasksFor(new ArrayList<>(taskIds))) tasks.put(task.id, task);
-        var ledgers = today.completionLedgers(new ArrayList<>(pending.keySet()));
+        var ledgers = balances.completionLedgers(new ArrayList<>(pending.keySet()));
 
         // Work recorded today belongs to today's backlog. COLLAPSE still settles a
         // last-minute widget write before replacing the old execution.

@@ -22,12 +22,12 @@ public interface TodayPlacementDao {
         public String occurrenceId, id;
     }
 
-    @Query("WITH oldest AS (SELECT o.taskId, o.slot, MIN(o.scheduledOn) AS day" + TodayDao.OPEN_TASKS
+    @Query("WITH oldest AS (SELECT o.taskId, o.slot, MIN(o.scheduledOn) AS day" + OccurrenceDao.OPEN_TASKS
             + "AND t.missedOccurrenceMode='ACCUMULATE' GROUP BY o.taskId, o.slot) "
-            + "SELECT o.id, o.taskId, o.slot, o.scheduledOn, o.sortOrder, t.missedOccurrenceMode" + TodayDao.OPEN_TASKS
+            + "SELECT o.id, o.taskId, o.slot, o.scheduledOn, o.sortOrder, t.missedOccurrenceMode" + OccurrenceDao.OPEN_TASKS
             + "AND t.missedOccurrenceMode!='ACCUMULATE' "
             + "UNION ALL SELECT o.id, o.taskId, o.slot, o.scheduledOn, o.sortOrder, 'ACCUMULATE' "
-            + "FROM oldest" + TodayDao.OPEN_ON_DAY)
+            + "FROM oldest" + OccurrenceDao.OPEN_ON_DAY)
     List<OpenRow> openQueueRows();
 
     @Query("SELECT DISTINCT taskId, slot FROM occurrences WHERE state='ENDED_FOR_TODAY' AND completedOn=:day")
@@ -43,7 +43,7 @@ public interface TodayPlacementDao {
             + StepDao.IS_OPEN + " ORDER BY s.occurrenceId, s.id")
     List<OpenStep> openStepsOfHeldOccurrences(List<String> owners);
 
-    @Query("SELECT EXISTS(SELECT 1" + TodayDao.OPEN_TASKS + "AND o.id=:id AND (:stepId='' OR EXISTS "
+    @Query("SELECT EXISTS(SELECT 1" + OccurrenceDao.OPEN_TASKS + "AND o.id=:id AND (:stepId='' OR EXISTS "
             + "(SELECT 1 FROM occurrence_steps s WHERE s.id=:stepId AND s.occurrenceId=o.id AND " + StepDao.IS_OPEN + ")))")
     boolean canDeferOccurrence(String id, String stepId);
 

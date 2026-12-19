@@ -13,7 +13,8 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.DashboardReader;
+import de.thonktank.autosecretary.domain.repository.OccurrenceReader;
+import de.thonktank.autosecretary.domain.repository.RewardReader;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.today.TodayAgenda;
@@ -34,20 +35,23 @@ import java.util.Set;
 public final class LoadDashboard {
     private final CatalogRepository catalog;
     private final StepRepository steps;
-    private final DashboardReader today;
+    private final OccurrenceReader occurrences;
+    private final RewardReader balances;
     private final TodayPlacementRepository placements;
     private final LoadGraphFlowSheets graphSheets;
     private final LoadTodayQueue queue;
     private final TransactionRunner transactions;
 
     public LoadDashboard(CatalogRepository catalog, StepRepository steps,
-                         DashboardReader today, TodayPlacementRepository placements,
+                         OccurrenceReader occurrences, RewardReader balances,
+                         TodayPlacementRepository placements,
                          TransactionRunner transactions,
                          LoadGraphFlowSheets graphSheets, LoadTodayQueue queue) {
         this.queue = queue;
         this.catalog = catalog;
         this.steps = steps;
-        this.today = today;
+        this.occurrences = occurrences;
+        this.balances = balances;
         this.placements = placements;
         this.graphSheets = Objects.requireNonNull(graphSheets);
         this.transactions = Objects.requireNonNull(transactions);
@@ -74,8 +78,8 @@ public final class LoadDashboard {
     }
 
     private Dashboard read(LocalDate today) {
-        List<Occurrence> open = this.today.openOccurrences();
-        List<Occurrence> completed = this.today.completedOccurrences(today);
+        List<Occurrence> open = occurrences.openOccurrences();
+        List<Occurrence> completed = occurrences.completedOccurrences(today);
         Map<TaskId, Task> tasks = dashboardTasks(catalog.dashboardExtras(today), open, completed);
         var slots = new TodayQueue.AccumulatedSlots();
         for (Occurrence row : completed)
@@ -94,9 +98,9 @@ public final class LoadDashboard {
         var prepared = graphSheets.prepare(today, tasks);
         prepared.addComboOwners(comboOwners);
         Map<String, ComboProgress> combos = new HashMap<>();
-        for (ComboProgress combo : this.today.combosFor(new ArrayList<>(comboOwners)))
+        for (ComboProgress combo : balances.combosFor(new ArrayList<>(comboOwners)))
             combos.put(combo.ownerId, combo);
-        var rewards = this.today.displayRewards(taskOccurrenceIds);
+        var rewards = balances.displayRewards(taskOccurrenceIds);
         LoadGraphFlowSheets.Result graph = prepared.display(combos);
 
         List<DashboardTask> additional = new ArrayList<>();
@@ -132,7 +136,7 @@ public final class LoadDashboard {
                 .thenComparingInt(item -> item.occurrence == null
                         ? Integer.MAX_VALUE : item.occurrence.sortOrder)
                 .thenComparingLong(item -> item.task.catalogOrder));
-        return new Dashboard(this.today.xp(), result, combos, graph.runs, graph.sheets,
+        return new Dashboard(balances.xp(), result, combos, graph.runs, graph.sheets,
                 this.placements.todayPlacements(), this.placements.hiddenToday(today), additional, this.placements.resumptions());
     }
 

@@ -104,11 +104,11 @@ public final class TaskEditorFeatureRobolectricTest {
         materialize.execute();
         assertEquals(morning.id, repository.findOccurrence(repository.catalog.allTasks().get(0).id,
                 TODAY, TaskSlot.MORNING).id);
-        assertEquals(1, database.today().occurrencesByState("OPEN").size());
+        assertEquals(1, database.occurrences().occurrencesByState("OPEN").size());
         assertEquals(1, repository.today.completedOccurrences(TODAY).size());
         complete.completeOccurrence(firstRound.get(1).id);
         assertEquals(2, repository.dashboard().execute(TODAY).tasks.size());
-        assertEquals(25, repository.today.xp());
+        assertEquals(25, repository.rewards.xp());
         assertEquals(TODAY.plusDays(1), repository.catalog.allTasks().get(0).calendar.nextDueOn);
     }
 
@@ -268,7 +268,7 @@ public final class TaskEditorFeatureRobolectricTest {
                 () -> execution.steps.correctRepetitionResult(step.id, 0, 1_000));
         assertEquals(3, execution.steps.recordRepetitionResult(step.id, 12).xp);
         assertTrue(repository.steps.findOccurrenceStep(step.id).done);
-        assertEquals(2, repository.today.combo(step.comboOwnerId).points);
+        assertEquals(2, repository.rewards.combo(step.comboOwnerId).points);
 
         assertEquals(2, execution.steps.correctRepetitionResult(step.id, 0, 9).xp);
         OccurrenceStep editedDone = repository.steps.findOccurrenceStep(step.id);
@@ -278,7 +278,7 @@ public final class TaskEditorFeatureRobolectricTest {
         assertEquals(9, vesselXp(occurrence.id));
 
         assertTrue(repository.steps.findOccurrenceStep(step.id).done);
-        assertEquals(2, repository.today.combo(step.comboOwnerId).points);
+        assertEquals(2, repository.rewards.combo(step.comboOwnerId).points);
     }
 
     @Test public void detailedSetResultsReloadAndCorrectAsOneValue() {
@@ -308,7 +308,7 @@ public final class TaskEditorFeatureRobolectricTest {
     }
 
     private int vesselXp(String occurrenceId) {
-        return repository.today.rewardBookings(occurrenceId).stream()
+        return repository.rewards.rewardBookings(occurrenceId).stream()
                 .filter(value -> value.target
                         == de.thonktank.autosecretary.domain.model.RewardBooking.Target.VESSEL)
                 .mapToInt(value -> value.xpDelta).sum();

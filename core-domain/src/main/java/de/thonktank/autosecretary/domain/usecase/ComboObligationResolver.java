@@ -4,7 +4,7 @@ import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.RewardRepository;
 
 import java.time.LocalDate;
 import java.util.Collections;
@@ -14,10 +14,10 @@ import java.util.Map;
 
 /** Resolves attendance obligations independently from the points awarded for that attendance. */
 final class ComboObligationResolver {
-    private final TodayRepository repository;
+    private final RewardRepository repository;
     private final Map<String, Occurrence> origins = new HashMap<>();
 
-    ComboObligationResolver(TodayRepository repository) {
+    ComboObligationResolver(RewardRepository repository) {
         this.repository = repository;
     }
 

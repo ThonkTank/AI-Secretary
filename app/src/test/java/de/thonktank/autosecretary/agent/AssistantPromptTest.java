@@ -225,7 +225,8 @@ public class AssistantPromptTest {
     @Test public void largeExistingTaskCanBeRenamedAndExtendedAfterProposalPersistence() throws Exception {
         var transactions = new RoomTransactionRunner(database);
         var steps = new RoomStepRepository(database, transactions);
-        var today = new RoomTodayRepository(database);
+        var today = new RoomOccurrenceRepository(database);
+        var rewards = new RoomRewardRepository(database);
         var clock = new de.thonktank.autosecretary.Clock() {
             @Override public LocalDate today() { return DATE; }
             @Override public java.time.LocalTime time() { return java.time.LocalTime.NOON; }
@@ -260,10 +261,10 @@ public class AssistantPromptTest {
         assertEquals(101, execution.size());
         String completedId = execution.get(0).id;
         new TodayExecution(tasks, steps, today, placements, transactions, clock,
-                new RewardAccounting(tasks, today, ComboPolicySource.defaults()), FlowProgression.NONE, StepExecutionService.RestPause.NONE)
+                new RewardAccounting(tasks, rewards, ComboPolicySource.defaults()), FlowProgression.NONE, StepExecutionService.RestPause.NONE)
                 .steps.toggleStep(completedId);
         assertTrue(steps.findOccurrenceStep(completedId).done);
-        int xp = today.xp();
+        int xp = rewards.xp();
 
         AgentTaskSnapshot before = lookup.definition(id.value);
         String renameQuestion = "Benenne Routine in Neue Routine um";
@@ -274,7 +275,7 @@ public class AssistantPromptTest {
         assertEquals(AgentJsonCodec.definition(before.definition).put("title", "Neue Routine").toString(),
                 AgentJsonCodec.definition(renamed.definition).toString());
         assertTrue(steps.findOccurrenceStep(completedId).done);
-        assertEquals(xp, today.xp());
+        assertEquals(xp, rewards.xp());
 
         String appendQuestion = "Ergänze bei Neue Routine Wasser trinken";
         JSONObject append = prompt(appendQuestion).response(new JSONObject()
@@ -293,7 +294,7 @@ public class AssistantPromptTest {
         assertEquals(execution.stream().map(step -> step.id).toList(),
                 steps.occurrenceSteps(occurrence.id).stream().map(step -> step.id).toList());
         assertTrue(steps.findOccurrenceStep(completedId).done);
-        assertEquals(xp, today.xp());
+        assertEquals(xp, rewards.xp());
     }
 
     private void persistAndConfirm(String question, JSONObject reply, AgentTaskSnapshot before,
@@ -340,7 +341,7 @@ public class AssistantPromptTest {
         };
         var ids = new java.util.concurrent.atomic.AtomicInteger();
         var writer = new TaskDefinitions(tasks,
-                new RoomStepRepository(database, transactions), new RoomTodayRepository(database),
+                new RoomStepRepository(database, transactions), new RoomOccurrenceRepository(database),
                 transactions, clock, () -> "routine-" + ids.incrementAndGet());
         TaskId id = writer.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, titles));

@@ -150,7 +150,7 @@ public final class StepFlowRuntimeRobolectricTest {
         List<Occurrence> history = repository.occurrences(task.id);
         assertEquals(1, history.size());
         Occurrence previous = history.get(0);
-        int earnedXp = repository.today.xp();
+        int earnedXp = repository.rewards.xp();
         database.getOpenHelper().getWritableDatabase().execSQL(
                 "UPDATE step_flow_runs SET nextExecutionSequence=? WHERE id=?",
                 new Object[]{previous.flowExecutionSequence, active.id});
@@ -163,7 +163,7 @@ public final class StepFlowRuntimeRobolectricTest {
         Occurrence retained = after.stream().filter(value -> value.id.equals(previous.id)).findFirst().orElseThrow();
         assertEquals(previous.sourceKey, retained.sourceKey);
         assertEquals(previous.state, retained.state);
-        assertEquals(earnedXp, repository.today.xp());
+        assertEquals(earnedXp, repository.rewards.xp());
         Occurrence offered = after.stream().filter(value -> value.state == OccurrenceState.OPEN).findFirst().orElseThrow();
         assertTrue(offered.flowExecutionSequence > previous.flowExecutionSequence);
         assertEquals(1, repository.steps.occurrenceSteps(offered.id).size());
@@ -295,7 +295,7 @@ public final class StepFlowRuntimeRobolectricTest {
         assertEquals(4, repository.flows.flowCandidates(task.id).size());
         assertTrue(activeRuns().isEmpty());
         assertTrue(consumingResources().isEmpty());
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
     }
 
     @Test public void recompositionPreservesCandidatesAndStartedRuns() {

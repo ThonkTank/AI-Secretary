@@ -11,7 +11,8 @@ import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.RewardRepository;
+import de.thonktank.autosecretary.domain.repository.RewardReader;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -30,20 +31,22 @@ public final class RewardAccounting {
     enum ResultAction { CONFIRM, CORRECT }
     enum Harvest { STANDARD, PARTIAL, CONDITION, FLOW }
 
-    private final TodayRepository today;
+    private final RewardRepository rewards;
     private final CatalogRepository catalog;
     private final RewardCalculator calculator;
 
-    public RewardAccounting(CatalogRepository catalog, TodayRepository today, ComboPolicySource policies) {
+    public RewardAccounting(CatalogRepository catalog, RewardRepository rewards, ComboPolicySource policies) {
         this.catalog = catalog;
-        this.today = today;
+        this.rewards = rewards;
         calculator = new RewardCalculator(policies);
     }
+
+    RewardReader balances() { return rewards; }
 
     RewardReceipt recordStep(Occurrence occurrence, OccurrenceStep step, String transactionId,
                              LocalDate day, ResultAction action) {
         Batch batch = batch();
-        StepAward award = batch.award(occurrence, step, transactionId, today::stepBalance, day);
+        StepAward award = batch.award(occurrence, step, transactionId, rewards::stepBalance, day);
         // Confirming zero completes attendance. Correcting a result back to zero withdraws it.
         if (award.positive || (action == ResultAction.CONFIRM && step.done))
             batch.obligations.resolve(step.comboOwnerId, catalog.findTask(occurrence.taskId), occurrence, day);
@@ -73,7 +76,7 @@ public final class RewardAccounting {
     }
 
     private ComboProgress account(String owner, Occurrence occurrence, ComboProgress.Kind kind) {
-        ComboProgress current = today.combo(owner);
+        ComboProgress current = rewards.combo(owner);
         return current != null ? current : ComboProgress.fresh(owner, occurrence.taskId, kind);
     }
 
@@ -83,7 +86,7 @@ public final class RewardAccounting {
     final class Batch {
         private final Map<String, ComboProgress> accounts = new HashMap<>();
         private Integer totalXp;
-        private final ComboObligationResolver obligations = new ComboObligationResolver(today);
+        private final ComboObligationResolver obligations = new ComboObligationResolver(rewards);
 
         void resolveTask(Task task, Occurrence occurrence, LocalDate day) {
             obligations.resolve(ComboProgress.taskOwner(task.id), task, occurrence, day);
@@ -115,21 +118,21 @@ public final class RewardAccounting {
                 missing.add(owner);
             }
             if (!missing.isEmpty())
-                for (var combo : today.combosFor(missing)) accounts.put(combo.ownerId, combo);
+                for (var combo : rewards.combosFor(missing)) accounts.put(combo.ownerId, combo);
         }
 
         private ComboProgress stored(String owner) {
-            return accounts.containsKey(owner) ? accounts.get(owner) : today.combo(owner);
+            return accounts.containsKey(owner) ? accounts.get(owner) : rewards.combo(owner);
         }
 
         private void establish(ComboProgress combo) {
-            today.putCombo(combo);
+            rewards.putCombo(combo);
             accounts.put(combo.ownerId, combo);
         }
 
         private RewardReceipt post(RewardBooking booking, ComboProgress combo) {
-            var posting = new RewardPosting(booking, combo, () -> totalXp == null ? today.xp() : totalXp);
-            today.postReward(posting);
+            var posting = new RewardPosting(booking, combo, () -> totalXp == null ? rewards.xp() : totalXp);
+            rewards.postReward(posting);
             accounts.put(combo.ownerId, combo);
             if (posting.totalXp != null) totalXp = posting.totalXp;
             return RewardReceipt.of(booking);

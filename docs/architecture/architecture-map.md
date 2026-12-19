@@ -115,6 +115,20 @@ Prozessstart keine neue Anfrage mit derselben Nummer treffen.
 
 ## Today-Datenfluss
 
+Die [Verdrahtung](../../app/src/main/java/de/thonktank/autosecretary/ApplicationUseCaseComposition.java)
+trennt die Schreibrechte innerhalb derselben Room-Datenbank. Ein Abschluss oder Undo
+verwendet für Ausführung, Konten und Buchungen weiterhin eine gemeinsame Transaktion.
+Ein Fehler beim letzten Schreibzugriff rollt auch die vorherigen Änderungen zurück.
+[Überlauf und erneuter Abschluss](../../app/src/test/java/de/thonktank/autosecretary/XpComboRobolectricTest.java)
+
+| Auftrag | Fachlicher Zugriff |
+| --- | --- |
+| Aufgabe bearbeiten, Schritt ergänzen oder umsortieren | `OccurrenceReader` liest den letzten geplanten Termin oder die betroffene Ausführung. |
+| Tag planen und Ausführung fortschreiben | [OccurrenceRepository](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/repository/OccurrenceRepository.java) legt auch die ursprünglichen Terminverpflichtungen an. |
+| Abschluss, Korrektur und Undo | `RewardAccounting` bucht über [RewardRepository](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/repository/RewardRepository.java) und löst die zugehörigen Termine auf oder öffnet sie wieder. Aufrufer lesen Salden über `RewardReader`. |
+| Komboverfall | `ComboDecayRepository` gleicht offene Termine und Tagesbelege ab und speichert Abzüge und Kontostände. |
+| Schritt übertragen | [StepRewardTransfer](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/repository/StepRewardTransfer.java) darf nur die Kontozuordnung und die wirksame Ausführung der Schrittbuchungen ändern. |
+
 `CurrentDayPreparation` besitzt app-weit die Reihenfolge Vortagsabrechnung → Materialisierung →
 Komboverfall → Flow-Aktivierung → Wakeup. Vortagsabrechnung (einschließlich Kandidatenauswahl)
 und irreversible Materialisierung verwenden dieselbe Room-Schreibtransaktion; Fortschritt kann
@@ -150,7 +164,7 @@ Buchung verwendet die bereits fortgeschriebenen XP und Kombopunkte. Die einzelne
 Buchungen und ihre Kennungen bleiben erhalten.
 
 Für Tageswechsel, Abschluss, Ablauf und Undo schreibt
-[Room](../../app/src/main/java/de/thonktank/autosecretary/data/local/TodayDao.java)
+[Room](../../app/src/main/java/de/thonktank/autosecretary/data/local/OccurrenceDao.java)
 am Vorkommen nur Zustand und Abschlussdatum. Der Abschluss einer Bedingung darf zusätzlich
 Art und Herkunftsschlüssel auf die Bedingung umstellen. Undo öffnet dieselbe Ausführung
 mit dieser Identität wieder. Platzierung und Rang bleiben bei beiden Vorgängen erhalten.
@@ -230,7 +244,8 @@ Ein übertragener Schritt kann ein Konto einer anderen Aufgabe verwenden.
 Für Ablaufblätter kommen Platzierungen der beteiligten Aufgaben und Ressourcen
 der sichtbaren Läufe und angefragten Startdefinitionen hinzu.
 `LoadGraphFlowSheets` lädt die offenen Angebote über die Zuordnung zum eingefrorenen Lauf.
-Beide lesen über `DashboardReader` in derselben Transaktion. Für gewöhnliche Karten liefert
+`LoadDashboard` liest die Ausführungen über `OccurrenceReader`. Beide Projektionen
+lesen die Buchungssalden über `RewardReader` in derselben Transaktion. Für gewöhnliche Karten liefert
 Room pro wirksamer Ausführung und Schritt eine Saldozeile. Buchungen ohne Schritt bilden
 eine eigene Gruppe. Der letzte gesetzte Planwert folgt Buchungstag und ID, auch bei einer
 Gegenbuchung. `RewardLedger.Display` zieht die Teilernte vom gesamten Gefäß ab, bevor es
@@ -525,8 +540,11 @@ beider Aufgaben über `StepDao.openStepOrders` in einer Abfrage. Auch ein leeres
 `StepTransferPlan` prüft die Positionen, wählt je Tageszeit das älteste offene Ziel und
 berechnet die endgültige Reihenfolge. Beim Tausch steht jeder Gegenschritt nur einmal zur
 Verfügung. Ausführungen ohne Zuordnung behalten beim Aufgabenwechsel ihre Reihenfolge.
+Für das bestehende Schrittkonto ändert [Room](../../app/src/main/java/de/thonktank/autosecretary/data/local/RewardDao.java)
+direkt die Aufgaben-ID, sofern sie abweicht. Punkte, Abrechnungsdatum und Buchungsherkunft
+bleiben erhalten. Ein fehlendes Konto bleibt auch nach dem Transfer unangelegt.
 Die [Verwaltungstests](../../app/src/test/java/de/thonktank/autosecretary/TaskManagementFeatureRobolectricTest.java)
-prüfen Rückstände und den Abbruch während der Buchungszuordnung. Die Bündelung mehrerer
+prüfen diese Schreibgrenze, Rückstände und den Abbruch während der Buchungszuordnung. Die Bündelung mehrerer
 Rückstandstermine im ältesten Ziel beim Verschieben ist heutiges Verhalten, kein beschlossenes
 Soll: Die Paarungsregel und der Mehrfachtermin-Gegenfall bleiben in
 [#519](https://github.com/ThonkTank/AI-Secretary/issues/519) offen.

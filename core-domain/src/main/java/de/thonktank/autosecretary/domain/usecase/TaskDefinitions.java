@@ -5,7 +5,7 @@ import de.thonktank.autosecretary.ScheduleCalculator;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.OccurrenceReader;
 import de.thonktank.autosecretary.domain.schedule.DefinitionOrder;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
@@ -21,12 +21,12 @@ import java.util.function.Function;
 public final class TaskDefinitions {
     private final CatalogRepository catalog;
     private final StepRepository steps;
-    private final TodayRepository today;
+    private final OccurrenceReader today;
     private final TransactionRunner transactions;
     private final DatedCommands commands;
     private final IdGenerator ids;
 
-    public TaskDefinitions(CatalogRepository catalog, StepRepository steps, TodayRepository today,
+    public TaskDefinitions(CatalogRepository catalog, StepRepository steps, OccurrenceReader today,
                            TransactionRunner transactions, Clock clock, IdGenerator ids) {
         this.catalog = catalog;
         this.steps = steps;
