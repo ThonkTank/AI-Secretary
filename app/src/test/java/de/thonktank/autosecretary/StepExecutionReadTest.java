@@ -16,6 +16,8 @@ import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.StepAmount;
+import de.thonktank.autosecretary.domain.model.StepNote;
+import de.thonktank.autosecretary.domain.usecase.RemoveTodayStep;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -77,6 +79,31 @@ public final class StepExecutionReadTest {
     }
 
     @After public void tearDown() { database.close(); }
+
+    @Test public void editorChecksProgressAndTimersWithIndexedExistenceInOneReadEvenForOrphans() {
+        var db = database.getOpenHelper().getWritableDatabase();
+        // A non-contiguous result still protects a prescription, even if restoration ignores it.
+        db.execSQL("INSERT INTO repetition_results(stepId,slotIndex,actualRepetitions) VALUES (?,7,0)",
+                new Object[]{sets.id});
+        reads.clear();
+        assertTrue(commands.editStep.load(sets.id).prescriptionProtected);
+        assertEquals(1, reads.size());
+        var plan = new ArrayList<String>();
+        try (var rows = db.query(reads.get(0))) {
+            while (rows.moveToNext()) plan.add(rows.getString(3));
+        }
+        assertTrue(plan.toString(), plan.stream().anyMatch(line -> line.contains("index_occurrence_steps_flowRunStepId")));
+        assertTrue(plan.toString(), plan.stream().anyMatch(line -> line.contains("index_timer_sessions_stepId")));
+        assertFalse(plan.toString(), plan.stream().anyMatch(line -> line.contains("SCAN r ")
+                || line.contains("SCAN s ") || line.contains("SCAN timer ")));
+        reads.clear();
+        assertEquals(RemoveTodayStep.Result.PROTECTED, commands.removeTodayStep.execute(sets.id));
+        assertEquals(1, reads.size());
+        database.steps().deleteTemplate(sets.sourceTemplateId);
+        reads.clear();
+        assertTrue(commands.editStep.open(sets.id) instanceof StepNote);
+        assertEquals(1, reads.size());
+    }
 
     @Test public void singleCommandsReadOneStepAndUseItsIndexEvenWithLongSiblingHistory() {
         var db = database.getOpenHelper().getWritableDatabase();

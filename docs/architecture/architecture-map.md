@@ -382,8 +382,11 @@ wird vor erneuten Eingaben der dauerhafte Beleg abgeglichen. Ein bereits ausgef�
 schließt den Entwurf; ein noch nicht gespeicherter Auftrag muss ausdrücklich bestätigt werden.
 Die Wiederherstellung schreibt nichts. Frühere `note`-Entwürfe bleiben auch bei vorhandener
 Vorlage reine Notizentwürfe; die bestehenden gespeicherten Formate bleiben lesbar.
-`EditStepNote` und `EditStep` regeln Vorlagenbezug
-und Fortschrittsschutz. [Notizvertrag](adr-039-schrittnotizen-ohne-trainingsassistent.md) · [Schrittbearbeitung](adr-040-schritte-direkt-bearbeiten.md)
+`StepEditRepository` löst für `EditStep` und `EditStepNote` das gewählte Ziel samt Vorlage auf.
+Laufende Abläufe prüfen alle Ausführungen desselben Laufschritts. Beim Bearbeiten und Entfernen
+schützen Erledigung, vorhandene Satzergebnisse und Timer die bisherigen Vorgaben.
+`StepEditPlan` leitet aus Entwurf und aktuellem Stand die Änderungen je Ziel ab.
+`StoredPrescription` übersetzt Mengen und Pausen für Vorlagen, Ausführungen und Ablauf-Snapshots. [Notizvertrag](adr-039-schrittnotizen-ohne-trainingsassistent.md) · [Schrittbearbeitung](adr-040-schritte-direkt-bearbeiten.md)
 
 ## Featurepfade
 

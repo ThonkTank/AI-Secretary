@@ -21,7 +21,7 @@ Prozesswiederherstellung; Fehler lassen den Entwurf offen. Alte Notizentwürfe b
 bei noch vorhandener Vorlage reine Notizentwürfe. Der Notizmodus fordert initialen Fokus
 an, sobald das Dialogfenster aktiv ist; der Dialog berücksichtigt Tastatur und Systemleisten.
 
-`EditStepNote` liest und schreibt über `StepRepository` in einer Transaktion. Es ändert nur
+`EditStepNote` liest und schreibt über `StepEditRepository` in einer Transaktion. Es ändert nur
 Notizfelder an der gewählten Ausführung und deren Vorlage; bei Flow-Ausführungen auch am
 zugeordneten Lauf-Schritt. Startkandidaten bearbeiten ihre Vorlage. Bereits materialisierte
 andere Ausführungen bleiben unverändert. Fehlende Vorlagen werden nicht rekonstruiert.

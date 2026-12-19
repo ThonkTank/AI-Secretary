@@ -71,7 +71,7 @@ public final class PersistedStepNotesTest {
 
     private EditStepNote editor() {
         RoomTransactionRunner transactions = new RoomTransactionRunner(room);
-        return new EditStepNote(new RoomStepRepository(room, transactions), transactions);
+        return new EditStepNote(new RoomStepEditRepository(room), transactions);
     }
     private AppDatabase openRoom() {
         return Room.databaseBuilder(context, AppDatabase.class, name)

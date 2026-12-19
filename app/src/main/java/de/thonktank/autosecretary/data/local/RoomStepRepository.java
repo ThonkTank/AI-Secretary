@@ -39,31 +39,6 @@ public final class RoomStepRepository implements StepRepository {
         this.transactions = transactions;
     }
 
-    @Override public de.thonktank.autosecretary.domain.model.StepNote findNote(String stepId) {
-        OccurrenceStepEntity step = dao.occurrenceStep(stepId);
-        if (step != null) return new de.thonktank.autosecretary.domain.model.StepNote(step.id, step.text, step.note);
-        GraphRunStepEntity graph = dao.graphStep(stepId);
-        if (graph != null) return new de.thonktank.autosecretary.domain.model.StepNote(graph.id, graph.text, graph.note);
-        TaskStepEntity template = dao.template(stepId);
-        return template == null ? null : new de.thonktank.autosecretary.domain.model.StepNote(template.id, template.text, template.note);
-    }
-
-    @Override public boolean updateNote(String stepId, String note) {
-        OccurrenceStepEntity step = dao.occurrenceStep(stepId);
-        if (step != null) {
-            dao.updateOccurrenceNote(step.id, note);
-            if (step.sourceTemplateId != null) dao.updateTemplateNote(step.sourceTemplateId, note);
-            if (step.flowRunStepId != null) dao.updateGraphStepNote(step.flowRunStepId, note);
-            return true;
-        }
-        GraphRunStepEntity graph = dao.graphStep(stepId);
-        if (graph == null) return dao.updateTemplateNote(stepId, note) == 1;
-        dao.updateGraphStepNote(graph.id, note);
-        dao.updateRuntimeOccurrenceNote(graph.id, note);
-        dao.updateTemplateNote(graph.sourceTemplateId, note);
-        return true;
-    }
-
     @Override public void insertTemplates(List<TaskStepTemplate> steps) {
         if (!steps.isEmpty()) dao.insertTemplates(templateEntities(steps));
     }
