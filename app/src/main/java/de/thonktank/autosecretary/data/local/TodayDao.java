@@ -241,6 +241,21 @@ public interface TodayDao {
     String lastPlannedOn(String taskId);
     @Query("SELECT * FROM combo_obligations WHERE state='OPEN'")
     List<ComboObligationEntity> openComboObligations();
+    // Retain every tie on the first day. Slot priority and the final ID tie-break belong to the domain.
+    @Query("WITH earliest AS (SELECT ownerId, MIN(scheduledOn) AS due FROM combo_obligations "
+            + "WHERE state='OPEN' AND scheduledOn<:before GROUP BY ownerId) "
+            + "SELECT o.* FROM earliest e CROSS JOIN combo_obligations o "
+            + "WHERE o.state='OPEN' AND o.ownerId=e.ownerId AND o.scheduledOn=e.due")
+    List<ComboObligationEntity> firstOpenObligations(String before);
+
+    class OpenDate {
+        public String ownerId, scheduledOn;
+    }
+
+    @Query("SELECT DISTINCT ownerId, scheduledOn FROM combo_obligations "
+            + "WHERE state='OPEN' AND scheduledOn<=:through ORDER BY ownerId, scheduledOn")
+    List<OpenDate> openObligationDates(String through);
+
     // UNION visits each link at most once. A cycle, a missing row or a foreign link has no terminal row.
     // Unknown legacy kinds decode as SCHEDULED, just as in OccurrenceKind.fromStorage.
     @Query("WITH RECURSIVE chain(id, parentId) AS (SELECT NULL, :predecessorId UNION "

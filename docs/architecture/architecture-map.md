@@ -242,8 +242,16 @@ Pro Aufgabe, Startschritt und Abschnitt kann genau ein Ablaufangebot warten.
 `FlowCandidatePlan` prüft bis zu 512 Startschlüssel zusammen gegen wartende Kandidaten
 und alle bereits gestarteten Läufe. Der erste freie Termin gewinnt. Ein bereits wartendes
 Angebot behält seinen Platz. Auch ausgelassene Starts zählen für den Planungsfortschritt.
-Planung, Tageskarten und Editor verwenden die Schrittvorlagen ihrer jeweiligen Lesetransaktion
-auch zum Aufbau der Graphdefinition.
+
+Die Planung lädt bei Abläufen die Vorlagen ohne eingehende Kante. Fehlt das Bezugsdatum
+für ein Intervall, erreicht auch ein betroffener Folgeschritt die Ankerprüfung.
+Für Tageskarten, Verschieben, Widget und Assistent liest Room je angebotener Start-ID
+die aktuelle Wurzel samt Wartezeit, prüft auf direkte Nachfolger und lädt die am Start
+benötigten Kapazitätsbindungen. Mehrere Tagesabschnitte teilen sich diese Daten.
+`LoadGraphFlowSheets` prüft die Aufgabe und die freie Kapazität, ohne etwas zu reservieren.
+Eine verschobene Kachel mit neuer Vorgängerkante scheidet als Start aus.
+Editor und tatsächlicher Start lesen weiterhin die vollständige Definition in ihrer
+jeweiligen Transaktion. Erst der Start friert den Graphen ein und reserviert Ressourcen.
 [Startauswahl und Abfragen](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
 
 Beim Start übergibt Room den gerade eingefrorenen Lauf an `GraphFlowRuntime`.
@@ -401,12 +409,21 @@ Ledger-Eintrag rollt auch die Schrittänderungen zurück. Die Anzeige begrenzt z
 Altwerte auf den darstellbaren Bereich.
 
 [ApplyComboDecay](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/ApplyComboDecay.java)
-plant pro Konto zusammenhängende Verfallstage nach der gewählten Terminregel.
+wählt die Buchungsquelle aus den offenen Verpflichtungen des jeweils ältesten
+überfälligen Tages. Bei Gleichstand entscheiden Tagesabschnitt und ID. Für täglichen
+Verfall genügt dieser Tag. Nur für die beiden terminabhängigen Regeln liefert Room
+zusätzlich die unterschiedlichen offenen Fälligkeitstage je Konto bis zur relevanten
+Datumsgrenze. Die Domäne plant daraus zusammenhängende Verfallstage.
+
 [RoomDecayPeriods](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomDecayPeriods.java)
-gleicht die Zeiträume kontenübergreifend mit den Tagesbelegen ab. Nur für Lücken und bei
-positivem Verfall lädt die Domäne die betroffenen Konten gebündelt. Sie verbucht die Tage
+gleicht die Zeiträume kontenübergreifend mit den Tagesbelegen ab. SQLite prüft die
+Belege innerhalb der angefragten Bereiche. Bei lückenloser Folge genügen Anfang und
+Ende, bei Lücken zählen die einzelnen Belegtage. Auch ein Beleg über null Punkte
+schließt seinen Tag ab. Nur für Lücken und bei positivem Verfall lädt die Domäne die
+betroffenen Konten gebündelt. Sie verbucht die Tage
 chronologisch je Konto, auch bei null Punkten, und schreibt den Endstand höchstens einmal.
 Abgleich und Buchungen teilen sich eine Transaktion.
+[Langzeitbestand, Regelwechsel und Wiederholung](../../app/src/test/java/de/thonktank/autosecretary/ComboDecayRoomTest.java)
 
 `ComboObligationResolver` unterscheidet den geplanten Termin von der aktuellen Platzierung.
 Bei „Einzeln nachholen“ gilt die gespeicherte Ausführungs-ID, bei einer Fortsetzung die
@@ -439,7 +456,10 @@ beider Aufgaben über `StepDao.openStepOrders` in einer Abfrage. Auch ein leeres
 berechnet die endgültige Reihenfolge. Beim Tausch steht jeder Gegenschritt nur einmal zur
 Verfügung. Ausführungen ohne Zuordnung behalten beim Aufgabenwechsel ihre Reihenfolge.
 Die [Verwaltungstests](../../app/src/test/java/de/thonktank/autosecretary/TaskManagementFeatureRobolectricTest.java)
-prüfen Rückstände und den Abbruch während der Buchungszuordnung.
+prüfen Rückstände und den Abbruch während der Buchungszuordnung. Die Bündelung mehrerer
+Rückstandstermine im ältesten Ziel beim Verschieben ist heutiges Verhalten, kein beschlossenes
+Soll: Die Paarungsregel und der Mehrfachtermin-Gegenfall bleiben in
+[#519](https://github.com/ThonkTank/AI-Secretary/issues/519) offen.
 
 Dieselbe Transaktion umfasst die Snapshot-Verschiebung und das gemeinsame
 Update des effektiven Ankers aller Schrittbuchungen; eine frühere Quelllöschung entfernt sie

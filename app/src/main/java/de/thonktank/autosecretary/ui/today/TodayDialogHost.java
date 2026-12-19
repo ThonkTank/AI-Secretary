@@ -8,7 +8,6 @@ import android.widget.Toast;
 import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink;
 import de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
@@ -17,7 +16,6 @@ import de.thonktank.autosecretary.presentation.today.TodayScreenState;
 import de.thonktank.autosecretary.presentation.today.TodayViewModel;
 
 import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Function;
 
 /** Owns the visible Android window for the current Today draft or request. */
@@ -82,43 +80,29 @@ public final class TodayDialogHost {
             acknowledgeRequest(request.id);
         } else if (request.kind == TodayRequest.Kind.TASK_MENU) {
             var header = taskHeader.apply(request.target.item.key());
-            var entries = new ArrayList<>(List.of(activity.getString(R.string.task_edit),
-                    activity.getString(R.string.task_move), activity.getString(R.string.task_delete), activity.getString(R.string.task_priority)));
-            var gestures = new ArrayList<SwipeHeader.Action>();
-            if (header != null && header.right() != null) gestures.add(header.right());
-            if (header != null && header.left() != null) gestures.add(header.left());
-            for (var gesture : gestures) entries.add(activity.getString(gesture.label()));
+            var entries = new ArrayList<SwipeHeader.Action>();
+            entries.add(new SwipeHeader.Action(R.string.task_edit,
+                    () -> todayViewModel.dispatch(TodayAction.editTask(request.id))));
+            entries.add(new SwipeHeader.Action(R.string.task_delete,
+                    () -> todayViewModel.dispatch(TodayAction.requestDeleteTask(request.id))));
+            entries.add(new SwipeHeader.Action(R.string.task_priority, () -> {
+                acknowledgeRequest(request.id);
+                TaskListControls.choosePriority(activity, TaskId.of(request.target.taskId),
+                        taskManagementActions);
+            }));
+            if (header != null) {
+                for (var gesture : new SwipeHeader.Action[]{header.right(), header.left()}) {
+                    if (gesture != null) entries.add(new SwipeHeader.Action(gesture.label(), () -> {
+                        acknowledgeRequest(request.id);
+                        gesture.perform().run();
+                    }));
+                }
+            }
+            String[] labels = new String[entries.size()];
+            for (int i = 0; i < entries.size(); i++)
+                labels[i] = activity.getString(entries.get(i).label());
             todayRequestWindow = new AlertDialog.Builder(activity).setTitle(request.title)
-                    .setItems(entries.toArray(new String[0]),
-                            (dialog, which) -> {
-                                if (which == 0) todayViewModel.dispatch(
-                                        TodayAction.editTask(request.id));
-                                else if (which == 1) todayViewModel.dispatch(
-                                        TodayAction.requestMoveTask(request.id));
-                                else if (which == 2) todayViewModel.dispatch(
-                                        TodayAction.requestDeleteTask(request.id));
-                                else if (which >= 4) {
-                                    acknowledgeRequest(request.id);
-                                    gestures.get(which - 4).perform().run();
-                                } else {
-                                    acknowledgeRequest(request.id);
-                                    TaskListControls.choosePriority(activity,
-                                            TaskId.of(request.target.taskId),
-                                            taskManagementActions);
-                                }
-                            })
-                    .setOnCancelListener(dialog -> acknowledgeRequest(request.id)).show();
-        } else if (request.kind == TodayRequest.Kind.CHOOSE_MOVE) {
-            TaskSlot[] slots = TaskSlot.values();
-            todayRequestWindow = new AlertDialog.Builder(activity).setTitle(R.string.task_move)
-                    .setSingleChoiceItems(slotLabels(), request.target.slot.ordinal(),
-                            (dialog, which) -> {
-                                todayViewModel.dispatch(TodayAction.moveTask(
-                                        request.id, slots[which]));
-                                dialog.dismiss();
-                            })
-                    .setNegativeButton(R.string.cancel,
-                            (dialog, which) -> acknowledgeRequest(request.id))
+                    .setItems(labels, (dialog, which) -> entries.get(which).perform().run())
                     .setOnCancelListener(dialog -> acknowledgeRequest(request.id)).show();
         } else if (request.kind == TodayRequest.Kind.CONFIRM_DELETE) {
             String loss = request.routine ? activity.getString(R.string.delete_routine_loss)
@@ -175,11 +159,6 @@ public final class TodayDialogHost {
         if (pending == null || pending.kind != kind) return false;
         acknowledgeRequest(requestId);
         return true;
-    }
-
-    private String[] slotLabels() {
-        return new String[]{activity.getString(R.string.slot_morning), activity.getString(R.string.slot_midday),
-                activity.getString(R.string.slot_evening), activity.getString(R.string.slot_later)};
     }
 
     public void saveInstanceState(Bundle outState) {
