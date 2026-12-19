@@ -242,8 +242,16 @@ Pro Aufgabe, Startschritt und Abschnitt kann genau ein Ablaufangebot warten.
 `FlowCandidatePlan` prüft bis zu 512 Startschlüssel zusammen gegen wartende Kandidaten
 und alle bereits gestarteten Läufe. Der erste freie Termin gewinnt. Ein bereits wartendes
 Angebot behält seinen Platz. Auch ausgelassene Starts zählen für den Planungsfortschritt.
-Planung, Tageskarten und Editor verwenden die Schrittvorlagen ihrer jeweiligen Lesetransaktion
-auch zum Aufbau der Graphdefinition.
+
+Die Planung lädt bei Abläufen die Vorlagen ohne eingehende Kante. Fehlt das Bezugsdatum
+für ein Intervall, erreicht auch ein betroffener Folgeschritt die Ankerprüfung.
+Für Tageskarten, Verschieben, Widget und Assistent liest Room je angebotener Start-ID
+die aktuelle Wurzel samt Wartezeit, prüft auf direkte Nachfolger und lädt die am Start
+benötigten Kapazitätsbindungen. Mehrere Tagesabschnitte teilen sich diese Daten.
+`LoadGraphFlowSheets` prüft die Aufgabe und die freie Kapazität, ohne etwas zu reservieren.
+Eine verschobene Kachel mit neuer Vorgängerkante scheidet als Start aus.
+Editor und tatsächlicher Start lesen weiterhin die vollständige Definition in ihrer
+jeweiligen Transaktion. Erst der Start friert den Graphen ein und reserviert Ressourcen.
 [Startauswahl und Abfragen](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
 
 Beim Start übergibt Room den gerade eingefrorenen Lauf an `GraphFlowRuntime`.

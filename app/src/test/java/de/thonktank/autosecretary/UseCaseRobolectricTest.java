@@ -89,7 +89,7 @@ public final class UseCaseRobolectricTest {
                     if (sql.startsWith("UPDATE combo_obligations")) obligationWriteBinds.add(arguments.size());
                     if (sql.startsWith("SELECT * FROM repetition_results WHERE stepId IN"))
                         resultStepIds.addAll(arguments);
-                    if (sql.startsWith("SELECT * FROM task_steps WHERE taskId IN"))
+                    if (sql.startsWith("SELECT s.* FROM task_steps s JOIN tasks t ON t.id=s.taskId WHERE s.taskId IN"))
                         templateTaskIds.addAll(arguments);
                     if (beforeTemplatesRead != null && sql.startsWith("SELECT * FROM task_steps WHERE taskId =")) {
                         Runnable checkpoint = beforeTemplatesRead;
