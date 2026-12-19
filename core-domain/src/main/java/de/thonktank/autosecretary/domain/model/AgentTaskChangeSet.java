@@ -8,7 +8,7 @@ import java.util.Set;
 
 /** One user-confirmable, all-or-nothing set of normal-task changes. */
 public final class AgentTaskChangeSet {
-    public static final int MAX_OPERATIONS = 20;
+    public static final int MAX_OPERATIONS = 100;
 
     public final String id;
     public final String summary;
@@ -20,7 +20,7 @@ public final class AgentTaskChangeSet {
         if (summary == null || summary.trim().isEmpty())
             throw new IllegalArgumentException("Agent proposal summary is required");
         if (operations == null || operations.isEmpty() || operations.size() > MAX_OPERATIONS)
-            throw new IllegalArgumentException("Agent proposal needs 1 to 20 operations");
+            throw new IllegalArgumentException("Agent proposal needs 1 to " + MAX_OPERATIONS + " operations");
         List<AgentTaskOperation> copied = new ArrayList<>();
         Set<TaskId> referenced = new HashSet<>();
         for (AgentTaskOperation operation : operations) {

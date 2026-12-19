@@ -63,7 +63,7 @@ public final class AgentTaskIntegrationRobolectricTest {
 
     @After public void close() { database.close(); }
 
-    @Test public void twentyUpdatesReuseTheDefinitionsCheckedForConfirmation() {
+    @Test public void maximumBatchUpdatesReuseTheDefinitionsCheckedForConfirmation() {
         for (int i = 0; i < AgentTaskChangeSet.MAX_OPERATIONS; i++)
             app.catalog.create.execute(task("Alt " + i));
         List<AgentTaskOperation> operations = new ArrayList<>();
@@ -204,7 +204,7 @@ public final class AgentTaskIntegrationRobolectricTest {
         assertEquals(2, app.catalog.loadTaskCatalog.execute().items.size());
     }
 
-    @Test public void readsTheCatalogOnceForTwentyTargetsAndSkipsItForCreates() {
+    @Test public void readsTheCatalogOnceForMaximumBatchAndSkipsItForCreates() {
         RoomRepositoryFixture repository = new RoomRepositoryFixture(database);
         AtomicInteger reads = new AtomicInteger();
         LoadAgentTaskCatalog countedCatalog = new LoadAgentTaskCatalog(ids -> {
@@ -223,7 +223,7 @@ public final class AgentTaskIntegrationRobolectricTest {
         queries.clear();
         AgentTaskChangeResult created = apply.execute(proposal);
         assertEquals(AgentTaskChangeResult.Status.APPLIED, created.status);
-        assertEquals(20, created.createdTaskIds.size());
+        assertEquals(AgentTaskChangeSet.MAX_OPERATIONS, created.createdTaskIds.size());
         assertFalse(queries.stream().anyMatch(sql -> sql.equalsIgnoreCase("SELECT * FROM tasks")));
         assertEquals(created.createdTaskIds, apply.execute(proposal).createdTaskIds);
         assertEquals(created.createdTaskIds, app.catalog.loadTaskCatalog.execute().items.stream()

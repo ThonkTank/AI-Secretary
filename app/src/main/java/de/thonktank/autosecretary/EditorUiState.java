@@ -64,6 +64,13 @@ public final class EditorUiState {
 
     public static EditorUiState loading(String taskId) { return base(true, true, taskId); }
 
+    /** A proposal reuses the editor without opening a second persistence path. */
+    public static EditorUiState review(String taskId, TaskEditorDraft draft, TaskEditorDraft original) {
+        return new EditorUiState(true, false, false, taskId, draft,
+                new TaskEditorNavigation(Page.SUMMARY, false, null), TaskEditorFeedback.empty(),
+                original == null ? null : original.snapshot());
+    }
+
     private static EditorUiState base(boolean open, boolean loading, String taskId) {
         TaskEditorDraft draft = new TaskEditorDraft("", TaskSlot.MORNING, null,
                 Recurrence.ONCE, 2, 0, 0, TaskBoundKind.FOREVER, null, null, null, null,
