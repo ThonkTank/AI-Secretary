@@ -65,11 +65,11 @@ internal fun TaskManagementComposeScreen(
         rows.asSequence()
             .filter { row ->
                 row.kind == TaskManagementRow.Kind.SCHEDULE ||
-                    row.kind == TaskManagementRow.Kind.STEP && !row.task.archived
+                    row.kind == TaskManagementRow.Kind.STEP && !row.placement.archived
             }
             .mapTo(mutableSetOf()) { it.key }
     }
-    val dispatcher = remember(state, callbacks) { TaskManagementComposeDispatcher(state, callbacks) }
+    val dispatcher = remember(state, callbacks) { TaskManagementComposeDispatcher(state, callbacks, rows) }
     val visibleDragKey = dragSourceKey ?: activeDragKey
     val activeDropKey = if (visibleDragKey != null && dragPointerY.isFinite()) {
         nearestDropTarget(dragPointerY, visibleDragKey, rowBounds)

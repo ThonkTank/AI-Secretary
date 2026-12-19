@@ -5,6 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.Task;
+import de.thonktank.autosecretary.domain.model.TaskCatalog;
+import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskPriority;
@@ -41,10 +43,12 @@ public final class TaskListProjectionTest {
         var due = LocalDate.of(2026, 12, 12);
         var normal = Task.create(TaskId.of("normal"), definition, due, 1);
         var high = Task.create(TaskId.of("high"), definition, due, 2).withPriority(TaskPriority.HIGH);
-        var catalog = new TaskListCatalog(TaskListFilter.defaults(), null, List.of(
-                new TaskListCatalog.Placement(normal, TaskSlot.MORNING),
-                new TaskListCatalog.Placement(normal, TaskSlot.EVENING),
-                new TaskListCatalog.Placement(high, TaskSlot.MORNING)));
+        var catalog = new TaskListCatalog(new TaskCatalog(List.of(
+                new TaskCatalog.Item(normal, List.of(), List.of(
+                        new TaskScheduleEntry("nm", normal.id, TaskSlot.MORNING, 1),
+                        new TaskScheduleEntry("ne", normal.id, TaskSlot.EVENING, 1))),
+                new TaskCatalog.Item(high, List.of(), List.of(
+                        new TaskScheduleEntry("hm", high.id, TaskSlot.MORNING, 2))))), TaskListFilter.defaults());
         assertTrue(TaskListProjection.rows(TodayUiModel.empty(), catalog, false, false).isEmpty());
         var all = TaskListProjection.rows(TodayUiModel.empty(), catalog, true, true);
         assertEquals(3, all.size());

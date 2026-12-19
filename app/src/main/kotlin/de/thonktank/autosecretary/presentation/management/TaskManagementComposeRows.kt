@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.presentation.management
 
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog.Placement
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -59,7 +60,7 @@ internal fun TaskManagementComposeRow(
         .dropIndicator(palette, dropIndicator)
     when (row.kind) {
         TaskManagementRow.Kind.TASK_HEADER -> TaskHeaderRow(
-            row, palette, callbacks, onOpenTaskMenu, modifier,
+            row, state.isExpanded(row.placement), palette, callbacks, onOpenTaskMenu, modifier,
         )
         TaskManagementRow.Kind.STEP_TARGET -> StepTargetRow(modifier, dropIndicator)
         TaskManagementRow.Kind.STEP -> StepRow(
@@ -82,15 +83,16 @@ internal fun TaskManagementComposeRow(
 @Composable
 private fun TaskHeaderRow(
     row: TaskManagementRow,
+    expanded: Boolean,
     palette: DayPalette,
     callbacks: TaskManagementComposeCallbacks,
     onOpenTaskMenu: (String) -> Unit,
     modifier: Modifier,
 ) {
-    val item = row.task
+    val item = row.placement
     val resources = LocalResources.current
     val meta = taskMeta(item)
-    val shape = if (item.expanded) leafShape(28.dp, 12.dp, 0.dp, 0.dp)
+    val shape = if (expanded) leafShape(28.dp, 12.dp, 0.dp, 0.dp)
     else leafShape(28.dp, 12.dp, 28.dp, 12.dp)
     Column(
         modifier = modifier
@@ -103,7 +105,7 @@ private fun TaskHeaderRow(
                 )
             }
             .padding(start = 16.dp, top = 11.dp, end = 6.dp,
-                bottom = if (item.expanded) 0.dp else 8.dp),
+                bottom = if (expanded) 0.dp else 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -146,7 +148,7 @@ private fun TaskHeaderRow(
                 minHeight = 44.dp,
             )
         }
-        val steps = stepLine(item)
+        val steps = stepLine(item, expanded)
         Box(
             modifier = Modifier
                 .heightIn(min = 36.dp)
@@ -161,7 +163,7 @@ private fun TaskHeaderRow(
                 .semantics {
                     if (item.steps.isNotEmpty()) {
                         contentDescription = resources.getString(
-                            if (item.expanded) R.string.a11y_collapse_task
+                            if (expanded) R.string.a11y_collapse_task
                             else R.string.a11y_expand_task,
                         )
                     }
@@ -192,7 +194,7 @@ private fun StepRow(
     fun action(label: Int, block: () -> Boolean) {
         actions += CustomAccessibilityAction(resources.getString(label), block)
     }
-    if (!row.task.archived) {
+    if (!row.placement.archived) {
         if (dispatcher.canMoveStepBy(row, -1)) {
             action(R.string.a11y_step_up) { dispatcher.moveStepBy(row, -1) }
         }
@@ -249,7 +251,7 @@ private fun StepRow(
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!row.task.archived) {
+            if (!row.placement.archived) {
                 TaskManagementText("☰", color(palette.dot), 20, Modifier.width(44.dp))
             }
             TaskManagementText(row.step.text, color(palette.ink), 17, Modifier.weight(1f))
@@ -343,9 +345,9 @@ private fun ScheduleRow(
             .semantics {
                 contentDescription = resources.getString(
                     R.string.a11y_schedule_row,
-                    row.schedule.title,
+                    row.placement.task.title,
                     slotLabelPlain(resources, row.slot),
-                    recurrenceLabelPlain(resources, row.schedule.recurrence),
+                    recurrenceLabelPlain(resources, row.placement.task.recurrence),
                 )
                 customActions = actions
             }
@@ -354,8 +356,8 @@ private fun ScheduleRow(
     ) {
         TaskManagementText("☰", color(palette.dot), 20, Modifier.width(48.dp))
         Column(Modifier.weight(1f)) {
-            TaskManagementText(row.schedule.title, color(palette.ink), 18, serif = true)
-            TaskManagementText(recurrenceLabel(row.schedule.recurrence), color(palette.hint), 13)
+            TaskManagementText(row.placement.task.title, color(palette.ink), 18, serif = true)
+            TaskManagementText(recurrenceLabel(row.placement.task.recurrence), color(palette.hint), 13)
         }
     }
 }
@@ -403,7 +405,7 @@ private fun EmptyRow(
 
 @Composable
 internal fun TaskManagementComposeTaskMenu(
-    item: TaskManagementUiState.TaskItem,
+    item: Placement,
     palette: DayPalette,
     callbacks: TaskManagementComposeCallbacks,
     onClose: () -> Unit,
@@ -419,7 +421,7 @@ internal fun TaskManagementComposeTaskMenu(
 }
 
 @Composable
-private fun taskMeta(item: TaskManagementUiState.TaskItem): String {
+private fun taskMeta(item: Placement): String {
     val resources = LocalResources.current
     val timing = item.task.nextDueOn?.let {
         resources.getString(
@@ -432,15 +434,15 @@ private fun taskMeta(item: TaskManagementUiState.TaskItem): String {
 }
 
 @Composable
-private fun stepLine(item: TaskManagementUiState.TaskItem): String {
+private fun stepLine(item: Placement, expanded: Boolean): String {
     val count = item.steps.size
     if (count == 0) return stringResource(R.string.all_no_steps)
-    if (item.searchExpanded) {
+    if (item.hasStepMatches()) {
         return stringResource(R.string.all_steps_matching, item.matchingSteps.size, count) + " ⌃"
     }
     val label = if (count == 1) stringResource(R.string.all_step_count)
     else stringResource(R.string.all_steps_count, count)
-    return label + if (item.expanded) " ⌃" else " ⌄"
+    return label + if (expanded) " ⌃" else " ⌄"
 }
 
 private fun slotLabelPlain(

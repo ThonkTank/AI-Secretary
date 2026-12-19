@@ -9,7 +9,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /** Joins execution rows to their catalogue placement. Only an unmatched placement is a template. */
@@ -35,16 +34,11 @@ public final class TaskListProjection {
 
     public static List<Row> rows(TodayUiModel today, TaskListCatalog catalog, boolean all, boolean priority) {
         if (catalog == null) catalog = TaskListCatalog.empty();
-        Map<String, TaskListCatalog.Placement> definitions = new HashMap<>();
-        Map<String, Task> tasks = new HashMap<>();
-        for (var item : catalog.placements) {
-            definitions.put(item.cardKey, item);
-            tasks.put(item.task.id.value, item.task);
-        }
         Set<String> represented = new HashSet<>();
         List<Row> rows = new ArrayList<>();
-        List<TimelineItemUiModel> entries = new ArrayList<>(today.timeline);
-        if (all) {
+        List<TimelineItemUiModel> entries = today.timeline;
+        if (all && !today.otherTasks.isEmpty()) {
+            entries = new ArrayList<>(today.timeline);
             var overrides = new HashMap<String, TodayUiModel.OpenTask>();
             for (var item : today.otherTasks) overrides.put(item.row.actionTarget.item.key(), item);
             for (int i = 0; i < entries.size(); i++) {
@@ -64,9 +58,9 @@ public final class TaskListProjection {
             }
             var target = item.task.actionTarget;
             String key = TaskListCatalog.cardKey(target.taskId, target.slot);
-            var definition = definitions.get(key);
-            represented.add(key);
-            if (definition != null || !filtered) rows.add(new Row(item, definition, tasks.get(target.taskId)));
+            var definition = catalog.definition(key);
+            if (all) represented.add(key);
+            if (definition != null || !filtered) rows.add(new Row(item, definition, catalog.orderingTask(target.taskId)));
         }
         if (all) for (var item : catalog.placements) {
             if (!represented.contains(item.cardKey)) rows.add(new Row(null, item, item.task));
