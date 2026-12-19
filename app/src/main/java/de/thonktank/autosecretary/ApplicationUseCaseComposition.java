@@ -142,11 +142,11 @@ final class ApplicationUseCaseComposition {
                         flowRepository, transactions, clock, moments, ids, definitions),
                 dashboard, new MoveTodayItem(
                         placements, new RoomTodayMovementReader(database, graphSheets), transactions, clock),
-                new EditStepNote(stepRepository, transactions),
+                new EditStepNote(stepEdits, transactions),
                 new EditStep(stepEdits, transactions),
                 new AddTodayStep(
                         catalogRepository, stepRepository, todayRepository, transactions, ids, receipts),
-                new RemoveTodayStep(catalogRepository, stepRepository, stepEdits, todayRepository, transactions));
+                new RemoveTodayStep(stepRepository, stepEdits, transactions));
 
         flows = new FlowUseCases(flowRuntime,
                 new LoadFlowGraph(catalogRepository,

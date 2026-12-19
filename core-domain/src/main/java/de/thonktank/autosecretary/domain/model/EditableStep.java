@@ -1,15 +1,19 @@
 package de.thonktank.autosecretary.domain.model;
 
 /** Selected execution plus its reusable source. Prescription edits always target the source. */
-public final class EditableStep {
+public final class EditableStep implements StepEditTarget {
     public final String id;
+    public final String occurrenceStepId, graphStepId;
     public final TaskStepTemplate source;
     public final String text, note;
     public final boolean once, prescriptionProtected;
 
-    public EditableStep(String id, TaskStepTemplate source, String text, String note,
+    public EditableStep(String occurrenceStepId, String graphStepId,
+                        TaskStepTemplate source, String text, String note,
                         boolean once, boolean prescriptionProtected) {
-        this.id = id; this.source = source; this.text = text; this.note = note;
+        this.occurrenceStepId = occurrenceStepId; this.graphStepId = graphStepId;
+        this.id = occurrenceStepId != null ? occurrenceStepId : graphStepId != null ? graphStepId : source.id;
+        this.source = source; this.text = text; this.note = note;
         this.once = once; this.prescriptionProtected = prescriptionProtected;
     }
 

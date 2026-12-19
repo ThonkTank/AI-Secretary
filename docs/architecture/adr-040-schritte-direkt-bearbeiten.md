@@ -95,14 +95,19 @@ Ausführung. Rhythmusänderungen gelten nur für künftige Ausführungen.
 Andere materialisierte Ausführungen bleiben unverändert. Ein Startkandidat bearbeitet nur
 seine Vorlage und startet keinen Lauf. Fehlende Vorlagen oder Ziele werden nicht rekonstruiert;
 bei einer verwaisten Ausführung öffnet derselbe Menüpunkt „Schritt bearbeiten“ den Notizmodus
-im gemeinsamen Compose-Dialog. Dazu liefert `EditStep.loadIfAvailable` bei fehlendem Ziel oder fehlender Quelle
-explizit keinen vollständigen Editor; anschließend wird geprüft, ob noch ein Notizziel besteht.
-Fehlt auch dieses, erscheint ein Fehler. Speicher- und Lesefehler lösen keinen solchen
+im gemeinsamen Compose-Dialog. `EditStep.open` liefert aus einer Abfrage entweder
+`EditableStep` für die vollständige Bearbeitung oder `StepNote` für eine erhaltene
+Ausführung ohne Vorlage. Fehlt das Ziel ganz, erscheint ein Fehler. Speicher- und Lesefehler lösen keinen solchen
 Wechsel aus. Verschwindet die Vorlage während einer vollständigen Bearbeitung, bleibt der
 vollständige Entwurf mit Fehler offen. Im Notizmodus führt `EditStepNote` ausschließlich
 seinen bestehenden Notiz-Schreibvertrag aus; Mengen-/Titelvalidierung und Hinweise auf
 künftige Vorgaben gehören nur zum vollständigen Editor. Ziel-ID und Vorlagen-ID bleiben
 getrennt. Eine künstliche vollständige Definition für verwaiste Ausführungen ist nicht nötig.
+
+Beim Speichern ermittelt `StepEditPlan` die Änderungen gegenüber dem ursprünglichen Entwurf.
+Ändert sich nur die Satzanzahl, bleibt eine abweichende Pause der Ausführung erhalten.
+Beim Wechsel zu Sätzen übernimmt die Ausführung die Pause der aktualisierten Vorlage.
+Beim Wechsel zu einer anderen Mengenart entfällt die Satzpause.
 
 Room aktualisiert Ausführungsdetails mit partiellen Updates, die Zustände, Ergebnisse,
 Timer, Identitäten, Zeitpunkte und Rewards nicht schreiben. Die vorhandenen Invalidierungen

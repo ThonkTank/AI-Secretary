@@ -33,7 +33,7 @@ class StepQuickEditorGoldenRobolectricTest {
     @Test fun compactDialogRendersInLightAndDarkPalettes() {
         val source = TaskStepTemplate("step", TaskId.of("task"), 0, "Rudern", 0, 0,
             StepPrescription.forAmount(StepAmount.setsReps(3, 12)), "40 kg\nSitz 7", StepActivationKind.SCHEDULED)
-        val draft = StepEditDraft.from(EditableStep("execution", source, source.text, source.note, false, true))
+        val draft = StepEditDraft.from(EditableStep("execution", null, source, source.text, source.note, false, true))
         listOf(Triple(DayPalette.Mode.LIGHT, 1f, "light"),
             Triple(DayPalette.Mode.DARK, 1f, "dark"),
             Triple(DayPalette.Mode.LIGHT, 1.6f, "large-text")).forEach { (mode, scale, name) ->

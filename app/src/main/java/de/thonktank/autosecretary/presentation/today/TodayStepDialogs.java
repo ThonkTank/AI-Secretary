@@ -13,6 +13,7 @@ import de.thonktank.autosecretary.EditorStepState;
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.StepEditorValidator;
 import de.thonktank.autosecretary.editor.EditorStepChange;
+import de.thonktank.autosecretary.domain.model.EditableStep;
 import de.thonktank.autosecretary.domain.model.StepNote;
 import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
@@ -78,12 +79,10 @@ final class TodayStepDialogs {
 
     @AnyThread void open(String stepId) {
         openDraft("load step", () -> {
-            var step = today.editStep.loadIfAvailable(stepId);
-            if (step != null) return StepEditDraft.from(step);
-            // An existing execution can outlive its source and still keep editable notes.
-            StepNote note = today.editStepNote.load(stepId);
-            if (note == null) throw new IllegalArgumentException("Der Schritt ist nicht mehr vorhanden.");
-            return new StepNoteDraft(note.id, note.note, "", false);
+            var target = today.editStep.open(stepId);
+            if (target instanceof EditableStep step) return StepEditDraft.from(step);
+            if (target instanceof StepNote note) return new StepNoteDraft(note.id, note.note, "", false);
+            throw new IllegalArgumentException("Der Schritt ist nicht mehr vorhanden.");
         });
     }
 

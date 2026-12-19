@@ -12,19 +12,12 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
-import de.thonktank.autosecretary.domain.model.StepAmountKind;
-import de.thonktank.autosecretary.domain.model.StepAmount;
-import de.thonktank.autosecretary.domain.model.RestTimerPolicy;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.model.StepActivationKind;
-import de.thonktank.autosecretary.domain.model.StepPrescription;
 import de.thonktank.autosecretary.domain.model.SetResult;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.EnumSet;
-import java.util.Set;
-import java.util.StringJoiner;
 
 public final class TaskEntityMapper {
     public Task toDomain(TaskEntity entity) {
@@ -73,24 +66,20 @@ public final class TaskEntityMapper {
     }
 
     public TaskStepTemplate toDomain(TaskStepEntity entity) {
-        StepAmount amount = StepAmount.fromStorage(
-                StepAmountKind.fromStorage(entity.amountKind), entity.plannedSets,
-                entity.plannedReps, entity.plannedDurationSeconds);
         return new TaskStepTemplate(entity.id, TaskId.of(entity.taskId), entity.position, entity.text,
                 entity.weekdayMask, entity.intervalDays,
-                new StepPrescription(amount,
-                        RestTimerPolicy.fromStorage(entity.restTimerMode, entity.restTimerSeconds)), entity.note,
+                StoredPrescription.read(entity.amountKind, entity.plannedSets, entity.plannedReps,
+                        entity.plannedDurationSeconds, entity.restTimerMode, entity.restTimerSeconds), entity.note,
                 StepActivationKind.fromStorage(entity.activationKind));
     }
 
     public TaskStepEntity toEntity(TaskStepTemplate step) {
-        StoredAmount amount = stored(step.prescription.amount);
-        TaskStepEntity entity = new TaskStepEntity(step.id, step.taskId.value, step.position, step.text,
-                step.weekdayMask, step.intervalDays, amount.kind.storageCode(), amount.sets,
-                amount.repetitions, amount.durationSeconds, step.prescription.rest.mode.name(),
-                step.prescription.rest.customSeconds, step.note,
+        var amount = new StoredPrescription(step.prescription);
+        return new TaskStepEntity(step.id, step.taskId.value, step.position, step.text,
+                step.weekdayMask, step.intervalDays, amount.kind, amount.sets,
+                amount.repetitions, amount.durationSeconds, amount.restMode,
+                amount.restSeconds, step.note,
                 step.activationKind.storageCode());
-        return entity;
     }
 
     public TaskScheduleEntry toDomain(TaskScheduleEntity entity) {
@@ -105,11 +94,8 @@ public final class TaskEntityMapper {
 
     public OccurrenceStep toDomain(OccurrenceStepEntity entity, List<SetResult> results) {
         return OccurrenceStep.rehydrate(entity.id, entity.occurrenceId, entity.position, entity.text,
-                entity.done, new StepPrescription(
-                StepAmount.fromStorage(StepAmountKind.fromStorage(entity.amountKind),
-                        entity.plannedSets, entity.plannedReps,
-                        entity.plannedDurationSeconds),
-                RestTimerPolicy.fromStorage(entity.restTimerMode, entity.restTimerSeconds)), entity.note,
+                entity.done, StoredPrescription.read(entity.amountKind, entity.plannedSets, entity.plannedReps,
+                        entity.plannedDurationSeconds, entity.restTimerMode, entity.restTimerSeconds), entity.note,
                 results,
                 entity.sourceTemplateId, entity.comboOwnerId,
                 entity.originOccurrenceId,
@@ -117,44 +103,15 @@ public final class TaskEntityMapper {
     }
 
     public OccurrenceStepEntity newOccurrenceStep(OccurrenceStep step) {
-        StoredAmount amount = stored(step.prescription.amount);
+        var amount = new StoredPrescription(step.prescription);
         OccurrenceStepEntity entity = new OccurrenceStepEntity(step.id, step.occurrenceId, step.position, step.text,
-                step.done, amount.kind.storageCode(), amount.sets, amount.repetitions,
-                amount.durationSeconds, step.prescription.rest.mode.name(),
-                step.prescription.rest.customSeconds, step.note, "", step.sourceTemplateId,
+                step.done, amount.kind, amount.sets, amount.repetitions,
+                amount.durationSeconds, amount.restMode,
+                amount.restSeconds, step.note, "", step.sourceTemplateId,
                 step.comboOwnerId, step.originOccurrenceId,
                 step.carryForwardReason.storageCode());
         entity.flowRunStepId = step.flowRunStepId;
         return entity;
-    }
-
-    private static StoredAmount stored(StepAmount amount) {
-        if (amount instanceof StepAmount.SetsReps) {
-            StepAmount.SetsReps value = (StepAmount.SetsReps) amount;
-            return new StoredAmount(amount.kind(), value.sets, value.repetitions, null);
-        }
-        if (amount instanceof StepAmount.Repetitions)
-            return new StoredAmount(amount.kind(), null,
-                    ((StepAmount.Repetitions) amount).repetitions, null);
-        if (amount instanceof StepAmount.Duration)
-            return new StoredAmount(amount.kind(), null, null,
-                    ((StepAmount.Duration) amount).seconds);
-        return new StoredAmount(StepAmountKind.NONE, null, null, null);
-    }
-
-    private static final class StoredAmount {
-        final StepAmountKind kind;
-        final Integer sets;
-        final Integer repetitions;
-        final Integer durationSeconds;
-
-        StoredAmount(StepAmountKind kind, Integer sets, Integer repetitions,
-                     Integer durationSeconds) {
-            this.kind = kind;
-            this.sets = sets;
-            this.repetitions = repetitions;
-            this.durationSeconds = durationSeconds;
-        }
     }
 
     private static LocalDate date(String value) {

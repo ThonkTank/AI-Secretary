@@ -64,10 +64,9 @@ final class FlowGraphSnapshotReader {
             Row row = new Row(cursor);
             while (cursor.moveToNext()) {
                 Children children = byRun.computeIfAbsent(row.text("runId"), ignored -> new Children());
-                StepPrescription prescription = new StepPrescription(StepAmount.fromStorage(
-                        StepAmountKind.fromStorage(row.text("amountKind")), row.optionalInt("plannedSets"),
-                        row.optionalInt("plannedReps"), row.optionalInt("plannedDurationSeconds")),
-                        RestTimerPolicy.fromStorage(row.text("restTimerMode"), row.optionalInt("restTimerSeconds")));
+                StepPrescription prescription = StoredPrescription.read(row.text("amountKind"), row.optionalInt("plannedSets"),
+                        row.optionalInt("plannedReps"), row.optionalInt("plannedDurationSeconds"),
+                        row.text("restTimerMode"), row.optionalInt("restTimerSeconds"));
                 FlowGraphDefinition.Node node = new FlowGraphDefinition.Node(row.text("sourceTemplateId"),
                         row.text("text"), prescription, row.text("note"), new FlowDelayPolicy(
                         FlowDelayPolicy.Mode.valueOf(row.text("delayMode")), row.number("defaultDelayMillis"),
