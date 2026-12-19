@@ -153,8 +153,8 @@ public final class FlowGraphEditorPersistenceTest {
         String resource = before.capacities.resources.get(0).key;
         FlowEditorDraft edit = before.rename("Muss zurückrollen").withCapacities(before.capacities.updateResource(resource, "Neu", 2));
         FlowGraphDefinitionRepository failing = new FlowGraphDefinitionRepository() {
-            @Override public Map<TaskId, FlowGraphDefinition> loadDefinitions(Map<TaskId, List<TaskStepTemplate>> templates) {
-                return graphs.loadDefinitions(templates);
+            @Override public FlowGraphDefinition loadDefinition(TaskId id, List<TaskStepTemplate> templates) {
+                return graphs.loadDefinition(id, templates);
             }
             @Override public boolean isFlowTask(TaskId taskId) { return graphs.isFlowTask(taskId); }
             @Override public FlowGraphDefinition find(TaskId taskId) { return graphs.find(taskId); }

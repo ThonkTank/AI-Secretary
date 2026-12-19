@@ -79,10 +79,17 @@ public final class RoomStepRepository implements StepRepository {
     }
 
     @Override public List<TaskStepTemplate> templatesFor(List<TaskId> taskIds) {
-        if (taskIds.isEmpty()) return new ArrayList<>();
+        return mapTemplates(idQueries.byId(taskKeys(taskIds), dao::templatesFor));
+    }
+
+    @Override public List<TaskStepTemplate> planningTemplatesFor(List<TaskId> taskIds) {
+        return mapTemplates(idQueries.byId(taskKeys(taskIds), dao::planningTemplatesFor));
+    }
+
+    private static List<String> taskKeys(List<TaskId> taskIds) {
         List<String> values = new ArrayList<>();
         for (TaskId id : taskIds) values.add(id.value);
-        return mapTemplates(idQueries.byId(values, dao::templatesFor));
+        return values;
     }
 
     @Override public void insertOccurrenceSteps(List<OccurrenceStep> steps) {

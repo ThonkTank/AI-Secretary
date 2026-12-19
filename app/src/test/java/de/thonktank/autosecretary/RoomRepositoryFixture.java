@@ -101,7 +101,7 @@ final class RoomRepositoryFixture {
 
     LoadDashboard dashboard() {
         var graph = new LoadGraphFlowSheets(
-                steps, today, flows, graphDefinitions, graphRuns);
+                steps, today, flows, graphRuns);
         return new LoadDashboard(catalog, steps, today, placements,
                 transactions, graph, new LoadTodayQueue(queue, placements, graph));
     }
