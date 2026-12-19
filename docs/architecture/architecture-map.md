@@ -109,7 +109,7 @@ Für die Vortagsabrechnung liefert Room ältere offene Ausführungen außerhalb 
 wenn Buchungen am wirksamen Besitzer, Satzergebnisse oder Timer vorliegen. Jede Zeile
 enthält auch den Schutz durch eine Zurückstellung der Ausführung oder eines Schritts.
 Der Transaktionsbesitzer erfasst die Timer aller Kandidaten gemeinsam. Für ungeschützte
-Ausführungen lädt die Abrechnung Aufgaben und Buchungen gebündelt. Bei `ACCUMULATE`
+Ausführungen lädt die Abrechnung Aufgaben und Schrittsalden gebündelt. Bei `ACCUMULATE`
 bleiben Rückstände mit aktiver Schrittbuchung am Planungstag offen. Erst für die übrigen
 Kandidaten lädt sie Schritte und Ergebnisse. Die Abrechnung behält die Kandidatenreihenfolge
 bei, weil mehrere Ausführungen dieselben Kombo-Konten verändern können. Ein Fehler
@@ -290,8 +290,20 @@ Der Auftrag gibt die berechnete Reihenfolge nach dem Schreiben direkt zurück.
 Die [Room-Vergleichstests](../../app/src/test/java/de/thonktank/autosecretary/StepExecutionReadTest.java)
 prüfen Buchungen gegen die vollständige Historie, Abfragepläne und die gespeicherte Reihenfolge.
 
-Bei einem Sammelabschluss hält `CompletionSnapshot` Aufgabe, Ausführung, Tag, Schritte und
-wirksame Buchungen innerhalb der Transaktion zusammen. „Rest erledigen“ und der vollständige
+Bei einem Sammelabschluss hält `CompletionSnapshot.Batch` Aufgabe, Ausführung, Tag, Schritte
+und `RewardLedger` innerhalb der Transaktion zusammen. Room liefert je wirksamer Ausführung
+und Schritt die vorzeichenbehafteten XP und Kombopunkte, den letzten gesetzten Gefäßplan
+und den Tag des letzten aktiven Originals. Eine Gegenbuchung zählt dafür nur beim selben
+wirksamen Besitzer. Auch die Gruppe ohne Schritt trägt zu Gefäß, Teilernten und Tagesprüfung bei.
+
+Reine Ernte und Undo brauchen nur `HarvestBalance` mit Gefäßsaldo, bisheriger Erntebasis
+und der Kennung des letzten aktiven Abschlusses nach Buchungstag und ID. Teilernte und
+Komboverfall gelten nie als Abschluss. Nur Undo lädt das konkrete Original zur Gegenbuchung.
+Die vollständige Historie dient als [Testreferenz](../../core-domain/src/testFixtures/java/de/thonktank/autosecretary/testing/ReferenceLedger.java).
+Die Zahl der von Room gelieferten Zeilen wächst mit den beteiligten Schritten, während
+SQLite weiterhin die zugehörigen Buchungen für die Summen liest.
+
+„Rest erledigen“ und der vollständige
 Abschluss ergänzen fehlende Planwerte. „Für heute beenden“ und die Vortagsabrechnung
 schließen nur Schritte mit positiven Teilergebnissen ab. Zurückstellungen bleiben wirksam.
 Ablaufschritte behalten ihren eigenen Übergang im Graphen.
@@ -302,7 +314,7 @@ in Schrittreihenfolge fort. Mehrere Schritte können dasselbe Konto haben.
 `CompletionSnapshot.Result` verbindet die abgeschlossenen Schritte mit den neuen
 Schrittbuchungen. `RewardLedger` addiert deren vorzeichenbehaftete XP zum Ausgangssaldo
 und zieht frühere Teilernten vor der Begrenzung auf den buchbaren Wertebereich ab.
-Die Ernte braucht damit keinen zweiten Abruf der Buchungshistorie. Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+Die Ernte verwendet den fortgeschriebenen Saldo direkt. Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 prüfen die Lesezugriffe, die SQLite-Parametergrenze und die getrennten Buchungskennungen
 der Vortagsabrechnung.
 
@@ -470,7 +482,7 @@ Die Befehle starten im Repository-Stamm. Wähle den Test für das Verhalten, das
 | Tagesreihenfolge ändern | `MoveTodayItem` liest über `TodayMovementReader` die heutigen Ausführungen und Ablaufangebote. `TodayQueue` ordnet die gemeinsame Grundmenge vor dem Hide-/Hold-Filter; sichtbare Einträge sind die Anker für die Bewegung. Positionen gelten in der Grundmenge, auch für ausgeblendete und gehaltene Einträge. Der Befehl schreibt nur neue und geänderte Positionen. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayPlacementRoomTest.largeQueueMoveReadsOnlyQueueDataAndWritesChangedOrMissingPositions*'` |
 | Schritte in „Heute“, „Alle“ und im offenen Blatt darstellen | `DashboardProjection` und `DashboardSteps` in `:today-core` bereiten Zeile und Blatt mit gemeinsamen Schrittwerten vor. `DashboardTexts` löst die Android-Texte auf. `TodayQueue` filtert sichtbare Schritte über `DashboardTask.withVisibleSteps`, ohne den vollständigen fachlichen Ledgerwert oder die Klassifikation zu verändern. Ein teilweise auf morgen verschobener Eintrag behält in „Alle“ seine vollständige Schrittliste. | `./gradlew :today-core:test --tests '*DashboardProjectionTest' :app:testInstrumentationUnitTest --tests '*DashboardRewardProjectionTest' --tests '*TodayPlacementRoomTest.deferredSetResumesWithSameIdentityAfterPartialHarvestAndReopen'` |
 | Normalen Schritttitel umbrechen | [FocusStepRowView](../../app/src/main/java/de/thonktank/autosecretary/ui/today/FocusStepRowView.java) (Produkt); `StepRowPrototype` (Versuch [#491](https://github.com/ThonkTank/AI-Secretary/pull/491)). | `FocusTaskViewTest`, `FocusTaskViewGoldenRobolectricTest`, `TodayInteractionInstrumentationTest`; [Golden-Register FT-01–03](../../app/src/test/resources/golden-risks.tsv). |
-| Erntebasis, Mengen-Korrektur und Undo auswerten | `RewardLedger` wertet die geordneten Buchungen des wirksamen Vorkommens aus. Einzelaktionen lesen gezielt Schrittsaldo oder aktives Original. `OccurrenceCompletionService`, `StepExecutionService`, `SettlePreviousPartialOccurrences` und `LoadDashboard` benutzen den gemeinsamen Vertrag für Rohsalden, Teilerntebasis, Planwerte bzw. aktive Originale. Fokus und Timeline verwenden dieselbe verbleibende Basis; sichtbarer Füllstand und Aktionsbindung bleiben getrennt. | `./gradlew :core-domain:test --tests '*RewardLedgerTest' :app:testInstrumentationUnitTest --tests '*XpComboRobolectricTest'` |
+| Erntebasis, Mengen-Korrektur und Undo auswerten | `RewardLedger` bündelt die Salden und aktiven Buchungstage des wirksamen Vorkommens. Einzelaktionen lesen gezielt Schrittsaldo oder aktives Original. `OccurrenceCompletionService`, `StepExecutionService`, `SettlePreviousPartialOccurrences` und `LoadDashboard` benutzen den gemeinsamen Vertrag für Rohsalden, Teilerntebasis, Planwerte bzw. aktive Originale. Fokus und Timeline verwenden dieselbe verbleibende Basis; sichtbarer Füllstand und Aktionsbindung bleiben getrennt. | `./gradlew :core-domain:test --tests '*RewardLedgerTest' :app:testInstrumentationUnitTest --tests '*XpComboRobolectricTest'` |
 | Countdown im offenen Aufgabenblatt | `TodayViewModel` veröffentlicht den Timerstand. `DashboardRenderer` aktualisiert das Detail. Tagesmodell, Katalog und Palette bestimmen, wann die Liste erneut gebunden wird. | `./gradlew :app:testInstrumentationUnitTest --tests '*DashboardCharacterizationTest.tenTimerTicksUpdateTheOpenStepWithoutRebuildingTheLargeList'` |
 | Nachricht senden und Vorschlag übernehmen | [`SecretaryConversation`](../../app/src/main/java/de/thonktank/autosecretary/presentation/secretary/SecretaryConversation.java) im `AppContainer` serialisiert Anfragen, Wiederholungen und Vorschlagsentscheidungen bis zur Veröffentlichung. Das Activity-ViewModel hält nur das Verlaufsfenster über Konfigurationswechsel. Nach dem letzten Fenster bleiben höchstens 40 Nachrichten im Speicher, der Modellkontext umfasst höchstens 20. Eine direkte Heute-Frage nutzt den datierten Snapshot von `CurrentDayPreparation.readCurrent` und wird lokal beantwortet. Für freie Modellprompts liest der Assistent den vorbereiteten Tagesstand einmal bei Bedarf; eindeutige Änderungsbefehle bereiten ihn nicht vor und lesen ihn nicht. Aufgabennamen und die Definition der gewählten Aufgabe lädt der Assistent bei Bedarf. `BundledAssistant` führt das Sprachmodell mit llama.cpp auf dem Gerät aus. Bei Bestätigung führt `ApplyAgentTaskChangeSet` die Änderungen in der Gesprächstransaktion aus. | `./gradlew :app:testInstrumentationUnitTest --tests "*SecretaryViewModelRobolectricTest" --tests "*AgentTaskIntegrationRobolectricTest"` |
 | Normalaufgabe anlegen oder bearbeiten | [TaskEditorViewModel](../../app/src/main/java/de/thonktank/autosecretary/TaskEditorViewModel.java) hält den Wizardzustand. `TaskEditorSessionStore` sichert Entwurf und Ausgangsstand app-privat. Android hält die Sitzungskennung und bei neuen Aufgaben den Erstellbeleg. `SaveTaskConfiguration` speichert Aufgabe, Schrittvorlagen und den Beleg für die Erstellung bzw. Änderung gemeinsam. | `./gradlew :app:testInstrumentationUnitTest --tests '*TaskEditorHostRestorationTest' --tests '*PresentationStateRobolectricTest.committed*'` |

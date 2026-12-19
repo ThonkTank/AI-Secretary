@@ -16,6 +16,7 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /** Occurrences, materialization state, rewards, combos and obligations. */
 public interface TodayRepository extends DashboardReader {
@@ -54,8 +55,13 @@ public interface TodayRepository extends DashboardReader {
     RewardLedger.StepBalance stepBalance(OccurrenceStep step);
     /** Raw signed vessel XP, before subtracting any partial harvest. */
     long vesselXp(String occurrenceId);
-    List<RewardBooking> rewardBookings(String occurrenceId);
-    List<RewardBooking> rewardBookings(List<String> occurrenceIds);
+    /** One signed balance per execution and step. Missing executions have no postings. */
+    Map<String, RewardLedger> completionLedgers(List<String> occurrenceIds);
+    default RewardLedger completionLedger(String occurrenceId) {
+        return completionLedgers(Collections.singletonList(occurrenceId))
+                .getOrDefault(occurrenceId, RewardLedger.EMPTY);
+    }
+    RewardLedger.HarvestBalance harvestBalance(String occurrenceId);
     List<ComboObligation> openComboObligations();
     void insertComboObligations(List<ComboObligation> obligations);
     /** Follow carry links within this task and schedule date. Broken links and cycles have no source. */

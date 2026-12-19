@@ -12,15 +12,13 @@ import java.util.Collections;
 import java.util.List;
 
 /** One consistent execution and its effective balance, valid only inside the owning transaction. */
-final class CompletionSnapshot {
+abstract class CompletionSnapshot {
     final Occurrence occurrence;
     final Task task;
     final LocalDate day;
     final List<OccurrenceStep> steps;
-    final RewardLedger ledger;
 
-    CompletionSnapshot(Occurrence occurrence, Task task, LocalDate day,
-                       List<OccurrenceStep> steps, RewardLedger ledger) {
+    private CompletionSnapshot(Occurrence occurrence, Task task, LocalDate day, List<OccurrenceStep> steps) {
         if (task != null && !task.id.equals(occurrence.taskId))
             throw new IllegalArgumentException("Task does not own this execution");
         for (OccurrenceStep step : steps)
@@ -29,24 +27,35 @@ final class CompletionSnapshot {
         this.occurrence = occurrence;
         this.task = task;
         this.day = day;
-        this.ledger = ledger;
         this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
     }
 
-    Result unchanged() { return new Result(this, steps, Collections.emptyList()); }
+    /** Only commands that can post step rewards require per-step balances. */
+    static final class Batch extends CompletionSnapshot {
+        final RewardLedger ledger;
+
+        Batch(Occurrence occurrence, Task task, LocalDate day, List<OccurrenceStep> steps, RewardLedger ledger) {
+            super(occurrence, task, day, steps);
+            this.ledger = ledger;
+        }
+    }
 
     /** Final step state and the postings made by this command, ready for harvest. */
-    static final class Result {
-        final CompletionSnapshot before;
-        final List<OccurrenceStep> steps;
+    static final class Result extends CompletionSnapshot {
         final List<RewardBooking> bookings;
         final RewardLedger.HarvestBalance balance;
 
-        Result(CompletionSnapshot before, List<OccurrenceStep> steps, List<RewardBooking> bookings) {
-            this.before = before;
-            this.steps = Collections.unmodifiableList(steps);
+        Result(Batch before, List<OccurrenceStep> steps, List<RewardBooking> bookings) {
+            super(before.occurrence, before.task, before.day, steps);
             this.bookings = Collections.unmodifiableList(bookings);
-            this.balance = before.ledger.afterSteps(before.occurrence.id, bookings);
+            this.balance = before.ledger.afterSteps(occurrence.id, bookings);
+        }
+
+        Result(Occurrence occurrence, Task task, LocalDate day, List<OccurrenceStep> steps,
+               RewardLedger.HarvestBalance balance) {
+            super(occurrence, task, day, steps);
+            this.bookings = Collections.emptyList();
+            this.balance = balance;
         }
     }
 }

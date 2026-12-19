@@ -208,7 +208,7 @@ public final class StepExecutionService {
 
     enum CompletionInput { FILL_PLANNED, POSITIVE_ACTUALS }
 
-    CompletionSnapshot.Result completeBatch(CompletionSnapshot before, CompletionInput input,
+    CompletionSnapshot.Result completeBatch(CompletionSnapshot.Batch before, CompletionInput input,
                                              Set<String> held, Supplier<String> transactionIds) {
         Occurrence occurrence = before.occurrence;
         if (occurrence.kind == OccurrenceKind.FLOW_STEP)
@@ -218,7 +218,7 @@ public final class StepExecutionService {
         for (OccurrenceStep step : before.steps) {
             if (step.done || held.contains(step.id)
                     || (input == CompletionInput.POSITIVE_ACTUALS && !step.hasPositivePartialResult())
-                    || (step.repetitionProgress == null && before.ledger.activeStepOriginal(step.id) != null)) {
+                    || (step.repetitionProgress == null && before.ledger.hasActiveStep(step.id))) {
                 after.add(step);
                 continue;
             }
