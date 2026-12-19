@@ -87,6 +87,13 @@ internal fun ReviewPanel(
                     }
                     if (expanded) {
                         for (question in row.questions) Text(question, Color(palette.bad), 14)
+                        if (row.kind == Kind.CREATE &&
+                            row.questions == listOf(de.thonktank.autosecretary.agent.FormValues.RHYTHM) &&
+                            row.draft.recurrence == de.thonktank.autosecretary.domain.model.Recurrence.ONCE) {
+                            ActionButton("Einmalig", palette, enabled) {
+                                change(index, ReviewEdit.Correct(row.draft))
+                            }
+                        }
                         for (choice in row.choices) TextButton(choice, ink, enabled) {
                             change(index, ReviewEdit.Choose(choice))
                         }

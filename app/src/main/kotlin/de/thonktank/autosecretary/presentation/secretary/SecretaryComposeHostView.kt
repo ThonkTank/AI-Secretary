@@ -83,6 +83,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
 
     @Composable override fun Content() {
         val installed = binding
+        val focus = androidx.compose.ui.platform.LocalFocusManager.current
         val ink = Color(palette.ink)
         val muted = Color(palette.muted)
         val surface = Color(palette.leaf1)
@@ -185,6 +186,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                         val outgoing = draft.trim()
                         if (outgoing.isNotEmpty() && installed?.listener?.onSend(outgoing) == true) {
                             draft = ""
+                            focus.clearFocus()
                             showConversation = false
                         }
                     }.semantics { contentDescription = "Senden" }, contentAlignment = Alignment.Center) {

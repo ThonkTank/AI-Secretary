@@ -33,6 +33,7 @@ final class SignedAssistantProbe {
         // A bare title now needs a rhythm decision before the proposal is executable.
         await(ui, "missing recurrence", 15_000, node ->
                 text(node.getText()).contains("Einmalig oder regelmäßig?"));
+        act(awaitAction(ui, "Einmalig"), AccessibilityNodeInfo.ACTION_CLICK, null, "choose recurrence");
         awaitAction(ui, "Bestätigen");
     }
 
