@@ -51,7 +51,7 @@ public final class RewardAccounting {
     }
 
     /** Each step occurs once, but transferred steps can share an account. Apply gains in step order. */
-    List<RewardBooking> confirmCompleted(CompletionSnapshot before, List<OccurrenceStep> completed,
+    List<RewardBooking> confirmCompleted(CompletionSnapshot.Batch before, List<OccurrenceStep> completed,
                                          Supplier<String> transactionIds) {
         List<RewardBooking> bookings = new ArrayList<>();
         if (completed.isEmpty()) return bookings;

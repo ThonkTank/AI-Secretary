@@ -3,7 +3,6 @@ package de.thonktank.autosecretary.domain.usecase;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
-import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
@@ -65,14 +64,14 @@ public final class SettlePreviousPartialOccurrences {
 
         Map<TaskId, Task> tasks = new HashMap<>();
         for (Task task : catalog.tasksFor(new ArrayList<>(taskIds))) tasks.put(task.id, task);
-        var bookings = RewardBooking.byEffectiveOccurrence(today.rewardBookings(new ArrayList<>(pending.keySet())));
+        var ledgers = today.completionLedgers(new ArrayList<>(pending.keySet()));
 
         // Work recorded today belongs to today's backlog. COLLAPSE still settles a
         // last-minute widget write before replacing the old execution.
         Map<String, RewardLedger> eligible = new HashMap<>();
         for (Occurrence row : pending.values()) {
             Task task = tasks.get(row.taskId);
-            var ledger = new RewardLedger(bookings.getOrDefault(row.id, Collections.emptyList()));
+            var ledger = ledgers.getOrDefault(row.id, RewardLedger.EMPTY);
             if (task != null && task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
                     && ledger.hasActiveStepBookingOn(day)) continue;
             eligible.put(row.id, ledger);
@@ -85,7 +84,7 @@ public final class SettlePreviousPartialOccurrences {
         for (Occurrence row : pending.values()) {
             RewardLedger ledger = eligible.get(row.id);
             if (ledger == null) continue;
-            changed |= completion.settlePrevious(new CompletionSnapshot(row, tasks.get(row.taskId), day,
+            changed |= completion.settlePrevious(new CompletionSnapshot.Batch(row, tasks.get(row.taskId), day,
                     groups.getOrDefault(row.id, Collections.emptyList()), ledger));
         }
         return changed;

@@ -1,73 +1,76 @@
 package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.*;
+import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.today.TodayAgenda;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 
 import java.time.LocalDate;
 import java.util.*;
 
-/** Select inside the read transaction. No partially loaded row escapes as a dashboard card. */
+/** Load details for the selected positions inside the read transaction, without partial dashboard cards. */
 final class AgendaSelection {
     private final LocalDate day;
+    private final CatalogRepository catalog;
     private final StepRepository steps;
-    private final List<FlowRunSummary> runs;
-    private final Set<String> held;
-    private final List<TodayQueue.Entry> visible;
+    private final LoadGraphFlowSheets.Actions graph;
+    private final TodayQueue.Selection selection;
 
-    AgendaSelection(LocalDate day, List<Occurrence> primary, Map<TaskId, Task> tasks,
-                    List<TaskScheduleEntry> conditions, LoadGraphFlowSheets.Result graph,
-                    TodayPlacementRepository placements, StepRepository steps) {
+    AgendaSelection(LocalDate day, CatalogRepository catalog, StepRepository steps,
+                    LoadGraphFlowSheets.Actions graph, TodayQueue.Selection selection) {
         this.day = day;
+        this.catalog = catalog;
         this.steps = steps;
-        runs = graph.runs;
-        var holds = placements.resumptions();
-        held = TodayQueue.heldOccurrences(holds, day);
-
-        // A held step may hide its entire execution. Resolve these before choosing the focus.
-        List<String> ids = new ArrayList<>();
-        for (var row : primary) if (held.contains(row.id)) ids.add(row.id);
-        var progress = OccurrenceStep.byOccurrence(steps.occurrenceStepsFor(ids));
-        List<DashboardTask> rows = new ArrayList<>();
-        for (var row : primary)
-            rows.add(new DashboardTask(tasks.get(row.taskId), row,
-                    progress.getOrDefault(row.id, Collections.emptyList()), false));
-        for (var condition : conditions)
-            rows.add(new DashboardTask(tasks.get(condition.taskId), null,
-                    Collections.emptyList(), false, condition.slot));
-        visible = new TodayQueue(day, rows, graph.sheets, placements.todayPlacements(),
-                placements.hiddenToday(day), holds).visible();
+        this.graph = graph;
+        this.selection = selection;
     }
 
-    TodayAgenda all() { return new TodayAgenda(day, items(visible)); }
+    TodayAgenda all() {
+        var rows = selection.visible();
+        return new TodayAgenda(day, items(rows, tasks(rows)));
+    }
 
     TodayAgenda.Focus focus() {
-        Long next = null;
-        for (var run : runs) {
-            Long deadline = run.readyAtEpochMillis;
-            if (deadline != null && (next == null || deadline < next)) next = deadline;
-        }
-        var first = visible.isEmpty() ? null : items(visible.subList(0, 1)).get(0);
-        return new TodayAgenda.Focus(day, first, visible.size() > 1 ? visible.get(1).title() : null, next);
+        var rows = selection.visible();
+        var tasks = tasks(rows.subList(0, Math.min(2, rows.size())));
+        var first = rows.isEmpty() ? null : items(rows.subList(0, 1), tasks).get(0);
+        String after = rows.size() > 1 ? tasks.get(rows.get(1).taskId).title : null;
+        return new TodayAgenda.Focus(day, first, after, graph.nextDeadline());
     }
 
-    private List<TodayAgenda.Item> items(List<TodayQueue.Entry> rows) {
-        List<String> ids = new ArrayList<>();
-        for (var row : rows)
-            if (needsSteps(row)) ids.add(row.id);
-        var details = OccurrenceStep.byOccurrence(steps.occurrenceStepsFor(ids));
-        List<TodayAgenda.Item> result = new ArrayList<>();
+    private Map<TaskId, Task> tasks(List<TodayQueue.Position> rows) {
+        Set<TaskId> ids = new LinkedHashSet<>();
+        Map<TaskId, Task> result = new HashMap<>();
         for (var row : rows) {
-            var values = row.sheet == null ? details.getOrDefault(row.id, row.task.steps)
-                    : Collections.<OccurrenceStep>emptyList();
-            result.add(new TodayAgenda.Item(row, day, values));
+            if (row.kind == TodayPlacement.Kind.FLOW_TASK_SHEET)
+                result.put(row.taskId, graph.sheets.get(row.id).task);
+            else ids.add(row.taskId);
         }
+        for (Task task : catalog.tasksFor(new ArrayList<>(ids))) result.put(task.id, task);
         return result;
     }
 
-    private boolean needsSteps(TodayQueue.Entry row) {
-        return row.kind == TodayPlacement.Kind.OCCURRENCE && !held.contains(row.id);
+    private List<TodayAgenda.Item> items(List<TodayQueue.Position> rows, Map<TaskId, Task> tasks) {
+        List<String> ids = new ArrayList<>();
+        Map<String, Set<String>> sheets = new HashMap<>();
+        for (var row : rows) {
+            if (row.kind == TodayPlacement.Kind.OCCURRENCE) ids.add(row.id);
+            if (row.kind == TodayPlacement.Kind.FLOW_TASK_SHEET) sheets.put(row.id, selection.heldSteps(row));
+        }
+        var details = OccurrenceStep.byOccurrence(steps.occurrenceStepsFor(ids));
+        var offers = graph.details(sheets);
+        List<TodayAgenda.Item> result = new ArrayList<>();
+        for (var row : rows) {
+            var held = selection.heldSteps(row);
+            if (row.kind == TodayPlacement.Kind.FLOW_TASK_SHEET)
+                result.add(TodayAgenda.Item.flow(row, offers.get(row.id), held));
+            else {
+                List<OccurrenceStep> values = row.kind == TodayPlacement.Kind.OCCURRENCE
+                        ? details.getOrDefault(row.id, Collections.emptyList()) : Collections.emptyList();
+                result.add(TodayAgenda.Item.task(row, tasks.get(row.taskId), day, values, held));
+            }
+        }
+        return result;
     }
 }

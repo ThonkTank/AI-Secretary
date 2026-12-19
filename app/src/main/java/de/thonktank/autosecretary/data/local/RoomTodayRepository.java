@@ -235,10 +235,47 @@ public final class RoomTodayRepository implements TodayRepository {
         return dao.vesselXp(occurrenceId);
     }
 
-    @Override public List<RewardBooking> rewardBookings(String occurrenceId) {
+    @Override public RewardLedger.HarvestBalance harvestBalance(String occurrenceId) {
+        var row = dao.harvestBalance(occurrenceId);
+        return row == null ? RewardLedger.EMPTY.balance
+                : new RewardLedger.HarvestBalance(row.vessel, row.collected, row.completionId);
+    }
+
+    @Override public Map<String, RewardLedger> completionLedgers(List<String> occurrenceIds) {
+        Map<String, CompletionTotals> totals = new HashMap<>();
+        for (var row : idQueries.byId(occurrenceIds, dao::completionLedgers))
+            totals.computeIfAbsent(row.occurrenceId, ignored -> new CompletionTotals()).add(row);
+        Map<String, RewardLedger> result = new HashMap<>();
+        totals.forEach((id, total) -> result.put(id, total.ledger()));
+        return result;
+    }
+
+    private static final class CompletionTotals {
+        long vessel, collected;
+        String completionId;
+        final Map<String, RewardLedger.StepBalance> steps = new HashMap<>();
+        final Map<String, LocalDate> activeDays = new HashMap<>();
+
+        void add(TodayDao.CompletionRow row) {
+            vessel += row.vessel;
+            collected += row.collected;
+            if (row.activeDay != null) activeDays.put(row.stepId, LocalDate.parse(row.activeDay));
+            if (row.stepId == null) completionId = row.completionId;
+            else steps.put(row.stepId, new RewardLedger.StepBalance((int) row.vessel, row.combo, row.plannedXp));
+        }
+
+        RewardLedger ledger() {
+            return new RewardLedger(new RewardLedger.HarvestBalance(vessel, collected, completionId),
+                    steps, activeDays);
+        }
+    }
+
+    @androidx.annotation.VisibleForTesting
+    public List<RewardBooking> rewardBookings(String occurrenceId) {
         return mapBookings(dao.rewardBookings(occurrenceId));
     }
-    @Override public List<RewardBooking> rewardBookings(List<String> occurrenceIds) {
+    @androidx.annotation.VisibleForTesting
+    public List<RewardBooking> rewardBookings(List<String> occurrenceIds) {
         if (occurrenceIds.isEmpty()) return new ArrayList<>();
         return mapBookings(idQueries.read(occurrenceIds, dao::rewardBookings,
                 Comparator.comparing((RewardBookingEntity row) -> row.bookedOn)

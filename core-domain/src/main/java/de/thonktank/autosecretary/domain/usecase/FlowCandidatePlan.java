@@ -8,10 +8,9 @@ import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import java.time.LocalDate;
 import java.util.*;
 
-/** Read all due starts together, then write in the original task, date, slot and step order. */
+/** One pending start per task, root and slot. The oldest unused source wins in calendar order. */
 final class FlowCandidatePlan {
     private final Map<TaskId, List<Start>> starts = new HashMap<>();
-    private final Set<String> existing = new HashSet<>();
 
     FlowCandidatePlan(List<DueDatePlanner.Plan> plans,
                       FlowGraphDefinitionRepository graphs, FlowRepository flows) {
@@ -23,51 +22,61 @@ final class FlowCandidatePlan {
         }
         if (requested.isEmpty()) return;
         Map<TaskId, FlowGraphDefinition> definitions = graphs.loadDefinitions(requested);
-        List<String> keys = new ArrayList<>();
+        var pending = new ArrayList<Start>();
+        Map<TaskSlot, Set<String>> selected = new EnumMap<>(TaskSlot.class);
         for (DueDatePlanner.Plan plan : plans) {
             TaskId id = plan.task.id;
             if (!requested.containsKey(id)) continue;
-            FlowGraphDefinition definition = Objects.requireNonNull(definitions.get(id), "Missing flow definition");
-            for (DueDatePlanner.PlannedDue due : plan.dues()) {
-                for (TaskStepTemplate step : due.templates) {
-                    if (!definition.graph.isRoot(step.id)) continue;
+            var graph = Objects.requireNonNull(definitions.get(id), "Missing flow definition").graph;
+            plan.forEachDue(due -> {
+                Set<String> roots = selected.computeIfAbsent(due.slot, ignored -> new HashSet<>());
+                for (var step : due.templates) {
+                    if (!graph.isRoot(step.id) || roots.contains(step.id)) continue;
                     String key = "flow:" + id.value + ':' + step.id + ':' + due.scheduledOn + ':' + due.slot.storageCode;
-                    starts.computeIfAbsent(id, ignored -> new ArrayList<>()).add(new Start(due, step, key));
-                    keys.add(key);
+                    pending.add(new Start(step, due.scheduledOn, due.slot, key));
+                    if (pending.size() >= 512) resolve(pending, selected, flows);
                 }
-            }
+            });
         }
-        existing.addAll(flows.existingFlowSources(keys));
+        if (!pending.isEmpty()) resolve(pending, selected, flows);
+    }
+
+    private void resolve(List<Start> pending, Map<TaskSlot, Set<String>> selected, FlowRepository flows) {
+        List<String> keys = new ArrayList<>(pending.size());
+        for (var start : pending) keys.add(start.key);
+        Set<String> existing = flows.existingFlowSources(keys);
+        for (var start : pending)
+            if (!existing.contains(start.key) && selected.get(start.slot).add(start.step.id))
+                starts.computeIfAbsent(start.step.taskId, ignored -> new ArrayList<>()).add(start);
+        pending.clear();
     }
 
     boolean insert(TaskId id, TaskSchedule schedule, LocalDate day, FlowRepository flows,
                    IdGenerator ids, MomentSource moments) {
-        boolean changed = false;
         Set<TaskSlot> placed = EnumSet.noneOf(TaskSlot.class);
         for (Start start : starts.getOrDefault(id, Collections.emptyList())) {
-            if (existing.contains(start.key)) continue;
-            TaskSlot slot = start.due.slot;
+            TaskSlot slot = start.slot;
             int rank = schedule.ranks(slot).getOrDefault(id, 0);
-            long order = rank * 1_000_000_000L + start.due.scheduledOn.toEpochDay() * 1_000L + start.step.position;
+            long order = rank * 1_000_000_000L + start.date.toEpochDay() * 1_000L + start.step.position;
             if (!flows.insertFlowCandidate(new FlowCandidate(ids.nextId(), id, start.step.id, start.key,
-                    start.due.scheduledOn, slot, order, moments.nowEpochMillis()))) continue;
-            existing.add(start.key);
-            changed = true;
+                    start.date, slot, order, moments.nowEpochMillis()))) continue;
             if (placed.add(slot))
                 flows.insertPlacementIfAbsent(new FlowTaskSheetPlacement(
                         FlowTaskSheetPlacement.stableId(id, slot), id, slot, day, rank));
         }
-        return changed;
+        return !placed.isEmpty();
     }
 
     private static final class Start {
-        final DueDatePlanner.PlannedDue due;
         final TaskStepTemplate step;
+        final LocalDate date;
+        final TaskSlot slot;
         final String key;
 
-        Start(DueDatePlanner.PlannedDue due, TaskStepTemplate step, String key) {
-            this.due = due;
+        Start(TaskStepTemplate step, LocalDate date, TaskSlot slot, String key) {
             this.step = step;
+            this.date = date;
+            this.slot = slot;
             this.key = key;
         }
     }

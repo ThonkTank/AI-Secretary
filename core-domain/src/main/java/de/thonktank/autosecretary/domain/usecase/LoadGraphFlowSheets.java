@@ -57,42 +57,72 @@ public final class LoadGraphFlowSheets {
         Result display(Map<String, ComboProgress> combos) {
             return assemble(work, offers, rewards(work, offers, combos));
         }
+    }
 
-        Result actions() {
-            return assemble(work, offers, null);
+    /** Resolve execution identities first. Only selected sheets need their offer details. */
+    Actions actions(LocalDate date, Map<TaskId, Task> tasks) {
+        return new Actions(work(date, tasks));
+    }
+
+    final class Actions {
+        private final Work work;
+        private final Set<String> offers;
+        final Map<String, Targets> sheets = new LinkedHashMap<>();
+
+        Actions(Work work) {
+            this.work = work;
+            offers = work.availableIds.isEmpty() ? Collections.emptySet() : steps.openFlowOfferIds(work.availableIds);
+            for (Running row : work.running)
+                row.visitActions(offers, step -> add(row.task, row.placement, step.id),
+                        () -> add(row.task, row.placement, row.record.run.id));
+            for (Admitted row : work.candidates) add(row.task, row.placement, row.candidate.id);
+        }
+
+        private void add(Task task, FlowTaskSheetPlacement placement, String id) {
+            sheets.computeIfAbsent(placement.id, ignored -> new Targets(task, placement)).ids.add(id);
+        }
+
+        Long nextDeadline() {
+            Long next = null;
+            for (Running row : work.running) {
+                Long deadline = row.record.run.nextReadyAt();
+                if (deadline != null && (next == null || deadline < next)) next = deadline;
+            }
+            return next;
+        }
+
+        Map<String, FlowTaskSheet> details(Map<String, Set<String>> heldBySheet) {
+            if (heldBySheet.isEmpty()) return Collections.emptyMap();
+            Work subset = new Work(work.resources);
+            for (Running row : work.running) if (heldBySheet.containsKey(row.placement.id)) {
+                subset.running.add(row);
+                var held = heldBySheet.get(row.placement.id);
+                for (var step : row.available)
+                    if (offers.contains(step.id) && !held.contains(step.id)) subset.availableIds.add(step.id);
+            }
+            for (Admitted row : work.candidates)
+                if (heldBySheet.containsKey(row.placement.id)) subset.candidates.add(row);
+            Map<String, OccurrenceStep> details = subset.availableIds.isEmpty()
+                    ? Collections.emptyMap() : steps.openFlowOffers(subset.availableIds);
+            Map<String, FlowTaskSheet> result = new HashMap<>();
+            for (var sheet : assemble(subset, details, null).sheets) result.put(sheet.placement.id, sheet);
+            return result;
         }
     }
 
-    /** The caller owns the transaction. Only execution identities are needed for movement and deferral. */
-    public List<MovementSheet> movementSheets(LocalDate date, Map<TaskId, Task> activeFlows) {
-        Work work = work(date, activeFlows);
-        Set<String> offers = work.availableIds.isEmpty() ? Collections.emptySet() : steps.openFlowOfferIds(work.availableIds);
-        Map<String, MovementSheet> sheets = new LinkedHashMap<>();
-        for (Running row : work.running) {
-            List<String> targets = new ArrayList<>();
-            row.visitActions(offers, step -> targets.add(step.id), () -> targets.add(row.record.run.id));
-            if (!targets.isEmpty()) movementSheet(sheets, row.placement).targetIds.addAll(targets);
-        }
-        for (Admitted row : work.candidates)
-            movementSheet(sheets, row.placement).targetIds.add(row.candidate.id);
-        return new ArrayList<>(sheets.values());
-    }
+    static final class Targets {
+        final FlowTaskSheetPlacement placement;
+        final Task task;
+        final List<String> ids = new ArrayList<>();
 
-    private static MovementSheet movementSheet(Map<String, MovementSheet> sheets, FlowTaskSheetPlacement placement) {
-        return sheets.computeIfAbsent(placement.id, id -> new MovementSheet(placement));
-    }
-
-    public static final class MovementSheet {
-        public final FlowTaskSheetPlacement placement;
-        public final List<String> targetIds = new ArrayList<>();
-
-        MovementSheet(FlowTaskSheetPlacement placement) {
+        Targets(Task task, FlowTaskSheetPlacement placement) {
+            this.task = task;
             this.placement = placement;
         }
     }
 
     private Work work(LocalDate date, Map<TaskId, Task> tasks) {
-        Work work = new Work();
+        Work work = new Work(new HashMap<>());
         if (tasks.values().stream().noneMatch(task -> task.kind == TaskKind.FLOW)) return work;
         List<FlowCandidate> candidates = new ArrayList<>();
         Set<TaskId> requested = new LinkedHashSet<>();
@@ -282,10 +312,12 @@ public final class LoadGraphFlowSheets {
     }
 
     private static final class Work {
-        final Map<String, CapacityResource> resources = new HashMap<>();
+        final Map<String, CapacityResource> resources;
         final List<String> availableIds = new ArrayList<>();
         final List<Running> running = new ArrayList<>();
         final List<Admitted> candidates = new ArrayList<>();
+
+        Work(Map<String, CapacityResource> resources) { this.resources = resources; }
     }
 
     private static final class Running {

@@ -19,7 +19,9 @@ import java.util.Map;
  * detail stays mounted while offscreen so editing, swipe confirmation and drag keep identity. */
 final class ViewportColumn extends LinearLayout {
     interface Rows {
-        int size();
+        /** Same immutable list means the keys and their order are unchanged, even with a new binder. */
+        List<?> order();
+        default int size() { return order().size(); }
         String key(int index);
         View bind(int index, View previous);
     }
@@ -74,23 +76,26 @@ final class ViewportColumn extends LinearLayout {
 
     void submit(Rows rows, String selectedKey) {
         rememberAnchor();
+        if (this.rows == null || this.rows.order() != rows.order()) indexRows(rows);
         this.rows = rows;
+        pinned = index(selectedKey);
+        refresh(true);
+    }
+
+    private void indexRows(Rows rows) {
         keys = new String[rows.size()];
         offsets = new int[keys.length + 1];
-        pinned = -1;
         indices.clear();
         for (int i = 0; i < keys.length; i++) {
             keys[i] = rows.key(i);
             indices.put(keys[i], i);
-            if (keys[i].equals(selectedKey)) pinned = i;
         }
         for (var entry : mounted.entrySet()) {
             if (!indices.containsKey(entry.getKey()) && SwipeHeader.animateRemoval(entry.getValue())
                     && previousPositions == null) animateNextPlacement();
         }
-        heights.keySet().retainAll(new java.util.HashSet<>(Arrays.asList(keys)));
+        heights.keySet().retainAll(indices.keySet());
         measureOffsets();
-        refresh(true);
     }
 
     View row(String key) { return mounted.get(key); }
@@ -121,7 +126,7 @@ final class ViewportColumn extends LinearLayout {
 
     boolean restore(Anchor anchor) {
         if (anchor == null || scroll == null) return false;
-        int index = Arrays.asList(keys).indexOf(anchor.key);
+        int index = index(anchor.key);
         if (index < 0) return false;
         int offset = windowTop(this) - windowTop(scroll) + offsets[index] - anchor.offset;
         scroll.scrollBy(0, offset);

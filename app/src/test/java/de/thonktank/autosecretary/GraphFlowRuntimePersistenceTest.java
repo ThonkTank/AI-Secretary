@@ -164,6 +164,32 @@ public final class GraphFlowRuntimePersistenceTest {
         assertFalse(idle.stream().anyMatch(q -> q.contains("flow_step_waits") || q.startsWith("SELECT sourceKey FROM")));
     }
 
+    @Test public void longBacklogOffersOnlyTheFirstUnusedSourcePerRootAndSlot() {
+        var task = save.execute(FlowEditorDraft.empty().rename("Rückstand")
+                .addStep("Start", FlowDelayPolicy.fixed(0)).edit());
+        var root = repository.steps.templates(task).get(0).id;
+        var first = DATE.minusDays(2000);
+        String prefix = "flow:" + task.value + ":" + root + ":";
+        var started = new FlowCandidate("started", task, root, prefix + first + ":MORNING",
+                first, TaskSlot.MORNING, 1, now);
+        assertTrue(repository.flows.insertFlowCandidate(started));
+        assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(started.id, null).status);
+        repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry("evening", task, TaskSlot.EVENING, 1)));
+        var db = database.getOpenHelper().getWritableDatabase();
+        db.execSQL("UPDATE tasks SET nextDueOn=?, cadenceAnchorOn=? WHERE id=?",
+                new Object[]{first.toString(), first.toString(), task.value});
+        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
+        int before = nextId.get();
+        var reads = readsDuring(() -> assertTrue(app.today.materializeDue.execute()));
+        assertEquals(2, nextId.get() - before);
+        assertEquals(2, reads.stream().filter(q -> q.startsWith("SELECT sourceKey FROM")).count());
+        var candidates = repository.flows.flowCandidates(task);
+        assertEquals(List.of(prefix + first + ":EVENING", prefix + first.plusDays(1) + ":MORNING"),
+                candidates.stream().map(row -> row.sourceKey).toList());
+        assertEquals(DATE.plusDays(1), repository.catalog.findTask(task).nextDueOn);
+        assertFalse(app.today.materializeDue.execute());
+    }
+
     @Test public void definitionBatchesKeepTheLastTaskBeyondTheBindLimit() {
         save.execute(FlowEditorDraft.empty().rename("Muster").appendStep("Start", FlowDelayPolicy.fixed(0)).edit());
         TaskEntity task = database.catalog().allTasks().get(0);
@@ -1305,6 +1331,44 @@ public final class GraphFlowRuntimePersistenceTest {
         var preview = projection().flowTaskSheets.get(0).entries.get(0).finalTau;
         assertNotNull(preview);
         assertEquals(preview.longValue(), runtime.complete(action, null).reward.xp);
+    }
+
+    @Test public void focusLoadsOnlyVisibleRuntimeOffersButKeepsOtherRunsDeadline() {
+        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Parallel")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        for (TaskSlot slot : List.of(TaskSlot.MORNING, TaskSlot.MORNING, TaskSlot.EVENING))
+            runtime.start(candidate(task, "Start", slot), null);
+        TaskId waiting = save.execute(FlowEditorDraft.empty().rename("Warten")
+                .addStep("Start", FlowDelayPolicy.fixed(300)).edit());
+        runtime.start(candidate(waiting, "Start"), null);
+        var reader = app.today.loadDashboard;
+        var first = AgendaReference.focus(reader.execute(DATE), DATE).first;
+        assertEquals(2, first.steps.size());
+        assertTrue(app.today.moveItem.tomorrow(first.kind, first.id, first.steps.get(0).id));
+        var expected = AgendaReference.all(reader.execute(DATE), DATE);
+        assertEquals(2, expected.items.size());
+
+        measuredThread = Thread.currentThread();
+        measuredReads = new ArrayList<>();
+        try {
+            var focus = reader.focus(DATE);
+            assertEquals(Long.valueOf(now + 300), focus.nextDeadline);
+            assertEquals(expected.items.get(1).title, focus.afterTitle);
+            assertEquals(List.of(first.steps.get(1).id), focus.first.steps.stream().map(s -> s.id).toList());
+            assertEquals(List.of(1), offerDetailBatchSizes());
+            measuredReads.clear();
+            var agenda = reader.agenda(DATE);
+            assertEquals(expected.items.stream().flatMap(item -> item.steps.stream()).map(step -> step.id).toList(),
+                    agenda.items.stream().flatMap(item -> item.steps.stream()).map(step -> step.id).toList());
+            assertEquals(List.of(2), offerDetailBatchSizes());
+        } finally { measuredReads = null; }
+    }
+
+    private List<Integer> offerDetailBatchSizes() {
+        return measuredReads.stream().filter(q -> q.getSql().startsWith("SELECT s.* FROM occurrence_steps s"))
+                .map(q -> q.getArgCount()).toList();
     }
 
     @Test public void parallelFinalOffersShareOneBalanceReadAndMonitorLoadsNoRewards() {

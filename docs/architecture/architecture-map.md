@@ -32,7 +32,7 @@ Der produktive Listenumbau und Rückbau gehen vor neuen kollidierenden Initiativ
 | Modul | Verantwortlich für | Abhängigkeiten im Projekt |
 | --- | --- | --- |
 | [core-domain](../../core-domain/build.gradle.kts) | Aufgabendefinitionen, Zeitplanung, Ausführungen, Ergebnisse, XP-Buchungen und Ablaufgraphen. Use Cases legen Transaktionsgrenzen fest und verwenden Repository-Ports. | Keine |
-| [today-core](../../today-core/build.gradle.kts) | Projektionen, Aktionen und Zustandsübergänge für den Tagesblick. | core-domain |
+| [today-core](../../today-core/build.gradle.kts) | Projektionen, Aktionen und Zustandsübergänge für den Tagesblick sowie die gemeinsame Katalogauswahl und Verwaltungszeilen. | core-domain |
 | [assistant-runtime](../../assistant-runtime/src/main/cpp/CMakeLists.txt) | Lokale Inferenz mit JNI und einer festgeschriebenen llama.cpp-Version. Der App-Build stellt die geprüften Modellgewichte bereit. | Keine |
 | [app](../../app/build.gradle.kts) | Room, Android-Einstiege, Kalender, Timer, Widget, Updater, Gesprächsspeicher sowie Views und Compose. `AppContainer` verdrahtet die Module und Plattformdienste. | core-domain, today-core, assistant-runtime |
 
@@ -71,7 +71,35 @@ Zustandsbesitzer liefert weiterhin Aktionen und Bildschirmzustand. Für Umbauten
 Die Liste verwendet Art und ID der Ausführung auch beim Öffnen aus dem Chat. In der
 Tagesreihenfolge verschiebt ein Drop diese Ausführung. In der Prioritätsreihenfolge
 verschiebt er die Definition mit ihren Platzierungen innerhalb derselben Priorität.
-Der View hält Scrollposition, angehobene Zeile und Drop-Vorschau. [Listenprojektion](../../app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListProjection.java) · [Drop-Vertrag](../../app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListDrop.java)
+Der View hält Scrollposition, angehobene Zeile und Drop-Vorschau. [Listenprojektion](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListProjection.java) · [Drop-Vertrag](../../app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListDrop.java)
+
+[TaskListCatalog](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListCatalog.java)
+filtert den Katalog für Heute, Alle und Verwaltung gemeinsam. Die Zuordnung einer
+Ausführung zu einer Karte braucht Aufgabe und Tagesabschnitt. Die Priorität gilt
+weiterhin je Aufgabe, auch wenn ihre Ausführung noch im früheren Abschnitt liegt.
+Ein neuer Katalogstand oder geänderte Filter ersetzen die Auswahl. Das Aufklappen
+einer Karte und ein Wechsel der Listenreihenfolge behalten sie bei. Der Wochentag
+schränkt ausschließlich die Sortieransicht der Verwaltung ein.
+[Auswahl und Wiederverwendung](../../today-core/src/test/java/de/thonktank/autosecretary/presentation/management/TaskManagementUiStateTest.java)
+
+[TodayUiModel](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/today/TodayUiModel.java)
+ordnet jeder Ausführung über Art und ID ihr Blatt zu. Bei teilweise zurückgestellten
+Schritten ersetzt „Alle“ die Tagesfassung an derselben Position. Weitere Ausführungen
+folgen in ihrer bisherigen Reihenfolge. Nur Einträge der Tagesfolge lassen sich in der
+Tagesreihenfolge verschieben. Für die Datumsangabe zählt jede Ausführung vor dem
+Filtern einmal, auch wenn sie zwei Fassungen hat.
+
+Die Listenprojektion verbindet Zeile, Blatt, Platzierung und Verschieberecht.
+Ein Wechsel der Auswahl behält Tagesfolge, Kalender, Listenzeilen und Positionsindex
+bei. Der View bindet die sichtbaren Zeilen und die geöffnete Karte erneut. Neue
+Tagesdaten, Kalender, Katalogfilter, Umfang oder Sortierung ersetzen die Projektion.
+[Auswahl bei 1.200 Einträgen](../../app/src/test/java/de/thonktank/autosecretary/DashboardCharacterizationTest.java)
+und [Scrollanker und Positionsindex](../../app/src/test/java/de/thonktank/autosecretary/ui/today/ViewportColumnTest.java)
+
+Die Verwaltung verwendet dieselben Zeilen für Darstellung, Gesten und
+Bedienungshilfen. Ein Suchtreffer behält seine Position unter allen Schritten
+der Vorlage. Beim Umsortieren einer Zeitplatzierung zählen die sichtbaren Nachbarn
+im selben Abschnitt. [Verschieberegeln](../../app/src/test/kotlin/de/thonktank/autosecretary/presentation/management/TaskManagementComposeDispatcherTest.kt)
 
 Beim Wiederherstellen eines älteren Prozesses liest die Liste den Umfang aus der Shell
 und Filter und Sortierung aus dem bisherigen Verwaltungsstand. Der Schlüssel
@@ -109,7 +137,7 @@ Für die Vortagsabrechnung liefert Room ältere offene Ausführungen außerhalb 
 wenn Buchungen am wirksamen Besitzer, Satzergebnisse oder Timer vorliegen. Jede Zeile
 enthält auch den Schutz durch eine Zurückstellung der Ausführung oder eines Schritts.
 Der Transaktionsbesitzer erfasst die Timer aller Kandidaten gemeinsam. Für ungeschützte
-Ausführungen lädt die Abrechnung Aufgaben und Buchungen gebündelt. Bei `ACCUMULATE`
+Ausführungen lädt die Abrechnung Aufgaben und Schrittsalden gebündelt. Bei `ACCUMULATE`
 bleiben Rückstände mit aktiver Schrittbuchung am Planungstag offen. Erst für die übrigen
 Kandidaten lädt sie Schritte und Ergebnisse. Die Abrechnung behält die Kandidatenreihenfolge
 bei, weil mehrere Ausführungen dieselben Kombo-Konten verändern können. Ein Fehler
@@ -119,19 +147,23 @@ Beim Rückgängigmachen von „Für heute beenden“ im Modus
 `COLLAPSE` zählt jede offene Ausführung derselben Aufgabe im selben Tagesabschnitt,
 einschließlich Ablaufschritten. [Abfrage- und Konflikttests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
-`DashboardSelection` bestimmt je Aufgabe und Tagesabschnitt die erste Ausführung,
-weitere Rückstände und fortlaufende Bedingungen. `TodayQueue` berücksichtigt danach
-Platzierungen, ausgeblendete Karten und Zurückstellungen. Alle drei Lesewege von
-`LoadDashboard` verwenden diese Regeln innerhalb ihrer jeweiligen Lesetransaktion.
+`DashboardSelection` unterscheidet für die vollständige Liste zwischen erster Ausführung
+und weiteren Rückständen. Für Verschieben, Widget und Assistent liest
+[LoadTodayQueue](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/LoadTodayQueue.java)
+zunächst nur die Felder für die Reihenfolge, die fortlaufenden Bedingungen und die
+Ziele der Ablaufblätter. Beide Wege verwenden `TodayQueue.AccumulatedSlots` für die
+älteste Ausführung pro Abschnitt und `TodayQueue` für Platzierungen und Sichtbarkeit.
+Bei einer Zurückstellung einzelner Schritte braucht die Auswahl die offenen Schritt-IDs.
+Für normale Schritte gilt dabei wie beim Zurückstellen selbst `StepDao.IS_OPEN`.
+Ein vollständig erfasster Satzplan zählt auch bei einem alten offenen Flag als erledigt.
 
 Für den Assistenten liefert `agenda(day)` die sichtbare Tagesfolge. Das Widget erhält
 über `focus(day)` die erste Karte, den nächsten Titel und die früheste Wartefrist
-aller angezeigten Läufe, auch wenn gerade keine Karte sichtbar ist. Beide Wege lesen
-für beendete Tagesabschnitte nur Aufgabe und Abschnitt. Bei einzelnen zurückgestellten
-Schritten entscheidet der Fortschritt schon vor der Fokuswahl über die Sichtbarkeit.
-Für die übrigen normalen Ausführungen lädt `AgendaSelection` erst nach dieser Auswahl
-die benötigten Schritte. Ablaufangebote verwenden dieselben eingefrorenen Ziele wie
-in der App. Die beiden kompakten Abfragen lesen keine XP-, Buchungs- oder Kombodaten.
+aller angezeigten Läufe, auch wenn gerade keine Karte sichtbar ist. `AgendaSelection`
+lädt die Aufgabendetails und Schritte der ausgewählten Karten in derselben Transaktion.
+Für das Widget braucht nur die erste Karte Schrittdetails. Bei laufenden Abläufen
+werden nur die sichtbaren Angebote der ausgewählten Blätter nachgeladen. Die beiden
+kompakten Abfragen lesen keine XP-, Buchungs- oder Kombodaten.
 [Abfrageumfang und Tagesfolge](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
 und [Ablauffristen](../../app/src/test/java/de/thonktank/autosecretary/StepFlowRuntimeRobolectricTest.java)
 
@@ -157,11 +189,13 @@ Gegenbuchung vorliegt. Die [Room-Tests](../../app/src/test/java/de/thonktank/aut
 vergleichen beide Projektionen mit der geordneten Historie und prüfen Abfragepläne,
 lange Korrekturfolgen und die SQLite-Parametergrenze.
 
-Bei der Tagesvorbereitung bestimmt `DueDatePlanner` für Aufgaben und Abläufe zuerst
-die noch freien Termine je Tagesabschnitt. Die Rangfolge bezieht weiterhin alle aktiven
-Platzierungen ein. Für neue Termine lädt die Planung die Schrittvorlagen gebündelt.
-Fehlt das Bezugsdatum, prüft sie auch ohne neuen Termin, ob ein Schrittintervall dieses
-Datum benötigt.
+Bei der Tagesvorbereitung zählt `DueDatePlanner` freie Termine je Aufgabe über alle
+Tagesabschnitte. Belegte Termine verbrauchen kein Restkontingent. Die Planung merkt sich
+Kollisionen, betroffene Abschnitte, Anzahl und nächsten Termin. Aus denselben Eingaben
+kann sie die Termine in Kalenderreihenfolge erneut durchlaufen, ohne die gesamte Folge
+zu speichern oder Room erneut zu fragen. Sie lädt Vorlagen gebündelt für fällige Aufgaben
+und prüft bei fehlendem Bezugsdatum auch ohne neuen Termin auf Schrittintervalle.
+[Terminkollisionen und Mengenbegrenzung](../../core-domain/src/test/java/de/thonktank/autosecretary/domain/usecase/DuePlanningTest.java)
 
 `OccurrenceRollover` bestimmt je Aufgabe und Tagesabschnitt einmal, welche Ausführung
 bestehen bleibt und welche als Übertragsquelle infrage kommt. Room liefert offene Schritte
@@ -170,16 +204,22 @@ Sind alle Schritte erledigt, entfällt die Quelle. Bei einer zurückgestellten A
 braucht die Planung nur für neue Termine die Vorlagen-IDs und Positionen aller vorhandenen
 Schritte, auch der erledigten.
 
-`OccurrencePlanner` berechnet daraus je Aufgabe die Änderungen für `COLLAPSE` und
-`ACCUMULATE`. Nur echte Termine erzeugen Kombo-Verpflichtungen. Für lange Rückstände
-gibt der Planer vollständige Ausführungen mit Schritten und Verpflichtungen in Gruppen
-weiter. `MaterializeDueOccurrences` schreibt alle Gruppen und den Planungsfortschritt
-in derselben Transaktion. Bei einem Fehler im letzten Teil fällt auch der erste zurück.
-[Abfrageumfang, Rangfolge und Übertrag](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+Bei `ACCUMULATE` erstellt `OccurrencePlanner` pro Termin eine Ausführung. Bei `COLLAPSE`
+bestimmt der erste passende Termin die Reihenfolge neuer Schritte je Abschnitt. Danach
+erzeugt ein weiterer Durchlauf die Kombo-Verpflichtungen aller echten Termine für die
+gemeinsame Ausführung. Überträge erzeugen keine neuen Verpflichtungen. Ab 512 Zeilen
+beginnt mit dem nächsten Termin oder Übertrag eine neue Schreibgruppe. Ein einzelner
+Termin kann größer sein. `MaterializeDueOccurrences` schreibt alle Gruppen und den
+Planungsfortschritt in derselben Transaktion.
+[Abfrageumfang, Rangfolge und Rollback](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
-Für fällige Abläufe prüft `FlowCandidatePlan` die Startschlüssel gegen wartende Kandidaten und
-alle bereits gestarteten Läufe. Planung, Tageskarten und Editor verwenden die Schrittvorlagen
-ihrer jeweiligen Lesetransaktion auch zum Aufbau der Graphdefinition.
+Pro Aufgabe, Startschritt und Abschnitt kann genau ein Ablaufangebot warten.
+`FlowCandidatePlan` prüft bis zu 512 Startschlüssel zusammen gegen wartende Kandidaten
+und alle bereits gestarteten Läufe. Der erste freie Termin gewinnt. Ein bereits wartendes
+Angebot behält seinen Platz. Auch ausgelassene Starts zählen für den Planungsfortschritt.
+Planung, Tageskarten und Editor verwenden die Schrittvorlagen ihrer jeweiligen Lesetransaktion
+auch zum Aufbau der Graphdefinition.
+[Startauswahl und Abfragen](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
 
 Beim Start übergibt Room den gerade eingefrorenen Lauf an `GraphFlowRuntime`.
 Bei einer Folgeaktion liest der Dienst den Lauf über die Lauf-Schritt-ID. Beide Wege
@@ -290,8 +330,20 @@ Der Auftrag gibt die berechnete Reihenfolge nach dem Schreiben direkt zurück.
 Die [Room-Vergleichstests](../../app/src/test/java/de/thonktank/autosecretary/StepExecutionReadTest.java)
 prüfen Buchungen gegen die vollständige Historie, Abfragepläne und die gespeicherte Reihenfolge.
 
-Bei einem Sammelabschluss hält `CompletionSnapshot` Aufgabe, Ausführung, Tag, Schritte und
-wirksame Buchungen innerhalb der Transaktion zusammen. „Rest erledigen“ und der vollständige
+Bei einem Sammelabschluss hält `CompletionSnapshot.Batch` Aufgabe, Ausführung, Tag, Schritte
+und `RewardLedger` innerhalb der Transaktion zusammen. Room liefert je wirksamer Ausführung
+und Schritt die vorzeichenbehafteten XP und Kombopunkte, den letzten gesetzten Gefäßplan
+und den Tag des letzten aktiven Originals. Eine Gegenbuchung zählt dafür nur beim selben
+wirksamen Besitzer. Auch die Gruppe ohne Schritt trägt zu Gefäß, Teilernten und Tagesprüfung bei.
+
+Reine Ernte und Undo brauchen nur `HarvestBalance` mit Gefäßsaldo, bisheriger Erntebasis
+und der Kennung des letzten aktiven Abschlusses nach Buchungstag und ID. Teilernte und
+Komboverfall gelten nie als Abschluss. Nur Undo lädt das konkrete Original zur Gegenbuchung.
+Die vollständige Historie dient als [Testreferenz](../../core-domain/src/testFixtures/java/de/thonktank/autosecretary/testing/ReferenceLedger.java).
+Die Zahl der von Room gelieferten Zeilen wächst mit den beteiligten Schritten, während
+SQLite weiterhin die zugehörigen Buchungen für die Summen liest.
+
+„Rest erledigen“ und der vollständige
 Abschluss ergänzen fehlende Planwerte. „Für heute beenden“ und die Vortagsabrechnung
 schließen nur Schritte mit positiven Teilergebnissen ab. Zurückstellungen bleiben wirksam.
 Ablaufschritte behalten ihren eigenen Übergang im Graphen.
@@ -302,7 +354,7 @@ in Schrittreihenfolge fort. Mehrere Schritte können dasselbe Konto haben.
 `CompletionSnapshot.Result` verbindet die abgeschlossenen Schritte mit den neuen
 Schrittbuchungen. `RewardLedger` addiert deren vorzeichenbehaftete XP zum Ausgangssaldo
 und zieht frühere Teilernten vor der Begrenzung auf den buchbaren Wertebereich ab.
-Die Ernte braucht damit keinen zweiten Abruf der Buchungshistorie. Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+Die Ernte verwendet den fortgeschriebenen Saldo direkt. Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 prüfen die Lesezugriffe, die SQLite-Parametergrenze und die getrennten Buchungskennungen
 der Vortagsabrechnung.
 
@@ -466,11 +518,11 @@ Die Befehle starten im Repository-Stamm. Wähle den Test für das Verhalten, das
 
 | Änderung | Zuständiger Code und Datenpfad | Gezielter Test |
 | --- | --- | --- |
-| Zwischen „Heute“ und „Alle“ wechseln und filtern | `TaskListStateOwner` besitzt Umfang, Filter, Sortierung und geöffnete Ausführung. Er prüft Chat-Verweise mit derselben Projektion wie die sichtbare Liste. `TaskListProjection.rows` führt Tagesausführungen mit ihren Katalogplatzierungen zusammen. | `./gradlew :app:testInstrumentationUnitTest --tests "*TaskListProjectionTest.allIncludesFutureTemplatesAndSortsByPriorityBeforeCatalogOrder"` · [Nativer Listenpfad](../../app/src/androidTest/java/de/thonktank/autosecretary/TaskListViewportTest.java) für Filter, Scrollposition, geöffnetes Blatt und Wischen bei 1.200 Aufgaben. |
-| Tagesreihenfolge ändern | `MoveTodayItem` liest über `TodayMovementReader` die heutigen Ausführungen und Ablaufangebote. `TodayQueue` ordnet die gemeinsame Grundmenge vor dem Hide-/Hold-Filter; sichtbare Einträge sind die Anker für die Bewegung. Positionen gelten in der Grundmenge, auch für ausgeblendete und gehaltene Einträge. Der Befehl schreibt nur neue und geänderte Positionen. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayPlacementRoomTest.largeQueueMoveReadsOnlyQueueDataAndWritesChangedOrMissingPositions*'` |
+| Zwischen „Heute“ und „Alle“ wechseln und filtern | `TaskListStateOwner` besitzt Umfang, Filter, Sortierung und geöffnete Ausführung. Er prüft Chat-Verweise mit demselben Ausführungsschlüssel und Katalogfilter wie die sichtbare Liste. `TaskListProjection.rows` führt Tagesausführungen mit ihren Katalogplatzierungen zusammen. | `./gradlew :app:testInstrumentationUnitTest --tests "*TaskListProjectionTest.allIncludesFutureTemplatesAndSortsByPriorityBeforeCatalogOrder"` · [Nativer Listenpfad](../../app/src/androidTest/java/de/thonktank/autosecretary/TaskListViewportTest.java) für Filter, Scrollposition, geöffnetes Blatt und Wischen bei 1.200 Aufgaben. |
+| Tagesreihenfolge ändern | `MoveTodayItem` liest über `LoadTodayQueue` die heutigen Ausführungen und Ablaufangebote. `TodayQueue` ordnet die gemeinsame Grundmenge vor dem Hide-/Hold-Filter; sichtbare Einträge sind die Anker für die Bewegung. Positionen gelten in der Grundmenge, auch für ausgeblendete und gehaltene Einträge. Der Befehl schreibt nur neue und geänderte Positionen. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayPlacementRoomTest.largeQueueMoveReadsOnlyQueueDataAndWritesChangedOrMissingPositions*'` |
 | Schritte in „Heute“, „Alle“ und im offenen Blatt darstellen | `DashboardProjection` und `DashboardSteps` in `:today-core` bereiten Zeile und Blatt mit gemeinsamen Schrittwerten vor. `DashboardTexts` löst die Android-Texte auf. `TodayQueue` filtert sichtbare Schritte über `DashboardTask.withVisibleSteps`, ohne den vollständigen fachlichen Ledgerwert oder die Klassifikation zu verändern. Ein teilweise auf morgen verschobener Eintrag behält in „Alle“ seine vollständige Schrittliste. | `./gradlew :today-core:test --tests '*DashboardProjectionTest' :app:testInstrumentationUnitTest --tests '*DashboardRewardProjectionTest' --tests '*TodayPlacementRoomTest.deferredSetResumesWithSameIdentityAfterPartialHarvestAndReopen'` |
 | Normalen Schritttitel umbrechen | [FocusStepRowView](../../app/src/main/java/de/thonktank/autosecretary/ui/today/FocusStepRowView.java) (Produkt); `StepRowPrototype` (Versuch [#491](https://github.com/ThonkTank/AI-Secretary/pull/491)). | `FocusTaskViewTest`, `FocusTaskViewGoldenRobolectricTest`, `TodayInteractionInstrumentationTest`; [Golden-Register FT-01–03](../../app/src/test/resources/golden-risks.tsv). |
-| Erntebasis, Mengen-Korrektur und Undo auswerten | `RewardLedger` wertet die geordneten Buchungen des wirksamen Vorkommens aus. Einzelaktionen lesen gezielt Schrittsaldo oder aktives Original. `OccurrenceCompletionService`, `StepExecutionService`, `SettlePreviousPartialOccurrences` und `LoadDashboard` benutzen den gemeinsamen Vertrag für Rohsalden, Teilerntebasis, Planwerte bzw. aktive Originale. Fokus und Timeline verwenden dieselbe verbleibende Basis; sichtbarer Füllstand und Aktionsbindung bleiben getrennt. | `./gradlew :core-domain:test --tests '*RewardLedgerTest' :app:testInstrumentationUnitTest --tests '*XpComboRobolectricTest'` |
+| Erntebasis, Mengen-Korrektur und Undo auswerten | `RewardLedger` bündelt die Salden und aktiven Buchungstage des wirksamen Vorkommens. Einzelaktionen lesen gezielt Schrittsaldo oder aktives Original. `OccurrenceCompletionService`, `StepExecutionService`, `SettlePreviousPartialOccurrences` und `LoadDashboard` benutzen den gemeinsamen Vertrag für Rohsalden, Teilerntebasis, Planwerte bzw. aktive Originale. Fokus und Timeline verwenden dieselbe verbleibende Basis; sichtbarer Füllstand und Aktionsbindung bleiben getrennt. | `./gradlew :core-domain:test --tests '*RewardLedgerTest' :app:testInstrumentationUnitTest --tests '*XpComboRobolectricTest'` |
 | Countdown im offenen Aufgabenblatt | `TodayViewModel` veröffentlicht den Timerstand. `DashboardRenderer` aktualisiert das Detail. Tagesmodell, Katalog und Palette bestimmen, wann die Liste erneut gebunden wird. | `./gradlew :app:testInstrumentationUnitTest --tests '*DashboardCharacterizationTest.tenTimerTicksUpdateTheOpenStepWithoutRebuildingTheLargeList'` |
 | Nachricht senden und Vorschlag übernehmen | [`SecretaryConversation`](../../app/src/main/java/de/thonktank/autosecretary/presentation/secretary/SecretaryConversation.java) im `AppContainer` serialisiert Anfragen, Wiederholungen und Vorschlagsentscheidungen bis zur Veröffentlichung. Das Activity-ViewModel hält nur das Verlaufsfenster über Konfigurationswechsel. Nach dem letzten Fenster bleiben höchstens 40 Nachrichten im Speicher, der Modellkontext umfasst höchstens 20. Eine direkte Heute-Frage nutzt den datierten Snapshot von `CurrentDayPreparation.readCurrent` und wird lokal beantwortet. Für freie Modellprompts liest der Assistent den vorbereiteten Tagesstand einmal bei Bedarf; eindeutige Änderungsbefehle bereiten ihn nicht vor und lesen ihn nicht. Aufgabennamen und die Definition der gewählten Aufgabe lädt der Assistent bei Bedarf. `BundledAssistant` führt das Sprachmodell mit llama.cpp auf dem Gerät aus. Bei Bestätigung führt `ApplyAgentTaskChangeSet` die Änderungen in der Gesprächstransaktion aus. | `./gradlew :app:testInstrumentationUnitTest --tests "*SecretaryViewModelRobolectricTest" --tests "*AgentTaskIntegrationRobolectricTest"` |
 | Normalaufgabe anlegen oder bearbeiten | [TaskEditorViewModel](../../app/src/main/java/de/thonktank/autosecretary/TaskEditorViewModel.java) hält den Wizardzustand. `TaskEditorSessionStore` sichert Entwurf und Ausgangsstand app-privat. Android hält die Sitzungskennung und bei neuen Aufgaben den Erstellbeleg. `SaveTaskConfiguration` speichert Aufgabe, Schrittvorlagen und den Beleg für die Erstellung bzw. Änderung gemeinsam. | `./gradlew :app:testInstrumentationUnitTest --tests '*TaskEditorHostRestorationTest' --tests '*PresentationStateRobolectricTest.committed*'` |

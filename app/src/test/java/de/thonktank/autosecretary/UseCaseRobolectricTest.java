@@ -512,6 +512,33 @@ public final class UseCaseRobolectricTest {
         assertFalse(next.today.materializeDue.execute());
     }
 
+    @Test public void collapsedBacklogRollsBackItsOwnerWhenTheLastObligationFails() {
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        var task = app.catalog.create.execute(TaskDefinition.basic("Rückstand", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Schritt")));
+        var db = database.getOpenHelper().getWritableDatabase();
+        LocalDate first = TODAY.minusDays(999);
+        db.execSQL("UPDATE tasks SET nextDueOn=?, cadenceAnchorOn=? WHERE id=?",
+                new Object[]{first.toString(), first.toString(), task.value});
+        db.execSQL("CREATE TRIGGER reject_last BEFORE INSERT ON combo_obligations WHEN NEW.scheduledOn='"
+                + TODAY + "' BEGIN SELECT RAISE(ABORT,'last date'); END");
+        org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException.class,
+                app.today.materializeDue::execute);
+        assertTrue(repository.occurrences(task).isEmpty());
+        assertTrue(repository.today.openComboObligations().isEmpty());
+        assertEquals(first, repository.catalog.findTask(task).nextDueOn);
+        db.execSQL("DROP TRIGGER reject_last");
+        assertTrue(app.today.materializeDue.execute());
+        assertFalse(app.today.materializeDue.execute());
+        assertEquals(1, repository.occurrences(task).size());
+        var owner = repository.today.openOccurrence(task);
+        assertEquals(1, repository.steps.occurrenceSteps(owner.id).size());
+        var obligations = repository.today.openComboObligations();
+        assertEquals(2000, obligations.size());
+        assertTrue(obligations.stream().allMatch(row -> owner.id.equals(row.occurrenceId)));
+        assertEquals(TODAY.plusDays(1), repository.catalog.findTask(task).nextDueOn);
+    }
+
     @Test public void accumulatedBacklogRollsBackEarlierBatchesAndReplaysOnce() {
         var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
         var definition = TaskDefinition.basic("Rückstand", TaskSlot.MORNING, Recurrence.DAILY,
@@ -841,7 +868,8 @@ public final class UseCaseRobolectricTest {
         assertTrue("Read count " + queries.size(), queries.size() <= 20);
         for (String table : List.of("occurrence_steps", "repetition_results", "timer_sessions"))
             assertEquals(table, 1, queries.stream().filter(sql -> sql.contains(" FROM " + table)).count());
-        assertEquals(1, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM reward_bookings")).count());
+        assertEquals(1, queries.stream().filter(sql -> sql.contains(" AS activeDay")).count());
+        assertFalse(queries.stream().anyMatch(sql -> sql.startsWith("SELECT * FROM reward_bookings")));
     }
 
     @Test public void assignmentWritesReserveBindingsAcrossBothBatchBoundaries() {
@@ -935,7 +963,8 @@ public final class UseCaseRobolectricTest {
         db.execSQL("DROP TRIGGER reject_second");
         queries.clear();
         assertTrue(settlement.execute());
-        assertEquals(1, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM reward_bookings")).count());
+        assertEquals(1, queries.stream().filter(sql -> sql.contains(" AS activeDay")).count());
+        assertFalse(queries.stream().anyMatch(sql -> sql.startsWith("SELECT * FROM reward_bookings")));
         assertFalse(repository.steps.findOccurrenceStep("step-3").done);
         assertTrue(repository.today.rewardBookings("past-3").isEmpty());
         assertEquals(3, earnedHeadXp("past-2"));

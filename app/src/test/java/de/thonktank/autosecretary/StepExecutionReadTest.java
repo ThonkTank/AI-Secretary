@@ -15,6 +15,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
+import de.thonktank.autosecretary.testing.ReferenceLedger;
 import de.thonktank.autosecretary.domain.model.StepAmount;
 import de.thonktank.autosecretary.domain.model.StepNote;
 import de.thonktank.autosecretary.domain.usecase.RemoveTodayStep;
@@ -158,6 +159,64 @@ public final class StepExecutionReadTest {
         assertMatchesLedger(plain);
     }
 
+    @Test public void completionAndHarvestReadOneGroupForTwoThousandCorrectionsAndUndoOnlyItsOriginal() {
+        seedCorrections();
+        reads.clear();
+        assertEquals(1, database.today().completionLedgers(List.of(occurrence.id)).size());
+        assertEquals(2000L, database.today().harvestBalance(occurrence.id).vessel);
+        assertEquals(2, reads.size());
+        for (var query : List.copyOf(reads)) {
+            var plan = new ArrayList<String>();
+            try (var rows = database.getOpenHelper().getReadableDatabase().query(query)) {
+                while (rows.moveToNext()) plan.add(rows.getString(3));
+            }
+            assertTrue(plan.toString(), plan.stream().anyMatch(line -> line.contains("index_reward_bookings_effectiveOccurrenceId")));
+            assertTrue(plan.toString(), plan.stream().anyMatch(line -> line.contains("index_reward_bookings_reversesBookingId")));
+            assertFalse(plan.toString(), plan.stream().anyMatch(line -> line.startsWith("SCAN ")));
+        }
+        assertMatchesLedger(reps);
+        reads.clear();
+        var harvest = commands.occurrences.harvestOccurrence(occurrence.id);
+        assertEquals(2000, harvest.xp);
+        var undo = commands.occurrences.undoOccurrence(occurrence.id);
+        assertEquals(-2000, undo.xp);
+        assertEquals(harvest.bookings.get(0).id, undo.bookings.get(0).reversesBookingId);
+        var queries = reads.stream().map(SimpleSQLiteQuery::getSql)
+                .filter(sql -> sql.contains("FROM reward_bookings")).toList();
+        assertEquals(3, queries.size());
+        assertEquals(2, queries.stream().filter(sql -> sql.contains(" AS completionId")).count());
+        assertEquals(1, queries.stream().filter(sql -> sql.contains("FROM reward_bookings WHERE id")).count());
+    }
+
+    @Test public void settlementUsesLastSurvivorPerStepAndUndoExcludesPartialHarvestAndDecay() {
+        assertMatchesLedger(plain);
+        for (String id : List.of("b", "c", "z")) {
+            var original = new RewardBooking(id, "tx", occurrence.id, null, "task",
+                    RewardBooking.Kind.LEGACY_COMPLETION, RewardBooking.Target.HEAD, 1, 0, day, null);
+            repository.insertBookingRow(original);
+            if (id.equals("z")) repository.insertBookingRow(original.reverse("a", "undo", day));
+        }
+        repository.insertBookingRow(new RewardBooking("partial", "tx", occurrence.id, null, "task",
+                RewardBooking.Kind.PARTIAL_HARVEST, RewardBooking.Target.HEAD, 3, 0, day.plusDays(1), null, 2));
+        repository.insertBookingRow(new RewardBooking("decay", "tx", occurrence.id, null, "task",
+                RewardBooking.Kind.COMBO_DECAY, RewardBooking.Target.HEAD, 0, -1, day.plusDays(1), null));
+        for (int i = 0; i <= 2; i++) {
+            var step = new RewardBooking("step-" + i, "tx", occurrence.id, plain.id, plain.comboOwnerId,
+                    RewardBooking.Kind.STEP_ADJUSTMENT, RewardBooking.Target.VESSEL, 4, 1, day.plusDays(i), null, 8 + i);
+            repository.insertBookingRow(step);
+            if (i == 2) repository.insertBookingRow(step.reverse("cancel", "undo", day.plusDays(i)));
+        }
+        var ledger = repository.today.completionLedger(occurrence.id);
+        assertEquals("c", ledger.balance.activeCompletionId);
+        assertFalse(ledger.hasActiveStepBookingOn(day));
+        assertTrue(ledger.hasActiveStepBookingOn(day.plusDays(1)));
+        assertFalse(ledger.hasActiveStepBookingOn(day.plusDays(2)));
+        assertMatchesLedger(plain);
+        repository.insertBookingRow(new RewardBooking("legacy", "tx", occurrence.id, null, "old",
+                RewardBooking.Kind.LEGACY_STEP, RewardBooking.Target.VESSEL, 1, 0, day, null));
+        assertMatchesLedger(plain);
+    }
+
     private void seedCorrections() {
         var db = database.getOpenHelper().getWritableDatabase();
         db.execSQL("WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<2000) "
@@ -220,17 +279,32 @@ public final class StepExecutionReadTest {
         for (int i = 0; i < 1000; i++) ids.add("absent-" + i);
         ids.addAll(List.of(occurrence.id, plain.id, occurrence.id, plain.id));
         reads.clear();
+        assertTrue(repository.today.completionLedgers(List.of()).isEmpty());
         assertTrue(repository.today.displayRewards(List.of()).isEmpty());
         assertTrue(repository.today.stepPreviews(List.of()).isEmpty());
         assertTrue(reads.isEmpty());
         assertEquals(10, repository.today.displayRewards(ids).get(occurrence.id).earnedXp(plain.id));
         assertTrue(repository.today.stepPreviews(ids).get(plain.id).hasActiveOriginal);
-        assertEquals(4, reads.size());
+        assertEquals(10, repository.today.completionLedgers(ids).get(occurrence.id).balance.harvestBasisXp());
+        assertEquals(6, reads.size());
         assertTrue(reads.stream().allMatch(q -> q.getArgCount() <= 999));
     }
 
     private void assertMatchesLedger(OccurrenceStep step) {
-        var ledger = new RewardLedger(repository.today.rewardBookings(step.occurrenceId));
+        var ledger = new ReferenceLedger(repository.today.rewardBookings(step.occurrenceId));
+        var completion = repository.today.completionLedger(step.occurrenceId);
+        for (var balance : List.of(completion.balance, repository.today.harvestBalance(step.occurrenceId))) {
+            assertEquals(ledger.netVesselXp(), balance.netVesselXp());
+            assertEquals(ledger.remainingVesselXp(), balance.harvestBasisXp());
+            var original = ledger.activeCompletionOriginal();
+            assertEquals(original == null ? null : original.id, balance.activeCompletionId);
+        }
+        for (int i = 0; i <= 2; i++)
+            assertEquals(ledger.hasActiveStepBookingOn(day.plusDays(i)), completion.hasActiveStepBookingOn(day.plusDays(i)));
+        assertEquals(ledger.activeStepOriginal(step.id) != null, completion.hasActiveStep(step.id));
+        assertEquals(ledger.stepVesselXp(step.id), completion.stepBalance(step.id).xp);
+        assertEquals(ledger.stepVesselCombo(step.id), completion.stepBalance(step.id).combo);
+        assertEquals(ledger.stepVesselPlan(step.id), completion.stepBalance(step.id).plannedXp);
         var card = commands.loadDashboard.execute(day).tasks.stream()
                 .filter(row -> row.occurrence.id.equals(step.occurrenceId)).findFirst().orElseThrow();
         assertEquals(Math.max(0, ledger.netHeadXp()), card.awardedXp);

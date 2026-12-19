@@ -84,7 +84,11 @@ public final class RewardPolicy {
 
     public static LocalDate effectiveDueDate(Task task, Occurrence occurrence) {
         if (task == null || occurrence == null) return null;
-        return task.deadlineOn == null ? occurrence.scheduledOn : task.deadlineOn;
+        return dueOn(task, occurrence.scheduledOn);
+    }
+
+    public static LocalDate dueOn(Task task, LocalDate scheduledOn) {
+        return task.deadlineOn == null ? scheduledOn : task.deadlineOn;
     }
 
     public static long lateDays(Task task, Occurrence occurrence, LocalDate today) {

@@ -114,7 +114,7 @@ public final class XpComboRobolectricTest {
                         comboWrites.incrementAndGet();
                     if (sql.startsWith("SELECT") && sql.contains("FROM combo_progress"))
                         comboReadBinds.add(args.size());
-                    if (sql.startsWith("SELECT") && sql.contains("FROM reward_bookings WHERE effectiveOccurrenceId"))
+                    if (sql.startsWith("SELECT") && sql.contains("FROM reward_bookings"))
                         ledgerReads.incrementAndGet();
                     if ((sql.startsWith("SELECT") || sql.startsWith("WITH")) && sql.contains("FROM occurrences"))
                         occurrenceReads.incrementAndGet();

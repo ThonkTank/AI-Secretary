@@ -2,7 +2,7 @@ package de.thonktank.autosecretary;
 
 import static org.junit.Assert.*;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
-import de.thonktank.autosecretary.domain.model.RewardLedger;
+import de.thonktank.autosecretary.testing.ReferenceLedger;
 import org.junit.Test;
 import java.time.LocalDate;
 import java.util.List;
@@ -17,13 +17,13 @@ public final class RewardLedgerTest {
                 10, 2, null, null);
         var partial = row("partial", null, RewardBooking.Kind.PARTIAL_HARVEST,
                 RewardBooking.Target.HEAD, 20, 2, null, 20);
-        var uncollected = new RewardLedger(List.of(large, extra));
-        assertEquals(Integer.MAX_VALUE, uncollected.remainingVesselXp());
+        var uncollected = new ReferenceLedger(List.of(large, extra)).completion().balance;
+        assertEquals(Integer.MAX_VALUE, uncollected.netVesselXp());
         assertThrows(ArithmeticException.class, uncollected::harvestBasisXp);
-        assertEquals(Integer.MAX_VALUE - 10, new RewardLedger(List.of(large, partial))
-                .afterSteps("occurrence", List.of(extra)).harvestBasisXp());
+        assertEquals(Integer.MAX_VALUE - 10, new ReferenceLedger(List.of(large, partial))
+                .completion().afterSteps("occurrence", List.of(extra)).harvestBasisXp());
         assertEquals(Integer.MAX_VALUE - 10,
-                new RewardLedger(List.of(large, extra, partial)).harvestBasisXp());
+                new ReferenceLedger(List.of(large, extra, partial)).completion().balance.harvestBasisXp());
     }
 
     @Test public void stepPostingsAdvanceOnlyTheHarvestBalanceOfTheirExecution() {
@@ -32,23 +32,23 @@ public final class RewardLedgerTest {
         var partial = row("harvest", null, RewardBooking.Kind.PARTIAL_HARVEST,
                 RewardBooking.Target.HEAD, 15, 2, null, 10);
         var undo = original.reverse("undo", "reverse", DAY);
-        var before = new RewardLedger(List.of(original, partial, undo));
+        var before = new ReferenceLedger(List.of(original, partial, undo)).completion();
         var adjustment = row("again", "a", RewardBooking.Kind.STEP_ADJUSTMENT,
                 RewardBooking.Target.VESSEL, 7, 2, null, 12);
         var fresh = row("new", "b", RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL,
                 9, 2, null, 9);
         var projected = before.afterSteps("occurrence", List.of(adjustment, fresh));
-        var stored = new RewardLedger(List.of(adjustment, partial, fresh, original, undo));
+        var stored = new ReferenceLedger(List.of(adjustment, partial, fresh, original, undo));
         assertEquals(stored.netVesselXp(), projected.netVesselXp());
-        assertEquals(stored.harvestBasisXp(), projected.harvestBasisXp());
+        assertEquals(stored.remainingVesselXp(), projected.harvestBasisXp());
         assertEquals(6, projected.harvestBasisXp());
-        assertEquals(0, before.netVesselXp());
+        assertEquals(0, before.balance.netVesselXp());
         assertThrows(IllegalArgumentException.class, () -> before.afterSteps("other", List.of(fresh)));
         assertThrows(IllegalArgumentException.class, () -> before.afterSteps("occurrence", List.of(partial)));
     }
 
     @Test public void signedBalancesAndPartialBasisRemainDistinct() {
-        var ledger = new RewardLedger(List.of(
+        var ledger = new ReferenceLedger(List.of(
                 row("old", "a", RewardBooking.Kind.REVERSAL, RewardBooking.Target.VESSEL, -2, 0, "missing", null),
                 row("earned", "b", RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL, 10, 2, null, 10),
                 row("partial", null, RewardBooking.Kind.PARTIAL_HARVEST, RewardBooking.Target.HEAD, 9, 1, null, 6)));
@@ -60,7 +60,7 @@ public final class RewardLedgerTest {
         assertEquals(2, ledger.stepVesselCombo("b"));
         assertNull(ledger.activeCompletionOriginal());
         // Synthetic historical counterbooking without its original; retain its frozen plan.
-        var orphan = new RewardLedger(List.of(
+        var orphan = new ReferenceLedger(List.of(
                 row("old", "a", RewardBooking.Kind.REVERSAL, RewardBooking.Target.VESSEL, -2, 0, "missing", 10)));
         assertEquals(0, orphan.remainingVesselXp());
         assertEquals(Integer.valueOf(10), orphan.stepVesselPlan("a"));
@@ -70,7 +70,7 @@ public final class RewardLedgerTest {
     @Test public void frozenPlanSurvivesReversalAndOriginalSelectionKeepsOrder() {
         var original = row("step", "a", RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL, 10, 2, null, 10);
         var completion = row("head", null, RewardBooking.Kind.ROUTINE_HARVEST, RewardBooking.Target.HEAD, 20, 2, null, null);
-        var reversed = new RewardLedger(List.of(original, original.reverse("undo", "tx-undo", DAY),
+        var reversed = new ReferenceLedger(List.of(original, original.reverse("undo", "tx-undo", DAY),
                 completion, completion.reverse("head-undo", "tx-head-undo", DAY),
                 row("decay", null, RewardBooking.Kind.COMBO_DECAY, RewardBooking.Target.HEAD, 0, -1, null, null)));
         assertEquals(0, reversed.stepVesselXp("a"));
@@ -81,7 +81,7 @@ public final class RewardLedgerTest {
         assertNull(reversed.activeCompletionOriginal());
 
         var again = row("again", "a", RewardBooking.Kind.STEP_ADJUSTMENT, RewardBooking.Target.VESSEL, 5, 1, null, 10);
-        var current = new RewardLedger(List.of(original, original.reverse("undo", "tx-undo", DAY),
+        var current = new ReferenceLedger(List.of(original, original.reverse("undo", "tx-undo", DAY),
                 again, completion,
                 row("partial", null, RewardBooking.Kind.PARTIAL_HARVEST, RewardBooking.Target.HEAD, 3, 0, null, 2)));
         assertSame(again, current.activeStepOriginal("a"));
@@ -95,7 +95,7 @@ public final class RewardLedgerTest {
                 RewardBooking.Target.VESSEL, 3, 0, null, 10);
         var cancelled = row("later", "a", RewardBooking.Kind.STEP_EARNED,
                 RewardBooking.Target.VESSEL, 10, 2, null, 10);
-        var ledger = new RewardLedger(List.of(cancelled.reverse("early", "undo", DAY), retained, cancelled));
+        var ledger = new ReferenceLedger(List.of(cancelled.reverse("early", "undo", DAY), retained, cancelled));
 
         assertSame(retained, ledger.activeStepOriginal("a"));
         assertEquals(3, ledger.stepVesselXp("a"));

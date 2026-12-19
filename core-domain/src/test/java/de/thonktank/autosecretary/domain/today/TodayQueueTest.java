@@ -2,6 +2,7 @@ package de.thonktank.autosecretary.domain.today;
 
 import static org.junit.Assert.assertEquals;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.today.TodayQueue.Position;
 import java.time.LocalDate;
@@ -22,7 +23,7 @@ public final class TodayQueueTest {
             int fixed = random.nextInt(10);
             for (int i = 0; i < fixed + 30; i++) {
                 TaskSlot slot = slots[random.nextInt(slots.length)];
-                Position row = new Position(TodayPlacement.Kind.OCCURRENCE, "id-" + i, slot, DAY, i, List.of());
+                Position row = new Position(TodayPlacement.Kind.OCCURRENCE, "id-" + i, TaskId.of("task"), slot, DAY, i, List.of());
                 rows.add(row);
                 boolean deferred = i >= fixed;
                 placements.put(row.key(), new TodayPlacement(row.kind, row.id, DAY, slot,
@@ -34,7 +35,7 @@ public final class TodayQueueTest {
             for (Position row : returning) expected.add(TodayQueue.sectionEnd(expected, row.slot), row);
 
             Collections.shuffle(rows, random);
-            assertEquals("Sample " + sample, expected, TodayQueue.movement(rows, placements,
+            assertEquals("Sample " + sample, expected, new TodayQueue.Selection(rows, placements,
                     Set.of(), List.of(), DAY).canonical());
         }
     }

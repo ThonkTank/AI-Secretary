@@ -4,22 +4,15 @@ import de.thonktank.autosecretary.presentation.management.TaskManagementAction;
 import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
-import java.util.Set;
 
 /** Priority moves the definition and all its placements together. Day order moves one execution. */
 public final class TaskListDrop {
-    public static String rowKey(TaskListProjection.Row row) {
-        if (row.entry() == null) return "template:" + row.definition().cardKey;
-        return row.entry().task == null ? null : row.entry().task.actionTarget.item.key();
-    }
-
-    public static boolean movable(TaskListProjection.Row row, Set<String> today, boolean priority) {
-        String key = rowKey(row);
-        return key != null && (priority ? row.orderingTask() != null : today.contains(key));
+    public static boolean movable(TaskListProjection.Row row, boolean priority) {
+        return priority ? row.orderingTask() != null : row.inToday;
     }
 
     public static String group(TaskListProjection.Row row, boolean priority) {
-        return priority ? row.orderingTask().id.value : rowKey(row);
+        return priority ? row.orderingTask().id.value : row.key;
     }
 
     public static boolean compatible(TaskListProjection.Row source, TaskListProjection.Row target,
