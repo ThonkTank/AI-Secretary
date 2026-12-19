@@ -82,6 +82,20 @@ einer Karte und ein Wechsel der Listenreihenfolge behalten sie bei. Der Wochenta
 schränkt ausschließlich die Sortieransicht der Verwaltung ein.
 [Auswahl und Wiederverwendung](../../today-core/src/test/java/de/thonktank/autosecretary/presentation/management/TaskManagementUiStateTest.java)
 
+[TodayUiModel](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/today/TodayUiModel.java)
+ordnet jeder Ausführung über Art und ID ihr Blatt zu. Bei teilweise zurückgestellten
+Schritten ersetzt „Alle“ die Tagesfassung an derselben Position. Weitere Ausführungen
+folgen in ihrer bisherigen Reihenfolge. Nur Einträge der Tagesfolge lassen sich in der
+Tagesreihenfolge verschieben. Für die Datumsangabe zählt jede Ausführung vor dem
+Filtern einmal, auch wenn sie zwei Fassungen hat.
+
+Die Listenprojektion verbindet Zeile, Blatt, Platzierung und Verschieberecht.
+Ein Wechsel der Auswahl behält Tagesfolge, Kalender, Listenzeilen und Positionsindex
+bei. Der View bindet die sichtbaren Zeilen und die geöffnete Karte erneut. Neue
+Tagesdaten, Kalender, Katalogfilter, Umfang oder Sortierung ersetzen die Projektion.
+[Auswahl bei 1.200 Einträgen](../../app/src/test/java/de/thonktank/autosecretary/DashboardCharacterizationTest.java)
+und [Scrollanker und Positionsindex](../../app/src/test/java/de/thonktank/autosecretary/ui/today/ViewportColumnTest.java)
+
 Die Verwaltung verwendet dieselben Zeilen für Darstellung, Gesten und
 Bedienungshilfen. Ein Suchtreffer behält seine Position unter allen Schritten
 der Vorlage. Beim Umsortieren einer Zeitplatzierung zählen die sichtbaren Nachbarn
@@ -492,7 +506,7 @@ Die Befehle starten im Repository-Stamm. Wähle den Test für das Verhalten, das
 
 | Änderung | Zuständiger Code und Datenpfad | Gezielter Test |
 | --- | --- | --- |
-| Zwischen „Heute“ und „Alle“ wechseln und filtern | `TaskListStateOwner` besitzt Umfang, Filter, Sortierung und geöffnete Ausführung. Er prüft Chat-Verweise mit derselben Projektion wie die sichtbare Liste. `TaskListProjection.rows` führt Tagesausführungen mit ihren Katalogplatzierungen zusammen. | `./gradlew :app:testInstrumentationUnitTest --tests "*TaskListProjectionTest.allIncludesFutureTemplatesAndSortsByPriorityBeforeCatalogOrder"` · [Nativer Listenpfad](../../app/src/androidTest/java/de/thonktank/autosecretary/TaskListViewportTest.java) für Filter, Scrollposition, geöffnetes Blatt und Wischen bei 1.200 Aufgaben. |
+| Zwischen „Heute“ und „Alle“ wechseln und filtern | `TaskListStateOwner` besitzt Umfang, Filter, Sortierung und geöffnete Ausführung. Er prüft Chat-Verweise mit demselben Ausführungsschlüssel und Katalogfilter wie die sichtbare Liste. `TaskListProjection.rows` führt Tagesausführungen mit ihren Katalogplatzierungen zusammen. | `./gradlew :app:testInstrumentationUnitTest --tests "*TaskListProjectionTest.allIncludesFutureTemplatesAndSortsByPriorityBeforeCatalogOrder"` · [Nativer Listenpfad](../../app/src/androidTest/java/de/thonktank/autosecretary/TaskListViewportTest.java) für Filter, Scrollposition, geöffnetes Blatt und Wischen bei 1.200 Aufgaben. |
 | Tagesreihenfolge ändern | `MoveTodayItem` liest über `TodayMovementReader` die heutigen Ausführungen und Ablaufangebote. `TodayQueue` ordnet die gemeinsame Grundmenge vor dem Hide-/Hold-Filter; sichtbare Einträge sind die Anker für die Bewegung. Positionen gelten in der Grundmenge, auch für ausgeblendete und gehaltene Einträge. Der Befehl schreibt nur neue und geänderte Positionen. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayPlacementRoomTest.largeQueueMoveReadsOnlyQueueDataAndWritesChangedOrMissingPositions*'` |
 | Schritte in „Heute“, „Alle“ und im offenen Blatt darstellen | `DashboardProjection` und `DashboardSteps` in `:today-core` bereiten Zeile und Blatt mit gemeinsamen Schrittwerten vor. `DashboardTexts` löst die Android-Texte auf. `TodayQueue` filtert sichtbare Schritte über `DashboardTask.withVisibleSteps`, ohne den vollständigen fachlichen Ledgerwert oder die Klassifikation zu verändern. Ein teilweise auf morgen verschobener Eintrag behält in „Alle“ seine vollständige Schrittliste. | `./gradlew :today-core:test --tests '*DashboardProjectionTest' :app:testInstrumentationUnitTest --tests '*DashboardRewardProjectionTest' --tests '*TodayPlacementRoomTest.deferredSetResumesWithSameIdentityAfterPartialHarvestAndReopen'` |
 | Normalen Schritttitel umbrechen | [FocusStepRowView](../../app/src/main/java/de/thonktank/autosecretary/ui/today/FocusStepRowView.java) (Produkt); `StepRowPrototype` (Versuch [#491](https://github.com/ThonkTank/AI-Secretary/pull/491)). | `FocusTaskViewTest`, `FocusTaskViewGoldenRobolectricTest`, `TodayInteractionInstrumentationTest`; [Golden-Register FT-01–03](../../app/src/test/resources/golden-risks.tsv). |

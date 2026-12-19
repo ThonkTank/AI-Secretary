@@ -5,6 +5,7 @@ import de.thonktank.autosecretary.domain.model.TaskCatalog;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
+import de.thonktank.autosecretary.presentation.today.TaskActionTarget;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -21,6 +22,7 @@ public final class TaskListCatalog {
 
     public final TaskCatalog source;
     public final TaskListFilter filter;
+    final boolean filtered;
     public final List<Placement> placements;
     /** Counts before search, recurrence, slot and local weekday restrictions. */
     public final int statusCount;
@@ -33,6 +35,7 @@ public final class TaskListCatalog {
     public TaskListCatalog(TaskCatalog source, TaskListFilter filter) {
         this.source = source;
         this.filter = filter;
+        filtered = filter.active();
         String needle = filter.query.trim().toLowerCase(Locale.GERMAN);
         List<Placement> selected = new ArrayList<>();
         int active = 0;
@@ -78,7 +81,12 @@ public final class TaskListCatalog {
 
     public static String cardKey(String taskId, TaskSlot slot) { return taskId + '|' + slot.name(); }
 
-    Placement definition(String key) { return byCard.get(key); }
+    Placement definition(TaskActionTarget target) {
+        return byCard.get(cardKey(target.taskId, target.slot));
+    }
+
+    // With no explicit filter, an execution in a former slot remains visible.
+    boolean includes(Placement placement) { return placement != null || !filtered; }
 
     // An execution can still refer to a former slot of a task with another visible placement.
     Task orderingTask(String taskId) { return byTask.get(taskId); }

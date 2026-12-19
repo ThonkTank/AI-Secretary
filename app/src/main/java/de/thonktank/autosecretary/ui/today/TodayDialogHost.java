@@ -142,9 +142,9 @@ public final class TodayDialogHost {
                                     TodayAction.confirmCloseTask(request.id)))
                     .setOnCancelListener(dialog -> acknowledgeRequest(request.id)).show();
         } else if (request.kind == TodayRequest.Kind.CONFIRM_END_DAY) {
+            var execution = todayState.today().execution(request.target.item.key(), true);
             todayRequestWindow = new AlertDialog.Builder(activity).setTitle(R.string.today_end_day_question)
-                    .setMessage(activity.getString(todayState.today().otherTasks.stream().anyMatch(task ->
-                            task.row.actionTarget.item.key().equals(request.target.item.key()) && task.hasDeferredSteps)
+                    .setMessage(activity.getString(execution != null && execution.hasDeferredSteps
                             ? R.string.today_end_day_continue : R.string.today_end_day_message, request.title))
                     .setNegativeButton(R.string.cancel, (dialog, which) -> acknowledgeRequest(request.id))
                     .setPositiveButton(R.string.today_end_day, (dialog, which) ->

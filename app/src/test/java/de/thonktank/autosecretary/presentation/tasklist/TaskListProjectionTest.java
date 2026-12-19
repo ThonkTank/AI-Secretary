@@ -16,7 +16,6 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 import org.junit.Test;
 
 public final class TaskListProjectionTest {
@@ -55,9 +54,9 @@ public final class TaskListProjectionTest {
         assertEquals(high.id, all.get(0).definition().task.id);
         assertTrue(all.stream().allMatch(row -> row.entry() == null));
         assertEquals(TaskListDrop.group(all.get(1), true), TaskListDrop.group(all.get(2), true));
-        assertFalse(TaskListDrop.rowKey(all.get(1)).equals(TaskListDrop.rowKey(all.get(2))));
-        assertFalse(TaskListDrop.movable(all.get(0), Set.of(), false));
-        assertTrue(TaskListDrop.movable(all.get(0), Set.of(), true));
+        assertFalse(all.get(1).key.equals(all.get(2).key));
+        assertFalse(TaskListDrop.movable(all.get(0), false));
+        assertTrue(TaskListDrop.movable(all.get(0), true));
         assertFalse(TaskListDrop.compatible(all.get(0), all.get(1), true));
     }
 }
