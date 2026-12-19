@@ -10,7 +10,7 @@ import de.thonktank.autosecretary.data.local.RoomTodayQueueReader;
 import de.thonktank.autosecretary.data.local.RoomTodayPlacementRepository;
 import de.thonktank.autosecretary.data.local.RoomTodayRepository;
 import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
-import de.thonktank.autosecretary.data.local.SqlFlowGraphDefinitionRepository;
+import de.thonktank.autosecretary.data.local.RoomFlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.data.local.SqlFlowGraphRunRepository;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
@@ -92,8 +92,7 @@ final class ApplicationUseCaseComposition {
         FlowRepository flowRepository = new RoomFlowRepository(database);
 
         FlowGraphDefinitionRepository definitions =
-                new SqlFlowGraphDefinitionRepository(
-                        () -> database.getOpenHelper().getWritableDatabase(), stepRepository);
+                new RoomFlowGraphDefinitionRepository(database, stepRepository);
         FlowGraphRunRepository graphRuns =
                 new SqlFlowGraphRunRepository(
                         () -> database.getOpenHelper().getWritableDatabase());

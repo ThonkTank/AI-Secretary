@@ -73,7 +73,7 @@ public final class SaveFlowGraph {
                     null, null, null, null, "", definitions), day);
         } else {
             taskId = oldTask.id;
-            tasks.renameTask(taskId, TaskTitle.requireValid(edit.name));
+            if (!oldTask.title.equals(edit.name)) tasks.renameTask(taskId, edit.name);
             definitions = TaskTemplates.edit(steps, taskId, existing, definitions, ids);
         }
         Set<String> usedResources = new HashSet<>();
@@ -112,7 +112,8 @@ public final class SaveFlowGraph {
             leases.add(new FlowGraphDefinition.Lease(lease.persistedId == null ? ids.nextId() : lease.persistedId,
                     resource.id, acquireId, stepIds.get(lease.releaseStepId), lease.units, binding.releaseAfterWait));
         }
-        graphs.replace(new FlowGraphDefinition(taskId, new FlowTileGraph(new ArrayList<>(stepIds.values()), links), nodes, leases));
+        var graph = new FlowTileGraph(new ArrayList<>(stepIds.values()), links);
+        graphs.save(previous, new FlowGraphDefinition(taskId, graph, nodes, leases));
         return taskId;
     }
 
@@ -131,7 +132,8 @@ public final class SaveFlowGraph {
             }
             if (draft.persistedId == null || draft.changed) {
                 CapacityResource changed = new CapacityResource(id, draft.name, draft.capacity);
-                existing.put(id, changed); writes.add(changed);
+                existing.put(id, changed);
+                if (!changed.equals(before.get(id))) writes.add(changed);
             }
             resolved.put(draft.key, existing.get(id));
         }
