@@ -56,7 +56,12 @@ public final class TaskEditorTextFormatter {
     public String time(EditorUiState state) { return time(state.draft); }
 
     private String time(TaskEditorDraft state) {
-        if (state.recurrence == Recurrence.ONCE) return empty();
+        if (state.recurrence == Recurrence.ONCE) return texts.text(switch (state.slot) {
+            case MORNING -> R.string.slot_morning;
+            case MIDDAY -> R.string.slot_midday;
+            case EVENING -> R.string.slot_evening;
+            case LATER -> R.string.slot_later;
+        });
         int[] names = {R.string.tod_morning, R.string.tod_noon,
                 R.string.tod_evening, R.string.tod_night};
         List<String> values = new ArrayList<>();
