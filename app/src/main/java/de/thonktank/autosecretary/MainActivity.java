@@ -7,7 +7,6 @@ import de.thonktank.autosecretary.presentation.editor.TaskEditorRequestHost;
 
 import de.thonktank.autosecretary.presentation.management.TaskManagementRequestHost;
 import de.thonktank.autosecretary.presentation.management.TaskManagementScreenState;
-import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
 import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
 import de.thonktank.autosecretary.presentation.legacy.LegacyStateFlowBinder;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
@@ -81,7 +80,6 @@ public class MainActivity extends ComponentActivity {
     private FrameLayout root;
     private LinearLayout dashboardScreen;
     private LinearLayout dashboardContent;
-    private TaskManagementUiState taskManagementState = TaskManagementUiState.empty();
     private TaskEditorScreenState editorState;
     private TaskManagementRequestHost taskManagementRequests;
     private TaskEditorRequestHost editorRequests;
@@ -136,11 +134,14 @@ public class MainActivity extends ComponentActivity {
                 optionsViewModel::dispatch, versionName(),
                 rewardAnchors, taskManagementViewModel::dispatch, todayViewModel.taskList::setControls);
         renderer.setNavigate(this::navigate);
+        if (BuildConfig.DEBUG && "de.thonktank.autosecretary.test".equals(getPackageName())
+                && getIntent().getBooleanExtra("de.thonktank.autosecretary.PREVIEW_COMPOSE_TODAY", false))
+            renderer.enableComposeTodayPreview();
         editorRequests = new TaskEditorRequestHost(this,
                 id -> editorViewModel.dispatch(TaskEditorAction.acknowledgeRequest(id)));
         taskManagementRequests = new TaskManagementRequestHost(this, taskManagementViewModel::dispatch, renderer::rejectPendingDrop);
         todayDialogs = new TodayDialogHost(this, findViewById(R.id.step_quick_editor_host),
-                todayViewModel, taskManagementViewModel::dispatch, renderer::taskHeader,
+                todayViewModel, taskManagementViewModel::dispatch,
                 renderer::rejectPendingDrop, this::requestTimerPermissions, savedInstanceState);
         editorState = editorViewModel.state().getValue();
         editorCoordinator = new TaskEditorCoordinator(this, root, dashboardScreen, editorViewModel::dispatch);
@@ -296,7 +297,7 @@ public class MainActivity extends ComponentActivity {
                 "navigation=" + shellState.navigation + " loading=" + todayState.loading
                         + " editorOpen=" + editorState.content.open);
         forest.setPalette(shellState.palette);
-        todayDialogs.render(shellState.navigation.isTaskList() && !editorState.content.open, shellState.palette);
+        renderTodayDialogs();
         header.setVisibility(shellState.navigation == NavigationDestination.ASSISTANT ? View.GONE : View.VISIBLE);
         if (shellState.navigation.isTaskList()) {
             header.bindOverview(container.clock.now().toLocalDate(), shellState.palette, todayState.today().xpProgress);
@@ -304,7 +305,7 @@ public class MainActivity extends ComponentActivity {
             header.bind(container.clock.time(), shellState.palette, todayState.today().xpProgress);
         }
         footer.bind(shellState.navigation, shellState.palette);
-        renderer.render(shellState, todayState, taskManagementState, optionsState);
+        renderer.render(shellState, todayState, taskManagementViewModel.state().getValue(), optionsState);
         if (shellState.navigation == NavigationDestination.ASSISTANT) {
             if (secretaryScreen == null) {
                 SecretaryViewModel model = new ViewModelProvider(this, new SecretaryViewModel.Factory(container))
@@ -364,16 +365,22 @@ public class MainActivity extends ComponentActivity {
 
     private void renderTaskManagementState(TaskManagementScreenState state) {
         if (state == null) return;
-        taskManagementState = state.content;
         render();
         taskManagementRequests.show(state.firstRequest());
+    }
+
+    private void renderTodayDialogs() {
+        var management = taskManagementViewModel.state().getValue();
+        todayDialogs.render(shellState.navigation.isTaskList() && !editorState.content.open,
+                shellState.palette, management.content.listCatalog, management.catalogLoading,
+                shellState.navigation == NavigationDestination.ALL_TASKS);
     }
 
     private void renderEditorState(TaskEditorScreenState state) {
         if (state == null) return;
         editorState = state;
         if (shellState != null) {
-            todayDialogs.render(shellState.navigation.isTaskList() && !editorState.content.open, shellState.palette);
+            renderTodayDialogs();
             editorCoordinator.render(state, shellState.palette, container.clock.today());
         }
         editorRequests.show(state.firstRequest());

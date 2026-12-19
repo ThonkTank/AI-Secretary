@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -64,6 +65,7 @@ import de.thonktank.autosecretary.presentation.today.RewardTextFormatter
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TodayAction
+import de.thonktank.autosecretary.presentation.today.NormalTaskActions
 import de.thonktank.autosecretary.presentation.today.TodayActionSink
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState
 import de.thonktank.autosecretary.presentation.today.XpVesselUiModel
@@ -77,54 +79,64 @@ import de.thonktank.autosecretary.ui.today.XpVesselView
 import java.util.Locale
 import kotlin.math.min
 
-/** Experimental presentation of a normal execution. The caller owns all Today state and writes. */
+/** Shared card for normal executions and task targets. The caller owns all Today state and writes. */
 @Composable
-fun TaskCardPrototype(
+internal fun TaskCardPrototype(
     row: TimelineTaskUiModel?,
     detail: FocusCardUiModel?,
     palette: DayPalette,
     actions: TodayActionSink,
+    removals: PrototypeRemovalAnimations,
     modifier: Modifier = Modifier,
     scrollHost: EdgeAutoScroller.ScrollHost? = null,
     rewardAnchors: RewardAnchorRegistry? = null,
     headerDetail: FocusTaskUiModel? = detail?.task,
+    headerQualifier: String = "",
+    rowIndex: Int = 0,
+    headerHandle: Modifier = Modifier,
 ) {
-    val removals = rememberPrototypeRemovalAnimations("prototype:task",
-        listOfNotNull(row?.actionTarget?.item?.key()))
-    if (row == null) return
-    require(row.actionTarget.item.isOccurrence) {
-        "The card experiment supports normal occurrences only"
+    if (row == null) {
+        if (detail != null) key(detail.task.actionTarget.item.key()) {
+            ComposeGrainSurface(palette, true, modifier.fillMaxWidth(),
+                shape = LeafShape(6f, 28f, 6f, 22f)) {
+                Column(Modifier.fillMaxWidth()) {
+                    StandaloneFocusHeader(detail.task, palette, actions, rewardAnchors)
+                    ExpandedTaskContent(detail, palette, actions, scrollHost, rewardAnchors)
+                }
+            }
+        }
+        return
     }
-    require(detail == null || detail.task.itemId() == row.itemId)
-    val right = when {
-        row.terminalCondition -> PrototypeSwipeAction(stringResource(R.string.condition_met)) {
-            actions.emit(TodayAction.requestClose(row.taskId, row.title))
-        }
-        row.steps.all { it.done } -> PrototypeSwipeAction(stringResource(R.string.action_complete)) {
-            actions.emit(TodayAction.collectReady(row.itemId))
-        }
-        else -> PrototypeSwipeAction(stringResource(R.string.today_end_day)) {
-            actions.emit(TodayAction.requestEndDay(row.actionTarget))
+    require(detail == null || detail.task.actionTarget.item.key() == row.actionTarget.item.key())
+    val hasSwipes = NormalTaskActions.hasHeaderSwipes(row)
+    val context = LocalContext.current
+    val right = NormalTaskActions.right(row, headerDetail, detail != null)?.let { choice ->
+        PrototypeSwipeAction(stringResource(choice.label())) {
+            de.thonktank.autosecretary.ui.today.StepActionDispatch.perform(context, choice, actions)
         }
     }
-    val left = PrototypeSwipeAction(stringResource(R.string.swipe_tomorrow)) {
-        actions.emit(TodayAction.tomorrow(row.actionTarget, null))
+    val left = NormalTaskActions.left(row)?.let { choice ->
+        PrototypeSwipeAction(stringResource(choice.label())) {
+            de.thonktank.autosecretary.ui.today.StepActionDispatch.perform(context, choice, actions)
+        }
     }
     key(row.actionTarget.item.key()) {
         PrototypeSwipeSurface(row.actionTarget.item.key(), palette, right, left,
-            modifier.fillMaxWidth().padding(start = if (detail == null) 8.dp else 0.dp,
-                end = if (detail == null) 3.dp else 0.dp).testTag("prototype:task:${row.itemId}")
-                .semantics { testTagsAsResourceId = true }, removalAnimations = removals) { swipeHeader ->
+            modifier.fillMaxWidth().padding(
+                start = if (detail == null) if (rowIndex % 2 == 0) 8.dp else 1.dp else 0.dp,
+                end = if (detail == null) if (rowIndex % 2 == 0) 3.dp else 7.dp else 0.dp,
+            ).testTag("prototype:task:${row.itemId}")
+                .semantics { testTagsAsResourceId = true }, removalAnimations = if (hasSwipes) removals else null) { swipeHeader ->
             ComposeGrainSurface(palette, detail != null, Modifier.fillMaxWidth().graphicsLayer {
-                rotationZ = if (detail == null) .5f else 0f
-            }, shape = if (detail != null) LeafShape(6f, 28f, 6f, 22f) else LeafShape(20f, 6f, 22f, 5f)) {
+                rotationZ = if (detail == null) if (rowIndex % 2 == 0) .5f else -.6f else 0f
+            }, shape = if (detail != null) LeafShape(6f, 28f, 6f, 22f)
+                else if (rowIndex % 2 == 0) LeafShape(20f, 6f, 22f, 5f)
+                else LeafShape(6f, 23f, 5f, 24f)) {
                 Column(Modifier.fillMaxWidth()) {
-                    TaskHeader(row, detail != null, headerDetail, palette, actions, right, left, swipeHeader, rewardAnchors)
-                    if (detail != null) {
-                        Spacer(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp)
-                            .background(Color(palette.leaf1Edge)))
-                        TaskSteps(detail, palette, actions, scrollHost, rewardAnchors)
-                    }
+                    TaskHeader(row, detail != null, headerDetail, headerQualifier, palette, actions, right, left,
+                        if (hasSwipes) swipeHeader else Modifier, rewardAnchors, headerHandle)
+                    if (detail != null)
+                        ExpandedTaskContent(detail, palette, actions, scrollHost, rewardAnchors)
                 }
             }
         }
@@ -137,12 +149,14 @@ private fun ComposeGrainScope.TaskHeader(
     row: TimelineTaskUiModel,
     expanded: Boolean,
     detail: FocusTaskUiModel?,
+    qualifier: String,
     palette: DayPalette,
     actions: TodayActionSink,
-    right: PrototypeSwipeAction,
-    left: PrototypeSwipeAction,
+    right: PrototypeSwipeAction?,
+    left: PrototypeSwipeAction?,
     swipe: Modifier,
     registry: RewardAnchorRegistry?,
+    headerHandle: Modifier,
 ) {
     val narrow = LocalConfiguration.current.screenWidthDp < 365
     val done = row.steps.count { it.done }
@@ -155,42 +169,57 @@ private fun ComposeGrainScope.TaskHeader(
             stringResource(R.string.today_backlog_count, detail!!.backlogCount) else null,
     ).joinToString(" · ")
     val showStatus = expanded || row.overdue || (detail?.backlogCount ?: 0) > 0
-    val headerDescription = stringResource(if (expanded) R.string.today_collapse_task
-        else R.string.today_open_task, row.title) + if (status.isEmpty()) "" else ", $status"
+    val shortQualifier = !expanded && qualifier.isNotEmpty() && qualifier.length < 17
+    val progress = listOfNotNull(
+        qualifier.takeIf { it.isNotEmpty() && !shortQualifier },
+        status.takeIf { showStatus && it.isNotEmpty() },
+    ).joinToString(" · ")
+    val headerDescription = listOfNotNull(
+        stringResource(if (expanded) R.string.today_collapse_task else R.string.today_open_task, row.title),
+        status.takeIf { it.isNotEmpty() }, qualifier.takeIf { it.isNotEmpty() },
+    ).joinToString(", ")
     Row(swipe.fillMaxWidth().heightIn(min = if (expanded) 73.dp else 48.dp)
         .padding(start = if (expanded && narrow) 12.dp else if (expanded) 18.dp else 15.dp,
             end = if (expanded) 8.dp else 12.dp, top = if (expanded) 6.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).heightIn(min = 48.dp)
+            .then(headerHandle)
             .clickable(role = Role.Button) { actions.emit(TodayAction.selectTask(row.actionTarget)) }
             .semantics {
                 contentDescription = headerDescription
-                customActions = listOf(
-                    CustomAccessibilityAction(right.label) { right.perform(); true },
-                    CustomAccessibilityAction(left.label) { left.perform(); true },
-                )
+                customActions = listOfNotNull(right, left).map { choice ->
+                    CustomAccessibilityAction(choice.label) { choice.perform(); true }
+                }
             }.testTag("prototype:task-header").padding(top = 7.dp, bottom = 7.dp, end = 6.dp),
             verticalArrangement = Arrangement.Center) {
             CardText("task:title", row.title, palette.ink, if (expanded) if (narrow) 21 else 24 else 18,
                 palette, font = FontFamily.Serif)
-            if (showStatus && status.isNotEmpty())
-                CardText("task:status", status, if (row.overdue) palette.bad else palette.hint, 12, palette)
+            if (progress.isNotEmpty())
+                CardText("task:status", progress, if (row.overdue) palette.bad else palette.hint, 12, palette)
         }
+        val flow = row.actionTarget.item.isFlowTaskSheet()
+        if (flow && expanded) {
+            PrototypeGraphicViews.FlowChains(detail?.chains ?: emptyList(), palette, actions, registry, Modifier.weight(1f))
+        } else {
         val vessel = detail?.vessel?.withReady(ready) ?: remember(row.reward, row.steps.size) {
             XpVesselUiModel.of(row.reward, 0, row.steps.size, false, RewardTextFormatter(Locale.GERMANY))
         }
-        val summary = if (expanded) null else if (hasSteps)
+        val baseSummary = if (expanded) null else if (hasSteps)
             stringResource(R.string.journal_fraction, done, row.steps.size)
         else stringResource(R.string.journal_tau, row.reward.resultXp)
-        val canEnd = !row.terminalCondition && !ready
+        val summary = if (shortQualifier && baseSummary != null) "$qualifier · $baseSummary" else baseSummary
+        val canEnd = !row.terminalCondition && !ready &&
+            row.actionTarget.item.isOccurrence()
         val tap = {
             actions.emit(when {
+                flow -> TodayAction.selectTask(row.actionTarget)
                 row.terminalCondition -> TodayAction.requestClose(row.taskId, row.title)
                 !hasSteps || ready -> TodayAction.collectReady(row.itemId)
                 else -> TodayAction.endDayHint(row.itemId)
             })
         }
-        val description = if (!hasSteps) stringResource(R.string.content_complete_task, row.title, row.reward.resultXp)
+        val description = if (flow) stringResource(R.string.today_open_task, row.title)
+        else if (!hasSteps) stringResource(R.string.content_complete_task, row.title, row.reward.resultXp)
         else row.title + ", " + if (vessel.ready)
             stringResource(R.string.vessel_ready_breakdown, vessel.reward.resultXp,
                 vessel.reward.baseXp, vessel.multiplierLabel)
@@ -212,23 +241,113 @@ private fun ComposeGrainScope.TaskHeader(
                     view.isClickable = false
                     view.isLongClickable = false
                     view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    registry?.register(RewardAnchorKey(when {
+                    if (!flow) registry?.register(RewardAnchorKey(when {
                         row.terminalCondition -> RewardAnchorKey.Kind.TASK
                         hasSteps -> RewardAnchorKey.Kind.VESSEL
                         else -> RewardAnchorKey.Kind.OCCURRENCE
                     }, if (row.terminalCondition) row.taskId else row.itemId), view)
                 })
         }
-        if (expanded) {
-            val label = stringResource(R.string.content_task_menu)
-            Box(Modifier.size(48.dp).clickable(role = Role.Button) {
-                actions.emit(TodayAction.openTaskMenu(row.actionTarget))
-            }.semantics { contentDescription = label }.testTag("prototype:task-menu"),
-                contentAlignment = Alignment.Center) {
-                CardText("task:menu", "⋮", palette.ink2, 21, palette, font = AlegreyaBold)
+        }
+        if (expanded) TaskMenu(row.actionTarget, palette, actions)
+    }
+}
+
+/** Focus-only header: no fabricated timeline row, selection, or header gestures. */
+@Composable
+private fun ComposeGrainScope.StandaloneFocusHeader(
+    task: FocusTaskUiModel,
+    palette: DayPalette,
+    actions: TodayActionSink,
+    registry: RewardAnchorRegistry?,
+) {
+    val flow = task.actionTarget.item.isFlowTaskSheet()
+    val hasVessel = task.steps.isNotEmpty() && !flow
+    Row(Modifier.fillMaxWidth().heightIn(min = 73.dp).padding(start = 18.dp, end = 8.dp, top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(vertical = 7.dp, horizontal = 4.dp)) {
+            CardText("task:title", task.title(), palette.ink, 24, palette, font = FontFamily.Serif)
+            if (task.placementLabel.isNotEmpty())
+                CardText("task:placement", task.placementLabel, palette.hint, 14, palette)
+            if (task.backlogCount > 0)
+                CardText("task:backlog", stringResource(R.string.today_backlog_count, task.backlogCount),
+                    palette.hint, 14, palette)
+        }
+        when {
+            flow -> PrototypeGraphicViews.FlowChains(task.chains, palette, actions, registry, Modifier.weight(1f))
+            hasVessel -> {
+                val vessel = task.vessel
+                val description = task.title() + ", " + if (task.harvestReady)
+                    stringResource(R.string.vessel_ready_breakdown, vessel.reward.resultXp,
+                        vessel.reward.baseXp, vessel.multiplierLabel)
+                else stringResource(R.string.vessel_progress_breakdown, vessel.done, vessel.total,
+                    vessel.reward.resultXp, vessel.reward.baseXp, vessel.multiplierLabel)
+                Box(Modifier.size(68.dp).then(anchorModifier("task:vessel", task.grainLevel))
+                    .clickable(enabled = task.harvestReady, role = Role.Button) {
+                        actions.emit(TodayAction.harvest(task.itemId()))
+                    }.semantics { contentDescription = description }.testTag("prototype:vessel")) {
+                    AndroidView(factory = { XpVesselView(it) }, modifier = Modifier.size(68.dp),
+                        onRelease = PrototypeGraphicViews::releaseVessel, update = { view ->
+                            PrototypeGraphicViews.bindVessel(view, vessel, palette, null, false)
+                            view.isClickable = false
+                            view.isLongClickable = false
+                            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            registry?.register(RewardAnchorKey(RewardAnchorKey.Kind.VESSEL, task.itemId()), view)
+                        })
+                }
+            }
+            else -> {
+                val description = stringResource(R.string.content_complete_task, task.title(), task.reward.resultXp)
+                Box(Modifier.size(48.dp).then(anchorModifier("task:dew", task.grainLevel,
+                    if (task.reward.resultXp >= 100) 42f else 26f, 26f))
+                    .clickable(role = Role.Button) {
+                        actions.emit(if (task.terminalCondition())
+                            TodayAction.requestClose(task.taskId(), task.title())
+                        else TodayAction.completeOccurrence(task.itemId()))
+                    }.semantics { contentDescription = description }.testTag("prototype:focus-dew")) {
+                    AndroidView(factory = PrototypeGraphicViews::createDew, modifier = Modifier.size(48.dp),
+                        onRelease = PrototypeGraphicViews::releaseDew, update = { view ->
+                            PrototypeGraphicViews.bindDew(view, false, false, palette, task.reward.resultXp, false, true)
+                            view.isClickable = false
+                            view.isFocusable = false
+                            view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                            registry?.register(RewardAnchorKey(if (task.terminalCondition()) RewardAnchorKey.Kind.TASK
+                                else RewardAnchorKey.Kind.OCCURRENCE,
+                                if (task.terminalCondition()) task.taskId() else task.itemId()), view)
+                        })
+                }
             }
         }
+        TaskMenu(task.actionTarget, palette, actions)
     }
+}
+
+@Composable
+private fun ComposeGrainScope.TaskMenu(
+    target: de.thonktank.autosecretary.presentation.today.TaskActionTarget,
+    palette: DayPalette,
+    actions: TodayActionSink,
+) {
+    val label = stringResource(R.string.content_task_menu)
+    Box(Modifier.size(48.dp).clickable(role = Role.Button) {
+        actions.emit(TodayAction.openTaskMenu(target))
+    }.semantics { contentDescription = label }.testTag("prototype:task-menu"),
+        contentAlignment = Alignment.Center) {
+        CardText("task:menu", "⋮", palette.ink2, 21, palette, font = AlegreyaBold)
+    }
+}
+
+@Composable
+private fun ComposeGrainScope.ExpandedTaskContent(
+    detail: FocusCardUiModel,
+    palette: DayPalette,
+    actions: TodayActionSink,
+    scrollHost: EdgeAutoScroller.ScrollHost?,
+    registry: RewardAnchorRegistry?,
+) {
+    Spacer(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp)
+        .background(Color(palette.leaf1Edge)))
+    TaskSteps(detail, palette, actions, scrollHost, registry)
 }
 
 @Composable
@@ -284,7 +403,8 @@ private fun ComposeGrainScope.TaskSteps(
         if (detail.task.steps.isNotEmpty() || detail.task.allowDefer) {
             FlowRow(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
-                if (detail.task.steps.isNotEmpty() && detail.task.remainingSteps > 0 && detail.task.allowBulkComplete) {
+                if (!detail.task.actionTarget.item.isFlowTaskSheet() &&
+                    detail.task.steps.isNotEmpty() && detail.task.remainingSteps > 0 && detail.task.allowBulkComplete) {
                     PrototypeButton("task:complete-rest", stringResource(R.string.action_complete_rest), palette,
                         primary = true, rewardKey = RewardAnchorKey(RewardAnchorKey.Kind.REST, itemId),
                         registry = registry, onClick = { actions.emit(TodayAction.completeRemaining(itemId)) })
@@ -295,9 +415,11 @@ private fun ComposeGrainScope.TaskSteps(
             }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 9.dp), horizontalArrangement = Arrangement.End) {
-        PrototypeButton("task:add-step", stringResource(R.string.today_add_step), palette,
-            onClick = { actions.emit(TodayAction.createStep(itemId)) })
+    if (detail.task.occurrenceTarget()) {
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 9.dp), horizontalArrangement = Arrangement.End) {
+            PrototypeButton("task:add-step", stringResource(R.string.today_add_step), palette,
+                onClick = { actions.emit(TodayAction.createStep(itemId)) })
+        }
     }
 }
 

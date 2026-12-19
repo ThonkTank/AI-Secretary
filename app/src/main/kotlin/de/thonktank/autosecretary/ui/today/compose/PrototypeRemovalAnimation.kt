@@ -56,6 +56,25 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** Offsets in one LazyColumn layout, never in the individual card's parent.
+ * Only visible items are sampled. A different surviving anchor or a reordered
+ * intersection is not a removal-only reflow. */
+internal data class PrototypeListPlacement(
+    val anchor: Pair<String, Int>,
+    val offsets: Map<String, Int>,
+) {
+    fun shiftsTo(after: PrototypeListPlacement, removed: Set<String>): Map<String, Int> {
+        if (removed.none { it in offsets } || removed.any { it in after.offsets }) return emptyMap()
+        if (anchor.first == after.anchor.first && anchor.second != after.anchor.second ||
+            anchor.first != after.anchor.first && anchor.first !in removed) return emptyMap()
+        val common = offsets.keys.intersect(after.offsets.keys)
+        if (offsets.keys.filter { it in common } != after.offsets.keys.filter { it in common })
+            return emptyMap()
+        return common.associateWith { offsets.getValue(it) - after.offsets.getValue(it) }
+            .filterValues { it != 0 }
+    }
+}
+
 /**
  * Freezes a visible frame while an accepted swipe's AndroidViews are still attached. Only a
  * subsequent authoritative removal starts its exit. The overlay has no input/accessibility tree.
@@ -67,11 +86,14 @@ internal class PrototypeRemovalAnimations(
     private val density: Density,
     private val direction: LayoutDirection,
     private val scope: CoroutineScope,
+    private val listPlacement: (() -> PrototypeListPlacement?)? = null,
 ) {
     private val entries = linkedSetOf<Entry>()
     private var present: Set<String> = emptySet()
     private var disposed = false
     private var placementCleanup: OneShotPreDrawListener? = null
+    private data class ListShift(val before: PrototypeListPlacement, val removed: Set<String>)
+    private var listShift: ListShift? = null
     private val cleanup = Runnable { reconcile(present) }
 
     @Stable
@@ -86,7 +108,9 @@ internal class PrototypeRemovalAnimations(
         private var releasedAt = 0L
         private var releasedDirection = 0
         private var frozen: FrozenExit? = null
-        private val expire = Runnable { frozen = null; releasedDirection = 0 }
+        internal var acceptedPlacement: PrototypeListPlacement? = null
+            private set
+        private val expire = Runnable { frozen = null; releasedDirection = 0; acceptedPlacement = null }
         private var placement: Job? = null
         internal var nextPosition = false
         internal var attached = true
@@ -100,11 +124,13 @@ internal class PrototypeRemovalAnimations(
             view.removeCallbacks(expire)
             frozen = null
             releasedDirection = 0
+            acceptedPlacement = null
         }
         fun acceptedSwipe(direction: Int) {
             newGesture()
             releasedAt = SystemClock.uptimeMillis()
             releasedDirection = direction
+            if (ValueAnimator.areAnimatorsEnabled()) acceptedPlacement = listPlacement?.invoke()
             if (ValueAnimator.areAnimatorsEnabled()) frozen = try {
                 capture()
             } catch (failure: RuntimeException) {
@@ -142,34 +168,35 @@ internal class PrototypeRemovalAnimations(
             val right = min(full.width.roundToInt(), ceil(viewport.right - full.left).toInt())
             val bottom = min(full.height.roundToInt(), ceil(viewport.bottom - full.top - placementY - liftY).toInt())
             if (right <= left || bottom <= top) return null
-            val bitmap = Bitmap.createBitmap(right - left, bottom - top, Bitmap.Config.ARGB_8888)
-            val canvas = AndroidCanvas(bitmap)
-            canvas.translate(-left.toFloat(), -top.toFloat())
-            // GraphicsLayer's software path replays drawing commands. DrawScope.record below
-            // binds the original draw node, and this occurs BEFORE any AndroidView detaches.
-            CanvasDrawScope().draw(density, direction, Canvas(canvas), Size(full.width, full.height)) {
-                drawLayer(layer)
-            }
-            return FrozenExit(bitmap, Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat()))
+            val crop = Rect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+            return FrozenExit(freezeCardFrame(layer, density, direction, Size(full.width, full.height), crop), crop)
         }
 
         fun position(coordinates: LayoutCoordinates) {
             val top = coordinates.localToWindow(Offset.Zero)
             windowBounds = Rect(top.x, top.y, top.x + coordinates.size.width,
                 top.y + coordinates.size.height)
+            if (listPlacement != null) {
+                // LazyItem parents are unrelated coordinate spaces.
+                applyListShift()
+                return
+            }
             val next = coordinates.positionInParent().y
             val previous = parentY
             parentY = next
             if (nextPosition) {
                 nextPosition = false
-                if (previous != null && previous != next && ValueAnimator.areAnimatorsEnabled()) {
-                    placement?.cancel()
-                    placementY += previous - next
-                    trace("shift", identity)
-                    placement = scope.launch {
-                        animate(placementY, 0f, animationSpec = tween(160)) { value, _ -> placementY = value }
-                    }
-                }
+                if (previous != null) shiftBy(previous - next)
+            }
+        }
+
+        internal fun shiftBy(delta: Float) {
+            if (delta == 0f || !ValueAnimator.areAnimatorsEnabled()) return
+            placement?.cancel()
+            placementY += delta
+            trace("shift", identity)
+            placement = scope.launch {
+                animate(placementY, 0f, animationSpec = tween(160)) { value, _ -> placementY = value }
             }
         }
 
@@ -190,6 +217,7 @@ internal class PrototypeRemovalAnimations(
             exit = drawable
             view.removeCallbacks(expire)
             frozen = null
+            acceptedPlacement = null
             root.overlay.add(drawable)
             val distance = if (releasedDirection < 0) -drawable.visible.right
                 else root.width - drawable.visible.left
@@ -209,6 +237,7 @@ internal class PrototypeRemovalAnimations(
         internal fun disposeLayer() {
             view.removeCallbacks(expire)
             frozen = null
+            acceptedPlacement = null
             placement?.cancel()
             placement = null
             graphics.releaseGraphicsLayer(layer)
@@ -228,27 +257,64 @@ internal class PrototypeRemovalAnimations(
 
     fun reconcile(identities: Set<String>) {
         if (disposed) return
+        val previous = present
+        val removed = previous - identities
+        val before = if (removed.isNotEmpty()) listPlacement?.invoke() else null
         present = identities
-        var animatedRemoval = false
+        val animated = linkedSetOf<String>()
+        var acceptedFrame: PrototypeListPlacement? = null
         for (entry in entries.toList()) {
             if (entry.identity in present) {
                 if (!entry.attached || entry.exit != null) release(entry)
             } else if (entry.exit == null) {
-                if (entry.startExit()) animatedRemoval = true else release(entry)
+                val frame = entry.acceptedPlacement
+                if (entry.startExit()) {
+                    animated.add(entry.identity)
+                    if (animated.size == 1) acceptedFrame = frame
+                } else release(entry)
             }
         }
-        if (animatedRemoval) {
-            entries.filter { it.attached && it.identity in present }.forEach { it.nextPosition = true }
+        if (previous != identities) listShift = null
+        if (animated.isNotEmpty()) {
+            if (listPlacement == null) {
+                // Step entries still share one parent.
+                entries.filter { it.attached && it.identity in present }.forEach { it.nextPosition = true }
+            } else if (before != null && removed == animated && identities.all { it in previous }) {
+                // If the new layout already exists, fall back to the accepted
+                // frame; shiftsTo still checks its anchor and order.
+                val old = if (animated.all { it in before.offsets }) before
+                    else acceptedFrame?.takeIf { animated.all { key -> key in it.offsets } }
+                if (old != null) listShift = ListShift(old, animated)
+                applyListShift()
+            }
             placementCleanup?.removeListener()
             placementCleanup = view.doOnPreDraw {
+                applyListShift()
+                listShift = null
                 entries.forEach { it.nextPosition = false }
                 placementCleanup = null
             }
         }
     }
 
+    private fun applyListShift() {
+        val pending = listShift ?: return
+        val after = listPlacement?.invoke()
+        if (after == null) {
+            listShift = null
+            return
+        }
+        if (pending.removed.any { it in after.offsets }) return
+        listShift = null
+        val shifts = pending.before.shiftsTo(after, pending.removed)
+        entries.filter { it.attached && it.identity in present }.forEach { entry ->
+            shifts[entry.identity]?.let { entry.shiftBy(it.toFloat()) }
+        }
+    }
+
     fun dispose() {
         disposed = true
+        listShift = null
         view.removeCallbacks(cleanup)
         placementCleanup?.removeListener()
         placementCleanup = null
@@ -275,14 +341,18 @@ internal class PrototypeRemovalAnimations(
 }
 
 @Composable
-internal fun rememberPrototypeRemovalAnimations(identity: Any, present: List<String>): PrototypeRemovalAnimations {
+internal fun rememberPrototypeRemovalAnimations(
+    identity: Any,
+    present: List<String>,
+    listPlacement: (() -> PrototypeListPlacement?)? = null,
+): PrototypeRemovalAnimations {
     val view = LocalView.current
     val graphics = LocalGraphicsContext.current
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val scope = rememberCoroutineScope()
     val animations = remember(identity, view, graphics, density, direction) {
-        PrototypeRemovalAnimations(view, graphics, density, direction, scope)
+        PrototypeRemovalAnimations(view, graphics, density, direction, scope, listPlacement)
     }
     SideEffect { animations.reconcile(present.toSet()) }
     DisposableEffect(animations) { onDispose { animations.dispose() } }
@@ -305,6 +375,16 @@ internal fun Modifier.recordForRemoval(entry: PrototypeRemovalAnimations.Entry):
     }
     entry.recorded = true
     drawLayer(entry.layer)
+}
+
+/** Replay a recorded card while its AndroidViews are attached; retain only independent pixels. */
+internal fun freezeCardFrame(layer: GraphicsLayer, density: Density, direction: LayoutDirection,
+                             size: Size, crop: Rect): Bitmap {
+    val bitmap = Bitmap.createBitmap(crop.width.roundToInt(), crop.height.roundToInt(), Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(bitmap)
+    canvas.translate(-crop.left, -crop.top)
+    CanvasDrawScope().draw(density, direction, Canvas(canvas), size) { drawLayer(layer) }
+    return bitmap
 }
 
 private data class FrozenExit(val bitmap: Bitmap, val localBounds: Rect)

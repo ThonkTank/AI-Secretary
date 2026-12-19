@@ -37,6 +37,40 @@ public final class TaskListProjectionTest {
 
     private enum FilterField { QUERY, STATUS, SLOTS, RECURRENCES }
 
+    @Test public void sharedDropKeepsAllPriorityPlacementsTogetherUntilAuthoritativeRead() {
+        var definition = TaskDefinition.basic("Task", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of());
+        var due = LocalDate.of(2026, 12, 12);
+        var source = Task.create(TaskId.of("source"), definition, due, 1);
+        var anchor = Task.create(TaskId.of("anchor"), definition, due, 2);
+        var high = Task.create(TaskId.of("high"), definition, due, 3).withPriority(TaskPriority.HIGH);
+        var catalog = new TaskListCatalog(new TaskCatalog(List.of(
+                new TaskCatalog.Item(source, List.of(), List.of(
+                        new TaskScheduleEntry("sm", source.id, TaskSlot.MORNING, 1),
+                        new TaskScheduleEntry("se", source.id, TaskSlot.EVENING, 1))),
+                new TaskCatalog.Item(anchor, List.of(), List.of(
+                        new TaskScheduleEntry("am", anchor.id, TaskSlot.MORNING, 2))),
+                new TaskCatalog.Item(high, List.of(), List.of(
+                        new TaskScheduleEntry("hm", high.id, TaskSlot.MORNING, 3))))), TaskListFilter.defaults());
+        var rows = TaskListProjection.rows(TodayUiModel.empty(), catalog, true, true);
+        String sourceKey = rows.get(1).key;
+        String secondKey = rows.get(2).key;
+        String anchorKey = rows.get(3).key;
+        var order = new TaskListDrop.Order(rows, true);
+        assertFalse(order.allows(sourceKey, secondKey));
+        assertFalse(order.allows(sourceKey, rows.get(0).key));
+        assertEquals(1, order.group(sourceKey).first());
+        assertEquals(2, order.group(sourceKey).last());
+        assertEquals(null, order.drop(sourceKey, anchorKey, false)); // already adjacent
+        var pending = order.drop(sourceKey, anchorKey, true);
+        assertTrue(order.pendingStillApplies(pending));
+        var preview = order.ordered(pending);
+        assertEquals(List.of(rows.get(0), rows.get(3), rows.get(1), rows.get(2)), preview);
+        assertEquals(preview, new TaskListDrop.Order(rows, true).ordered(pending));
+        assertFalse(new TaskListDrop.Order(preview, true).pendingStillApplies(pending));
+        assertFalse(new TaskListDrop.Order(rows.subList(0, 3), true).pendingStillApplies(pending));
+        assertEquals(rows, order.ordered(null)); // explicit rejection restores the original projection
+    }
+
     @Test public void allIncludesFutureTemplatesAndSortsByPriorityBeforeCatalogOrder() {
         var definition = TaskDefinition.basic("Später", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of());
         var due = LocalDate.of(2026, 12, 12);

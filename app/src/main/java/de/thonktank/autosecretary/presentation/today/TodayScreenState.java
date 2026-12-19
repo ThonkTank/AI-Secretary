@@ -62,7 +62,7 @@ public final class TodayScreenState {
     public boolean isRunning(UiCommand key) { return runningActions.contains(key); }
 
     public TodayScreenState withFeature(TodayFeatureState value) {
-        return copy(value, false, runningActions,
+        return copy(value, loading, runningActions,
                 repetitionInput.reconcile(value.focus), focusStepLimit,
                 timers, rewards, requests);
     }

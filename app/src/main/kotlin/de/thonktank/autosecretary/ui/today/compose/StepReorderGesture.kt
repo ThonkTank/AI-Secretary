@@ -272,9 +272,9 @@ internal fun PrototypeSwipeSurface(
     val currentReordering by rememberUpdatedState(reordering)
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
-    var offset by remember(identity) { mutableFloatStateOf(0f) }
+    var offset by remember(identity, removalAnimations) { mutableFloatStateOf(0f) }
     var width by remember(identity) { mutableFloatStateOf(1f) }
-    var settling by remember(identity) { mutableStateOf<Job?>(null) }
+    var settling by remember(identity, removalAnimations) { mutableStateOf<Job?>(null) }
     var headerCoordinates by remember(identity) { mutableStateOf<LayoutCoordinates?>(null) }
     val removal = removalAnimations?.let { rememberPrototypeRemovalEntry(it, identity) }
     val threshold = min(96 * density, width * .32f)
@@ -309,7 +309,7 @@ internal fun PrototypeSwipeSurface(
             removal?.swipeX = offset
             removal?.liftY = liftedBy
         }.then(if (removal == null) Modifier else Modifier.recordForRemoval(removal))) {
-            val headerGesture = Modifier.onGloballyPositioned { headerCoordinates = it }.pointerInput(identity) {
+            val headerGesture = Modifier.onGloballyPositioned { headerCoordinates = it }.pointerInput(identity, removal) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val origin = headerCoordinates?.localToWindow(down.position) ?: down.position

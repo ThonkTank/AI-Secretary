@@ -36,6 +36,7 @@ import de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView
 import de.thonktank.autosecretary.presentation.editor.TaskEditorRequestHost
 import de.thonktank.autosecretary.presentation.legacy.LifecycleFlowBinder
 import de.thonktank.autosecretary.presentation.management.TaskManagementRequestHost
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog
 import de.thonktank.autosecretary.presentation.today.StepExecutionUiAction
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel
@@ -51,6 +52,7 @@ import de.thonktank.autosecretary.ui.today.TodayDetailControls
 import de.thonktank.autosecretary.ui.today.TodayDialogHost
 import de.thonktank.autosecretary.ui.today.TodayOverviewView
 import de.thonktank.autosecretary.ui.today.compose.TaskCardPrototype
+import de.thonktank.autosecretary.ui.today.compose.rememberPrototypeRemovalAnimations
 import de.thonktank.autosecretary.ui.leaf.WoodGrainView
 import java.time.LocalTime
 
@@ -82,6 +84,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
     private var controls: TodayDetailControls? = null
     private var lastNativeDashboard: TodayUiModel? = null
     private var card by mutableStateOf<Card?>(null)
+    private var rejectionGeneration by mutableStateOf(0)
     private var selectionApplied = false
     private var generation = 0L
     private var reportedDrawn = false
@@ -115,14 +118,14 @@ class TaskCardComparisonActivity : ComponentActivity() {
         val stepEditor = StepEditorComposeHostView(this).also { it.id = R.id.step_quick_editor_host }
         root.addView(stepEditor, FrameLayout.LayoutParams(0, 0))
         dialogs = TodayDialogHost(this, stepEditor, session.today,
-            session.management::dispatch, ::taskHeader, { native?.rejectPendingDrop() },
+            session.management::dispatch, ::rejectPendingDrop,
             ::requestTimerPermission, savedInstanceState)
         taskEditor = TaskEditorCoordinator(this, root, screen, session.editor::dispatch)
         val editorRequests = TaskEditorRequestHost(this) { id ->
             session.editor.dispatch(TaskEditorAction.acknowledgeRequest(id))
         }
         val managementRequests = TaskManagementRequestHost(this,
-            session.management::dispatch, { native?.rejectPendingDrop() })
+            session.management::dispatch, ::rejectPendingDrop)
         rewardAnimator = RewardAnimator(root, header, anchors)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -141,7 +144,8 @@ class TaskCardComparisonActivity : ComponentActivity() {
         LifecycleFlowBinder.observe(this, session.editor.state()) {
             taskEditor.render(it, palette, session.clock.today())
             editorRequests.show(it.firstRequest())
-            dialogs.render(!it.content.open, palette)
+            // The comparison renders the unfiltered Today dashboard, never the All/catalog list.
+            dialogs.render(!it.content.open, palette, TaskListCatalog.empty(), false, false)
         }
         LifecycleFlowBinder.observe(this, session.management.state()) {
             managementRequests.show(it.firstRequest())
@@ -234,6 +238,11 @@ class TaskCardComparisonActivity : ComponentActivity() {
         render(currentState())
     }
 
+    private fun rejectPendingDrop() {
+        native?.rejectPendingDrop()
+        rejectionGeneration++
+    }
+
     private fun mountRenderer() {
         clearGraphicsWait()
         compose?.disposeComposition()
@@ -255,7 +264,9 @@ class TaskCardComparisonActivity : ComponentActivity() {
                 host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 host.setContent {
                     val value = card
-                    TaskCardPrototype(value?.row, value?.detail, palette, session.actions,
+                    val removals = rememberPrototypeRemovalAnimations(rejectionGeneration,
+                        listOfNotNull(value?.row?.actionTarget?.item?.key()))
+                    TaskCardPrototype(value?.row, value?.detail, palette, session.actions, removals,
                         Modifier.fillMaxWidth(), scrollHost, anchors, headerDetail = value?.headerDetail)
                     if (value != null) SideEffect { publishAfterDraw(value) }
                 }
@@ -308,7 +319,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
             status.text = "Keine offene Testaufgabe · ${fingerprint(state)}"
             status.contentDescription = "card-prototype:$renderer:${session.scenario}:closed"
         }
-        dialogs.render(!session.editor.state().value.content.open, palette)
+        dialogs.render(!session.editor.state().value.content.open, palette, TaskListCatalog.empty(), false, false)
         state.rewards.first()?.let { effect ->
             if (effect.id != activeReward) {
                 activeReward = effect.id
@@ -393,17 +404,11 @@ class TaskCardComparisonActivity : ComponentActivity() {
         graphicsTimeout = null
     }
 
-    private fun taskHeader(key: String): SwipeHeader? {
-        if (renderer == "native") return native?.header(key) as? SwipeHeader
-        val value = card ?: return null
-        return PrototypeGraphicViews.menuHeader(this, value.row, palette, session.actions)
-    }
+
 
     private fun advanceFirstStep() {
         val first = currentState().feature.focus.rows.firstOrNull() ?: return
-        val timer = currentState().timers.forStep(first.id())
-        if (timer != null && timer.kind == de.thonktank.autosecretary.timer.TimerSession.Kind.REST &&
-            timer.state != de.thonktank.autosecretary.timer.TimerSession.State.FINISHED) return
+        if (currentState().timers.restBlocks(first.id())) return
         val action = when (first.action.kind) {
             StepExecutionUiAction.Kind.TOGGLE -> TodayAction.toggleStep(first.id())
             StepExecutionUiAction.Kind.SUBMIT_REPETITION -> TodayAction.submitRepetition(first.id())

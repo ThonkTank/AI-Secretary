@@ -6,8 +6,11 @@ produktive Today-Oberfläche verwendet weiterhin ihren bestehenden Renderer.
 
 ## Grenzen und gemeinsame Verträge
 
-`app/src/cardPrototype` wird ausschließlich in `debug`, `instrumentation` und `cardBenchmark`
-eingebunden. Der normale Release enthält weder die Vergleichs-Activity noch die neue Karte.
+Die gemeinsam verwendete Karte und ihre Grafikbrücken liegen seit [Schnitt 2A](today-compose-migration-2a.md)
+im main-Source-Set. Vergleichs-Activity und Session bleiben im experimentellen `app/src/cardPrototype`.
+Im echten Dashboard ist die Compose-Vorschau nur in der isolierten debuggable Test-App mit
+explizitem Intent-Extra erreichbar; der normale Produktstart bleibt nativ. Daraus folgt kein
+Nachweis, welche gemeinsamen Klassen R8 aus dem signierten APK entfernt.
 Der Benchmark verwendet eine eigene Paket-ID `de.thonktank.autosecretary.benchmark`,
 Release-Optimierung, Resource Shrinking, Debug-Signatur und ein nicht debuggbares,
 profilierbares Target. Nur in diesem separaten Paket ist die Vergleichs-Activity exportiert.
@@ -81,8 +84,9 @@ Routine enthält einen erledigten Schritt. Stress enthält 24 Schritte, längere
 
 Die neuen Hosttests prüfen die Grafikbrücke und die isolierte Session. Native
 Instrumentation prüft Rendererwechsel, echte Transaktionen, Entwürfe, Abbrechen,
-Neuerstellung, Scrollposition, Menüs und Gesten. Die bestehenden API-26/35/37-Matrizen
-führen diese Prüfungen zusätzlich mit aktivierten Animationen aus.
+Neuerstellung, Scrollposition, Menüs und Gesten. Frühere Vergleichsnachweise stammen aus
+API-26/35/37-Läufen. Für den aktuellen Stand gelten das reguläre PR-Gate (einschließlich der
+animierten nativen API-37-Suite) und die separate physische Pixel-8-Abnahme aus #487.
 
 `TaskCardComparisonInstrumentationTest` schreibt für drei Szenarien und zwei
 Klappzustände gepaarte PNGs in `card-comparison` unter dem Android-Test-Ausgabeverzeichnis.
@@ -171,9 +175,10 @@ zusammengefasst; einzelne Frames gelten nicht als unabhängige Messwiederholunge
 
 ### Gezielte Diagnose
 
-Vier konstante Trace-Namen machen die verdächtigen Pfade im experimentellen Source-Set
-sichtbar. Sie enthalten keine Aufgabentexte oder IDs. Die Bereiche verändern weder den
-Bedienablauf noch die Berechnungen und sind im normalen Release nicht enthalten.
+Vier konstante Trace-Namen machen die verdächtigen Pfade sichtbar. Sie enthalten keine
+Aufgabentexte oder IDs und verändern weder Bedienablauf noch Berechnungen. Der Activity-Trace
+bleibt experimentell; die gemeinsam verwendeten Grafik-/Removal-Traces liegen mit ihren
+Quellen in main. APK-Inhalt und R8-Entfernung sind damit nicht nachgewiesen.
 
 | Trace-Abschnitt | Erfasste Arbeit und Grenze |
 | --- | --- |

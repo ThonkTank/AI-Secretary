@@ -16,23 +16,16 @@ import de.thonktank.autosecretary.presentation.management.TaskManagementActionSi
 import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.function.Consumer;
 import java.util.List;
 import java.util.Map;
 
 /** Keeps the lifted sheet in viewport coordinates as the virtualized rows underneath scroll. */
 final class TaskRowDrag {
-    private static final class Group {
-        int first, last;
-        Group(int index) { first = last = index; }
-    }
-
     private final ViewportColumn column;
     private final int[] point = new int[2];
-    private final Map<String, TaskListProjection.Row> eligible = new HashMap<>();
-    private final Map<String, Group> groups = new HashMap<>();
+    private TaskListDrop.Order order;
+    private List<TaskListProjection.Row> items;
     private final Map<View, Integer> shifts = new java.util.IdentityHashMap<>();
     private boolean priority, all, moved, after, consuming, pointerDown;
     private final android.view.ViewTreeObserver.OnScrollChangedListener scrolled = this::refreshLift;
@@ -47,11 +40,8 @@ final class TaskRowDrag {
     private Runnable stationary;
     private TodayActionSink todayActions;
     private TaskManagementActionSink catalogActions;
-    private List<TaskListProjection.Row> items;
     private Consumer<List<TaskListProjection.Row>> submit;
-    private String pendingSource, pendingTarget;
-    private boolean pendingAfter;
-    private int originalIndex;
+    private TaskListDrop.Pending pending;
     private android.view.ViewGroup overlayHost;
 
     TaskRowDrag(ViewportColumn column) { this.column = column; }
@@ -60,7 +50,8 @@ final class TaskRowDrag {
               TodayActionSink todayActions, TaskManagementActionSink catalogActions, Consumer<List<TaskListProjection.Row>> submit) {
         if (this.priority != priority || this.all != all) {
             cancel();
-            pendingSource = null;
+            pending = null;
+            this.items = null;
         }
         this.submit = submit;
         this.priority = priority;
@@ -72,73 +63,40 @@ final class TaskRowDrag {
             return;
         }
         this.items = items;
-        eligible.clear();
-        groups.clear();
-        for (int i = 0; i < items.size(); i++) {
-            var row = items.get(i);
-            String key = row.key;
-            if (!TaskListDrop.movable(row, priority)) continue;
-            eligible.put(key, row);
-            String owner = owner(key);
-            Group group = groups.get(owner);
-            if (group == null) groups.put(owner, new Group(i));
-            else group.last = i;
-        }
-        if (source != null && (!eligible.containsKey(source) || target != null && !allowed(target))) cancel();
+        order = new TaskListDrop.Order(items, priority);
+        if (source != null && (!order.eligible(source) || target != null && !order.allows(source, target))) cancel();
         submitOrder();
     }
 
     /** Reconcile stable keys with each fresh model, including intermediate reads during the write. */
     private void submitOrder() {
-        var moving = eligible.get(pendingSource);
-        var anchor = eligible.get(pendingTarget);
-        if (pendingSource != null && moving != null && anchor != null
-                && TaskListDrop.compatible(moving, anchor, priority)) {
-            Group from = groups.get(owner(pendingSource)), to = groups.get(owner(pendingTarget));
-            int insertion = pendingAfter ? to.last + 1 : to.first;
-            if (from.first == originalIndex && (insertion < from.first || insertion > from.last + 1)) {
-                var ordered = new ArrayList<>(items);
-                var block = items.subList(from.first, from.last + 1);
-                ordered.subList(from.first, from.last + 1).clear();
-                ordered.addAll(insertion < from.first ? insertion : insertion - block.size(), block);
-                submit.accept(ordered);
-                return;
-            }
+        if (pending != null && !order.pendingStillApplies(pending)) {
+            trace("settled", pending.source());
+            pending = null;
         }
-        if (pendingSource != null) trace("settled", pendingSource);
-        pendingSource = pendingTarget = null;
-        submit.accept(items);
+        submit.accept(order.ordered(pending));
     }
 
     void rejectPendingDrop() {
-        if (pendingSource == null) return;
-        pendingSource = pendingTarget = null;
+        if (pending == null) return;
+        pending = null;
         column.animateNextPlacement();
-        submit.accept(items);
+        submit.accept(order.ordered(null));
     }
 
     private void refreshLift() { if (source != null) update(); }
 
     boolean hasLift() { return source != null; }
-    boolean hasPendingDrop() { return pendingSource != null; }
+    boolean hasPendingDrop() { return pending != null; }
 
     private static void trace(String event, String key) {
         if (de.thonktank.autosecretary.PresentationTrace.enabled())
             de.thonktank.autosecretary.PresentationTrace.emit("task-drag", event, key);
     }
 
-    private String owner(String key) {
-        return TaskListDrop.group(eligible.get(key), priority);
-    }
-
-    private boolean allowed(String key) {
-        var row = eligible.get(key);
-        return TaskListDrop.compatible(eligible.get(source), row, priority);
-    }
-
     boolean begin(View row, String key, Runnable stationary) {
-        if (pendingSource != null) return true;
-        if (!pointerDown || !eligible.containsKey(key) || column.scrollHost() == null || !row.isShown()) {
+        if (pending != null) return true;
+        if (!pointerDown || order == null || !order.eligible(key) || column.scrollHost() == null || !row.isShown()) {
             trace("unavailable", key);
             return false;
         }
@@ -231,25 +189,25 @@ final class TaskRowDrag {
         int local = Math.round(fingerY - point[1]);
         int index = column.hit(local);
         target = null;
-        Group from = groups.get(owner(source));
-        Group to = from;
+        TaskListDrop.Group from = order.group(source);
+        TaskListDrop.Group to = from;
         if (moved && index >= 0 && viewportY >= 0 && viewportY < scroll.getHeight()) {
             String key = column.key(index);
-            if (allowed(key) && !owner(key).equals(owner(source))) {
-                to = groups.get(owner(key));
+            if (order.allows(source, key)) {
+                to = order.group(key);
                 target = key;
-                after = local >= (column.boundary(to.first) + column.boundary(to.last + 1)) / 2;
+                after = local >= (column.boundary(to.first()) + column.boundary(to.last() + 1)) / 2;
             }
         }
-        int insertion = target == null ? from.first : after ? to.last + 1 : to.first;
-        int height = column.boundary(from.last + 1) - column.boundary(from.first);
+        int insertion = target == null ? from.first() : after ? to.last() + 1 : to.first();
+        int height = column.boundary(from.last() + 1) - column.boundary(from.first());
         for (var entry : column.mountedRows().entrySet()) {
             View view = entry.getValue();
             int idx = column.index(entry.getKey());
-            boolean lifting = idx >= from.first && idx <= from.last;
+            boolean lifting = idx >= from.first() && idx <= from.last();
             view.setAlpha(lifting ? 0f : 1f);
-            int shift = idx >= insertion && idx < from.first ? height
-                    : idx > from.last && idx < insertion ? -height : 0;
+            int shift = idx >= insertion && idx < from.first() ? height
+                    : idx > from.last() && idx < insertion ? -height : 0;
             Integer previous = shifts.get(view);
             if (previous == null || previous != shift) {
                 shifts.put(view, shift);
@@ -262,31 +220,19 @@ final class TaskRowDrag {
 
     private void release() {
         Runnable hold = moved ? null : stationary;
-        String anchor = target, key = source;
-        boolean insertAfter = after;
-        var moving = eligible.get(key);
-        var destination = eligible.get(anchor);
-        Group from = groups.get(owner(key));
-        boolean drop = destination != null;
-        if (drop) {
-            Group to = groups.get(owner(anchor));
-            int insertion = insertAfter ? to.last + 1 : to.first;
-            drop = insertion != from.first && insertion != from.last + 1
-                    || !priority && moving.entry().task.slot != destination.entry().task.slot;
-        }
-        trace(drop ? "drop" : "return", key);
+        String key = source;
+        var current = order;
+        var candidate = current.drop(key, target, after);
+        trace(candidate != null ? "drop" : "return", key);
         stopTracking();
-        if (drop) {
+        if (candidate != null) {
             column.animateDroppedRow(key, liftYInColumn());
             removeLift();
             shifts.clear();
-            pendingSource = key;
-            pendingTarget = anchor;
-            pendingAfter = insertAfter;
-            originalIndex = from.first;
+            pending = candidate;
             source = target = null;
             submitOrder();
-            TaskListDrop.commit(moving, destination, insertAfter, priority, todayActions, catalogActions);
+            current.commit(candidate, todayActions, catalogActions);
         } else restoreRows();
         source = target = null;
         if (hold != null) hold.run();

@@ -20,6 +20,7 @@ import de.thonktank.autosecretary.UiStyle;
 import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
+import de.thonktank.autosecretary.presentation.today.NormalTaskActions;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.ui.leaf.GrainOcclusion;
@@ -448,19 +449,15 @@ public final class TodayOverviewView extends LinearLayout {
             summary = item.steps.isEmpty() ? getContext().getString(R.string.journal_tau, item.reward.resultXp)
                     : getContext().getString(R.string.journal_fraction, done, item.steps.size());
             bindVessel(item, detail, palette);
-            boolean flow = item.actionTarget.item.isFlowTaskSheet();
-            SwipeHeader.Action right = item.actionTarget.item.isTask() ? null
-                    : flow ? flowSwipe(item, detail, expanded)
-                    : item.terminalCondition
-                    ? new SwipeHeader.Action(R.string.condition_met, () -> actions.emit(TodayAction.requestClose(item.taskId, item.title)))
-                    : item.steps.stream().allMatch(step -> step.done)
-                    ? new SwipeHeader.Action(R.string.action_complete, () -> actions.emit(TodayAction.collectReady(item.itemId)))
-                    : new SwipeHeader.Action(R.string.today_end_day, () -> actions.emit(TodayAction.requestEndDay(item.actionTarget)));
-            var left = item.actionTarget.item.isTask() ? null
-                    : new SwipeHeader.Action(R.string.swipe_tomorrow, () -> actions.emit(TodayAction.tomorrow(item.actionTarget, null)));
+            SwipeHeader.Action right = swipe(NormalTaskActions.right(item, detail, expanded));
+            var left = swipe(NormalTaskActions.left(item));
             header.bind(item.actionTarget.item.key(), palette, right, left);
             accessibleSwipe(R.id.action_swipe_left, left);
             accessibleSwipe(R.id.action_swipe_right, right);
+        }
+
+        private SwipeHeader.Action swipe(NormalTaskActions.Choice choice) {
+            return choice == null ? null : new SwipeHeader.Action(choice.label(), () -> StepActionDispatch.perform(getContext(), choice, actions));
         }
 
         private void accessibleSwipe(int id, SwipeHeader.Action action) {
@@ -468,23 +465,6 @@ public final class TodayOverviewView extends LinearLayout {
             ViewCompat.replaceAccessibilityAction(titleTarget,
                     new AccessibilityNodeInfoCompat.AccessibilityActionCompat(id, null),
                     getContext().getString(action.label()), (view, args) -> { action.perform().run(); return true; });
-        }
-
-        private SwipeHeader.Action flowSwipe(TimelineTaskUiModel item, FocusTaskUiModel detail, boolean expanded) {
-            if (detail == null) return null;
-            var choices = new java.util.ArrayList<SwipeHeader.Action>();
-            for (var step : detail.steps) if (!step.done) {
-                var action = step.activeAction;
-                choices.add(new SwipeHeader.Action(FocusStepRowView.label(action),
-                        () -> FocusStepRowView.emitExecution(getContext(), action, actions)));
-            }
-            for (var chain : detail.chains)
-                if (chain.mode == de.thonktank.autosecretary.presentation.today.FlowChainUiModel.Mode.READY
-                        && detail.steps.stream().noneMatch(step -> step.id.equals(chain.runId)))
-                    choices.add(new SwipeHeader.Action(R.string.swipe_collect, () -> actions.emit(TodayAction.collectFlow(chain.runId))));
-            if (choices.size() == 1) return choices.get(0);
-            if (expanded) return null;
-            return new SwipeHeader.Action(R.string.swipe_open_steps, () -> actions.emit(TodayAction.selectTask(item.actionTarget)));
         }
 
         private void bindGrain(FocusCardView card, TodayDetailControls controls) {

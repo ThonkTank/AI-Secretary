@@ -18,6 +18,7 @@ import de.thonktank.autosecretary.domain.model.TaskCatalog;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.usecase.TaskDefinitions;
 import de.thonktank.autosecretary.domain.repository.TaskCatalogQuery;
+
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveRequest;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveResult;
@@ -59,6 +60,7 @@ public final class TaskManagementViewModel extends ViewModel {
     private final TaskDefinitions definitions;
     private final MoveScheduleEntry moveSchedule;
     private final TransferTaskSteps transferSteps;
+
     private final UiTextProvider texts;
     private final AppNavigator navigator;
     private final SavedStateHandle savedState;
@@ -83,6 +85,7 @@ public final class TaskManagementViewModel extends ViewModel {
         this.definitions = definitions;
         this.moveSchedule = moveSchedule;
         this.transferSteps = transferSteps;
+
         this.texts = texts;
         if (navigator == null) throw new IllegalArgumentException("Navigator is required");
         this.navigator = navigator;
@@ -96,7 +99,8 @@ public final class TaskManagementViewModel extends ViewModel {
         requestSequence = restoredSequence == null ? 0L : restoredSequence;
         for (TaskManagementRequest request : requests)
             requestSequence = Math.max(requestSequence, sequenceOf(request.id));
-        current = new TaskManagementScreenState(TaskManagementUiState.from(null, presentation), requests);
+        current = new TaskManagementScreenState(TaskManagementUiState.from(null, presentation), requests)
+                .withCatalogLoading(true);
         state = StateFlowKt.MutableStateFlow(current);
         RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         taskList.bindControls(presentation.filter, presentation.priorityOrder,
@@ -105,13 +109,11 @@ public final class TaskManagementViewModel extends ViewModel {
         if (collectionExecutor == null)
             reads = LatestReadPipeline.reading(invalidations.getCatalogChanges(), worker,
                     ignored -> catalog.execute(), this::publishCatalog,
-                    ignored -> enqueueMessage(TaskManagementRequest.Kind.ERROR,
-                            texts.text(R.string.error_catalog_load)));
+                    this::catalogReadFailed);
         else
             reads = LatestReadPipeline.reading(invalidations.getCatalogChanges(), worker,
                     collectionExecutor, ignored -> catalog.execute(), this::publishCatalog,
-                    ignored -> enqueueMessage(TaskManagementRequest.Kind.ERROR,
-                            texts.text(R.string.error_catalog_load)));
+                    this::catalogReadFailed);
     }
 
     public StateFlow<TaskManagementScreenState> state() { return state; }
@@ -259,7 +261,16 @@ public final class TaskManagementViewModel extends ViewModel {
 
     private void publishCatalog(TaskCatalog value) {
         synchronized (lock) {
-            current = current.withContent(current.content.withCatalog(value));
+            current = current.withContent(current.content.withCatalog(value)).withCatalogLoading(false);
+            state.setValue(current);
+        }
+    }
+
+    private void catalogReadFailed(Throwable error) {
+        synchronized (lock) {
+            current = current.withCatalogLoading(false);
+            enqueueMessage(TaskManagementRequest.Kind.ERROR, texts.text(R.string.error_catalog_load));
+            // Even deduplicated feedback must release a waiting restored menu.
             state.setValue(current);
         }
     }

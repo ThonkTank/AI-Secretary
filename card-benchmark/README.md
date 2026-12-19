@@ -62,11 +62,16 @@ This permits only Macrobenchmark's `EMULATOR` warning. It does not suppress `DEB
 `NOT-PROFILEABLE`, low battery or other errors. The test itself rejects broader suppression lists.
 Emulator observations remain **exploratory** and cannot satisfy the physical-device migration gate.
 
-Pull requests affecting this prototype compile both APKs, test the evidence parser and execute the
-exploratory API 35 comparison in `card-benchmark.yml`. The workflow has narrow path filters for the
-prototype, benchmark and their build configuration. A separate manual run is available through
-`workflow_dispatch` with `run_emulator=true`. The existing native test matrix and product
-verification continue independently.
+The PR workflow `card-benchmark.yml` compiles both APKs, tests the evidence parser and runs the
+exploratory API 35 comparison only for its configured paths: `card-benchmark/**`,
+`scripts/benchmark/**`, `app/src/cardPrototype/**`, `app/src/cardBenchmark/**`, the listed Gradle
+configuration files and the workflow itself. The shared card and graphics now live in main
+sources (see [2A](../docs/implementation/today-compose-migration-2a.md)). A change only to
+`app/src/main/kotlin/de/thonktank/autosecretary/ui/today/compose/TaskCardPrototype.kt` does not
+trigger that workflow. For a relevant shared-card change, use the existing manual
+`workflow_dispatch` at the intended commit/branch with `run_emulator=true`; retain the exact
+source and APK identity. The regular product gate and physical migration acceptance remain
+independent.
 
 ## Read and retain evidence
 

@@ -19,6 +19,9 @@ import de.thonktank.autosecretary.*;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
+import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner;
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState;
 import de.thonktank.autosecretary.presentation.today.TodayViewModel;
 import java.util.*;
@@ -162,6 +165,10 @@ final class TodayProductInteractionScenario {
     }
 
     void dragTasks() {
+        dragTasks(false);
+    }
+
+    void dragTasks(boolean preview) {
         Context context = instrumentation.getTargetContext();
         assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
         var app = AutoSecretaryApplication.from(context).container();
@@ -178,16 +185,47 @@ final class TodayProductInteractionScenario {
             app.today.moveItem.execute(bEntry.kind, bEntry.id, MoveTodayItem.Action.FIRST);
             app.today.moveItem.execute(aEntry.kind, aEntry.id, MoveTodayItem.Action.FIRST);
             var device = UiDevice.getInstance(instrumentation);
-            var activity = session.launch();
+            var activity = preview ? session.launchComposeTodayPreview() : session.launch();
             for (boolean all : new boolean[]{false, true}) {
                 View root = activity.getWindow().getDecorView();
-                if (all) {
+                if (preview) {
+                    if (all) ScopeAccessibility.select(instrumentation, true);
+                    else ScopeAccessibility.assertScope(instrumentation, false);
+                } else if (all) {
                     object(device, By.res(context.getPackageName(), "navigation_all_tasks")).click();
-                    object(device, By.res(context.getPackageName(), "navigation_all_tasks").selected(true));
+                    object(device, By.res(context.getPackageName(), "navigation_all_tasks")
+                            .selected(true).checkable(true).checked(true));
+                    object(device, By.text(context.getString(R.string.task_list_today))
+                            .clickable(true).checkable(true).checked(false));
                 }
                 device.waitForIdle();
                 Rect aBounds = object(device, By.descStartsWith(context.getString(R.string.today_open_task, first))).getVisibleBounds();
                 Rect bBounds = object(device, By.descStartsWith(context.getString(R.string.today_open_task, second))).getVisibleBounds();
+                if (preview) {
+                    assertTrue("Unexpected initial task order", aBounds.centerY() < bBounds.centerY());
+                    View host = root.findViewById(R.id.today_compose_host);
+                    assertNotNull("Compose preview host", host);
+                    assertTrue("Compose preview must stay mounted", host.isShown());
+                    var finger = new TouchGestureDriver(instrumentation, host);
+                    try {
+                        finger.down(new int[]{aBounds.centerX(), aBounds.centerY()});
+                        finger.holdForLongPress();
+                        finger.moveTo(new int[]{bBounds.centerX(), bBounds.bottom - 3});
+                        if (!all) {
+                            assertEquals(aEntry.key(), keys(queue(app)).get(0));
+                            withDatabaseBusy(app, () -> {
+                                finger.up();
+                                assertComposeTaskOrder(device, context, first, second);
+                            });
+                        }
+                    } finally { finger.up(); }
+                    awaitAuthoritativeTaskOrder(activity, all, aEntry.key(), bEntry.key());
+                    assertComposeTaskOrder(device, context, first, second);
+                    activity = session.recreate();
+                    awaitAuthoritativeTaskOrder(activity, all, aEntry.key(), bEntry.key());
+                    assertComposeTaskOrder(device, context, first, second);
+                    continue;
+                }
                 var aTitle = titleView(root, first);
                 var bTitle = titleView(root, second);
                 View aSheet = ancestorSheet(aTitle), bSheet = ancestorSheet(bTitle);
@@ -223,7 +261,39 @@ final class TodayProductInteractionScenario {
         }
     }
 
+    private void assertComposeTaskOrder(UiDevice device, Context context, String moved, String anchor) {
+        device.waitForIdle(2_000);
+        var source = device.findObject(By.descStartsWith(context.getString(R.string.today_open_task, moved)));
+        var destination = device.findObject(By.descStartsWith(context.getString(R.string.today_open_task, anchor)));
+        assertNotNull("Moved task remains visible", source);
+        assertNotNull("Drop anchor remains visible", destination);
+        assertTrue("Dropped task must be shown below its anchor",
+                source.getVisibleBounds().centerY() > destination.getVisibleBounds().centerY());
+    }
+
+    private void awaitAuthoritativeTaskOrder(MainActivity activity, boolean all, String moved, String anchor) {
+        PresentationAwaiter.await(instrumentation, "Authoritative task order was not published", () -> {
+            var provider = new ViewModelProvider(activity);
+            var today = provider.get(TodayViewModel.class).state().getValue().today();
+            var management = provider.get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class)
+                    .state().getValue().content;
+            var rows = TaskListProjection.rows(today, management.listCatalog, all,
+                    TaskListStateOwner.priorityFor(all, management.presentation.priorityOrder));
+            var order = new ArrayList<String>();
+            for (var row : rows) order.add(row.key);
+            return order.indexOf(anchor) >= 0 && order.indexOf(moved) > order.indexOf(anchor);
+        }, activity.getWindow().getDecorView());
+    }
+
     private void verifyDropWhileDatabaseIsBusy(AppContainer app, TouchGestureDriver finger, View source, View target) {
+        withDatabaseBusy(app, () -> {
+            finger.up();
+            PresentationAwaiter.await(instrumentation, "Abgelegte Aufgabe muss schon vor dem Speichern am Ziel stehen",
+                    () -> source.getTop() > target.getTop() && source.getAlpha() == 1f, source, target);
+        });
+    }
+
+    private void withDatabaseBusy(AppContainer app, Runnable drop) {
         var locked = new java.util.concurrent.CountDownLatch(1);
         var release = new java.util.concurrent.CountDownLatch(1);
         var transaction = new Thread(() -> app.database.runInTransaction(() -> {
@@ -233,9 +303,7 @@ final class TodayProductInteractionScenario {
         transaction.start();
         try {
             awaitLatch(locked);
-            finger.up();
-            PresentationAwaiter.await(instrumentation, "Abgelegte Aufgabe muss schon vor dem Speichern am Ziel stehen",
-                    () -> source.getTop() > target.getTop() && source.getAlpha() == 1f, source, target);
+            drop.run();
         } finally { release.countDown(); }
     }
 
@@ -249,6 +317,11 @@ final class TodayProductInteractionScenario {
     }
 
     void edgeDrag() {
+        edgeDrag(false);
+        edgeDrag(true);
+    }
+
+    private void edgeDrag(boolean preview) {
         Context context = instrumentation.getTargetContext();
         assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
         var app = AutoSecretaryApplication.from(context).container();
@@ -261,36 +334,86 @@ final class TodayProductInteractionScenario {
             app.today.materializeDue.execute();
             var initial = queue(app);
             var first = initial.stream().filter(e -> e.task != null && e.task.task.id.equals(created.get(0))).findFirst().get();
-            var activity = session.launch();
+            var activity = preview ? session.launchComposeTodayPreview() : session.launch();
             var device = UiDevice.getInstance(instrumentation);
             object(device, By.res(context.getPackageName(), "task_list_filter")).click();
             object(device, By.res(context.getPackageName(), "task_filter_query")).setText(prefix);
             object(device, By.res("android", "button1")).click();
             View root = activity.getWindow().getDecorView();
-            View title = titleView(root, first.task.task.title);
-            View sheet = ancestorSheet(title);
-            android.widget.ScrollView scroll = activity.findViewById(R.id.dashboard_scroll);
-            ViewportColumn column = activity.findViewById(R.id.dashboard_timeline);
-            Rect viewport = new Rect();
-            instrumentation.runOnMainSync(() -> scroll.getGlobalVisibleRect(viewport));
-            var bounds = object(device, By.descStartsWith(context.getString(R.string.today_open_task,
-                    first.task.task.title))).getVisibleBounds();
-            TouchGestureDriver finger = new TouchGestureDriver(instrumentation, title);
-            try {
-                finger.down(new int[]{bounds.centerX(), bounds.centerY()});
-                finger.holdForLongPress();
-                PresentationAwaiter.await(instrumentation, "Vor Randscrollen muss die Zeile angehoben sein",
-                        () -> sheet.getAlpha() == 0f, sheet);
-                app.clockInvalidations.materializeForeground();
-                finger.moveTo(new int[]{bounds.centerX(), viewport.bottom - 5});
-                PresentationAwaiter.await(instrumentation, "Randscrollen hat das Startfenster nicht verlassen",
-                        () -> !sheet.isAttachedToWindow(), column, scroll);
-                finger.moveTo(new int[]{bounds.centerX(), viewport.centerY()});
-                assertEquals(keys(initial), keys(queue(app)));
-            } finally { finger.up(); }
-            PresentationAwaiter.await(instrumentation, "Beim Drop muss die Aufgabe im neuen Fenster erscheinen",
-                    () -> !((TodayOverviewView) column.getParent()).hasPendingDrop()
-                            && column.row(first.key()) != null && column.index(first.key()) > 1, column);
+            if (preview) {
+                var filtered = initial.stream()
+                        .filter(e -> e.task != null && created.contains(e.task.task.id))
+                        .collect(java.util.stream.Collectors.toList());
+                int firstIndex = filtered.indexOf(first);
+                assertTrue("Fixture must have enough tasks below the source",
+                        firstIndex >= 0 && firstIndex + 16 < filtered.size());
+                var far = filtered.get(firstIndex + 16);
+                var crossed = filtered.get(firstIndex + 2);
+                var source = By.descStartsWith(context.getString(R.string.today_open_task,
+                        first.task.task.title));
+                var distant = By.descStartsWith(context.getString(R.string.today_open_task,
+                        far.task.task.title));
+                var bounds = object(device, source).getVisibleBounds();
+                assertFalse("Far anchor must start outside the viewport", device.hasObject(distant));
+                View host = root.findViewById(R.id.today_compose_host);
+                assertNotNull("Compose preview host", host);
+                Rect viewport = new Rect();
+                instrumentation.runOnMainSync(() -> assertTrue(host.getGlobalVisibleRect(viewport)));
+                var finger = new TouchGestureDriver(instrumentation, host);
+                var farVisible = new java.util.concurrent.atomic.AtomicBoolean();
+                var liftOutsideSource = new java.util.concurrent.atomic.AtomicBoolean();
+                // Do not wait for global accessibility idleness during a frame-driven scroll.
+                // Observe actual placed LazyList keys and the separately drawn held card.
+                try (var trace = PresentationTrace.subscribe(event -> {
+                    if (!"compose-task-drag".equals(event.owner)) return;
+                    if ("edge-visible".equals(event.kind) && far.key().equals(event.detail))
+                        farVisible.set(true);
+                    if ("lift-outside-source-window".equals(event.kind) && first.key().equals(event.detail))
+                        liftOutsideSource.set(true);
+                })) {
+                    try {
+                        finger.down(new int[]{bounds.centerX(), bounds.centerY()});
+                        finger.holdForLongPress();
+                        app.clockInvalidations.materializeForeground();
+                        finger.moveTo(new int[]{bounds.centerX(), viewport.bottom - 5});
+                        PresentationAwaiter.await(instrumentation, "Held Compose task must scroll beyond the original viewport",
+                                farVisible::get, host);
+                        PresentationAwaiter.await(instrumentation, "Held card must remain drawn outside its source window",
+                                liftOutsideSource::get, host);
+                        finger.moveTo(new int[]{bounds.centerX(), viewport.centerY()});
+                        assertEquals(keys(initial), keys(queue(app)));
+                    } finally { finger.up(); }
+                }
+                awaitAuthoritativeTaskOrder(activity, false, first.key(), crossed.key());
+                object(device, source);
+                activity = session.recreate();
+                awaitAuthoritativeTaskOrder(activity, false, first.key(), crossed.key());
+            } else {
+                View title = titleView(root, first.task.task.title);
+                View sheet = ancestorSheet(title);
+                android.widget.ScrollView scroll = activity.findViewById(R.id.dashboard_scroll);
+                ViewportColumn column = activity.findViewById(R.id.dashboard_timeline);
+                Rect viewport = new Rect();
+                instrumentation.runOnMainSync(() -> scroll.getGlobalVisibleRect(viewport));
+                var bounds = object(device, By.descStartsWith(context.getString(R.string.today_open_task,
+                        first.task.task.title))).getVisibleBounds();
+                TouchGestureDriver finger = new TouchGestureDriver(instrumentation, title);
+                try {
+                    finger.down(new int[]{bounds.centerX(), bounds.centerY()});
+                    finger.holdForLongPress();
+                    PresentationAwaiter.await(instrumentation, "Vor Randscrollen muss die Zeile angehoben sein",
+                            () -> sheet.getAlpha() == 0f, sheet);
+                    app.clockInvalidations.materializeForeground();
+                    finger.moveTo(new int[]{bounds.centerX(), viewport.bottom - 5});
+                    PresentationAwaiter.await(instrumentation, "Randscrollen hat das Startfenster nicht verlassen",
+                            () -> !sheet.isAttachedToWindow(), column, scroll);
+                    finger.moveTo(new int[]{bounds.centerX(), viewport.centerY()});
+                    assertEquals(keys(initial), keys(queue(app)));
+                } finally { finger.up(); }
+                PresentationAwaiter.await(instrumentation, "Beim Drop muss die Aufgabe im neuen Fenster erscheinen",
+                        () -> !((TodayOverviewView) column.getParent()).hasPendingDrop()
+                                && column.row(first.key()) != null && column.index(first.key()) > 1, column);
+            }
             var persisted = keys(queue(app));
             assertTrue(persisted.indexOf(first.key()) > keys(initial).indexOf(first.key()) + 1);
             persisted.remove(first.key());

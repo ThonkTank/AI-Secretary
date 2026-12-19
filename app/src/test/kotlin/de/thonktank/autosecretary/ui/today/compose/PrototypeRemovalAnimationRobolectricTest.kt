@@ -161,6 +161,26 @@ class PrototypeRemovalAnimationRobolectricTest {
                     assertEquals("Compose pixels survive removal", SHEET, bitmap.getPixel(x + 100, y + 60))
                     assertEquals("Detached AndroidView pixels remain in the exit", NATIVE,
                         bitmap.getPixel(x + 40, y + 32))
+
+                    // Sample the emitted production drawable at controlled in-flight positions.
+                    // This is a pixel/geometry proof, not a wall-clock or device timing assertion.
+                    for (shift in listOf(40, -20)) {
+                        bitmap.eraseColor(android.graphics.Color.TRANSPARENT)
+                        drawable.move(shift.toFloat())
+                        drawable.draw(Canvas(bitmap))
+                        assertEquals("The detached native graphic moves with the frozen sheet", NATIVE,
+                            bitmap.getPixel(x + 40 + shift, y + 32))
+                        assertEquals("The recorded Compose sheet moves by the same amount", SHEET,
+                            bitmap.getPixel(x + 100 + shift, y + 60))
+                        val vacatedX = if (shift > 0) x + 5 else x + 115
+                        assertEquals("The vacated edge must not leave a second frozen sheet",
+                            android.graphics.Color.TRANSPARENT, bitmap.getPixel(vacatedX, y + 60))
+                    }
+                    bitmap.eraseColor(android.graphics.Color.TRANSPARENT)
+                    drawable.move(bitmap.width - drawable.visible.left)
+                    drawable.draw(Canvas(bitmap))
+                    assertEquals("At the off-screen endpoint no source pixels remain",
+                        android.graphics.Color.TRANSPARENT, bitmap.getPixel(x + 100, y + 60))
                 } finally { bitmap.recycle() }
             }
         } finally {
@@ -169,6 +189,20 @@ class PrototypeRemovalAnimationRobolectricTest {
             controller.pause().stop().destroy()
             shadowOf(Looper.getMainLooper()).idle()
         }
+    }
+
+    @Test fun listPlacementUsesOneViewportAndRejectsScrollOrReorder() {
+        val before = PrototypeListPlacement("controls" to 0,
+            linkedMapOf("controls" to 0, "source" to 60, "neighbour" to 150, "other" to 240))
+        val after = PrototypeListPlacement("controls" to 0,
+            linkedMapOf("controls" to 0, "neighbour" to 60, "other" to 150))
+        assertEquals(mapOf("neighbour" to 90, "other" to 90),
+            before.shiftsTo(after, setOf("source")))
+        assertTrue(before.shiftsTo(after.copy(anchor = "controls" to -20), setOf("source")).isEmpty())
+        assertTrue(before.shiftsTo(after.copy(anchor = "neighbour" to 0), setOf("source")).isEmpty())
+        val reordered = after.copy(offsets = linkedMapOf("controls" to 0, "other" to 60, "neighbour" to 150))
+        assertTrue(before.shiftsTo(reordered, setOf("source")).isEmpty())
+        assertTrue(before.shiftsTo(before, setOf("source")).isEmpty())
     }
 
     private companion object {

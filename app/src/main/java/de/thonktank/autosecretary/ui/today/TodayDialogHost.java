@@ -11,12 +11,13 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.presentation.management.TaskManagementActionSink;
 import de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
+import de.thonktank.autosecretary.presentation.today.NormalTaskActions;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.today.TodayRequest;
 import de.thonktank.autosecretary.presentation.today.TodayScreenState;
 import de.thonktank.autosecretary.presentation.today.TodayViewModel;
 
 import java.util.ArrayList;
-import java.util.function.Function;
 
 /** Owns the visible Android window for the current Today draft or request. */
 public final class TodayDialogHost {
@@ -25,7 +26,6 @@ public final class TodayDialogHost {
     private final StepEditorComposeHostView stepEditor;
     private final TodayViewModel todayViewModel;
     private final TaskManagementActionSink taskManagementActions;
-    private final Function<String, SwipeHeader> taskHeader;
     private final Runnable rejectPendingDrop;
     private final Runnable requestTimerPermissions;
     private String handledRequestId;
@@ -33,20 +33,20 @@ public final class TodayDialogHost {
 
     public TodayDialogHost(Activity activity, StepEditorComposeHostView stepEditor,
                            TodayViewModel todayViewModel, TaskManagementActionSink taskManagementActions,
-                           Function<String, SwipeHeader> taskHeader, Runnable rejectPendingDrop,
+                           Runnable rejectPendingDrop,
                            Runnable requestTimerPermissions,
                            Bundle savedState) {
         this.activity = activity;
         this.stepEditor = stepEditor;
         this.todayViewModel = todayViewModel;
         this.taskManagementActions = taskManagementActions;
-        this.taskHeader = taskHeader;
         this.rejectPendingDrop = rejectPendingDrop;
         this.requestTimerPermissions = requestTimerPermissions;
         if (savedState != null) handledRequestId = savedState.getString(VISIBLE_TODAY_REQUEST);
     }
 
-    public void render(boolean available, DayPalette palette) {
+    public void render(boolean available, DayPalette palette, TaskListCatalog catalog,
+                       boolean catalogLoading, boolean all) {
         todayViewModel.setStepDialogsAvailable(available);
         TodayScreenState current = todayViewModel.state().getValue();
         TodayRequest first = current.firstRequest();
@@ -59,14 +59,20 @@ public final class TodayDialogHost {
         }
         boolean showDraft = available && current.stepDialog != null && handledRequestId == null;
         stepEditor.bind(showDraft ? current.stepDialog : null, palette, todayViewModel);
-        if (!showDraft) handleTodayRequest(first, current);
+        if (!showDraft) handleTodayRequest(first, current, catalog, catalogLoading, all);
     }
 
-    private void handleTodayRequest(TodayRequest request, TodayScreenState todayState) {
+    private void handleTodayRequest(TodayRequest request, TodayScreenState todayState,
+                                    TaskListCatalog catalog, boolean catalogLoading, boolean all) {
         if (request == null) return;
         // A restored request retains its place in front, but needs a window from the new host.
         if (request.id.equals(handledRequestId) && todayRequestWindow != null
                 && todayRequestWindow.isShowing()) return;
+        // Do not freeze actions from an initial placeholder. Both owners publish
+        // their terminal read state; an empty or failed read is not a permanent wait.
+        if (request.kind == TodayRequest.Kind.TASK_MENU
+                && !request.target.item.isTask()
+                && (todayState.loading || (catalog.filter.active() && catalogLoading))) return;
         handledRequestId = request.id;
         if (request.kind == TodayRequest.Kind.ERROR) {
             rejectPendingDrop.run();
@@ -79,7 +85,6 @@ public final class TodayDialogHost {
             Toast.makeText(activity, request.message, Toast.LENGTH_LONG).show();
             acknowledgeRequest(request.id);
         } else if (request.kind == TodayRequest.Kind.TASK_MENU) {
-            var header = taskHeader.apply(request.target.item.key());
             var entries = new ArrayList<SwipeHeader.Action>();
             entries.add(new SwipeHeader.Action(R.string.task_edit,
                     () -> todayViewModel.dispatch(TodayAction.editTask(request.id))));
@@ -90,13 +95,20 @@ public final class TodayDialogHost {
                 TaskListControls.choosePriority(activity, TaskId.of(request.target.taskId),
                         taskManagementActions);
             }));
-            if (header != null) {
-                for (var gesture : new SwipeHeader.Action[]{header.right(), header.left()}) {
-                    if (gesture != null) entries.add(new SwipeHeader.Action(gesture.label(), () -> {
+            var row = NormalTaskActions.menuRow(todayState.today(), catalog, all, request.target.item.key());
+            if (row != null) {
+                var key = row.actionTarget.item.key();
+                var detail = NormalTaskActions.menuDetail(todayState.today(), all, key);
+                var focus = todayState.today().focus;
+                boolean expanded = focus != null && focus.actionTarget.item.key().equals(key);
+                if (expanded) detail = focus;
+                var right = NormalTaskActions.right(row, detail, expanded);
+                var left = NormalTaskActions.left(row);
+                for (var choice : new NormalTaskActions.Choice[]{right, left})
+                    if (choice != null) entries.add(new SwipeHeader.Action(choice.label(), () -> {
                         acknowledgeRequest(request.id);
-                        gesture.perform().run();
+                        StepActionDispatch.perform(activity, choice, todayViewModel::dispatch);
                     }));
-                }
             }
             String[] labels = new String[entries.size()];
             for (int i = 0; i < entries.size(); i++)
@@ -126,9 +138,9 @@ public final class TodayDialogHost {
                                     TodayAction.confirmCloseTask(request.id)))
                     .setOnCancelListener(dialog -> acknowledgeRequest(request.id)).show();
         } else if (request.kind == TodayRequest.Kind.CONFIRM_END_DAY) {
-            var execution = todayState.today().execution(request.target.item.key(), true);
             todayRequestWindow = new AlertDialog.Builder(activity).setTitle(R.string.today_end_day_question)
-                    .setMessage(activity.getString(execution != null && execution.hasDeferredSteps
+                    .setMessage(activity.getString(todayState.today().otherTasks.stream().anyMatch(task ->
+                            task.row.actionTarget.item.key().equals(request.target.item.key()) && task.hasDeferredSteps)
                             ? R.string.today_end_day_continue : R.string.today_end_day_message, request.title))
                     .setNegativeButton(R.string.cancel, (dialog, which) -> acknowledgeRequest(request.id))
                     .setPositiveButton(R.string.today_end_day, (dialog, which) ->

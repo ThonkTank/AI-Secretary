@@ -20,6 +20,7 @@ import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 import de.thonktank.autosecretary.presentation.today.TodayScreenState;
+import de.thonktank.autosecretary.presentation.today.TodayComposeHostView;
 import de.thonktank.autosecretary.ui.today.*;
 
 import android.content.Context;
@@ -54,12 +55,15 @@ public final class DashboardRenderer {
 
     private final EdgeAutoScroller.ScrollHost scrollHost;
     private TodayOverviewView overview;
+    private TodayComposeHostView composeToday;
+    private boolean previewRequested;
+    private boolean composeMounted;
     private TodayDetailControls detailControls;
     private String selectedKey;
     private TodayUiModel boundDashboard;
     private TaskListCatalog boundCatalog;
-    private Boolean boundOrder;
     private DayPalette boundPalette;
+    private Boolean boundOrder;
     private final java.util.EnumMap<NavigationDestination, TodayOverviewView.ScrollPosition> listPositions =
             new java.util.EnumMap<>(NavigationDestination.class);
     private CompletedTodayView completedToday;
@@ -86,14 +90,31 @@ public final class DashboardRenderer {
         style = new UiStyle(context);
     }
 
+    /** Temporary opt-in on the isolated instrumentation package only. No user-data release path. */
+    public void enableComposeTodayPreview() {
+        if (!BuildConfig.DEBUG || !"de.thonktank.autosecretary.test".equals(context.getPackageName()))
+            throw new IllegalStateException("Today Compose preview requires the isolated test app");
+        previewRequested = true;
+    }
+
     public void render(AppShellScreenState shell, TodayScreenState todayState,
-                       TaskManagementUiState taskManagementState,
+                       de.thonktank.autosecretary.presentation.management.TaskManagementScreenState managementState,
                        OptionsScreenState optionsState) {
-        if (mounted != shell.navigation) mount(shell.navigation);
+        TaskManagementUiState taskManagementState = managementState == null ? null : managementState.content;
+        boolean all = shell.navigation == NavigationDestination.ALL_TASKS;
+        boolean useCompose = previewRequested && shell.navigation.isTaskList()
+                && TodayComposeHostView.supports(todayState, all);
+        if (mounted != shell.navigation || composeMounted != useCompose) mount(shell.navigation, useCompose);
         if (shell.navigation.isTaskList()) {
-            bindToday(todayState, shell.palette,
-                    taskManagementState == null ? TaskListCatalog.empty() : taskManagementState.listCatalog,
-                    taskManagementState == null ? null : taskManagementState.presentation.priorityOrder);
+            TaskListCatalog catalog = taskManagementState == null ? TaskListCatalog.empty() : taskManagementState.listCatalog;
+            Boolean order = taskManagementState == null ? null : taskManagementState.presentation.priorityOrder;
+            if (composeMounted) {
+                selectedKey = todayState.today().focus == null ? null
+                        : todayState.today().focus.actionTarget.item.key();
+                composeToday.bind(todayState, shell.palette, catalog, order, all, todayActions,
+                        taskManagementActions, listActions, navigate, rewardAnchors,
+                        managementState != null && managementState.catalogLoading);
+            } else bindToday(todayState, shell.palette, catalog, order);
         }
         else if (shell.navigation == NavigationDestination.MANAGEMENT)
             taskManagement.bind(taskManagementState, shell.palette, taskManagementActions,
@@ -109,7 +130,8 @@ public final class DashboardRenderer {
             return;
         }
         List<View> leaves = new ArrayList<>();
-        if (overview != null && overview.isShown()) leaves.add(overview);
+        if (composeMounted && composeToday != null && composeToday.isShown()) leaves.add(composeToday);
+        else if (overview != null && overview.isShown()) leaves.add(overview);
         if (leaves.isEmpty()) {
             trace("editor-settled", "leaves=0");
             finished.run();
@@ -162,17 +184,24 @@ public final class DashboardRenderer {
             PresentationTrace.emit("dashboard-motion", kind, "leaves=" + count);
     }
 
-    private void mount(NavigationDestination destination) {
-        if (mounted != null && mounted.isTaskList())
+    private void mount(NavigationDestination destination, boolean useCompose) {
+        if (mounted != null && mounted.isTaskList() && !composeMounted && overview != null)
             listPositions.put(mounted, overview.scrollPosition(scroll));
+        if (composeToday != null && !useCompose) {
+            composeToday.closeTransientState();
+            composeToday.setVisibility(View.GONE);
+        }
+        if (composeMounted != useCompose) rewardAnchors.clearDynamic();
+        composeMounted = useCompose;
         if (detailControls != null) detailControls.hide();
         selectedKey = null;
         boundDashboard = null;
         boundCatalog = null;
         boundPalette = null;
+        boundOrder = null;
         content.removeAllViews();
         if (assistant != null) assistant.setVisibility(destination == NavigationDestination.ASSISTANT ? View.VISIBLE : View.GONE);
-        scroll.setVisibility(destination == NavigationDestination.MANAGEMENT || destination == NavigationDestination.ASSISTANT
+        scroll.setVisibility(useCompose || destination == NavigationDestination.MANAGEMENT || destination == NavigationDestination.ASSISTANT
                 ? View.GONE : View.VISIBLE);
         if (taskManagement != null) {
             if (destination != NavigationDestination.MANAGEMENT) taskManagement.closeTransientState();
@@ -180,8 +209,10 @@ public final class DashboardRenderer {
                     ? View.VISIBLE : View.GONE);
         }
         mounted = destination;
-        if (destination.isTaskList()) mountToday();
-        else if (destination == NavigationDestination.MANAGEMENT) {
+        if (destination.isTaskList()) {
+            if (useCompose) mountComposeToday();
+            else mountToday();
+        } else if (destination == NavigationDestination.MANAGEMENT) {
             content.setPadding(0, 0, 0, 0);
             if (taskManagement == null) {
                 taskManagement = new TaskManagementComposeHostView(context);
@@ -199,11 +230,11 @@ public final class DashboardRenderer {
             if (options == null) options = new OptionsView(context, optionsActions);
             content.addView(options, new LinearLayout.LayoutParams(-1, -2));
         }
-        if (destination.isTaskList())
+        if (destination.isTaskList() && !useCompose)
             androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
-                if (mounted == destination) overview.restorePosition(scroll, listPositions.get(destination));
+                if (mounted == destination && !composeMounted) overview.restorePosition(scroll, listPositions.get(destination));
             });
-        else if (destination != NavigationDestination.MANAGEMENT) scroll.scrollTo(0, 0);
+        else if (!destination.isTaskList() && destination != NavigationDestination.MANAGEMENT) scroll.scrollTo(0, 0);
     }
 
     public SecretaryComposeHostView assistant() {
@@ -228,22 +259,30 @@ public final class DashboardRenderer {
         }
     }
 
-    public SwipeHeader taskHeader(String key) {
-        return overview == null ? null : (SwipeHeader) overview.header(key);
-    }
 
     public void rejectPendingDrop() {
-        if (overview != null) overview.rejectPendingDrop();
+        if (composeMounted && composeToday != null) composeToday.rejectPendingDrop();
+        else if (overview != null) overview.rejectPendingDrop();
     }
 
     public void dispose() {
         if (detailControls != null) detailControls.hide();
+        if (composeToday != null) composeToday.dispose();
     }
 
     public boolean handleTodayBack() {
         if (mounted == null || !mounted.isTaskList() || selectedKey == null) return false;
         todayActions.emit(TodayAction.showOverview());
         return true;
+    }
+
+    private void mountComposeToday() {
+        if (composeToday == null) {
+            composeToday = new TodayComposeHostView(context);
+            composeToday.setId(R.id.today_compose_host);
+        }
+        ViewGroupParent.mountBesideScroll(scroll, content, composeToday);
+        composeToday.setVisibility(View.VISIBLE);
     }
 
     private void mountToday() {
@@ -279,8 +318,8 @@ public final class DashboardRenderer {
             boundDashboard = dashboard;
             boundCatalog = catalog;
             boundPalette = palette;
-            boolean all = mounted == NavigationDestination.ALL_TASKS;
             boundOrder = order;
+            boolean all = mounted == NavigationDestination.ALL_TASKS;
             boolean priority = TaskListStateOwner.priorityFor(all, order);
             listRule.setBackgroundColor(UiStyle.alpha(context.getColor(R.color.journal_canopy_edge), .60f));
             listControls.bind(all, order, catalog.filter, palette,

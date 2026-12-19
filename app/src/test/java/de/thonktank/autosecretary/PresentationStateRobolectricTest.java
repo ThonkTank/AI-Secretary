@@ -125,6 +125,7 @@ public final class PresentationStateRobolectricTest {
     private final RecordingLogger logger = new RecordingLogger();
     private final AtomicInteger ids = new AtomicInteger();
     private RuntimeException nextRewardFailure;
+    private RuntimeException nextCalendarFailure;
     private TodayViewModel viewModel;
     private TaskEditorViewModel editorViewModel;
     private PresentationInvalidationSource invalidationSource;
@@ -1207,6 +1208,112 @@ public final class PresentationStateRobolectricTest {
         assertNull(value().firstRequest());
     }
 
+    @Test public void restoredFilteredMenuWaitsForBothFreshReadsBeforeFreezingItsActions() {
+        assertRestoredMenu(true, false, false, false);
+        assertRestoredMenu(false, false, false, false);
+    }
+
+    @Test public void restoredMenuDoesNotInventGesturesForMissingOrFailedReads() {
+        assertRestoredMenu(true, true, false, false);
+        assertRestoredMenu(false, false, true, false);
+        assertRestoredMenu(true, false, false, true);
+    }
+
+    private void assertRestoredMenu(boolean todayFirst, boolean missing, boolean catalogFailure,
+                                    boolean todayFailure) {
+        var task = tasks.catalog.definitions.create(TaskDefinition.basic("Menüroutine " + ids.incrementAndGet(),
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Offener Schritt")));
+        SavedStateHandle todayHandle = new SavedStateHandle();
+        SavedStateHandle catalogHandle = new SavedStateHandle();
+        viewModel = newViewModel(todayHandle, new DirectExecutor());
+        var initialManagement = newTaskManagementViewModel(catalogHandle, destination -> { },
+                viewModel.taskList);
+        initialManagement.dispatch(TaskManagementAction.queryChanged("Menüroutine"));
+        var target = value().today().openTasks.stream()
+                .filter(item -> item.row.actionTarget.taskId.equals(task.value)).findFirst().orElseThrow().row.actionTarget;
+        viewModel.dispatch(TodayAction.openTaskMenu(target));
+        if (missing) initialManagement.dispatch(TaskManagementAction.queryChanged("Kein solcher Treffer"));
+        String requestId = value().firstRequest().id;
+        String occurrenceId = repository.today.openOccurrence(task).id;
+        assertEquals("OCCURRENCE:" + occurrenceId, target.item.key());
+        initialManagement.onCleared();
+        viewModel.onCleared();
+
+        // Fresh owners from the saved checkpoints, not a retained Activity ViewModel.
+        ManualExecutor todayWorker = new ManualExecutor();
+        ManualExecutor catalogWorker = new ManualExecutor();
+        if (todayFailure) nextCalendarFailure = new IllegalStateException("Today read failed");
+        viewModel = newViewModel(todayHandle, todayWorker);
+        de.thonktank.autosecretary.domain.repository.TaskCatalogQuery query = catalogFailure
+                ? () -> { throw new IllegalStateException("Catalog read failed"); }
+                : tasks.catalog.loadTaskCatalog;
+        var management = new TaskManagementViewModel(query, tasks.catalog.definitions,
+                tasks.catalog.moveScheduleEntry, tasks.catalog.transferTaskSteps,
+                new AndroidUiTextProvider(context), catalogHandle, catalogWorker,
+                invalidationSource, Runnable::run, destination -> { }, viewModel.taskList);
+        try (var controller = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup()) {
+            var activity = controller.get();
+            var host = new de.thonktank.autosecretary.ui.today.TodayDialogHost(activity,
+                    new de.thonktank.autosecretary.presentation.editor.StepEditorComposeHostView(activity),
+                    viewModel, management::dispatch, () -> { }, () -> { }, null);
+            var palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);
+            Runnable render = () -> {
+                var managementState = management.state().getValue();
+                host.render(true, palette, managementState.content.listCatalog,
+                        managementState.catalogLoading, false);
+            };
+            try {
+                assertEquals(requestId, value().firstRequest().id);
+                assertTrue(value().loading);
+                assertTrue(management.state().getValue().content.listCatalog.filter.active());
+                render.run();
+                Bundle before = new Bundle();
+                host.saveInstanceState(before);
+                assertTrue("No menu before either fresh read", before.isEmpty());
+
+                (todayFirst ? todayWorker : catalogWorker).runAll();
+                render.run();
+                Bundle partial = new Bundle();
+                host.saveInstanceState(partial);
+                assertTrue("No menu before both filtered reads", partial.isEmpty());
+                assertEquals(requestId, value().firstRequest().id);
+
+                (todayFirst ? catalogWorker : todayWorker).runAll();
+                render.run();
+                Bundle shown = new Bundle();
+                host.saveInstanceState(shown);
+                assertFalse("The restored request now owns a visible window", shown.isEmpty());
+                var menu = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+                assertNotNull(menu);
+                if (missing || catalogFailure || todayFailure) {
+                    assertEquals(3, menu.getListView().getAdapter().getCount());
+                } else {
+                    assertEquals(activity.getString(R.string.today_end_day), menu.getListView().getAdapter().getItem(3));
+                    assertEquals(activity.getString(R.string.swipe_tomorrow), menu.getListView().getAdapter().getItem(4));
+                }
+                assertFalse(management.state().getValue().catalogLoading);
+                if (catalogFailure) assertEquals(TaskManagementRequest.Kind.ERROR,
+                        management.state().getValue().firstRequest().kind);
+                menu.cancel();
+                ShadowLooper.idleMainLooper();
+                if (todayFailure) {
+                    assertEquals(TodayRequest.Kind.ERROR, value().firstRequest().kind);
+                    assertFalse(value().loading);
+                } else assertNull(value().firstRequest());
+                assertEquals(occurrenceId, repository.today.openOccurrence(task).id);
+                assertFalse(repository.steps.occurrenceSteps(occurrenceId).get(0).done);
+                assertTrue(repository.today.rewardBookings(occurrenceId).isEmpty());
+            } finally {
+                host.dismiss();
+            }
+        } finally {
+            management.onCleared();
+            viewModel.onCleared();
+            viewModel = null;
+            nextCalendarFailure = null;
+        }
+    }
+
     @Test public void displayPreferencesReprojectDashboardWithoutReloadingContent() {
         viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor());
 
@@ -1719,6 +1826,7 @@ public final class PresentationStateRobolectricTest {
         CalendarDataSource calendar = new CalendarDataSource() {
             @Override public CalendarResult loadToday() {
                 calendarLoads.incrementAndGet();
+                if (nextCalendarFailure != null) throw nextCalendarFailure;
                 return new CalendarResult.Success(DashboardFixtures.calendarEvents());
             }
 
