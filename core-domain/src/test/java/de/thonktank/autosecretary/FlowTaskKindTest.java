@@ -24,11 +24,11 @@ public final class FlowTaskKindTest {
                 task.editDefinition(definition("Bearbeitet"), 40),
                 task.editDefinition(definition("Bearbeitet"), 40, DATE.plusDays(1)),
                 task.afterPlanning(DATE.plusDays(2), 1),
-                task.withOccurrenceState(true, DATE.plusDays(3), DATE, DATE, true),
+                task.withOccurrenceState(true, DATE, DATE, true),
                 task.closeCondition(DATE), task.reopenCondition())) {
             assertEquals(TaskKind.FLOW, changed.kind);
             assertEquals(task.id, changed.id);
-            assertEquals(task.cadenceAnchorOn, changed.cadenceAnchorOn);
+            assertEquals(task.calendar.cadenceAnchorOn, changed.calendar.cadenceAnchorOn);
         }
     }
 
@@ -38,13 +38,13 @@ public final class FlowTaskKindTest {
                 DATE.minusDays(30), 456, true, 12, TaskBoundKind.N_TIMES, null, null,
                 0, null, "Notiz", MissedOccurrenceMode.ACCUMULATE);
         Task flow = original.withKind(TaskKind.FLOW);
-        assertEquals(original.remainingCount, flow.remainingCount);
-        assertEquals(original.nextDueOn, flow.nextDueOn);
-        assertEquals(original.cadenceAnchorOn, flow.cadenceAnchorOn);
+        assertEquals(original.calendar.remainingCount, flow.calendar.remainingCount);
+        assertEquals(original.calendar.nextDueOn, flow.calendar.nextDueOn);
+        assertEquals(original.calendar.cadenceAnchorOn, flow.calendar.cadenceAnchorOn);
         assertEquals(original.archived, flow.archived);
         assertEquals(original.hasCompletedOccurrence, flow.hasCompletedOccurrence);
         assertEquals(original.note, flow.note);
-        assertEquals(original.missedOccurrenceMode, flow.missedOccurrenceMode);
+        assertEquals(original.calendar.missedOccurrenceMode, flow.calendar.missedOccurrenceMode);
     }
 
     private TaskDefinition definition(String title) {

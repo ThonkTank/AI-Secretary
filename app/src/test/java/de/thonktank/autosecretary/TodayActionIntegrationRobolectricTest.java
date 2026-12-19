@@ -1072,7 +1072,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(target.id).state);
         assertEquals(xpBeforeHarvest + harvest.xp, repository.today.xp());
         int comboAfterHarvest = repository.today.combo(owner).points;
-        LocalDate cursor = repository.catalog.findTask(task).nextDueOn;
+        LocalDate cursor = repository.catalog.findTask(task).calendar.nextDueOn;
         var targetObligations = repository.resolvedComboObligations(
                 owner, harvestedSlot, target.id, day);
         var otherObligations = repository.openComboObligations(owner, otherSlot);
@@ -1107,7 +1107,7 @@ public final class TodayActionIntegrationRobolectricTest {
         assertEquals(other.scheduledOn, repository.today.findOccurrence(other.id).scheduledOn);
         assertFalse(repository.steps.findOccurrenceStep(otherStep).done);
         assertTrue(repository.today.rewardBookings(other.id).isEmpty());
-        assertEquals(cursor, repository.catalog.findTask(task).nextDueOn);
+        assertEquals(cursor, repository.catalog.findTask(task).calendar.nextDueOn);
 
         reopen();
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(target.id).state);

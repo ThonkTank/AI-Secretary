@@ -94,7 +94,7 @@ public final class TaskEditorFeatureRobolectricTest {
         assertEquals(2, firstRound.size());
         assertEquals(TaskSlot.MORNING, firstRound.get(0).slot);
         assertEquals(TaskSlot.EVENING, firstRound.get(1).slot);
-        assertEquals(Integer.valueOf(1), repository.catalog.allTasks().get(0).remainingCount);
+        assertEquals(Integer.valueOf(1), repository.catalog.allTasks().get(0).calendar.remainingCount);
         assertEquals(2, repository.dashboard().execute(TODAY).tasks.size());
 
         Occurrence morning = repository.today.findOccurrence(repository.catalog.allTasks().get(0).id,
@@ -109,7 +109,7 @@ public final class TaskEditorFeatureRobolectricTest {
         complete.completeOccurrence(firstRound.get(1).id);
         assertEquals(2, repository.dashboard().execute(TODAY).tasks.size());
         assertEquals(25, repository.today.xp());
-        assertEquals(TODAY.plusDays(1), repository.catalog.allTasks().get(0).nextDueOn);
+        assertEquals(TODAY.plusDays(1), repository.catalog.allTasks().get(0).calendar.nextDueOn);
     }
 
     @Test public void templateUpdateKeepsIdentityAndDoesNotMutateOpenSnapshot() {
@@ -175,7 +175,7 @@ public final class TaskEditorFeatureRobolectricTest {
                 TaskBoundKind.FOREVER, null, Arrays.asList(always, interval));
         repository.definitions(clock, ids).create(original);
         Task task = repository.catalog.allTasks().get(0);
-        assertEquals(TODAY, task.cadenceAnchorOn);
+        assertEquals(TODAY, task.calendar.cadenceAnchorOn);
 
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         closeOpenOccurrence();
@@ -191,7 +191,7 @@ public final class TaskEditorFeatureRobolectricTest {
                         StepAmount.none(), "")));
         repository.definitions(clock, ids).update(task.id, edited);
         repository = new RoomRepositoryFixture(database);
-        assertEquals(TODAY, repository.catalog.findTask(task.id).cadenceAnchorOn);
+        assertEquals(TODAY, repository.catalog.findTask(task.id).calendar.cadenceAnchorOn);
 
         clock.date = TODAY.plusDays(1);
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
@@ -224,7 +224,7 @@ public final class TaskEditorFeatureRobolectricTest {
         repository.definitions(clock, ids).create(everyThreeDays);
         Task task = repository.catalog.allTasks().get(0);
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
-        assertEquals(TODAY.plusDays(3), repository.catalog.findTask(task.id).nextDueOn);
+        assertEquals(TODAY.plusDays(3), repository.catalog.findTask(task.id).calendar.nextDueOn);
 
         clock.date = TODAY.plusDays(1);
         TaskDefinition everyFiveDays = new TaskDefinition("Intervall", null, TaskSlot.MORNING,
@@ -233,8 +233,8 @@ public final class TaskEditorFeatureRobolectricTest {
         repository.definitions(clock, ids).update(task.id, everyFiveDays);
 
         Task updated = repository.catalog.findTask(task.id);
-        assertEquals(TODAY.plusDays(1), updated.nextDueOn);
-        assertEquals(TODAY, updated.cadenceAnchorOn);
+        assertEquals(TODAY.plusDays(1), updated.calendar.nextDueOn);
+        assertEquals(TODAY, updated.calendar.cadenceAnchorOn);
     }
 
     private void closeOpenOccurrence() {

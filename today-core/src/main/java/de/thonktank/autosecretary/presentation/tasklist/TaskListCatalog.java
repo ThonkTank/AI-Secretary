@@ -47,7 +47,7 @@ public final class TaskListCatalog {
             if (filter.status == TaskListFilter.Status.ACTIVE && archived
                     || filter.status == TaskListFilter.Status.ARCHIVED && !archived) continue;
             inStatus += item.schedule.size();
-            if (!filter.recurrences.isEmpty() && !filter.recurrences.contains(task.recurrence)) continue;
+            if (!filter.recurrences.isEmpty() && !filter.recurrences.contains(task.calendar.recurrence)) continue;
             List<Integer> matches = matchingSteps(item.steps, needle);
             if (!needle.isEmpty() && matches.isEmpty() && !contains(task.title, needle)) continue;
             for (TaskScheduleEntry entry : item.schedule) {

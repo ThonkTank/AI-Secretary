@@ -70,7 +70,7 @@ public final class SettlePreviousPartialOccurrences {
         // last-minute widget write before replacing the old execution.
         pending.values().removeIf(row -> {
             Task task = tasks.get(row.taskId);
-            return task != null && task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
+            return task != null && task.calendar.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
                     && ledgers.getOrDefault(row.id, RewardLedger.EMPTY).hasActiveStepBookingOn(day);
         });
         if (pending.isEmpty()) return false;

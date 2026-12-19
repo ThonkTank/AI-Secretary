@@ -107,11 +107,11 @@ public final class CompletionArchitectureTest {
         ScheduleProjector projector = new ScheduleProjector();
 
         Task afterCompletion = projector.project(task, new ScheduleProjector.Input(false, latest.scheduledOn, latest.completedOn));
-        assertEquals(TODAY, afterCompletion.nextDueOn);
+        assertEquals(TODAY, afterCompletion.calendar.nextDueOn);
         assertFalse(afterCompletion.archived);
         Task afterUndo = projector.project(afterCompletion,
                 new ScheduleProjector.Input(true, null, null));
-        assertEquals(TODAY, afterUndo.nextDueOn);
+        assertEquals(TODAY, afterUndo.calendar.nextDueOn);
     }
 
     private static Task task(Recurrence recurrence) {

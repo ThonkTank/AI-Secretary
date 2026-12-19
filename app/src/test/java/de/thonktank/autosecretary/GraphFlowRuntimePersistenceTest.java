@@ -185,7 +185,7 @@ public final class GraphFlowRuntimePersistenceTest {
         var candidates = repository.flows.flowCandidates(task);
         assertEquals(List.of(prefix + first + ":EVENING", prefix + first.plusDays(1) + ":MORNING"),
                 candidates.stream().map(row -> row.sourceKey).toList());
-        assertEquals(DATE.plusDays(1), repository.catalog.findTask(task).nextDueOn);
+        assertEquals(DATE.plusDays(1), repository.catalog.findTask(task).calendar.nextDueOn);
         assertFalse(app.today.materializeDue.execute());
     }
 
@@ -200,7 +200,7 @@ public final class GraphFlowRuntimePersistenceTest {
         var error = assertThrows(IllegalStateException.class, app.today.materializeDue::execute);
         assertTrue(error.getMessage().contains("cadence anchor"));
         assertTrue(repository.flows.flowCandidates(task).isEmpty());
-        assertEquals(DATE, repository.catalog.findTask(task).nextDueOn);
+        assertEquals(DATE, repository.catalog.findTask(task).calendar.nextDueOn);
     }
 
     @Test public void planningAndPreviewFollowEdgesEvenWithStaleActivationAndManyDescendants() {

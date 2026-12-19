@@ -20,7 +20,7 @@ public final class AddTodayStep {
         private final String occurrenceId;
 
         private Context(Task task, Occurrence occurrence) {
-            once = task.recurrence == Recurrence.ONCE;
+            once = task.calendar.recurrence == Recurrence.ONCE;
             taskId = task.id;
             occurrenceId = occurrence.id;
         }

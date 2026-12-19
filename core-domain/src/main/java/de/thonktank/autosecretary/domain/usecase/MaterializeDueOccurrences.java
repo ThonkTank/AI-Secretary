@@ -5,10 +5,10 @@ import de.thonktank.autosecretary.MomentSource;
 import de.thonktank.autosecretary.SystemMomentSource;
 import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.Occurrence;
-import de.thonktank.autosecretary.domain.model.Task;
+import de.thonktank.autosecretary.domain.model.TaskCalendar;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.PlanningCatalog;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
@@ -31,7 +31,7 @@ import java.util.Set;
  * to separate components. This class owns only the transaction boundary and task-level order.
  */
 public final class MaterializeDueOccurrences {
-    private final CatalogRepository catalog;
+    private final PlanningCatalog catalog;
     private final StepRepository steps;
     private final TodayRepository today;
     private final TodayPlacementRepository placements;
@@ -41,14 +41,14 @@ public final class MaterializeDueOccurrences {
     private final MomentSource moments;
     private final FlowRepository flows;
 
-    public MaterializeDueOccurrences(CatalogRepository catalog, StepRepository steps,
+    public MaterializeDueOccurrences(PlanningCatalog catalog, StepRepository steps,
                               TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock, IdGenerator ids) {
         this(catalog, steps, today, placements, flows, transactions, clock,
                 new SystemMomentSource(), ids);
     }
 
-    public MaterializeDueOccurrences(CatalogRepository catalog, StepRepository steps,
+    public MaterializeDueOccurrences(PlanningCatalog catalog, StepRepository steps,
                               TodayRepository today, TodayPlacementRepository placements, FlowRepository flows,
                               TransactionRunner transactions, Clock clock,
                               MomentSource moments, IdGenerator ids) {
@@ -99,10 +99,8 @@ public final class MaterializeDueOccurrences {
     }
 
     private boolean materialize(LocalDate currentDate) {
-        List<Task> active = catalog.activeTasks();
-        List<TaskId> taskIds = new ArrayList<>();
-        for (Task task : active) taskIds.add(task.id);
-        TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntriesFor(taskIds));
+        List<TaskCalendar> active = catalog.activeCalendars();
+        TaskSchedule schedule = new TaskSchedule(catalog.activePlacements());
         var open = today.openWork();
         var occurrences = groupOccurrences(today.planningOccurrences(currentDate));
         List<DueDatePlanner.Plan> plans = DueDatePlanner.throughToday(
@@ -134,7 +132,7 @@ public final class MaterializeDueOccurrences {
         FlowCandidatePlan candidates = new FlowCandidatePlan(plans, flows);
         boolean changed = false;
         for (var plan : plans) {
-            Task task = plan.task;
+            TaskCalendar task = plan.task;
             if (task.kind == TaskKind.FLOW)
                 changed |= candidates.insert(task.id, schedule, currentDate, flows, ids, moments);
             else
@@ -148,15 +146,14 @@ public final class MaterializeDueOccurrences {
         return changed;
     }
 
-    private void apply(Task task, OccurrencePlanner.Changes writes) {
+    private void apply(TaskCalendar task, OccurrencePlanner.Changes writes) {
         for (Occurrence row : writes.missed) today.updateOccurrence(row);
         if (!writes.created.isEmpty()) today.insertOccurrences(writes.created);
         if (!writes.steps.isEmpty()) steps.insertOccurrenceSteps(writes.steps);
         if (!writes.obligations.isEmpty()) today.insertComboObligations(writes.obligations);
         if (writes.archive) {
             transactions.trackExecution(TransactionRunner.Owner.TASK, task.id.value);
-            catalog.updateTask(task.withOccurrenceState(true, null, task.lastScheduledOn,
-                    task.lastCompletedOn, task.hasCompletedOccurrence));
+            catalog.archiveOnce(task.id);
         }
     }
 

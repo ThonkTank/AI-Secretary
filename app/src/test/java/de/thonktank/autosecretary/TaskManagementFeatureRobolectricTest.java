@@ -580,7 +580,7 @@ public final class TaskManagementFeatureRobolectricTest {
                 .findFirst().orElseThrow();
         Task target = repository.catalog.allTasks().stream().filter(value -> value.title.equals("Archiv"))
                 .findFirst().orElseThrow();
-        repository.catalog.updateTask(target.withOccurrenceState(true, target.nextDueOn,
+        repository.catalog.updateTask(target.withOccurrenceState(true,
                 target.lastScheduledOn, target.lastCompletedOn, target.hasCompletedOccurrence));
         TaskStepTemplate moving = repository.steps.templates(source.id).get(0);
 
