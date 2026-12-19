@@ -653,6 +653,22 @@ bisherige ID zurück. Eine reine Umbenennung schreibt nur Titel und Quittung.
 [Rollback und Wiederholung](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 und [Graphbearbeitung](../../app/src/test/java/de/thonktank/autosecretary/FlowGraphEditorPersistenceTest.java)
 
+Der Ablaufeditor lädt beim Öffnen alle gemeinsamen Kapazitäten zur Auswahl.
+Beim Speichern liest [FlowCapacityEdit](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/FlowCapacityEdit.java)
+nur die verwendeten oder bearbeiteten IDs und prüft neu beanspruchte Namen am
+aktuellen Bestand. Unveränderte Zuordnungen verwenden das aktuelle Limit.
+Für den Entwurf bleibt ein Durchlauf über die mitgegebenen Ressourcen nötig.
+Der [Room-Katalog](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomCapacityCatalog.java)
+schreibt nur neue und geänderte Kapazitäten. Übernimmt eine andere Kapazität
+denselben Namen, gibt er den eindeutigen Namensschlüssel innerhalb der Transaktion
+vorübergehend frei. Auch bei einem Tausch bleiben die IDs und Bindungen erhalten.
+Bei einem Fehler werden Graph, Katalog und Speicherquittung zusammen zurückgerollt.
+
+Startangebote und Blattpositionen gehören zum `FlowOfferRepository`.
+Laufzeit, Tagesansicht und Monitor erhalten über `CapacityReader` ausschließlich
+Lesezugriff auf die angefragten Kapazitäten. Die Belegung stammt aus den
+eingefrorenen Läufen. [Abfrageumfang und aktuelle Limits](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
+
 Der normale Aufgabeneditor speichert den beim Öffnen gelesenen Ausgangsstand zusammen mit dem
 Entwurf in seiner privaten Sitzungsdatei. Beim Speichern vergleicht `SaveTaskConfiguration`
 Ausgangsstand, Entwurf und aktuelle Aufgabe innerhalb der Schreibtransaktion. Ein neuer Titel

@@ -31,7 +31,7 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.FlowRepository;
+import de.thonktank.autosecretary.domain.repository.FlowOfferRepository;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
 import de.thonktank.autosecretary.domain.steps.OpenStepOrder;
@@ -75,7 +75,7 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
     public final OccurrenceRepository today = this;
     public final RewardRepository rewards = this;
     public final TodayPlacementRepository placements = adapter(TodayPlacementRepository.class);
-    public final FlowRepository flows = adapter(FlowRepository.class);
+    public final FlowOfferRepository flows = adapter(FlowOfferRepository.class);
     public final TransactionRunner transactions = adapter(TransactionRunner.class);
     private Map<TaskId, Task> tasks = new LinkedHashMap<>();
     private Map<String, TaskStepTemplate> templates = new LinkedHashMap<>();
@@ -106,7 +106,7 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
     }
 
     public LoadDashboard dashboard() {
-        LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, rewards, flows,
+        LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, rewards, flows, ids -> List.of(),
                 adapter(FlowGraphRunRepository.class));
         return new LoadDashboard(catalog, steps, today, rewards, placements, transactions, graph,
                 new LoadTodayQueue(adapter(TodayQueueReader.class), placements, graph));

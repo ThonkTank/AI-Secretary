@@ -10,13 +10,15 @@ import java.util.function.Function;
 public final class LoadGraphFlowSheets {
     private final ExecutionStepReader steps;
     private final RewardReader rewards;
-    private final FlowRepository flows;
+    private final FlowOfferRepository flows;
+    private final CapacityReader capacities;
     private final FlowGraphRunRepository runs;
 
-    public LoadGraphFlowSheets(ExecutionStepReader steps, RewardReader rewards, FlowRepository flows,
+    public LoadGraphFlowSheets(ExecutionStepReader steps, RewardReader rewards, FlowOfferRepository flows, CapacityReader capacities,
                                FlowGraphRunRepository runs) {
         this.steps = steps;
         this.rewards = rewards;
+        this.capacities = capacities;
         this.flows = flows;
         this.runs = runs;
     }
@@ -125,7 +127,7 @@ public final class LoadGraphFlowSheets {
 
         var starts = flows.startsFor(seeds);
         for (var start : starts.values()) resourceIds.addAll(start.demand.units().keySet());
-        for (var resource : flows.capacityResourcesFor(new ArrayList<>(resourceIds)))
+        for (var resource : capacities.capacityResourcesFor(resourceIds))
             plan.resources.put(resource.id, resource);
         if (starts.isEmpty()) return plan;
         var capacity = occupancy.apply(plan.resources.values());

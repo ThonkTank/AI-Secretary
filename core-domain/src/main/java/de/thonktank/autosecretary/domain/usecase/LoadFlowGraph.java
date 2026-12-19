@@ -9,11 +9,11 @@ import java.util.*;
 public final class LoadFlowGraph {
     private final CatalogRepository tasks;
     private final StepTemplateReader steps;
-    private final FlowRepository resources;
+    private final CapacityCatalog resources;
     private final FlowGraphDefinitionRepository graphs;
     private final TransactionRunner transactions;
 
-    public LoadFlowGraph(CatalogRepository tasks, StepTemplateReader steps, FlowRepository resources,
+    public LoadFlowGraph(CatalogRepository tasks, StepTemplateReader steps, CapacityCatalog resources,
                          FlowGraphDefinitionRepository graphs, TransactionRunner transactions) {
         this.tasks = tasks; this.steps = steps; this.resources = resources;
         this.graphs = graphs; this.transactions = transactions;

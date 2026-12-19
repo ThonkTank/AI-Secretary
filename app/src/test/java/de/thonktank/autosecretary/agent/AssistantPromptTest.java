@@ -255,7 +255,7 @@ public class AssistantPromptTest {
                 "Aufgabennotiz", definitions));
         var placements = new RoomTodayPlacementRepository(database.todayPlacements());
         new MaterializeDueOccurrences(tasks, steps, today, placements,
-                new RoomFlowRepository(database), transactions, clock, ids).execute();
+                new RoomFlowOfferRepository(database), transactions, clock, ids).execute();
         var occurrence = today.openOccurrence(id, TaskSlot.MORNING);
         assertNotNull(occurrence);
         List<OccurrenceStep> execution = steps.occurrenceSteps(occurrence.id);

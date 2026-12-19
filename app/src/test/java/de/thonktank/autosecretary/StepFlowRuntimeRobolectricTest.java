@@ -344,7 +344,7 @@ public final class StepFlowRuntimeRobolectricTest {
     private int consumingUnits(String resourceId) {
         int result = 0;
         String name = resourceId.equals("washer") ? "Waschmaschine" : "Trockenplatz";
-        String id = repository.flows.capacityResources().stream().filter(value -> value.name.equals(name))
+        String id = repository.capacities.capacityResources().stream().filter(value -> value.name.equals(name))
                 .findFirst().orElseThrow().id;
         for (FlowGraphRun.Lease value : consumingResources())
             if (id.equals(value.resourceId)) result += value.units;

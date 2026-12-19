@@ -17,7 +17,8 @@ public final class GraphFlowRuntime implements FlowProgression {
     }
     private final CatalogRepository catalog;
     private final OccurrenceRepository today;
-    private final FlowRepository flows;
+    private final FlowOfferRepository flows;
+    private final CapacityReader capacities;
     private final FlowGraphDefinitionRepository definitions;
     private final FlowGraphRunRepository runs;
     private final TransactionRunner transactions;
@@ -30,10 +31,11 @@ public final class GraphFlowRuntime implements FlowProgression {
     private final RewardAccounting rewards;
 
     public GraphFlowRuntime(CatalogRepository catalog, ExecutionStepRepository steps, OccurrenceRepository today,
-                            FlowRepository flows, FlowGraphDefinitionRepository definitions,
+                            FlowOfferRepository flows, CapacityReader capacities, FlowGraphDefinitionRepository definitions,
                             FlowGraphRunRepository runs, TransactionRunner transactions,
                             Clock clock, MomentSource moments, IdGenerator ids, RewardAccounting rewards) {
         this.catalog = catalog; this.today = today; this.flows = flows;
+        this.capacities = capacities;
         this.definitions = definitions; this.runs = runs; this.transactions = transactions;
         this.commands = new DatedCommands(transactions, clock); this.moments = moments; this.ids = ids;
         execution = new FlowGraphExecution(ids);
@@ -170,7 +172,7 @@ public final class GraphFlowRuntime implements FlowProgression {
         if (candidates.isEmpty()) return false;
         Map<String, FlowGraphRun> current = new HashMap<>();
         for (var record : candidates) current.put(record.run.id, record.run);
-        FlowCapacity capacity = FlowCapacity.load(flows, runs, current.values());
+        FlowCapacity capacity = FlowCapacity.load(capacities, runs, current.values());
         boolean changed = false;
         boolean released;
         do {
@@ -195,7 +197,7 @@ public final class GraphFlowRuntime implements FlowProgression {
     }
 
     private FlowGraphExecution.Capacity capacity(FlowGraphRun run) {
-        return FlowCapacity.load(flows, runs, Collections.singletonList(run)).forRun(run);
+        return FlowCapacity.load(capacities, runs, Collections.singletonList(run)).forRun(run);
     }
 
     private long earnedTau(FlowGraphRun run, String sourceId) {

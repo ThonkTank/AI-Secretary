@@ -9,7 +9,7 @@ import de.thonktank.autosecretary.domain.model.TaskCalendar;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.repository.PlanningCatalog;
-import de.thonktank.autosecretary.domain.repository.FlowRepository;
+import de.thonktank.autosecretary.domain.repository.FlowOfferRepository;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
@@ -39,17 +39,17 @@ public final class MaterializeDueOccurrences {
     private final Clock clock;
     private final IdGenerator ids;
     private final MomentSource moments;
-    private final FlowRepository flows;
+    private final FlowOfferRepository flows;
 
     public MaterializeDueOccurrences(PlanningCatalog catalog, ExecutionStepRepository steps,
-                              OccurrenceRepository today, TodayPlacementRepository placements, FlowRepository flows,
+                              OccurrenceRepository today, TodayPlacementRepository placements, FlowOfferRepository flows,
                               TransactionRunner transactions, Clock clock, IdGenerator ids) {
         this(catalog, steps, today, placements, flows, transactions, clock,
                 new SystemMomentSource(), ids);
     }
 
     public MaterializeDueOccurrences(PlanningCatalog catalog, ExecutionStepRepository steps,
-                              OccurrenceRepository today, TodayPlacementRepository placements, FlowRepository flows,
+                              OccurrenceRepository today, TodayPlacementRepository placements, FlowOfferRepository flows,
                               TransactionRunner transactions, Clock clock,
                               MomentSource moments, IdGenerator ids) {
         this.catalog = catalog;

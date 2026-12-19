@@ -7,7 +7,7 @@ import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
-import de.thonktank.autosecretary.domain.repository.FlowRepository;
+import de.thonktank.autosecretary.domain.repository.CapacityReader;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -21,14 +21,14 @@ import java.util.Set;
 public final class LoadFlowRuns {
     private final FlowGraphRunRepository runs;
     private final CatalogRepository catalog;
-    private final FlowRepository flows;
+    private final CapacityReader capacities;
     private final TransactionRunner transactions;
 
     public LoadFlowRuns(FlowGraphRunRepository runs, CatalogRepository catalog,
-                        FlowRepository flows, TransactionRunner transactions) {
+                        CapacityReader capacities, TransactionRunner transactions) {
         this.runs = runs;
         this.catalog = catalog;
-        this.flows = flows;
+        this.capacities = capacities;
         this.transactions = transactions;
     }
 
@@ -50,7 +50,7 @@ public final class LoadFlowRuns {
         Map<TaskId, Task> tasks = new HashMap<>();
         for (Task task : catalog.tasksFor(new ArrayList<>(taskIds))) tasks.put(task.id, task);
         Map<String, CapacityResource> resources = new HashMap<>();
-        for (var resource : flows.capacityResourcesFor(new ArrayList<>(resourceIds)))
+        for (var resource : capacities.capacityResourcesFor(resourceIds))
             resources.put(resource.id, resource);
 
         List<FlowRunSummary> summaries = new ArrayList<>();
