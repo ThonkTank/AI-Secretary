@@ -55,8 +55,9 @@ public final class FlowRunSummary {
 
     /** A candidate blocked on capacity has not yet started a background run. */
     public static boolean isVisible(FlowGraphRun run, Task task) {
+        // The frozen graph has exactly one root. Every other action requires that root to be done.
         return task != null && !task.archived && !task.conditionDone
-                && run.steps.values().stream().anyMatch(step -> step.actionAtEpochMillis != null);
+                && run.steps.get(run.startStepId).actionAtEpochMillis != null;
     }
 
     public static FlowRunSummary from(FlowGraphRunRecord record, Task task,

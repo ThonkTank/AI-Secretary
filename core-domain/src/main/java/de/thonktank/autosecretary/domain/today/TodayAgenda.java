@@ -48,11 +48,8 @@ public final class TodayAgenda {
             return new Item(row, task, overdue, !task.conditionText.isEmpty(), values);
         }
 
-        public static Item flow(TodayQueue.Position row, FlowTaskSheet sheet, Set<String> held) {
-            List<Step> values = new ArrayList<>();
-            for (var offer : sheet.entries)
-                if (!held.contains(offer.targetId)) values.add(Step.offer(offer));
-            return new Item(row, sheet.task, false, false, values);
+        public static Item flow(TodayQueue.Position row, Task task, List<Step> steps) {
+            return new Item(row, task, false, false, new ArrayList<>(steps));
         }
     }
 
@@ -71,14 +68,8 @@ public final class TodayAgenda {
             this.done = done;
         }
 
-        private static Step offer(FlowTaskSheet.Entry offer) {
-            return switch (offer.kind) {
-                case COLLECTION -> new Step(offer.targetId, offer.title, StepAmount.none(), "", false);
-                case CANDIDATE -> new Step(offer.targetId, offer.title,
-                        offer.candidateTemplate.prescription.amount, offer.candidateTemplate.note, false);
-                case RUN_STEP -> new Step(offer.targetId, offer.title,
-                        offer.runStep.prescription.amount, offer.runStep.note, false);
-            };
+        public static Step offer(String id, String title, StepAmount amount, String note) {
+            return new Step(id, title, amount, note, false);
         }
     }
 

@@ -173,9 +173,22 @@ Für den Assistenten liefert `agenda(day)` die sichtbare Tagesfolge. Das Widget 
 über `focus(day)` die erste Karte, den nächsten Titel und die früheste Wartefrist
 aller angezeigten Läufe, auch wenn gerade keine Karte sichtbar ist. `AgendaSelection`
 lädt die Aufgabendetails und Schritte der ausgewählten Karten in derselben Transaktion.
-Für das Widget braucht nur die erste Karte Schrittdetails. Bei laufenden Abläufen
-werden nur die sichtbaren Angebote der ausgewählten Blätter nachgeladen. Die beiden
-kompakten Abfragen lesen keine XP-, Buchungs- oder Kombodaten.
+Für das Widget braucht nur die erste Karte Schrittdetails. Die beiden kompakten
+Abfragen lesen keine XP-, Buchungs- oder Kombodaten.
+
+Für Verschiebungen, Widget und Assistent liefert Room je gestartetem Lauf die
+verfügbaren Schritte und laufenden Wartezeiten in der gespeicherten Reihenfolge.
+Ein vollständig erledigter Lauf liefert eine Sammelaktion. Wer nur auf eine freie
+Kapazität wartet, hat noch keine Aktion. `FlowAgenda` behält die früheste Frist
+auch ohne sichtbare Karte. Nur ausgewählte offene Angebote brauchen Menge und Notiz.
+Der Titel stammt aus dem eingefrorenen Lauf. Kanten und vollständige Laufsnapshots
+braucht die Tagesfolge dabei nicht.
+
+`LoadGraphFlowSheets` bestimmt für Karten und Tagesfolge gemeinsam die Platzierungen
+und zulässigen Starts. Die Karten zählen die Belegung aus den bereits geladenen
+Läufen. Die Tagesfolge liest nur die Summen für benötigte Startressourcen. Auch ein
+ausgeblendeter aktiver Lauf belegt weiter Kapazität.
+[Vergleich mit der Kartenansicht und 1.000 Folgeschritten](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java) ·
 [Abfrageumfang und Tagesfolge](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
 und [Ablauffristen](../../app/src/test/java/de/thonktank/autosecretary/StepFlowRuntimeRobolectricTest.java)
 

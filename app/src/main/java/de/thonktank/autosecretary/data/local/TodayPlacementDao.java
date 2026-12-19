@@ -51,6 +51,23 @@ public interface TodayPlacementDao {
             + "AND taskKind='FLOW' AND archived=0 AND conditionDone=0")
     List<TaskEntity> actionableFlowTasks(String day);
 
+    class FlowRow {
+        public String taskId, slot, runId, seedTitle, stepId, stepTitle;
+        public Long readyAt;
+    }
+
+    // The chosen root is the only way into a run. A missing available step alone does
+    // not imply collection: a run can also be waiting exclusively for capacity.
+    @Query("SELECT r.taskId,r.slot,r.id AS runId,seed.text AS seedTitle,"
+            + "s.id AS stepId,s.text AS stepTitle,s.readyAtEpochMillis AS readyAt "
+            + "FROM step_flow_runs r JOIN flow_run_steps seed ON seed.id=r.startStepId "
+            + "LEFT JOIN flow_run_steps s ON s.runId=r.id AND s.state IN ('AVAILABLE','WAITING_TIME') "
+            + "WHERE r.collected=0 AND r.cancelled=0 AND seed.actionAtEpochMillis IS NOT NULL "
+            + "AND (s.id IS NOT NULL OR NOT EXISTS "
+            + "(SELECT 1 FROM flow_run_steps u WHERE u.runId=r.id AND u.state!='DONE')) "
+            + "ORDER BY r.queueOrder,r.createdAtEpochMillis,r.id,s.position")
+    List<FlowRow> flowRows();
+
     String OPEN_OCCURRENCE_MARKER = "r.kind='OCCURRENCE' AND EXISTS "
             + "(SELECT 1 FROM occurrences o WHERE o.id=r.ownerId AND o.state='OPEN')";
 
