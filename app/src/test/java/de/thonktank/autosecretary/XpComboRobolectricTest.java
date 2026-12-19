@@ -225,6 +225,7 @@ public final class XpComboRobolectricTest {
                 + "SELECT 'prior-'||n,taskId,scheduledOn,state,sortOrder,completedOn,slot,kind,"
                 + "'carry:'||CASE WHEN n=1 THEN id ELSE 'prior-'||(n-1) END FROM occurrences,seq WHERE id=?",
                 new Object[]{first.id});
+        obligationWrites.clear();
         occurrenceReads.set(0);
         commands.steps.recordRepetitionResult(step.id, 5);
         assertEquals(2, occurrenceReads.get());
@@ -233,6 +234,14 @@ public final class XpComboRobolectricTest {
         commands.steps.correctRepetitionResult(step.id, 0, 0);
         assertEquals(2, occurrenceReads.get());
         assertEquals(3, repository.openComboObligations(step.comboOwnerId, first.slot).size());
+        assertEquals(2, obligationWrites.size());
+        // A lookup by account alone would also visit every other open date of this step.
+        for (var query : obligationWrites) {
+            try (var plan = sql.query(query)) {
+                assertTrue(plan.moveToFirst());
+                assertTrue(plan.getString(3), plan.getString(3).contains("occurrenceId=?"));
+            }
+        }
     }
 
     @Test public void brokenCarryLinksNeverFallBackToAnotherExecution() {

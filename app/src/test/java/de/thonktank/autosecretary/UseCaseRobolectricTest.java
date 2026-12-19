@@ -714,7 +714,7 @@ public final class UseCaseRobolectricTest {
     }
 
     @Test public void assignmentWritesReserveBindingsAcrossBothBatchBoundaries() {
-        assertAssignmentBatches(null, 998, 3);
+        assertAssignmentBatches(null, 994, 7);
         assertAssignmentBatches(TaskSlot.MORNING, 997, 4);
     }
 

@@ -28,6 +28,8 @@ import java.util.Map;
 
 /** Room adapter for occurrences, materialization, rewards, combos and obligations. */
 public final class RoomTodayRepository implements TodayRepository {
+    private static final List<String> ALL_SLOTS = java.util.Arrays.stream(TaskSlot.values())
+            .map(slot -> slot.storageCode).collect(java.util.stream.Collectors.toList());
     private final AppDatabase database;
     private final TodayDao dao;
     private final RoomIdQueries idQueries;
@@ -248,12 +250,12 @@ public final class RoomTodayRepository implements TodayRepository {
     @Override public void resolveAssignedObligations(List<String> owners, String occurrenceId,
                                                      TaskSlot collapseSlot, LocalDate resolvedOn) {
         requireTransaction();
-        // Reserve bindings for the day, execution and optional original slot.
-        int batch = RoomIdQueries.LIMIT - (collapseSlot == null ? 2 : 3);
+        // Reserve the day, execution and either all slots or the original slot.
+        int batch = RoomIdQueries.LIMIT - 2 - (collapseSlot == null ? ALL_SLOTS.size() : 1);
         for (int start = 0; start < owners.size(); start += batch) {
             var ids = owners.subList(start, Math.min(start + batch, owners.size()));
             if (collapseSlot == null)
-                dao.resolveDirectObligations(ids, occurrenceId, resolvedOn.toString());
+                dao.resolveDirectObligations(ids, ALL_SLOTS, occurrenceId, resolvedOn.toString());
             else
                 dao.resolveCollapsedObligations(ids, occurrenceId, collapseSlot.storageCode, resolvedOn.toString());
         }
@@ -261,10 +263,7 @@ public final class RoomTodayRepository implements TodayRepository {
 
     @Override public void reopenObligations(String ownerId, String occurrenceId, LocalDate resolvedOn) {
         requireTransaction();
-        // Bind the index prefix across all placements, including those moved since scheduling.
-        List<String> slots = new ArrayList<>();
-        for (TaskSlot slot : TaskSlot.values()) slots.add(slot.storageCode);
-        dao.reopenObligations(ownerId, slots, occurrenceId, resolvedOn.toString());
+        dao.reopenObligations(ownerId, ALL_SLOTS, occurrenceId, resolvedOn.toString());
     }
 
     private static List<ComboObligation> mapObligations(List<ComboObligationEntity> rows) {

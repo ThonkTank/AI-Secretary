@@ -210,16 +210,17 @@ public interface TodayDao {
     String RESOLVE_OPEN = "UPDATE combo_obligations SET state='RESOLVED', resolvedOn=:day "
             + "WHERE state='OPEN' AND ownerId IN (:owners) ";
 
-    // Without the slot alternative SQLite can seek directly by occurrence even in a long backlog.
-    @Query(RESOLVE_OPEN + "AND occurrenceId=:occurrenceId")
-    void resolveDirectObligations(List<String> owners, String occurrenceId, String day);
+    // Bind the index prefix through occurrenceId even after the execution changed slots.
+    String DIRECT_BINDING = "AND slot IN (:slots) AND occurrenceId=:occurrenceId";
+
+    @Query(RESOLVE_OPEN + DIRECT_BINDING)
+    void resolveDirectObligations(List<String> owners, List<String> slots, String occurrenceId, String day);
 
     @Query(RESOLVE_OPEN + "AND (occurrenceId=:occurrenceId OR slot=:collapseSlot)")
     void resolveCollapsedObligations(List<String> owners, String occurrenceId, String collapseSlot, String day);
 
     @Query("UPDATE combo_obligations SET state='OPEN', resolvedOn=NULL "
-            + "WHERE state='RESOLVED' AND ownerId=:ownerId AND slot IN (:slots) "
-            + "AND occurrenceId=:occurrenceId AND resolvedOn=:day")
+            + "WHERE state='RESOLVED' AND ownerId=:ownerId " + DIRECT_BINDING + " AND resolvedOn=:day")
     void reopenObligations(String ownerId, List<String> slots, String occurrenceId, String day);
 
     @Query("SELECT * FROM combo_obligations WHERE occurrenceId=:occurrenceId AND ownerId=:ownerId "
