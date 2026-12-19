@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider;
 import de.thonktank.autosecretary.data.local.OccurrenceStepEntity;
 import de.thonktank.autosecretary.data.local.RepetitionResultEntity;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
+import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.domain.model.FlowCandidate;
 import de.thonktank.autosecretary.domain.model.FlowDelayPolicy;
@@ -913,7 +914,7 @@ public final class UseCaseRobolectricTest {
         List<String> owners = new ArrayList<>();
         for (int i = 0; i < count; i++) owners.add(occurrence + "-owner-" + i);
         var obligations = List.of(owners.get(0), owners.get(count - 1)).stream().map(owner ->
-                de.thonktank.autosecretary.domain.model.ComboObligation.open(owner, task,
+                ComboObligation.open(owner, task,
                         ComboProgress.Kind.STEP, TaskSlot.MORNING, TODAY, occurrence)).toList();
         repository.today.insertComboObligations(obligations);
         obligationWriteBinds.clear();
@@ -961,6 +962,84 @@ public final class UseCaseRobolectricTest {
         assertEquals(List.of(6, 6, 10), reads);
         assertEquals(1000, repository.today.openOccurrences().size());
         assertEquals(0, repository.today.xp());
+    }
+
+    @Test public void rolloverReadsSharedAccountsAndFinalScheduleOnceAcrossPositiveExecutions() {
+        var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+        List<Integer> reads = new ArrayList<>();
+        for (int count : List.of(1, 40)) {
+            TaskId task = repository.definitions(clock, ids).create(TaskDefinition.basic(
+                    "Training", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+            for (int day = 1; day <= count; day++) addPastResult(task, count + day, 5);
+            queries.clear();
+            assertTrue(settlement.execute());
+            // Room asks for changes() after each update. This counts reads of application data.
+            reads.add((int) queries.stream().filter(sql -> !sql.equals("SELECT changes()")).count());
+            assertEquals(TODAY.minusDays(count + 1), repository.catalog.findTask(task).lastScheduledOn);
+            assertEquals(2 * count, repository.today.combo(ComboProgress.taskOwner(task)).points);
+            assertTrue(repository.today.openOccurrences(task).isEmpty());
+        }
+        assertEquals(List.of(9, 9), reads);
+        assertEquals(82, repository.today.combo("step:shared").points);
+        assertFalse(settlement.execute());
+    }
+
+    @Test public void settlementSharesOriginsAcrossStepsAndHarvestAndProjectsOnlyAfterAllWrites() {
+        var sql = database.getOpenHelper().getWritableDatabase();
+        List<TaskId> tasks = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            var id = partialRoutine(1);
+            var row = repository.today.findOccurrence(id);
+            tasks.add(row.taskId);
+            String origin = "source-" + i;
+            sql.execSQL("UPDATE occurrences SET sourceKey=? WHERE id=?", new Object[]{"carry:" + origin, id});
+            repository.today.insertOccurrence(new Occurrence(origin, row.taskId, row.scheduledOn,
+                    OccurrenceState.ENDED_FOR_TODAY, i, row.scheduledOn));
+            var step = repository.steps.occurrenceSteps(id).get(0);
+            repository.today.insertComboObligations(List.of(
+                    ComboObligation.open(step.comboOwnerId, row.taskId, ComboProgress.Kind.STEP,
+                            row.slot, row.scheduledOn, origin),
+                    ComboObligation.open(ComboProgress.taskOwner(row.taskId), row.taskId,
+                            ComboProgress.Kind.TASK, row.slot, row.scheduledOn, origin)));
+        }
+        var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+        sql.execSQL("CREATE TRIGGER reject_projection BEFORE UPDATE ON tasks "
+                + "WHEN NEW.id='" + tasks.get(39).value + "' BEGIN SELECT RAISE(ABORT,'projection'); END");
+        org.junit.Assert.assertThrows(RuntimeException.class, () -> settlement.execute());
+        assertEquals(0, repository.today.xp());
+        assertEquals(80, repository.today.openComboObligations().size());
+        assertEquals(40, repository.today.openOccurrences().size());
+        assertNull(repository.catalog.findTask(tasks.get(0)).lastCompletedOn);
+
+        sql.execSQL("DROP TRIGGER reject_projection");
+        queries.clear();
+        assertTrue(settlement.execute());
+        assertEquals(10, queries.stream().filter(query -> !query.equals("SELECT changes()")).count());
+        assertEquals(120, repository.today.xp());
+        assertTrue(repository.today.openComboObligations().isEmpty());
+        for (TaskId id : tasks) assertEquals(TODAY, repository.catalog.findTask(id).lastCompletedOn);
+        assertFalse(settlement.execute());
+    }
+
+    @Test public void scheduleInputsRespectBindLimitAndPairDatesFromOneNonFlowHarvest() {
+        var task = repository.definitions(clock, ids).create(TaskDefinition.basic(
+                "Projektion", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of()));
+        var latest = TODAY.minusDays(5);
+        repository.today.insertOccurrences(List.of(
+                new Occurrence("recent", task, latest, OccurrenceState.HARVESTED_WITH_MISSED_STEPS, 1, TODAY),
+                new Occurrence("old", task, TODAY.minusDays(2), OccurrenceState.COMPLETED, 2, TODAY.minusDays(1)),
+                new Occurrence("ended", task, TODAY, OccurrenceState.ENDED_FOR_TODAY, 3, TODAY),
+                Occurrence.flowStep("open-flow", task, TODAY, TaskSlot.MORNING, 1, "flow", 0),
+                Occurrence.flowStep("done-flow", task, TODAY, TaskSlot.MORNING, 2, "flow", 1).complete(TODAY)));
+        List<TaskId> keys = new ArrayList<>();
+        for (int i = 0; i < 997; i++) keys.add(TaskId.of("absent-" + i));
+        keys.add(task);
+        queries.clear();
+        var input = repository.today.scheduleInputs(keys).get(task);
+        assertEquals(2, queries.size());
+        assertFalse(input.hasOpen);
+        assertEquals(latest, input.scheduledOn);
+        assertEquals(TODAY, input.completedOn);
     }
 
     @Test public void rolloverKeepsCandidateOrderAndRollsBackEarlierWorkOnLaterFailure() {

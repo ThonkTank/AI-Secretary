@@ -31,10 +31,10 @@ abstract class CompletionSnapshot {
     }
 
     /** Only commands that can post step rewards require per-step balances. */
-    static final class Batch extends CompletionSnapshot {
+    static final class Before extends CompletionSnapshot {
         final RewardLedger ledger;
 
-        Batch(Occurrence occurrence, Task task, LocalDate day, List<OccurrenceStep> steps, RewardLedger ledger) {
+        Before(Occurrence occurrence, Task task, LocalDate day, List<OccurrenceStep> steps, RewardLedger ledger) {
             super(occurrence, task, day, steps);
             this.ledger = ledger;
         }
@@ -45,7 +45,7 @@ abstract class CompletionSnapshot {
         final List<RewardBooking> bookings;
         final RewardLedger.HarvestBalance balance;
 
-        Result(Batch before, List<OccurrenceStep> steps, List<RewardBooking> bookings) {
+        Result(Before before, List<OccurrenceStep> steps, List<RewardBooking> bookings) {
             super(before.occurrence, before.task, before.day, steps);
             this.bookings = Collections.unmodifiableList(bookings);
             this.balance = before.ledger.afterSteps(occurrence.id, bookings);

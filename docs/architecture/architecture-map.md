@@ -139,9 +139,27 @@ enthält auch den Schutz durch eine Zurückstellung der Ausführung oder eines S
 Der Transaktionsbesitzer erfasst die Timer aller Kandidaten gemeinsam. Für ungeschützte
 Ausführungen lädt die Abrechnung Aufgaben und Schrittsalden gebündelt. Bei `ACCUMULATE`
 bleiben Rückstände mit aktiver Schrittbuchung am Planungstag offen. Erst für die übrigen
-Kandidaten lädt sie Schritte und Ergebnisse. Die Abrechnung behält die Kandidatenreihenfolge
-bei, weil mehrere Ausführungen dieselben Kombo-Konten verändern können. Ein Fehler
-rollt den gesamten Durchlauf zurück.
+Kandidaten lädt sie Schritte und Ergebnisse.
+
+[CompletionBatch](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/CompletionBatch.java)
+verarbeitet alle Kandidaten in ihrer ursprünglichen Reihenfolge. Der manuelle Abschluss
+verwendet denselben Pfad für eine Ausführung. Innerhalb der Schreibtransaktion lädt
+`RewardAccounting.Batch` die beteiligten Konten und die Ursprünge fortgesetzter
+Ausführungen in Gruppen. Die erste Kopfbuchung liest den Gesamtstand. Jede weitere
+Buchung verwendet die bereits fortgeschriebenen XP und Kombopunkte. Die einzelnen
+Buchungen und ihre Kennungen bleiben erhalten.
+
+Erst nach den Abschlüssen erhält der `ScheduleProjector` je betroffener Aufgabe
+den Offenstatus und das Datumspaar der letzten Ernte. Bei gleichem Abschlussdatum
+zählt der spätere geplante Termin. Ablaufschritte zählen für beide Angaben nicht.
+So schreibt der Abschluss den Aufgabenstand einmal je Aufgabe und lässt den
+Planungsfortschritt unverändert. Ein Fehler bis zum letzten Update rollt den gesamten
+Durchlauf zurück. Beim Wiederholen beginnen die Berechnungen mit dem gespeicherten Stand.
+
+Die Zahl der Leseabfragen wächst an den SQLite-Parametergrenzen. SQLite verarbeitet
+weiterhin die zugehörigen Historien und Vorgängerketten. Die Zahl der Buchungen
+wächst mit der tatsächlich abgerechneten Arbeit.
+[Abfragegrenzen, Reihenfolge und Rollback](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
 Beim Rückgängigmachen von „Für heute beenden“ im Modus
 `COLLAPSE` zählt jede offene Ausführung derselben Aufgabe im selben Tagesabschnitt,
@@ -385,7 +403,7 @@ Der Auftrag gibt die berechnete Reihenfolge nach dem Schreiben direkt zurück.
 Die [Room-Vergleichstests](../../app/src/test/java/de/thonktank/autosecretary/StepExecutionReadTest.java)
 prüfen Buchungen gegen die vollständige Historie, Abfragepläne und die gespeicherte Reihenfolge.
 
-Bei einem Sammelabschluss hält `CompletionSnapshot.Batch` Aufgabe, Ausführung, Tag, Schritte
+Bei einem Sammelabschluss hält `CompletionSnapshot.Before` Aufgabe, Ausführung, Tag, Schritte
 und `RewardLedger` innerhalb der Transaktion zusammen. Room liefert je wirksamer Ausführung
 und Schritt die vorzeichenbehafteten XP und Kombopunkte, den letzten gesetzten Gefäßplan
 und den Tag des letzten aktiven Originals. Eine Gegenbuchung zählt dafür nur beim selben
@@ -447,7 +465,7 @@ kann damit keinen anderen offenen Tag erfüllen. „Zusammenfassen“ berücksic
 den bisherigen Rückstand der ursprünglichen Tageszeit. Später direkt derselben Ausführung
 zugeordnete Termine bleiben auch nach einem Wechsel der Tageszeit erreichbar.
 
-Room folgt einer Fortsetzung in einer rekursiven Abfrage. Fehlende, zyklische oder
+Room folgt den Vorgängerketten einer Gruppe in einer rekursiven Abfrage. Fehlende, zyklische oder
 fachlich fremde Vorgänger liefern keinen Ursprung und lösen keinen Termin auf.
 In derselben Transaktion wie die XP-Buchung wechselt Room den Zustand aller
 passenden offenen Termine je Kontengruppe mit einem Update. Rückgängig öffnet

@@ -104,14 +104,13 @@ public final class CompletionArchitectureTest {
         Task task = task(Recurrence.DAILY);
         Occurrence latest = occurrence("done", OccurrenceState.COMPLETED, TODAY,
                 OccurrenceKind.SCHEDULED, TODAY.minusDays(1));
-        Occurrence reopened = latest.reopen();
         ScheduleProjector projector = new ScheduleProjector();
 
-        Task afterCompletion = projector.project(task, new ScheduleProjector.Input(null, latest));
+        Task afterCompletion = projector.project(task, new ScheduleProjector.Input(false, latest.scheduledOn, latest.completedOn));
         assertEquals(TODAY, afterCompletion.nextDueOn);
         assertFalse(afterCompletion.archived);
         Task afterUndo = projector.project(afterCompletion,
-                new ScheduleProjector.Input(reopened, null));
+                new ScheduleProjector.Input(true, null, null));
         assertEquals(TODAY, afterUndo.nextDueOn);
     }
 

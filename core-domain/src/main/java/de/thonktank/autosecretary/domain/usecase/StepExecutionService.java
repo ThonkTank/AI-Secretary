@@ -7,11 +7,9 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.SetResult;
-import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
-import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 import de.thonktank.autosecretary.domain.today.AdvanceTodayStepResult;
 import de.thonktank.autosecretary.domain.today.StepExecutionResult;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
@@ -19,12 +17,9 @@ import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.usecase.RewardAccounting.ResultAction;
 
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
 
 /** Transactional owner of step progress, step completion rewards and execution ordering. */
 public final class StepExecutionService {
@@ -206,33 +201,6 @@ public final class StepExecutionService {
         return result.receipt;
     }
 
-    enum CompletionInput { FILL_PLANNED, POSITIVE_ACTUALS }
-
-    CompletionSnapshot.Result completeBatch(CompletionSnapshot.Batch before, CompletionInput input,
-                                             Set<String> held, Supplier<String> transactionIds) {
-        Occurrence occurrence = before.occurrence;
-        if (occurrence.kind == OccurrenceKind.FLOW_STEP)
-            throw new IllegalArgumentException("Graph steps require their runtime transition");
-        List<OccurrenceStep> after = new ArrayList<>(before.steps.size());
-        List<OccurrenceStep> completed = new ArrayList<>();
-        for (OccurrenceStep step : before.steps) {
-            if (step.done || held.contains(step.id)
-                    || (input == CompletionInput.POSITIVE_ACTUALS && !step.hasPositivePartialResult())
-                    || (step.repetitionProgress == null && before.ledger.hasActiveStep(step.id))) {
-                after.add(step);
-                continue;
-            }
-            OccurrenceStep next = input == CompletionInput.FILL_PLANNED && step.repetitionProgress != null
-                    ? step.fillPlannedResults() : states.completeStep(occurrence, step);
-            steps.updateExecutionProgress(step, next);
-            completed.add(next);
-            after.add(next);
-        }
-        // Each ID is visited once, so a sibling's posting cannot alter its prior step balance.
-        return new CompletionSnapshot.Result(before, after,
-                rewards.confirmCompleted(before, completed, transactionIds));
-    }
-
     private RewardReceipt recordReward(Occurrence occurrence, OccurrenceStep step, ResultAction action, LocalDate day) {
         return rewards.recordStep(occurrence, step, newId(), day, action);
     }
@@ -241,16 +209,10 @@ public final class StepExecutionService {
         if (occurrence == null || occurrence.state != OccurrenceState.OPEN) return;
         if (occurrence.kind == OccurrenceKind.FLOW_STEP) return;
         if (steps.hasOpenSteps(occurrence.id) || today.vesselXp(occurrence.id) != 0) return;
-        closeZeroOccurrence(occurrence, catalog.findTask(occurrence.taskId), day);
-    }
-
-    void closeZeroOccurrence(Occurrence occurrence, Task task, LocalDate day) {
-        if (task == null) return;
-        rewards.resolveTask(task, occurrence, day);
-        today.updateOccurrence(states.completeOccurrence(occurrence, day));
-        catalog.updateTask(new ScheduleProjector().project(task, new ScheduleProjector.Input(
-                today.earliestOpenOccurrence(task.id),
-                today.latestCompletedOccurrence(task.id))));
+        var task = catalog.findTask(occurrence.taskId);
+        var batch = new CompletionBatch(today, steps, rewards, states);
+        batch.closeZero(occurrence, task, day);
+        batch.projectSchedules(catalog);
     }
 
     private RewardReceipt undoStep(Occurrence occurrence, OccurrenceStep step, LocalDate day) {

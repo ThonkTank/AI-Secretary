@@ -13,6 +13,7 @@ import de.thonktank.autosecretary.domain.model.RewardPosting;
 import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 
 import java.time.LocalDate;
 import java.util.Collections;
@@ -41,7 +42,8 @@ public interface TodayRepository extends DashboardReader {
     List<Occurrence> planningOccurrences(LocalDate day);
     List<Occurrence> pendingAccumulatedCarries(LocalDate day);
     Occurrence earliestOpenOccurrence(TaskId taskId);
-    Occurrence latestCompletedOccurrence(TaskId taskId);
+    /** Final non-flow state per task, latest harvest ordered by completion day then scheduled day. */
+    Map<TaskId, ScheduleProjector.Input> scheduleInputs(List<TaskId> taskIds);
     /** Most recent genuine task schedule date, including dates collapsed into one execution. */
     Map<TaskId, LocalDate> lastPlannedOn(List<TaskId> taskIds);
     void assignRewardBookings(String occurrenceStepId, String occurrenceId);
@@ -70,8 +72,8 @@ public interface TodayRepository extends DashboardReader {
     /** Distinct open dates in ascending order per account, through the inclusive cutoff. */
     Map<String, List<LocalDate>> openObligationDates(LocalDate through);
     void insertComboObligations(List<ComboObligation> obligations);
-    /** Follow carry links within this task and schedule date. Broken links and cycles have no source. */
-    Occurrence carrySource(String predecessorId, TaskId taskId, LocalDate scheduledOn);
+    /** Follow each stored chain within the same task and date. Broken links and cycles have no entry. */
+    Map<String, Occurrence> scheduledOrigins(List<String> occurrenceIds);
     /** Resolve open direct bindings and, only in COLLAPSE, the original slot's outstanding group. */
     void resolveAssignedObligations(List<String> owners, String occurrenceId, TaskSlot collapseSlot,
                                     LocalDate resolvedOn);

@@ -68,25 +68,18 @@ public final class SettlePreviousPartialOccurrences {
 
         // Work recorded today belongs to today's backlog. COLLAPSE still settles a
         // last-minute widget write before replacing the old execution.
-        Map<String, RewardLedger> eligible = new HashMap<>();
-        for (Occurrence row : pending.values()) {
+        pending.values().removeIf(row -> {
             Task task = tasks.get(row.taskId);
-            var ledger = ledgers.getOrDefault(row.id, RewardLedger.EMPTY);
-            if (task != null && task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
-                    && ledger.hasActiveStepBookingOn(day)) continue;
-            eligible.put(row.id, ledger);
-        }
-        if (eligible.isEmpty()) return false;
-        var groups = OccurrenceStep.byOccurrence(
-                steps.occurrenceStepsFor(new ArrayList<>(eligible.keySet())));
-        // Only execution-local inputs are independent. Shared accounts advance in candidate order.
-        boolean changed = false;
-        for (Occurrence row : pending.values()) {
-            RewardLedger ledger = eligible.get(row.id);
-            if (ledger == null) continue;
-            changed |= completion.settlePrevious(new CompletionSnapshot.Batch(row, tasks.get(row.taskId), day,
-                    groups.getOrDefault(row.id, Collections.emptyList()), ledger));
-        }
-        return changed;
+            return task != null && task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
+                    && ledgers.getOrDefault(row.id, RewardLedger.EMPTY).hasActiveStepBookingOn(day);
+        });
+        if (pending.isEmpty()) return false;
+        var groups = OccurrenceStep.byOccurrence(steps.occurrenceStepsFor(new ArrayList<>(pending.keySet())));
+        List<CompletionSnapshot.Before> ordered = new ArrayList<>(pending.size());
+        for (Occurrence row : pending.values())
+            ordered.add(new CompletionSnapshot.Before(row, tasks.get(row.taskId), day,
+                    groups.getOrDefault(row.id, Collections.emptyList()),
+                    ledgers.getOrDefault(row.id, RewardLedger.EMPTY)));
+        return completion.settlePrevious(ordered);
     }
 }
