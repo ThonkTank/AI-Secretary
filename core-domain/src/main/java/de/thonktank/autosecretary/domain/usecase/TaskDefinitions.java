@@ -70,9 +70,30 @@ public final class TaskDefinitions {
     }
 
     sealed interface Change permits Create, Edit, Delete {}
-    record Create(TaskDefinition definition) implements Change {}
-    record Delete(TaskId id) implements Change {}
-    record Edit(TaskCatalog.Item item, TaskDefinition live, TaskDefinition draft) implements Change {
+
+    static final class Create implements Change {
+        final TaskDefinition definition;
+
+        Create(TaskDefinition definition) { this.definition = definition; }
+    }
+
+    static final class Delete implements Change {
+        final TaskId id;
+
+        Delete(TaskId id) { this.id = id; }
+    }
+
+    static final class Edit implements Change {
+        final TaskCatalog.Item item;
+        final TaskDefinition live;
+        final TaskDefinition draft;
+
+        Edit(TaskCatalog.Item item, TaskDefinition live, TaskDefinition draft) {
+            this.item = item;
+            this.live = live;
+            this.draft = draft;
+        }
+
         private boolean cadenceChanged() {
             return item.task.recurrence != draft.recurrence || item.task.weekdayMask != draft.weekdayMask
                     || item.task.intervalDays != draft.intervalDays;
