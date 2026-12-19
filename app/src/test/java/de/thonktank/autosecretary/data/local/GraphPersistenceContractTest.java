@@ -224,7 +224,7 @@ public final class GraphPersistenceContractTest {
             run = engine().complete(run, run.startStepId, 900L, 1, 100, capacity()).run;
             db.beginTransaction();
             try {
-                new FlowGraphSnapshotWriter(db).insert(new FlowCandidate("candidate-" + index, TaskId.of("task"),
+                repository().insert(new FlowCandidate("candidate-" + index, TaskId.of("task"),
                         "template0", "source-" + index++, DATE, TaskSlot.MORNING, 123, 100), run, 100);
                 db.setTransactionSuccessful();
             } finally { db.endTransaction(); }
@@ -243,7 +243,7 @@ public final class GraphPersistenceContractTest {
         run("cancelled", FlowGraphRun.State.AVAILABLE, 1, FlowResourceState.RELEASED, 0);
         run("collected", FlowGraphRun.State.DONE, 2, FlowResourceState.RELEASED, 0);
         inTransaction(() -> {
-            SqlFlowGraphRunRepository repository = repository();
+            RoomFlowGraphRunRepository repository = repository();
             for (List<FlowGraphRunRecord> active : List.of(repository.active(), repository.active(TaskId.of("task")))) {
                 assertEquals(List.of("other", "run"), active.stream().map(record -> record.run.id).toList());
                 for (FlowGraphRunRecord record : active) {
@@ -399,6 +399,30 @@ public final class GraphPersistenceContractTest {
         inTransaction(() -> assertTrue(repository().active().isEmpty()));
     }
 
+    @Test public void storedIntegersCannotWrapIntoValidAmountsOrExecutionNumbers() {
+        run("run", FlowGraphRun.State.AVAILABLE, 1, FlowResourceState.ACTIVE, 0);
+        db.execSQL("UPDATE flow_run_steps SET plannedSets=4294967299 WHERE id='run-s0'");
+        assertThrows(ArithmeticException.class, () -> read("run"));
+        db.execSQL("UPDATE flow_run_steps SET plannedSets=3 WHERE id='run-s0'");
+        db.execSQL("UPDATE step_flow_runs SET nextExecutionSequence=4294967303");
+        assertThrows(ArithmeticException.class, () -> read("run"));
+        assertThrows(ArithmeticException.class, () -> inTransaction(() -> allocateOne(400)));
+        assertEquals("4294967303", scalar("SELECT nextExecutionSequence FROM step_flow_runs"));
+    }
+
+    @Test public void terminalRunsKeepTheirOrderAndTimestamp() {
+        run("cancelled", FlowGraphRun.State.AVAILABLE, 1, FlowResourceState.RELEASED, 0);
+        run("collected", FlowGraphRun.State.DONE, 2, FlowResourceState.RELEASED, 0);
+        inTransaction(() -> {
+            for (String id : List.of("cancelled", "collected")) {
+                assertFalse(repository().reorder(id, 9876, 401));
+                var record = repository().find(id);
+                assertEquals(1234, record.queueOrder);
+                assertEquals(200, record.updatedAtEpochMillis);
+            }
+        });
+    }
+
     @Test public void executionRepositoryReordersMetadataWithoutChangingStepsClaimsWaitsOrSheetPlacement() {
         run("run", FlowGraphRun.State.WAITING_TIME, 1, FlowResourceState.ACTIVE, 0);
         Map<String, String> untouched = unchangedRows();
@@ -437,7 +461,7 @@ public final class GraphPersistenceContractTest {
     }
 
     @Test public void executionRepositoryRequiresATransactionForAllReadWriteEntryPoints() {
-        SqlFlowGraphRunRepository repository = repository();
+        RoomFlowGraphRunRepository repository = repository();
         assertThrows(IllegalStateException.class, () -> repository.find("missing"));
         assertThrows(IllegalStateException.class, () -> repository.findByStepId("missing"));
         assertThrows(IllegalStateException.class, () -> repository.findBySourceKey("missing"));
@@ -449,7 +473,7 @@ public final class GraphPersistenceContractTest {
         assertThrows(IllegalStateException.class, () -> repository.allocateExecutions(Map.of("run", new Demand(1, 100))));
     }
 
-    private SqlFlowGraphRunRepository repository() { return new SqlFlowGraphRunRepository(() -> db); }
+    private RoomFlowGraphRunRepository repository() { return new RoomFlowGraphRunRepository(room); }
     private void inTransaction(Runnable operation) {
         db.beginTransaction();
         try { operation.run(); db.setTransactionSuccessful(); }
@@ -479,7 +503,7 @@ public final class GraphPersistenceContractTest {
     private void insertRun(FlowGraphRun run) {
         db.beginTransaction();
         try {
-            new FlowGraphSnapshotWriter(db).insert(new FlowCandidate("candidate", TaskId.of("task"), "template0",
+            repository().insert(new FlowCandidate("candidate", TaskId.of("task"), "template0",
                     "not-started", DATE, TaskSlot.MORNING, 456, 123), run, 100);
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
@@ -527,7 +551,7 @@ public final class GraphPersistenceContractTest {
         inTransaction(() -> {
             var candidate = new FlowCandidate("candidate-" + id, TaskId.of("task"), "template0",
                     "source-" + id, DATE, TaskSlot.MORNING, 1234, 100);
-            new FlowGraphSnapshotWriter(db).insert(candidate, run, 100);
+            repository().insert(candidate, run, 100);
             db.execSQL("UPDATE step_flow_runs SET updatedAtEpochMillis=200,nextExecutionSequence=7 WHERE id=?", new Object[]{id});
             db.execSQL("UPDATE flow_run_resources SET capacityAtCreation=7,resourceName='Wäscheständer zur Startzeit',"
                     + "activatedAtEpochMillis=CASE WHEN activatedAtEpochMillis IS NOT NULL THEN 110 END WHERE runId=?",

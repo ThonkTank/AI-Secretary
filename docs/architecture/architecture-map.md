@@ -313,6 +313,17 @@ Editor und tatsächlicher Start lesen weiterhin die vollständige Definition in 
 jeweiligen Transaktion. Erst der Start friert den Graphen ein und reserviert Ressourcen.
 [Startauswahl und Abfragen](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
 
+[RoomFlowGraphRunRepository](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomFlowGraphRunRepository.java)
+verwendet für eingefrorene Läufe den [FlowRunDao](../../app/src/main/java/de/thonktank/autosecretary/data/local/FlowRunDao.java)
+in der Transaktion des Aufrufers. Lauf-ID, Quellschlüssel und Laufschritt führen direkt
+zum Laufkopf. Die Reihenfolge der Köpfe bestimmt die Reihenfolge der fertigen Graphen.
+Der Start speichert Schritte und Kanten gruppiert und übernimmt Name und Grenze jeder
+Ressource beim Reservieren. Spätere Übergänge prüfen den erwarteten Vorzustand der
+geänderten Schritte, Bindungen und des Laufkopfs. Ein Konflikt bricht die gemeinsame
+Transaktion mit Angeboten und Buchung ab. Das Umsortieren ändert nur Rang und Zeitstempel
+eines aktiven Laufs und lädt keinen Graphen.
+[Speichervertrag und Rollback](../../app/src/test/java/de/thonktank/autosecretary/data/local/GraphPersistenceContractTest.java)
+
 Beim Start übergibt Room den gerade eingefrorenen Lauf an `GraphFlowRuntime`.
 Bei einer Folgeaktion liest der Dienst den Lauf über die Lauf-Schritt-ID. Beide Wege
 und der letzte direkt erfasste Satz verwenden denselben Graphübergang. `FlowOccurrences`
