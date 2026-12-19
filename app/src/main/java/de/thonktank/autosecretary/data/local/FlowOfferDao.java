@@ -5,20 +5,11 @@ import androidx.room.Embedded;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
-import androidx.room.Update;
 
 import java.util.List;
 
 @Dao
-public interface FlowDao {
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    long insertCapacityResource(CapacityResourceEntity resource);
-    @Update void updateCapacityResource(CapacityResourceEntity resource);
-    @Query("SELECT * FROM capacity_resources ORDER BY normalizedName, id")
-    List<CapacityResourceEntity> capacityResources();
-    @Query("SELECT * FROM capacity_resources WHERE id IN (:ids) ORDER BY id")
-    List<CapacityResourceEntity> capacityResourcesFor(List<String> ids);
-    @Query("DELETE FROM capacity_resources WHERE id = :id") void deleteCapacityResource(String id);
+public interface FlowOfferDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     long insertFlowCandidate(FlowCandidateEntity candidate);
     @Query("SELECT * FROM flow_candidates WHERE id = :id LIMIT 1")

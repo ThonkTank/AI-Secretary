@@ -35,7 +35,7 @@ public final class GraphPersistenceContractTest {
             step.intervalDays = i == 0 ? 5 : 0;
             room.stepTemplates().insertTemplates(List.of(step));
         }
-        room.flows().insertCapacityResource(new CapacityResourceEntity("rack", "Wäscheständer", "wäscheständer", 3));
+        room.capacities().insert(List.of(new CapacityResourceEntity("rack", "Wäscheständer", "wäscheständer", 3)));
         room.runInTransaction(() -> {
             TaskId taskId = TaskId.of("task");
             var templates = new RoomStepTemplateRepository(room);
@@ -47,8 +47,8 @@ public final class GraphPersistenceContractTest {
             new RoomFlowGraphDefinitionRepository(room, templates).save(null, new FlowGraphDefinition(taskId, graph,
                     nodes, List.of(new FlowGraphDefinition.Lease("definition-lease", "rack", "template0", "template2", 1, false))));
         });
-        room.flows().insertFlowCandidate(new FlowCandidateEntity("candidate", "task", "template0", "not-started", DATE.toString(), "MORNING", 456, 123));
-        room.flows().insertPlacementIfAbsent(new FlowTaskSheetPlacementEntity("placement", "task", "MORNING", DATE.plusDays(1).toString(), 987));
+        room.flowOffers().insertFlowCandidate(new FlowCandidateEntity("candidate", "task", "template0", "not-started", DATE.toString(), "MORNING", 456, 123));
+        room.flowOffers().insertPlacementIfAbsent(new FlowTaskSheetPlacementEntity("placement", "task", "MORNING", DATE.plusDays(1).toString(), 987));
     }
 
     @After public void tearDown() { room.close(); }

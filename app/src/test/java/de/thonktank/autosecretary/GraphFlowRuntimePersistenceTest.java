@@ -59,10 +59,10 @@ public final class GraphFlowRuntimePersistenceTest {
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
         var writer = repository.definitions(clock, ids);
-        save = new SaveFlowGraph(repository.catalog, repository.stepTemplates, repository.flows, definitions,
+        save = new SaveFlowGraph(repository.catalog, repository.stepTemplates, repository.capacities, definitions,
                 writer, ids);
         runtime = new GraphFlowRuntime(repository.catalog, repository.steps, repository.today, repository.flows,
-                definitions, runs, repository.transactions, clock, () -> now, ids,
+                repository.capacities, definitions, runs, repository.transactions, clock, () -> now, ids,
                 new RewardAccounting(repository.catalog, repository.rewards, ComboPolicySource.defaults()));
     }
 
@@ -530,6 +530,31 @@ public final class GraphFlowRuntimePersistenceTest {
         }
     }
 
+    @Test public void savingAFlowOnlyReadsUsedOrEditedCapacitiesAndNewNames() {
+        for (int i = 0; i < 50; i++)
+            repository.putCapacityResource(new CapacityResource("unused-" + i, "Frei " + i, 1));
+        var setup = new LoadFlowGraph(repository.catalog, repository.stepTemplates, repository.capacities,
+                definitions, repository.transactions);
+        var draft = FlowEditorDraft.from(setup.execute(null)).rename("Start")
+                .addStep("Schritt", FlowDelayPolicy.fixed(0));
+        var unrelated = readsDuring(() -> save.execute(draft.edit(), "first"));
+        assertTrue(unrelated.toString(), unrelated.stream().noneMatch(sql -> sql.contains("FROM capacity_resources")));
+
+        var loaded = FlowEditorDraft.from(setup.execute(save.execute(draft.edit(), "first")));
+        String step = loaded.steps.get(0).id;
+        var caps = loaded.capacities.addLease("unused-0", step, step, 1)
+                .updateResource("unused-1", "Anderer Name", 2);
+        measuredThread = Thread.currentThread();
+        measuredReads = new ArrayList<>();
+        save.execute(loaded.withCapacities(caps).edit());
+        var queries = measuredReads.stream().filter(q -> q.getSql().contains("FROM capacity_resources")).toList();
+        measuredReads = null;
+        assertEquals(2, queries.size());
+        assertEquals(2, queries.get(0).getArgCount());
+        assertEquals(1, queries.get(1).getArgCount());
+        assertEquals("Anderer Name", repository.findCapacityResource("unused-1").name);
+    }
+
     @Test public void draftSaveAndAdmissionSumBindingsAtTheSameStepAgainstLiveLimits() {
         var draft = FlowEditorDraft.empty().rename("Mehrere Bindungen")
                 .appendStep("Start", FlowDelayPolicy.fixed(0))
@@ -549,7 +574,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(1, reads.stream().filter(q -> q.contains("FROM capacity_resources")).count());
         TaskId task = save.execute(edit, "create");
         var loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.stepTemplates,
-                repository.flows, definitions, repository.transactions).execute(task));
+                repository.capacities, definitions, repository.transactions).execute(task));
         String resource = loaded.capacities.resources.stream().filter(r -> r.name.equals("Plätze"))
                 .findFirst().orElseThrow().persistedId;
         String start = candidate(task, "Start");
@@ -561,7 +586,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(1, lookups.size());
         assertEquals(1, lookups.get(0).getArgCount());
 
-        repository.flows.putCapacityResource(new CapacityResource(resource, "Plätze", 1));
+        repository.putCapacityResource(new CapacityResource(resource, "Plätze", 1));
         var stale = loaded.rename("Nicht übernehmen").edit();
         var problem = assertThrows(FlowGraphEditProblem.class, () -> save.execute(stale));
         assertEquals(stale.bindings.stream().map(b -> b.lease).filter(l -> l.resourceKey.equals(resource))
@@ -607,7 +632,7 @@ public final class GraphFlowRuntimePersistenceTest {
         List<String> ids = new ArrayList<>();
         for (TaskSlot slot : TaskSlot.values()) ids.add(candidate(task, "Start", slot));
         for (int i = 0; i < 30; i++)
-            repository.flows.putCapacityResource(new CapacityResource("unused-" + i, "Frei " + i, 1));
+            repository.putCapacityResource(new CapacityResource("unused-" + i, "Frei " + i, 1));
         assertEquals(ids, projectedStarts());
         assertTrue(repository.transactions.inTransaction(runs::active).isEmpty());
 
@@ -778,7 +803,7 @@ public final class GraphFlowRuntimePersistenceTest {
             if (narrow) graph = graph.after(keys.get(2), List.of(keys.get(1)));
             TaskId task = save.execute(draft.withGraph(graph).edit());
             FlowEditorDraft loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.stepTemplates,
-                    repository.flows, definitions, repository.transactions).execute(task));
+                    repository.capacities, definitions, repository.transactions).execute(task));
             String d = loaded.steps.stream().filter(s -> s.text.equals("D")).findFirst().orElseThrow().id;
             assertEquals(narrow ? 1 : 2, loaded.graph.predecessors(d).size());
             String id = runtime.start(candidate(task, "A"), null).runId;
@@ -873,7 +898,7 @@ public final class GraphFlowRuntimePersistenceTest {
     @Test public void olderRenameRetainsRuntimeChoiceAndExplicitConfigurationChangesResetIt() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Original")
                 .appendStep("Start", FlowDelayPolicy.rememberLast(60_000L)).edit());
-        LoadFlowGraph reader = new LoadFlowGraph(repository.catalog, repository.stepTemplates, repository.flows,
+        LoadFlowGraph reader = new LoadFlowGraph(repository.catalog, repository.stepTemplates, repository.capacities,
                 definitions, repository.transactions);
         FlowEditorDraft oldEditor = FlowEditorDraft.from(reader.execute(task));
         String stepId = oldEditor.steps.get(0).id;
@@ -1048,8 +1073,8 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(3, attempts.stream().filter(r -> r.status == GraphFlowRuntime.Status.CAPACITY_UNAVAILABLE).count());
         var active = repository.transactions.inTransaction(runs::active);
         assertEquals(3, active.size());
-        CapacityResource rack = repository.flows.capacityResources().get(0);
-        repository.flows.putCapacityResource(new CapacityResource(rack.id, rack.name, 1));
+        CapacityResource rack = repository.capacities.capacityResources().get(0);
+        repository.putCapacityResource(new CapacityResource(rack.id, rack.name, 1));
         String pending = repository.flows.flowCandidates().get(0).id;
         assertEquals(StartFlowCandidateResult.Status.CAPACITY_CHANGED,
                 new StartFlowCandidate(runtime).execute(pending, null).status);
@@ -1144,7 +1169,7 @@ public final class GraphFlowRuntimePersistenceTest {
         String first = candidate(task, "Zuerst");
         String second = candidate(task, "Später");
         FlowEditorDraft loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.stepTemplates,
-                repository.flows, definitions, repository.transactions).execute(task));
+                repository.capacities, definitions, repository.transactions).execute(task));
         List<String> keys = loaded.graph.stepIds;
         save.execute(loaded.withGraph(loaded.graph.join(List.of(keys.get(0)), keys.get(1)))
                 .editStep(keys.get(0), "Zuerst", FlowDelayPolicy.rememberLast(100)).edit());

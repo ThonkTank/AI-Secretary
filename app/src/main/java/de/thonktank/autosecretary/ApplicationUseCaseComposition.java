@@ -1,7 +1,8 @@
 package de.thonktank.autosecretary;
 
 import de.thonktank.autosecretary.data.local.RoomCatalogRepository;
-import de.thonktank.autosecretary.data.local.RoomFlowRepository;
+import de.thonktank.autosecretary.data.local.RoomFlowOfferRepository;
+import de.thonktank.autosecretary.data.local.RoomCapacityCatalog;
 import de.thonktank.autosecretary.data.local.RoomSetRest;
 import de.thonktank.autosecretary.data.local.RoomStepEditRepository;
 import de.thonktank.autosecretary.data.local.RoomExecutionStepRepository;
@@ -20,7 +21,7 @@ import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
-import de.thonktank.autosecretary.domain.repository.FlowRepository;
+import de.thonktank.autosecretary.domain.repository.FlowOfferRepository;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
 import de.thonktank.autosecretary.domain.steps.TransferTaskSteps;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
@@ -93,7 +94,8 @@ final class ApplicationUseCaseComposition {
         var occurrenceRepository = new RoomOccurrenceRepository(database);
         var rewardRepository = new RoomRewardRepository(database);
         var placements = new RoomTodayPlacementRepository(database.todayPlacements());
-        FlowRepository flowRepository = new RoomFlowRepository(database);
+        var capacities = new RoomCapacityCatalog(database);
+        FlowOfferRepository flowOffers = new RoomFlowOfferRepository(database);
 
         FlowGraphDefinitionRepository definitions =
                 new RoomFlowGraphDefinitionRepository(database, templates);
@@ -102,10 +104,10 @@ final class ApplicationUseCaseComposition {
         var rewards = new RewardAccounting(catalogRepository, rewardRepository, policies);
         GraphFlowRuntime flowRuntime =
                 new GraphFlowRuntime(catalogRepository,
-                        steps, occurrenceRepository, flowRepository, definitions, graphRuns,
+                        steps, occurrenceRepository, flowOffers, capacities, definitions, graphRuns,
                         transactions, clock, moments, ids, rewards);
         LoadGraphFlowSheets graphSheets =
-                new LoadGraphFlowSheets(steps, rewardRepository, flowRepository, graphRuns);
+                new LoadGraphFlowSheets(steps, rewardRepository, flowOffers, capacities, graphRuns);
 
         var taskDefinitions = new TaskDefinitions(catalogRepository, templates, occurrenceRepository,
                 transactions, clock, ids);
@@ -135,7 +137,7 @@ final class ApplicationUseCaseComposition {
                 new MoveTodayStep(steps, occurrenceRepository, transactions),
                 new ApplyComboDecay(rewardRepository, transactions, clock, policies),
                 new MaterializeDueOccurrences(catalogRepository, steps, occurrenceRepository, placements,
-                        flowRepository, transactions, clock, moments, ids),
+                        flowOffers, transactions, clock, moments, ids),
                 dashboard, new MoveTodayItem(
                         placements, queue, transactions, clock),
                 new EditStepNote(stepEdits, transactions),
@@ -146,10 +148,10 @@ final class ApplicationUseCaseComposition {
 
         flows = new FlowUseCases(flowRuntime,
                 new LoadFlowGraph(catalogRepository,
-                        templates, flowRepository, definitions, transactions),
+                        templates, capacities, definitions, transactions),
                 new SaveFlowGraph(catalogRepository,
-                        templates, flowRepository, definitions, taskDefinitions, ids),
-                new LoadFlowRuns(graphRuns, catalogRepository, flowRepository, transactions));
+                        templates, capacities, definitions, taskDefinitions, ids),
+                new LoadFlowRuns(graphRuns, catalogRepository, capacities, transactions));
     }
 
     CurrentDayPreparation currentDay(Runnable rescheduleWake) {

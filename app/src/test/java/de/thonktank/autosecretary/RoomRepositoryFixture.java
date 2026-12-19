@@ -25,7 +25,8 @@ import de.thonktank.autosecretary.domain.usecase.RewardAccounting;
 import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.data.local.RoomCatalogRepository;
-import de.thonktank.autosecretary.data.local.RoomFlowRepository;
+import de.thonktank.autosecretary.data.local.RoomFlowOfferRepository;
+import de.thonktank.autosecretary.data.local.RoomCapacityCatalog;
 import de.thonktank.autosecretary.data.local.RoomExecutionStepRepository;
 import de.thonktank.autosecretary.data.local.RoomStepTemplateRepository;
 import de.thonktank.autosecretary.data.local.RoomStepTransferRepository;
@@ -33,8 +34,9 @@ import de.thonktank.autosecretary.data.local.RoomOccurrenceRepository;
 import de.thonktank.autosecretary.data.local.RoomRewardRepository;
 import de.thonktank.autosecretary.data.local.RoomTodayPlacementRepository;
 import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
+import de.thonktank.autosecretary.domain.repository.CapacityCatalog;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.FlowRepository;
+import de.thonktank.autosecretary.domain.repository.FlowOfferRepository;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
@@ -52,7 +54,8 @@ final class RoomRepositoryFixture {
     final RoomOccurrenceRepository today;
     final RoomRewardRepository rewards;
     final TodayPlacementRepository placements;
-    final FlowRepository flows;
+    final FlowOfferRepository flows;
+    final CapacityCatalog capacities;
     final TransactionRunner transactions;
     final de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository graphDefinitions;
     final de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository graphRuns;
@@ -75,7 +78,8 @@ final class RoomRepositoryFixture {
         today = new RoomOccurrenceRepository(database);
         rewards = new RoomRewardRepository(database);
         placements = new RoomTodayPlacementRepository(database.todayPlacements());
-        flows = new RoomFlowRepository(database);
+        flows = new RoomFlowOfferRepository(database);
+        capacities = new RoomCapacityCatalog(database);
         graphDefinitions = new de.thonktank.autosecretary.data.local.RoomFlowGraphDefinitionRepository(database, stepTemplates);
         graphRuns = new de.thonktank.autosecretary.data.local.RoomFlowGraphRunRepository(database);
     }
@@ -90,8 +94,15 @@ final class RoomRepositoryFixture {
         return row == null ? null : new TaskEntityMapper().toDomain(row);
     }
 
+    void putCapacityResource(CapacityResource value) {
+        transactions.inTransaction(() -> {
+            capacities.save(List.of(new CapacityCatalog.Change(findCapacityResource(value.id), value)));
+            return null;
+        });
+    }
+
     CapacityResource findCapacityResource(String id) {
-        return flows.capacityResourcesFor(List.of(id)).stream().findFirst().orElse(null);
+        return capacities.capacityResourcesFor(java.util.Set.of(id)).stream().findFirst().orElse(null);
     }
 
     List<Occurrence> allOccurrences() {
@@ -133,7 +144,7 @@ final class RoomRepositoryFixture {
 
     LoadDashboard dashboard() {
         var graph = new LoadGraphFlowSheets(
-                steps, rewards, flows, graphRuns);
+                steps, rewards, flows, capacities, graphRuns);
         return new LoadDashboard(catalog, steps, today, rewards, placements,
                 transactions, graph, new LoadTodayQueue(queue, placements, graph));
     }

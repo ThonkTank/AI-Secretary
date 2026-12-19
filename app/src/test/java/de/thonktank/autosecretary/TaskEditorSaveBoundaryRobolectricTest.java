@@ -117,7 +117,7 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
         assertThrows(IllegalArgumentException.class,
                 () -> app.catalog.saveTaskConfiguration.createOnce("create", task));
         assertTrue(repository.catalog.allTasks().isEmpty());
-        assertTrue(repository.flows.capacityResources().isEmpty());
+        assertTrue(repository.capacities.capacityResources().isEmpty());
     }
 
     @Test public void staleNormalEditorCannotOverwriteAnExplicitFlow() {

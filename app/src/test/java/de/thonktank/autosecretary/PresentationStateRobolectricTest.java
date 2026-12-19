@@ -734,7 +734,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void newTaskEditorOpensWithoutLoadingTheFlowCapacityCatalog() {
-        repository.flows.putCapacityResource(new de.thonktank.autosecretary.domain.model.CapacityResource(
+        repository.putCapacityResource(new de.thonktank.autosecretary.domain.model.CapacityResource(
                 "shared-rack", "Wäscheständer", 2));
         ManualExecutor worker = new ManualExecutor();
         editorViewModel = newEditorViewModel(new SavedStateHandle(), worker);
