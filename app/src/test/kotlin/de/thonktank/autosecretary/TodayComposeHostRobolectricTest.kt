@@ -217,8 +217,8 @@ class TodayComposeHostRobolectricTest {
             .occurrence("execution")
             .steps(listOf(FocusTaskFixtures.simpleStep("step", "Messschritt", false))).build()
         val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
-        val model = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(timeline)),
-            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList())
+        val model = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList(), emptyList())
         withHost { host ->
             bind(host, model, TaskListCatalog.empty(), all = false)
             row("OCCURRENCE:execution").assertIsDisplayed()
@@ -246,10 +246,8 @@ class TodayComposeHostRobolectricTest {
         val second = FocusTaskFixtures.timeline(b, "", 2L)
         val openA = TodayUiModel.OpenTask(first, a)
         val openB = TodayUiModel.OpenTask(second, b)
-        fun model(includeFirst: Boolean) = TodayUiModel(XpProgress(0), null,
-            if (includeFirst) listOf(TimelineItemUiModel.task(first), TimelineItemUiModel.task(second))
-            else listOf(TimelineItemUiModel.task(second)), emptyList(), emptyList(),
-            if (includeFirst) listOf(openA, openB) else listOf(openB), emptyList())
+        fun model(includeFirst: Boolean) = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            if (includeFirst) listOf(openA, openB) else listOf(openB), emptyList(), emptyList())
         val original = model(true)
         val source = "OCCURRENCE:run-a"
         val neighbour = "OCCURRENCE:run-b"
@@ -315,8 +313,8 @@ class TodayComposeHostRobolectricTest {
     @Test fun acceptedHeaderSwipeCannotExitAfterRejectOrScopeChange() {
         val task = FocusTaskFixtures.task("task-a", "Aufgabe").occurrence("run-a").build()
         val timeline = FocusTaskFixtures.timeline(task, "", 1L)
-        val original = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(timeline)),
-            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, task)), emptyList())
+        val original = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            listOf(TodayUiModel.OpenTask(timeline, task)), emptyList(), emptyList())
         val source = "OCCURRENCE:run-a"
         for (reject in listOf(true, false)) {
             val events = mutableListOf<PresentationTrace.Event>()
@@ -372,8 +370,8 @@ class TodayComposeHostRobolectricTest {
         val open = tasks.mapIndexed { index, task -> TodayUiModel.OpenTask(timeline[index], task) }
         fun model(includeFirst: Boolean): TodayUiModel {
             val start = if (includeFirst) 0 else 1
-            return TodayUiModel(XpProgress(0), null, timeline.drop(start).map { TimelineItemUiModel.task(it) },
-                emptyList(), emptyList(), open.drop(start), emptyList())
+            return TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+                open.drop(start), emptyList(), emptyList())
         }
         val original = model(true)
         val removed = model(false)
@@ -466,8 +464,8 @@ class TodayComposeHostRobolectricTest {
             "Bedingung", TaskSlot.MORNING, false, true)
         val focus = FocusTaskUiModel.builder(target).reward(normal.reward, normal.vessel).build()
         val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
-        val model = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(timeline)),
-            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList())
+        val model = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList(), emptyList())
         val key = "TASK:condition"
         val catalog = TaskListCatalog.empty()
         withHost { host ->
@@ -536,8 +534,8 @@ class TodayComposeHostRobolectricTest {
             val focus = FocusTaskUiModel.builder(target).steps(steps, steps.size)
                 .allowBulkComplete(false).chains(chains).reward(reward, vessel).build()
             val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
-            return TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(timeline)),
-                emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList())
+            return TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+                listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList(), emptyList())
         }
         val candidate = step("candidate-1", StepExecutionUiAction.startFlowCandidate("candidate-1"))
         val delayed = step("candidate-2", StepExecutionUiAction.startFlowCandidateWithDelay("candidate-2", 60_000L))
@@ -626,12 +624,13 @@ class TodayComposeHostRobolectricTest {
         val key = focus.actionTarget.item.key()
         val catalog = TaskListCatalog.empty()
         val standalone = TodayUiModel(XpProgress(0), focus, emptyList(), emptyList())
-        val inline = TodayUiModel(XpProgress(0), focus, listOf(TimelineItemUiModel.task(timeline)),
-            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList())
-        val unrelated = TodayUiModel(XpProgress(0), focus, listOf(TimelineItemUiModel.task(otherTimeline)),
-            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(otherTimeline, other)), emptyList())
-        val otherScope = TodayUiModel(XpProgress(0), focus, emptyList(), emptyList(), emptyList(),
-            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(otherTimeline, other)))
+        val inline = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList(), emptyList())
+            .select(focus.actionTarget.item.key())
+        val unrelated = TodayOverviewFixtures.withFocus(TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            listOf(TodayUiModel.OpenTask(otherTimeline, other)), emptyList(), emptyList()), focus)
+        val otherScope = TodayOverviewFixtures.withFocus(TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(otherTimeline, other))), focus)
 
         withHost { host ->
             fun assertMenuTarget() {
@@ -757,10 +756,10 @@ class TodayComposeHostRobolectricTest {
             .steps(listOf(FocusTaskFixtures.simpleStep("step", "Verborgener Schritt", false))).build()
         val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
         val execution = TodayUiModel.OpenTask(timeline, focus)
-        val hidden = TodayUiModel(XpProgress(0), null, emptyList(), emptyList(), emptyList(),
+        val hidden = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
             emptyList(), listOf(timeline), listOf(execution))
-        val restored = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(timeline)),
-            emptyList(), emptyList(), listOf(execution), emptyList())
+        val restored = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            listOf(execution), emptyList(), emptyList())
         val hiddenKey = "hidden:OCCURRENCE:hidden-run"
         val executionKey = "OCCURRENCE:hidden-run"
         withHost { host ->
@@ -804,8 +803,8 @@ class TodayComposeHostRobolectricTest {
                 FocusTaskFixtures.step("compact", "Kniebeugen").amount("3 × 12").repetition(progress).build(),
             )).build()
         val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
-        val model = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(timeline)),
-            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList())
+        val model = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList(), emptyList())
             .select("OCCURRENCE:execution")
         fun timer(id: String, step: String, kind: TimerSession.Kind, state: TimerSession.State, notification: Int) =
             TimerSession(id, step, "Training", kind, state, 30,
@@ -858,8 +857,9 @@ class TodayComposeHostRobolectricTest {
             .steps(listOf(FocusTaskFixtures.step("sets", "Rudern").amount("3 × 12")
                 .repetition(progress).build())).build()
         val timeline = FocusTaskFixtures.timeline(focus, "", 1L)
-        val inline = TodayUiModel(XpProgress(0), focus, listOf(TimelineItemUiModel.task(timeline)),
-            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList())
+        val inline = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            listOf(TodayUiModel.OpenTask(timeline, focus)), emptyList(), emptyList())
+            .select(focus.actionTarget.item.key())
         val standalone = TodayUiModel(XpProgress(0), focus, emptyList(), emptyList())
         val duration = TimerSession("duration:sets", "sets", "Training", TimerSession.Kind.DURATION,
             TimerSession.State.RUNNING, 30, 30_000L, 31_000L, 61_000L, 1, false, 7)
@@ -870,8 +870,13 @@ class TodayComposeHostRobolectricTest {
         val store = object : TimerSessionStore {
             override fun <T : Any?> inTransaction(action: java.util.function.Supplier<T>): T = action.get()
             override fun canStartForStep(stepId: String) = stepId == "sets"
-            override fun forStep(stepId: String) = all().filter { it.stepId == stepId }
-            override fun all() = persisted.values.toList()
+            override fun forStep(stepId: String) = persisted.values.filter { it.stepId == stepId }
+            override fun checkedSessions() = persisted.values.map {
+                TimerSessionStore.Checked(it, canStartForStep(it.stepId))
+            }
+            override fun checkedSession(id: String) = persisted[id]?.let {
+                TimerSessionStore.Checked(it, canStartForStep(it.stepId))
+            }
             override fun find(id: String): TimerSession? = persisted[id]
             override fun put(session: TimerSession) { writes.add(session.id); persisted[session.id] = session }
             override fun delete(id: String) { writes.add(id); persisted.remove(id) }
@@ -966,10 +971,8 @@ class TodayComposeHostRobolectricTest {
         val b = FocusTaskFixtures.task("task-b", "Aufgabe B").occurrence("run-b").build()
         val first = FocusTaskFixtures.timeline(a, "", 1L)
         val second = FocusTaskFixtures.timeline(b, "", 2L)
-        val model = TodayUiModel(XpProgress(0), null,
-            listOf(TimelineItemUiModel.task(first), TimelineItemUiModel.task(second)),
-            emptyList(), emptyList(),
-            listOf(TodayUiModel.OpenTask(first, a), TodayUiModel.OpenTask(second, b)), emptyList())
+        val model = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            listOf(TodayUiModel.OpenTask(first, a), TodayUiModel.OpenTask(second, b)), emptyList(), emptyList())
         val definition = TaskDefinition.basic("Vorlage", TaskSlot.MORNING, Recurrence.DAILY,
             1, 0, emptyList())
         val due = LocalDate.of(2026, 12, 17)

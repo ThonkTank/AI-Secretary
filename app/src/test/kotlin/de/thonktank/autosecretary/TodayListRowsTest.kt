@@ -24,9 +24,8 @@ class TodayListRowsTest {
     @Test fun projectedRowsKeepDistinctExecutionAndPlacementKeysAcrossScopes() {
         val first = task("same", "run-1", 1)
         val second = task("same", "run-2", 2)
-        val model = TodayUiModel(XpProgress(0), first.detail,
-            listOf(TimelineItemUiModel.task(first.row)), emptyList(), emptyList(),
-            listOf(first), emptyList(), listOf(second))
+        val model = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            listOf(first), emptyList(), listOf(second)).select(first.key())
         val definition = TaskDefinition.basic("Später", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, emptyList())
         val future = Task.create(TaskId.of("future"), definition, date.plusDays(2), 3L)
         val catalog = TaskListCatalog(TaskCatalog(listOf(catalogItem(future, TaskSlot.MORNING, TaskSlot.EVENING))), TaskListFilter.defaults())
@@ -68,8 +67,8 @@ class TodayListRowsTest {
         val fullRow = TimelineTaskUiModel.of(row.actionTarget, row.taskId, row.title, row.slot,
             row.softTime, listOf(TimelineStepUiModel.completion(false), TimelineStepUiModel.completion(false)),
             false, false, 1L, row.reward)
-        val model = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(todayRow)),
-            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(todayRow, first.detail)),
+        val model = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            listOf(TodayUiModel.OpenTask(todayRow, first.detail)),
             emptyList(), listOf(TodayUiModel.OpenTask(fullRow, first.detail), second))
         val catalog = TaskListCatalog.empty()
         val key = row.actionTarget.item.key()
@@ -105,7 +104,7 @@ class TodayListRowsTest {
 
     @Test fun hiddenRowsNoLongerForceAFallbackAndRemainOutsideTheNormalTodayProjection() {
         val hidden = task("hidden", "hidden-1", 1)
-        val model = TodayUiModel(XpProgress(0), null, emptyList(), emptyList(), emptyList(),
+        val model = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
             emptyList(), listOf(hidden.row), listOf(hidden))
         assertTrue(TodayListRows.supports(model, false))
         assertTrue(TodayListRows.supports(model, true))
@@ -139,8 +138,8 @@ class TodayListRowsTest {
         val focus = FocusTaskUiModel.builder(target).steps(listOf(candidate), 1)
             .allowBulkComplete(false).reward(reward, vessel).build()
         val row = FocusTaskFixtures.timeline(focus, "", 1L)
-        val model = TodayUiModel(XpProgress(0), null, listOf(TimelineItemUiModel.task(row)),
-            emptyList(), emptyList(), listOf(TodayUiModel.OpenTask(row, focus)), emptyList())
+        val model = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(),
+            listOf(TodayUiModel.OpenTask(row, focus)), emptyList(), emptyList())
         val key = row.actionTarget.item.key()
         assertSame(row, NormalTaskActions.menuRow(model, TaskListCatalog.empty(), false, key))
         assertSame(focus, NormalTaskActions.menuDetail(model, false, key))
