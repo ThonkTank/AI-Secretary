@@ -187,7 +187,19 @@ und der letzte direkt erfasste Satz verwenden denselben Graphübergang. `FlowOcc
 ordnet jedem verfügbaren Laufschritt sein Angebot zu, behält erfasste Sätze und legt
 fehlende Angebote aus dem eingefrorenen Schritt an. Die Auszahlung liefert die vorhandene
 oder gerade erzeugte Buchung als Quittung. Die anschließende gemeinsame Aktivierung prüft
-alle aktiven Läufe in Warteschlangenreihenfolge und gleicht ihre Angebots-IDs gebündelt ab.
+alle aktiven Läufe in Warteschlangenreihenfolge. Während eines Kommandos können beim
+Aktivieren nur weitere Schritte verfügbar werden. Deshalb prüft der Abgleich jede
+verfügbare Laufschritt-ID einmal, auch wenn eine spätere Freigabe weitere Runden erfordert.
+Beim nächsten Kommando prüft er erneut, damit fehlende Angebote reparierbar bleiben.
+
+Für fehlende Angebote reserviert `FlowExecutionAllocator` die Ausführungsnummern
+gemeinsam. Pro Lauf zählen die gespeicherte Platzierung, der nächste Zähler und die
+höchste historische Ausführungsnummer. Bereits belegte Quellschlüssel bleiben auch
+bei abweichenden alten Nummern geschützt. Nur für Kollisionen werden Ersatznummern
+gesucht. Pro Runde wird der Zähler jedes betroffenen Laufs einmal fortgeschrieben.
+Die Vorkommen und ihre eingefrorenen Schritte folgen in derselben Transaktion in
+Lauf- und Graphreihenfolge. Start, Reparatur und Einsammeln verwenden denselben
+Reservierungsvertrag.
 Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
 prüfen Abfragezahlen, Wiederanlauf, die SQLite-Parametergrenze und den Erhalt gespeicherter Platzierungen.
 

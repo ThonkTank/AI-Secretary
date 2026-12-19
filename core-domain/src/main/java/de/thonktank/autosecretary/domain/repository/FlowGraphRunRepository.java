@@ -24,6 +24,29 @@ public interface FlowGraphRunRepository {
     void update(FlowRunTransition transition, long now);
     /** Only ordering metadata changes, never step state, waits, capacity or rewards. */
     boolean reorder(String runId, long queueOrder, long now);
-    /** Allocates a legacy-compatible occurrence sequence without a current occurrence pointer. */
-    int allocateExecutionSequence(String runId, long now);
+    /** Reserve distinct occurrence identities for each active run, in offer order, in this writer. */
+    Map<String, Allocation> allocateExecutions(Map<String, Demand> byRun);
+
+    final class Demand {
+        public final int count;
+        public final long now;
+
+        public Demand(int count, long now) {
+            if (count < 1 || now < 0) throw new IllegalArgumentException("Invalid flow execution demand");
+            this.count = count;
+            this.now = now;
+        }
+    }
+
+    final class Allocation {
+        public final Integer placementOrder;
+        public final List<Integer> sequences;
+
+        public Allocation(Integer placementOrder, List<Integer> sequences) {
+            if (placementOrder != null && placementOrder < 0)
+                throw new IllegalArgumentException("Negative sheet position");
+            this.placementOrder = placementOrder;
+            this.sequences = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(sequences));
+        }
+    }
 }

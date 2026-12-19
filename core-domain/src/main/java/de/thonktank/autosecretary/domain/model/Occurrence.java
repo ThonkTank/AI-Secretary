@@ -105,10 +105,14 @@ public final class Occurrence {
                 newSortOrder, completedOn, kind, sourceKey, flowRunId, flowExecutionSequence);
     }
 
+    public static String flowStepKey(String runId, int executionSequence) {
+        return "flow-step:" + runId + ':' + executionSequence;
+    }
+
     public static Occurrence flowStep(String id, TaskId taskId, LocalDate scheduledOn,
                                       TaskSlot slot, int sortOrder, String runId,
                                       int executionSequence) {
-        String key = "flow-step:" + runId + ':' + executionSequence;
+        String key = flowStepKey(runId, executionSequence);
         return new Occurrence(id, taskId, scheduledOn, slot, OccurrenceState.OPEN, sortOrder,
                 null, OccurrenceKind.FLOW_STEP, key, runId, executionSequence);
     }

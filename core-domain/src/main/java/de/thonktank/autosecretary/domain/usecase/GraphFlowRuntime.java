@@ -91,8 +91,9 @@ public final class GraphFlowRuntime implements FlowProgression {
                            LocalDate day, FlowGraphExecution.Capacity capacity) {
         var result = completion.complete(offer.occurrence, offer.step, ids.nextId(), day);
         if (result.completed == null) throw new IllegalStateException("Available flow step did not complete");
-        var receipt = advance(record, offer.occurrence, result.completed, chosenDelayMillis, day, capacity);
-        activateReadyInside(day);
+        var offers = occurrences.new Reconciliation();
+        var receipt = advance(record, offer.occurrence, result.completed, chosenDelayMillis, day, capacity, offers);
+        activateReadyInside(day, offers);
         return new Result(Status.CHANGED, record.run.id, receipt);
     }
 
@@ -101,12 +102,13 @@ public final class GraphFlowRuntime implements FlowProgression {
         if (occurrence.kind != OccurrenceKind.FLOW_STEP) return;
         var record = runs.find(occurrence.flowRunId);
         if (record == null) throw new IllegalStateException("Flow occurrence lost its execution");
-        advance(record, occurrence, step, chosenDelayMillis, day, capacity(record.run));
+        advance(record, occurrence, step, chosenDelayMillis, day, capacity(record.run), occurrences.new Reconciliation());
     }
 
     /** Direct set results and graph commands advance the same frozen step exactly once. */
     private RewardReceipt advance(FlowGraphRunRecord record, Occurrence occurrence, OccurrenceStep step,
-                                  Long chosenDelayMillis, LocalDate day, FlowGraphExecution.Capacity capacity) {
+                                  Long chosenDelayMillis, LocalDate day, FlowGraphExecution.Capacity capacity,
+                                  FlowOccurrences.Reconciliation offers) {
         var run = record.run;
         var action = run.steps.get(step.flowRunStepId);
         if (!run.id.equals(occurrence.flowRunId) || !occurrence.id.equals(step.occurrenceId)
@@ -120,7 +122,8 @@ public final class GraphFlowRuntime implements FlowProgression {
         runs.update(new FlowRunTransition(run, change.run), now);
         rememberDelay(action, change.run.steps.get(action.id).chosenDelayMillis, run.taskId);
         var receipt = finishOccurrence(change, occurrence, day);
-        occurrences.ensureOffers(List.of(new FlowOccurrences.Available(record, change.run.availableSteps(), now)), day);
+        offers.include(record, change.run, now);
+        offers.flush(day);
         return receipt;
     }
 
@@ -156,6 +159,10 @@ public final class GraphFlowRuntime implements FlowProgression {
     public Long nextReadyAtEpochMillis() { return transactions.inTransaction(runs::nextReadyAtEpochMillis); }
 
     private boolean activateReadyInside(LocalDate day) {
+        return activateReadyInside(day, occurrences.new Reconciliation());
+    }
+
+    private boolean activateReadyInside(LocalDate day, FlowOccurrences.Reconciliation offers) {
         // Settling and creating offers cannot change membership or queue order. Keep the
         // latest state across passes, including capacity released by a later run.
         List<FlowGraphRunRecord> active = runs.active();
@@ -167,7 +174,6 @@ public final class GraphFlowRuntime implements FlowProgression {
         boolean passChanged;
         do {
             passChanged = false;
-            List<FlowOccurrences.Available> offers = new ArrayList<>();
             for (FlowGraphRunRecord record : active) {
                 long now = moments.nowEpochMillis();
                 FlowGraphRun before = current.get(record.run.id);
@@ -178,10 +184,9 @@ public final class GraphFlowRuntime implements FlowProgression {
                     current.put(next.id, next);
                     passChanged = true;
                 }
-                List<FlowGraphRun.Step> available = next.availableSteps();
-                if (!available.isEmpty()) offers.add(new FlowOccurrences.Available(record, available, now));
+                offers.include(record, next, now);
             }
-            if (occurrences.ensureOffers(offers, day)) passChanged = true;
+            if (offers.flush(day)) passChanged = true;
             changed |= passChanged;
         } while (passChanged); // Monotone settle; a later release can unblock an earlier run.
         return changed;
