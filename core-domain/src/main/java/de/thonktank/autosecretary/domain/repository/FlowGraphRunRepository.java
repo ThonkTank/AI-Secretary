@@ -19,7 +19,7 @@ public interface FlowGraphRunRepository {
     Long nextReadyAtEpochMillis();
     /** All reserved and active units for the requested IDs, even after resource deletion. */
     Map<String, Long> consumingUnitsFor(Set<String> resourceIds);
-    void insert(FlowCandidate candidate, FlowGraphRun run, long now);
+    FlowGraphRunRecord insert(FlowCandidate candidate, FlowGraphRun run, long now);
     /** Apply only changes from the current transaction's run, preserving scheduling metadata. */
     void update(FlowRunTransition transition, long now);
     /** Only ordering metadata changes, never step state, waits, capacity or rewards. */

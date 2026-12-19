@@ -150,10 +150,17 @@ Datum benötigt. Ein reiner Übertrag verwendet die gespeicherten Schritte der A
 
 Für fällige Abläufe prüft `FlowCandidatePlan` die Startschlüssel gegen wartende Kandidaten und
 alle bereits gestarteten Läufe. Planung, Tageskarten und Editor verwenden die Schrittvorlagen
-ihrer jeweiligen Lesetransaktion auch zum Aufbau der Graphdefinition. `GraphFlowRuntime` prüft
-pro Aktivierungsrunde anhand der Lauf-Schritt-IDs, welche Angebote noch fehlen. Die
-[Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
-prüfen Abfragezahlen, die SQLite-Parametergrenze und den Erhalt gespeicherter Platzierungen.
+ihrer jeweiligen Lesetransaktion auch zum Aufbau der Graphdefinition.
+
+Beim Start übergibt Room den gerade eingefrorenen Lauf an `GraphFlowRuntime`.
+Bei einer Folgeaktion liest der Dienst den Lauf über die Lauf-Schritt-ID. Beide Wege
+und der letzte direkt erfasste Satz verwenden denselben Graphübergang. `FlowOccurrences`
+ordnet jedem verfügbaren Laufschritt sein Angebot zu, behält erfasste Sätze und legt
+fehlende Angebote aus dem eingefrorenen Schritt an. Die Auszahlung liefert die vorhandene
+oder gerade erzeugte Buchung als Quittung. Die anschließende gemeinsame Aktivierung prüft
+alle aktiven Läufe in Warteschlangenreihenfolge und gleicht ihre Angebots-IDs gebündelt ab.
+Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
+prüfen Abfragezahlen, Wiederanlauf, die SQLite-Parametergrenze und den Erhalt gespeicherter Platzierungen.
 
 Bei der Kapazitätsprüfung zählt `FlowCapacity` reservierte und aktive Einheiten.
 Das Dashboard prüft jeden Start über alle Tagesabschnitte einmal mit `FlowGraphExecution`.

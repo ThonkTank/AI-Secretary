@@ -75,8 +75,8 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
         return Collections.unmodifiableMap(result);
     }
 
-    @Override public void insert(FlowCandidate candidate, FlowGraphRun run, long now) {
-        new FlowGraphSnapshotWriter(database()).insert(candidate, run, now);
+    @Override public FlowGraphRunRecord insert(FlowCandidate candidate, FlowGraphRun run, long now) {
+        return new FlowGraphSnapshotWriter(database()).insert(candidate, run, now);
     }
 
     @Override public void update(FlowRunTransition transition, long now) {

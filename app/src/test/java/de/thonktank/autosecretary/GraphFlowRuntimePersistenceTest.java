@@ -237,6 +237,72 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
 
+    @Test public void startAndFinalActionUseTheirOwnSnapshotAndReturnTheCommittedBooking() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Zwei Schritte")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        String candidate = candidate(task, "Start");
+        var startReads = readsDuring(() ->
+                assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(candidate, null).status));
+        String id = repository.transactions.inTransaction(runs::active).get(0).run.id;
+        String last = step(id, "Ende").id;
+        var finalReads = readsDuring(() -> {
+            var result = runtime.complete(last, null);
+            assertEquals(GraphFlowRuntime.Status.CHANGED, result.status);
+            assertEquals(id, result.runId);
+            assertEquals(RewardReceipt.Target.HEAD, result.reward.target);
+            assertEquals("flow-collection:" + id, result.reward.bookings.get(0).id);
+        });
+        assertTrue(run(id).collected);
+        assertEquals(repository.today.findRewardBooking(run(id).collectionKey()).xpDelta, repository.today.xp());
+        assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.complete(last, null).status);
+        // Only the global activation pass needs the still-active graph after admission.
+        for (var reads : List.of(startReads, finalReads)) {
+            for (String table : List.of("flow_run_steps", "flow_run_edges", "flow_run_resources"))
+                assertEquals(table, 1, reads.stream().filter(q -> q.contains("FROM " + table + " WHERE runId IN")).count());
+        }
+        assertFalse(startReads.stream().anyMatch(q -> q.contains("FROM repetition_results")));
+        assertEquals(1, finalReads.stream().filter(q -> q.contains("FROM reward_bookings WHERE id")).count());
+    }
+
+    @Test public void missingOfferIsRebuiltFromItsFrozenStepAndPaidOnlyOnce() {
+        var task = save.execute(FlowEditorDraft.empty().rename("Wiederanlauf")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        String id = runtime.start(candidate(task, "Start"), null).runId;
+        String action = step(id, "Ende").id;
+        var missing = repository.today.openOccurrences().get(0);
+        repository.today.deleteOccurrence(missing.id);
+
+        var result = runtime.complete(action, null);
+        assertEquals(GraphFlowRuntime.Status.CHANGED, result.status);
+        var replacement = repository.today.findOccurrence(result.reward.bookings.get(0).originOccurrenceId);
+        assertEquals(id, replacement.flowRunId);
+        assertTrue(replacement.flowExecutionSequence > missing.flowExecutionSequence);
+        assertEquals(OccurrenceState.COMPLETED, replacement.state);
+        var completed = repository.steps.occurrenceSteps(replacement.id).get(0);
+        assertEquals(action, completed.flowRunStepId);
+        assertTrue(completed.done);
+        assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.complete(action, null).status);
+        assertEquals(result.reward.xp, repository.today.xp());
+    }
+
+    @Test public void existingCollectionKeyReturnsTheOriginalReceiptWithoutPayingAgain() {
+        var task = save.execute(FlowEditorDraft.empty().rename("Auszahlung")
+                .appendStep("Start", FlowDelayPolicy.fixed(0)).edit());
+        var paid = runtime.start(candidate(task, "Start"), null);
+        var original = paid.reward.bookings.get(0);
+        // Historical run metadata lags behind the durable payment.
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE step_flow_runs SET collected=0, alreadyPaidTau=0 WHERE id=?", new Object[]{paid.runId});
+        var replay = runtime.collect(paid.runId);
+        assertEquals(GraphFlowRuntime.Status.CHANGED, replay.status);
+        assertEquals(original.id, replay.reward.bookings.get(0).id);
+        assertEquals(original.originOccurrenceId, replay.reward.bookings.get(0).originOccurrenceId);
+        assertEquals(original.xpDelta, repository.today.xp());
+        assertTrue(run(paid.runId).collected);
+    }
+
     @Test public void simultaneousDeadlinesUseOneActiveSnapshotIncludingTheStabilityPass() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Wartend")
                 .appendStep("Start", FlowDelayPolicy.fixed(100)).edit());
