@@ -33,6 +33,7 @@ internal class FormValues(private val day: LocalDate, private val values: Map<St
 
     private fun seconds(name: String): Int? = read(name) { raw ->
         val text = raw.lowercase(Locale.GERMAN).removePrefix("ca.").trim().replace(',', '.')
+            .replace("1/2", "0.5")
         val unit = Regex("""(\d+(?:\.\d+)?)\s*(stunden?|std\.?|h|minuten?|min\.?|m|sekunden?|sek\.?|s)""")
         if (text.replace(unit, "").replace("und", "").isNotBlank()) return@read null
         val total = unit.findAll(text).sumOf {

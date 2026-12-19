@@ -44,4 +44,5 @@ public interface AgentConversationStore {
     Message appendReply(String questionId, String messageId, String body, String proposalId,
                         String payloadJson, long createdAt);
     boolean resolve(String id, String status, long resolvedAt);
+    default boolean replaceDraft(String id, String expected, String payload) { return false; }
 }
