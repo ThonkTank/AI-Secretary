@@ -137,7 +137,7 @@ public final class AgentTaskIntegrationRobolectricTest {
         assertEquals(1, countReads("MAX(scheduledOn)"));
         assertEquals(0, countReads("MAX(displayOrder)"));
         for (var item : app.catalog.loadTaskCatalog.execute().items)
-            assertEquals(clock.today().plusDays(item.task.intervalDays), item.task.nextDueOn);
+            assertEquals(clock.today().plusDays(item.task.calendar.intervalDays), item.task.calendar.nextDueOn);
     }
 
     private static TaskDefinition limited(int interval) {
@@ -159,10 +159,10 @@ public final class AgentTaskIntegrationRobolectricTest {
         assertEquals(AgentTaskChangeResult.Status.APPLIED, result.status);
         var items = writer.catalog.loadTaskCatalog.execute().items;
         assertEquals(2, items.size());
-        for (var item : items) assertEquals(day, item.task.nextDueOn);
+        for (var item : items) assertEquals(day, item.task.calendar.nextDueOn);
         var next = writer.catalog.definitions.create(task("Morgen"));
         assertEquals(day.plusDays(1), writer.catalog.loadTaskCatalog.execute().items.stream()
-                .filter(item -> item.task.id.equals(next)).findFirst().orElseThrow().task.nextDueOn);
+                .filter(item -> item.task.id.equals(next)).findFirst().orElseThrow().task.calendar.nextDueOn);
     }
 
     @Test public void snapshotIsStableAndChangesWhenDefinitionChanges() {
@@ -223,7 +223,7 @@ public final class AgentTaskIntegrationRobolectricTest {
                 app.catalog.applyAgentTaskChangeSet.execute(codec.proposal(payload.toString())).status);
         assertEquals("Weiterlesen", onlySnapshot().definition.title);
         assertEquals(Integer.valueOf(0), onlySnapshot().definition.remainingCount);
-        assertNull(app.catalog.loadTaskCatalog.execute().items.get(0).task.nextDueOn);
+        assertNull(app.catalog.loadTaskCatalog.execute().items.get(0).task.calendar.nextDueOn);
 
         operation.put("kind", "CREATE").remove("expectedFingerprint");
         operation.remove("taskId");

@@ -73,7 +73,7 @@ public final class SaveFlowGraph {
                     null, null, null, null, "", definitions), day);
         } else {
             taskId = oldTask.id;
-            tasks.updateTask(oldTask.edit(edit.name, oldTask.catalogOrder));
+            tasks.renameTask(taskId, TaskTitle.requireValid(edit.name));
             definitions = TaskTemplates.edit(steps, taskId, existing, definitions, ids);
         }
         Set<String> usedResources = new HashSet<>();

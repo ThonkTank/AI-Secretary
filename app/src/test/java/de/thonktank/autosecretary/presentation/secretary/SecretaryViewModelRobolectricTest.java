@@ -531,7 +531,7 @@ public final class SecretaryViewModelRobolectricTest {
         owner.confirm("legacy-delete");
         awaitIdle();
         assertEquals("STALE", conversation.proposal("legacy-delete").status);
-        assertEquals(Integer.valueOf(1), app.catalog.loadTaskCatalog.execute().items.get(0).task.remainingCount);
+        assertEquals(Integer.valueOf(1), app.catalog.loadTaskCatalog.execute().items.get(0).task.calendar.remainingCount);
     }
 
     private void reopenProposalDatabase() {

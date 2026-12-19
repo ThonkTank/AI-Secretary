@@ -216,7 +216,7 @@ public final class OccurrenceCompletionService {
             RewardReceipt receipt = harvest(forHarvest(open, task, day), newId(),
                     placements.stepResumptions(open.id), HarvestMode.CONDITION);
             Task projected = catalog.findTask(task.id);
-            catalog.updateTask(projected.closeCondition(day));
+            catalog.updateCompletion(projected.closeCondition(day));
             return receipt;
         });
     }
@@ -294,7 +294,7 @@ public final class OccurrenceCompletionService {
         Occurrence reopened = states.reopenOccurrence(occurrence);
         if (endedToday || occurrence.kind == OccurrenceKind.FLOW_STEP) {
             today.updateOccurrence(reopened);
-            if (reopenCondition) catalog.updateTask(task);
+            if (reopenCondition) catalog.updateCompletion(task);
         } else {
             var writes = batch();
             writes.update(task, reopened);

@@ -16,10 +16,44 @@ public interface CatalogDao {
 
     @Insert void insertTask(TaskEntity task);
     @Update void updateTask(TaskEntity task);
+    @Query("UPDATE tasks SET conditionDone=:conditionDone, archived=:archived, lastScheduledOn=:scheduled, "
+            + "lastCompletedOn=:completed, hasCompletedOccurrence=:hasCompleted WHERE id=:id")
+    void updateCompletion(String id, boolean conditionDone, boolean archived, String scheduled,
+                          String completed, boolean hasCompleted);
+    @Query("UPDATE tasks SET priority=:priority WHERE id=:id AND priority!=:priority")
+    void updatePriority(String id, String priority);
+    class OrderRow {
+        public String id, priority;
+        public long catalogOrder;
+    }
+
+    @Query("SELECT id, priority, catalogOrder FROM tasks")
+    List<OrderRow> catalogOrder();
+    @Query("UPDATE tasks SET catalogOrder=:rank WHERE id=:id")
+    void updateCatalogOrder(String id, long rank);
+    @Query("UPDATE tasks SET title=:title WHERE id=:id")
+    void renameTask(String id, String title);
+
     @Query("UPDATE tasks SET nextDueOn=:nextDueOn, remainingCount=:remainingCount WHERE id=:id")
     void updatePlanningProgress(String id, String nextDueOn, Integer remainingCount);
-    @Query("SELECT * FROM tasks WHERE archived = 0 AND conditionDone = 0")
-    List<TaskEntity> activeTasks();
+    @Query("UPDATE tasks SET archived=1, nextDueOn='' WHERE id=:id")
+    void archiveOnce(String id);
+
+    class CalendarRow {
+        public String id, taskKind, recurrence, nextDueOn, cadenceAnchorOn, boundKind, boundUntilOn, missedOccurrenceMode;
+        public int intervalDays, weekdayMask;
+        public Integer boundWeeks, remainingCount;
+    }
+
+    String ACTIVE = " FROM tasks t WHERE t.archived=0 AND t.conditionDone=0";
+    @Query("SELECT id, taskKind, recurrence, intervalDays, weekdayMask, nextDueOn, cadenceAnchorOn, "
+            + "boundKind, boundUntilOn, boundWeeks, remainingCount, missedOccurrenceMode"
+            + ACTIVE + " ORDER BY catalogOrder, rowid")
+    List<CalendarRow> activeCalendars();
+
+    @Query("SELECT * FROM task_schedule_entries WHERE taskId IN (SELECT id" + ACTIVE + ")")
+    List<TaskScheduleEntity> activePlacements();
+
     @Query("SELECT COALESCE(MAX(catalogOrder), 0) FROM tasks") long maxCatalogOrder();
     String QUEUE_EXTRAS = "SELECT * FROM tasks WHERE (archived=0 AND conditionDone=0 "
             + "AND (taskKind='FLOW' OR (ongoing=1 AND conditionText!='')))";

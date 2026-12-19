@@ -118,13 +118,13 @@ public final class TaskEditorWriteOwnershipTest {
         assertThrows(IllegalArgumentException.class, () -> AgentTaskOperation.create(exhausted));
         save.updateOnce("name", id, exhausted, edit(exhausted, "Neu", "", 0, exhausted.steps));
         plan.execute();
-        assertNull(data.findTask(id).nextDueOn);
+        assertNull(data.findTask(id).calendar.nextDueOn);
         assertEquals(occurrenceId, data.today.openOccurrence(id).id);
 
         day = day.plusDays(1); // The next two-day interval starts tomorrow.
         TaskDefinition live = read(id);
         save.updateOnce("extend", id, live, edit(live, live.title, "", 2, live.steps));
-        assertEquals(day.plusDays(1), data.findTask(id).nextDueOn);
+        assertEquals(day.plusDays(1), data.findTask(id).calendar.nextDueOn);
         plan.execute();
         assertEquals(Integer.valueOf(2), read(id).remainingCount);
         day = day.plusDays(1);
@@ -166,12 +166,12 @@ public final class TaskEditorWriteOwnershipTest {
                 3, 0, TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES, null, null, 1, null, "", base.steps);
         save.updateOnce("cadence", id, base, changedCadence);
         plan.execute();
-        assertNull(data.findTask(id).nextDueOn);
+        assertNull(data.findTask(id).calendar.nextDueOn);
         TaskDefinition exhausted = read(id);
         assertEquals(day, data.today.lastPlannedOn(List.of(id)).get(id));
         save.updateOnce("new-limit", id, exhausted, edit(exhausted, exhausted.title, "", 2, exhausted.steps));
-        assertEquals(day.plusDays(3), data.findTask(id).nextDueOn);
-        assertEquals(anchor, data.findTask(id).cadenceAnchorOn);
+        assertEquals(day.plusDays(3), data.findTask(id).calendar.nextDueOn);
+        assertEquals(anchor, data.findTask(id).calendar.cadenceAnchorOn);
     }
 
     private TaskDefinition read(TaskId id) {

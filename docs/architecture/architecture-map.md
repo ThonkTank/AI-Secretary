@@ -237,6 +237,26 @@ Gegenbuchung vorliegt. Die [Room-Tests](../../app/src/test/java/de/thonktank/aut
 vergleichen beide Projektionen mit der geordneten Historie und prüfen Abfragepläne,
 lange Korrekturfolgen und die SQLite-Parametergrenze.
 
+Der [Aufgabenkalender](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/model/TaskCalendar.java)
+enthält Rhythmus, Bezugsdatum, Grenzen, Restkontingent, nächsten Termin und Übertragsmodus.
+Aufgabe und Ablauf verwenden denselben Kalender. Für die Tagesplanung liest
+[PlanningCatalog](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/repository/PlanningCatalog.java)
+die aktiven Kalender in Katalogreihenfolge und alle aktiven Platzierungen in zwei Abfragen.
+Auch eine heute nicht fällige Aufgabe zählt für den Rang im Abschnitt. Room bestimmt die
+aktiven IDs in SQLite. Titel, Notizen und Abschlussdaten bleiben bei diesen Abfragen in
+der Datenbank. Die Datenmenge wächst mit den aktiven Kalendern und Platzierungen.
+
+| Auftrag | Änderungen an der Aufgabenzeile |
+| --- | --- |
+| Planung | Nächster Termin und Restkontingent. Beim Archivieren einer verbrauchten Einzelaufgabe nur Archivstatus und nächster Termin. |
+| Abschluss, Bedingung und Rückgängig | Archivstatus, Bedingungsstatus und Abschlusshistorie. Der Kalender bleibt erhalten. |
+| Priorität, Katalogreihenfolge oder Ablaufname | Jeweils nur das betroffene Feld. Zum Ordnen liest Room ID, Priorität und Rang aller Aufgaben, einschließlich archivierter Einträge. |
+| Definition bearbeiten | Der Editor oder bestätigte Assistent speichert die mit dem aktuellen Stand zusammengeführte Aufgabe. |
+
+Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+prüfen den Rang mit 1.001 aktiven Aufgaben. SQLite-Trigger erkennen auch Schreibzugriffe,
+die einen geschützten Wert unverändert zurückschreiben.
+
 Bei der Tagesvorbereitung liest [OpenWork](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/model/OpenWork.java)
 je Aufgabe und Abschnitt das früheste offene Datum und den höchsten Sortierwert.
 Damit bleiben offene Einzelaufgaben aktiv, der Timerabgleich erkennt ältere Arbeit

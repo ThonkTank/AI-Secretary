@@ -32,7 +32,7 @@ final class DashboardSelection {
                 .thenComparingInt(row -> row.sortOrder).thenComparing(row -> row.id));
         for (var row : candidates) {
             Task task = tasks.get(row.taskId);
-            if (slots.include(task.id.value, row.slot, task.missedOccurrenceMode)) {
+            if (slots.include(task.id.value, row.slot, task.calendar.missedOccurrenceMode)) {
                 included.add(task.id);
                 primary.add(row);
             } else additional.add(row);
@@ -52,7 +52,7 @@ final class DashboardSelection {
     }
 
     int backlog(Occurrence row, Task task) {
-        return task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
+        return task.calendar.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
                 ? counts.get(row.slot).get(task.id) - 1 : 0;
     }
 

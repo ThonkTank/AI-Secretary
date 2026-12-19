@@ -162,7 +162,7 @@ public final class CompletionInMemoryTest {
         assertEquals(70, repository.xp());
         assertEquals(OccurrenceState.COMPLETED,
                 repository.findOccurrence(occurrence.id).state);
-        assertEquals(TODAY.plusDays(1), repository.findTask(occurrence.taskId).nextDueOn);
+        assertEquals(TODAY.plusDays(1), repository.findTask(occurrence.taskId).calendar.nextDueOn);
         assertEquals(3, repository.rewardBookings(occurrence.id).size());
 
         RewardReceipt undone = execution.occurrences.undoOccurrence(occurrence.id);
@@ -172,7 +172,7 @@ public final class CompletionInMemoryTest {
         assertEquals(-70, undone.xp);
         assertEquals(0, repository.xp());
         assertEquals(OccurrenceState.OPEN, repository.findOccurrence(occurrence.id).state);
-        assertEquals(TODAY.plusDays(1), repository.findTask(occurrence.taskId).nextDueOn);
+        assertEquals(TODAY.plusDays(1), repository.findTask(occurrence.taskId).calendar.nextDueOn);
         assertTrue(repository.findOccurrenceStep(first.id).done);
         assertEquals(4, repository.rewardBookings(occurrence.id).size());
         assertEquals(0, execution.occurrences.undoOccurrence(occurrence.id).xp);

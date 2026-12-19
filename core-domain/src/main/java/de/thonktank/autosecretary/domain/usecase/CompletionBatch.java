@@ -77,6 +77,6 @@ final class CompletionBatch {
         var inputs = today.scheduleInputs(new ArrayList<>(affected.keySet()));
         var schedules = new ScheduleProjector();
         for (Task task : affected.values())
-            catalog.updateTask(schedules.project(task, inputs.get(task.id)));
+            catalog.updateCompletion(schedules.project(task, inputs.get(task.id)));
     }
 }

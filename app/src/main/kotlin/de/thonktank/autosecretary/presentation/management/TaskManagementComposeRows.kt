@@ -347,7 +347,7 @@ private fun ScheduleRow(
                     R.string.a11y_schedule_row,
                     row.placement.task.title,
                     slotLabelPlain(resources, row.slot),
-                    recurrenceLabelPlain(resources, row.placement.task.recurrence),
+                    recurrenceLabelPlain(resources, row.placement.task.calendar.recurrence),
                 )
                 customActions = actions
             }
@@ -357,7 +357,7 @@ private fun ScheduleRow(
         TaskManagementText("☰", color(palette.dot), 20, Modifier.width(48.dp))
         Column(Modifier.weight(1f)) {
             TaskManagementText(row.placement.task.title, color(palette.ink), 18, serif = true)
-            TaskManagementText(recurrenceLabel(row.placement.task.recurrence), color(palette.hint), 13)
+            TaskManagementText(recurrenceLabel(row.placement.task.calendar.recurrence), color(palette.hint), 13)
         }
     }
 }
@@ -423,13 +423,13 @@ internal fun TaskManagementComposeTaskMenu(
 @Composable
 private fun taskMeta(item: Placement): String {
     val resources = LocalResources.current
-    val timing = item.task.nextDueOn?.let {
+    val timing = item.task.calendar.nextDueOn?.let {
         resources.getString(
             R.string.all_next_due,
             it.format(DateTimeFormatter.ofPattern("dd.MM.")),
         )
     } ?: resources.getString(R.string.all_no_due)
-    val base = "${recurrenceLabel(item.task.recurrence)} · $timing"
+    val base = "${recurrenceLabel(item.task.calendar.recurrence)} · $timing"
     return if (item.archived) "$base · ${stringResource(R.string.all_archived)}" else base
 }
 

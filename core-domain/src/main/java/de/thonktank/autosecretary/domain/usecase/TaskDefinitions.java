@@ -95,22 +95,23 @@ public final class TaskDefinitions {
         }
 
         private boolean cadenceChanged() {
-            return item.task.recurrence != draft.recurrence || item.task.weekdayMask != draft.weekdayMask
-                    || item.task.intervalDays != draft.intervalDays;
+            var calendar = item.task.calendar;
+            return calendar.recurrence != draft.recurrence || calendar.weekdayMask != draft.weekdayMask
+                    || calendar.intervalDays != draft.intervalDays;
         }
 
         boolean resumesSchedule() {
-            Task current = item.task;
-            return !cadenceChanged() && current.nextDueOn == null && current.boundKind == TaskBoundKind.N_TIMES
-                    && Integer.valueOf(0).equals(current.remainingCount)
+            var calendar = item.task.calendar;
+            return !cadenceChanged() && calendar.nextDueOn == null && calendar.boundKind == TaskBoundKind.N_TIMES
+                    && Integer.valueOf(0).equals(calendar.remainingCount)
                     && (draft.boundKind != TaskBoundKind.N_TIMES || draft.remainingCount > 0);
         }
 
         LocalDate nextDue(LocalDate day, LocalDate lastPlanned) {
             if (cadenceChanged()) return ScheduleCalculator.firstDue(draft.recurrence, draft.weekdayMask, day);
-            if (!resumesSchedule()) return item.task.nextDueOn;
+            if (!resumesSchedule()) return item.task.calendar.nextDueOn;
             if (lastPlanned != null && !day.isAfter(lastPlanned)) day = lastPlanned.plusDays(1);
-            LocalDate anchor = lastPlanned != null ? lastPlanned : item.task.cadenceAnchorOn;
+            LocalDate anchor = lastPlanned != null ? lastPlanned : item.task.calendar.cadenceAnchorOn;
             if (draft.recurrence == Recurrence.INTERVAL && anchor != null) {
                 if (day.isBefore(anchor)) return anchor;
                 long offset = ChronoUnit.DAYS.between(day, anchor);
@@ -145,7 +146,8 @@ public final class TaskDefinitions {
             } else if (change instanceof Edit edit) {
                 Task current = edit.item.task;
                 TaskDefinition draft = edit.draft;
-                if (draft.boundKind != current.boundKind || !Objects.equals(draft.remainingCount, current.remainingCount))
+                if (draft.boundKind != current.calendar.boundKind
+                        || !Objects.equals(draft.remainingCount, current.calendar.remainingCount))
                     draft.requirePositiveNewLimit();
                 LocalDate next = edit.nextDue(day, lastPlanned.get(current.id));
                 catalog.updateTask(current.editDefinition(draft, current.catalogOrder, next));
@@ -161,16 +163,15 @@ public final class TaskDefinitions {
 
     public void setPriority(TaskId id, TaskPriority priority) {
         transactions.inTransaction(() -> {
-            Task task = catalog.findTask(id);
-            if (task != null && task.priority != priority) catalog.updateTask(task.withPriority(priority));
+            catalog.updatePriority(id, priority);
             return null;
         });
     }
 
     public void reorderWithinPriority(TaskId sourceId, TaskId targetId, boolean after) {
         transactions.inTransaction(() -> {
-            for (Task changed : TaskOrdering.moveWithinPriority(catalog.allTasks(), sourceId, targetId, after))
-                catalog.updateTask(changed);
+            for (var changed : TaskOrdering.moveWithinPriority(catalog.catalogOrder(), sourceId, targetId, after))
+                catalog.updateCatalogOrder(changed.id, changed.catalogOrder);
             return null;
         });
     }

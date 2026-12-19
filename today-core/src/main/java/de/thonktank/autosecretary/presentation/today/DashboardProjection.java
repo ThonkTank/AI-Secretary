@@ -143,7 +143,7 @@ public final class DashboardProjection {
             steps = index.steps.forTask(item);
             Task task = item.task;
             target = TaskActionTarget.of(task.id.value, itemTarget(item), task.title,
-                    item.displaySlot, task.recurrence != Recurrence.ONCE, !task.conditionText.isEmpty());
+                    item.displaySlot, task.calendar.recurrence != Recurrence.ONCE, !task.conditionText.isEmpty());
             ComboProgress combo = dashboard.combos.get(ComboProgress.taskOwner(task.id));
             long late = RewardPolicy.lateDays(task, item.occurrence, today);
             overdue = !item.done && late > 0;
@@ -257,7 +257,7 @@ public final class DashboardProjection {
 
     private static TaskActionTarget actionTarget(FlowTaskSheet sheet) {
         return TaskActionTarget.of(sheet.task.id.value, TodayItemTarget.flowTaskSheet(sheet.placement.id),
-                sheet.task.title, sheet.placement.slot, sheet.task.recurrence != Recurrence.ONCE, false);
+                sheet.task.title, sheet.placement.slot, sheet.task.calendar.recurrence != Recurrence.ONCE, false);
     }
 
     private String placementLabel(TodayItemTarget target, ProjectionIndex index) {
