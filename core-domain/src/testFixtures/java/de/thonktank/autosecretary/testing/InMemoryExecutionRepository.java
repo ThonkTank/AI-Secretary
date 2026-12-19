@@ -665,6 +665,24 @@ public final class InMemoryExecutionRepository {
                 .map(row -> row.scheduledOn).max(LocalDate::compareTo).orElse(null);
     }
 
+    public synchronized List<ComboObligation> firstOpenObligations(LocalDate before) {
+        var open = openComboObligations();
+        Map<String, LocalDate> earliest = new LinkedHashMap<>();
+        for (var row : open)
+            earliest.merge(row.ownerId, row.scheduledOn, java.util.function.BinaryOperator.minBy(LocalDate::compareTo));
+        return open.stream().filter(row -> row.scheduledOn.isBefore(before)
+                && row.scheduledOn.equals(earliest.get(row.ownerId))).toList();
+    }
+
+    public synchronized Map<String, List<LocalDate>> openObligationDates(LocalDate through) {
+        Map<String, List<LocalDate>> dates = new LinkedHashMap<>();
+        for (var row : openComboObligations())
+            if (!row.scheduledOn.isAfter(through))
+                dates.computeIfAbsent(row.ownerId, ignored -> new ArrayList<>()).add(row.scheduledOn);
+        dates.replaceAll((owner, days) -> days.stream().distinct().sorted().toList());
+        return dates;
+    }
+
     public synchronized List<ComboObligation> openComboObligations() {
         return comboObligations.values().stream()
                 .filter(value -> value.state == ComboObligation.State.OPEN).toList();
