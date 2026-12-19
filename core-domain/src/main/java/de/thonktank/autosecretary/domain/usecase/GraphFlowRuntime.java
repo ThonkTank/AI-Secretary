@@ -16,7 +16,6 @@ public final class GraphFlowRuntime implements FlowProgression {
         return occurrence.kind != OccurrenceKind.FLOW_STEP;
     }
     private final CatalogRepository catalog;
-    private final StepRepository steps;
     private final TodayRepository today;
     private final FlowRepository flows;
     private final FlowGraphDefinitionRepository definitions;
@@ -26,7 +25,7 @@ public final class GraphFlowRuntime implements FlowProgression {
     private final MomentSource moments;
     private final IdGenerator ids;
     private final FlowGraphExecution execution;
-    private final StepSnapshotFactory snapshots;
+    private final FlowOccurrences occurrences;
     private final StepCompletion completion;
     private final RewardAccounting rewards;
 
@@ -34,10 +33,11 @@ public final class GraphFlowRuntime implements FlowProgression {
                             FlowRepository flows, FlowGraphDefinitionRepository definitions,
                             FlowGraphRunRepository runs, TransactionRunner transactions,
                             Clock clock, MomentSource moments, IdGenerator ids, RewardAccounting rewards) {
-        this.catalog = catalog; this.steps = steps; this.today = today; this.flows = flows;
+        this.catalog = catalog; this.today = today; this.flows = flows;
         this.definitions = definitions; this.runs = runs; this.transactions = transactions;
         this.commands = new DatedCommands(transactions, clock); this.moments = moments; this.ids = ids;
-        execution = new FlowGraphExecution(ids); snapshots = new StepSnapshotFactory(ids);
+        execution = new FlowGraphExecution(ids);
+        occurrences = new FlowOccurrences(steps, today, flows, runs, ids);
         this.rewards = rewards;
         completion = new StepCompletion(steps, today, rewards, new CompletionStateMachine());
     }
@@ -54,66 +54,74 @@ public final class GraphFlowRuntime implements FlowProgression {
             if (existing != null) return new Result(Status.UNCHANGED, existing.run.id, RewardReceipt.none());
             long now = moments.nowEpochMillis();
             FlowGraphRun run = execution.snapshot(definition, candidate.seedStepId);
-            run = execution.settle(run, now, capacity(run));
+            var capacity = capacity(run);
+            run = execution.settle(run, now, capacity);
             FlowGraphRun.Step start = run.steps.get(run.startStepId);
             if (start.state != FlowGraphRun.State.AVAILABLE)
                 return new Result(Status.CAPACITY_UNAVAILABLE, null, RewardReceipt.none());
             if (requiresDuration(start, chosenDelayMillis))
                 return new Result(Status.DURATION_REQUIRED, null, RewardReceipt.none());
             start.source.waitAfter.choose(chosenDelayMillis); // Reject invalid input before admission.
-            runs.insert(candidate, run, now);
+            var record = runs.insert(candidate, run, now);
             flows.deleteFlowCandidate(candidate.id);
-            ensurePlacement(candidate, day);
-            return completeInside(start.id, chosenDelayMillis, day);
+            // Admission changes only this run's reservations. Other runs' usage is unchanged.
+            return perform(record, occurrences.start(record, day, moments.nowEpochMillis()),
+                    chosenDelayMillis, day, capacity);
         });
     }
 
     /** Only a runtime step ID is accepted, never a run ID or a mutable template position. */
     public Result complete(String runtimeStepId, Long chosenDelayMillis) {
-        return commands.run(TransactionRunner.Owner.FLOW_STEP, runtimeStepId,
-                day -> completeInside(runtimeStepId, chosenDelayMillis, day));
+        return commands.run(TransactionRunner.Owner.FLOW_STEP, runtimeStepId, day -> {
+            var record = runs.findByStepId(runtimeStepId);
+            if (record == null) return Result.missing();
+            var run = record.run;
+            var action = run.steps.get(runtimeStepId);
+            if (run.cancelled || run.collected || action.state != FlowGraphRun.State.AVAILABLE)
+                return new Result(Status.UNCHANGED, run.id, RewardReceipt.none());
+            if (requiresDuration(action, chosenDelayMillis))
+                return new Result(Status.DURATION_REQUIRED, run.id, RewardReceipt.none());
+            action.source.waitAfter.choose(chosenDelayMillis);
+            return perform(record, occurrences.forAction(record, action, day, moments.nowEpochMillis()),
+                    chosenDelayMillis, day, capacity(run));
+        });
     }
 
-    private Result completeInside(String runtimeStepId, Long chosenDelayMillis, LocalDate day) {
-        FlowGraphRunRecord record = runs.findByStepId(runtimeStepId);
-        if (record == null) return Result.missing();
-        FlowGraphRun.Step runtimeStep = record.run.steps.get(runtimeStepId);
-        if (record.run.cancelled || record.run.collected || runtimeStep.state != FlowGraphRun.State.AVAILABLE)
-            return new Result(Status.UNCHANGED, record.run.id, RewardReceipt.none());
-        if (requiresDuration(runtimeStep, chosenDelayMillis))
-            return new Result(Status.DURATION_REQUIRED, record.run.id, RewardReceipt.none());
-        runtimeStep.source.waitAfter.choose(chosenDelayMillis);
-        ensureOffers(record, record.run, moments.nowEpochMillis(), day);
-        OccurrenceStep action = steps.openFlowOffers(Collections.singletonList(runtimeStep.id)).get(runtimeStep.id);
-        if (action == null) throw new IllegalStateException("Available flow action has no occurrence");
-        Occurrence occurrence = today.findOccurrence(action.occurrenceId);
-        var result = completion.complete(occurrence, action, ids.nextId(), day);
+    private Result perform(FlowGraphRunRecord record, FlowOccurrences.Offer offer, Long chosenDelayMillis,
+                           LocalDate day, FlowGraphExecution.Capacity capacity) {
+        var result = completion.complete(offer.occurrence, offer.step, ids.nextId(), day);
         if (result.completed == null) throw new IllegalStateException("Available flow step did not complete");
-        onStepCompleted(occurrence, result.completed, chosenDelayMillis, day);
-        FlowGraphRun after = runs.find(record.run.id).run;
-        if (after.steps.get(runtimeStepId).state == FlowGraphRun.State.AVAILABLE)
-            throw new IllegalStateException("Flow action did not advance atomically");
+        var receipt = advance(record, offer.occurrence, result.completed, chosenDelayMillis, day, capacity);
         activateReadyInside(day);
-        return new Result(Status.CHANGED, after.id, collectionReceipt(after));
+        return new Result(Status.CHANGED, record.run.id, receipt);
     }
 
     @Override public void onStepCompleted(Occurrence occurrence, OccurrenceStep step,
                                           Long chosenDelayMillis, LocalDate day) {
         if (occurrence.kind != OccurrenceKind.FLOW_STEP) return;
-        FlowGraphRunRecord record = runs.find(occurrence.flowRunId);
+        var record = runs.find(occurrence.flowRunId);
         if (record == null) throw new IllegalStateException("Flow occurrence lost its execution");
-        FlowGraphRun.Step runtimeStep = resolve(record.run, step);
-        if (runtimeStep == null || runtimeStep.state != FlowGraphRun.State.AVAILABLE)
+        advance(record, occurrence, step, chosenDelayMillis, day, capacity(record.run));
+    }
+
+    /** Direct set results and graph commands advance the same frozen step exactly once. */
+    private RewardReceipt advance(FlowGraphRunRecord record, Occurrence occurrence, OccurrenceStep step,
+                                  Long chosenDelayMillis, LocalDate day, FlowGraphExecution.Capacity capacity) {
+        var run = record.run;
+        var action = run.steps.get(step.flowRunStepId);
+        if (!run.id.equals(occurrence.flowRunId) || !occurrence.id.equals(step.occurrenceId)
+                || action == null || action.state != FlowGraphRun.State.AVAILABLE)
             throw new IllegalStateException("Obsolete flow action cannot complete another step");
         long now = moments.nowEpochMillis();
-        FlowGraphExecution.Change change = execution.complete(record.run, runtimeStep.id, chosenDelayMillis,
-                earnedTau(record.run, runtimeStep.source.id), now, capacity(record.run));
+        var change = execution.complete(run, action.id, chosenDelayMillis,
+                earnedTau(run, action.source.id), now, capacity);
         if (change.durationRequired) throw new IllegalArgumentException("Choose this step's waiting time first");
-        runs.update(new FlowRunTransition(record.run, change.run), now);
-        rememberDelay(runtimeStep, change.run.steps.get(runtimeStep.id).chosenDelayMillis, record.run.taskId);
-        if (change.run.collected) credit(change, occurrence, day);
-        today.updateOccurrence(occurrence.complete(day));
-        ensureOffers(record, change.run, now, day);
+        if (!change.changed) throw new IllegalStateException("Flow action did not advance atomically");
+        runs.update(new FlowRunTransition(run, change.run), now);
+        rememberDelay(action, change.run.steps.get(action.id).chosenDelayMillis, run.taskId);
+        var receipt = finishOccurrence(change, occurrence, day);
+        occurrences.ensureOffers(List.of(new FlowOccurrences.Available(record, change.run.availableSteps(), now)), day);
+        return receipt;
     }
 
     public Result collect(String runId) {
@@ -123,17 +131,11 @@ public final class GraphFlowRuntime implements FlowProgression {
             FlowGraphExecution.Change change = execution.collect(record.run);
             if (!change.changed) return new Result(Status.UNCHANGED, runId, RewardReceipt.none());
             long now = moments.nowEpochMillis();
-            // An internal ledger occurrence is not a Today sheet. The projection exposes one
-            // explicit collection action while the graph is all-done and still uncollected.
-            int sequence = runs.allocateExecutionSequence(runId, now);
-            Occurrence occurrence = Occurrence.flowStep(ids.nextId(), record.run.taskId, day,
-                    record.slot, sortOrder(record), runId, sequence);
-            today.insertOccurrence(occurrence);
+            var occurrence = occurrences.forCollection(record, day, now);
             runs.update(new FlowRunTransition(record.run, change.run), now);
-            credit(change, occurrence, day);
-            today.updateOccurrence(occurrence.complete(day));
+            var receipt = finishOccurrence(change, occurrence, day);
             activateReadyInside(day);
-            return new Result(Status.CHANGED, runId, collectionReceipt(change.run));
+            return new Result(Status.CHANGED, runId, receipt);
         });
     }
 
@@ -165,7 +167,7 @@ public final class GraphFlowRuntime implements FlowProgression {
         boolean passChanged;
         do {
             passChanged = false;
-            List<Offers> offers = new ArrayList<>();
+            List<FlowOccurrences.Available> offers = new ArrayList<>();
             for (FlowGraphRunRecord record : active) {
                 long now = moments.nowEpochMillis();
                 FlowGraphRun before = current.get(record.run.id);
@@ -177,9 +179,9 @@ public final class GraphFlowRuntime implements FlowProgression {
                     passChanged = true;
                 }
                 List<FlowGraphRun.Step> available = next.availableSteps();
-                if (!available.isEmpty()) offers.add(new Offers(record, available, now));
+                if (!available.isEmpty()) offers.add(new FlowOccurrences.Available(record, available, now));
             }
-            if (ensureOffers(offers, day)) passChanged = true;
+            if (occurrences.ensureOffers(offers, day)) passChanged = true;
             changed |= passChanged;
         } while (passChanged); // Monotone settle; a later release can unblock an earlier run.
         return changed;
@@ -189,86 +191,31 @@ public final class GraphFlowRuntime implements FlowProgression {
         return FlowCapacity.load(flows, runs, Collections.singletonList(run)).forRun(run);
     }
 
-    private static final class Offers {
-        final FlowGraphRunRecord record;
-        final List<FlowGraphRun.Step> available;
-        final long now;
-
-        Offers(FlowGraphRunRecord record, List<FlowGraphRun.Step> available, long now) {
-            this.record = record;
-            this.available = available;
-            this.now = now;
-        }
-    }
-
-    private void ensureOffers(FlowGraphRunRecord record, FlowGraphRun run, long now, LocalDate day) {
-        ensureOffers(Collections.singletonList(new Offers(record, run.availableSteps(), now)), day);
-    }
-
-    /** Reconcile the entire pass by identity, including steps offered again after a wait adjustment. */
-    private boolean ensureOffers(List<Offers> pending, LocalDate day) {
-        List<String> runtimeIds = new ArrayList<>();
-        for (Offers row : pending)
-            for (FlowGraphRun.Step action : row.available) runtimeIds.add(action.id);
-        if (runtimeIds.isEmpty()) return false;
-        Set<String> open = steps.openFlowOfferIds(runtimeIds);
-        boolean created = false;
-        for (Offers row : pending) {
-            FlowGraphRunRecord record = row.record;
-            Integer order = null;
-            for (FlowGraphRun.Step action : row.available) {
-                if (open.contains(action.id)) continue;
-                if (order == null) order = sortOrder(record);
-                int sequence = runs.allocateExecutionSequence(record.run.id, row.now);
-                Occurrence occurrence = Occurrence.flowStep(ids.nextId(), record.run.taskId, day, record.slot,
-                        order, record.run.id, sequence);
-                today.insertOccurrence(occurrence);
-                steps.insertOccurrenceSteps(Collections.singletonList(snapshots.fromFlow(action, occurrence.id, 0)));
-                created = true;
-            }
-        }
-        return created;
-    }
-
-    private static FlowGraphRun.Step resolve(FlowGraphRun run, OccurrenceStep step) {
-        return step.flowRunStepId == null ? null : run.steps.get(step.flowRunStepId);
-    }
-
     private long earnedTau(FlowGraphRun run, String sourceId) {
         long total = today.vesselXpForFlowStep(run.id, ComboProgress.stepOwner(sourceId));
         if (total < 0L) throw new IllegalStateException("Flow step reward ledger is negative");
         return total;
     }
 
-    private RewardReceipt collectionReceipt(FlowGraphRun run) {
-        if (!run.collected) return RewardReceipt.none();
-        RewardBooking booking = today.findRewardBooking(run.collectionKey());
-        return booking == null ? RewardReceipt.none()
-                : RewardReceipt.of(booking);
+    private RewardReceipt finishOccurrence(FlowGraphExecution.Change change, Occurrence occurrence, LocalDate day) {
+        var receipt = credit(change, occurrence, day);
+        today.updateOccurrence(occurrence.complete(day));
+        return receipt;
     }
 
-    private void credit(FlowGraphExecution.Change change, Occurrence occurrence, LocalDate day) {
-        if (change.paymentKey == null || change.paymentTau == 0L) return;
-        if (today.findRewardBooking(change.paymentKey) != null) return;
+    private RewardReceipt credit(FlowGraphExecution.Change change, Occurrence occurrence, LocalDate day) {
+        if (change.paymentKey == null) return RewardReceipt.none();
+        RewardBooking prior = today.findRewardBooking(change.paymentKey);
+        if (prior != null) return RewardReceipt.of(prior);
+        if (change.paymentTau == 0L) return RewardReceipt.none();
         Task task = Objects.requireNonNull(catalog.findTask(change.run.taskId));
-        rewards.harvest(task, occurrence, true, Math.toIntExact(change.paymentTau),
+        return rewards.harvest(task, occurrence, true, Math.toIntExact(change.paymentTau),
                 change.paymentKey, day, RewardAccounting.Harvest.FLOW);
     }
 
     private void rememberDelay(FlowGraphRun.Step step, Long chosen, TaskId taskId) {
         if (step.source.waitAfter.mode != FlowDelayPolicy.Mode.REMEMBER_LAST) return;
         definitions.rememberDelay(taskId, step.source.id, step.source.waitAfter.defaultDelayMillis, chosen);
-    }
-
-    private int sortOrder(FlowGraphRunRecord record) {
-        FlowTaskSheetPlacement placement = flows.findFlowTaskSheetPlacement(record.run.taskId, record.slot);
-        return placement == null ? (int) Math.min(Integer.MAX_VALUE, record.queueOrder / 1_000_000_000L) : placement.sortOrder;
-    }
-
-    private void ensurePlacement(FlowCandidate candidate, LocalDate day) {
-        flows.insertPlacementIfAbsent(new FlowTaskSheetPlacement(
-                FlowTaskSheetPlacement.stableId(candidate.taskId, candidate.slot), candidate.taskId, candidate.slot,
-                day, (int) Math.min(Integer.MAX_VALUE, candidate.queueOrder / 1_000_000_000L)));
     }
 
     private static boolean requiresDuration(FlowGraphRun.Step step, Long delay) {

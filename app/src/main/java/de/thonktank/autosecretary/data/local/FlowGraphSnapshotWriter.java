@@ -14,16 +14,19 @@ final class FlowGraphSnapshotWriter {
         this.database = database;
     }
 
-    public void insert(FlowCandidate candidate, FlowGraphRun run, long now) {
+    public FlowGraphRunRecord insert(FlowCandidate candidate, FlowGraphRun run, long now) {
         requireTransaction(now);
         if (!candidate.taskId.equals(run.taskId)
                 || !candidate.seedStepId.equals(run.steps.get(run.startStepId).source.id))
             throw new IllegalArgumentException("Candidate and run disagree");
+        var record = new FlowGraphRunRecord(run, candidate.sourceKey, candidate.scheduledOn,
+                candidate.slot, candidate.queueOrder, 0, now, now);
         database.execSQL("INSERT INTO step_flow_runs(id,taskId,seedStepId,startStepId,sourceKey,scheduledOn,slot,"
                         + "queueOrder,nextExecutionSequence,createdAtEpochMillis,updatedAtEpochMillis,alreadyPaidTau,collected,cancelled) "
                         + "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", new Object[]{run.id, run.taskId.value,
-                        candidate.seedStepId, run.startStepId, candidate.sourceKey, candidate.scheduledOn.toString(),
-                        candidate.slot.storageCode, candidate.queueOrder, 0, now, now, run.alreadyPaidTau,
+                        candidate.seedStepId, run.startStepId, record.sourceKey, record.scheduledOn.toString(),
+                        record.slot.storageCode, record.queueOrder, record.nextExecutionSequence,
+                        record.createdAtEpochMillis, record.updatedAtEpochMillis, run.alreadyPaidTau,
                         run.collected ? 1 : 0, run.cancelled ? 1 : 0});
         int position = 0;
         for (String id : run.graph.stepIds) {
@@ -41,6 +44,7 @@ final class FlowGraphSnapshotWriter {
             database.execSQL("INSERT INTO flow_run_edges(runId,sourceStepId,targetStepId) VALUES (?,?,?)",
                     new Object[]{run.id, link.source, link.target});
         insertLeases(run, now);
+        return record;
     }
 
     private void insertLeases(FlowGraphRun run, long now) {
