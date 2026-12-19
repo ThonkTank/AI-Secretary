@@ -96,7 +96,7 @@ public final class DashboardProjection {
         List<TodayUiModel.OpenTask> other = new ArrayList<>();
         if (overview) {
             Set<String> visible = new HashSet<>();
-            for (var choice : choices) visible.add(choice.row.actionTarget.item.key());
+            for (var choice : choices) visible.add(choice.key());
             Set<String> postponed = new HashSet<>();
             for (var placement : dashboard.todayPlacements)
                 if (placement.displayOn.isAfter(today)) postponed.add(placement.key());

@@ -4,7 +4,9 @@ package de.thonktank.autosecretary.presentation.today;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.domain.model.FlowRunSummary;
@@ -20,6 +22,9 @@ public final class TodayUiModel {
     public final List<OpenTask> otherTasks;
     public final List<TimelineTaskUiModel> hiddenTasks;
 
+    private final Map<String, OpenTask> todayByKey;
+    private final Map<String, OpenTask> alternatives;
+
     public static final class OpenTask {
         public final TimelineTaskUiModel row;
         public final FocusTaskUiModel detail;
@@ -27,6 +32,9 @@ public final class TodayUiModel {
         public final java.time.LocalDate scheduledOn;
         public final boolean tomorrow;
         public final boolean hasDeferredSteps;
+
+        public String key() { return row.actionTarget.item.key(); }
+
         public OpenTask(TimelineTaskUiModel row, FocusTaskUiModel detail) {
             this(row, detail, null, false);
         }
@@ -81,6 +89,34 @@ public final class TodayUiModel {
         this.flowRuns = Collections.unmodifiableList(new ArrayList<>(flowRuns));
         this.openTasks = Collections.unmodifiableList(new ArrayList<>(openTasks));
         this.hiddenTasks = Collections.unmodifiableList(new ArrayList<>(hiddenTasks));
+        todayByKey = index(this.openTasks);
+        alternatives = index(this.otherTasks);
+    }
+
+    private static Map<String, OpenTask> index(List<OpenTask> tasks) {
+        Map<String, OpenTask> result = new HashMap<>();
+        for (var task : tasks) result.put(task.key(), task);
+        return result;
+    }
+
+    /** All replaces a partially deferred execution in place and also includes entirely held work. */
+    public OpenTask execution(String key, boolean all) {
+        OpenTask full = all ? alternatives.get(key) : null;
+        return full != null ? full : todayByKey.get(key);
+    }
+
+    /** Selection and calendar updates share the immutable execution snapshot. */
+    private TodayUiModel(TodayUiModel source, FocusTaskUiModel focus, List<TimelineItemUiModel> timeline) {
+        this.focus = focus;
+        this.timeline = timeline;
+        xpProgress = source.xpProgress;
+        completedToday = source.completedToday;
+        flowRuns = source.flowRuns;
+        openTasks = source.openTasks;
+        hiddenTasks = source.hiddenTasks;
+        otherTasks = source.otherTasks;
+        todayByKey = source.todayByKey;
+        alternatives = source.alternatives;
     }
 
     public TodayUiModel withCalendar(List<CalendarEventSnapshot> events) {
@@ -95,8 +131,7 @@ public final class TodayUiModel {
             values.add(task);
         }
         values.addAll(scheduled.subList(nextEvent, scheduled.size()));
-        return new TodayUiModel(xpProgress, focus, values, completedToday, flowRuns,
-                openTasks, hiddenTasks, otherTasks);
+        return new TodayUiModel(this, focus, Collections.unmodifiableList(values));
     }
 
     public TodayUiModel select(String selectedKey) {
@@ -104,23 +139,12 @@ public final class TodayUiModel {
     }
 
     public TodayUiModel select(String selectedKey, boolean all) {
-        FocusTaskUiModel selected = null;
-        List<TimelineItemUiModel> values = new ArrayList<>();
-        for (OpenTask task : openTasks) {
-            if (task.row.actionTarget.item.key().equals(selectedKey)) selected = task.detail;
-            values.add(TimelineItemUiModel.task(task.row));
-        }
-        if (all) for (OpenTask task : otherTasks)
-            if (task.row.actionTarget.item.key().equals(selectedKey)) selected = task.detail;
-        List<CalendarEventSnapshot> events = new ArrayList<>();
-        for (TimelineItemUiModel item : timeline) if (item.event != null) events.add(item.event);
-        return new TodayUiModel(xpProgress, selected, values, completedToday, flowRuns,
-                openTasks, hiddenTasks, otherTasks).withCalendar(events);
+        OpenTask selected = execution(selectedKey, all);
+        return withUpdatedFocus(selected == null ? null : selected.detail);
     }
 
     TodayUiModel withUpdatedFocus(FocusTaskUiModel updatedFocus) {
-        return new TodayUiModel(xpProgress, updatedFocus, timeline, completedToday, flowRuns,
-                openTasks, hiddenTasks, otherTasks);
+        return new TodayUiModel(this, updatedFocus, timeline);
     }
 
     public static TodayUiModel compose(TodayUiModel today, List<CalendarEventSnapshot> events) {

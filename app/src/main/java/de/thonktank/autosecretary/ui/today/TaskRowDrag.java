@@ -21,7 +21,6 @@ import java.util.HashMap;
 import java.util.function.Consumer;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Keeps the lifted sheet in viewport coordinates as the virtualized rows underneath scroll. */
 final class TaskRowDrag {
@@ -57,24 +56,28 @@ final class TaskRowDrag {
 
     TaskRowDrag(ViewportColumn column) { this.column = column; }
 
-    void bind(List<TaskListProjection.Row> items, Set<String> today, boolean priority, boolean all,
+    void bind(List<TaskListProjection.Row> items, boolean priority, boolean all,
               TodayActionSink todayActions, TaskManagementActionSink catalogActions, Consumer<List<TaskListProjection.Row>> submit) {
         if (this.priority != priority || this.all != all) {
             cancel();
             pendingSource = null;
         }
-        this.items = items;
         this.submit = submit;
         this.priority = priority;
         this.all = all;
         this.todayActions = todayActions;
         this.catalogActions = catalogActions;
+        if (this.items == items) {
+            submitOrder();
+            return;
+        }
+        this.items = items;
         eligible.clear();
         groups.clear();
         for (int i = 0; i < items.size(); i++) {
             var row = items.get(i);
-            String key = TaskListDrop.rowKey(row);
-            if (!TaskListDrop.movable(row, today, priority)) continue;
+            String key = row.key;
+            if (!TaskListDrop.movable(row, priority)) continue;
             eligible.put(key, row);
             String owner = owner(key);
             Group group = groups.get(owner);

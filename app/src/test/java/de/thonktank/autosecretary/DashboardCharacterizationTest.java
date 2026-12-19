@@ -243,6 +243,13 @@ public final class DashboardCharacterizationTest {
             var menuAction = recorded.lastToday(TodayAction.Kind.OPEN_TASK_MENU);
             org.junit.Assert.assertNotNull(menuAction);
             assertEquals(focus.actionTarget.item.key(), menuAction.target.item.key());
+            var closed = day.today().select(null);
+            renderer.render(shell, TodayScreenStateFixtures.today(closed), catalog, options(palette));
+            var reopened = closed.select(focus.actionTarget.item.key());
+            renderer.render(shell, TodayScreenStateFixtures.today(reopened), catalog, options(palette));
+            assertSame(day.today().timeline, reopened.timeline);
+            assertSame(card, content.findViewById(R.id.dashboard_focus));
+            assertEquals(List.of("rows=1200"), projections);
             renderer.render(shell, day, catalog.withQuery("kein Treffer"), options(palette));
             assertEquals(List.of("rows=1200", "rows=0"), projections);
             assertNull(renderer.taskHeader(focus.actionTarget.item.key()));

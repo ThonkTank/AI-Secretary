@@ -1,5 +1,7 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.domain.model.XpProgress;
+import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListDrop;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
@@ -1470,6 +1472,43 @@ public final class PresentationStateRobolectricTest {
         assertNull(missing.get("today_selected_item"));
     }
 
+    @Test public void dayOrderAcceptsOnlyTodayExecutionsEvenWhenAllShowsTheFullDetail() {
+        var visible = FocusTaskFixtures.task("task", "Routine").occurrence("first").build();
+        var full = FocusTaskFixtures.task("task", "Routine").occurrence("first")
+                .steps(List.of(FocusTaskFixtures.simpleStep("held", "Morgen", false))).build();
+        var later = FocusTaskFixtures.task("task", "Routine").occurrence("second").slot(TaskSlot.EVENING).build();
+        var open = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(visible, "", 1), visible);
+        var replacement = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(full, "", 1), full, TODAY, false, true);
+        var extra = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(later, "", 2), later, TODAY, true);
+        var overview = new TodayUiModel(new XpProgress(0), null, List.of(TimelineItemUiModel.task(open.row)),
+                List.of(), List.of(), List.of(open), List.of(), List.of(extra, replacement))
+                .withCalendar(DashboardFixtures.calendarEvents());
+        var catalog = TaskListCatalog.empty();
+        var today = new TaskListProjection(overview, catalog, false, false);
+        var all = new TaskListProjection(overview, catalog, true, false);
+        var selected = overview.select(open.key());
+        assertSame(overview.timeline, selected.timeline);
+        assertSame(visible, selected.focus);
+        assertTrue(today.matches(selected, catalog, false, false));
+        assertFalse(today.matches(selected, catalog, true, false));
+        assertFalse(today.matches(selected, catalog, false, true));
+        assertFalse(today.matches(selected.withCalendar(List.of()), catalog, false, false));
+        assertEquals(1, today.taskCount);
+        var row = today.rows.stream().filter(r -> r.execution != null).findFirst().orElseThrow();
+        assertSame(open, row.execution);
+        assertFalse(row.multiple);
+        assertNull(overview.select(extra.key()).focus);
+        assertEquals(2, all.rows.size());
+        assertSame(replacement, all.rows.get(0).execution);
+        assertSame(replacement.row, all.rows.get(0).entry().task);
+        assertSame(full, overview.select(open.key(), true).focus);
+        assertTrue(TaskListDrop.movable(all.rows.get(0), false));
+        assertSame(extra, all.rows.get(1).execution);
+        assertSame(later, overview.select(extra.key(), true).focus);
+        assertFalse(TaskListDrop.movable(all.rows.get(1), false));
+        assertTrue(all.rows.stream().allMatch(r -> r.multiple));
+    }
+
     @Test public void taskRowDropUsesExecutionKeysForDayOrderAndDefinitionIdsForPriority() {
         var first = tasks.catalog.create.execute(TaskDefinition.basic("Erste", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
@@ -1482,12 +1521,12 @@ public final class PresentationStateRobolectricTest {
         var catalog = TaskManagementUiState.from(tasks.catalog.loadTaskCatalog.execute(),
                 TaskManagementPresentationState.defaults());
         var rows = TaskListProjection.rows(value().today(), catalog.listCatalog, false, false);
-        var source = rows.stream().filter(r -> firstKey.equals(TaskListDrop.rowKey(r))).findFirst().orElseThrow();
-        var target = rows.stream().filter(r -> secondKey.equals(TaskListDrop.rowKey(r))).findFirst().orElseThrow();
+        var source = rows.stream().filter(r -> firstKey.equals(r.key)).findFirst().orElseThrow();
+        var target = rows.stream().filter(r -> secondKey.equals(r.key)).findFirst().orElseThrow();
         var day = new java.util.ArrayList<TodayAction>();
         var priority = new java.util.ArrayList<TaskManagementAction>();
-        assertTrue(TaskListDrop.movable(source, java.util.Set.of(firstKey), false));
-        assertFalse(TaskListDrop.movable(target, java.util.Set.of(firstKey), false));
+        assertTrue(TaskListDrop.movable(source, false));
+        assertTrue(TaskListDrop.movable(target, false));
         assertTrue(TaskListDrop.compatible(source, target, true));
         assertEquals(firstKey, TaskListDrop.group(source, false));
         assertEquals(first.value, TaskListDrop.group(source, true));

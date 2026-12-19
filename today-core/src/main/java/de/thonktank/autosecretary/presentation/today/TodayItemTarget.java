@@ -6,15 +6,17 @@ public final class TodayItemTarget {
 
     public final Kind kind;
     public final String id;
+    private final String key;
 
     private TodayItemTarget(Kind kind, String id) {
         if (kind == null || id == null || id.trim().isEmpty())
             throw new IllegalArgumentException("Today item target is required");
         this.kind = kind;
         this.id = id;
+        this.key = kind.name() + ":" + id;
     }
 
-    public String key() { return kind.name() + ":" + id; }
+    public String key() { return key; }
 
     public static TodayItemTarget occurrence(String id) {
         return new TodayItemTarget(Kind.OCCURRENCE, id);
