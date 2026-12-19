@@ -92,8 +92,8 @@ public final class TodayPlacementRoomTest {
                 Occurrence row = new Occurrence(ids[i], taskId, date, TaskSlot.MORNING,
                         OccurrenceState.OPEN, i, null);
                 repository.today.insertOccurrence(row);
-                repository.placements.putTodayPlacement(new TodayPlacement(
-                        TodayPlacement.Kind.OCCURRENCE, row.id, date, row.slot, i));
+                repository.placements.putTodayPlacements(List.of(new TodayPlacement(
+                        TodayPlacement.Kind.OCCURRENCE, row.id, date, row.slot, i)));
                 rows.add(row);
             }
             Occurrence a = rows.get(0), b = rows.get(1), c = rows.get(2);
@@ -146,8 +146,8 @@ public final class TodayPlacementRoomTest {
         var c = add("C", TaskSlot.MORNING, date);
         var d = add("D", TaskSlot.MIDDAY, date);
         var future = add("Future", TaskSlot.EVENING, date);
-        repository.placements.putTodayPlacement(new TodayPlacement(TodayPlacement.Kind.OCCURRENCE,
-                future.id, date.plusDays(2), future.slot, Integer.MAX_VALUE));
+        repository.placements.putTodayPlacements(List.of(new TodayPlacement(TodayPlacement.Kind.OCCURRENCE,
+                future.id, date.plusDays(2), future.slot, Integer.MAX_VALUE)));
         move(a, MoveTodayItem.Action.HIDE);
         move(c, MoveTodayItem.Action.FIRST);
         assertOrder(c, b, d);
@@ -168,6 +168,24 @@ public final class TodayPlacementRoomTest {
         assertEquals(Integer.MAX_VALUE, saved.get("OCCURRENCE:" + future.id).position);
         date = date.plusDays(1);
         assertOrder(a, b, c, d);
+    }
+
+    @Test public void failedBatchRollsBackTomorrowAndResumptionTogether() {
+        var a = add("First", TaskSlot.MORNING, date);
+        var b = add("Last", TaskSlot.LATER, date);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER reject_today BEFORE INSERT ON today_placements "
+                + "WHEN NEW.position=0 BEGIN SELECT RAISE(ABORT,'reject rank'); END");
+        try {
+            assertThrows(RuntimeException.class, () -> mover().execute(
+                    TodayPlacement.Kind.OCCURRENCE, b.id, MoveTodayItem.Action.LATER));
+        } finally { sql.execSQL("DROP TRIGGER reject_today"); }
+        assertTrue(repository.placements.todayPlacements().isEmpty());
+        assertTrue(repository.placements.resumptions().isEmpty());
+        assertOrder(a, b);
+        later(b);
+        assertOrder(a);
+        assertEquals(b.id, repository.placements.resumptions().get(0).ownerId());
     }
 
     @Test public void failureWritingHiddenPositionRollsBackVisibleMove() {

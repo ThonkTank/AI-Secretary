@@ -1,6 +1,6 @@
 package de.thonktank.autosecretary.domain.today;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.*;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
@@ -35,8 +35,73 @@ public final class TodayQueueTest {
             for (Position row : returning) expected.add(TodayQueue.sectionEnd(expected, row.slot), row);
 
             Collections.shuffle(rows, random);
-            assertEquals("Sample " + sample, expected, new TodayQueue.Selection(rows, placements,
+            assertEquals("Sample " + sample, expected, new TodayQueue.Selection(rows, List.copyOf(placements.values()),
                     Set.of(), List.of(), DAY).canonical());
+        }
+    }
+
+    @Test public void mixedPlacementsMatchSequentialInsertionAndLeaveInputUntouched() {
+        Random random = new Random(606);
+        TaskSlot[] slots = TaskSlot.values();
+        var kinds = TodayPlacement.Kind.values();
+        for (int sample = 0; sample < 500; sample++) {
+            List<Position> rows = new ArrayList<>();
+            Map<String, TodayPlacement> saved = new HashMap<>();
+            List<Position> expected = new ArrayList<>();
+            List<Position> positioned = new ArrayList<>();
+            for (int i = 0; i < 80; i++) {
+                Position row = new Position(kinds[i % kinds.length], "id-" + i / kinds.length, TaskId.of("t"),
+                        TaskSlot.MORNING, DAY, i, List.of());
+                rows.add(row);
+                if (random.nextInt(3) == 0) {
+                    expected.add(row);
+                    continue;
+                }
+                int rank = switch (random.nextInt(4)) {
+                    case 0 -> Integer.MAX_VALUE;
+                    case 1 -> 200;
+                    default -> random.nextInt(12);
+                };
+                LocalDate day = DAY.plusDays(random.nextInt(3) - 1);
+                TaskSlot slot = slots[random.nextInt(slots.length)];
+                saved.put(row.key(), new TodayPlacement(row.kind, row.id, day, slot, rank));
+                if (!day.isAfter(DAY)) positioned.add(new Position(row, slot));
+            }
+            positioned.sort(Comparator.comparingInt((Position row) -> saved.get(row.key()).position)
+                    .thenComparing(Position::key));
+            for (Position row : positioned) {
+                int rank = saved.get(row.key()).position;
+                expected.add(rank == Integer.MAX_VALUE ? TodayQueue.sectionEnd(expected, row.slot)
+                        : Math.min(rank, expected.size()), row);
+            }
+            Collections.shuffle(rows, random);
+            var input = List.copyOf(rows);
+            var actual = new TodayQueue.Selection(input, List.copyOf(saved.values()),
+                    Set.of(), List.of(), DAY).canonical();
+            assertEquals("Sample " + sample, expected.stream().map(Position::key).toList(),
+                    actual.stream().map(Position::key).toList());
+            assertEquals(expected.stream().map(row -> row.slot).toList(), actual.stream().map(row -> row.slot).toList());
+            for (Position row : input) assertEquals(TaskSlot.MORNING, row.slot);
+        }
+    }
+
+    @Test public void alternativeMovesUseTheSameSnapshotAndOnlyOccurrencesResume() {
+        for (var kind : TodayPlacement.Kind.values()) {
+            Position a = new Position(kind, "a", TaskId.of("one"), TaskSlot.MORNING, DAY, 0, List.of());
+            Position b = new Position(kind, "b", TaskId.of("two"), TaskSlot.MIDDAY, DAY, 1, List.of());
+            var saved = new TodayPlacement(kind, a.id, DAY, TaskSlot.LATER, 1);
+            var queue = new TodayQueue.Selection(List.of(a, b), List.of(saved), Set.of(), List.of(), DAY);
+            var first = TodayMove.first(queue, a.key());
+            assertTrue(first.accepted);
+            assertEquals(TaskSlot.MIDDAY, first.writes.get(0).slot);
+            assertFalse(TodayMove.drop(queue, a.key(), "missing", true).accepted);
+            var later = TodayMove.later(queue, a.key());
+            assertEquals(a.key(), later.writes.get(0).key());
+            assertEquals(DAY.plusDays(1), later.writes.get(0).displayOn);
+            assertEquals(TaskSlot.MORNING, later.writes.get(0).slot);
+            assertEquals(kind == TodayPlacement.Kind.OCCURRENCE, later.resumption != null);
+            assertEquals(TaskSlot.LATER, queue.visible().get(1).slot);
+            assertEquals(a.key(), queue.canonical().get(1).key());
         }
     }
 }

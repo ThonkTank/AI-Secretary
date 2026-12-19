@@ -23,6 +23,6 @@ public interface TodayPlacementRepository {
     List<TodayPlacement> todayPlacements();
     Set<String> hiddenToday(LocalDate day);
     void setTodayHidden(TodayPlacement.Kind kind, String id, LocalDate day, boolean hidden);
-    void putTodayPlacement(TodayPlacement placement);
+    void putTodayPlacements(List<TodayPlacement> placements);
     void pruneTodayPlacements();
 }

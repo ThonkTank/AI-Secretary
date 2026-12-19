@@ -42,7 +42,7 @@ public final class TaskResumption {
     public String ownerId() { return ownerId; }
     public String stepId() { return stepId; }
     public LocalDate resumeOn() { return resumeOn; }
-    public String ownerKey() { return kind.name() + ":" + ownerId; }
+    public String ownerKey() { return TodayPlacement.key(kind, ownerId); }
 
     public boolean isWholeExecution() { return WHOLE_EXECUTION.equals(stepId); }
     public boolean isSkippedStep() { return !isWholeExecution() && SKIPPED_STEP.equals(resumeOn); }
