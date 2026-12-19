@@ -84,7 +84,7 @@ public final class ApplyComboDecay {
                 if (eventOn.equals(period.last)) break;
             }
         }
-        if (current != null) rewards.putCombo(current);
+        if (current != null) rewards.updateCombo(current);
     }
 
     private static final BinaryOperator<ComboObligation> FIRST_SLOT =

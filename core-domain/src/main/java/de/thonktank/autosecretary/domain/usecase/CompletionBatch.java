@@ -26,12 +26,12 @@ final class CompletionBatch {
     private final Map<TaskId, Task> affected = new LinkedHashMap<>();
     final RewardAccounting.Batch accounts;
 
-    CompletionBatch(OccurrenceRepository today, ExecutionStepRepository steps, RewardAccounting rewards,
+    CompletionBatch(OccurrenceRepository today, ExecutionStepRepository steps, RewardAccounting.Batch accounts,
                     CompletionStateMachine states) {
         this.today = today;
         this.steps = steps;
         this.states = states;
-        accounts = rewards.batch();
+        this.accounts = accounts;
     }
 
     enum CompletionInput { FILL_PLANNED, POSITIVE_ACTUALS }

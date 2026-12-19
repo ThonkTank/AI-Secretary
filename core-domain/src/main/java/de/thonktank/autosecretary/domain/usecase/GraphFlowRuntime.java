@@ -218,8 +218,8 @@ public final class GraphFlowRuntime implements FlowProgression {
         if (prior != null) return RewardReceipt.of(prior);
         if (change.paymentTau == 0L) return RewardReceipt.none();
         Task task = Objects.requireNonNull(catalog.findTask(change.run.taskId));
-        return rewards.batch().harvest(task, occurrence, true, Math.toIntExact(change.paymentTau),
-                change.paymentKey, day, RewardAccounting.Harvest.FLOW);
+        return rewards.inBatch(batch -> batch.harvest(task, occurrence, true, Math.toIntExact(change.paymentTau),
+                change.paymentKey, day, RewardAccounting.Harvest.FLOW));
     }
 
     private void rememberDelay(FlowGraphRun.Step step, Long chosen, TaskId taskId) {

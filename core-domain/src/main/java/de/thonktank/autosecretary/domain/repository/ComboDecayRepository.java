@@ -12,7 +12,8 @@ import java.util.Map;
 /** Only open obligations, affected accounts and dated decay receipts take part in decay. */
 public interface ComboDecayRepository {
     List<ComboProgress> combosFor(List<String> owners);
-    void putCombo(ComboProgress combo);
+    /** Decay only advances an existing account. */
+    void updateCombo(ComboProgress combo);
 
     /** All open slots on each owner's first open day, only if that day precedes the cutoff. */
     List<ComboObligation> firstOpenObligations(LocalDate before);

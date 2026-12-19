@@ -2,7 +2,7 @@ package de.thonktank.autosecretary.domain.repository;
 
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
-import de.thonktank.autosecretary.domain.model.RewardPosting;
+import de.thonktank.autosecretary.domain.model.RewardSettlement;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 
 import java.time.LocalDate;
@@ -11,10 +11,9 @@ import java.util.Map;
 
 /** Reward postings and attendance settlement inside the execution transaction. */
 public interface RewardRepository extends RewardReader {
-    /** Apply the booking and both account projections inside the caller's transaction. */
-    void postReward(RewardPosting posting);
+    /** Append ordered entries and apply the final projections inside the caller's transaction. */
+    void settle(RewardSettlement settlement);
     ComboProgress combo(String ownerId);
-    void putCombo(ComboProgress combo);
 
     /** Follow each stored chain within the same task and date. Broken links and cycles have no entry. */
     Map<String, Occurrence> scheduledOrigins(List<String> occurrenceIds);

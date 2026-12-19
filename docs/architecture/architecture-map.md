@@ -487,11 +487,17 @@ der Vortagsabrechnung.
 verbucht einfache Schritte, Mengenergebnisse, Ernten und Gegenbuchungen für diese Dienste und
 den Ablaufgraphen. Der Graph bestimmt weiterhin den Sammelzeitpunkt und den wiederholbaren
 Buchungsschlüssel. `RewardLedger` ermittelt die Restbasis nach Abzug aller Teilernten.
-`RewardPosting` verbindet die Buchung mit dem resultierenden Kombostand. Nur die Gutschrift
-oder Gegenbuchung am Kopf verändert die Gesamt-XP. Room schreibt diese Werte ausschließlich
-in der laufenden Fachtransaktion. Ein Überlauf beim Ernten oder ein Fehler am letzten
-Ledger-Eintrag rollt auch die Schrittänderungen zurück. Die Anzeige begrenzt zu große
-Altwerte auf den darstellbaren Bereich.
+[RewardSettlement](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/model/RewardSettlement.java)
+bewahrt alle Einzelbuchungen in Reihenfolge. Nur Kopfbuchungen und ihre Gegenbuchungen
+verändern die Gesamt-XP. Jede Änderung prüft Überlauf und Untergrenze einzeln.
+Room schreibt je Abrechnung den Endstand jedes betroffenen Kontos und die Gesamt-XP
+höchstens einmal. Ein bestätigtes Nullergebnis kann ein neues Konto ohne Buchung anlegen.
+Bei bestehenden Konten ändern Abschluss und Verfall nur Punkte und Abrechnungsdatum.
+Die Aufgabenzuordnung gehört dem Schritttransfer. Der
+[Room-Test mit 40 Ausführungen](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+prüft 80 getrennte Buchungen und drei Schreibvorgänge für die beiden gemeinsamen Konten
+und die Gesamt-XP. Alle Änderungen teilen die laufende Fachtransaktion. Ein Fehler am
+letzten Eintrag rollt auch Schrittänderungen und Terminauflösungen zurück.
 
 [ApplyComboDecay](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/ApplyComboDecay.java)
 wählt die Buchungsquelle aus den offenen Verpflichtungen des jeweils ältesten

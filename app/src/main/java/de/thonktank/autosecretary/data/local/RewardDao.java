@@ -14,6 +14,11 @@ import java.util.List;
 public interface RewardDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) void putStats(StatsEntity stats);
     @Query("SELECT * FROM stats WHERE id = 1") StatsEntity stats();
+    @Insert void insertCombos(List<ComboEntity> accounts);
+    @Query("UPDATE combo_progress SET points=:points, settledThroughOn=:day "
+            + "WHERE ownerId=:owner AND taskId=:task AND kind=:kind")
+    int updateCombo(String owner, String task, String kind, int points, String day);
+    // Seed data for tests and the isolated card prototype.
     @Insert(onConflict = OnConflictStrategy.REPLACE) void putCombo(ComboEntity combo);
     @Query("SELECT * FROM combo_progress WHERE ownerId = :ownerId LIMIT 1")
     ComboEntity combo(String ownerId);
@@ -22,6 +27,7 @@ public interface RewardDao {
     @Query("SELECT * FROM combo_progress") List<ComboEntity> allCombos();
     @Insert(onConflict = OnConflictStrategy.ABORT)
     void insertRewardBooking(RewardBookingEntity booking);
+    @Insert void insertRewardBookings(List<RewardBookingEntity> bookings);
     @Query("SELECT * FROM reward_bookings WHERE id = :id LIMIT 1")
     RewardBookingEntity ledgerRewardBooking(String id);
     final class FlowBalance {

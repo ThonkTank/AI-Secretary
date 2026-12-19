@@ -44,7 +44,7 @@ public final class ComboDecayRoomTest {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, args) -> {
-                    if (sql.startsWith("INSERT") && sql.contains("combo_progress")) comboWrites++;
+                    if (sql.startsWith("UPDATE combo_progress")) comboWrites++;
                     if (!sql.startsWith("SELECT") && !sql.startsWith("WITH")) return;
                     if (sql.contains("FROM combo_progress")) comboReadBinds.add(args.size());
                     if (sql.contains("combo_decay_events")) decayReadBinds.add(args.size());
@@ -178,7 +178,7 @@ public final class ComboDecayRoomTest {
         repository.rewards.putCombo(new ComboProgress(owner, task, ComboProgress.Kind.TASK, 3, today));
         date = today.plusDays(2);
         var sql = database.getOpenHelper().getWritableDatabase();
-        sql.execSQL("CREATE TEMP TRIGGER reject_decay BEFORE INSERT ON combo_progress "
+        sql.execSQL("CREATE TEMP TRIGGER reject_decay BEFORE UPDATE ON combo_progress "
                 + "BEGIN SELECT RAISE(ABORT, 'reject decay'); END");
         assertThrows(android.database.sqlite.SQLiteException.class, () -> app.today.applyComboDecay.execute());
         sql.execSQL("DROP TRIGGER reject_decay");
