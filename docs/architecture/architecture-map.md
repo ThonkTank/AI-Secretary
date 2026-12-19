@@ -395,7 +395,10 @@ beider Aufgaben über `StepDao.openStepOrders` in einer Abfrage. Auch ein leeres
 berechnet die endgültige Reihenfolge. Beim Tausch steht jeder Gegenschritt nur einmal zur
 Verfügung. Ausführungen ohne Zuordnung behalten beim Aufgabenwechsel ihre Reihenfolge.
 Die [Verwaltungstests](../../app/src/test/java/de/thonktank/autosecretary/TaskManagementFeatureRobolectricTest.java)
-prüfen Rückstände und den Abbruch während der Buchungszuordnung.
+prüfen Rückstände und den Abbruch während der Buchungszuordnung. Die Bündelung mehrerer
+Rückstandstermine im ältesten Ziel beim Verschieben ist heutiges Verhalten, kein beschlossenes
+Soll: Die Paarungsregel und der Mehrfachtermin-Gegenfall bleiben in
+[#519](https://github.com/ThonkTank/AI-Secretary/issues/519) offen.
 
 Dieselbe Transaktion umfasst die Snapshot-Verschiebung und das gemeinsame
 Update des effektiven Ankers aller Schrittbuchungen; eine frühere Quelllöschung entfernt sie
