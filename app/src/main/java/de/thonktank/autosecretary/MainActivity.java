@@ -51,7 +51,6 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.lifecycle.ViewModelProvider;
 
 import de.thonktank.autosecretary.update.presentation.UpdateDialogs;
-import de.thonktank.autosecretary.update.presentation.UpdatePlatform;
 
 /** Lifecycle host for the state-driven dashboard view hierarchy. */
 public class MainActivity extends ComponentActivity {
@@ -100,11 +99,6 @@ public class MainActivity extends ComponentActivity {
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted ->
                     openExactAlarmPermissionIfNeeded());
 
-    private final ActivityResultLauncher<Intent> installPermission = registerForActivityResult(
-            new ActivityResultContracts.StartActivityForResult(), result -> {
-                if (optionsRequests != null) optionsRequests.installPermissionReturned();
-            });
-
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (DiagnosticBootstrap.isDiagnosing()) { finish(); return; }
@@ -145,12 +139,15 @@ public class MainActivity extends ComponentActivity {
         editorState = editorViewModel.state().getValue();
         editorCoordinator = new TaskEditorCoordinator(this, root, dashboardScreen, editorViewModel::dispatch);
         UpdateDialogs updateDialogs = new AndroidUpdateDialogs(this);
-        UpdatePlatform updatePlatform = new AndroidUpdatePlatform(this, installPermission,
+        AndroidUpdatePlatform updatePlatform = new AndroidUpdatePlatform(this, getActivityResultRegistry(),
+                id -> optionsRequests.installPermissionReturned(id),
                 container.updateInstaller, container.logger,
                 container.updateConfiguration.repositoryOwner,
                 container.updateConfiguration.repositoryName);
         optionsRequests = new OptionsRequestHost(this, optionsViewModel, updateDialogs, updatePlatform,
                 () -> calendarPermission.launch(Manifest.permission.READ_CALENDAR));
+        String pendingSettings = optionsRequests.pendingInstallSettingsId();
+        if (pendingSettings != null) updatePlatform.bindInstallSettings(pendingSettings);
         LegacyStateFlowBinder.observe(this, shellViewModel.state(), this::renderShellState);
         LegacyStateFlowBinder.observe(this, todayViewModel.state(), this::renderTodayState);
         LegacyStateFlowBinder.observe(this, editorViewModel.state(), this::renderEditorState);

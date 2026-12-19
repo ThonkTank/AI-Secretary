@@ -7,6 +7,6 @@ public interface UpdatePlatform {
     boolean canInstallPackages();
     boolean openInstaller(VerifiedUpdate update);
     /** True when the settings launch was accepted, not when permission was granted. */
-    boolean openInstallSettings();
+    boolean openInstallSettings(String requestId);
     void openReleases();
 }

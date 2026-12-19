@@ -6,6 +6,7 @@ import de.thonktank.autosecretary.update.application.VerifiedUpdate;
 import de.thonktank.autosecretary.update.domain.UpdateFailure;
 import de.thonktank.autosecretary.update.domain.UpdateInfo;
 
+import java.io.File;
 import java.util.Objects;
 
 /** Confirmable Android host work carried by the options screen state. */
@@ -19,18 +20,30 @@ public final class OptionsRequest {
     public final Kind kind;
     @Nullable public final UpdateInfo update;
     @Nullable public final VerifiedUpdate verified;
+    // Present only in the owner's private queue before repository revalidation.
+    @Nullable final File restoredPath;
+    @Nullable final Boolean installPermissionResult;
     @Nullable public final String message;
     @Nullable public final UpdateFailure.Kind errorKind;
 
     OptionsRequest(String id, Kind kind, @Nullable UpdateInfo update,
                    @Nullable VerifiedUpdate verified, @Nullable String message,
                    @Nullable UpdateFailure.Kind errorKind) {
+        this(id, kind, update, verified, message, errorKind, null, null);
+    }
+
+    private OptionsRequest(String id, Kind kind, @Nullable UpdateInfo update,
+                           @Nullable VerifiedUpdate verified, @Nullable String message,
+                           @Nullable UpdateFailure.Kind errorKind, @Nullable File restoredPath,
+                           @Nullable Boolean installPermissionResult) {
         if (id == null || id.isEmpty() || kind == null)
             throw new IllegalArgumentException("Request identity and kind are required");
         this.id = id;
         this.kind = kind;
         this.update = update;
         this.verified = verified;
+        this.restoredPath = restoredPath;
+        this.installPermissionResult = installPermissionResult;
         this.message = message;
         this.errorKind = errorKind;
     }
@@ -51,6 +64,19 @@ public final class OptionsRequest {
                 null);
     }
 
+    static OptionsRequest restoredInstall(String id, UpdateInfo update, File candidate,
+                                          @Nullable Boolean permissionResult) {
+        return new OptionsRequest(id, Kind.INSTALL_UPDATE, required(update), null,
+                null, null, required(candidate), permissionResult);
+    }
+
+    boolean needsRevalidation() { return restoredPath != null; }
+
+    @Nullable String candidatePath() {
+        return verified != null ? verified.apk.getAbsolutePath()
+                : restoredPath == null ? null : restoredPath.getAbsolutePath();
+    }
+
     static OptionsRequest error(String id, UpdateFailure.Kind kind, String message) {
         return new OptionsRequest(id, Kind.UPDATE_ERROR, null, null, required(message),
                 required(kind));
@@ -58,17 +84,11 @@ public final class OptionsRequest {
 
     boolean sameWorkAs(OptionsRequest other) {
         return other != null && kind == other.kind
-                && version(update) == version(other.update)
-                && Objects.equals(path(verified), path(other.verified))
+                && (update == null ? other.update == null : update.sameRelease(other.update))
+                && Objects.equals(candidatePath(), other.candidatePath())
                 && Objects.equals(message, other.message) && errorKind == other.errorKind;
     }
 
-    private static long version(@Nullable UpdateInfo value) {
-        return value == null ? -1L : value.versionCode;
-    }
-    @Nullable private static String path(@Nullable VerifiedUpdate value) {
-        return value == null ? null : value.apk.getAbsolutePath();
-    }
     private static <T> T required(T value) {
         if (value == null) throw new IllegalArgumentException("Request value is required");
         return value;

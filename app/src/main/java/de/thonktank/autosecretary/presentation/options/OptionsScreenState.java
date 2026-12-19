@@ -93,6 +93,25 @@ public final class OptionsScreenState {
         for (OptionsRequest request : requests) if (request.id.equals(id)) return request;
         return null;
     }
+    OptionsScreenState replaceRequest(String id, OptionsRequest replacement) {
+        ArrayList<OptionsRequest> next = new ArrayList<>(requests);
+        for (int i = 0; i < next.size(); i++) {
+            if (next.get(i).id.equals(id)) {
+                next.set(i, replacement);
+                return withRequests(next);
+            }
+        }
+        return this;
+    }
+
+    /** Other work before a restored install stays visible; later work waits in order. */
+    OptionsScreenState forHost() {
+        for (int i = 0; i < requests.size(); i++) {
+            if (requests.get(i).needsRevalidation()) return withRequests(requests.subList(0, i));
+        }
+        return this;
+    }
+
     private OptionsScreenState withRequests(List<OptionsRequest> value) {
         return new OptionsScreenState(palette, themeMode, focusStepLimit,
                 restTimerDefaultSeconds, comboPolicy, calendarPermission, calendar, update, value);

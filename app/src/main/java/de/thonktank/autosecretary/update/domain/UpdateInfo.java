@@ -41,6 +41,22 @@ public final class UpdateInfo {
         return apkUri;
     }
 
+    /** Unambiguous identity of an immutable stable release, including its APK location. */
+    public String releaseIdentity() {
+        StringBuilder identity = new StringBuilder();
+        for (String part : new String[]{Long.toString(versionCode), versionName,
+                metadata.packageName, metadata.apkAsset, Long.toString(sizeBytes),
+                metadata.sha256, metadata.signerSha256, metadata.commitSha,
+                apkUri.toString()}) {
+            identity.append(part.length()).append(':').append(part);
+        }
+        return identity.toString();
+    }
+
+    public boolean sameRelease(UpdateInfo other) {
+        return other != null && releaseIdentity().equals(other.releaseIdentity());
+    }
+
     private static UpdateFailure invalid(String message, Throwable cause) {
         return new UpdateFailure(UpdateFailure.Kind.INVALID_RELEASE, message, cause);
     }

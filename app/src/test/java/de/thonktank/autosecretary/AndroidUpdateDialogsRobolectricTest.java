@@ -10,11 +10,11 @@ import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.os.Bundle;
 import android.provider.Settings;
 
-import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.ActivityResultRegistry;
 import androidx.activity.result.contract.ActivityResultContract;
-import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.app.ActivityOptionsCompat;
 
 import de.thonktank.autosecretary.infrastructure.AppLogger;
@@ -79,27 +79,28 @@ public final class AndroidUpdateDialogsRobolectricTest {
             AtomicReference<Throwable> logged = new AtomicReference<>();
             AtomicInteger launches = new AtomicInteger();
             AtomicReference<Intent> requested = new AtomicReference<>();
-            ActivityResultLauncher<Intent> launcher = new ActivityResultLauncher<Intent>() {
-                @Override public void launch(Intent input, ActivityOptionsCompat options) {
-                    requested.set(input);
+            AtomicInteger code = new AtomicInteger();
+            AtomicReference<String> returned = new AtomicReference<>();
+            class SettingsRegistry extends ActivityResultRegistry {
+                @Override public <I, O> void onLaunch(int requestCode,
+                        ActivityResultContract<I, O> contract, I input, ActivityOptionsCompat options) {
+                    requested.set((Intent) input);
+                    code.set(requestCode);
                     if (launches.incrementAndGet() == 1) throw failure;
                 }
-                @Override public void unregister() { }
-                @Override public ActivityResultContract<Intent, ?> getContract() {
-                    return new ActivityResultContracts.StartActivityForResult();
-                }
-            };
+            }
+            SettingsRegistry registry = new SettingsRegistry();
             AppLogger logger = new AppLogger() {
                 @Override public void info(String tag, String message) { }
                 @Override public void error(String tag, String message, Throwable error) {
                     logged.set(error);
                 }
             };
-            AndroidUpdatePlatform platform = new AndroidUpdatePlatform(activity.get(), launcher,
-                    new UpdateInstaller(), logger, "owner", "repo");
+            AndroidUpdatePlatform platform = new AndroidUpdatePlatform(activity.get(), registry,
+                    returned::set, new UpdateInstaller(), logger, "owner", "repo");
             AtomicReference<Boolean> result = new AtomicReference<>();
             new AndroidUpdateDialogs(activity.get()).showInstallPermission(
-                    () -> result.set(platform.openInstallSettings()), () -> { });
+                    () -> result.set(platform.openInstallSettings("options:1")), () -> { });
             AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
             dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
             ShadowLooper.shadowMainLooper().idle();
@@ -110,8 +111,24 @@ public final class AndroidUpdateDialogsRobolectricTest {
             assertEquals(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, requested.get().getAction());
             assertEquals("package:" + activity.get().getPackageName(),
                     requested.get().getDataString());
-            assertTrue(platform.openInstallSettings());
+            assertTrue(platform.openInstallSettings("options:2"));
             assertEquals(2, launches.get());
+            int previous = code.get();
+            assertTrue(registry.dispatchResult(previous, Activity.RESULT_CANCELED, null));
+            assertEquals("options:2", returned.get());
+            assertTrue(platform.openInstallSettings("options:3"));
+            assertFalse(registry.dispatchResult(previous, Activity.RESULT_OK, null));
+            assertEquals("options:2", returned.get());
+            Bundle saved = new Bundle();
+            registry.onSaveInstanceState(saved);
+            SettingsRegistry restored = new SettingsRegistry();
+            restored.onRestoreInstanceState(saved);
+            assertTrue(restored.dispatchResult(code.get(), Activity.RESULT_OK, null));
+            assertEquals("options:2", returned.get());
+            new AndroidUpdatePlatform(activity.get(), restored, returned::set,
+                    new UpdateInstaller(), logger, "owner", "repo").bindInstallSettings("options:3");
+            assertEquals(3, launches.get());
+            assertEquals("options:3", returned.get());
         }
     }
 
