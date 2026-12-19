@@ -79,7 +79,7 @@ public final class SaveFlowGraph {
         }
         Set<String> usedResources = new HashSet<>();
         for (FlowGraphEdit.Binding binding : edit.bindings) usedResources.add(binding.lease.resourceKey);
-        Map<String, String> resourceIds = persistResources(edit.resources, usedResources);
+        Map<String, CapacityResource> resolved = persistResources(edit.resources, usedResources);
         Map<String, String> stepIds = new LinkedHashMap<>();
         List<FlowGraphDefinition.Node> nodes = new ArrayList<>();
         for (int i = 0; i < definitions.size(); i++) {
@@ -99,29 +99,30 @@ public final class SaveFlowGraph {
         for (FlowTileGraph.Link link : edit.graph.links)
             links.add(new FlowTileGraph.Link(stepIds.get(link.source), stepIds.get(link.target)));
         List<FlowGraphDefinition.Lease> leases = new ArrayList<>();
-        Map<String, Map<String, Long>> acquired = new HashMap<>();
+        Map<String, FlowStepDemand> acquired = new HashMap<>();
         for (FlowGraphEdit.Binding binding : edit.bindings) {
             FlowGraphEdit.Lease lease = binding.lease;
             if (lease.persistedId != null && !retainedLeaseIds.contains(lease.persistedId))
                 throw new FlowGraphEditProblem("lease", lease.key, "Kapazitätszuordnung existiert nicht mehr");
-            String resourceId = resourceIds.get(lease.resourceKey);
+            CapacityResource resource = resolved.get(lease.resourceKey);
             String acquireId = stepIds.get(lease.acquireStepId);
-            long total = acquired.computeIfAbsent(acquireId, ignored -> new HashMap<>())
-                    .merge(resourceId, (long) lease.units, Math::addExact);
-            if (total > resources.findCapacityResource(resourceId).capacity)
+            long total = acquired.computeIfAbsent(acquireId, ignored -> new FlowStepDemand())
+                    .add(resource.id, lease.units);
+            if (total > resource.capacity)
                 throw new FlowGraphEditProblem("lease", lease.key, "Die Zuordnungen dieses Schritts überschreiten die Kapazität");
             leases.add(new FlowGraphDefinition.Lease(lease.persistedId == null ? ids.nextId() : lease.persistedId,
-                    resourceId, acquireId, stepIds.get(lease.releaseStepId), lease.units, binding.releaseAfterWait));
+                    resource.id, acquireId, stepIds.get(lease.releaseStepId), lease.units, binding.releaseAfterWait));
         }
         graphs.replace(new FlowGraphDefinition(taskId, new FlowTileGraph(new ArrayList<>(stepIds.values()), links), nodes, leases));
         return taskId;
     }
 
-    private Map<String, String> persistResources(List<FlowGraphEdit.Resource> drafts, Set<String> used) {
+    private Map<String, CapacityResource> persistResources(List<FlowGraphEdit.Resource> drafts, Set<String> used) {
+        if (drafts.isEmpty()) return Collections.emptyMap();
         Map<String, CapacityResource> existing = new LinkedHashMap<>();
         for (CapacityResource resource : resources.capacityResources()) existing.put(resource.id, resource);
         Map<String, CapacityResource> before = new LinkedHashMap<>(existing);
-        Map<String, String> resolved = new HashMap<>();
+        Map<String, CapacityResource> resolved = new HashMap<>();
         List<CapacityResource> writes = new ArrayList<>();
         for (FlowGraphEdit.Resource draft : drafts) {
             String id = draft.persistedId == null ? ids.nextId() : draft.persistedId;
@@ -133,7 +134,7 @@ public final class SaveFlowGraph {
                 CapacityResource changed = new CapacityResource(id, draft.name, draft.capacity);
                 existing.put(id, changed); writes.add(changed);
             }
-            resolved.put(draft.key, id);
+            resolved.put(draft.key, existing.get(id));
         }
         Set<String> names = new HashSet<>();
         for (CapacityResource resource : existing.values()) if (!names.add(resource.normalizedName)) {

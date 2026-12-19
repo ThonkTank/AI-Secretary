@@ -2,6 +2,7 @@ package de.thonktank.autosecretary;
 
 import java.util.List;
 import java.time.LocalDate;
+import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 
@@ -59,6 +60,10 @@ final class RoomRepositoryFixture {
     /** Seed historical evidence independently of the current balance. */
     void insertBookingRow(RewardBooking booking) {
         history.insertRewardBooking(RewardBookingEntity.fromDomain(booking));
+    }
+
+    CapacityResource findCapacityResource(String id) {
+        return flows.capacityResourcesFor(List.of(id)).stream().findFirst().orElse(null);
     }
 
     List<Occurrence> allOccurrences() {

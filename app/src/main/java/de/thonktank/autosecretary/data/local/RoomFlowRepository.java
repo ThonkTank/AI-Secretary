@@ -34,10 +34,6 @@ public final class RoomFlowRepository implements FlowRepository {
         for (CapacityResourceEntity value : resources) result.add(mapper.toDomain(value));
         return result;
     }
-    @Override public CapacityResource findCapacityResource(String id) {
-        CapacityResourceEntity value = dao.capacityResource(id);
-        return value == null ? null : mapper.toDomain(value);
-    }
     @Override public void putCapacityResource(CapacityResource value) {
         CapacityResourceEntity entity = mapper.toEntity(value);
         if (dao.insertCapacityResource(entity) == -1L) dao.updateCapacityResource(entity);

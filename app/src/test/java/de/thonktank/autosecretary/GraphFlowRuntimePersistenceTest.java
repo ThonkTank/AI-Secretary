@@ -333,6 +333,78 @@ public final class GraphFlowRuntimePersistenceTest {
         }
     }
 
+    @Test public void draftSaveAndAdmissionSumBindingsAtTheSameStepAgainstLiveLimits() {
+        var draft = FlowEditorDraft.empty().rename("Mehrere Bindungen")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0));
+        var keys = draft.graph.stepIds;
+        var caps = draft.capacities.addResource("Plätze", 2).addResource("Werkzeug", 1);
+        String seats = caps.resources.get(0).key;
+        String tool = caps.resources.get(1).key;
+        caps = caps.addLease(seats, keys.get(0), keys.get(0), 1)
+                .addLease(seats, keys.get(0), keys.get(1), 1)
+                .addLease(tool, keys.get(1), keys.get(1), 1);
+        var invalid = draft.withCapacities(caps.updateResource(seats, "Plätze", 1));
+        assertEquals(caps.leases.get(1).key, assertThrows(FlowEditorDraft.Problem.class, invalid::edit).elementId);
+
+        var edit = draft.withCapacities(caps).edit();
+        var reads = readsDuring(() -> save.execute(edit, "create"));
+        assertEquals(1, reads.stream().filter(q -> q.contains("FROM capacity_resources")).count());
+        TaskId task = save.execute(edit, "create");
+        var loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.steps,
+                repository.flows, definitions, repository.transactions).execute(task));
+        String resource = loaded.capacities.resources.stream().filter(r -> r.name.equals("Plätze"))
+                .findFirst().orElseThrow().persistedId;
+        String start = candidate(task, "Start");
+        measuredThread = Thread.currentThread();
+        measuredReads = new ArrayList<>();
+        assertEquals(List.of(start), projectedStarts());
+        var lookups = measuredReads.stream().filter(q -> q.getSql().contains("FROM capacity_resources")).toList();
+        measuredReads = null;
+        assertEquals(1, lookups.size());
+        assertEquals(1, lookups.get(0).getArgCount());
+
+        repository.flows.putCapacityResource(new CapacityResource(resource, "Plätze", 1));
+        var stale = loaded.rename("Nicht übernehmen").edit();
+        var problem = assertThrows(FlowGraphEditProblem.class, () -> save.execute(stale));
+        assertEquals(stale.bindings.stream().map(b -> b.lease).filter(l -> l.resourceKey.equals(resource))
+                .skip(1).findFirst().orElseThrow().key, problem.key);
+        assertEquals("Mehrere Bindungen", repository.catalog.findTask(task).title);
+        assertTrue(projectedStarts().isEmpty());
+        assertEquals(GraphFlowRuntime.Status.CAPACITY_UNAVAILABLE, runtime.start(start, null).status);
+
+        var corrected = loaded.withCapacities(loaded.capacities.updateResource(resource, "Plätze", 2));
+        save.execute(corrected.edit());
+        assertEquals(List.of(start), projectedStarts());
+        assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(start, null).status);
+    }
+
+    @Test public void previewsAgreeWithStartingAlternativeRootsAndOnlyImmediateActionsShowTau() {
+        var draft = FlowEditorDraft.empty().rename("Alternative Starts")
+                .addStep("A", FlowDelayPolicy.fixed(0)).addStep("B", FlowDelayPolicy.fixed(0))
+                .appendStep("Gemeinsam", FlowDelayPolicy.fixed(0))
+                .addStep("Sofort", FlowDelayPolicy.fixed(0))
+                .addStep("Nachfrage", FlowDelayPolicy.rememberLast(0))
+                .addStep("Warten", FlowDelayPolicy.fixed(1));
+        TaskId task = save.execute(draft.edit());
+        var starts = List.of(candidate(task, "A"), candidate(task, "B"), candidate(task, "Sofort"),
+                candidate(task, "Nachfrage"), candidate(task, "Warten"));
+        candidate(task, "Gemeinsam"); // stale offer for a non-root
+        var entries = projection().flowTaskSheets.get(0).entries;
+        assertEquals(starts, entries.stream().map(entry -> entry.targetId).toList());
+        for (var entry : entries) {
+            var result = runtime.start(entry.targetId, null);
+            if (entry.title.equals("Nachfrage")) {
+                assertEquals(GraphFlowRuntime.Status.DURATION_REQUIRED, result.status);
+                assertNull(entry.finalTau);
+            } else {
+                assertEquals(GraphFlowRuntime.Status.CHANGED, result.status);
+                assertEquals(entry.title.equals("Sofort"), run(result.runId).collected);
+                assertEquals(run(result.runId).collected, entry.finalTau != null);
+            }
+        }
+    }
+
     @Test public void repeatedStartsStayDistinctAndRecheckSharedCapacityAfterEveryCommit() {
         TaskId task = training();
         List<String> ids = new ArrayList<>();

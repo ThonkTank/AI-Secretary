@@ -17,8 +17,6 @@ public interface FlowDao {
     List<CapacityResourceEntity> capacityResources();
     @Query("SELECT * FROM capacity_resources WHERE id IN (:ids) ORDER BY id")
     List<CapacityResourceEntity> capacityResourcesFor(List<String> ids);
-    @Query("SELECT * FROM capacity_resources WHERE id = :id LIMIT 1")
-    CapacityResourceEntity capacityResource(String id);
     @Query("DELETE FROM capacity_resources WHERE id = :id") void deleteCapacityResource(String id);
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     long insertFlowCandidate(FlowCandidateEntity candidate);

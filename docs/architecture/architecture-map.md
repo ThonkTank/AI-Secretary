@@ -175,9 +175,17 @@ alle aktiven Läufe in Warteschlangenreihenfolge und gleicht ihre Angebots-IDs g
 Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
 prüfen Abfragezahlen, Wiederanlauf, die SQLite-Parametergrenze und den Erhalt gespeicherter Platzierungen.
 
-Bei der Kapazitätsprüfung zählt `FlowCapacity` reservierte und aktive Einheiten.
-Das Dashboard prüft jeden Start über alle Tagesabschnitte einmal mit `FlowGraphExecution`.
-Dabei zählen auch die Belegungen unsichtbarer Läufe. Jedes Angebot behält seine eigene ID.
+`FlowStepDemand` summiert alle Bindungen eines Schritts pro Ressource, auch bei
+verschiedenen Freigabezeitpunkten. Der Editor prüft die Entwurfswerte. Beim Speichern
+gelten die in der Transaktion aufgelösten Kapazitäten einschließlich der eigenen Änderungen.
+Der Abgleich braucht höchstens eine Katalogabfrage für alle Bindungen.
+
+In einem neuen Lauf kann zunächst nur der gewählte Start handeln. Tageskarten und
+Verschiebeziele prüfen deshalb je angebotener Wurzel nur deren Bedarf gegen dieselbe
+Kapazitätsregel wie die Ausführung. `FlowCapacity` zählt reservierte und aktive Einheiten
+auch unsichtbarer Läufe. Die Vorschau erzeugt keine Lauf-IDs und reserviert nichts.
+Nur eine Wurzel ohne Nachfolger mit fester Wartezeit null zeigt die sofortige Ernte.
+Jedes Angebot behält seine eigene ID.
 Der tatsächliche Start prüft die Belegung in seiner Schreibtransaktion erneut.
 Start, Abschluss, Wartezeitänderung und Aktivierung lesen nur die Ressourcen der
 betroffenen Läufe. Je Aktivierungsrunde sieht jeder Lauf die Freigaben und Reservierungen
@@ -185,6 +193,13 @@ seiner Vorgänger. Im Lauf bekommt ein Schritt alle benötigten Einheiten zusamm
 bleibt wartend. Eine spätere Freigabe kann in der nächsten Runde einen früheren Lauf
 entsperren. [Fachtests](../../core-domain/src/test/java/de/thonktank/autosecretary/FlowGraphExecutionTest.java)
 und [Speichervertrag](../../app/src/test/java/de/thonktank/autosecretary/data/local/GraphPersistenceContractTest.java)
+
+Ein Lauf lässt eine Aktion erst nach Abschluss aller direkten Vorgänger zu.
+Für die Änderbarkeit einer abgelaufenen Wartezeit genügen daher die direkten
+Nachfolger. Beim erneuten Verlängern bestimmt `FlowTileGraph.reachableIds` alle
+betroffenen Schritte. Auch der Editor prüft beim Verschieben die verbleibenden
+Verbindungen direkt und bezieht jede neu geschlossene Lücke in die nächste Prüfung ein.
+[Graph und Verschieben](../../core-domain/src/test/java/de/thonktank/autosecretary/FlowTileGraphTest.java)
 
 Schrittaktionen wie Erfassen und Korrigieren folgen diesem Pfad.
 

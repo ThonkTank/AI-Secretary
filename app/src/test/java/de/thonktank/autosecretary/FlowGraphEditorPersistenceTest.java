@@ -144,7 +144,7 @@ public final class FlowGraphEditorPersistenceTest {
         assertEquals("0", scalar("SELECT COUNT(*) FROM task_steps"));
         assertEquals("0", scalar("SELECT COUNT(*) FROM task_schedule_entries"));
         assertEquals(1, repository.flows.capacityResources().size());
-        assertEquals(1, repository.flows.findCapacityResource("existing").capacity);
+        assertEquals(1, repository.findCapacityResource("existing").capacity);
     }
 
     @Test public void failedGraphSaveRollsBackTaskNameDefinitionAndCapacityChanges() {
@@ -184,10 +184,10 @@ public final class FlowGraphEditorPersistenceTest {
         FlowEditorCapacities edited = draft.capacities.updateResource(first, "Zwischenname", 1)
                 .updateResource(second, "Maschine", 3).updateResource(first, "Ständer", 1);
         save.execute(draft.withCapacities(edited).edit());
-        assertEquals("Ständer", repository.flows.findCapacityResource("one").name);
-        assertEquals(1, repository.flows.findCapacityResource("one").capacity);
-        assertEquals("Maschine", repository.flows.findCapacityResource("two").name);
-        assertEquals(3, repository.flows.findCapacityResource("two").capacity);
+        assertEquals("Ständer", repository.findCapacityResource("one").name);
+        assertEquals(1, repository.findCapacityResource("one").capacity);
+        assertEquals("Maschine", repository.findCapacityResource("two").name);
+        assertEquals(3, repository.findCapacityResource("two").capacity);
         assertEquals(2, repository.flows.capacityResources().size());
     }
 
@@ -198,7 +198,7 @@ public final class FlowGraphEditorPersistenceTest {
         repository.flows.deleteCapacityResource("unused");
         save.execute(editing.rename("Neuer Name").edit());
         assertEquals("Neuer Name", repository.catalog.findTask(taskId).title);
-        assertNull(repository.flows.findCapacityResource("unused"));
+        assertNull(repository.findCapacityResource("unused"));
     }
 
     @Test public void renameDoesNotResetAnExhaustedBoundOrAnyExistingSchedulePlacement() {

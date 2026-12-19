@@ -5,6 +5,7 @@ import de.thonktank.autosecretary.domain.model.FlowDelayPolicy;
 import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.FlowGraphDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.FlowStepDemand;
 import de.thonktank.autosecretary.domain.model.FlowTileGraph;
 import de.thonktank.autosecretary.domain.model.FlowGraphEdit;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
@@ -163,23 +164,22 @@ public final class FlowEditorDraft {
             catch (IllegalArgumentException invalid) { throw new Problem("step", step.id, invalid.getMessage()); }
         }
         java.util.Set<String> names = new java.util.HashSet<>();
-        java.util.Set<String> keys = new java.util.HashSet<>();
+        Map<String, Integer> limits = new LinkedHashMap<>();
         for (FlowGraphEdit.Resource resource : capacities.resources) {
-            if (!keys.add(resource.key) || !names.add(CapacityResource.normalizeName(resource.name)))
+            if (limits.put(resource.key, resource.capacity) != null
+                    || !names.add(CapacityResource.normalizeName(resource.name)))
                 throw new Problem("resource", resource.key, "Kapazität ist doppelt: " + resource.name);
         }
-        Map<String, Map<String, Long>> acquired = new LinkedHashMap<>();
+        Map<String, FlowStepDemand> acquired = new LinkedHashMap<>();
         for (FlowGraphEdit.Lease lease : capacities.leases) {
             if (!graph.stepIds.contains(lease.acquireStepId) || !graph.stepIds.contains(lease.releaseStepId)
                     || !graph.reaches(lease.acquireStepId, lease.releaseStepId))
                 throw new Problem("lease", lease.key, "Freigabe muss am selben oder einem folgenden Schritt liegen");
-            if (!keys.contains(lease.resourceKey))
-                throw new Problem("lease", lease.key, "Die zugeordnete Kapazität fehlt");
-            Map<String, Long> byResource = acquired.computeIfAbsent(lease.acquireStepId,
-                    ignored -> new LinkedHashMap<>());
-            long total = byResource.getOrDefault(lease.resourceKey, 0L) + lease.units;
-            byResource.put(lease.resourceKey, total);
-            if (total > capacities.resource(lease.resourceKey).capacity)
+            Integer limit = limits.get(lease.resourceKey);
+            if (limit == null) throw new Problem("lease", lease.key, "Die zugeordnete Kapazität fehlt");
+            long total = acquired.computeIfAbsent(lease.acquireStepId, ignored -> new FlowStepDemand())
+                    .add(lease.resourceKey, lease.units);
+            if (total > limit)
                 throw new Problem("lease", lease.key, "Die Zuordnungen dieses Schritts überschreiten die Kapazität");
         }
     }
