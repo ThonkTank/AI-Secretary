@@ -33,6 +33,7 @@ import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.steps.OpenStepOrder;
 import de.thonktank.autosecretary.domain.steps.StepPositionCompaction;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.today.TodayStepOrder;
@@ -410,11 +411,17 @@ public final class InMemoryExecutionRepository {
         return occurrences(taskId).stream().filter(value -> value.state == OccurrenceState.OPEN)
                 .min(Comparator.comparing(value -> value.scheduledOn)).orElse(null);
     }
-    public synchronized Occurrence latestCompletedOccurrence(TaskId taskId) {
-        return occurrences(taskId).stream()
-                .filter(value -> value.state.isHarvested())
-                .max(Comparator.comparing((Occurrence value) -> value.completedOn)
-                        .thenComparing(value -> value.scheduledOn)).orElse(null);
+    public synchronized Map<TaskId, ScheduleProjector.Input> scheduleInputs(List<TaskId> ids) {
+        Map<TaskId, ScheduleProjector.Input> result = new LinkedHashMap<>();
+        for (TaskId id : ids) {
+            var rows = occurrences(id).stream().filter(row -> row.kind != OccurrenceKind.FLOW_STEP).toList();
+            var latest = rows.stream().filter(row -> row.state.isHarvested())
+                    .max(Comparator.comparing((Occurrence row) -> row.completedOn)
+                            .thenComparing(row -> row.scheduledOn)).orElse(null);
+            result.put(id, new ScheduleProjector.Input(rows.stream().anyMatch(row -> row.state == OccurrenceState.OPEN),
+                    latest == null ? null : latest.scheduledOn, latest == null ? null : latest.completedOn));
+        }
+        return result;
     }
     public synchronized TodayQueue.AccumulatedSlots endedSlots(LocalDate day) {
         var slots = new TodayQueue.AccumulatedSlots();
@@ -713,16 +720,22 @@ public final class InMemoryExecutionRepository {
                 .filter(value -> value.ownerId.equals(ownerId) && value.slot == slot).toList();
     }
 
-    public synchronized Occurrence carrySource(String predecessorId, TaskId taskId, LocalDate scheduledOn) {
-        var seen = new HashSet<String>();
-        while (seen.add(predecessorId)) {
-            Occurrence prior = occurrences.get(predecessorId);
-            if (prior == null || !prior.taskId.equals(taskId) || !prior.scheduledOn.equals(scheduledOn))
-                return null;
-            predecessorId = prior.carriedFromId();
-            if (predecessorId == null) return prior;
+    public synchronized Map<String, Occurrence> scheduledOrigins(List<String> ids) {
+        Map<String, Occurrence> origins = new LinkedHashMap<>();
+        for (String id : ids) {
+            var seen = new HashSet<String>();
+            Occurrence start = occurrences.get(id);
+            Occurrence row = start;
+            while (row != null && seen.add(row.id) && row.taskId.equals(start.taskId)
+                    && row.scheduledOn.equals(start.scheduledOn)) {
+                if (row.carriedFromId() == null) {
+                    origins.put(id, row);
+                    break;
+                }
+                row = occurrences.get(row.carriedFromId());
+            }
         }
-        return null;
+        return origins;
     }
 
     public synchronized void resolveAssignedObligations(List<String> owners, String occurrenceId,

@@ -1,0 +1,82 @@
+package de.thonktank.autosecretary.domain.usecase;
+
+import de.thonktank.autosecretary.domain.model.Occurrence;
+import de.thonktank.autosecretary.domain.model.OccurrenceKind;
+import de.thonktank.autosecretary.domain.model.OccurrenceStep;
+import de.thonktank.autosecretary.domain.model.Task;
+import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
+
+/** A single command or day settlement. Post in execution order, project once from final rows. */
+final class CompletionBatch {
+    private final TodayRepository today;
+    private final StepRepository steps;
+    private final CompletionStateMachine states;
+    private final Map<TaskId, Task> affected = new LinkedHashMap<>();
+    final RewardAccounting.Batch accounts;
+
+    CompletionBatch(TodayRepository today, StepRepository steps, RewardAccounting rewards,
+                    CompletionStateMachine states) {
+        this.today = today;
+        this.steps = steps;
+        this.states = states;
+        accounts = rewards.batch();
+    }
+
+    enum CompletionInput { FILL_PLANNED, POSITIVE_ACTUALS }
+
+    CompletionSnapshot.Result completeSteps(CompletionSnapshot.Before before, CompletionInput input,
+                                             Set<String> held, Supplier<String> transactionIds) {
+        Occurrence occurrence = before.occurrence;
+        if (occurrence.kind == OccurrenceKind.FLOW_STEP)
+            throw new IllegalArgumentException("Graph steps require their runtime transition");
+        List<OccurrenceStep> after = new ArrayList<>(before.steps.size());
+        List<OccurrenceStep> completed = new ArrayList<>();
+        for (OccurrenceStep step : before.steps) {
+            if (step.done || held.contains(step.id)
+                    || (input == CompletionInput.POSITIVE_ACTUALS && !step.hasPositivePartialResult())
+                    || (step.repetitionProgress == null && before.ledger.hasActiveStep(step.id))) {
+                after.add(step);
+                continue;
+            }
+            OccurrenceStep next = input == CompletionInput.FILL_PLANNED && step.repetitionProgress != null
+                    ? step.fillPlannedResults() : states.completeStep(occurrence, step);
+            steps.updateExecutionProgress(step, next);
+            completed.add(next);
+            after.add(next);
+        }
+        // Each ID is visited once, so a sibling's posting cannot alter its prior step balance.
+        return new CompletionSnapshot.Result(before, after,
+                accounts.confirmCompleted(before, completed, transactionIds));
+    }
+
+    void closeZero(Occurrence occurrence, Task task, LocalDate day) {
+        if (task == null) return;
+        accounts.resolveTask(task, occurrence, day);
+        update(task, states.completeOccurrence(occurrence, day));
+    }
+
+    void update(Task task, Occurrence occurrence) {
+        today.updateOccurrence(occurrence);
+        if (occurrence.kind != OccurrenceKind.FLOW_STEP) affected.put(task.id, task);
+    }
+
+    void projectSchedules(CatalogRepository catalog) {
+        if (affected.isEmpty()) return;
+        var inputs = today.scheduleInputs(new ArrayList<>(affected.keySet()));
+        var schedules = new ScheduleProjector();
+        for (Task task : affected.values())
+            catalog.updateTask(schedules.project(task, inputs.get(task.id)));
+    }
+}

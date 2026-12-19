@@ -22,6 +22,7 @@ import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.ComboPolicy;
 import de.thonktank.autosecretary.domain.model.ComboDecayTrigger;
 import de.thonktank.autosecretary.domain.model.Occurrence;
+import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
@@ -242,13 +243,19 @@ public final class XpComboRobolectricTest {
                 Recurrence.DAILY, 1, 0, List.of()));
         var sql = database.getOpenHelper().getWritableDatabase();
         sql.execSQL("UPDATE occurrences SET sourceKey='carry:missing' WHERE id=?", new Object[]{original.id});
-        assertNull(repository.today.carrySource(original.id, task, original.scheduledOn));
+        assertTrue(repository.today.scheduledOrigins(List.of(original.id)).isEmpty());
         sql.execSQL("UPDATE occurrences SET sourceKey='carry:'||id WHERE id=?", new Object[]{original.id});
-        assertNull(repository.today.carrySource(original.id, task, original.scheduledOn));
+        assertTrue(repository.today.scheduledOrigins(List.of(original.id)).isEmpty());
         sql.execSQL("UPDATE occurrences SET sourceKey='CARRY:opaque' WHERE id=?", new Object[]{original.id});
-        assertNull(repository.today.carrySource(original.id, other, original.scheduledOn));
-        assertNull(repository.today.carrySource(original.id, task, clock.date));
-        assertEquals(original.id, repository.today.carrySource(original.id, task, original.scheduledOn).id);
+        var child = new Occurrence("child", other, original.scheduledOn, TaskSlot.MORNING,
+                OccurrenceState.OPEN, 1, null, OccurrenceKind.SCHEDULED, "carry:" + original.id, null, 0);
+        repository.today.insertOccurrence(child);
+        assertTrue(repository.today.scheduledOrigins(List.of(child.id)).isEmpty());
+        sql.execSQL("UPDATE occurrences SET taskId=?,scheduledOn=? WHERE id='child'",
+                new Object[]{task.value, clock.date.toString()});
+        assertTrue(repository.today.scheduledOrigins(List.of(child.id)).isEmpty());
+        sql.execSQL("UPDATE occurrences SET scheduledOn=? WHERE id='child'", new Object[]{original.scheduledOn.toString()});
+        assertEquals(original.id, repository.today.scheduledOrigins(List.of(child.id)).get(child.id).id);
     }
 
     @Test public void failedAttendanceRollsBackStepAccountAndBookingTogetherAndCanRetry() {

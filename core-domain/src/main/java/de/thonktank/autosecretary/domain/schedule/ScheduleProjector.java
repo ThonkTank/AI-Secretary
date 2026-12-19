@@ -1,6 +1,5 @@
 package de.thonktank.autosecretary.domain.schedule;
 
-import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.Task;
 
@@ -15,20 +14,24 @@ public final class ScheduleProjector {
         // rewind it to the date on which the user happened to finish the occurrence.
         LocalDate next = task.nextDueOn;
         boolean archived = task.recurrence == Recurrence.ONCE
-                && input.earliestOpen == null && input.latestCompleted != null;
+                && !input.hasOpen && input.completedOn != null;
         return task.withOccurrenceState(archived, next,
-                input.latestCompleted == null ? task.lastScheduledOn : input.latestCompleted.scheduledOn,
-                input.latestCompleted == null ? task.lastCompletedOn : input.latestCompleted.completedOn,
-                input.latestCompleted != null || task.hasCompletedOccurrence);
+                input.completedOn == null ? task.lastScheduledOn : input.scheduledOn,
+                input.completedOn == null ? task.lastCompletedOn : input.completedOn,
+                input.completedOn != null || task.hasCompletedOccurrence);
     }
 
     public static final class Input {
-        public final Occurrence earliestOpen;
-        public final Occurrence latestCompleted;
+        public final boolean hasOpen;
+        public final LocalDate scheduledOn;
+        public final LocalDate completedOn;
 
-        public Input(Occurrence earliestOpen, Occurrence latestCompleted) {
-            this.earliestOpen = earliestOpen;
-            this.latestCompleted = latestCompleted;
+        public Input(boolean hasOpen, LocalDate scheduledOn, LocalDate completedOn) {
+            if ((completedOn == null) != (scheduledOn == null))
+                throw new IllegalArgumentException("Expected both dates of the last harvest");
+            this.hasOpen = hasOpen;
+            this.scheduledOn = scheduledOn;
+            this.completedOn = completedOn;
         }
     }
 }
