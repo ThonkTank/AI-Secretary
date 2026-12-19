@@ -13,7 +13,8 @@ internal class FormEvidence(private val source: String) {
         "sieben" to "7", "acht" to "8", "neun" to "9", "zehn" to "10", "elf" to "11",
         "zwölf" to "12", "fünfzehn" to "15", "zwanzig" to "20", "dreißig" to "30",
     )
-    private val stated = numbers.findAll(source).map { it.value.replace(',', '.') }.toMutableSet().apply {
+    private val remaining = numbers.findAll(source).map { it.value.replace(',', '.') }.toMutableList()
+    private val stated = remaining.toMutableSet().apply {
         Regex("""\p{L}+""").findAll(source.lowercase(Locale.GERMAN)).forEach { word ->
             words[word.value.removeSuffix("mal")]?.let { add(it) }
         }
@@ -36,6 +37,18 @@ internal class FormEvidence(private val source: String) {
                 questions.add("Welcher Text gehört in das Feld $field?")
             }
         }
+        val step = entry.optString("Schritt").trim()
+        if (step.isNotBlank() && !source.contains(step, true))
+            questions.add("Passt der vorgeschlagene Schritt „$step“?")
+        // Keep counts. An equal number in a note does not account for a missing number in a title.
+        for (field in entry.keys()) {
+            if (field == "unklar") continue
+            numbers.findAll(entry.getString(field)).forEach { remaining.remove(it.value.replace(',', '.')) }
+        }
         return questions
+    }
+
+    fun unassigned(): String? = remaining.takeIf { it.isNotEmpty() }?.let {
+        "Wo gehören diese Zahlen aus deiner Nachricht hin? " + it.take(8).joinToString()
     }
 }

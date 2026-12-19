@@ -78,7 +78,7 @@ internal fun ReviewPanel(
                     .padding(horizontal = 10.dp, vertical = 6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).clickable { expanded = !expanded }.padding(vertical = 8.dp)) {
-                            Text("$kind: ${row.draft.title}", ink, 16, FontWeight.SemiBold)
+                            Text("$kind: ${row.draft.title.ifBlank { "Titel fehlt" }}", ink, 16, FontWeight.SemiBold)
                             Text(status + if (expanded) "  ▴" else "  ▾", Color(if (warning) palette.bad else palette.muted), 13)
                         }
                         TextButton(if (row.selected) "✓ Gewählt" else "Auswählen", ink, enabled) {

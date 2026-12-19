@@ -71,4 +71,67 @@ class FormInterpreterTest {
         }
         assertEquals(1, calls)
     }
+
+    @Test fun missingNumbersAndUnclearSectionsStayVisibleBesideValidTasks() {
+        val replies = listOf(
+            """[{"neu":"Brief","Rhythmus":"einmalig"}]""",
+            """[{"Rückfrage":"Welche der beiden Tätigkeiten?"}]""",
+            """[{"neu":"Lesen","Rhythmus":"einmalig"}]""",
+        ).iterator()
+        val input = "Brief einmalig, 20 Minuten\n\nUnd eine von beiden\n\nLesen einmalig"
+        val review = requireNotNull(interpreter.interpret(input, null, AtomicBoolean(), { _, _ -> }) { _, _ ->
+            replies.next()
+        })
+        assertEquals(3, review.rows.size)
+        assertTrue(review.rows[0].questions.any { it.contains("20") })
+        assertEquals("Und eine von beiden", review.rows[1].source)
+        assertTrue(review.rows[1].questions.contains("Welche der beiden Tätigkeiten?"))
+        assertEquals(listOf(false, false, true), review.rows.map { it.ready(today) })
+        assertThrows(IllegalArgumentException::class.java) { review.changeSet(today) }
+        val chosen = review.copy(rows = review.rows.mapIndexed { i, row -> row.copy(selected = i == 2) })
+        assertEquals("Lesen", chosen.changeSet(today).operations.single().definition.title)
+    }
+
+    @Test fun unmentionedTargetRequiresAChoiceEvenWhenItsNameExists() {
+        val names = object : AssistantTaskLookup by lookup {
+            override fun matches(target: String, latestInput: String) =
+                listOf(AssistantTaskLookup.Name("real", "Fahrrad", "MORNING"))
+        }
+        val review = requireNotNull(FormInterpreter(names, today, TaskSlot.MIDDAY).interpret(
+            "Die alte Routine brauche ich nicht mehr", null, AtomicBoolean(), { _, _ -> }) { _, _ ->
+            """[{"löschen":"Fahrrad"}]"""
+        })
+        assertTrue(review.rows.single().needsTarget)
+        assertFalse(review.rows.single().selected)
+        assertThrows(IllegalArgumentException::class.java) { review.changeSet(today) }
+    }
+
+    @Test fun focusedCheckCanCompleteANewHeadingButCannotReplaceSteps() {
+        val input = "Kurs 2 – alle 5 Tage morgens, 7 Termine, 40 Minuten\n- Lesen, 10 Minuten"
+        val output = listOf(
+            """[{"neu":"Kurs","Tageszeit":"morgens","Dauer":"40 Minuten"},{"Schritt":"Lesen","Dauer":"10 Minuten"}]""",
+            """[{"neu":"Kurs 2","Intervall":"5","Tageszeit":"morgens","Anzahl":"7","Dauer":"40 Minuten"}]""",
+        ).iterator()
+        var calls = 0
+        val proposal = requireNotNull(interpreter.interpret(input, null, AtomicBoolean(), { _, _ -> }) { prompt, grammar ->
+            if (++calls == 2) {
+                assertEquals(FormPrompt.HEADER_GRAMMAR, grammar)
+                assertFalse(prompt.contains("Lesen, 10 Minuten"))
+            }
+            output.next()
+        })
+        assertEquals(2, calls)
+        val task = proposal.changeSet(today).operations.single().definition
+        assertEquals("Kurs 2", task.title)
+        assertEquals(5, task.intervalDays)
+        assertEquals(7, task.remainingCount)
+        assertEquals(StepAmount.duration(600), task.steps.single().prescription.amount)
+    }
+
+    @Test fun conflictingFieldsAreNeverOverwrittenSilently() {
+        val proposal = ask("Malen einmalig morgens oder abends",
+            """[{"neu":"Malen","Rhythmus":"einmalig","Tageszeit":"morgens","Tageszeit":"abends"}]""")
+        assertTrue(proposal.rows.single().questions.any { it.contains("Tageszeit") })
+        assertThrows(IllegalArgumentException::class.java) { proposal.changeSet(today) }
+    }
 }

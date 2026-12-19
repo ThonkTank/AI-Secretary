@@ -4,8 +4,8 @@ import hashlib
 from pathlib import Path
 from zipfile import ZipFile, ZIP_STORED
 
-MODEL = "assets/assistant/Qwen3-0.6B-Q8_0.gguf"
-MODEL_SHA = "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
+MODEL = "assets/assistant/Qwen3.5-0.8B-Q6_K.gguf"
+MODEL_SHA = "8408c5c222111cec253682b49eece2a02ed641ded68490001ec4ee160e71098e"
 MIB = 1024 * 1024
 
 
@@ -13,8 +13,8 @@ def check(apk, app_budget):
     total = apk.stat().st_size
     with ZipFile(apk) as package:
         model = package.getinfo(MODEL)
-        if model.compress_type != ZIP_STORED or model.file_size != 639446688:
-            raise ValueError("Expected the uncompressed official Qwen model")
+        if model.compress_type != ZIP_STORED or model.file_size != 639029504:
+            raise ValueError("Expected the uncompressed pinned Qwen model")
         with package.open(model) as content:
             if hashlib.file_digest(content, "sha256").hexdigest() != MODEL_SHA:
                 raise ValueError("Wrong assistant model checksum")

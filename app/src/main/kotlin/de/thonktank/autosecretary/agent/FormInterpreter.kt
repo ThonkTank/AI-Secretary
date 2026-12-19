@@ -6,6 +6,8 @@ import de.thonktank.autosecretary.TaskEditorDraft
 import de.thonktank.autosecretary.domain.model.AgentTaskOperation.Kind
 import de.thonktank.autosecretary.domain.model.Recurrence
 import de.thonktank.autosecretary.domain.model.TaskSlot
+import android.util.JsonReader
+import java.io.StringReader
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -40,20 +42,37 @@ class FormInterpreter(
                 }
                 if (last != null && part.startsWith("- ")) append("Fortsetzung für ${last.title.take(120)}:\n")
             }
-            val result = JSONArray(model.generate(FormPrompt.text(part, context), FormPrompt.GRAMMAR))
-            val evidence = FormEvidence(part)
+            fun unclear(message: String) = JSONArray().put(JSONObject().put("Rückfrage", message))
+            val result = try {
+                decode(model.generate(FormPrompt.text(part, context), FormPrompt.GRAMMAR))
+            } catch (failure: java.io.IOException) {
+                unclear("Bitte prüfe diesen Abschnitt. Die Antwort war unvollständig.")
+            } catch (failure: IllegalArgumentException) {
+                if (parts.size == 1) throw failure
+                unclear(failure.message ?: "Bitte prüfe diesen Abschnitt.")
+            }
             check(!cancelled.get()) { "Verarbeitung abgebrochen." }
+            if (previous == null) refineHeader(part, result, model)
+            check(!cancelled.get()) { "Verarbeitung abgebrochen." }
+            val evidence = FormEvidence(part)
+            val start = groups.size
             for (i in 0 until result.length()) {
                 val entry = result.getJSONObject(i)
                 val checks = evidence.check(entry)
-                if (checks.isNotEmpty()) entry.put("unklar", checks.joinToString(" "))
+                if (checks.isNotEmpty()) entry.warn(checks.joinToString(" "))
                 val action = actions.single { entry.has(it) }
                 when (action) {
                     "Frage" -> if (parts.size == 1 && result.length() == 1) return null
                         else throw IllegalArgumentException("Bitte trenne die Frage vom Änderungsauftrag.")
-                    "Rückfrage" -> throw IllegalArgumentException(entry.getString(action))
+                    "Rückfrage" -> {
+                        if (previous != null) throw IllegalArgumentException(entry.getString(action))
+                        last = Group("neu", "", part, JSONArray().put(JSONObject()
+                            .put("neu", "").put("unklar", entry.getString(action))))
+                        groups.add(last)
+                    }
                     "Schritt", "Schritt ändern", "Schritt entfernen" -> {
                         val group = last ?: throw IllegalArgumentException("Zu welcher Aufgabe gehört dieser Schritt?")
+                        if (i == 0) group.source += "\n" + part
                         group.entries.put(entry)
                     }
                     else -> {
@@ -61,6 +80,10 @@ class FormInterpreter(
                         groups.add(last)
                     }
                 }
+            }
+            evidence.unassigned()?.let { warning ->
+                val touched = groups.drop(start).ifEmpty { listOfNotNull(last) }
+                touched.forEach { it.entries.getJSONObject(0).warn(warning) }
             }
         }
         progress.accept(parts.size, parts.size)
@@ -99,7 +122,7 @@ class FormInterpreter(
                 continue
             }
             val matches = catalog.matches(title, group.source)
-            if (matches.size != 1) {
+            if (matches.size != 1 || title.isBlank() || !group.source.contains(title, true)) {
                 val candidates = matches.ifEmpty { catalog.candidates(title, group.source).take(8) }
                 rows.add(row.copy(pendingFields = group.entries.toString(),
                     questions = listOf("Welche bestehende Aufgabe ist mit „$title“ gemeint?"),
@@ -166,6 +189,10 @@ class FormInterpreter(
             val item = entries.getJSONObject(i)
             val action = actions.single { item.has(it) }
             val name = item.getString(action).trim()
+            if (action == "Schritt") {
+                if (name.isBlank() && creating) continue
+                if (name.isBlank() || name.length > 240) questions.add("Bitte prüfe den Schritttitel (1 bis 240 Zeichen).")
+            }
             val oldIndex = if (action == "Schritt") null else steps.indices.singleOrNull { key(steps[it].text) == key(name) }
             if (oldIndex == null && action != "Schritt") {
                 questions.add("Welcher Schritt ist mit „$name“ gemeint?")
@@ -182,6 +209,7 @@ class FormInterpreter(
             steps.add(position.coerceIn(0, steps.size), value)
             questions.addAll(step.questions)
         }
+        if (creating && steps.size > 100) questions.add("Bitte prüfe die mehr als 100 erkannten Schritte.")
         draft = draft.copy(steps = steps, nextDraftIdentity = next)
         if (draft.recurrence == Recurrence.ONCE && steps.any { it.intervalDays != null || it.weekdayMask != 0 })
             questions.add("Schrittrhythmen benötigen eine wiederkehrende Aufgabe.")
@@ -194,7 +222,65 @@ class FormInterpreter(
     private fun fields(item: JSONObject) = item.keys().asSequence().filterNot { it in actions }
         .associateWith { item.getString(it) }
 
-    private data class Group(val action: String, val title: String, val source: String, val entries: JSONArray)
+    // Ask the model to focus on the heading only if it already identified a single task
+    // and aligned every following line with one step. Never infer fields from delimiters.
+    private fun refineHeader(source: String, entries: JSONArray, model: Model) {
+        val lines = source.lines().filter(String::isNotBlank)
+        if (lines.size < 2 || lines.size != entries.length()) return
+        val head = entries.getJSONObject(0)
+        val title = head.optString("neu")
+        val first = lines.first()
+        if (title.isBlank() || !first.contains(title, true)) return
+        if ((1 until lines.size).any { i ->
+                val name = entries.getJSONObject(i).optString("Schritt")
+                name.isBlank() || !lines[i].contains(name, true)
+            }) return
+        val original = FormEvidence(first)
+        original.check(JSONObject(head.toString()))
+        if (original.unassigned() == null) return
+        val candidate = try {
+            decode(model.generate(FormPrompt.header(first), FormPrompt.HEADER_GRAMMAR)).optJSONObject(0)
+        } catch (_: java.io.IOException) { null }
+          catch (_: IllegalArgumentException) { null } ?: return
+        val proposed = candidate.optString("neu")
+        if (!proposed.startsWith(title, true) || !first.contains(proposed, true)) return
+        val checked = FormEvidence(first)
+        if (checked.check(candidate).isNotEmpty() || checked.unassigned() != null) return
+        // Do not discard any field previously quoted verbatim from the source.
+        for (field in head.keys()) {
+            val value = head.getString(field)
+            if (field != "neu" && first.contains(value, true) && candidate.optString(field) != value) return
+        }
+        if (head.has("unklar")) candidate.warn(head.getString("unklar"))
+        entries.put(0, candidate)
+    }
+
+    // JSONObject silently overwrites repeated keys. Preserve such conflicts as a review question.
+    private fun decode(raw: String): JSONArray = JsonReader(StringReader(raw)).use { reader ->
+        val array = JSONArray()
+        reader.beginArray()
+        while (reader.hasNext()) {
+            reader.beginObject()
+            val entry = JSONObject()
+            val conflicts = mutableSetOf<String>()
+            while (reader.hasNext()) {
+                val name = reader.nextName()
+                val value = reader.nextString()
+                if (entry.has(name)) conflicts.add(name) else entry.put(name, value)
+            }
+            reader.endObject()
+            if (conflicts.isNotEmpty()) entry.warn("Welche Angabe gilt für ${conflicts.joinToString()}?")
+            array.put(entry)
+        }
+        reader.endArray()
+        array
+    }
+
+    private fun JSONObject.warn(message: String) {
+        put("unklar", (optString("unklar") + " " + message).trim())
+    }
+
+    private data class Group(val action: String, val title: String, var source: String, val entries: JSONArray)
 
     companion object {
         private val actions = setOf("neu", "ändern", "löschen", "Entwurf", "Schritt", "Schritt ändern",
