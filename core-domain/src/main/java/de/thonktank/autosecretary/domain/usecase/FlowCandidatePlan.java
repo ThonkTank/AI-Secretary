@@ -23,18 +23,17 @@ final class FlowCandidatePlan {
         if (requested.isEmpty()) return;
         Map<TaskId, FlowGraphDefinition> definitions = graphs.loadDefinitions(requested);
         var pending = new ArrayList<Start>();
-        Set<RootSlot> selected = new HashSet<>();
+        Map<TaskSlot, Set<String>> selected = new EnumMap<>(TaskSlot.class);
         for (DueDatePlanner.Plan plan : plans) {
             TaskId id = plan.task.id;
             if (!requested.containsKey(id)) continue;
             var graph = Objects.requireNonNull(definitions.get(id), "Missing flow definition").graph;
             plan.forEachDue(due -> {
+                Set<String> roots = selected.computeIfAbsent(due.slot, ignored -> new HashSet<>());
                 for (var step : due.templates) {
-                    if (!graph.isRoot(step.id)) continue;
-                    var root = new RootSlot(id, step.id, due.slot);
-                    if (selected.contains(root)) continue;
+                    if (!graph.isRoot(step.id) || roots.contains(step.id)) continue;
                     String key = "flow:" + id.value + ':' + step.id + ':' + due.scheduledOn + ':' + due.slot.storageCode;
-                    pending.add(new Start(root, due.scheduledOn, step.position, key));
+                    pending.add(new Start(step, due.scheduledOn, due.slot, key));
                     if (pending.size() >= 512) resolve(pending, selected, flows);
                 }
             });
@@ -42,13 +41,13 @@ final class FlowCandidatePlan {
         if (!pending.isEmpty()) resolve(pending, selected, flows);
     }
 
-    private void resolve(List<Start> pending, Set<RootSlot> selected, FlowRepository flows) {
+    private void resolve(List<Start> pending, Map<TaskSlot, Set<String>> selected, FlowRepository flows) {
         List<String> keys = new ArrayList<>(pending.size());
         for (var start : pending) keys.add(start.key);
         Set<String> existing = flows.existingFlowSources(keys);
         for (var start : pending)
-            if (!existing.contains(start.key) && selected.add(start.root))
-                starts.computeIfAbsent(start.root.task, ignored -> new ArrayList<>()).add(start);
+            if (!existing.contains(start.key) && selected.get(start.slot).add(start.step.id))
+                starts.computeIfAbsent(start.step.taskId, ignored -> new ArrayList<>()).add(start);
         pending.clear();
     }
 
@@ -56,10 +55,10 @@ final class FlowCandidatePlan {
                    IdGenerator ids, MomentSource moments) {
         Set<TaskSlot> placed = EnumSet.noneOf(TaskSlot.class);
         for (Start start : starts.getOrDefault(id, Collections.emptyList())) {
-            TaskSlot slot = start.root.slot;
+            TaskSlot slot = start.slot;
             int rank = schedule.ranks(slot).getOrDefault(id, 0);
-            long order = rank * 1_000_000_000L + start.date.toEpochDay() * 1_000L + start.position;
-            if (!flows.insertFlowCandidate(new FlowCandidate(ids.nextId(), id, start.root.step, start.key,
+            long order = rank * 1_000_000_000L + start.date.toEpochDay() * 1_000L + start.step.position;
+            if (!flows.insertFlowCandidate(new FlowCandidate(ids.nextId(), id, start.step.id, start.key,
                     start.date, slot, order, moments.nowEpochMillis()))) continue;
             if (placed.add(slot))
                 flows.insertPlacementIfAbsent(new FlowTaskSheetPlacement(
@@ -68,6 +67,17 @@ final class FlowCandidatePlan {
         return !placed.isEmpty();
     }
 
-    private record RootSlot(TaskId task, String step, TaskSlot slot) { }
-    private record Start(RootSlot root, LocalDate date, int position, String key) { }
+    private static final class Start {
+        final TaskStepTemplate step;
+        final LocalDate date;
+        final TaskSlot slot;
+        final String key;
+
+        Start(TaskStepTemplate step, LocalDate date, TaskSlot slot, String key) {
+            this.step = step;
+            this.date = date;
+            this.slot = slot;
+            this.key = key;
+        }
+    }
 }
