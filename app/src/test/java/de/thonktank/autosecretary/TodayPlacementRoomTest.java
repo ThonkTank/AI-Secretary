@@ -341,6 +341,8 @@ public final class TodayPlacementRoomTest {
                     "step-" + i, row.id, 0, "Satz " + i, false, StepAmount.setsReps(2, 5), "Notiz", List.of(3)));
         }
         repository.today.insertOccurrences(open);
+        assertEquals(List.of("work-1000"), database.todayPlacements().openQueueRows().stream()
+                .map(row -> row.id).toList());
         repository.steps.insertOccurrenceSteps(steps);
         var hidden = add("Versteckt", TaskSlot.MORNING, date.minusDays(1200));
         move(hidden, MoveTodayItem.Action.HIDE);
@@ -383,6 +385,34 @@ public final class TodayPlacementRoomTest {
                 || sql.contains("lastcompletedon=") || sql.contains("select * from occurrences where state in")
                 || sql.startsWith("insert ") || sql.startsWith("delete ") || sql.startsWith("update ")));
         return value;
+    }
+
+    @Test public void oldestDayKeepsTiesForDomainOrderingAndSeparatesSlots() {
+        var definition = new TaskDefinition("Rückstand", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null, "",
+                MissedOccurrenceMode.ACCUMULATE, List.of());
+        TaskId id = composition().catalog.create.execute(definition);
+        LocalDate first = date.minusDays(2);
+        // SQLite BINARY orders these IDs differently from Java String.compareTo.
+        String winner = "\uD800\uDC00";
+        for (String key : List.of("a", "\uE000", winner)) {
+            repository.today.insertOccurrence(new Occurrence(key, id, first, TaskSlot.MORNING,
+                    OccurrenceState.OPEN, key.equals("a") ? 2 : 1, null,
+                    OccurrenceKind.SCHEDULED, "carry:" + key, null, 0));
+        }
+        repository.today.insertOccurrence(new Occurrence("newer", id, date, TaskSlot.MORNING,
+                OccurrenceState.OPEN, 0, null));
+        repository.today.insertOccurrence(new Occurrence("evening", id, date, TaskSlot.EVENING,
+                OccurrenceState.OPEN, 0, null));
+        repository.today.insertOccurrence(Occurrence.flowStep("internal", id, first.minusDays(1),
+                TaskSlot.MORNING, 0, "run", 1));
+        var reader = repository.dashboard();
+        var expected = AgendaReference.all(reader.execute(date), date);
+        assertEquals(4, database.todayPlacements().openQueueRows().size());
+        assertEquals(List.of(winner, "evening"), expected.items.stream().map(row -> row.id).toList());
+        assertEquals(expected.items.stream().map(row -> row.key).toList(),
+                reader.agenda(date).items.stream().map(row -> row.key).toList());
+        assertEquals(winner, reader.focus(date).first.id);
     }
 
     @Test public void accumulatedBacklogCanBeDeferredButOnlyTheVisiblePrimaryCanBeReordered() {

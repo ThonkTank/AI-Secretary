@@ -6,6 +6,7 @@ import java.util.*;
 
 /** Queue inputs only. The caller owns the transaction and chooses the visible executions. */
 public interface TodayQueueReader {
+    /** For accumulated work only the earliest day per task and slot is required, including every tie. */
     List<Open> openTasks();
     Map<TaskId, TaskSlot> ongoingTasks();
     Map<TaskId, Task> actionableFlows(LocalDate day);

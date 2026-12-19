@@ -151,8 +151,13 @@ einschließlich Ablaufschritten. [Abfrage- und Konflikttests](../../app/src/test
 und weiteren Rückständen. Für Verschieben, Widget und Assistent liest
 [LoadTodayQueue](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/LoadTodayQueue.java)
 zunächst nur die Felder für die Reihenfolge, die fortlaufenden Bedingungen und die
-Ziele der Ablaufblätter. Beide Wege verwenden `TodayQueue.AccumulatedSlots` für die
-älteste Ausführung pro Abschnitt und `TodayQueue` für Platzierungen und Sichtbarkeit.
+Ziele der Ablaufblätter. Bei `ACCUMULATE` liefert Room für diese Tagesfolge nur die
+Kandidaten des ältesten offenen Tages je Aufgabe und Abschnitt. Bei Gleichstand
+entscheiden Sortierwert und Java-ID-Reihenfolge. Beide Wege verwenden
+`TodayQueue.AccumulatedSlots` für die älteste Ausführung pro Abschnitt und
+`TodayQueue` für Platzierungen und Sichtbarkeit. Wird die erste Ausführung
+ausgeblendet, rückt am selben Tag kein späterer Rückstand nach.
+[Vergleich mit der vollständigen Liste](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
 Bei einer Zurückstellung einzelner Schritte braucht die Auswahl die offenen Schritt-IDs.
 Für normale Schritte gilt dabei wie beim Zurückstellen selbst `StepDao.IS_OPEN`.
 Ein vollständig erfasster Satzplan zählt auch bei einem alten offenen Flag als erledigt.
@@ -214,7 +219,16 @@ Gegenbuchung vorliegt. Die [Room-Tests](../../app/src/test/java/de/thonktank/aut
 vergleichen beide Projektionen mit der geordneten Historie und prüfen Abfragepläne,
 lange Korrekturfolgen und die SQLite-Parametergrenze.
 
-Bei der Tagesvorbereitung zählt `DueDatePlanner` freie Termine je Aufgabe über alle
+Bei der Tagesvorbereitung liest [OpenWork](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/model/OpenWork.java)
+je Aufgabe und Abschnitt das früheste offene Datum und den höchsten Sortierwert.
+Damit bleiben offene Einzelaufgaben aktiv, der Timerabgleich erkennt ältere Arbeit
+und neue Einträge berücksichtigen auch frühere Platzierungen und Ablaufschritte.
+In derselben Transaktion lädt Room die einzelnen Ausführungen für Terminkollisionen,
+heutige Tagesabschlüsse und Überträge. Bei `COLLAPSE` können die jüngste offene
+Ausführung und die jüngste Ausführung insgesamt verschieden sein. Unter gleich
+datierten offenen Ausführungen entscheidet die Speicherreihenfolge.
+
+`DueDatePlanner` zählt freie Termine je Aufgabe über alle
 Tagesabschnitte. Belegte Termine verbrauchen kein Restkontingent. Die Planung merkt sich
 Kollisionen, betroffene Abschnitte, Anzahl und nächsten Termin. Aus denselben Eingaben
 kann sie die Termine in Kalenderreihenfolge erneut durchlaufen, ohne die gesamte Folge
@@ -235,7 +249,8 @@ erzeugt ein weiterer Durchlauf die Kombo-Verpflichtungen aller echten Termine f�
 gemeinsame Ausführung. Überträge erzeugen keine neuen Verpflichtungen. Ab 512 Zeilen
 beginnt mit dem nächsten Termin oder Übertrag eine neue Schreibgruppe. Ein einzelner
 Termin kann größer sein. `MaterializeDueOccurrences` schreibt alle Gruppen und den
-Planungsfortschritt in derselben Transaktion.
+Planungsfortschritt in derselben Transaktion. Für den Fortschritt aktualisiert Room
+nur `nextDueOn` und `remainingCount`.
 [Abfrageumfang, Rangfolge und Rollback](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
 Pro Aufgabe, Startschritt und Abschnitt kann genau ein Ablaufangebot warten.

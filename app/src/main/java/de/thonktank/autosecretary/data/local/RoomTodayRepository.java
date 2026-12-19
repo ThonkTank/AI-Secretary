@@ -10,6 +10,7 @@ import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
+import de.thonktank.autosecretary.domain.model.OpenWork;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
@@ -103,6 +104,13 @@ public final class RoomTodayRepository implements TodayRepository {
     @Override public List<Occurrence> openOccurrences(TaskSlot slot) {
         return mapOccurrences(dao.occurrencesByStateAndSlot(OccurrenceState.OPEN.storageCode(),
                 slot.storageCode));
+    }
+    @Override public OpenWork openWork() {
+        var open = new OpenWork();
+        for (var row : dao.openWork())
+            open.include(TaskId.of(row.taskId), TaskSlot.fromStorage(row.slot),
+                    LocalDate.parse(row.firstDate), row.lastOrder);
+        return open;
     }
     @Override public List<Occurrence> planningOccurrences(LocalDate day) {
         return mapOccurrences(dao.planningOccurrences(day.toString()));

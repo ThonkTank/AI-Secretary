@@ -569,6 +569,52 @@ public final class UseCaseRobolectricTest {
         assertEquals(Integer.valueOf(0), repository.catalog.findTask(task).remainingCount);
     }
 
+    @Test public void planningSummarizesBacklogsWithoutLosingCollisionsOrArchivingOpenWork() {
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        TaskId task = app.catalog.create.execute(new TaskDefinition("Einmalig", null, TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, 0, TaskBoundKind.FOREVER, null, null, null, null, "",
+                MissedOccurrenceMode.ACCUMULATE, List.of()));
+        var rows = new ArrayList<Occurrence>();
+        for (int i = 0; i <= 1000; i++)
+            rows.add(new Occurrence("past-" + i, task, TODAY.minusDays(i),
+                    OccurrenceState.OPEN, i == 500 ? 7000 : i, null));
+        repository.today.insertOccurrences(rows);
+        assertEquals(List.of("past-0"), repository.today.planningOccurrences(TODAY).stream()
+                .map(row -> row.id).toList());
+        assertTrue(app.today.materializeDue.execute());
+        assertNull(repository.catalog.findTask(task).nextDueOn);
+        assertTrue(repository.today.planningOccurrences(TODAY).isEmpty());
+        assertEquals(1, database.today().openWork().size());
+        var open = repository.today.openWork();
+        assertTrue(open.startedBefore(TODAY.minusDays(999)));
+        assertFalse(open.startedBefore(TODAY.minusDays(1000)));
+        assertEquals(7000, open.lastOrder(TaskSlot.MORNING));
+        assertEquals(0, open.lastOrder(TaskSlot.EVENING));
+        assertFalse(app.today.materializeDue.execute());
+        assertFalse(repository.catalog.findTask(task).archived);
+        assertEquals(1001, repository.occurrences(task).size());
+        assertTrue(repository.today.openComboObligations().isEmpty());
+    }
+
+    @Test public void collapseKeepsLatestOpenInStorageOrderAlongsideNewerHistory() {
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        TaskId task = app.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of()));
+        for (String key : List.of("z", "a"))
+            repository.today.insertOccurrence(new Occurrence(key, task, TODAY.minusDays(2), TaskSlot.MORNING,
+                    OccurrenceState.OPEN, 1, null, OccurrenceKind.SCHEDULED, "carry:" + key, null, 0));
+        repository.today.insertOccurrence(new Occurrence("older", task, TODAY.minusDays(3),
+                OccurrenceState.OPEN, 20, null));
+        repository.today.insertOccurrence(new Occurrence("closed", task, TODAY.minusDays(1),
+                OccurrenceState.COMPLETED, 2, TODAY.minusDays(1)));
+        assertEquals(List.of("z", "a", "closed"), repository.today.planningOccurrences(TODAY).stream()
+                .map(row -> row.id).toList());
+        assertTrue(app.today.materializeDue.execute());
+        assertEquals(OccurrenceState.MISSED, repository.today.findOccurrence("z").state);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence("a").state);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence("older").state);
+    }
+
     @Test public void rolloverReadsResultsOnlyForUnfinishedStepsAndKeepsTheirOrigin() {
         var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
         String source = partialRoutine(1001);
@@ -655,12 +701,13 @@ public final class UseCaseRobolectricTest {
                     Recurrence.DAILY, 1, 0, Arrays.asList("Schritt A", "Schritt B")));
         MaterializeDueOccurrences materialize = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids);
 
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "CREATE TRIGGER protect_definition BEFORE UPDATE OF title, note, catalogOrder ON tasks "
+                        + "BEGIN SELECT RAISE(ABORT,'definition write during planning'); END");
         queries.clear();
         materialize.execute();
 
-        long materializationQueries = queries.size();
-        assertTrue("Materialization query count was " + materializationQueries,
-                materializationQueries <= 10);
+        assertTrue(queries.toString(), queries.size() <= 5);
         assertEquals(1, queries.stream().filter(sql -> sql.contains("task_steps")).count());
         assertEquals(6, repository.today.openOccurrences().size());
     }
