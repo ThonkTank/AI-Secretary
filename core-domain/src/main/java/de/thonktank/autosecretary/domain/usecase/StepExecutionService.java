@@ -1,7 +1,5 @@
 package de.thonktank.autosecretary.domain.usecase;
 
-import de.thonktank.autosecretary.Clock;
-import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
@@ -9,77 +7,61 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.SetResult;
-import de.thonktank.autosecretary.domain.model.StepAmount;
+import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 import de.thonktank.autosecretary.domain.today.AdvanceTodayStepResult;
 import de.thonktank.autosecretary.domain.today.StepExecutionResult;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
-import de.thonktank.autosecretary.domain.today.TodayStepOrder;
-import de.thonktank.autosecretary.domain.today.TodayOccurrenceSnapshot;
+import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+import de.thonktank.autosecretary.domain.usecase.RewardAccounting.ResultAction;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+import java.util.function.Supplier;
 
 /** Transactional owner of step progress, step completion rewards and execution ordering. */
 public final class StepExecutionService {
     private final CatalogRepository catalog;
     private final StepRepository steps;
     private final TodayRepository today;
-    private final TransactionRunner transactions;
-    private final Clock clock;
-    private final RewardCalculator rewards;
+    private final DatedCommands commands;
+    private final RewardAccounting rewards;
     private final CompletionStateMachine states;
-    private final ComboObligationResolver obligationResolver;
     private final FlowProgression flows;
+    private final RestPause restPause;
+    private final StepCompletion completion;
 
-    StepExecutionService(CatalogRepository catalog, StepRepository steps,
-                         TodayRepository today,
-                         TransactionRunner transactions,
-                         Clock clock) {
-        this(catalog, steps, today, transactions, clock, new RewardCalculator(),
-                new CompletionStateMachine(), FlowProgression.NONE);
+    /** The persisted pause belongs to the same transaction as the recorded set. */
+    public interface RestPause {
+        boolean blocks(String stepId);
+        boolean startAfterRecordedSet(OccurrenceStep step);
+
+        RestPause NONE = new RestPause() {
+            public boolean blocks(String stepId) { return false; }
+            public boolean startAfterRecordedSet(OccurrenceStep step) { return false; }
+        };
     }
 
     StepExecutionService(CatalogRepository catalog, StepRepository steps,
-                         TodayRepository today,
-                         TransactionRunner transactions, Clock clock,
-                         ComboPolicySource policies) {
-        this(catalog, steps, today, transactions, clock,
-                new RewardCalculator(policies),
-                new CompletionStateMachine(), FlowProgression.NONE);
-    }
-
-    public StepExecutionService(CatalogRepository catalog, StepRepository steps,
-                                TodayRepository today, TransactionRunner transactions,
-                                Clock clock, ComboPolicySource policies, FlowProgression flows) {
-        this(catalog, steps, today, transactions, clock,
-                new RewardCalculator(policies),
-                new CompletionStateMachine(), flows);
-    }
-
-    StepExecutionService(CatalogRepository catalog, StepRepository steps,
-                         TodayRepository today,
-                         TransactionRunner transactions,
-                         Clock clock, RewardCalculator rewards,
-                         CompletionStateMachine states, FlowProgression flows) {
+                         TodayRepository today, DatedCommands commands,
+                         RewardAccounting rewards, CompletionStateMachine states,
+                         FlowProgression flows, RestPause restPause) {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
-        this.transactions = transactions;
-        this.clock = clock;
+        this.commands = commands;
         this.rewards = rewards;
         this.states = states;
-        this.obligationResolver = new ComboObligationResolver(today);
-        this.flows = flows == null ? FlowProgression.NONE : flows;
+        this.completion = new StepCompletion(steps, today, rewards, states);
+        this.flows = java.util.Objects.requireNonNull(flows);
+        this.restPause = java.util.Objects.requireNonNull(restPause);
     }
 
     public RewardReceipt toggleStep(String stepId) {
@@ -87,13 +69,23 @@ public final class StepExecutionService {
     }
 
     public RewardReceipt toggleStep(String stepId, Long chosenDelayMillis) {
-        return transactions.inExecutionTransaction(TransactionRunner.Owner.STEP, stepId, () -> {
+        return commands.run(TransactionRunner.Owner.STEP, stepId, day -> {
             OccurrenceStep step = steps.findOccurrenceStep(stepId);
             if (step == null || step.repetitionProgress != null)
                 return RewardReceipt.none();
             Occurrence occurrence = today.findOccurrence(step.occurrenceId);
-            return step.done ? undoStep(occurrence, step) : completeStep(
-                    occurrence, step, newId(), chosenDelayMillis);
+            return step.done ? undoStep(occurrence, step, day) : completeStep(
+                    occurrence, step, chosenDelayMillis, day);
+        });
+    }
+
+    /** Ends a quantitative step with exactly the results recorded so far. */
+    public RewardReceipt finishStepForToday(String stepId) {
+        return commands.run(TransactionRunner.Owner.STEP, stepId, day -> {
+            OccurrenceStep step = steps.findOccurrenceStep(stepId);
+            if (step == null || step.repetitionProgress == null || step.done)
+                return RewardReceipt.none();
+            return completeStep(today.findOccurrence(step.occurrenceId), step, null, day);
         });
     }
 
@@ -102,11 +94,11 @@ public final class StepExecutionService {
     }
 
     public StepExecutionResult recordSetResult(String stepId, SetResult value) {
-        return transactions.inExecutionTransaction(TransactionRunner.Owner.STEP, stepId,
-                () -> recordSetResultInsideTransaction(stepId, value));
+        return commands.run(TransactionRunner.Owner.STEP, stepId,
+                day -> recordSetResultInsideTransaction(stepId, value, day));
     }
 
-    private StepExecutionResult recordSetResultInsideTransaction(String stepId, SetResult value) {
+    private StepExecutionResult recordSetResultInsideTransaction(String stepId, SetResult value, LocalDate day) {
         OccurrenceStep step = steps.findOccurrenceStep(stepId);
         if (step == null)
             return result(StepExecutionResult.Status.INVALID_STEP, null, RewardReceipt.none());
@@ -116,39 +108,38 @@ public final class StepExecutionService {
                     RewardReceipt.none());
         if (step.done || step.repetitionProgress == null)
             return result(StepExecutionResult.Status.UNSUPPORTED, step, RewardReceipt.none());
+        if (restPause.blocks(stepId))
+            return result(StepExecutionResult.Status.REST_ACTIVE, step, RewardReceipt.none());
         OccurrenceStep changed = step.recordSetResult(value);
-        steps.updateExecutionProgress(changed);
-        RewardReceipt reward = adjustQuantitativeReward(occurrence, changed, newId());
+        steps.updateExecutionProgress(step, changed);
+        RewardReceipt reward = recordReward(occurrence, changed, ResultAction.CONFIRM, day);
         if (changed.done) {
-            obligationResolver.resolve(changed.comboOwnerId,
-                    catalog.findTask(occurrence.taskId), occurrence, clock.today());
-            flows.onStepCompleted(occurrence, changed, null);
-            finalizeZeroOccurrenceIfComplete(occurrence);
+            flows.onStepCompleted(occurrence, changed, null, day);
+            finalizeZeroOccurrenceIfComplete(occurrence, day);
             return result(StepExecutionResult.Status.COMPLETED,
-                    steps.findOccurrenceStep(stepId), reward);
+                    changed, reward);
         }
-        return result(StepExecutionResult.Status.RECORDED, changed, reward);
+        return new StepExecutionResult(StepExecutionResult.Status.RECORDED, changed, reward,
+                restPause.startAfterRecordedSet(changed));
     }
 
     public StepExecutionResult correctRepetitionResult(String stepId, int index, int repetitions) {
-        return transactions.inExecutionTransaction(TransactionRunner.Owner.STEP, stepId, () -> {
+        return commands.run(TransactionRunner.Owner.STEP, stepId, day -> {
             OccurrenceStep current = steps.findOccurrenceStep(stepId);
             if (current == null)
                 return result(StepExecutionResult.Status.INVALID_STEP, null,
                         RewardReceipt.none());
-            return correctSetResultInsideTransaction(stepId, index,
-                    new SetResult(repetitions));
+            return correctSetResultInsideTransaction(current, index, new SetResult(repetitions), day);
         });
     }
 
     public StepExecutionResult correctSetResult(String stepId, int index, SetResult value) {
-        return transactions.inExecutionTransaction(TransactionRunner.Owner.STEP, stepId,
-                () -> correctSetResultInsideTransaction(stepId, index, value));
+        return commands.run(TransactionRunner.Owner.STEP, stepId,
+                day -> correctSetResultInsideTransaction(steps.findOccurrenceStep(stepId), index, value, day));
     }
 
-    private StepExecutionResult correctSetResultInsideTransaction(String stepId, int index,
-                                                                  SetResult value) {
-        OccurrenceStep current = steps.findOccurrenceStep(stepId);
+    private StepExecutionResult correctSetResultInsideTransaction(OccurrenceStep current, int index,
+                                                                  SetResult value, LocalDate day) {
         if (current == null)
             return result(StepExecutionResult.Status.INVALID_STEP, null, RewardReceipt.none());
         Occurrence occurrence = today.findOccurrence(current.occurrenceId);
@@ -162,271 +153,121 @@ public final class StepExecutionService {
         if (current.done && !changed.done && !flows.canReopenStep(occurrence, current))
             return result(StepExecutionResult.Status.UNSUPPORTED, current,
                     RewardReceipt.none());
-        steps.updateExecutionProgress(changed);
-        RewardReceipt reward = adjustQuantitativeReward(occurrence, changed, newId());
-        if (!current.done && changed.done) flows.onStepCompleted(occurrence, changed, null);
-        if (changed.done) finalizeZeroOccurrenceIfComplete(occurrence);
+        steps.updateExecutionProgress(current, changed);
+        RewardReceipt reward = recordReward(occurrence, changed, ResultAction.CORRECT, day);
+        if (!current.done && changed.done) flows.onStepCompleted(occurrence, changed, null, day);
+        if (changed.done) finalizeZeroOccurrenceIfComplete(occurrence, day);
         return result(StepExecutionResult.Status.CORRECTED, changed, reward);
     }
 
     public AdvanceTodayStepResult advanceStepWithPlannedResult(String stepId) {
-        return transactions.inExecutionTransaction(TransactionRunner.Owner.STEP, stepId, () -> {
+        return commands.run(TransactionRunner.Owner.STEP, stepId, day -> {
             OccurrenceStep step = steps.findOccurrenceStep(stepId);
             if (step == null)
                 return advance(AdvanceTodayStepResult.Status.INVALID_STEP, null,
                         Collections.emptyList(), RewardReceipt.none());
             if (step.done)
                 return advance(AdvanceTodayStepResult.Status.STEP_ALREADY_DONE, null,
-                        openIds(step.occurrenceId), RewardReceipt.none());
+                        steps.stepOrder(step.occurrenceId).openStepIds(), RewardReceipt.none());
             Occurrence occurrence = today.findOccurrence(step.occurrenceId);
             if (occurrence == null || occurrence.state != OccurrenceState.OPEN)
                 return advance(AdvanceTodayStepResult.Status.OCCURRENCE_CLOSED, null,
-                        openIds(step.occurrenceId), RewardReceipt.none());
+                        steps.stepOrder(step.occurrenceId).openStepIds(), RewardReceipt.none());
             if (step.repetitionProgress == null) {
-                RewardReceipt reward = completeStep(occurrence, step, newId());
+                RewardReceipt reward = completeStep(occurrence, step, null, day);
                 return advance(AdvanceTodayStepResult.Status.STEP_COMPLETED, null,
-                        openIds(step.occurrenceId), reward);
+                        steps.stepOrder(step.occurrenceId).openStepIds(), reward);
             }
 
-            Integer planned = plannedValue(step.prescription.amount);
+            Integer planned = step.prescribedRepetitions();
             if (planned == null)
                 return advance(AdvanceTodayStepResult.Status.NO_PLANNED_VALUE, null,
-                        openIds(step.occurrenceId), RewardReceipt.none());
+                        steps.stepOrder(step.occurrenceId).openStepIds(), RewardReceipt.none());
             OccurrenceStep changed = step.recordRepetitionResult(planned);
-            steps.updateExecutionProgress(changed);
-            RewardReceipt reward = adjustQuantitativeReward(occurrence, changed, newId());
+            steps.updateExecutionProgress(step, changed);
+            RewardReceipt reward = recordReward(occurrence, changed, ResultAction.CONFIRM, day);
             if (changed.done) {
-                flows.onStepCompleted(occurrence, changed, null);
+                flows.onStepCompleted(occurrence, changed, null, day);
                 return advance(AdvanceTodayStepResult.Status.STEP_COMPLETED, planned,
-                        openIds(step.occurrenceId), reward);
+                        steps.stepOrder(step.occurrenceId).openStepIds(), reward);
             }
-            moveToFirstOpen(occurrence, changed.id);
             return advance(AdvanceTodayStepResult.Status.PROGRESS_RECORDED, planned,
-                    openIds(step.occurrenceId), reward);
+                    moveToFirstOpen(occurrence, changed.id), reward);
         });
     }
 
-    RewardReceipt completeStep(Occurrence occurrence, OccurrenceStep step,
-                               String transactionId) {
-        return completeStep(occurrence, step, transactionId, null);
-    }
-
-    RewardReceipt completeStep(Occurrence occurrence, OccurrenceStep step,
-                               String transactionId, Long chosenDelayMillis) {
-        return completeStep(occurrence, step, transactionId, chosenDelayMillis, true);
-    }
-
-    void settleRecordedStep(Occurrence occurrence, OccurrenceStep step, String transactionId) {
-        completeStep(occurrence, step, transactionId, null, false);
-    }
-
-    private RewardReceipt completeStep(Occurrence occurrence, OccurrenceStep step, String transactionId,
-                                       Long chosenDelayMillis, boolean finalizeZero) {
-        if (step != null && step.repetitionProgress != null) {
-            if (occurrence == null || occurrence.state != OccurrenceState.OPEN)
-                return RewardReceipt.none();
-            OccurrenceStep completed = step.done ? step : step.complete();
-            steps.updateExecutionProgress(completed);
-            RewardReceipt receipt = adjustQuantitativeReward(occurrence, completed, transactionId);
-            obligationResolver.resolve(completed.comboOwnerId,
-                    catalog.findTask(occurrence.taskId), occurrence, clock.today());
-            if (!step.done && completed.done)
-                flows.onStepCompleted(occurrence, completed, chosenDelayMillis);
-            if (finalizeZero) finalizeZeroOccurrenceIfComplete(occurrence);
-            return receipt;
+    private RewardReceipt completeStep(Occurrence occurrence, OccurrenceStep step,
+                                       Long chosenDelayMillis, LocalDate day) {
+        var result = completion.complete(occurrence, step, newId(), day);
+        if (result.completed != null) {
+            flows.onStepCompleted(occurrence, result.completed, chosenDelayMillis, day);
+            if (step.repetitionProgress != null) finalizeZeroOccurrenceIfComplete(occurrence, day);
         }
-        if (occurrence == null || occurrence.state != OccurrenceState.OPEN || step == null
-                || activeOriginal(occurrence.id, step.id, RewardBooking.Target.VESSEL) != null)
-            return RewardReceipt.none();
-        ComboProgress settled = combo(step.comboOwnerId, occurrence.taskId,
-                ComboProgress.Kind.STEP);
-        RewardCalculator.StepReward calculated = rewards.step(settled,
-                occurrence.scheduledOn.equals(clock.today()));
-        ComboProgress.Change change = settled.change(calculated.requestedComboDelta, clock.today());
-        RewardBooking booking = new RewardBooking(newId(), transactionId, occurrence.id, step.id,
-                step.comboOwnerId, RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL,
-                calculated.xp, change.appliedDelta, clock.today(), null);
-        today.putCombo(change.progress);
-        today.insertRewardBooking(booking);
-        OccurrenceStep completed = states.completeStep(occurrence, step);
-        steps.updateExecutionProgress(completed);
-        obligationResolver.resolve(step.comboOwnerId, catalog.findTask(occurrence.taskId),
-                occurrence, clock.today());
-        flows.onStepCompleted(occurrence, completed, chosenDelayMillis);
-        return RewardReceipt.of(transactionId, Collections.singletonList(booking),
-                RewardReceipt.Target.VESSEL);
+        return result.receipt;
     }
 
-    RewardReceipt completeWithPlannedResults(Occurrence occurrence, OccurrenceStep step,
-                                             String transactionId) {
-        if (step == null || step.repetitionProgress == null)
-            return completeStep(occurrence, step, transactionId);
-        if (occurrence == null || occurrence.state != OccurrenceState.OPEN || step.done)
-            return RewardReceipt.none();
-        Integer planned = plannedValue(step.prescription.amount);
-        if (planned == null) return completeStep(occurrence, step, transactionId);
-        OccurrenceStep changed = step;
-        while (!changed.done) changed = changed.recordRepetitionResult(planned);
-        steps.updateExecutionProgress(changed);
-        RewardReceipt receipt = adjustQuantitativeReward(occurrence, changed, transactionId);
-        obligationResolver.resolve(changed.comboOwnerId,
-                catalog.findTask(occurrence.taskId), occurrence, clock.today());
-        flows.onStepCompleted(occurrence, changed, null);
-        return receipt;
-    }
+    enum CompletionInput { FILL_PLANNED, POSITIVE_ACTUALS }
 
-    private RewardReceipt adjustQuantitativeReward(Occurrence occurrence, OccurrenceStep step,
-                                                    String transactionId) {
-        if (step.repetitionProgress == null) return RewardReceipt.none();
-        List<RewardBooking> history = today.rewardBookings(occurrence.id);
-        int currentXp = 0;
-        int currentCombo = 0;
-        Integer frozenPlan = null;
-        boolean hasPlanBooking = false;
-        for (RewardBooking booking : history) {
-            if (!same(step.id, booking.occurrenceStepId)
-                    || booking.target != RewardBooking.Target.VESSEL) continue;
-            currentXp += booking.xpDelta;
-            currentCombo += booking.comboPointDelta;
-            if (booking.plannedXp != null) {
-                frozenPlan = booking.plannedXp;
-                hasPlanBooking = true;
+    CompletionSnapshot.Result completeBatch(CompletionSnapshot before, CompletionInput input,
+                                             Set<String> held, Supplier<String> transactionIds) {
+        Occurrence occurrence = before.occurrence;
+        if (occurrence.kind == OccurrenceKind.FLOW_STEP)
+            throw new IllegalArgumentException("Graph steps require their runtime transition");
+        List<OccurrenceStep> after = new ArrayList<>(before.steps.size());
+        List<OccurrenceStep> completed = new ArrayList<>();
+        for (OccurrenceStep step : before.steps) {
+            if (step.done || held.contains(step.id)
+                    || (input == CompletionInput.POSITIVE_ACTUALS && !step.hasPositivePartialResult())
+                    || (step.repetitionProgress == null && before.ledger.activeStepOriginal(step.id) != null)) {
+                after.add(step);
+                continue;
             }
+            OccurrenceStep next = input == CompletionInput.FILL_PLANNED && step.repetitionProgress != null
+                    ? step.fillPlannedResults() : states.completeStep(occurrence, step);
+            steps.updateExecutionProgress(step, next);
+            completed.add(next);
+            after.add(next);
         }
-        ComboProgress settled = combo(step.comboOwnerId, occurrence.taskId,
-                ComboProgress.Kind.STEP);
-        RewardCalculator.StepReward calculated = rewards.step(settled,
-                occurrence.scheduledOn.equals(clock.today()));
-        int plannedXp = frozenPlan == null ? calculated.xp : frozenPlan;
-        long numerator = 0;
-        for (SetResult actual : step.repetitionProgress.results) numerator += actual.repetitions;
-        long denominator = plannedTotal(step.prescription.amount);
-        int desiredXp = numerator == 0 || denominator <= 0 ? 0
-                : Math.toIntExact((plannedXp * numerator + denominator - 1) / denominator);
-        int desiredCombo = desiredXp <= 0 ? 0
-                : hasPlanBooking ? currentCombo : calculated.requestedComboDelta;
-        int xpDelta = desiredXp - currentXp;
-        int requestedComboDelta = desiredCombo - currentCombo;
-        if (xpDelta == 0 && requestedComboDelta == 0) {
-            if (desiredXp > 0) obligationResolver.resolve(step.comboOwnerId,
-                    catalog.findTask(occurrence.taskId), occurrence, clock.today());
-            else obligationResolver.reopen(step.comboOwnerId, occurrence, clock.today());
-            return RewardReceipt.none();
-        }
-        ComboProgress.Change comboChange = settled.change(requestedComboDelta, clock.today());
-        RewardBooking booking = new RewardBooking(newId(), transactionId, occurrence.id, step.id,
-                step.comboOwnerId, hasPlanBooking ? RewardBooking.Kind.STEP_ADJUSTMENT
-                : RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL,
-                xpDelta, comboChange.appliedDelta, clock.today(), null, plannedXp);
-        today.putCombo(comboChange.progress);
-        today.insertRewardBooking(booking);
-        if (desiredXp > 0) obligationResolver.resolve(step.comboOwnerId,
-                catalog.findTask(occurrence.taskId), occurrence, clock.today());
-        else obligationResolver.reopen(step.comboOwnerId, occurrence, clock.today());
-        return RewardReceipt.of(transactionId, Collections.singletonList(booking),
-                RewardReceipt.Target.VESSEL);
+        // Each ID is visited once, so a sibling's posting cannot alter its prior step balance.
+        return new CompletionSnapshot.Result(before, after,
+                rewards.confirmCompleted(before, completed, transactionIds));
     }
 
-    private static long plannedTotal(StepAmount amount) {
-        if (amount instanceof StepAmount.SetsReps) {
-            StepAmount.SetsReps value = (StepAmount.SetsReps) amount;
-            return (long) value.sets * value.repetitions;
-        }
-        if (amount instanceof StepAmount.Repetitions)
-            return ((StepAmount.Repetitions) amount).repetitions;
-        return 0;
+    private RewardReceipt recordReward(Occurrence occurrence, OccurrenceStep step, ResultAction action, LocalDate day) {
+        return rewards.recordStep(occurrence, step, newId(), day, action);
     }
 
-    private void finalizeZeroOccurrenceIfComplete(Occurrence occurrence) {
+    private void finalizeZeroOccurrenceIfComplete(Occurrence occurrence, LocalDate day) {
         if (occurrence == null || occurrence.state != OccurrenceState.OPEN) return;
-        for (OccurrenceStep value : steps.occurrenceSteps(occurrence.id))
-            if (!value.done) return;
-        int vesselXp = 0;
-        for (RewardBooking booking : today.rewardBookings(occurrence.id))
-            if (booking.target == RewardBooking.Target.VESSEL) vesselXp += booking.xpDelta;
-        if (vesselXp != 0) return;
         if (occurrence.kind == OccurrenceKind.FLOW_STEP) return;
-        de.thonktank.autosecretary.domain.model.Task task =
-                catalog.findTask(occurrence.taskId);
+        if (steps.hasOpenSteps(occurrence.id) || today.vesselXp(occurrence.id) != 0) return;
+        closeZeroOccurrence(occurrence, catalog.findTask(occurrence.taskId), day);
+    }
+
+    void closeZeroOccurrence(Occurrence occurrence, Task task, LocalDate day) {
         if (task == null) return;
-        obligationResolver.resolve(ComboProgress.taskOwner(task.id), task, occurrence,
-                clock.today());
-        today.updateOccurrence(states.completeOccurrence(occurrence, clock.today()));
+        rewards.resolveTask(task, occurrence, day);
+        today.updateOccurrence(states.completeOccurrence(occurrence, day));
         catalog.updateTask(new ScheduleProjector().project(task, new ScheduleProjector.Input(
                 today.earliestOpenOccurrence(task.id),
                 today.latestCompletedOccurrence(task.id))));
     }
 
-    private RewardReceipt undoStep(Occurrence occurrence, OccurrenceStep step) {
+    private RewardReceipt undoStep(Occurrence occurrence, OccurrenceStep step, LocalDate day) {
         if (occurrence == null || occurrence.state != OccurrenceState.OPEN || !step.done)
             return RewardReceipt.none();
         if (!flows.canReopenStep(occurrence, step)) return RewardReceipt.none();
-        RewardBooking original = activeOriginal(occurrence.id, step.id,
-                RewardBooking.Target.VESSEL);
+        RewardBooking original = today.activeStepOriginal(step);
         if (original == null) return RewardReceipt.none();
-        String transactionId = newId();
-        RewardBooking reversal = original.reverse(newId(), transactionId, clock.today());
-        ComboProgress current = combo(original.ownerId, occurrence.taskId, ComboProgress.Kind.STEP);
-        today.putCombo(current.undo(original.comboPointDelta, clock.today()));
-        today.insertRewardBooking(reversal);
-        OccurrenceStep reopened = states.reopenStep(occurrence, step);
-        steps.updateExecutionProgress(reopened);
-        obligationResolver.reopen(original.ownerId, occurrence, clock.today());
-        return RewardReceipt.of(transactionId, Collections.singletonList(reversal),
-                RewardReceipt.Target.VESSEL);
+        RewardReceipt receipt = rewards.reverse(occurrence, original, day);
+        steps.updateExecutionProgress(step, states.reopenStep(occurrence, step));
+        return receipt;
     }
 
-    private void moveToFirstOpen(Occurrence occurrence, String stepId) {
-        List<OccurrenceStep> all = steps.occurrenceSteps(occurrence.id);
-        OccurrenceStep moving = null;
-        OccurrenceStep first = null;
-        for (OccurrenceStep value : all) {
-            if (value.id.equals(stepId)) moving = value;
-            else if (!value.done && first == null) first = value;
-        }
-        if (moving == null || first == null) return;
-        TodayStepMoveResult move = TodayStepOrder.move(
-                new TodayOccurrenceSnapshot(occurrence, all, first), stepId, first.id);
+    private List<String> moveToFirstOpen(Occurrence occurrence, String stepId) {
+        TodayStepMoveResult move = steps.stepOrder(occurrence.id).moveToFront(occurrence, stepId);
         if (move.moved()) steps.updateOccurrenceStepPositions(move.positionUpdates);
-    }
-
-    private List<String> openIds(String occurrenceId) {
-        List<String> result = new ArrayList<>();
-        for (OccurrenceStep value : steps.occurrenceSteps(occurrenceId))
-            if (!value.done) result.add(value.id);
-        return result;
-    }
-
-    private RewardBooking activeOriginal(String occurrenceId, String stepId,
-                                         RewardBooking.Target target) {
-        List<RewardBooking> bookings = today.rewardBookings(occurrenceId);
-        Set<String> reversed = new HashSet<>();
-        for (RewardBooking booking : bookings)
-            if (booking.reversesBookingId != null) reversed.add(booking.reversesBookingId);
-        RewardBooking match = null;
-        for (RewardBooking booking : bookings) {
-            if (booking.reversesBookingId != null || reversed.contains(booking.id)
-                    || booking.target != target || !same(stepId, booking.occurrenceStepId)) continue;
-            match = booking;
-        }
-        return match;
-    }
-
-    private ComboProgress combo(String owner, de.thonktank.autosecretary.domain.model.TaskId taskId,
-                                ComboProgress.Kind kind) {
-        ComboProgress combo = today.combo(owner);
-        if (combo != null) return combo;
-        combo = ComboProgress.fresh(owner, taskId, kind);
-        today.putCombo(combo);
-        return combo;
-    }
-
-    private static Integer plannedValue(StepAmount amount) {
-        if (amount instanceof StepAmount.SetsReps)
-            return ((StepAmount.SetsReps) amount).repetitions;
-        if (amount instanceof StepAmount.Repetitions)
-            return ((StepAmount.Repetitions) amount).repetitions;
-        return null;
+        return move.openStepIds;
     }
 
     private static StepExecutionResult result(StepExecutionResult.Status status,
@@ -438,10 +279,6 @@ public final class StepExecutionService {
                                                   Integer planned, List<String> open,
                                                   RewardReceipt reward) {
         return new AdvanceTodayStepResult(status, planned, open, reward);
-    }
-
-    private static boolean same(String left, String right) {
-        return left == null ? right == null : left.equals(right);
     }
 
     private static String newId() { return UUID.randomUUID().toString(); }

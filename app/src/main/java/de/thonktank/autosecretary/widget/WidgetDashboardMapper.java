@@ -1,20 +1,15 @@
 package de.thonktank.autosecretary.widget;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
 import de.thonktank.autosecretary.R;
-import de.thonktank.autosecretary.domain.model.Dashboard;
-import de.thonktank.autosecretary.domain.model.DashboardTask;
-import de.thonktank.autosecretary.domain.model.OccurrenceStep;
-import de.thonktank.autosecretary.domain.model.OccurrenceKind;
-import de.thonktank.autosecretary.domain.model.Task;
-import de.thonktank.autosecretary.domain.model.FlowTaskSheet;
+import de.thonktank.autosecretary.domain.today.TodayAgenda;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.presentation.StepTextFormatter;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 
-/** Maps domain dashboard data directly into the widget-owned presentation model. */
+/** Maps the dated focus directly into the widget-owned presentation model. */
 public final class WidgetDashboardMapper {
     private final UiTextProvider texts;
     private final StepTextFormatter stepTexts;
@@ -24,79 +19,25 @@ public final class WidgetDashboardMapper {
         this.stepTexts = new StepTextFormatter(texts);
     }
 
-    public WidgetDashboardUiModel map(Dashboard dashboard, LocalDate today) {
-        List<WidgetSource> sources = new ArrayList<>();
-        for (de.thonktank.autosecretary.domain.today.TodayQueue.Entry entry :
-                de.thonktank.autosecretary.domain.today.TodayQueue.visible(dashboard, today))
-            sources.add(new WidgetSource(entry.task, entry.sheet));
-        if (sources.isEmpty()) return WidgetDashboardUiModel.empty();
-        WidgetSource focus = sources.get(0);
-        String afterTitle = null;
-        if (sources.size() > 1) afterTitle = sources.get(1).title();
-        return WidgetDashboardUiModel.of(focus.sheet == null
-                ? task(focus.task, today) : task(focus.sheet), afterTitle);
-    }
-
-    private WidgetTaskUiModel task(DashboardTask item, LocalDate today) {
-        Task task = item.task;
+    public WidgetDashboardUiModel map(TodayAgenda.Focus focus) {
+        var item = focus.first;
+        if (item == null) return WidgetDashboardUiModel.empty();
+        boolean flow = item.kind == TodayPlacement.Kind.FLOW_TASK_SHEET;
         List<WidgetStepUiModel> steps = new ArrayList<>();
         int remaining = 0;
-        for (OccurrenceStep step : item.steps) {
-            boolean done = item.done || step.done;
-            if (!done) remaining++;
-            String subtitle = stepTexts.format(step.prescription.amount, step.note);
-            steps.add(step.repetitionProgress != null
-                    ? WidgetStepUiModel.requiringApp(step.id, step.text, subtitle, done)
-                    : WidgetStepUiModel.of(step.id, step.text, subtitle, done));
+        for (var step : item.steps) {
+            if (!step.done) remaining++;
+            String subtitle = stepTexts.format(step.amount, step.note);
+            steps.add(!step.directlyToggleable ? WidgetStepUiModel.requiringApp(step.id, step.title, subtitle, step.done)
+                    : WidgetStepUiModel.of(step.id, step.title, subtitle, step.done));
         }
-        LocalDate due = task.deadlineOn == null || item.occurrence == null
-                ? item.occurrence == null ? null : item.occurrence.scheduledOn : task.deadlineOn;
-        boolean overdue = !item.done && due != null && due.isBefore(today);
-        boolean terminal = !task.conditionText.isEmpty();
-        int action = terminal ? R.string.condition_met
+        int action = item.terminal ? R.string.condition_met
                 : steps.isEmpty() ? R.string.action_complete
                 : remaining == 0 ? R.string.action_complete_all : R.string.action_complete_rest;
-        return WidgetTaskUiModel.of(task.id.value, item.occurrence == null ? ""
-                : item.occurrence.id, task.title, overdue, terminal, texts.text(action), steps);
-    }
-
-    private WidgetTaskUiModel task(FlowTaskSheet sheet) {
-        List<WidgetStepUiModel> steps = new ArrayList<>();
-        for (FlowTaskSheet.Entry entry : sheet.entries) {
-            if (entry.kind == FlowTaskSheet.Entry.Kind.COLLECTION) {
-                steps.add(WidgetStepUiModel.requiringApp(entry.targetId, entry.title, "", false));
-                continue;
-            }
-            de.thonktank.autosecretary.domain.model.StepPrescription prescription =
-                    entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE
-                            ? entry.candidateTemplate.prescription : entry.runStep.prescription;
-            String note = entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE
-                    ? entry.candidateTemplate.note : entry.runStep.note;
-            steps.add(WidgetStepUiModel.requiringApp(entry.targetId, entry.title,
-                    stepTexts.format(prescription.amount, note), false));
-        }
-        return WidgetTaskUiModel.requiringApp(sheet.task.id.value, sheet.placement.id,
-                sheet.task.title, false, texts.text(R.string.action_complete_rest), steps);
-    }
-
-    private static final class WidgetSource {
-        final DashboardTask task;
-        final FlowTaskSheet sheet;
-        private WidgetSource(DashboardTask task, FlowTaskSheet sheet) {
-            this.task = task; this.sheet = sheet;
-        }
-        static WidgetSource task(DashboardTask value) { return new WidgetSource(value, null); }
-        static WidgetSource sheet(FlowTaskSheet value) { return new WidgetSource(null, value); }
-        LocalDate date() { return sheet == null
-                ? task.occurrence == null ? LocalDate.MAX : task.occurrence.scheduledOn
-                : sheet.placement.displayOn; }
-        int slotRank() { return sheet == null ? task.displaySlot.rank : sheet.placement.slot.rank; }
-        int order() { return sheet == null
-                ? task.occurrence == null ? Integer.MAX_VALUE : task.occurrence.sortOrder
-                : sheet.placement.sortOrder; }
-        String id() { return sheet == null
-                ? task.occurrence == null ? task.task.id.value : task.occurrence.id
-                : sheet.placement.id; }
-        String title() { return sheet == null ? task.task.title : sheet.task.title; }
+        var task = flow
+                ? WidgetTaskUiModel.requiringApp(item.taskId.value, item.id, item.title, false, texts.text(action), steps)
+                : WidgetTaskUiModel.of(item.taskId.value, item.kind == TodayPlacement.Kind.TASK ? "" : item.id,
+                        item.title, item.overdue, item.terminal, texts.text(action), steps);
+        return WidgetDashboardUiModel.of(task, focus.afterTitle);
     }
 }

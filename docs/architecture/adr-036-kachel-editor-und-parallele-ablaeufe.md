@@ -75,8 +75,9 @@ Der Android-Speicherzustand trägt Formatversion und Sitzungs-ID. Der Editor sic
 im privaten `noBackupFilesDir`. Jede Strukturänderung erhält eine Revision. Der atomar ersetzte
 Sitzungskopf verweist auf die aktuelle Revision und bis zu 100 Undo-Stände und enthält Seite,
 Ablauftitel und unverarbeitete Formularwerte. Eine Texteingabe aktualisiert den Kopf. Beim
-Sichern der Activity wartet der Editor auf die letzte ausstehende Änderung. Alte Editor-Bundles
-werden einschließlich Undo und offenem Speicherauftrag übernommen.
+Sichern der Activity wartet der Editor auf die letzte ausstehende Änderung. Die aktuelle
+Wiederherstellung verlangt Formatversion 1 und eine gültige Sitzungs-ID. Die frühere Übernahme
+alter Inline-Bundles einschließlich Undo und offenem Speicherauftrag entfiel mit [#440](https://github.com/ThonkTank/AI-Secretary/pull/440).
 
 „Fertig“ sichert zuerst die Revision und ihren Auftragsschlüssel. Nach einer Unterbrechung
 benutzt der Editor denselben Schlüssel. `SaveFlowGraph` schreibt die Definition und die Quittung
@@ -114,12 +115,15 @@ Eine Zeitänderung verlängert nur die ausgewählte Wartephase. Die Uhr allein s
 - Ein gemeinsames Blatt pro Aufgabe/Zeitplatzierung enthält nur verfügbare Starts/Aktionen,
   bei parallelen Schritten mit eindeutiger Herkunft. Kleine Warteübersicht, kein Tau-Container
   oben rechts, kein redundantes Start-/Läuft-Label. Tau erscheint an der Abschlussaktion.
+  Die Vorschau verwendet die erfassten Ist-Werte und die eingefrorenen Plan-XP aus
+  [ADR-025](adr-025-mengenbasierte-schritt-rewards.md). Ein sofortiger Abschluss ohne
+  Ertrag zeigt „0 Tau“. Bei ausstehender Wartephase entfällt die Abschlussprognose.
 - Reines Warten erzeugt kein Heute-Blatt. Zeitänderungen bleiben unter Alles erreichbar.
   Später ändert nur die persistente Blattposition, niemals Run, Timer oder Reservierungen.
 
 ## Migration und Kompatibilität
 
-Die nächste Schema-Version nach 24 übernimmt Definitionen und lineare Runs einmalig:
+**Historische Einführung (Schema 24 → 25):** Die Migration übernahm Definitionen und lineare Runs einmalig:
 
 1. Bestehende IDs, Reihenfolge/Blattpositionen, Kandidaten, Schritte und Ledger erhalten.
 2. Übergänge werden zu Verbindungen; `delayAfter` und gewählte Dauer zur Wartephase am
@@ -135,16 +139,21 @@ Die nächste Schema-Version nach 24 übernimmt Definitionen und lineare Runs ein
 6. Alte Cursorfelder und der lineare Laufzeitmechanismus werden beim Cutover entfernt.
    Kein produktiver Parallelbetrieb zweier Laufzeitmodelle, keine destruktive Neuanlage.
 
-Migrationen und signierte Upgrades müssen insbesondere Schema-24-Runs in jedem vorhandenen
-Zustand einschließlich laufender Wartezeiten und bereits gebuchter Rewards prüfen.
+Zur damaligen Abnahme gehörten Schema-24-Runs in jedem vorhandenen Zustand einschließlich
+laufender Wartezeiten und bereits gebuchter Rewards. Seit [#440](https://github.com/ThonkTank/AI-Secretary/pull/440)
+gilt die unterstützte Upgradebasis gemäß [Releasevertrag](../releasing.md).
 Normale Aufgaben und deren Editor, Rewards und Wiederholungen bleiben unverändert.
 
 
 ### Wiederherstellung alter Aufgabenentwürfe
 
-Der normale Aufgabeneditor speichert Aufgabenfelder und geplante Schritte. Wenn Android
-einen Entwurf des früheren kombinierten Editors wiederherstellt, bleiben Aufgabenfelder,
-Schritte und ihr Vergleichsstand für die Änderungserkennung erhalten. Die Schritte werden
-zu geplanten Schritten und die alte Ablaufseite führt zur Schrittliste. Hatte der Entwurf
-Ablaufregeln, erscheint beim Wiederherstellen einmalig ein Hinweis zu deren Entfernung.
-Gespeicherte Abläufe können unter „Alles“ im Kacheleditor geöffnet werden.
+**Historischer Übergang vom kombinierten Editor:** Bei der damaligen Wiederherstellung blieben
+Aufgabenfelder, Schritte und ihr Vergleichsstand für die Änderungserkennung erhalten. Die
+Schritte wurden zu geplanten Schritten, die alte Ablaufseite führte zur Schrittliste; bei
+Ablaufregeln erschien einmalig ein Hinweis zu deren Entfernung. Diese Altformat-Konversion
+entfiel mit [#440](https://github.com/ThonkTank/AI-Secretary/pull/440).
+
+Heute übernimmt der normale Aufgabeneditor weiterhin gültige offene Inline-Entwürfe der
+Formatversion 4 in eine Dateisitzung, bevor er die Inline-Kopie ersetzt. Unbekannte Formate
+werden als Wiederherstellungsfehler behandelt. Gespeicherte Abläufe können unter „Alles“
+im Kacheleditor geöffnet werden.

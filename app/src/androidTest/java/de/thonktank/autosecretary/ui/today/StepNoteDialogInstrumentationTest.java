@@ -200,7 +200,7 @@ public final class StepNoteDialogInstrumentationTest {
             List<String> ids = occurrenceIds();
             assertEquals(1, ids.size());
             occurrenceStepId = ids.get(0);
-            container.today.recordSetResult.execute(occurrenceStepId, new SetResult(10));
+            container.today.steps.recordSetResult(occurrenceStepId, new SetResult(10));
         }
         TodayQueue.Entry entry = TodayQueue.visible(container.today.loadDashboard.execute(container.clock.today()),
                 container.clock.today()).stream().filter(e -> e.task != null ? e.task.task.id.equals(task) : e.sheet.task.id.equals(task))

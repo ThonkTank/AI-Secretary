@@ -1,7 +1,7 @@
 package de.thonktank.autosecretary.domain.model;
 
 /** Editable note for a materialized step, including a graph runtime step. */
-public final class StepNote {
+public final class StepNote implements StepEditTarget {
     public final String id;
     public final String title;
     public final String note;

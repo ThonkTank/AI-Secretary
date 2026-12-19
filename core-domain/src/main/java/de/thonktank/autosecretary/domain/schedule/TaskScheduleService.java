@@ -13,7 +13,7 @@ import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
@@ -33,100 +33,80 @@ public final class TaskScheduleService {
         this.ids = ids;
     }
 
-    public void create(Task task, TaskDefinition definition) {
-        create(task, TaskSchedule.desiredSlots(definition));
-    }
-
-    public void create(Task task, List<TaskSlot> desiredSlots) {
-        List<TaskScheduleEntry> entries = new ArrayList<>();
-        for (TaskSlot slot : desiredSlots) {
-            TaskSchedule current = new TaskSchedule(catalog.scheduleEntries(slot));
-            entries.add(new TaskScheduleEntry(ids.nextId(), task.id, slot,
-                    current.nextOrder(slot)));
-        }
-        catalog.putScheduleEntries(entries);
-    }
-
-    public void sync(Task task, TaskDefinition definition) {
-        sync(task, TaskSchedule.desiredSlots(definition));
-    }
-
-    public void sync(Task task, List<TaskSlot> desiredSlots) {
-        TaskSchedule current = new TaskSchedule(catalog.scheduleEntries(task.id));
-        Map<TaskSlot, TaskScheduleEntry> existing = new HashMap<>();
-        for (TaskScheduleEntry entry : current.placements(task.id))
+    /** Uses the task snapshot already read in the caller's create/edit transaction. */
+    public void sync(TaskId id, List<TaskScheduleEntry> current, TaskDefinition definition) {
+        Map<TaskSlot, TaskScheduleEntry> existing = new EnumMap<>(TaskSlot.class);
+        for (TaskScheduleEntry entry : current) {
+            if (!entry.taskId.equals(id)) throw new IllegalArgumentException("Foreign placement");
             existing.put(entry.slot, entry);
-        List<TaskScheduleEntry> writes = new ArrayList<>();
-        for (TaskSlot slot : desiredSlots) {
-            TaskScheduleEntry retained = existing.remove(slot);
-            writes.add(retained == null
-                    ? new TaskScheduleEntry(ids.nextId(), task.id, slot,
-                    new TaskSchedule(catalog.scheduleEntries(slot)).nextOrder(slot))
-                    : retained);
+        }
+        List<TaskScheduleEntry> additions = new ArrayList<>();
+        for (TaskSlot slot : TaskSchedule.desiredSlots(definition)) {
+            if (existing.remove(slot) == null)
+                additions.add(new TaskScheduleEntry(ids.nextId(), id, slot,
+                        TaskSchedule.nextOrder(catalog.maxScheduleOrder(slot))));
         }
         for (TaskScheduleEntry removed : existing.values())
             catalog.deleteScheduleEntry(removed.id);
-        catalog.putScheduleEntries(writes);
+        if (!additions.isEmpty()) catalog.putScheduleEntries(additions);
     }
 
     public ScheduleMoveResult move(ScheduleMoveRequest request) {
+        return transactions.inTransaction(() -> moveInsideTransaction(
+                catalog.findScheduleEntry(request.entryId.value), request.targetSlot,
+                request.beforeEntryId.map(value -> value.value).orElse(null)));
+    }
+
+    ScheduleMoveResult moveToEnd(TaskId id, TaskSlot sourceSlot, TaskSlot targetSlot) {
         return transactions.inTransaction(() -> {
-            TaskScheduleEntry moving = catalog.findScheduleEntry(request.entryId.value);
-            if (moving == null) return ScheduleMoveResult.NOT_FOUND;
-            List<TaskScheduleEntry> affected = new ArrayList<>(
-                    catalog.scheduleEntries(moving.slot));
-            if (moving.slot != request.targetSlot)
-                affected.addAll(catalog.scheduleEntries(request.targetSlot));
-            TaskSchedule schedule = new TaskSchedule(affected);
-            Task task = catalog.findTask(moving.taskId);
-            if (task == null || task.archived || task.conditionDone)
-                return ScheduleMoveResult.REJECTED_INACTIVE_TASK;
-            if (moving.slot != request.targetSlot && schedule.contains(
-                    moving.taskId, request.targetSlot))
-                return ScheduleMoveResult.REJECTED_DUPLICATE_SLOT;
-
-            Occurrence open = today.openOccurrence(moving.taskId, moving.slot);
-            if (open != null && moving.slot != request.targetSlot
-                    && today.findOccurrence(moving.taskId, open.scheduledOn,
-                    request.targetSlot) != null)
-                return ScheduleMoveResult.REJECTED_TODAY_SLOT_OCCUPIED;
-
-            TaskSchedule.Mutation mutation = schedule.move(request.entryId.value,
-                    request.targetSlot, request.beforeEntryId.map(value -> value.value).orElse(null));
-            if (!mutation.changed) return ScheduleMoveResult.NOT_FOUND;
-            catalog.putScheduleEntries(mutation.writes);
-            if (open != null && mutation.sourceSlot != mutation.targetSlot)
-                today.updateOccurrence(open.moveTo(mutation.targetSlot, open.sortOrder));
-            reconcileOpenOrders(mutation.schedule, mutation.sourceSlot, mutation.targetSlot);
-            return ScheduleMoveResult.MOVED;
+            TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntries(id));
+            for (TaskScheduleEntry entry : schedule.placements(id))
+                if (sourceSlot == null || entry.slot == sourceSlot)
+                    return moveInsideTransaction(entry, targetSlot, null);
+            return ScheduleMoveResult.NOT_FOUND;
         });
     }
 
-    private void reconcileOpenOrders(TaskSchedule schedule, TaskSlot first, TaskSlot second) {
-        Map<String, Integer> ranks = new HashMap<>();
-        List<TaskSlot> affected = new ArrayList<>();
-        affected.add(first);
-        if (second != first) affected.add(second);
-        Map<TaskSlot, Integer> slotSizes = new HashMap<>();
-        for (TaskSlot slot : affected) {
-            int rank = 0;
-            for (TaskScheduleEntry entry : schedule.entries())
-                if (entry.slot == slot) ranks.put(key(entry.taskId, slot), ++rank);
-            slotSizes.put(slot, rank);
-        }
-        Map<TaskSlot, Integer> tail = new HashMap<>();
-        for (TaskSlot slot : affected) {
-            for (Occurrence occurrence : today.openOccurrences(slot)) {
-                Integer rank = ranks.get(key(occurrence.taskId, occurrence.slot));
-                int value = rank == null
-                        ? slotSizes.get(slot) + tail.merge(slot, 1, Integer::sum) : rank;
-                if (occurrence.sortOrder != value)
-                    today.updateOccurrence(occurrence.moveTo(value));
-            }
-        }
+    private ScheduleMoveResult moveInsideTransaction(TaskScheduleEntry moving, TaskSlot targetSlot,
+                                                     String beforeId) {
+        if (moving == null) return ScheduleMoveResult.NOT_FOUND;
+        List<TaskScheduleEntry> affected = new ArrayList<>(catalog.scheduleEntries(moving.slot));
+        if (moving.slot != targetSlot)
+            affected.addAll(catalog.scheduleEntries(targetSlot));
+        TaskSchedule schedule = new TaskSchedule(affected);
+        Task task = catalog.findTask(moving.taskId);
+        if (task == null || task.archived || task.conditionDone)
+            return ScheduleMoveResult.REJECTED_INACTIVE_TASK;
+        if (moving.slot != targetSlot && schedule.contains(moving.taskId, targetSlot))
+            return ScheduleMoveResult.REJECTED_DUPLICATE_SLOT;
+
+        Occurrence open = today.openOccurrence(moving.taskId, moving.slot);
+        if (open != null && moving.slot != targetSlot
+                && today.findOccurrence(moving.taskId, open.scheduledOn, targetSlot) != null)
+            return ScheduleMoveResult.REJECTED_TODAY_SLOT_OCCUPIED;
+
+        TaskSchedule.Mutation mutation = schedule.move(moving.id, targetSlot, beforeId);
+        if (!mutation.found) return ScheduleMoveResult.NOT_FOUND;
+        if (!mutation.writes.isEmpty()) catalog.putScheduleEntries(mutation.writes);
+        if (open != null && mutation.sourceSlot != mutation.targetSlot)
+            today.updateOccurrence(open.moveTo(mutation.targetSlot, open.sortOrder));
+        reconcileOpenOrders(mutation.schedule, mutation.sourceSlot, mutation.targetSlot);
+        return ScheduleMoveResult.MOVED;
     }
 
-    private static String key(TaskId id, TaskSlot slot) {
-        return id.value + '|' + slot.name();
+    private void reconcileOpenOrders(TaskSchedule schedule, TaskSlot first, TaskSlot second) {
+        reconcileOpenOrders(schedule, first);
+        if (second != first) reconcileOpenOrders(schedule, second);
+    }
+
+    private void reconcileOpenOrders(TaskSchedule schedule, TaskSlot slot) {
+        Map<TaskId, Integer> ranks = schedule.ranks(slot);
+        int tail = ranks.size();
+        for (Occurrence occurrence : today.openOccurrences(slot)) {
+            Integer rank = ranks.get(occurrence.taskId);
+            int value = rank == null ? ++tail : rank;
+            if (occurrence.sortOrder != value)
+                today.updateOccurrence(occurrence.moveTo(value));
+        }
     }
 }

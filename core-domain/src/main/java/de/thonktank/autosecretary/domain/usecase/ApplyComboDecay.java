@@ -1,7 +1,7 @@
 package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.Clock;
-import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
+import de.thonktank.autosecretary.domain.model.ComboDecayPeriod;
 import de.thonktank.autosecretary.domain.model.ComboDecayTrigger;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboPolicy;
@@ -14,11 +14,10 @@ import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
 
 /** Books decay only for unresolved genuine schedule dates, never for neutral carry days. */
 public final class ApplyComboDecay {
@@ -42,85 +41,93 @@ public final class ApplyComboDecay {
     }
 
     public boolean execute() {
+        return execute(clock.today());
+    }
+
+    public boolean execute(LocalDate planningDay) {
         return transactions.inTransaction(() -> {
             ComboPolicy policy = policies.current();
             Map<String, List<ComboObligation>> openByOwner = new LinkedHashMap<>();
             for (ComboObligation obligation : today.openComboObligations())
                 openByOwner.computeIfAbsent(obligation.ownerId,
                         ignored -> new ArrayList<>()).add(obligation);
-            boolean changed = false;
+            List<ComboDecayPeriod> candidates = new ArrayList<>();
             for (List<ComboObligation> values : openByOwner.values()) {
                 values.sort(Comparator.comparing((ComboObligation value) -> value.scheduledOn)
                         .thenComparingInt(value -> value.slot.rank).thenComparing(value -> value.id));
-                for (LocalDate eventOn : candidates(values, policy.trigger, clock.today()))
-                    changed |= evaluate(values, eventOn, policy);
+                plan(values, policy.trigger, planningDay, candidates);
             }
-            return changed;
+            Map<String, List<ComboDecayPeriod>> pending = new LinkedHashMap<>();
+            for (ComboDecayPeriod period : today.pendingDecayPeriods(candidates))
+                pending.computeIfAbsent(period.ownerId, ignored -> new ArrayList<>()).add(period);
+            if (pending.isEmpty()) return false;
+
+            Map<String, ComboProgress> accounts = new HashMap<>();
+            if (policy.decayPoints > 0)
+                for (ComboProgress account : today.combosFor(new ArrayList<>(pending.keySet())))
+                    accounts.put(account.ownerId, account);
+            pending.forEach((owner, periods) -> evaluate(openByOwner.get(owner).get(0),
+                    periods, policy, accounts.get(owner)));
+            return true;
         });
     }
 
-    private boolean evaluate(List<ComboObligation> values, LocalDate eventOn,
-                             ComboPolicy policy) {
-        ComboObligation representative = representative(values, eventOn);
-        if (representative == null
-                || today.comboDecayEvent(representative.ownerId, eventOn) != null)
-            return false;
-        String bookingId = null;
-        ComboProgress current = today.combo(representative.ownerId);
-        if (current != null && policy.decayPoints > 0) {
-            ComboProgress.Change change = current.change(-policy.decayPoints, eventOn);
-            today.putCombo(change.progress);
-            if (change.appliedDelta != 0) {
-                bookingId = bookingId(representative.ownerId, eventOn);
-                today.insertRewardBooking(new RewardBooking(bookingId, bookingId,
-                        representative.occurrenceId, null, representative.ownerId,
-                        RewardBooking.Kind.COMBO_DECAY,
-                        representative.kind == ComboProgress.Kind.TASK
-                                ? RewardBooking.Target.HEAD : RewardBooking.Target.VESSEL,
-                        0, change.appliedDelta, eventOn, null));
+    private void evaluate(ComboObligation representative, List<ComboDecayPeriod> periods,
+                          ComboPolicy policy, ComboProgress current) {
+        String ownerId = representative.ownerId;
+        for (ComboDecayPeriod period : periods) {
+            for (LocalDate eventOn = period.first; ; eventOn = eventOn.plusDays(1)) {
+                RewardBooking deduction = null;
+                if (current != null) {
+                    ComboProgress.Change change = current.change(-policy.decayPoints, eventOn);
+                    current = change.progress;
+                    if (change.appliedDelta != 0)
+                        deduction = deduction(representative, eventOn, change.appliedDelta);
+                }
+                today.recordDecay(ownerId, eventOn, deduction);
+                if (eventOn.equals(period.last)) break;
             }
         }
-        today.insertComboDecayEvent(new ComboDecayEvent(representative.ownerId,
-                eventOn, bookingId));
-        return true;
+        if (current != null) today.putCombo(current);
     }
 
-    private static ComboObligation representative(List<ComboObligation> values,
-                                                   LocalDate eventOn) {
-        for (ComboObligation value : values)
-            if (value.scheduledOn.isBefore(eventOn)) return value;
-        return null;
-    }
-
-    private static Set<LocalDate> candidates(List<ComboObligation> values,
-                                             ComboDecayTrigger trigger, LocalDate today) {
-        Set<LocalDate> result = new TreeSet<>();
-        if (values.isEmpty()) return result;
-        if (trigger == ComboDecayTrigger.MISSED_OCCURRENCE) {
-            for (ComboObligation value : values) {
-                LocalDate event = value.scheduledOn.plusDays(1);
-                if (!event.isAfter(today)) result.add(event);
+    private static void plan(List<ComboObligation> values, ComboDecayTrigger trigger, LocalDate today,
+                             List<ComboDecayPeriod> result) {
+        ComboObligation earliest = values.get(0);
+        if (!earliest.scheduledOn.isBefore(today)) return;
+        if (trigger == ComboDecayTrigger.DAILY_OVERDUE) {
+            result.add(new ComboDecayPeriod(earliest.ownerId, earliest.scheduledOn.plusDays(1), today));
+            return;
+        }
+        // Multiple slots on the same day share one receipt. Never fill gaps between due dates.
+        LocalDate first = null;
+        LocalDate last = null;
+        for (ComboObligation value : values) {
+            LocalDate due = value.scheduledOn;
+            LocalDate event;
+            if (trigger == ComboDecayTrigger.MISSED_OCCURRENCE) {
+                if (!due.isBefore(today)) break;
+                event = due.plusDays(1);
+            } else {
+                if (due.isAfter(today)) break;
+                if (due.equals(earliest.scheduledOn)) continue;
+                event = due;
             }
-            return result;
-        }
-        if (trigger == ComboDecayTrigger.NEXT_SCHEDULED_OCCURRENCE) {
-            LocalDate previous = null;
-            for (ComboObligation value : values) {
-                if (previous != null && !value.scheduledOn.equals(previous)
-                        && !value.scheduledOn.isAfter(today)) result.add(value.scheduledOn);
-                previous = value.scheduledOn;
+            if (event.equals(last)) continue;
+            if (last == null || !event.equals(last.plusDays(1))) {
+                if (last != null) result.add(new ComboDecayPeriod(earliest.ownerId, first, last));
+                first = event;
             }
-            return result;
+            last = event;
         }
-        LocalDate event = values.get(0).scheduledOn.plusDays(1);
-        while (!event.isAfter(today)) {
-            result.add(event);
-            event = event.plusDays(1);
-        }
-        return result;
+        if (last != null) result.add(new ComboDecayPeriod(earliest.ownerId, first, last));
     }
 
-    private static String bookingId(String ownerId, LocalDate eventOn) {
-        return "combo-decay:" + ownerId + ':' + eventOn;
+    private static RewardBooking deduction(ComboObligation source, LocalDate day, int delta) {
+        String id = "combo-decay:" + source.ownerId + ':' + day;
+        return new RewardBooking(id, id, source.occurrenceId, null, source.ownerId,
+                RewardBooking.Kind.COMBO_DECAY, source.kind == ComboProgress.Kind.TASK
+                        ? RewardBooking.Target.HEAD : RewardBooking.Target.VESSEL,
+                0, delta, day, null);
     }
 }

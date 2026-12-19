@@ -142,7 +142,7 @@ public final class DashboardCharacterizationTest {
                 recorded, action -> { }, "test", new RewardAnchorRegistry(),
                 action -> { }, (filter, order) -> { });
         List<CalendarEventSnapshot> events = Collections.singletonList(
-                new CalendarEventSnapshot("12:00", "Termin", 12 * 60));
+                new CalendarEventSnapshot("12:00", "Termin", java.time.ZonedDateTime.parse("2026-08-17T12:00Z")));
         TodayUiModel dashboardState = new TodayUiModel(new XpProgress(10), null,
                 java.util.Arrays.asList(
                         TimelineItemUiModel.task(FocusTaskFixtures.timeline(
@@ -209,7 +209,7 @@ public final class DashboardCharacterizationTest {
         var shell = TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette);
         var catalog = TaskManagementUiState.empty();
         var timer = new TimerSession("timer", "step-2", "Anziehen", TimerSession.Kind.DURATION,
-                TimerSession.State.RUNNING, 60, 60000, 60000, 60000, 1, false);
+                TimerSession.State.RUNNING, 60, 60000, 60000, 60000, 1, false, 7);
         var projections = new ArrayList<String>();
         try (var subscription = PresentationTrace.subscribe(event -> {
             if (event.owner.equals("task-list") && event.kind.equals("projected")) projections.add(event.detail);

@@ -1,11 +1,11 @@
 package de.thonktank.autosecretary.data.local;
 
 import androidx.room.Dao;
+import androidx.room.Embedded;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
 import androidx.room.Update;
-import androidx.room.Upsert;
 
 import java.util.List;
 
@@ -21,8 +21,56 @@ public interface StepDao {
     @Query("SELECT s.flowRunStepId" + OPEN_FLOW_OFFERS)
     List<String> openFlowOfferIds(List<String> ids);
 
-    @Query("SELECT * FROM occurrence_steps WHERE flowRunStepId=:id")
-    List<OccurrenceStepEntity> runtimeOccurrences(String id);
+    final class EditRow {
+        @Embedded public TaskStepEntity source;
+        public String occurrenceStepId, graphStepId, selectedText, selectedNote;
+        public String recurrence, graphState;
+        public boolean acted, started;
+    }
+
+    String STARTED = "(s.done!=0 OR EXISTS(SELECT 1 FROM repetition_results r WHERE r.stepId=s.id) "
+            + "OR EXISTS(SELECT 1 FROM timer_sessions timer WHERE timer.stepId=s.id))";
+
+    // An occurrence wins over a runtime step or template of the same ID. A missing
+    // occurrence source must not fall through to a different template.
+    @Query("SELECT t.*, o.id AS occurrenceStepId, g.id AS graphStepId, task.recurrence, "
+            + "COALESCE(o.text,g.text,t.text) AS selectedText, COALESCE(o.note,g.note,t.note) AS selectedNote, "
+            + "g.state AS graphState, g.actionAtEpochMillis IS NOT NULL AS acted, "
+            + "CASE WHEN g.id IS NULL THEN EXISTS(SELECT 1 FROM occurrence_steps s WHERE s.id=o.id AND "
+            + STARTED + ") ELSE EXISTS(SELECT 1 FROM occurrence_steps s WHERE s.flowRunStepId=g.id AND "
+            + STARTED + ") END AS started "
+            + "FROM (SELECT :id AS selected) input "
+            + "LEFT JOIN occurrence_steps o ON o.id=input.selected "
+            + "LEFT JOIN flow_run_steps g ON g.id=CASE WHEN o.id IS NULL THEN input.selected ELSE o.flowRunStepId END "
+            + "LEFT JOIN task_steps t ON t.id=CASE WHEN o.id IS NOT NULL THEN o.sourceTemplateId "
+            + "WHEN g.id IS NOT NULL THEN g.sourceTemplateId ELSE input.selected END "
+            + "LEFT JOIN tasks task ON task.id=t.taskId "
+            + "WHERE o.id IS NOT NULL OR g.id IS NOT NULL OR t.id IS NOT NULL")
+    EditRow editTarget(String id);
+
+    final class RemovalRow {
+        @Embedded public TaskStepEntity source;
+        public String occurrenceId;
+        public boolean started, hasRun;
+    }
+
+    // Removal has no fallback to another identity or to a note-only target.
+    @Query("SELECT t.*, s.occurrenceId, " + STARTED + " AS started, o.flowRunId IS NOT NULL AS hasRun "
+            + "FROM occurrence_steps s JOIN occurrences o ON o.id=s.occurrenceId "
+            + "JOIN task_steps t ON t.id=s.sourceTemplateId AND t.taskId=o.taskId "
+            + "JOIN tasks task ON task.id=t.taskId "
+            + "WHERE s.id=:id AND s.flowRunStepId IS NULL AND UPPER(TRIM(o.state))='OPEN' "
+            + "AND o.kind!='FLOW_STEP' AND task.taskKind='TASK' AND task.archived=0 AND task.conditionDone=0")
+    RemovalRow removalTarget(String id);
+
+    String DETAILS = "SELECT id,text,note,amountKind,plannedSets,plannedReps,plannedDurationSeconds,"
+            + "restTimerMode,restTimerSeconds FROM ";
+    @Query(DETAILS + "occurrence_steps WHERE flowRunStepId=:id")
+    List<StepDetailsUpdate> runtimeDetails(String id);
+    @Query(DETAILS + "occurrence_steps WHERE id=:id")
+    StepDetailsUpdate occurrenceDetails(String id);
+    @Query(DETAILS + "flow_run_steps WHERE id=:id")
+    StepDetailsUpdate graphDetails(String id);
     @Update(entity = OccurrenceStepEntity.class) void updateOccurrenceDetails(StepDetailsUpdate details);
     @Update(entity = GraphRunStepEntity.class) void updateGraphDetails(StepDetailsUpdate details);
     @Query("UPDATE task_steps SET note=:note WHERE id=:id")
@@ -37,10 +85,12 @@ public interface StepDao {
     int updateGraphStepNote(String id, String note);
 
     @Insert void insertTemplates(List<TaskStepEntity> steps);
-    @Upsert void upsertTemplates(List<TaskStepEntity> steps);
+    @Update int updateTemplates(List<TaskStepEntity> steps);
     @Update void updateTemplate(TaskStepEntity step);
-    @Query("DELETE FROM task_steps WHERE id = :id") void deleteTemplate(String id);
-    @Query("DELETE FROM task_steps WHERE taskId = :taskId") void deleteTemplates(String taskId);
+    @Query("UPDATE task_steps SET position = :position WHERE id = :stepId")
+    int updateTemplatePosition(String stepId, int position);
+    @Query("DELETE FROM task_steps WHERE id IN (:ids)") void deleteTemplates(List<String> ids);
+    default void deleteTemplate(String id) { deleteTemplates(List.of(id)); }
     @Query("SELECT * FROM task_steps WHERE taskId = :taskId ORDER BY position")
     List<TaskStepEntity> templates(String taskId);
     @Query("SELECT * FROM task_steps WHERE id = :id LIMIT 1") TaskStepEntity template(String id);
@@ -50,6 +100,53 @@ public interface StepDao {
     List<TaskStepEntity> templatesFor(List<String> taskIds);
     @Insert
     void insertOccurrenceSteps(List<OccurrenceStepEntity> steps);
+    // RepetitionProgress restores a stale open flag as complete only for a full prefix.
+    // Unique (stepId, slotIndex) makes counting within the planned range gap-safe.
+    String PLANNED_SLOTS = "CASE UPPER(TRIM(s.amountKind)) WHEN 'REPS' THEN 1 "
+            + "WHEN 'SETS_REPS' THEN s.plannedSets ELSE 0 END";
+    String IS_OPEN = "s.done=0 AND (" + PLANNED_SLOTS + "=0 OR ("
+            + "SELECT COUNT(*) FROM repetition_results r WHERE r.stepId=s.id "
+            + "AND r.slotIndex>=0 AND r.slotIndex<" + PLANNED_SLOTS + ")<" + PLANNED_SLOTS + ")";
+
+    final class CarryRow {
+        public String sourceId;
+        @Embedded public OccurrenceStepEntity step;
+    }
+
+    // Filtering after the join preserves a row for a source without steps, but
+    // removes every row of a source whose steps are all complete.
+    @Query("SELECT o.id AS sourceId, s.* FROM occurrences o "
+            + "LEFT JOIN occurrence_steps s ON s.occurrenceId=o.id "
+            + "WHERE o.id IN (:ids) AND (s.id IS NULL OR (" + IS_OPEN + ")) "
+            + "ORDER BY o.id, s.position, s.rowid")
+    List<CarryRow> carrySources(List<String> ids);
+
+    final class RetainedRow {
+        public String occurrenceId, id, sourceTemplateId;
+        public int position;
+        public long tieOrder;
+    }
+
+    @Query("SELECT occurrenceId, id, sourceTemplateId, position, rowid AS tieOrder "
+            + "FROM occurrence_steps WHERE occurrenceId IN (:ids) ORDER BY occurrenceId, position, rowid")
+    List<RetainedRow> retainedStepOrders(List<String> ids);
+
+    @Query("SELECT EXISTS(SELECT 1 FROM occurrence_steps s WHERE s.occurrenceId=:occurrenceId AND " + IS_OPEN + ")")
+    boolean hasOpenSteps(String occurrenceId);
+
+    @Query("SELECT occurrenceId FROM occurrence_steps WHERE id=:stepId")
+    String occurrenceIdForStep(String stepId);
+
+    final class PositionRow {
+        public String id;
+        public int position;
+        public boolean done;
+    }
+
+    @Query("SELECT s.id, s.position, NOT (" + IS_OPEN + ") AS done FROM occurrence_steps s "
+            + "WHERE s.occurrenceId=:occurrenceId ORDER BY s.position, s.rowid")
+    List<PositionRow> stepOrder(String occurrenceId);
+
     @Query("SELECT * FROM occurrence_steps WHERE occurrenceId = :occurrenceId ORDER BY position")
     List<OccurrenceStepEntity> occurrenceSteps(String occurrenceId);
     @Query("SELECT * FROM occurrence_steps WHERE occurrenceId IN (:occurrenceIds) "
@@ -59,6 +156,24 @@ public interface StepDao {
     OccurrenceStepEntity occurrenceStep(String id);
     @Query("UPDATE occurrence_steps SET done=:done WHERE id=:stepId")
     void updateExecutionProgress(String stepId, boolean done);
+    final class OrderRow {
+        public String taskId;
+        public String slot;
+        public String occurrenceId;
+        public String stepId;
+        public String sourceTemplateId;
+        public int position;
+        public long tieOrder;
+    }
+
+    // Empty targets accept moves. Preserve the former position query's row order on ties.
+    @Query("SELECT o.taskId, o.slot, o.id AS occurrenceId, s.id AS stepId, "
+            + "s.sourceTemplateId, s.position, s.rowid AS tieOrder "
+            + "FROM occurrences o LEFT JOIN occurrence_steps s ON s.occurrenceId=o.id "
+            + "WHERE o.taskId IN (:source, :target) AND o.state='OPEN' AND o.kind!='FLOW_STEP' "
+            + "ORDER BY o.scheduledOn, o.slot, o.rowid, s.position, s.rowid")
+    List<OrderRow> openStepOrders(String source, String target);
+
     @Query("UPDATE occurrence_steps SET occurrenceId=:occurrenceId, position=:position WHERE id=:stepId")
     void relocateOccurrenceStep(String stepId, String occurrenceId, int position);
     @Query("DELETE FROM occurrence_steps WHERE id = :id") void deleteOccurrenceStep(String id);

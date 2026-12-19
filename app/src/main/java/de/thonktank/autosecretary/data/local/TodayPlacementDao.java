@@ -50,16 +50,20 @@ public interface TodayPlacementDao {
             + "AND taskKind='FLOW' AND archived=0 AND conditionDone=0")
     List<TaskEntity> actionableFlowTasks(String day);
 
-    @Query("SELECT r.* FROM task_resumptions r WHERE "
-            + "(r.kind='OCCURRENCE' AND EXISTS (SELECT 1 FROM occurrences o WHERE o.id=r.ownerId AND o.state='OPEN')) "
-            + "OR r.kind='FLOW_TASK_SHEET'")
+    String OPEN_OCCURRENCE_MARKER = "r.kind='OCCURRENCE' AND EXISTS "
+            + "(SELECT 1 FROM occurrences o WHERE o.id=r.ownerId AND o.state='OPEN')";
+
+    @Query("SELECT r.* FROM task_resumptions r WHERE (" + OPEN_OCCURRENCE_MARKER + ") OR r.kind='FLOW_TASK_SHEET'")
     List<TaskResumptionEntity> resumptions();
 
-    @Query("SELECT EXISTS(SELECT 1 FROM task_resumptions WHERE kind='OCCURRENCE' AND ownerId=:occurrenceId)")
-    boolean preservesOccurrence(String occurrenceId);
+    @Query("SELECT * FROM task_resumptions WHERE kind='OCCURRENCE' AND ownerId=:occurrenceId AND stepId!=''")
+    List<TaskResumptionEntity> stepResumptions(String occurrenceId);
+
+    @Query("SELECT DISTINCT r.ownerId FROM task_resumptions r WHERE " + OPEN_OCCURRENCE_MARKER)
+    List<String> preservedOccurrenceIds();
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    void putResumption(TaskResumptionEntity value);
+    void putResumptions(List<TaskResumptionEntity> values);
 
     @Query("DELETE FROM task_resumptions WHERE "
             + "(kind='OCCURRENCE' AND NOT EXISTS (SELECT 1 FROM occurrences o WHERE o.id=ownerId "

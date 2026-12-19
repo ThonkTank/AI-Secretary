@@ -4,22 +4,21 @@ import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskCatalog;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
-import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TaskCatalogQuery;
+import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 public final class LoadTaskCatalog implements TaskCatalogQuery {
     private final CatalogRepository catalog;
     private final StepRepository steps;
-
     private final TransactionRunner transactions;
 
     public LoadTaskCatalog(CatalogRepository catalog, StepRepository steps, TransactionRunner transactions) {
@@ -32,17 +31,25 @@ public final class LoadTaskCatalog implements TaskCatalogQuery {
         return transactions.inTransaction(() -> assemble(catalog.allTasks(), steps.allTemplates(), catalog.scheduleEntries()));
     }
 
+    public TaskCatalog.Item find(TaskId id) {
+        return transactions.inTransaction(() -> readItem(catalog, steps, id));
+    }
+
+    static TaskCatalog.Item readItem(CatalogRepository catalog, StepRepository steps, TaskId id) {
+        Task task = catalog.findTask(id);
+        return task == null ? null : new TaskCatalog.Item(task, steps.templates(id),
+                new TaskSchedule(catalog.scheduleEntries(id)).placements(id));
+    }
+
     public TaskCatalog forIds(List<TaskId> ids) {
         return transactions.inTransaction(() -> assemble(catalog.tasksFor(ids), steps.templatesFor(ids),
                 catalog.scheduleEntriesFor(ids)));
     }
 
     private TaskCatalog assemble(List<Task> tasks, List<TaskStepTemplate> templates,
-                                 List<de.thonktank.autosecretary.domain.model.TaskScheduleEntry> placements) {
+                                 List<TaskScheduleEntry> placements) {
         tasks.sort(Comparator.comparingLong(value -> value.catalogOrder));
-        Map<TaskId, List<TaskStepTemplate>> stepsByTask = new LinkedHashMap<>();
-        for (TaskStepTemplate step : templates)
-            stepsByTask.computeIfAbsent(step.taskId, ignored -> new ArrayList<>()).add(step);
+        Map<TaskId, List<TaskStepTemplate>> stepsByTask = TaskStepTemplate.byTask(templates);
         TaskSchedule schedule = new TaskSchedule(placements);
         List<TaskCatalog.Item> items = new ArrayList<>();
         for (Task task : tasks)

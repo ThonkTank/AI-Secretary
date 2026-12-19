@@ -9,9 +9,11 @@ on:
 permissions:
   contents: read
 
+# Main shares one version sequence. Keep the lock from planning through both upgrades and publication.
 concurrency:
-  group: verify-${{ github.sha }}
+  group: verify-${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   release_scope:
@@ -28,6 +30,7 @@ jobs:
       native_api: ${{ steps.scope.outputs.native_api }}
       quality_required: ${{ steps.scope.outputs.quality_required }}
       instrumentation_required: ${{ steps.scope.outputs.instrumentation_required }}
+      soak_required: ${{ steps.scope.outputs.soak_required }}
       release_required: ${{ steps.scope.outputs.release_required }}
       reuse_pr_verification: ${{ steps.reuse.outputs.reuse_pr_verification || 'false' }}
       verification_reason: ${{ steps.reuse.outputs.verification_reason || 'not_evaluated' }}
@@ -71,6 +74,7 @@ jobs:
             --release-required "${{ steps.scope.outputs.release_required }}" \
             --profile "${{ steps.scope.outputs.verification_profile }}" \
             --policy-version "${{ steps.scope.outputs.verification_policy }}" \
+            --soak-required "${{ steps.scope.outputs.soak_required }}" \
             --repository "${{ github.repository }}" \
             --main-sha "${{ github.sha }}" \
             --workflow verify.yml
@@ -87,7 +91,7 @@ jobs:
         run: test "$(git rev-parse 'HEAD^{tree}')" = "$EXPECTED_TREE"
 
   verification-policy:
-    name: verification-policy (${{ needs.release_scope.outputs.verification_policy }}, ${{ needs.release_scope.outputs.verification_profile }})
+    name: verification-policy (${{ needs.release_scope.outputs.verification_policy }}, ${{ needs.release_scope.outputs.verification_profile }}, soak=${{ needs.release_scope.outputs.soak_required }})
     needs: [release_scope]
     runs-on: ubuntu-latest
     steps:
@@ -102,6 +106,7 @@ jobs:
           scope = json.loads(os.environ["VERIFICATION_NEEDS"])["release_scope"]["outputs"]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as report:
               report.write("Verification profile: **" + scope["verification_profile"] + "**; policy " + scope["verification_policy"] + "\n\n")
+              report.write("Gesture soak required: " + scope["soak_required"] + "\n\n")
               for reason in json.loads(scope["verification_reasons"]):
                   report.write("- " + reason + "\n")
               report.write("\nPR evidence reuse: " + scope["reuse_pr_verification"] + " (" + scope["verification_reason"] + ")\n")
@@ -124,6 +129,9 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
+        with:
+          # Reuse downloaded Gradle state within this trusted PR only; main cannot restore PR caches.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.ref == format('refs/pull/{0}/merge', github.event.pull_request.number)) }}
       - name: All host contracts and reviewed goldens
         timeout-minutes: 27
         env:
@@ -176,8 +184,15 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
+        with:
+          # Reuse downloaded Gradle state within this trusted PR only; main cannot restore PR caches.
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.ref == format('refs/pull/{0}/merge', github.event.pull_request.number)) }}
       - name: Build and verify installable APKs once
         timeout-minutes: 30
+        # Zipflinger reads the 610 MiB model into the same heap used for the variant builds.
+        # Release this build process before starting the emulator.
+        env:
+          GRADLE_OPTS: '-Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8" -Dorg.gradle.daemon=false'
         run: ./scripts/ci/check-changes.sh --profile full --build-only
       - name: Bind the exact isolated APK pair before device execution
         run: |
@@ -203,7 +218,8 @@ jobs:
           disk-size: 6G
           channel: canary
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
+          # Leave idle frames for ActivityScenario while software-rendering continuous animations.
+          emulator-options: -no-window -vsync-rate 30 -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -timezone Etc/UTC
           pre-emulator-launch-script: adb start-server
           script: python3 scripts/ci/native_instrumentation_clock.py
       - name: Require identical test APKs after device execution
@@ -263,10 +279,20 @@ jobs:
           VERIFICATION_NEEDS: ${{ toJSON(needs) }}
         run: python3 scripts/ci/verification_gate.py quality
 
+  gesture-soak:
+    name: gesture-soak
+    if: >-
+      needs.release_scope.outputs.soak_required == 'true' &&
+      needs.release_scope.outputs.reuse_pr_verification != 'true'
+    needs: [release_scope]
+    uses: ./.github/workflows/instrumentation-soak.yml
+    with:
+      expected_tree: ${{ needs.release_scope.outputs.verification_tree }}
+
   instrumentation-gate:
     name: instrumentation-gate
     if: always()
-    needs: [quality, release_scope, verification-policy, verification-content, quality-android]
+    needs: [quality, release_scope, verification-policy, verification-content, quality-android, gesture-soak]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -310,6 +336,8 @@ jobs:
       candidate_apk_sha256: ${{ steps.candidate.outputs.apk_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -324,7 +352,7 @@ jobs:
           RELEASES="$RUNNER_TEMP/releases.json"
           PLAN="$RUNNER_TEMP/release-plan.json"
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add' > "$RELEASES"
-          python3 scripts/release/release_tool.py plan \
+          python3 scripts/release/release_tool.py plan --verify-history \
             --properties release/release.properties \
             --commit "$GITHUB_SHA" --releases "$RELEASES" --output "$PLAN"
           ACTION=$(jq -r .action "$PLAN")
@@ -563,6 +591,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
       - name: Require every selected signed upgrade result
         env:
           VERIFICATION_NEEDS: ${{ toJSON(needs) }}
@@ -581,15 +611,20 @@ jobs:
           RELEASES="$RUNNER_TEMP/releases.json"
           CURRENT_PLAN="$RUNNER_TEMP/current-release-plan.json"
           gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -s 'add' > "$RELEASES"
-          python3 scripts/release/release_tool.py plan \
+          python3 scripts/release/release_tool.py plan --verify-history \
             --properties release/release.properties \
             --commit "$GITHUB_SHA" --releases "$RELEASES" --output "$CURRENT_PLAN"
           ACTION=$(jq -r .action "$CURRENT_PLAN")
           if [ "$ACTION" = already_published ]; then
             exit 0
           fi
-          for FIELD in tag versionCode versionName packageName apkAsset metadataAsset signerSha256 commitSha; do
-            test "$(jq -r ".$FIELD" "$CURRENT_PLAN")" = "$(jq -r ".$FIELD" "$ARTIFACT_PLAN")"
+          for FIELD in tag versionCode versionName packageName apkAsset metadataAsset signerSha256 commitSha productionTag productionCommit; do
+            CURRENT=$(jq -er ".$FIELD" "$CURRENT_PLAN")
+            TESTED=$(jq -er ".$FIELD" "$ARTIFACT_PLAN")
+            if [ "$CURRENT" != "$TESTED" ]; then
+              echo "::error::Release plan changed ($FIELD). Rerun from package to rebuild and repeat the signed upgrades."
+              exit 1
+            fi
           done
           TAG=$(jq -r .tag "$ARTIFACT_PLAN")
           VERSION_NAME=$(jq -r .versionName "$ARTIFACT_PLAN")

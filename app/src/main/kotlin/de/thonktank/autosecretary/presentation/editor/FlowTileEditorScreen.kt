@@ -71,7 +71,7 @@ private fun FlowTileEditorContent(state: FlowEditorState, palette: DayPalette,
             state.loadFailed -> EditorButton("Erneut laden", palette, editor::retryLoad)
             state.saving -> EditorText("Wird gespeichert …", Color.argb(palette.muted), 17, serif = false)
             state.savePending -> EditorButton("Erneut speichern", palette, editor::retrySave)
-            state.form != null && state.form.kind != "step" -> FlowEditorFormSurface(state.form, state, palette, editor)
+            state.form != null && state.form !is FlowEditorForm.Step -> FlowEditorFormSurface(state.form, state, palette, editor)
             state.page == 1 -> {
                 EditorInput(state.draft.name, editor::rename, palette, hint = "Ablaufname",
                     textSize = 30, serif = true, tag = "flow-editor:title",
@@ -104,7 +104,7 @@ private fun FlowTileEditorContent(state: FlowEditorState, palette: DayPalette,
             }
         }
       }
-      state.form?.takeIf { it.kind == "step" }?.let { form ->
+      (state.form as? FlowEditorForm.Step)?.let { form ->
           Dialog(onDismissRequest = editor::closeForm,
               properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
               val window = (LocalView.current.parent as? DialogWindowProvider)?.window
@@ -125,17 +125,21 @@ private fun FlowTileEditorContent(state: FlowEditorState, palette: DayPalette,
 @Composable
 private fun FlowEditorFormSurface(form: FlowEditorForm, state: FlowEditorState, palette: DayPalette,
                                   editor: FlowEditorViewModel) {
-    var arranging by rememberSaveable(form.kind, form.id) { mutableStateOf(false) }
+    var arranging by rememberSaveable(form::class, form.id) { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    val title = if (arranging) "Anordnung" else when (form.kind) { "step" -> if (form.id == null) "Neuer Schritt" else "Schritt bearbeiten"
-        "resource" -> "Kapazität"; "lease" -> "Zuordnung"; else -> "Startrhythmus" }
+    val arrangingStep = arranging && form is FlowEditorForm.Step
+    val title = if (arrangingStep) "Anordnung" else when (form) {
+        is FlowEditorForm.Step -> if (form.id == null) "Neuer Schritt" else "Schritt bearbeiten"
+        is FlowEditorForm.Resource -> "Kapazität"
+        is FlowEditorForm.Lease -> "Zuordnung"
+    }
     LeafSurface(palette, modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("flow-editor:form")) {
         Column(Modifier.fillMaxWidth()) {
             EditorText(title, Color.argb(palette.ink), 28)
-            val fieldArea = if (form.kind == "step") Modifier.weight(1f, fill = false)
+            val fieldArea = if (form is FlowEditorForm.Step) Modifier.weight(1f, fill = false)
                 .verticalScroll(key(arranging) { rememberScrollState() }).testTag("flow-editor:fields") else Modifier
             Column(fieldArea) {
-                if (arranging) {
+                if (arranging && form is FlowEditorForm.Step) {
                     FlowStepArrangement(form, state.draft, palette, editor) { arranging = false }
                 } else {
                     FlowFormFields(form, state, palette, editor) {
@@ -144,7 +148,7 @@ private fun FlowEditorFormSurface(form: FlowEditorForm, state: FlowEditorState, 
                     }
                 }
             }
-            if (!arranging) {
+            if (!arrangingStep) {
                 Spacer(Modifier.height(12.dp))
                 if (LocalDensity.current.fontScale >= 1.3f) {
                     EditorButton("Abbrechen", palette, editor::closeForm,
@@ -163,13 +167,13 @@ private fun FlowEditorFormSurface(form: FlowEditorForm, state: FlowEditorState, 
 @Composable
 private fun FlowFormFields(form: FlowEditorForm, state: FlowEditorState, palette: DayPalette,
                            editor: FlowEditorViewModel, openArrangement: () -> Unit) {
-    if (form.kind == "step") state.error?.let {
+    if (form is FlowEditorForm.Step) state.error?.let {
         EditorText(it, Color.argb(palette.bad), 16, serif = false,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
-    when (form.kind) {
-        "step" -> {
-            FlowField("Name", "name", form, palette, editor)
+    when (form) {
+        is FlowEditorForm.Step -> {
+            FlowField("Name", "name", form.nameText, palette, editor::changeStepName)
             EditorText("Wartezeit danach", Color.argb(palette.ink2), 17,
                 modifier = Modifier.padding(top = 14.dp), serif = false)
             val large = LocalDensity.current.fontScale >= 1.3f
@@ -180,55 +184,56 @@ private fun FlowFormFields(form: FlowEditorForm, state: FlowEditorState, palette
                 FlowWaitAmount(form, palette, editor, Modifier.weight(1f))
                 FlowWaitUnitSelector(form, palette, editor, Modifier.weight(1f))
             }
-            FlowCheck("Beim Start nachfragen", requireNotNull(form.waitInput).askOnStart,
+            FlowCheck("Beim Start nachfragen", form.waitInput.askOnStart,
                 palette, editor::changeAskOnStart)
-            if ("days" in form.fields)
-                FlowField("Start alle … Tage", "days", form, palette, editor, true)
+            form.daysText?.let {
+                FlowField("Start alle … Tage", "days", it, palette, editor::changeStepDays, true)
+            }
             if (form.id != null && state.draft.steps.size > 1) {
                 EditorButton("Anordnung", palette, openArrangement,
                     modifier = Modifier.fillMaxWidth().testTag("flow-editor:arrange"))
-                form.fields["position.label"]?.let { EditorText(it, Color.argb(palette.accent), 16, serif = false) }
+                form.position?.label?.let { EditorText(it, Color.argb(palette.accent), 16, serif = false) }
             }
         }
-        "resource" -> {
-            FlowField("Name", "name", form, palette, editor)
-            FlowField("Gesamtmenge", "total", form, palette, editor, true)
+        is FlowEditorForm.Resource -> {
+            FlowField("Name", "name", form.nameText, palette, editor::changeResourceName)
+            FlowField("Gesamtmenge", "total", form.totalText, palette, editor::changeResourceTotal, true)
         }
-        "lease" -> {
+        is FlowEditorForm.Lease -> {
             FlowChoice("Kapazität", "resource", state.draft.capacities.resources.map { it.key to it.name },
-                form, palette, form.fields["resource"], { editor.field("resource", it) })
-            FlowField("Benötigte Menge", "quantity", form, palette, editor, true)
+                form, palette, form.resourceId, editor::changeLeaseResource)
+            FlowField("Benötigte Menge", "quantity", form.quantityText, palette, editor::changeLeaseQuantity, true)
             val steps = state.draft.steps.map { it.id to it.text }
             FlowChoice("Reservieren bei", "from", steps, form, palette,
-                form.fields["from"], { editor.field("from", it) })
+                form.fromStepId, editor::changeLeaseFrom)
             FlowChoice("Freigeben nach", "to", steps, form, palette,
-                form.fields["to"], { editor.field("to", it) })
-            FlowCheck("Nach der Wartezeit freigeben", form.fields["afterWait"] == "true", palette,
-                { editor.field("afterWait", it.toString()) })
+                form.toStepId, editor::changeLeaseTo)
+            FlowCheck("Nach der Wartezeit freigeben", form.releaseAfterWait, palette,
+                editor::changeReleaseAfterWait)
         }
     }
 }
 
-@Composable private fun FlowWaitAmount(form: FlowEditorForm, palette: DayPalette, editor: FlowEditorViewModel, modifier: Modifier) {
-    EditorInput(requireNotNull(form.waitInput).amountText, editor::changeWaitAmount, palette,
+@Composable private fun FlowWaitAmount(form: FlowEditorForm.Step, palette: DayPalette, editor: FlowEditorViewModel, modifier: Modifier) {
+    EditorInput(form.waitInput.amountText, editor::changeWaitAmount, palette,
         number = true, modifier = modifier.semantics { contentDescription = "Wartezeit danach" }, tag = "flow-editor:duration")
 }
 
-@Composable private fun FlowWaitUnitSelector(form: FlowEditorForm, palette: DayPalette, editor: FlowEditorViewModel, modifier: Modifier) {
+@Composable private fun FlowWaitUnitSelector(form: FlowEditorForm.Step, palette: DayPalette, editor: FlowEditorViewModel, modifier: Modifier) {
     val options = FlowWaitUnit.entries.map { unit -> unit to when (unit) {
         FlowWaitUnit.MINUTES -> "Minuten"
         FlowWaitUnit.HOURS -> "Stunden"
         FlowWaitUnit.DAYS -> "Tage"
     } }
     FlowChoice("Einheit", "unit", options, form, palette,
-        requireNotNull(form.waitInput).unit, editor::changeWaitUnit, modifier)
+        form.waitInput.unit, editor::changeWaitUnit, modifier)
 }
 
-@Composable private fun FlowField(label: String, field: String, form: FlowEditorForm, palette: DayPalette,
-                                  editor: FlowEditorViewModel, number: Boolean = false) {
+@Composable private fun FlowField(label: String, tag: String, value: String, palette: DayPalette,
+                                  onValueChange: (String) -> Unit, number: Boolean = false) {
     EditorText(label, Color.argb(palette.ink2), 17, modifier = Modifier.padding(top = 14.dp), serif = false)
-    EditorInput(form.fields[field].orEmpty(), { editor.field(field, it) }, palette, number = number,
-        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }, tag = "flow-editor:$field")
+    EditorInput(value, onValueChange, palette, number = number,
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }, tag = "flow-editor:$tag")
 }
 
 @Composable private fun FlowCheck(label: String, checked: Boolean, palette: DayPalette,
@@ -242,14 +247,14 @@ private fun FlowFormFields(form: FlowEditorForm, state: FlowEditorState, palette
     }
 }
 
-@Composable private fun <T> FlowChoice(label: String, field: String, options: List<Pair<T, String>>,
+@Composable private fun <T> FlowChoice(label: String, tag: String, options: List<Pair<T, String>>,
                                    form: FlowEditorForm, palette: DayPalette, selected: T?, onChange: (T) -> Unit,
                                    modifier: Modifier = Modifier) {
-    var expanded by remember(form.kind, form.id, field) { mutableStateOf(false) }
+    var expanded by remember(form::class, form.id, tag) { mutableStateOf(false) }
     Column(modifier) {
         EditorButton(options.find { it.first == selected }?.second ?: label, palette,
             { expanded = !expanded }, contentDescription = label,
-            modifier = Modifier.fillMaxWidth().testTag("flow-editor:$field"))
+            modifier = Modifier.fillMaxWidth().testTag("flow-editor:$tag"))
         if (expanded) options.forEach { (value, text) ->
             EditorButton(text, palette, { onChange(value); expanded = false }, modifier = Modifier.fillMaxWidth())
         }

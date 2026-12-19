@@ -61,8 +61,9 @@ public final class DebugPreviewFixtures {
     public static TodayUiModel emptyDay() { return TodayUiModel.empty(); }
 
     public static List<CalendarEventSnapshot> calendar() {
-        return Arrays.asList(new CalendarEventSnapshot("ganztägig", "Urlaub", 0),
-                new CalendarEventSnapshot("10:15", "Arzttermin", 10 * 60 + 15));
+        return Arrays.asList(new CalendarEventSnapshot("ganztägig", "Urlaub", null),
+                new CalendarEventSnapshot("10:15", "Arzttermin",
+                        java.time.ZonedDateTime.parse("2026-11-30T10:15Z")));
     }
 
     public static TodayUiModel reference(String state) {
@@ -157,7 +158,8 @@ public final class DebugPreviewFixtures {
 
     public static List<CalendarEventSnapshot> referenceCalendar(String state) {
         if ("empty".equals(state) || "evening".equals(state) || "journal-overview".equals(state) || "journal-open".equals(state)) return Collections.emptyList();
-        return Collections.singletonList(new CalendarEventSnapshot("11:00", "Zahnarzt", 11 * 60));
+        return Collections.singletonList(new CalendarEventSnapshot("11:00", "Zahnarzt",
+                java.time.ZonedDateTime.parse("2026-11-30T11:00Z")));
     }
 
     private static PreviewTask morning(boolean done, boolean secondStepDone) {

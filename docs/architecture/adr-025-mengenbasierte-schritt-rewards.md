@@ -3,7 +3,7 @@
 - Status: angenommen
 - Datum: 2026-08-25
 - Owner: Reward- und Today-Domäne
-- Source of Truth: `StepExecutionService`, `SettlePreviousPartialOccurrences` und Room-Schema 19
+- Source of Truth: `StepExecutionService`, `SettlePreviousPartialOccurrences` und [ADR-010](adr-010-reward-ledger-und-gegenbuchungen.md) (Einführung: Room-Schema 19)
 
 ## Kontext
 
@@ -34,6 +34,13 @@ Beim Tageswechsel werden positive Teilmengen alter offener Vorkommen automatisch
 Ist-Werten abgeschlossen. Bereits positive Gefäß-XP werden anschließend automatisch geerntet.
 Null- und unberührte Arbeit erzeugt dadurch weder XP noch Kombo. Der Ablauf ist idempotent.
 
+Beim Modus `ACCUMULATE` bleibt ein nachgeholter Termin absichtlich auf sein ursprüngliches
+Datum datiert. Eine aktive Schrittbuchung des heutigen Tages hält ihn bei wiederholter
+Tagesvorbereitung offen. So bleiben weitere Sätze und „Für heute beenden“ möglich.
+Beim nächsten Tageswechsel greift wieder die reguläre Abrechnung. Im Modus `COLLAPSE`
+bleibt die Abrechnung einer noch akzeptierten Widget-Aktion vor dem Ersetzen des alten
+Termins erhalten.
+
 Das Gefäß zeigt die tatsächlich erntbaren XP. Sein Wasserstand verwendet dagegen die Summe der
 Ist-Schritt-XP relativ zur Summe der eingefrorenen beziehungsweise noch projizierten Plan-XP und
 ist bei 100 Prozent gedeckelt.
@@ -47,7 +54,8 @@ die Projektion den aktuellen vollen Schrittwert als Fallback.
 ## Konsequenzen
 
 Mengenarbeit wird sofort, korrigierbar und auch oberhalb des Plans sichtbar. Routine-Ernten
-verwenden weiterhin die Summe der Schritt-XP und wenden anschließend den Aufgabenfaktor an.
+verwenden die verbleibende Erntebasis gemäß [ADR-010](adr-010-reward-ledger-und-gegenbuchungen.md#konsequenzen)
+und wenden anschließend den Aufgabenfaktor an.
 Automatisches Lernen aus historischen Mengen bleibt ausdrücklich ein späteres Analysefeature;
 es ändert weder Planung noch Ziele ohne eine eigene Entscheidung.
 

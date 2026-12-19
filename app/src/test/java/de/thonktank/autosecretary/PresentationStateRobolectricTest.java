@@ -78,7 +78,7 @@ import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveRequest;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.DashboardPresenter;
-import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.presentation.DashboardTexts;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationSource;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
@@ -151,8 +151,8 @@ public final class PresentationStateRobolectricTest {
                     if (failure != null) throw failure;
                     return de.thonktank.autosecretary.domain.model.ComboPolicy.defaults();
                 });
-        presenter = new DashboardPresenter(clock, tasks.today.loadDashboard, tasks.today.materializeDue,
-                new DashboardUiMapper(new AndroidUiTextProvider(context)));
+        presenter = new DashboardPresenter(clock, tasks.today.loadDashboard,
+                DashboardTexts.projection(new AndroidUiTextProvider(context)), tasks.currentDay(() -> { }));
         preferences = new UiPreferences(context, logger);
     }
 
@@ -744,7 +744,7 @@ public final class PresentationStateRobolectricTest {
         assertFalse(editorValue().loading);
         assertFalse(editorValue().dirty);
         assertEquals(0, worker.pendingCount());
-        assertEquals("Wäscheständer", repository.flows.findCapacityResource("shared-rack").name);
+        assertEquals("Wäscheständer", repository.findCapacityResource("shared-rack").name);
     }
 
     @Test public void dismissingAStillLoadingEditorPreventsStaleReopen() {
@@ -910,11 +910,11 @@ public final class PresentationStateRobolectricTest {
         Bundle beforeCommit = new Bundle(originalHandle.<Bundle>get("editor"));
         String session = beforeCommit.getString("session_id");
         worker.runAll();
-        EditorUiState applied = EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id));
+        EditorUiState applied = EditorUiState.edit(tasks.catalog.loadTaskCatalog.find(id));
         assertEquals(List.of("A", "B"), applied.draft.steps.stream().map(step -> step.text).toList());
         // Retrying the identical request must keep the database-generated ID of the new B step.
         tasks.catalog.saveTaskConfiguration.updateOnce(session, id, first.baseline.definition(), first.definition());
-        assertEquals(applied.baseline, EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id)).baseline);
+        assertEquals(applied.baseline, EditorUiState.edit(tasks.catalog.loadTaskCatalog.find(id)).baseline);
         editorViewModel.onCleared();
 
         var freshHandle = new SavedStateHandle();
@@ -928,7 +928,7 @@ public final class PresentationStateRobolectricTest {
         editorInput(TaskEditorAction.changeStep(editorValue().draft.steps.get(0).id, EditorStepChange.title("A!")));
         addEditorStep("C");
         editorInput(TaskEditorAction.save());
-        EditorUiState newer = EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id));
+        EditorUiState newer = EditorUiState.edit(tasks.catalog.loadTaskCatalog.find(id));
         assertEquals("Neue Fassung", newer.draft.title);
         assertEquals(TaskSlot.EVENING, newer.draft.slot);
         assertEquals(List.of("A!", "B", "C"), newer.draft.steps.stream().map(step -> step.text).toList());
@@ -943,8 +943,8 @@ public final class PresentationStateRobolectricTest {
             assertFalse(editorValue().open);
             assertNull(editorViewModel.state().getValue().firstRequest());
             tasks.catalog.saveTaskConfiguration.updateOnce(session, id, first.baseline.definition(), first.definition());
-            if (deleted) assertNull(tasks.catalog.loadTaskDetails.execute(id));
-            else assertEquals(newer.baseline, EditorUiState.edit(tasks.catalog.loadTaskDetails.execute(id)).baseline);
+            if (deleted) assertNull(tasks.catalog.loadTaskCatalog.find(id));
+            else assertEquals(newer.baseline, EditorUiState.edit(tasks.catalog.loadTaskCatalog.find(id)).baseline);
             editorViewModel.onCleared();
             editorViewModel = null;
         }
@@ -999,8 +999,8 @@ public final class PresentationStateRobolectricTest {
 
     @Test public void failedDraftCheckpointKeepsTheDraftAndBlocksCreationUntilRetry() throws Exception {
         java.io.File root = java.io.File.createTempFile("editor-storage", ".tmp", context.getCacheDir());
-        editorViewModel = new TaskEditorViewModel(tasks.catalog, tasks.flows, tasks.today, clock, logger,
-                new AndroidUiTextProvider(context), new SavedStateHandle(), new DirectExecutor(), null, root);
+        editorViewModel = new TaskEditorViewModel(tasks.catalog, tasks.currentDay(() -> { }), clock, logger,
+                new AndroidUiTextProvider(context), new SavedStateHandle(), new DirectExecutor(), root);
         createEditorDraft("Speicherfehler");
         addEditorStep("Schritt");
 
@@ -1024,9 +1024,11 @@ public final class PresentationStateRobolectricTest {
         TaskEditorRequest pending = editorViewModel.state().getValue().firstRequest();
         assertNotNull(pending);
         editorViewModel.onCleared();
+        handle.remove("editor_request_sequence");
         editorViewModel = newEditorViewModel(handle, new DirectExecutor());
         assertEquals(pending.id, editorViewModel.state().getValue().firstRequest().id);
 
+        assertEquals(pending.id, "task-editor:" + handle.get("editor_request_sequence"));
         editorViewModel.dispatch(TaskEditorAction.acknowledgeRequest(pending.id));
 
         assertNull(editorViewModel.state().getValue().firstRequest());
@@ -1182,9 +1184,11 @@ public final class PresentationStateRobolectricTest {
         assertNotNull(menu);
         assertEquals(TodayRequest.Kind.TASK_MENU, menu.kind);
         viewModel.onCleared();
+        handle.set("today_request_sequence", 0L);
         viewModel = newViewModel(handle, new DirectExecutor());
         assertEquals(menu.id, value().firstRequest().id);
 
+        assertEquals(menu.id, "today-request-" + handle.get("today_request_sequence"));
         viewModel.dispatch(TodayAction.requestDeleteTask(menu.id));
 
         assertEquals(1, value().requests.size());
@@ -1218,18 +1222,38 @@ public final class PresentationStateRobolectricTest {
         assertSame(dashboardBefore, value().today());
     }
 
+    @Test public void minuteTickRecoversCalendarWithoutReadingOrPreparingTasks() {
+        RecordingCalendarProvider provider = RecordingCalendarProvider.install(context);
+        provider.returnNull = true;
+        CalendarRepository calendar = new CalendarRepository(context, clock, new SystemZoneIdProvider(),
+                preferences::calendarPolicy, logger, new AndroidUiTextProvider(context));
+        viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor(), calendar);
+        assertTrue(value().today().timeline.isEmpty());
+        assertEquals(1, provider.queries);
+        databaseQueries.clear();
+        provider.returnNull = false;
+        provider.add("Zurück", 0L, true);
+        clock.setTime(LocalTime.of(10, 16));
+        clockTick.run();
+
+        assertEquals("Zurück", value().today().timeline.get(0).event.title);
+        assertEquals(2, provider.queries);
+        assertTrue(databaseQueries.toString(), databaseQueries.isEmpty());
+    }
+
     @Test public void todayRefreshDoesNotExecuteTheManagementCatalogQuery() {
         viewModel = newViewModel(new SavedStateHandle());
         databaseQueries.clear();
 
         calendarInvalidations.materializeExternalChange();
 
-        long unfilteredTaskInventoryReads = databaseQueries.stream()
+        long inventoryReads = databaseQueries.stream()
                 .map(value -> value.trim().toLowerCase(java.util.Locale.ROOT))
-                .filter(value -> value.equals("select * from tasks"))
+                .filter(value -> value.equals("select * from tasks")
+                        || value.startsWith("select * from tasks where (archived="))
                 .count();
         assertEquals("Calendar changes reuse the existing task dashboard",
-                0L, unfilteredTaskInventoryReads);
+                0L, inventoryReads);
     }
 
     @Test public void managementCatalogSkipsAnUnrelatedRoomWriteAndReloadsChangedTasks() {
@@ -1281,7 +1305,7 @@ public final class PresentationStateRobolectricTest {
         assertEquals(first, value().today().focus.steps.get(2).id);
         long dashboardReads = databaseQueries.stream()
                 .map(sql -> sql.trim().toLowerCase(java.util.Locale.ROOT))
-                .filter(sql -> sql.equals("select * from tasks"))
+                .filter(sql -> sql.startsWith("select * from tasks where (archived="))
                 .count();
         assertEquals(1L, dashboardReads);
     }
@@ -1332,8 +1356,8 @@ public final class PresentationStateRobolectricTest {
                 java.util.EnumSet.of(TaskSlot.EVENING)));
         management.dispatch(TaskManagementAction.recurrencesChanged(
                 java.util.EnumSet.of(Recurrence.WEEKDAYS)));
-        management.dispatch(TaskManagementAction.weekdayChanged(4));
         management.dispatch(TaskManagementAction.modeChanged(TaskManagementUiState.Mode.SORT));
+        management.dispatch(TaskManagementAction.weekdayChanged(4));
         String cardKey = TaskListCatalog.cardKey("rotation-task", TaskSlot.MORNING);
         management.dispatch(TaskManagementAction.cardToggled(cardKey));
 
@@ -1344,7 +1368,8 @@ public final class PresentationStateRobolectricTest {
         assertEquals(TaskListFilter.Status.ACTIVE, filters.status);
         assertEquals(java.util.EnumSet.of(TaskSlot.EVENING), filters.slots);
         assertEquals(java.util.EnumSet.of(Recurrence.WEEKDAYS), filters.recurrences);
-        assertEquals(4, filters.weekday);
+        assertEquals(4, restored.sortWeekday);
+        assertFalse(((Bundle) handle.get("task_list_controls")).containsKey("weekday"));
         assertEquals(TaskManagementUiState.Mode.SORT, restored.mode);
         assertTrue(restored.expandedCardKeys.contains(cardKey));
         assertNotNull(management.state().getValue());
@@ -1353,8 +1378,51 @@ public final class PresentationStateRobolectricTest {
         TaskManagementViewModel afterRotation = newTaskManagementViewModel(handle);
         assertEquals("Gym", afterRotation.state().getValue().content.query);
         assertEquals(TaskManagementUiState.Mode.SORT, afterRotation.state().getValue().content.mode);
+        assertEquals(4, afterRotation.state().getValue().content.weekday);
         assertTrue(afterRotation.state().getValue().content.expandedCardKeys.contains(cardKey));
         afterRotation.onCleared();
+    }
+
+    @Test public void legacySharedWeekdayMigratesLocallyBeforeControlsAreRewritten() {
+        for (TaskManagementUiState.Mode mode : TaskManagementUiState.Mode.values()) {
+            for (Integer local : java.util.Arrays.asList(null, 0, 6)) {
+                SavedStateHandle handle = new SavedStateHandle();
+                Bundle presentation = new Bundle();
+                presentation.putString("mode", mode.name());
+                presentation.putInt("weekday", 3);
+                if (local != null) presentation.putInt("sort_weekday", local);
+                handle.set("all_tasks_filter", presentation);
+                Bundle shared = new Bundle();
+                shared.putInt("weekday", 4);
+                shared.putString("query", "Gym");
+                shared.putBoolean("priorityOrder", false);
+                handle.set("task_list_controls", shared);
+                TaskManagementViewModel management = newTaskManagementViewModel(handle);
+                int expected = local == null ? 4 : local;
+                var content = management.state().getValue().content;
+                assertEquals(expected, content.presentation.sortWeekday);
+                assertEquals(mode == TaskManagementUiState.Mode.SORT ? expected : 0, content.weekday);
+                assertEquals("Gym", content.query);
+                assertEquals(Boolean.FALSE, content.presentation.priorityOrder);
+                assertFalse(((Bundle) handle.get("task_list_controls")).containsKey("weekday"));
+                management.dispatch(TaskManagementAction.modeChanged(TaskManagementUiState.Mode.LIST));
+                management.dispatch(TaskManagementAction.resetFilters());
+                management.dispatch(TaskManagementAction.modeChanged(TaskManagementUiState.Mode.SORT));
+                assertEquals(expected, management.state().getValue().content.weekday);
+                management.dispatch(TaskManagementAction.resetFilters());
+                assertEquals(0, management.state().getValue().content.weekday);
+                management.onCleared();
+            }
+        }
+        SavedStateHandle oldest = new SavedStateHandle();
+        Bundle presentation = new Bundle();
+        presentation.putInt("weekday", 3);
+        oldest.set("all_tasks_filter", presentation);
+        TaskManagementViewModel management = newTaskManagementViewModel(oldest);
+        assertEquals(0, management.state().getValue().content.weekday);
+        management.dispatch(TaskManagementAction.modeChanged(TaskManagementUiState.Mode.SORT));
+        assertEquals(3, management.state().getValue().content.weekday);
+        management.onCleared();
     }
 
     @Test public void managementCommandIsReprojectedThroughRoomWithoutABrokerSignal() {
@@ -1468,6 +1536,35 @@ public final class PresentationStateRobolectricTest {
             assertEquals(Boolean.TRUE, handle.get("task_list_scope_all"));
         } finally {
             management.onCleared();
+        }
+    }
+
+    @Test public void acknowledgedRestoredRequestCannotConfirmAnotherDeletionAfterSecondRestore() {
+        TaskId next = tasks.catalog.create.execute(TaskDefinition.basic("Nächste", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, Collections.emptyList()));
+        SavedStateHandle handle = new SavedStateHandle();
+        var original = newTaskManagementViewModel(handle);
+        original.dispatch(TaskManagementAction.deleteRequested(TaskId.of("first"), "Erste"));
+        String oldId = original.state().getValue().firstRequest().id;
+        original.onCleared();
+
+        // A legacy checkpoint has the pending request but a stale sequence.
+        handle.set("all_tasks_request_sequence", 0L);
+        var restored = newTaskManagementViewModel(handle);
+        restored.dispatch(TaskManagementAction.acknowledgeRequest(oldId));
+        assertNull(restored.state().getValue().firstRequest());
+        restored.onCleared();
+
+        var reopened = newTaskManagementViewModel(handle);
+        try {
+            reopened.dispatch(TaskManagementAction.deleteRequested(next, "Nächste"));
+            var pending = reopened.state().getValue().firstRequest();
+            reopened.dispatch(TaskManagementAction.confirmDelete(oldId));
+            assertNotNull(repository.catalog.findTask(next));
+            assertSame(pending, reopened.state().getValue().firstRequest());
+            assertEquals("all-tasks:2", pending.id);
+        } finally {
+            reopened.onCleared();
         }
     }
 
@@ -1592,6 +1689,11 @@ public final class PresentationStateRobolectricTest {
                 return () -> { };
             }
         };
+        return newViewModel(handle, worker, calendar);
+    }
+
+    private TodayViewModel newViewModel(SavedStateHandle handle, AbstractExecutorService worker,
+                                       CalendarDataSource calendar) {
         if (invalidationSource != null) invalidationSource.close();
         calendarInvalidations = new CalendarInvalidationSource(calendar);
         clockInvalidations = newClockInvalidations();
@@ -1612,8 +1714,8 @@ public final class PresentationStateRobolectricTest {
     private AppShellViewModel newShellViewModel(SavedStateHandle handle) {
         if (invalidationSource == null)
             throw new IllegalStateException("Today invalidation source must exist first");
-        return new AppShellViewModel(new AppAppearance(preferences, clock,
-                new SystemZoneIdProvider(), invalidationSource), logger, handle, new DirectExecutor(), Runnable::run);
+        return new AppShellViewModel(new AppAppearance(preferences, clockInvalidations, invalidationSource),
+                logger, handle, new DirectExecutor(), Runnable::run);
     }
 
     private TaskManagementViewModel newTaskManagementViewModel(SavedStateHandle handle,
@@ -1640,15 +1742,15 @@ public final class PresentationStateRobolectricTest {
                     clockInvalidations, Runnable::run);
         }
         return new TaskManagementViewModel(tasks.catalog.loadTaskCatalog, tasks.catalog.update, tasks.catalog.moveScheduleEntry,
-                tasks.catalog.moveTaskStep, tasks.catalog.swapTaskSteps, tasks.catalog.delete,
+                tasks.catalog.transferTaskSteps, tasks.catalog.delete,
                 new AndroidUiTextProvider(context), handle, new DirectExecutor(),
                 invalidationSource, Runnable::run, navigator, list);
     }
 
     private TaskEditorViewModel newEditorViewModel(SavedStateHandle handle,
                                                     AbstractExecutorService worker) {
-        return new TaskEditorViewModel(tasks.catalog, tasks.flows, tasks.today, clock, logger,
-                new AndroidUiTextProvider(context), handle, worker, null, sessionDirectory());
+        return new TaskEditorViewModel(tasks.catalog, tasks.currentDay(() -> { }), clock, logger,
+                new AndroidUiTextProvider(context), handle, worker, sessionDirectory());
     }
 
     private java.io.File sessionDirectory() {
@@ -1656,7 +1758,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     private ClockInvalidationSource newClockInvalidations() {
-        return new ClockInvalidationSource(clock, new SystemZoneIdProvider(), observer -> {
+        return TestClockSignals.utc(clock, observer -> {
             clockTick = observer;
             return () -> {
                 if (clockTick == observer) clockTick = null;

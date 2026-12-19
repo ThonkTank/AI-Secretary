@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.agent;
 
+import de.thonktank.autosecretary.Utf16;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -45,6 +46,8 @@ final class AssistantPrompt {
     private static final Pattern EXPLICIT_RENAME = Pattern.compile(
             "^(?:bitte\\s+)?benenn(?:e)?\\s+(?:die Aufgabe\\s+)?(.+?)\\s+in\\s+(.+?)\\s+um[.!]?\\s*$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final int MAX_MODEL_STEPS = 100;
+    private static final int MAX_MODEL_STEP_TITLE = 240;
     private static final String CHOOSE = "Welche Aufgabe meinst du? Nenne bitte die Kennung:";
     private final List<AgentConversationStore.Message> history;
     private final AssistantTaskLookup tasks;
@@ -90,7 +93,7 @@ final class AssistantPrompt {
                 }
             }
             visible.add(candidate);
-            catalogContext.append('\n').append(line, 0, Math.min(line.length(), room));
+            catalogContext.append('\n').append(Utf16.prefix(line, room));
         }
     }
 
@@ -217,8 +220,11 @@ final class AssistantPrompt {
             JSONArray steps = result.getJSONArray("schritte");
             List<String> labels = new ArrayList<>();
             for (int i = 0; i < steps.length(); i++) labels.add(steps.getString(i));
-            op.put("kind", "CREATE").put("definition", AgentJsonCodec.definition(
-                    TaskDefinition.basic(name, TaskSlot.LATER, Recurrence.ONCE, 1, 0, labels)));
+            TaskDefinition created = TaskDefinition.basic(name, TaskSlot.LATER, Recurrence.ONCE, 1, 0, labels);
+            if (created.steps.size() > MAX_MODEL_STEPS)
+                throw new IllegalArgumentException("Eine neue Aufgabe darf höchstens 100 Schritte haben.");
+            for (var step : created.steps) requireModelStepLength(step.text);
+            op.put("kind", "CREATE").put("definition", AgentJsonCodec.definition(created));
             summary = "Aufgabe „" + name + "“ anlegen";
         } else {
             String action = result.has("umbenennen") ? "umbenennen" : result.has("ergänzen") ? "ergänzen" : "löschen";
@@ -235,16 +241,14 @@ final class AssistantPrompt {
             Name selected = null;
             if (matches.size() == 1) selected = matches.get(0);
             else {
-                StringBuilder choices = new StringBuilder(CHOOSE);
                 for (Name task : matches) {
                     String ref = "#" + task.id;
                     if (mentionsRef(userInput, ref)) {
                         if (selected != null) return reply("Bitte wähle für diese Änderung genau eine Kennung.");
                         selected = task;
                     }
-                    choices.append("\n").append(task.title).append(" · ").append(task.slot).append(" · ").append(ref);
                 }
-                if (selected == null) return reply(choices.substring(0, Math.min(choices.length(), 7900)));
+                if (selected == null) return reply(choices(matches));
             }
             if (!userInput.equals(question) && !mentionsRef(userInput, "#" + selected.id))
                 return reply("Die ausgewählte Aufgabe hat sich geändert. Welche Aufgabe meinst du jetzt?");
@@ -266,6 +270,9 @@ final class AssistantPrompt {
                 } else {
                     String step = result.getString("schritt");
                     TaskDefinition basic = TaskDefinition.basic("Schritt", TaskSlot.LATER, Recurrence.ONCE, 1, 0, List.of(step));
+                    if (basic.steps.isEmpty())
+                        throw new IllegalArgumentException("Der neue Schritt darf nicht leer sein.");
+                    requireModelStepLength(basic.steps.get(0).text);
                     definition.getJSONArray("steps").put(AgentJsonCodec.definition(basic).getJSONArray("steps").getJSONObject(0));
                     summary += "um „" + step + "“ ergänzen";
                 }
@@ -274,6 +281,26 @@ final class AssistantPrompt {
         }
         return reply("Soll ich diese Änderung übernehmen?").put("proposal", new JSONObject()
                 .put("id", proposalId).put("summary", summary).put("operations", new JSONArray().put(op)));
+    }
+
+    // A follow-up resolves the original command from the complete reference at the end of a line.
+    private static String choices(List<Name> matches) {
+        String more = "\nWeitere Treffer passen nicht in diese Auswahl.";
+        StringBuilder text = new StringBuilder(CHOOSE);
+        for (Name task : matches) {
+            String line = "\n" + task.title + " · " + task.slot + " · #" + task.id;
+            if (text.length() + line.length() > AgentJsonCodec.MAX_MESSAGE_LENGTH - more.length()) {
+                text.append(more);
+                break;
+            }
+            text.append(line);
+        }
+        return text.toString();
+    }
+
+    private static void requireModelStepLength(String normalizedTitle) {
+        if (normalizedTitle.length() > MAX_MODEL_STEP_TITLE)
+            throw new IllegalArgumentException("Ein neuer Schritttitel darf höchstens 240 Zeichen haben.");
     }
 
     private AssistantDay day() {

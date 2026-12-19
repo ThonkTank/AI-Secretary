@@ -80,12 +80,78 @@ public final class StepQuickEditRobolectricTest {
         assertEquals(before, snapshot("tasks", "task_schedule_entries", "stats", "reward_bookings", "timer_sessions"));
     }
 
+    @Test public void amountChangePreservesIndependentPausesAndClearsObsoleteColumns() {
+        seed();
+        var original = cases.today.editStep.load(execution).definition();
+        var sql = db.getOpenHelper().getWritableDatabase();
+        sql.execSQL("UPDATE occurrence_steps SET restTimerMode='CUSTOM',restTimerSeconds=45");
+        sql.execSQL("UPDATE task_steps SET restTimerMode='CUSTOM',restTimerSeconds=90");
+        var sets = definition(original, original.text, StepAmount.setsReps(5, 8),
+                original.prescription.rest, original.note, 0, 0);
+        assertFalse(cases.today.editStep.save(execution, original, sets));
+        assertEquals(new StepPrescription(sets.prescription.amount, RestTimerPolicy.custom(45)),
+                repository.steps.findOccurrenceStep(execution).prescription);
+        assertEquals(new StepPrescription(sets.prescription.amount, RestTimerPolicy.custom(90)),
+                repository.steps.findTemplate(source).prescription);
+
+        var current = cases.today.editStep.load(execution).definition();
+        var duration = definition(current, current.text, StepAmount.duration(30),
+                RestTimerPolicy.off(), current.note, 0, 0);
+        cases.today.editStep.save(execution, current, duration);
+        for (String table : List.of("occurrence_steps", "task_steps"))
+            assertEquals("1", value("SELECT COUNT(*) FROM " + table + " WHERE plannedSets IS NULL AND "
+                    + "plannedReps IS NULL AND plannedDurationSeconds=30 AND restTimerMode='OFF' AND restTimerSeconds IS NULL"));
+    }
+
+    @Test public void newlyPausedTimerOnAnotherOfferProtectsTheEntireRuntimeStep() {
+        seedFlow();
+        cases.today.materializeDue.execute();
+        cases.flows.startFlowCandidate.execute(value("SELECT id FROM flow_candidates LIMIT 1"), null);
+        String runtime = value("SELECT id FROM flow_run_steps WHERE state='AVAILABLE'");
+        String selected = value("SELECT id FROM occurrence_steps WHERE flowRunStepId='" + runtime + "'");
+        var opened = cases.today.editStep.load(selected);
+        assertFalse(opened.prescriptionProtected);
+        var other = db.steps().occurrenceStep(selected);
+        other.id = "second-offer";
+        db.steps().insertOccurrenceSteps(List.of(other));
+        db.timers().put(new TimerSessionEntity("timer", other.id, "Pause", "REST", "PAUSED",
+                60, 32000, 90000, 120000, 1234, false, 7));
+        assertTrue(cases.today.editStep.load(runtime).prescriptionProtected);
+        assertTrue(cases.today.editStep.save(selected, opened.definition(),
+                definition(opened.definition(), "Neu", StepAmount.duration(20), RestTimerPolicy.off(), "", 0, 0)));
+        assertEquals(StepAmount.duration(20), repository.steps.findTemplate(opened.source.id).prescription.amount);
+        assertEquals("NONE", db.steps().graphStep(runtime).amountKind);
+        for (String id : List.of(selected, other.id)) {
+            assertEquals("NONE", db.steps().occurrenceStep(id).amountKind);
+            assertEquals("Neu", db.steps().occurrenceStep(id).text);
+        }
+    }
+
+    @Test public void removalRefusesUnrelatedTemplatesArchivedTasksAndLinkedRuntimeIdentities() {
+        TaskId task = seed();
+        String id = execution;
+        String template = source;
+        seedFlow();
+        var sql = db.getOpenHelper().getWritableDatabase();
+        sql.execSQL("UPDATE occurrence_steps SET sourceTemplateId=? WHERE id=?", new Object[]{source, id});
+        assertEquals(RemoveTodayStep.Result.UNAVAILABLE, cases.today.removeTodayStep.execute(id));
+        sql.execSQL("UPDATE occurrence_steps SET sourceTemplateId=?,flowRunStepId='absent' WHERE id=?",
+                new Object[]{template, id});
+        assertEquals(RemoveTodayStep.Result.UNAVAILABLE, cases.today.removeTodayStep.execute(id));
+        sql.execSQL("UPDATE occurrence_steps SET flowRunStepId=NULL WHERE id=?", new Object[]{id});
+        sql.execSQL("UPDATE tasks SET archived=1 WHERE id=?", new Object[]{task.value});
+        assertEquals(RemoveTodayStep.Result.UNAVAILABLE, cases.today.removeTodayStep.execute(id));
+        assertNotNull(db.steps().template(template));
+        assertNotNull(db.steps().template(source));
+        assertNotNull(db.steps().occurrenceStep(id));
+    }
+
     @Test public void progressArrivingAfterOpenDefersPrescriptionAndKeepsEarnedHistory() {
         seed();
         EditableStep opened = cases.today.editStep.load(execution);
         assertFalse(opened.prescriptionProtected);
-        cases.today.recordSetResult.execute(execution, new SetResult(10));
-        List<String> before = snapshot("repetition_results", "reward_bookings", "reward_assignments", "stats", "combo_progress");
+        cases.today.steps.recordSetResult(execution, new SetResult(10));
+        List<String> before = snapshot("repetition_results", "reward_bookings", "stats", "combo_progress");
         assertTrue(cases.today.editStep.save(execution, opened.definition(),
                 definition(opened.definition(), "Neu", StepAmount.duration(75), RestTimerPolicy.off(), "Neue Notiz", 0, 0)));
         OccurrenceStep changed = repository.steps.findOccurrenceStep(execution);
@@ -93,11 +159,11 @@ public final class StepQuickEditRobolectricTest {
         assertEquals("Neu", changed.text); assertEquals("Neue Notiz", changed.note);
         assertEquals(List.of(10), changed.repetitionProgress.repetitions());
         assertEquals(StepAmount.duration(75), repository.steps.findTemplate(source).prescription.amount);
-        assertEquals(before, snapshot("repetition_results", "reward_bookings", "reward_assignments", "stats", "combo_progress"));
+        assertEquals(before, snapshot("repetition_results", "reward_bookings", "stats", "combo_progress"));
     }
 
     @Test public void completedExecutionKeepsItsCompletionAndPrescription() {
-        seed(); cases.today.finishStepForToday.execute(execution);
+        seed(); cases.today.steps.finishStepForToday(execution);
         EditableStep opened = cases.today.editStep.load(execution);
         assertTrue(opened.prescriptionProtected);
         assertTrue(cases.today.editStep.save(execution, opened.definition(),
@@ -110,7 +176,7 @@ public final class StepQuickEditRobolectricTest {
         seed();
         for (String state : List.of("RUNNING", "PAUSED", "FINISHED")) {
             db.timers().put(new TimerSessionEntity("timer", execution, "Rudern", "REST", state,
-                    60, 32000, 90000, 120000, 1234, false));
+                    60, 32000, 90000, 120000, 1234, false, 7));
             EditableStep opened = cases.today.editStep.load(execution);
             List<String> before = snapshot("timer_sessions");
             assertTrue(opened.prescriptionProtected);
@@ -173,13 +239,13 @@ public final class StepQuickEditRobolectricTest {
 
     @Test public void editActionFallsBackForCompletedOrphanAndSavesOnlyItsNote() {
         seed();
-        cases.today.recordSetResult.execute(execution, new SetResult(10));
-        cases.today.finishStepForToday.execute(execution);
+        cases.today.steps.recordSetResult(execution, new SetResult(10));
+        cases.today.steps.finishStepForToday(execution);
         db.steps().deleteTemplate(source);
         assertThrows(IllegalArgumentException.class, () -> cases.today.editStep.load(execution));
         OccurrenceStep before = repository.steps.findOccurrenceStep(execution);
         mount(new SavedStateHandle()); idle();
-        List<String> history = snapshot("repetition_results", "reward_bookings", "reward_assignments",
+        List<String> history = snapshot("repetition_results", "reward_bookings",
                 "stats", "combo_progress", "timer_sessions");
         model.dispatch(TodayAction.editStep(execution)); idle();
         assertNull(stepDraft());
@@ -193,7 +259,7 @@ public final class StepQuickEditRobolectricTest {
         assertEquals("Nur Notiz\nErledigt mit 40 kg", after.note);
         assertEquals(before.done, after.done);
         assertEquals(before.prescription, after.prescription);
-        assertEquals(history, snapshot("repetition_results", "reward_bookings", "reward_assignments",
+        assertEquals(history, snapshot("repetition_results", "reward_bookings",
                 "stats", "combo_progress", "timer_sessions"));
     }
 
@@ -226,7 +292,7 @@ public final class StepQuickEditRobolectricTest {
         seed();
         if (orphan) db.steps().deleteTemplate(source);
         List<String> before = snapshot("tasks", "task_steps", "occurrence_steps", "repetition_results",
-                "reward_bookings", "reward_assignments", "stats", "combo_progress", "timer_sessions");
+                "reward_bookings", "stats", "combo_progress", "timer_sessions");
         // This is the old on-device payload, not a round trip through today's serializer.
         Bundle note = new Bundle();
         note.putString("id", execution);
@@ -247,13 +313,13 @@ public final class StepQuickEditRobolectricTest {
         assertEquals("Vorheriger Schreibfehler", restored.error);
         assertFalse(restored.saving);
         assertEquals(before, snapshot("tasks", "task_steps", "occurrence_steps", "repetition_results",
-                "reward_bookings", "reward_assignments", "stats", "combo_progress", "timer_sessions"));
+                "reward_bookings", "stats", "combo_progress", "timer_sessions"));
 
         model.cancelStepDialog();
         assertNull(model.state().getValue().stepDialog);
         assertNull(handle.get("today.stepDialog"));
         assertEquals(before, snapshot("tasks", "task_steps", "occurrence_steps", "repetition_results",
-                "reward_bookings", "reward_assignments", "stats", "combo_progress", "timer_sessions"));
+                "reward_bookings", "stats", "combo_progress", "timer_sessions"));
     }
 
     @Test public void missingStepActionReportsErrorWithoutOpeningNote() {
@@ -569,7 +635,7 @@ public final class StepQuickEditRobolectricTest {
         mount(new SavedStateHandle());
         model.dispatch(TodayAction.createStep(occurrence)); idle();
         changeStep(createDraft(), EditorStepChange.title("Noch nicht speichern"));
-        cases.today.complete.execute(occurrence);
+        cases.today.occurrences.completeOccurrence(occurrence);
         List<String> before = snapshot("task_steps", "occurrence_steps", "occurrences", "task_write_receipts");
         model.saveStepDialog(); idle();
         assertEquals("Noch nicht speichern", createDraft().step.text);
@@ -841,10 +907,10 @@ public final class StepQuickEditRobolectricTest {
         UiPreferences preferences = new UiPreferences(context, logger);
         invalidations = new PresentationInvalidationSource(new DatabaseInvalidationSource(db),
                 new CalendarInvalidationSource(calendar), new PreferenceInvalidationSource(preferences),
-                new ClockInvalidationSource(clock, observer -> () -> { }), Runnable::run);
+                TestClockSignals.utc(clock, observer -> () -> { }), Runnable::run);
         AndroidUiTextProvider texts = new AndroidUiTextProvider(context);
         DashboardPresenter presenter = new DashboardPresenter(clock, cases.today.loadDashboard,
-                cases.today.materializeDue, new DashboardUiMapper(texts));
+                DashboardTexts.projection(texts), cases.currentDay(() -> { }));
         model = new TodayViewModel(cases.today, cases.catalog, presenter, calendar, preferences, clock,
                 logger, texts, invalidations, handle, worker, Runnable::run);
     }

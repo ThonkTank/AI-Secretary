@@ -8,7 +8,7 @@ import org.junit.Test;
 import java.time.LocalTime;
 
 import de.thonktank.autosecretary.domain.model.TaskSlot;
-import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.presentation.DashboardTexts;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
 import androidx.test.core.app.ApplicationProvider;
 import org.junit.runner.RunWith;
@@ -40,7 +40,7 @@ public final class DayPaletteTest {
     }
 
     @Test public void softTimesRemainProse() {
-        DashboardUiMapper mapper = new DashboardUiMapper(new AndroidUiTextProvider(
+        DashboardTexts mapper = new DashboardTexts(new AndroidUiTextProvider(
                 ApplicationProvider.getApplicationContext()));
         assertEquals("um die Mittagszeit", mapper.softTime(TaskSlot.MIDDAY, false));
         assertEquals("fortlaufend, bis die Bedingung erfüllt ist", mapper.softTime(TaskSlot.LATER, true));

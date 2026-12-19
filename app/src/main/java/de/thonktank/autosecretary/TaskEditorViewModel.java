@@ -9,15 +9,13 @@ import androidx.lifecycle.ViewModel;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.lifecycle.viewmodel.CreationExtras;
 
-import de.thonktank.autosecretary.domain.model.TaskDetails;
 import de.thonktank.autosecretary.domain.model.TaskEditConflict;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.usecase.CatalogUseCases;
-import de.thonktank.autosecretary.domain.usecase.FlowUseCases;
-import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
 import de.thonktank.autosecretary.editor.TaskEditorStateReducer;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
+import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 
 import java.io.File;
@@ -42,12 +40,10 @@ public final class TaskEditorViewModel extends ViewModel {
     private static final String SAVED_REQUEST_SEQUENCE = "editor_request_sequence";
 
     private final CatalogUseCases catalog;
-    private final FlowUseCases flows;
-    private final TodayUseCases today;
+    private final CurrentDayPreparation currentDay;
     private final Clock clock;
     private final AppLogger logger;
     private final UiTextProvider texts;
-    private final FlowWakeScheduler wakeScheduler;
     private final SavedStateHandle savedState;
     private final ExecutorService worker;
     private final TaskEditorRequestSavedStateAdapter requestAdapter =
@@ -67,20 +63,17 @@ public final class TaskEditorViewModel extends ViewModel {
     private static final String SESSION_ID = "session_id";
     private static final String CREATION_REQUEST = "creation_request";
 
-    TaskEditorViewModel(CatalogUseCases catalog, FlowUseCases flows, TodayUseCases today,
+    TaskEditorViewModel(CatalogUseCases catalog, CurrentDayPreparation currentDay,
                         Clock clock, AppLogger logger, UiTextProvider texts,
-                        SavedStateHandle savedState, ExecutorService worker,
-                        FlowWakeScheduler wakeScheduler, File sessionDirectory) {
+                        SavedStateHandle savedState, ExecutorService worker, File sessionDirectory) {
         this.sessionDirectory = sessionDirectory;
         this.catalog = catalog;
-        this.flows = flows;
-        this.today = today;
+        this.currentDay = currentDay;
         this.clock = clock;
         this.logger = logger;
         this.texts = texts;
         this.savedState = savedState;
         this.worker = worker;
-        this.wakeScheduler = wakeScheduler;
         reference = savedState.get(SAVED_EDITOR);
         List<TaskEditorRequest> requests = requestAdapter.decode(savedState.get(SAVED_REQUESTS));
         Long restoredSequence = savedState.get(SAVED_REQUEST_SEQUENCE);
@@ -90,6 +83,7 @@ public final class TaskEditorViewModel extends ViewModel {
         boolean restoring = reference != null && !reference.isEmpty();
         current = new TaskEditorScreenState(restoring ? EditorUiState.loading(null) : EditorUiState.closed(), requests);
         state = StateFlowKt.MutableStateFlow(current);
+        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         savedState.setSavedStateProvider(SAVED_EDITOR, this::checkpointForHost);
         if (restoring) {
             Bundle previous = reference;
@@ -208,14 +202,14 @@ public final class TaskEditorViewModel extends ViewModel {
         setContent(EditorUiState.loading(taskId));
         worker.execute(() -> {
             try {
-                TaskDetails details = catalog.loadTaskDetails.execute(TaskId.of(taskId));
+                var details = catalog.loadTaskCatalog.find(TaskId.of(taskId));
                 if (details == null) {
                     finish(key);
                     failLoad(generation, texts.text(R.string.error_task_missing),
                             new IllegalArgumentException("Missing task " + taskId));
                     return;
                 }
-                if (details.kind == de.thonktank.autosecretary.domain.model.TaskKind.FLOW) {
+                if (details.task.kind == de.thonktank.autosecretary.domain.model.TaskKind.FLOW) {
                     finish(key);
                     synchronized (lock) {
                         if (generation != openGeneration) return;
@@ -267,12 +261,10 @@ public final class TaskEditorViewModel extends ViewModel {
                 else catalog.saveTaskConfiguration.updateOnce(savingSession.getId(), TaskId.of(draft.taskId),
                         draft.baseline.definition(), draft.definition());
                 try {
-                    today.materializeDue.execute();
-                    flows.activateReadyFlows.execute();
-                    if (wakeScheduler != null) wakeScheduler.reschedule();
+                    currentDay.prepare();
                 } catch (RuntimeException runtimeError) {
                     logger.error("TaskEditorViewModel",
-                            "Task saved but flow activation refresh failed", runtimeError);
+                            "Task saved but current day refresh failed", runtimeError);
                 }
                 finish(key);
                 publishIfCurrent(generation, EditorUiState.closed());
@@ -435,13 +427,8 @@ public final class TaskEditorViewModel extends ViewModel {
         savedState.set(SAVED_REQUESTS, requestAdapter.encode(current.requests));
     }
 
-    private static long sequenceOf(String requestId) {
-        if (requestId == null || !requestId.startsWith("task-editor:")) return 0L;
-        try {
-            return Long.parseLong(requestId.substring("task-editor:".length()));
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
+    private static long sequenceOf(String id) {
+        return RequestSequence.number("task-editor:", id);
     }
 
     static TaskSlot defaultSlot(LocalTime time) {
@@ -485,10 +472,10 @@ public final class TaskEditorViewModel extends ViewModel {
                                               @NonNull CreationExtras extras) {
             if (!modelClass.isAssignableFrom(TaskEditorViewModel.class))
                 throw new IllegalArgumentException("Unsupported ViewModel " + modelClass);
-            return (T) new TaskEditorViewModel(container.catalog, container.flows,
-                    container.today, container.clock, container.logger,
+            return (T) new TaskEditorViewModel(container.catalog, container.currentDay,
+                    container.clock, container.logger,
                     container.texts, SavedStateHandleSupport.createSavedStateHandle(extras),
-                    workers.get(), container.flowWakeScheduler, new File(java.util.Objects.requireNonNull(
+                    workers.get(), new File(java.util.Objects.requireNonNull(
                             extras.get(ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY)).getNoBackupFilesDir(), "task-editor"));
         }
     }

@@ -11,21 +11,11 @@ import java.util.List;
 import java.util.Map;
 
 /** Named-column read adapter for the prepared schema-25 execution snapshot. */
-public final class FlowGraphSnapshotReader {
+final class FlowGraphSnapshotReader {
     private static final String GRAPH_COLUMNS = "id,taskId,startStepId,alreadyPaidTau,collected,cancelled";
     private final SupportSQLiteDatabase database;
 
     public FlowGraphSnapshotReader(SupportSQLiteDatabase database) { this.database = database; }
-
-    /** Call inside the caller's transaction so steps, waits and claims belong to one revision. */
-    public FlowGraphRun find(String runId) {
-        requireTransaction();
-        Object[] args = {runId};
-        try (Cursor header = database.query("SELECT " + GRAPH_COLUMNS + " FROM step_flow_runs WHERE id=?", args)) {
-            if (!header.moveToFirst()) return null;
-            return assemble(new Row(header), readChildren("runId=?", args));
-        }
-    }
 
     List<FlowGraphRunRecord> readRecords(String runFilter, Object[] args) {
         requireTransaction();
@@ -74,10 +64,9 @@ public final class FlowGraphSnapshotReader {
             Row row = new Row(cursor);
             while (cursor.moveToNext()) {
                 Children children = byRun.computeIfAbsent(row.text("runId"), ignored -> new Children());
-                StepPrescription prescription = new StepPrescription(StepAmount.fromStorage(
-                        StepAmountKind.fromStorage(row.text("amountKind")), row.optionalInt("plannedSets"),
-                        row.optionalInt("plannedReps"), row.optionalInt("plannedDurationSeconds")),
-                        RestTimerPolicy.fromStorage(row.text("restTimerMode"), row.optionalInt("restTimerSeconds")));
+                StepPrescription prescription = StoredPrescription.read(row.text("amountKind"), row.optionalInt("plannedSets"),
+                        row.optionalInt("plannedReps"), row.optionalInt("plannedDurationSeconds"),
+                        row.text("restTimerMode"), row.optionalInt("restTimerSeconds"));
                 FlowGraphDefinition.Node node = new FlowGraphDefinition.Node(row.text("sourceTemplateId"),
                         row.text("text"), prescription, row.text("note"), new FlowDelayPolicy(
                         FlowDelayPolicy.Mode.valueOf(row.text("delayMode")), row.number("defaultDelayMillis"),

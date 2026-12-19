@@ -41,8 +41,7 @@ public final class TaskDefinition {
                           Integer boundWeeks, Integer remainingCount, LocalDate deadlineOn,
                           String note, MissedOccurrenceMode missedOccurrenceMode,
                           List<TaskStepDefinition> steps) {
-        if (title == null || title.trim().isEmpty() || title.trim().length() > 120)
-            throw new IllegalArgumentException("Task title must contain 1 to 120 characters");
+        this.title = TaskTitle.requireValid(title);
         if (estimatedMinutes != null && estimatedMinutes < 1)
             throw new IllegalArgumentException("Estimated duration must be positive");
         if (fallbackSlot == null || recurrence == null || boundKind == null
@@ -86,7 +85,6 @@ public final class TaskDefinition {
                     step.prescription, step.note, step.activationKind)
                     : step);
         }
-        this.title = title.trim();
         this.estimatedMinutes = estimatedMinutes;
         this.fallbackSlot = fallbackSlot;
         this.recurrence = recurrence;
@@ -101,20 +99,6 @@ public final class TaskDefinition {
         this.note = note == null ? "" : note;
         this.missedOccurrenceMode = missedOccurrenceMode;
         this.steps = Collections.unmodifiableList(copied);
-    }
-
-    /** Returns the current editable values, including an exhausted schedule's zero balance. */
-    public static TaskDefinition from(Task task, List<TaskStepTemplate> templates,
-                                      List<TaskScheduleEntry> placements) {
-        if (placements.isEmpty()) throw new IllegalArgumentException("Task needs a schedule placement");
-        int times = 0;
-        for (TaskScheduleEntry entry : placements) times |= TimeOfDay.fromSlot(entry.slot).bit;
-        List<TaskStepDefinition> steps = new ArrayList<>();
-        for (TaskStepTemplate template : templates) steps.add(template.definition());
-        return new TaskDefinition(task.title, task.estimatedMinutes, placements.get(0).slot,
-                task.recurrence, task.intervalDays, task.weekdayMask, times, task.boundKind,
-                task.boundUntilOn, task.boundWeeks, task.remainingCount, task.deadlineOn, task.note,
-                task.missedOccurrenceMode, steps);
     }
 
     /** A zero balance describes an exhausted schedule. Setting a new limit requires a positive count. */

@@ -5,28 +5,33 @@ import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.FlowCandidate;
 import de.thonktank.autosecretary.domain.model.FlowTaskSheetPlacement;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Room adapter for flow definitions, runs, transitions and resources. */
 public final class RoomFlowRepository implements FlowRepository {
     private final FlowDao dao;
+    private final RoomIdQueries idQueries;
     private final FlowEntityMapper mapper = new FlowEntityMapper();
 
     public RoomFlowRepository(AppDatabase database) {
         this.dao = database.flows();
+        this.idQueries = new RoomIdQueries(database);
     }
     @Override public List<CapacityResource> capacityResources() {
-        List<CapacityResource> result = new ArrayList<>();
-        for (CapacityResourceEntity value : dao.capacityResources()) result.add(mapper.toDomain(value));
-        return result;
+        return mapResources(dao.capacityResources());
     }
-    @Override public CapacityResource findCapacityResource(String id) {
-        CapacityResourceEntity value = dao.capacityResource(id);
-        return value == null ? null : mapper.toDomain(value);
+    @Override public List<CapacityResource> capacityResourcesFor(List<String> ids) {
+        return mapResources(idQueries.byId(ids, dao::capacityResourcesFor));
+    }
+    private List<CapacityResource> mapResources(List<CapacityResourceEntity> resources) {
+        List<CapacityResource> result = new ArrayList<>();
+        for (CapacityResourceEntity value : resources) result.add(mapper.toDomain(value));
+        return result;
     }
     @Override public void putCapacityResource(CapacityResource value) {
         CapacityResourceEntity entity = mapper.toEntity(value);
@@ -40,9 +45,10 @@ public final class RoomFlowRepository implements FlowRepository {
         FlowCandidateEntity value = dao.flowCandidate(id);
         return value == null ? null : mapper.toDomain(value);
     }
-    @Override public FlowCandidate findFlowCandidateBySourceKey(String sourceKey) {
-        FlowCandidateEntity value = dao.flowCandidateBySourceKey(sourceKey);
-        return value == null ? null : mapper.toDomain(value);
+    @Override public Set<String> existingFlowSources(List<String> sourceKeys) {
+        Set<String> existing = new HashSet<>(idQueries.byId(sourceKeys, dao::pendingSources));
+        existing.addAll(idQueries.byId(sourceKeys, dao::startedSources));
+        return existing;
     }
     @Override public List<FlowCandidate> flowCandidates() {
         return mapCandidates(dao.flowCandidates());
@@ -51,18 +57,14 @@ public final class RoomFlowRepository implements FlowRepository {
         return mapCandidates(dao.flowCandidates(taskId.value));
     }
     @Override public void deleteFlowCandidate(String id) { dao.deleteFlowCandidate(id); }
-    @Override public void putFlowTaskSheetPlacement(FlowTaskSheetPlacement value) {
-        dao.putFlowTaskSheetPlacement(mapper.toEntity(value));
+    @Override public void insertPlacementIfAbsent(FlowTaskSheetPlacement value) {
+        dao.insertPlacementIfAbsent(mapper.toEntity(value));
     }
-    @Override public FlowTaskSheetPlacement findFlowTaskSheetPlacement(TaskId taskId,
-                                                                       TaskSlot slot) {
-        FlowTaskSheetPlacementEntity value = dao.flowTaskSheetPlacement(
-                taskId.value, slot.storageCode);
-        return value == null ? null : mapper.toDomain(value);
-    }
-    @Override public List<FlowTaskSheetPlacement> flowTaskSheetPlacements() {
+    @Override public List<FlowTaskSheetPlacement> flowTaskSheetPlacementsFor(Set<TaskId> taskIds) {
+        List<String> ids = new ArrayList<>();
+        for (TaskId id : taskIds) ids.add(id.value);
         List<FlowTaskSheetPlacement> result = new ArrayList<>();
-        for (FlowTaskSheetPlacementEntity value : dao.flowTaskSheetPlacements())
+        for (var value : idQueries.byId(ids, dao::flowTaskSheetPlacementsFor))
             result.add(mapper.toDomain(value));
         return result;
     }

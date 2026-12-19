@@ -30,6 +30,11 @@ public final class RewardReceipt {
         this.comboPointDelta = comboTotal;
     }
 
+    public static RewardReceipt of(RewardBooking booking) {
+        Target target = booking.target == RewardBooking.Target.HEAD ? Target.HEAD : Target.VESSEL;
+        return of(booking.transactionId, Collections.singletonList(booking), target);
+    }
+
     public static RewardReceipt of(String transactionId, List<RewardBooking> bookings,
                                    Target target) {
         if (bookings == null || bookings.isEmpty()) return none();

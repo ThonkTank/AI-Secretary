@@ -16,51 +16,46 @@ public final class TaskListFilter {
     public final Status status;
     public final Set<TaskSlot> slots;
     public final Set<Recurrence> recurrences;
-    public final int weekday;
 
     public TaskListFilter(String query, Status status, Set<TaskSlot> slots,
-                          Set<Recurrence> recurrences, int weekday) {
+                          Set<Recurrence> recurrences) {
         this.query = query == null ? "" : query;
         this.status = status == null ? Status.ACTIVE : status;
         this.slots = Collections.unmodifiableSet(copySlots(slots));
         this.recurrences = Collections.unmodifiableSet(copyRecurrences(recurrences));
-        this.weekday = weekday < 0 || weekday > 7 ? 0 : weekday;
     }
 
     public boolean active() {
         return !query.trim().isEmpty() || !slots.isEmpty() || !recurrences.isEmpty()
-                || weekday != 0 || status != Status.ACTIVE;
+                || status != Status.ACTIVE;
     }
 
     public static TaskListFilter defaults() {
         return new TaskListFilter("", Status.ACTIVE, Collections.emptySet(),
-                Collections.emptySet(), 0);
+                Collections.emptySet());
     }
 
     public TaskListFilter withQuery(String value) {
-        return copy(value, status, slots, recurrences, weekday);
+        return copy(value, status, slots, recurrences);
     }
     public TaskListFilter withStatus(Status value) {
-        return copy(query, value, slots, recurrences, weekday);
+        return copy(query, value, slots, recurrences);
     }
     public TaskListFilter withSlots(Set<TaskSlot> value) {
-        return copy(query, status, value, recurrences, weekday);
+        return copy(query, status, value, recurrences);
     }
     public TaskListFilter withRecurrences(Set<Recurrence> value) {
-        return copy(query, status, slots, value, weekday);
-    }
-    public TaskListFilter withWeekday(int value) {
-        return copy(query, status, slots, recurrences, value);
+        return copy(query, status, slots, value);
     }
 
     public TaskListFilter resetVisibleFilters() {
         return copy(query, Status.ACTIVE, Collections.emptySet(),
-                Collections.emptySet(), 0);
+                Collections.emptySet());
     }
 
     private TaskListFilter copy(String query, Status status,
-                                Set<TaskSlot> slots, Set<Recurrence> recurrences, int weekday) {
-        return new TaskListFilter(query, status, slots, recurrences, weekday);
+                                Set<TaskSlot> slots, Set<Recurrence> recurrences) {
+        return new TaskListFilter(query, status, slots, recurrences);
     }
 
     private static EnumSet<TaskSlot> copySlots(Set<TaskSlot> values) {
@@ -77,11 +72,11 @@ public final class TaskListFilter {
         if (this == other) return true;
         if (!(other instanceof TaskListFilter)) return false;
         TaskListFilter value = (TaskListFilter) other;
-        return weekday == value.weekday && query.equals(value.query) && status == value.status
+        return query.equals(value.query) && status == value.status
                 && slots.equals(value.slots) && recurrences.equals(value.recurrences);
     }
 
     @Override public int hashCode() {
-        return Objects.hash(query, status, slots, recurrences, weekday);
+        return Objects.hash(query, status, slots, recurrences);
     }
 }

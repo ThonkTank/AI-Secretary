@@ -37,7 +37,12 @@ public final class TaskListStateOwner {
         awaitingRestoredScope = all == null && selected != null;
     }
 
-    /** Restore filters from the original catalog checkpoint, which also holds management-only choices. */
+    /** Read before bindControls rewrites the old shared checkpoint. */
+    @Nullable public synchronized Integer legacyWeekday() {
+        return TaskListSavedControls.legacyWeekday(saved.get(CONTROLS));
+    }
+
+    /** Restore shared filters from the original catalog checkpoint. */
     public synchronized void bindControls(TaskListFilter restored, Boolean order, boolean activeOnly,
                                           BiConsumer<TaskListFilter, Boolean> changed) {
         Bundle own = saved.get(CONTROLS);

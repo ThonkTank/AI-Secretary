@@ -5,21 +5,38 @@
 Timer gehören zu einem konkreten Occurrence-Schritt. Ein Dauer-Schritt verwendet weiterhin
 `StepAmount.Duration`; der Benutzer startet seinen Countdown in der Today-Fokuskarte und schließt
 den Schritt nach Ablauf weiterhin manuell ab. Ein `SETS_REPS`-Schritt startet nach jedem
-gespeicherten, noch nicht letzten Satz eine Pause. Korrekturen vorhandener Satzwerte starten keine
-Pause. Während einer laufenden oder pausierten Satzpause ist die Eingabe des nächsten Satzes
+regulär gespeicherten, noch nicht letzten Satz eine Pause, sofern die Pausenpolicy nicht `OFF` ist.
+Korrekturen vorhandener Satzwerte und die kompakte Planwert-Advance-Aktion starten keine Pause. Während einer laufenden oder pausierten Satzpause ist die Eingabe des nächsten Satzes
 gesperrt; die Pause kann jederzeit übersprungen werden.
 
 Die Pausenlänge ist pro Schritt `INHERIT`, `CUSTOM` oder `OFF`. Neue und migrierte
-`SETS_REPS`-Schritte erben die globale Options-Vorgabe von 60 Sekunden. Andere Mengenarten sind
+`SETS_REPS`-Schritte verwenden beim Neusatz die jeweils aktuelle globale Options-Vorgabe
+(Initialwert 60 Sekunden). Andere Mengenarten sind
 immer `OFF`. Dauerwerte werden im Editor als Minuten und Sekunden eingegeben.
 
 ## Laufzeitvertrag
 
 Jeder Countdown wird als unabhängige `timer_sessions`-Zeile in Room gespeichert. Mehrere Schritte
-können parallel laufen; ein zweiter Start desselben Timer-Typs auf demselben Schritt ist
-idempotent. Laufende Timer verwenden `elapsedRealtime` im aktuellen Boot und zusätzlich eine
-Epoch-Deadline zur Rekonstruktion nach Prozessende, Paketaktualisierung oder Neustart. Pause,
-Fortsetzen, Zurücksetzen und Überspringen werden ebenfalls persistiert.
+können parallel laufen; ein zweiter Start desselben Timer-Typs auf demselben Schritt lässt eine
+laufende oder pausierte Sitzung unverändert. Eine beendete Sitzung wird beim Neustart durch eine
+neue Sitzungs-ID ersetzt. Eine laufende Sitzung speichert die monotone Deadline zusammen mit
+`Settings.Global.BOOT_COUNT`. Im selben Boot gilt `elapsedRealtime` auch nach Prozessende,
+Paketaktualisierung und Wandzeitänderungen. Bei anderem Boot oder fehlender Kennung in
+Altzeilen wird die Restzeit einmal aus der Epoch-Deadline bestimmt. Ist sie positiv, werden
+neue monotone Deadline und Bootkennung gemeinsam gespeichert. Die Epoch-Deadline bleibt
+zur Erkennung verspäteter Alarme unverändert. Bei Fälligkeit endet die Sitzung genau einmal.
+Ohne lesbare aktuelle Kennung oder erfolgreichen Prozesscache bleibt die Wiederherstellung
+ausstehend. Die Fokuskarte zeigt dann einen Prüfstatus statt einer Restzeit. Die Sitzung
+tickt nicht und bleibt zurücksetzbar. Eine solche Satzpause hat bei der Anzeige Vorrang,
+sperrt die nächste Eingabe und lässt sich weiterhin überspringen. Beim Wechsel in den
+Vordergrund versucht der TimerManager die ausstehende Wiederherstellung erneut.
+Ein neuer Satz mit notwendiger Pause kann dann nicht gebucht werden. Pause,
+Fortsetzen, Zurücksetzen und Überspringen werden ebenfalls persistiert. Der reguläre Neusatzbefehl
+prüft laufende oder pausierte REST-Sitzungen in seiner Ausführungstransaktion und schreibt die
+notwendige neue Pause gemeinsam mit Fortschritt und XP. Erst der erfolgreiche äußerste Commit
+übergibt die konkrete Sitzungs-ID für die Plattformplanung; die Übernahme prüft erneut den
+persistierten Zustand und die lebende Ausführungs-ID. Eine verzögerte Plattformqueue ändert daher
+weder die fachliche Zulassung noch die Wiederanlaufbarkeit.
 
 Android `AlarmManager` übernimmt das Ende außerhalb des Vordergrunds. Exakte Alarme werden genutzt,
 wenn die Sonderfreigabe vorhanden ist; ansonsten wird ein weniger genauer Alarm geplant und im
@@ -29,6 +46,12 @@ Vibration sowie einmalig eine Animation an der Schrittzeile. Es gibt bewusst kei
 Fehlende Benachrichtigungs- oder Exaktalarm-Freigaben verhindern weder App-Start noch Timer-Start.
 Die App weist auf die eingeschränkte Zuverlässigkeit hin und bietet die Android-Freigaben an.
 Ein abgelaufener Timer schließt fachlich niemals selbst einen Schritt ab.
+
+Nach dem Commit behandelt `TimerPlatform` Fehler beim Planen, Abmelden und Benachrichtigen
+unabhängig voneinander. Scheitert die Alarmplanung, tickt die Sitzung im Vordergrund weiter.
+Beim nächsten Wechsel in den Vordergrund prüft `TimerManager` die gespeicherte Sitzung erneut
+und versucht die Planung für weiterhin laufende Timer. Ein angenommener ungenauer Alarm
+braucht keinen zweiten Auftrag. Nach Prozessende gilt die normale Rekonstruktion aus Room.
 
 ### Abschluss und Wiederanlauf
 

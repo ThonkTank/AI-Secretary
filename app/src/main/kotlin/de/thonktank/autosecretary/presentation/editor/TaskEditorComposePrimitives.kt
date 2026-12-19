@@ -240,11 +240,12 @@ internal fun ChipFlow(
 internal fun ErrorText(
     @StringRes text: Int,
     palette: DayPalette,
+    vararg formatArgs: Any,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(10.dp)
     EditorText(
-        stringResource(text),
+        stringResource(text, *formatArgs),
         Color.argb(palette.bad),
         14,
         modifier

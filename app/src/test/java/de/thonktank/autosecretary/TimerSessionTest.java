@@ -18,7 +18,8 @@ public final class TimerSessionTest {
         assertEquals(TimerSession.State.PAUSED, paused.state);
         assertEquals(31_000, paused.remainingAt(9_000_000));
 
-        TimerSession resumed = paused.resumed(4_000_000, 8_000_000);
+        TimerSession resumed = paused.resumed(4_000_000, 8_000_000, 8);
+        assertEquals(Integer.valueOf(8), resumed.bootCount);
         assertEquals(TimerSession.State.RUNNING, resumed.state);
         assertEquals(4_031_000, resumed.targetElapsedRealtime);
         assertEquals(8_031_000, resumed.targetEpochMillis);
@@ -37,6 +38,6 @@ public final class TimerSessionTest {
     private static TimerSession running(long remaining, long elapsedTarget, long epochTarget) {
         return new TimerSession("duration:step", "step", "Laufen",
                 TimerSession.Kind.DURATION, TimerSession.State.RUNNING, 61, remaining,
-                elapsedTarget, epochTarget, 101, false);
+                elapsedTarget, epochTarget, 101, false, 7);
     }
 }

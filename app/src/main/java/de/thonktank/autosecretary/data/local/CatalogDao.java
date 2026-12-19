@@ -19,6 +19,12 @@ public interface CatalogDao {
     @Query("SELECT * FROM tasks WHERE archived = 0 AND conditionDone = 0")
     List<TaskEntity> activeTasks();
     @Query("SELECT COALESCE(MAX(catalogOrder), 0) FROM tasks") long maxCatalogOrder();
+    String QUEUE_EXTRAS = "SELECT * FROM tasks WHERE (archived=0 AND conditionDone=0 "
+            + "AND (taskKind='FLOW' OR (ongoing=1 AND conditionText!='')))";
+    @Query(QUEUE_EXTRAS)
+    List<TaskEntity> queueExtras();
+    @Query(QUEUE_EXTRAS + " OR (archived=1 AND lastCompletedOn=:day)")
+    List<TaskEntity> dashboardExtras(String day);
     @Query("SELECT * FROM tasks") List<TaskEntity> allTasks();
     String ASSISTANT_NAMES = "SELECT id, title, (SELECT slot FROM task_schedule_entries "
             + "WHERE taskId=tasks.id ORDER BY CASE slot WHEN 'MORNING' THEN 0 WHEN 'MIDDAY' THEN 1 "
@@ -41,6 +47,8 @@ public interface CatalogDao {
     void putScheduleEntries(List<TaskScheduleEntity> entries);
     @Query("DELETE FROM task_schedule_entries WHERE id = :id")
     void deleteScheduleEntry(String id);
+    @Query("SELECT COALESCE(MAX(displayOrder), 0) FROM task_schedule_entries WHERE slot = :slot")
+    long maxScheduleOrder(String slot);
     @Query("SELECT * FROM task_schedule_entries ORDER BY slot, displayOrder, id")
     List<TaskScheduleEntity> scheduleEntries();
     @Query("SELECT * FROM task_schedule_entries WHERE taskId = :taskId "

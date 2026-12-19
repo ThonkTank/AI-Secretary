@@ -13,10 +13,12 @@ import androidx.test.core.app.ApplicationProvider;
 
 import de.thonktank.autosecretary.data.local.OccurrenceStepEntity;
 import de.thonktank.autosecretary.data.local.RepetitionResultEntity;
+import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.domain.model.FlowCandidate;
 import de.thonktank.autosecretary.domain.model.FlowDelayPolicy;
 import de.thonktank.autosecretary.domain.model.FlowTaskSheet;
+import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
@@ -28,28 +30,23 @@ import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskCatalog;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskOrdering;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.StepAmount;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
-import de.thonktank.autosecretary.domain.usecase.CloseOngoingTask;
-import de.thonktank.autosecretary.domain.usecase.CompleteOccurrence;
 import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
+import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.usecase.DeleteTask;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
-import de.thonktank.autosecretary.domain.usecase.LoadTaskDetails;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.schedule.MoveTaskPlacement;
-import de.thonktank.autosecretary.domain.usecase.ToggleStep;
-import de.thonktank.autosecretary.domain.usecase.UndoOccurrence;
 import de.thonktank.autosecretary.domain.usecase.UpdateTask;
 
 import org.junit.After;
@@ -74,17 +71,26 @@ public final class UseCaseRobolectricTest {
 
     private volatile Runnable beforeTemplatesRead;
     private final List<String> queries = new CopyOnWriteArrayList<>();
+    private final List<Integer> templateDeleteBinds = new ArrayList<>();
+    private final List<Integer> obligationWriteBinds = new ArrayList<>();
+    private final List<Object> resultStepIds = new ArrayList<>();
+    private final List<Object> templateTaskIds = new ArrayList<>();
     private AppDatabase database;
     private RoomRepositoryFixture repository;
     private SequenceIds ids;
     private Clock clock;
-    private TaskOrdering ordering;
 
     @Before public void setUp() {
         Context context = ApplicationProvider.getApplicationContext();
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, arguments) -> {
+                    if (sql.startsWith("DELETE FROM task_steps WHERE id IN")) templateDeleteBinds.add(arguments.size());
+                    if (sql.startsWith("UPDATE combo_obligations")) obligationWriteBinds.add(arguments.size());
+                    if (sql.startsWith("SELECT * FROM repetition_results WHERE stepId IN"))
+                        resultStepIds.addAll(arguments);
+                    if (sql.startsWith("SELECT * FROM task_steps WHERE taskId IN"))
+                        templateTaskIds.addAll(arguments);
                     if (beforeTemplatesRead != null && sql.startsWith("SELECT * FROM task_steps WHERE taskId =")) {
                         Runnable checkpoint = beforeTemplatesRead;
                         beforeTemplatesRead = null;
@@ -102,7 +108,6 @@ public final class UseCaseRobolectricTest {
             @Override public LocalDate today() { return TODAY; }
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
-        ordering = new TaskOrdering();
     }
 
     @After public void tearDown() {
@@ -129,11 +134,35 @@ public final class UseCaseRobolectricTest {
         assertEquals(1_024L, dashboard.tasks.get(0).task.catalogOrder);
     }
 
+    @Test public void failingTheLastTemplateBatchRollsBackTheEntireEditAndAllowsRetry() {
+        var create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        var update = new UpdateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, ids, clock);
+        var id = create.execute(TaskDefinition.basic("Alt", TaskSlot.MORNING, Recurrence.DAILY,
+                1, 0, Collections.nCopies(1001, "Schritt")));
+        var cleared = TaskDefinition.basic("Neu", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of());
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TEMP TRIGGER fail_last BEFORE DELETE ON task_steps WHEN OLD.position=1000 "
+                + "BEGIN SELECT RAISE(ABORT, 'last batch'); END");
+        org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException.class, () -> update.execute(id, cleared));
+        assertEquals(List.of(999, 2), templateDeleteBinds);
+        assertEquals("Alt", repository.catalog.findTask(id).title);
+        assertEquals(1001, repository.steps.templates(id).size());
+
+        sql.execSQL("DROP TRIGGER fail_last");
+        templateDeleteBinds.clear();
+        update.execute(id, cleared);
+        assertEquals(List.of(999, 2), templateDeleteBinds);
+        assertEquals("Neu", repository.catalog.findTask(id).title);
+        assertTrue(repository.steps.templates(id).isEmpty());
+    }
+
     @Test public void editorReadsOneRevisionWhileAnotherThreadSaves() throws Exception {
         TaskId id = new CreateTask(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock, ids).execute(TaskDefinition.basic("Alt", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt A")));
-        var reader = new LoadTaskDetails(repository.catalog, repository.steps, repository.transactions);
+        var reader = new LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions);
         var reading = new java.util.concurrent.CountDownLatch(1);
         var writerStarted = new java.util.concurrent.CountDownLatch(1);
         var workers = java.util.concurrent.Executors.newFixedThreadPool(2);
@@ -147,7 +176,7 @@ public final class UseCaseRobolectricTest {
                     throw new AssertionError(interrupted);
                 }
             };
-            var snapshot = workers.submit(() -> reader.execute(id));
+            var snapshot = workers.submit(() -> reader.find(id));
             assertTrue(reading.await(5, java.util.concurrent.TimeUnit.SECONDS));
             var edit = workers.submit(() -> {
                 writerStarted.countDown();
@@ -159,18 +188,50 @@ public final class UseCaseRobolectricTest {
                 });
             });
             var old = snapshot.get(5, java.util.concurrent.TimeUnit.SECONDS);
-            assertEquals("Alt", old.title);
-            assertEquals(List.of("Schritt A"), old.steps);
-            assertEquals(TaskSlot.MORNING, old.slot);
+            assertEquals("Alt", old.task.title);
+            assertEquals(List.of("Schritt A"), old.steps.stream().map(step -> step.text).toList());
+            assertEquals(TaskSlot.MORNING, old.primarySlot());
             edit.get(5, java.util.concurrent.TimeUnit.SECONDS);
-            var fresh = reader.execute(id);
-            assertEquals("Neu", fresh.title);
-            assertEquals(List.of("Schritt B"), fresh.steps);
-            assertEquals(TaskSlot.EVENING, fresh.slot);
+            var fresh = reader.find(id);
+            assertEquals("Neu", fresh.task.title);
+            assertEquals(List.of("Schritt B"), fresh.steps.stream().map(step -> step.text).toList());
+            assertEquals(TaskSlot.EVENING, fresh.primarySlot());
         } finally {
             writerStarted.countDown();
             workers.shutdownNow();
         }
+    }
+
+    @Test public void creationAndEditReadOnlySlotMaximaAndTheEditedSchedule() {
+        var create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        create.execute(TaskDefinition.basic("Früh", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        create.execute(TaskDefinition.basic("Mittags", TaskSlot.MIDDAY, Recurrence.DAILY, 1, 0, List.of()));
+
+        queries.clear();
+        TaskId id = create.execute(routineAt(TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit));
+        assertEquals(2, queries.stream().filter(sql -> sql.contains("FROM task_schedule_entries")).count());
+        assertTrue(queries.toString(), queries.stream().filter(sql -> sql.contains("FROM task_schedule_entries"))
+                .allMatch(sql -> sql.contains("MAX(displayOrder)")));
+        var original = new TaskSchedule(repository.catalog.scheduleEntries(id)).placements(id);
+        assertEquals(2_048L, original.get(0).displayOrder);
+        assertEquals(1_024L, original.get(1).displayOrder);
+
+        queries.clear();
+        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.transactions, ids, clock)
+                .execute(id, routineAt(TimeOfDay.MIDDAY.bit | TimeOfDay.EVENING.bit));
+        assertEquals(2, queries.stream().filter(sql -> sql.contains("FROM task_schedule_entries")).count());
+        var edited = new TaskSchedule(repository.catalog.scheduleEntries(id)).placements(id);
+        assertEquals(2, edited.size());
+        assertEquals(TaskSlot.MIDDAY, edited.get(0).slot);
+        assertEquals(2_048L, edited.get(0).displayOrder);
+        assertEquals(original.get(1).id, edited.get(1).id);
+        assertEquals(1_024L, edited.get(1).displayOrder);
+    }
+
+    private static TaskDefinition routineAt(int mask) {
+        return new TaskDefinition("Routine", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                mask, TaskBoundKind.FOREVER, null, null, null, null, "", List.of());
     }
 
     @Test public void editorCatalogAndTodayReadTheSameCanonicalSchedule() {
@@ -185,7 +246,7 @@ public final class UseCaseRobolectricTest {
                 new TaskSchedule(repository.catalog.scheduleEntries(task.id)).slots(task.id).stream()
                         .collect(java.util.stream.Collectors.toList()));
         assertEquals(TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
-                new LoadTaskDetails(repository.catalog, repository.steps, repository.transactions).execute(task.id).timeOfDayMask);
+                new LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions).find(task.id).timeOfDayMask());
         TaskCatalog.Item catalog = new LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions).execute().items.get(0);
         assertEquals(Arrays.asList(TaskSlot.MORNING, TaskSlot.EVENING), catalog.schedule.stream()
                 .map(value -> value.slot).collect(java.util.stream.Collectors.toList()));
@@ -201,6 +262,50 @@ public final class UseCaseRobolectricTest {
         assertEquals("committed", repository.transactions.inTransaction(() -> "committed"));
     }
 
+    @Test public void dashboardScopesCatalogAndCombosButKeepsDatedHistoryAndTransferredOwners() {
+        CreateTask create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        TaskId old = create.execute(TaskDefinition.basic("Archiv", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, List.of()));
+        TaskId legacy = create.execute(TaskDefinition.basic("Ohne Ausführung", TaskSlot.EVENING,
+                Recurrence.ONCE, 1, 0, List.of()));
+        TaskId current = create.execute(TaskDefinition.basic("Heute", TaskSlot.MIDDAY,
+                Recurrence.DAILY, 1, 0, List.of()));
+        LocalDate yesterday = TODAY.minusDays(1);
+        repository.catalog.updateTask(repository.catalog.findTask(old)
+                .withOccurrenceState(true, null, yesterday, yesterday, true));
+        repository.catalog.updateTask(repository.catalog.findTask(legacy)
+                .withOccurrenceState(true, null, TODAY, TODAY, true));
+        repository.today.insertOccurrence(new Occurrence("past", old, yesterday,
+                OccurrenceState.COMPLETED, 0, yesterday));
+        repository.today.insertOccurrence(new Occurrence("open", current, TODAY, TaskSlot.MIDDAY,
+                OccurrenceState.OPEN, 0, null));
+        database.steps().insertOccurrenceSteps(List.of(new OccurrenceStepEntity("moved", "open",
+                0, "Transfer", false, "SETS_REPS", 2, 8, null, "", "", null, "step:original")));
+        repository.today.putCombo(new ComboProgress("step:original", old, ComboProgress.Kind.STEP, 7, yesterday));
+        repository.today.putCombo(new ComboProgress(ComboProgress.taskOwner(old), old,
+                ComboProgress.Kind.TASK, 3, yesterday));
+
+        queries.clear();
+        Dashboard now = repository.dashboard().execute(TODAY);
+        assertEquals(List.of(current, legacy), now.tasks.stream().map(row -> row.task.id).toList());
+        assertNull(now.tasks.get(1).occurrence);
+        assertEquals(TaskSlot.EVENING, now.tasks.get(1).displaySlot);
+        assertFalse(queries.contains("SELECT * FROM tasks"));
+        assertTrue(queries.stream().filter(sql -> sql.contains("FROM task_schedule_entries"))
+                .allMatch(sql -> sql.contains("taskId IN")));
+        assertEquals(java.util.Set.of("step:original"), now.combos.keySet());
+        assertEquals(7, now.combos.get("step:original").points);
+
+        // A later completion in the task summary must not hide an older dated history row.
+        repository.catalog.updateTask(repository.catalog.findTask(old)
+                .withOccurrenceState(true, null, TODAY, TODAY, true));
+        Dashboard past = repository.dashboard().execute(yesterday);
+        assertEquals("past", past.tasks.get(1).occurrence.id);
+        assertEquals(3, past.combos.get(ComboProgress.taskOwner(old)).points);
+        assertEquals(3, repository.catalog.allTasks().size());
+    }
+
     @Test public void dashboardUsesAConstantNumberOfBulkSelects() {
         CreateTask create = new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids);
         for (int i = 0; i < 6; i++)
@@ -213,6 +318,7 @@ public final class UseCaseRobolectricTest {
         Dashboard dashboard = load.execute(TODAY);
 
         assertEquals(6, dashboard.tasks.size());
+        assertFalse(queries.stream().anyMatch(sql -> sql.contains("FROM task_schedule_entries")));
         assertTrue("Dashboard query count was " + queries.size(), queries.size() <= 12);
         assertEquals(1, queries.stream().filter(sql -> sql.contains("occurrence_steps")).count());
         assertEquals(1, queries.stream().filter(sql -> sql.contains("repetition_results")).count());
@@ -244,7 +350,7 @@ public final class UseCaseRobolectricTest {
     @Test public void dashboardReadsRepetitionsAcrossSqliteBindBoundaries() {
         CreateTask create = new CreateTask(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock, ids);
-        create.execute(TaskDefinition.basic("Viele Schritte", TaskSlot.MORNING, Recurrence.DAILY,
+        TaskId task = create.execute(TaskDefinition.basic("Viele Schritte", TaskSlot.MORNING, Recurrence.DAILY,
                 1, 0, Collections.emptyList()));
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, ids).execute();
@@ -263,8 +369,14 @@ public final class UseCaseRobolectricTest {
             database.steps().putRepetitionResults(results);
             rows.clear();
             results.clear();
+            if (count > 0) repository.today.putCombo(new ComboProgress("step:step-" + (count - 1),
+                    task, ComboProgress.Kind.STEP, 4, TODAY));
             queries.clear();
-            var steps = repository.dashboard().execute(TODAY).tasks.get(0).steps;
+            Dashboard dashboard = repository.dashboard().execute(TODAY);
+            if (count > 0) assertEquals(4, dashboard.combos.get("step:step-" + (count - 1)).points);
+            assertEquals((count + 1 + 998) / 999,
+                    queries.stream().filter(sql -> sql.contains("FROM combo_progress")).count());
+            var steps = dashboard.tasks.get(0).steps;
             assertEquals(count, steps.size());
             for (int i = 0; i < count; i++) {
                 assertEquals("step-" + i, steps.get(i).id);
@@ -300,6 +412,11 @@ public final class UseCaseRobolectricTest {
                     queries.stream().filter(sql -> sql.startsWith("SELECT s.* FROM occurrence_steps s")).count());
             assertEquals(runIds, dashboard.flowRuns.stream().map(run -> run.id).toList());
             assertEquals(count == 0 ? 0 : 1, dashboard.flowTaskSheets.size());
+            assertFalse(queries.stream().anyMatch(sql -> sql.contains("FROM capacity_resources")));
+            assertEquals(count == 0 ? 0 : 1, queries.stream()
+                    .filter(sql -> sql.contains("FROM flow_task_sheet_placements WHERE taskId IN")).count());
+            if (count == 0) assertFalse(queries.stream()
+                    .anyMatch(sql -> sql.contains("FROM flow_task_sheet_placements")));
             if (count > 0) {
                 List<FlowTaskSheet.Entry> entries = dashboard.flowTaskSheets.get(0).entries;
                 assertEquals(count, entries.size());
@@ -336,9 +453,172 @@ public final class UseCaseRobolectricTest {
             queries.clear();
             assertFalse(plan.execute());
             assertTrue(queries.stream().noneMatch(sql -> sql.startsWith("SELECT * FROM occurrence_steps")));
+            assertTrue(queries.stream().noneMatch(sql -> sql.contains("FROM task_steps ")));
             assertEquals(open, repository.today.openOccurrence(task).id);
         }
         repository.catalog.deleteTask(task);
+    }
+
+    @Test public void planningRequestsOnlyNewDatesAndKeepsTheCompleteSlotRanking() {
+        var app = new ApplicationUseCaseComposition(database, clock, () -> 0L, ids, ComboPolicySource.defaults());
+        var create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        for (int i = 0; i < 100; i++)
+            create.execute(TaskDefinition.basic("Bestand " + i, TaskSlot.MORNING,
+                    Recurrence.DAILY, 1, 0, List.of("A", "B")));
+        assertTrue(app.today.materializeDue.execute());
+
+        TaskId collision = create.execute(TaskDefinition.basic("Vorhanden", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Schon erledigt")));
+        repository.today.insertOccurrence(new Occurrence("existing", collision, TODAY, TaskSlot.MORNING,
+                OccurrenceState.COMPLETED, 101, TODAY));
+        TaskId due = create.execute(TaskDefinition.basic("Neu", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Nur dieser Schritt")));
+        templateTaskIds.clear();
+        queries.clear();
+        assertTrue(app.today.materializeDue.execute());
+        assertEquals(1, queries.stream().filter(sql -> sql.contains("FROM task_steps ")).count());
+        assertEquals(List.of(due.value), templateTaskIds);
+        assertEquals(TODAY.plusDays(1), repository.catalog.findTask(collision).nextDueOn);
+        var created = repository.today.openOccurrence(due);
+        assertEquals(102, created.sortOrder);
+        assertEquals("Nur dieser Schritt", repository.steps.occurrenceSteps(created.id).get(0).text);
+        assertFalse(app.today.materializeDue.execute());
+    }
+
+    @Test public void rolloverWithoutANewDueDateUsesOnlyTheFrozenSteps() {
+        var create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        TaskId task = create.execute(TaskDefinition.basic("Einmal", TaskSlot.MORNING,
+                Recurrence.ONCE, 1, 0, List.of("Ursprünglich")));
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        assertTrue(app.today.materializeDue.execute());
+        String original = repository.today.openOccurrence(task).id;
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE task_steps SET text='Geändert' WHERE taskId=?", new Object[]{task.value});
+        Clock tomorrow = new Clock() {
+            @Override public LocalDate today() { return TODAY.plusDays(1); }
+            @Override public LocalTime time() { return LocalTime.NOON; }
+        };
+        var next = new ApplicationUseCaseComposition(database, tomorrow, ids, ComboPolicySource.defaults());
+        queries.clear();
+        assertTrue(next.today.materializeDue.execute());
+        assertTrue(queries.stream().noneMatch(sql -> sql.contains("FROM task_steps ")));
+        var carried = repository.today.openOccurrence(task);
+        assertEquals(tomorrow.today(), carried.scheduledOn);
+        var step = repository.steps.occurrenceSteps(carried.id).get(0);
+        assertEquals("Ursprünglich", step.text);
+        assertEquals(original, step.originOccurrenceId);
+        assertFalse(next.today.materializeDue.execute());
+    }
+
+    @Test public void accumulatedBacklogRollsBackEarlierBatchesAndReplaysOnce() {
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        var definition = TaskDefinition.basic("Rückstand", TaskSlot.MORNING, Recurrence.DAILY,
+                1, 0, List.of("Schritt"));
+        TaskId task = app.catalog.create.execute(new TaskDefinition(definition.title, null, TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES,
+                null, null, 300, null, "", MissedOccurrenceMode.ACCUMULATE, definition.steps));
+        var db = database.getOpenHelper().getWritableDatabase();
+        LocalDate first = TODAY.minusDays(299);
+        db.execSQL("UPDATE tasks SET nextDueOn=?, cadenceAnchorOn=? WHERE id=?",
+                new Object[]{first.toString(), first.toString(), task.value});
+        db.execSQL("CREATE TRIGGER reject_last BEFORE INSERT ON occurrences WHEN NEW.scheduledOn='"
+                + TODAY + "' BEGIN SELECT RAISE(ABORT,'last execution'); END");
+        org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException.class,
+                app.today.materializeDue::execute);
+        assertTrue(repository.occurrences(task).isEmpty());
+        assertTrue(repository.today.openComboObligations().isEmpty());
+        assertEquals(first, repository.catalog.findTask(task).nextDueOn);
+        assertEquals(Integer.valueOf(300), repository.catalog.findTask(task).remainingCount);
+        db.execSQL("DROP TRIGGER reject_last");
+        assertTrue(app.today.materializeDue.execute());
+        assertFalse(app.today.materializeDue.execute());
+        var rows = repository.occurrences(task);
+        assertEquals(300, rows.size());
+        assertEquals(300, rows.stream().map(row -> row.scheduledOn).distinct().count());
+        assertEquals(300, repository.steps.occurrenceStepsFor(rows.stream().map(row -> row.id).toList()).size());
+        assertEquals(600, repository.today.openComboObligations().size());
+        assertEquals(Integer.valueOf(0), repository.catalog.findTask(task).remainingCount);
+    }
+
+    @Test public void rolloverReadsResultsOnlyForUnfinishedStepsAndKeepsTheirOrigin() {
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        String source = partialRoutine(1001);
+        var task = repository.today.findOccurrence(source).taskId;
+        var rows = database.steps().occurrenceSteps(source);
+        for (int i = 0; i < 999; i++) database.steps().updateExecutionProgress(rows.get(i).id, true);
+        // Full results override the stale open flag of a historical step.
+        database.steps().putRepetitionResult(new RepetitionResultEntity(rows.get(999).id, 1, 0));
+        resultStepIds.clear();
+        assertTrue(app.today.materializeDue.execute());
+        assertEquals(List.of(rows.get(1000).id), resultStepIds);
+        var target = repository.today.openOccurrence(task);
+        assertEquals(OccurrenceState.MISSED, repository.today.findOccurrence(source).state);
+        var carried = repository.steps.occurrenceSteps(target.id);
+        assertEquals(1, carried.size());
+        assertEquals(source, carried.get(0).originOccurrenceId);
+        assertEquals(rows.get(1000).comboOwnerId, carried.get(0).comboOwnerId);
+        assertEquals(List.of(5), carried.get(0).repetitionProgress.repetitions());
+        assertFalse(app.today.materializeDue.execute());
+    }
+
+    @Test public void rolloverDistinguishesStepFreeFromFinishedAcrossSqliteBatches() {
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        TaskId task = app.catalog.create.execute(TaskDefinition.basic("Rückstand", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of()));
+        var sources = new ArrayList<Occurrence>();
+        for (int i = 1; i <= 1000; i++)
+            sources.add(new Occurrence("past-" + i, task, TODAY.minusDays(i), OccurrenceState.OPEN, 1, null));
+        repository.today.insertOccurrences(sources);
+        database.steps().insertOccurrenceSteps(List.of(new OccurrenceStepEntity("done", "past-1", 0,
+                "Fertig", true, "SETS_REPS", 2, 10, null, "", "", null, "step:done")));
+        queries.clear();
+        var remaining = repository.steps.carrySources(sources.stream().map(row -> row.id).toList());
+        assertEquals(999, remaining.size());
+        assertFalse(remaining.containsKey("past-1"));
+        assertTrue(remaining.values().stream().allMatch(List::isEmpty));
+        assertEquals(2, queries.stream().filter(sql -> sql.contains("LEFT JOIN occurrence_steps")).count());
+        assertTrue(resultStepIds.isEmpty());
+    }
+
+    @Test public void heldOccurrenceUsesOnlyPositionsWhenAppendingAndNoStepsOnReplay() {
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        var task = app.catalog.create.execute(TaskDefinition.basic("Verschoben", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Neu")));
+        var source = new Occurrence("held", task, TODAY.minusDays(1), OccurrenceState.OPEN, 1, null);
+        repository.today.insertOccurrence(source);
+        database.steps().insertOccurrenceSteps(List.of(new OccurrenceStepEntity("held-step", source.id, 9,
+                "Sätze", false, "SETS_REPS", 2, 10, null, "", "", null, "step:held")));
+        database.steps().putRepetitionResult(new RepetitionResultEntity("held-step", 0, 5));
+        repository.placements.putResumption(TaskResumption.deferUntil(
+                TodayPlacement.Kind.OCCURRENCE, source.id, "", TODAY.plusDays(2)), TODAY);
+        queries.clear();
+        assertTrue(app.today.materializeDue.execute());
+        assertEquals(1, queries.stream().filter(sql -> sql.contains("FROM occurrence_steps")).count());
+        assertTrue(queries.stream().noneMatch(sql -> sql.contains("repetition_results")));
+        queries.clear();
+        assertFalse(app.today.materializeDue.execute());
+        assertTrue(queries.stream().noneMatch(sql -> sql.contains("FROM occurrence_steps")
+                || sql.contains("repetition_results")));
+        var retained = repository.steps.occurrenceSteps(source.id);
+        assertEquals(List.of(9, 10), retained.stream().map(step -> step.position).toList());
+        assertEquals(List.of(5), retained.get(0).repetitionProgress.repetitions());
+    }
+
+    @Test public void idlePlanningStillRejectsStepIntervalsWithoutAnAnchor() {
+        var create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        TaskId task = create.execute(TaskDefinition.basic("Intervall", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Schritt")));
+        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+                repository.placements, repository.flows, repository.transactions, clock, ids);
+        assertTrue(plan.execute());
+        var db = database.getOpenHelper().getWritableDatabase();
+        db.execSQL("UPDATE tasks SET cadenceAnchorOn=NULL WHERE id=?", new Object[]{task.value});
+        db.execSQL("UPDATE task_steps SET intervalDays=2 WHERE taskId=?", new Object[]{task.value});
+        var error = org.junit.Assert.assertThrows(IllegalStateException.class, plan::execute);
+        assertTrue(error.getMessage().contains("cadence anchor"));
     }
 
     @Test public void materializationLoadsOpenTasksAndTemplatesInBulk() {
@@ -360,13 +640,10 @@ public final class UseCaseRobolectricTest {
 
     @Test public void updateMoveAndDeleteAreIndependentCommands() {
         CreateTask create = new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids);
-        create.execute(TaskDefinition.basic("Erste", TaskSlot.MORNING,
+        TaskId first = create.execute(TaskDefinition.basic("Erste", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, Collections.emptyList()));
-        create.execute(TaskDefinition.basic("Zweite", TaskSlot.EVENING,
+        TaskId second = create.execute(TaskDefinition.basic("Zweite", TaskSlot.EVENING,
                 Recurrence.ONCE, 1, 0, Collections.emptyList()));
-        List<Task> tasks = ordering.sorted(repository.catalog.allTasks());
-        TaskId first = tasks.get(0).id;
-        TaskId second = tasks.get(1).id;
         UpdateTask update = new UpdateTask(repository.catalog, repository.steps, repository.today, repository.transactions, ids, clock);
 
         update.execute(first, new TaskDefinition("Umbenannt", null, TaskSlot.MORNING,
@@ -438,12 +715,12 @@ public final class UseCaseRobolectricTest {
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         String stepId = repository.steps.occurrenceSteps(occurrence.id).get(0).id;
 
-        new ToggleStep(repository.catalog, repository.steps, repository.today, repository.transactions, clock).execute(stepId);
+        repository.execution(clock).steps.toggleStep(stepId);
         assertTrue(repository.steps.findOccurrenceStep(stepId).done);
 
-        CompleteOccurrence complete = new CompleteOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock);
-        complete.execute(occurrence.id);
-        complete.execute(occurrence.id);
+        var complete = repository.execution(clock).occurrences;
+        complete.completeOccurrence(occurrence.id);
+        complete.completeOccurrence(occurrence.id);
 
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
         assertEquals(10, repository.today.xp());
@@ -479,16 +756,23 @@ public final class UseCaseRobolectricTest {
         repository.catalog.putScheduleEntries(Collections.singletonList(
                 new de.thonktank.autosecretary.domain.model.TaskScheduleEntry(
                         "ongoing-schedule", ongoing.id, TaskSlot.LATER, 1_024L)));
-        CloseOngoingTask close = new CloseOngoingTask(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock);
+        var close = repository.execution(clock).occurrences;
 
-        close.execute(ongoing.id);
-        close.execute(ongoing.id);
+        var reader = repository.dashboard();
+        var condition = reader.focus(TODAY).first;
+        assertTrue(condition.terminal);
+        assertEquals("TASK:ongoing", condition.key);
+        assertTrue(condition.steps.isEmpty());
+        close.closeCondition(ongoing.id);
+        close.closeCondition(ongoing.id);
 
+        assertTrue(reader.agenda(TODAY).items.isEmpty());
+        assertNull(reader.focus(TODAY).first);
         assertTrue(repository.catalog.findTask(ongoing.id).archived);
         assertTrue(repository.catalog.findTask(ongoing.id).conditionDone);
         assertEquals(10, repository.today.xp());
 
-        Occurrence completion = repository.today.occurrences(ongoing.id).get(0);
+        Occurrence completion = repository.occurrences(ongoing.id).get(0);
         assertEquals(OccurrenceKind.CONDITION, completion.kind);
         assertEquals(RewardBooking.Kind.CONDITION_COMPLETION,
                 repository.today.rewardBookings(completion.id).get(0).kind);
@@ -496,12 +780,240 @@ public final class UseCaseRobolectricTest {
                 .filter(value -> value.target
                         == de.thonktank.autosecretary.domain.model.RewardBooking.Target.HEAD)
                 .mapToInt(value -> value.xpDelta).sum());
-        new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(completion.id);
+        repository.execution(clock).occurrences.undoOccurrence(completion.id);
 
+        assertEquals("OCCURRENCE:" + completion.id, reader.focus(TODAY).first.key);
         assertFalse(repository.catalog.findTask(ongoing.id).archived);
         assertFalse(repository.catalog.findTask(ongoing.id).conditionDone);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(completion.id).state);
         assertEquals(0, repository.today.xp());
+    }
+
+    @Test public void rolloverReadsOneExecutionRegardlessOfPartialStepCount() {
+        for (int count : List.of(1, 40)) {
+            var occurrence = partialRoutine(count);
+            var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+            queries.clear();
+            assertTrue(settlement.execute());
+            assertTrue(count + " steps used " + queries.size() + " reads", queries.size() <= 20);
+            var bookings = repository.today.rewardBookings(occurrence);
+            assertEquals(count + 1, bookings.size());
+            assertEquals(count + 1, bookings.stream().map(row -> row.transactionId).distinct().count());
+            assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence).state);
+            for (var step : repository.steps.occurrenceSteps(occurrence)) {
+                assertTrue(step.done);
+                assertEquals(List.of(5), step.repetitionProgress.repetitions());
+            }
+            assertFalse(settlement.execute());
+        }
+    }
+
+    @Test public void userCommandsReadOneSnapshotAndKeepSeparateCompletionPolicies() {
+        var commands = repository.execution(clock).occurrences;
+        var widget = partialRoutine(40);
+        queries.clear();
+        var receipt = commands.completeOccurrence(widget);
+        assertCompletionReads();
+        assertEquals(320, receipt.xp);
+        assertEquals(41, receipt.bookings.size());
+        assertEquals(1, receipt.bookings.stream().map(row -> row.transactionId).distinct().count());
+        assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(widget).state);
+
+        var fill = partialRoutine(40);
+        queries.clear();
+        assertEquals(320, commands.completeRemainingSteps(fill).xp);
+        assertCompletionReads();
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(fill).state);
+        assertEquals(320, repository.today.xp());
+        for (var step : repository.steps.occurrenceSteps(fill))
+            assertEquals(List.of(5, 10), step.repetitionProgress.repetitions());
+
+        var end = partialRoutine(40);
+        queries.clear();
+        assertEquals(120, commands.endForToday(end, TODAY).xp);
+        assertCompletionReads();
+        assertEquals(OccurrenceState.ENDED_FOR_TODAY, repository.today.findOccurrence(end).state);
+        for (var step : repository.steps.occurrenceSteps(end))
+            assertEquals(List.of(5), step.repetitionProgress.repetitions());
+    }
+
+    private void assertCompletionReads() {
+        assertTrue("Read count " + queries.size(), queries.size() <= 20);
+        for (String table : List.of("occurrence_steps", "repetition_results", "timer_sessions"))
+            assertEquals(table, 1, queries.stream().filter(sql -> sql.contains(" FROM " + table)).count());
+        assertEquals(1, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM reward_bookings")).count());
+    }
+
+    @Test public void assignmentWritesReserveBindingsAcrossBothBatchBoundaries() {
+        assertAssignmentBatches(null, 994, 7);
+        assertAssignmentBatches(TaskSlot.MORNING, 997, 4);
+    }
+
+    private void assertAssignmentBatches(TaskSlot slot, int count, int lastBindings) {
+        var occurrence = partialRoutine(1);
+        var task = repository.today.findOccurrence(occurrence).taskId;
+        List<String> owners = new ArrayList<>();
+        for (int i = 0; i < count; i++) owners.add(occurrence + "-owner-" + i);
+        var obligations = List.of(owners.get(0), owners.get(count - 1)).stream().map(owner ->
+                de.thonktank.autosecretary.domain.model.ComboObligation.open(owner, task,
+                        ComboProgress.Kind.STEP, TaskSlot.MORNING, TODAY, occurrence)).toList();
+        repository.today.insertComboObligations(obligations);
+        obligationWriteBinds.clear();
+        repository.transactions.inTransaction(() -> {
+            repository.today.resolveAssignedObligations(owners, occurrence, slot, TODAY);
+            return null;
+        });
+        assertEquals(List.of(999, lastBindings), obligationWriteBinds);
+        for (var row : obligations)
+            assertEquals(row.id, repository.resolvedComboObligations(row.ownerId,
+                    row.slot, occurrence, TODAY).get(0).id);
+    }
+
+    private String partialRoutine(int count) {
+        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids).execute(TaskDefinition.basic(
+                "Training", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        String occurrence = ids.nextId();
+        repository.today.insertOccurrence(new Occurrence(occurrence, task, TODAY.minusDays(1),
+                OccurrenceState.OPEN, 1, null));
+        List<OccurrenceStepEntity> rows = new ArrayList<>();
+        List<RepetitionResultEntity> results = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            String id = ids.nextId();
+            rows.add(new OccurrenceStepEntity(id, occurrence, i, "Training", false, "SETS_REPS",
+                    2, 10, null, "", "", null, "step:" + id));
+            results.add(new RepetitionResultEntity(id, 0, 5));
+        }
+        database.steps().insertOccurrenceSteps(rows);
+        database.steps().putRepetitionResults(results);
+        return occurrence;
+    }
+
+    @Test public void rolloverReadsCandidateGroupsInsteadOfRereadingEachZeroResult() {
+        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids).execute(TaskDefinition.basic(
+                "Rückstand", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+        List<Integer> reads = new ArrayList<>();
+        for (int day = 1; day <= 1000; day++) {
+            addPastResult(task, day, 0);
+            if (day != 1 && day != 40 && day != 1000) continue;
+            queries.clear();
+            assertFalse(settlement.execute());
+            reads.add(queries.size());
+        }
+        assertEquals(List.of(6, 6, 10), reads);
+        assertEquals(1000, repository.today.openOccurrences().size());
+        assertEquals(0, repository.today.xp());
+    }
+
+    @Test public void rolloverKeepsCandidateOrderAndRollsBackEarlierWorkOnLaterFailure() {
+        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids).execute(TaskDefinition.basic(
+                "Training", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        // Insertion order differs from both ID and due-date order. Both combo accounts are shared.
+        addPastResult(task, 2, 5);
+        addPastResult(task, 3, 5);
+        addPastResult(task, 10, 5);
+        repository.placements.putResumption(TaskResumption.deferUntil(
+                TodayPlacement.Kind.OCCURRENCE, "past-3", "step-3", TODAY), TODAY);
+        var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+        var db = database.getOpenHelper().getWritableDatabase();
+        db.execSQL("CREATE TRIGGER reject_second BEFORE INSERT ON reward_bookings "
+                + "WHEN NEW.effectiveOccurrenceId='past-10' AND NEW.target='HEAD' "
+                + "BEGIN SELECT RAISE(ABORT,'second harvest'); END");
+        org.junit.Assert.assertThrows(RuntimeException.class, () -> settlement.execute());
+        assertEquals(0, repository.today.xp());
+        assertNull(repository.today.combo("step:shared"));
+        assertNull(repository.today.combo(ComboProgress.taskOwner(task)));
+        for (int day : List.of(2, 10)) {
+            assertFalse(repository.steps.findOccurrenceStep("step-" + day).done);
+            assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence("past-" + day).state);
+            assertTrue(repository.today.rewardBookings("past-" + day).isEmpty());
+        }
+
+        db.execSQL("DROP TRIGGER reject_second");
+        queries.clear();
+        assertTrue(settlement.execute());
+        assertEquals(1, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM reward_bookings")).count());
+        assertFalse(repository.steps.findOccurrenceStep("step-3").done);
+        assertTrue(repository.today.rewardBookings("past-3").isEmpty());
+        assertEquals(3, earnedHeadXp("past-2"));
+        assertEquals(6, earnedHeadXp("past-10"));
+        assertEquals(9, repository.today.xp());
+        assertEquals(4, repository.today.combo("step:shared").points);
+        assertEquals(4, repository.today.combo(ComboProgress.taskOwner(task)).points);
+        assertEquals(TODAY.minusDays(2), repository.catalog.findTask(task).lastScheduledOn);
+        assertFalse(settlement.execute());
+        assertEquals(9, repository.today.xp());
+    }
+
+    private int earnedHeadXp(String occurrence) {
+        return repository.today.rewardBookings(occurrence).stream()
+                .filter(row -> row.target == RewardBooking.Target.HEAD).mapToInt(row -> row.xpDelta).sum();
+    }
+
+    private void addPastResult(TaskId task, int day, int actual) {
+        String occurrence = "past-" + day;
+        String step = "step-" + day;
+        repository.today.insertOccurrence(new Occurrence(occurrence, task, TODAY.minusDays(day),
+                OccurrenceState.OPEN, day, null));
+        database.steps().insertOccurrenceSteps(List.of(new OccurrenceStepEntity(
+                step, occurrence, 0, "Training", false, "SETS_REPS", 2, 10, null,
+                "", "", null, "step:shared")));
+        database.steps().putRepetitionResult(new RepetitionResultEntity(step, 0, actual));
+    }
+
+    @Test public void untouchedBacklogNeedsOnlyOneSettlementRead() {
+        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids).execute(TaskDefinition.basic(
+                "Rückstand", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+        for (int day = 1; day <= 40; day++) {
+            String id = "old-" + day;
+            repository.today.insertOccurrence(new Occurrence(id, task, TODAY.minusDays(day),
+                    OccurrenceState.OPEN, day, null));
+            database.steps().insertOccurrenceSteps(List.of(new OccurrenceStepEntity(
+                    "step-" + day, id, 0, "Training", false, "SETS_REPS", 2, 8, null,
+                    "", "", null, "step:" + day)));
+        }
+        queries.clear();
+        assertFalse(settlement.execute());
+        assertEquals(1, queries.size());
+        assertEquals(40, repository.today.openOccurrences().size());
+
+        // Either source alone must cause a recheck, including a transferred booking.
+        database.steps().putRepetitionResult(new RepetitionResultEntity("step-1", 0, 5));
+        repository.insertBookingRow(new RewardBooking("booking", "transaction", "origin",
+                "old-2", "step-2", "step:2", RewardBooking.Kind.STEP_EARNED,
+                RewardBooking.Target.VESSEL, 10, 0, TODAY.minusDays(2), null, null));
+        assertEquals(List.of("old-1", "old-2"), repository.today.settlementCandidates(TODAY)
+                .stream().map(row -> row.occurrence.id).toList());
+    }
+
+    @Test public void undoEndForTodayChecksOnlyOpenSlotIncludingFlow() {
+        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids).execute(TaskDefinition.basic(
+                "Beendet", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        Occurrence ended = new Occurrence("ended", task, TODAY, OccurrenceState.OPEN, 1, null)
+                .endForToday(TODAY);
+        repository.today.insertOccurrence(ended);
+        repository.today.insertOccurrence(Occurrence.flowStep("same", task, TODAY,
+                TaskSlot.MORNING, 2, "run", 1));
+        repository.today.insertOccurrence(Occurrence.flowStep("other", task, TODAY,
+                TaskSlot.EVENING, 3, "run", 2));
+        var commands = repository.execution(clock).occurrences;
+        assertFalse(repository.dashboard().execute(TODAY).tasks.get(0).undoAvailable);
+        queries.clear();
+        commands.undoOccurrence(ended.id);
+        assertTrue(queries.stream().anyMatch(sql -> sql.startsWith("SELECT EXISTS(SELECT 1 FROM occurrences")
+                && sql.contains("slot=") && sql.contains("state='OPEN'")));
+        assertEquals(OccurrenceState.ENDED_FOR_TODAY, repository.today.findOccurrence(ended.id).state);
+
+        repository.today.deleteOccurrence("same");
+        assertTrue(repository.dashboard().execute(TODAY).tasks.get(0).undoAvailable);
+        commands.undoOccurrence(ended.id);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(ended.id).state);
     }
 
     @Test public void arbitraryTodayUndoUsesTargetedScheduleProjectionAndExactBooking() {
@@ -515,13 +1027,13 @@ public final class UseCaseRobolectricTest {
         Occurrence newer = new Occurrence("newer", task.id, TODAY,
                 TaskSlot.MORNING, OccurrenceState.OPEN, 2, null);
         repository.today.insertOccurrence(older); repository.today.insertOccurrence(newer);
-        CompleteOccurrence complete = new CompleteOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock);
-        complete.execute(older.id); complete.execute(newer.id);
+        var complete = repository.execution(clock).occurrences;
+        complete.completeOccurrence(older.id); complete.completeOccurrence(newer.id);
         assertEquals(30, repository.today.xp());
         assertEquals(TODAY.plusDays(1), repository.catalog.findTask(task.id).nextDueOn);
 
         queries.clear();
-        RewardReceipt undo = new UndoOccurrence(repository.catalog, repository.steps, repository.today, repository.placements, repository.transactions, clock).execute(older.id);
+        RewardReceipt undo = repository.execution(clock).occurrences.undoOccurrence(older.id);
 
         assertEquals(-15, undo.xp);
         assertEquals(15, repository.today.xp());

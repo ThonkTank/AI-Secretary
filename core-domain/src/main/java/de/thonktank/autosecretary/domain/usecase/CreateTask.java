@@ -1,24 +1,21 @@
 package de.thonktank.autosecretary.domain.usecase;
 
-import de.thonktank.autosecretary.domain.schedule.TaskScheduleService;
-
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.ScheduleCalculator;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
-import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
+import de.thonktank.autosecretary.domain.model.TaskOrdering;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
-
-import java.util.ArrayList;
-import java.util.List;
+import de.thonktank.autosecretary.domain.schedule.TaskScheduleService;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
+import java.time.LocalDate;
+import java.util.List;
+
 public final class CreateTask {
-    private static final long CATALOG_ORDER_STEP = 1_024L;
     private final CatalogRepository catalog;
     private final StepRepository steps;
     private final TodayRepository today;
@@ -41,30 +38,19 @@ public final class CreateTask {
     }
 
     TaskId executeInsideTransaction(TaskDefinition definition) {
+        return executeInsideTransaction(definition, clock.today());
+    }
+
+    TaskId executeInsideTransaction(TaskDefinition definition, LocalDate day) {
         TaskId taskId = TaskId.of(ids.nextId());
         Task task = Task.create(taskId, definition,
                 ScheduleCalculator.firstDue(definition.recurrence,
-                        definition.weekdayMask, clock.today()), nextCatalogOrder());
+                        definition.weekdayMask, day),
+                TaskOrdering.nextCatalogOrder(catalog.maxCatalogOrder()));
         catalog.insertTask(task);
-        steps.insertTemplates(templates(task.id, definition.steps));
-        new TaskScheduleService(catalog, today, transactions, ids).create(task, definition);
+        TaskTemplates.insert(steps, task.id, definition.steps, ids);
+        new TaskScheduleService(catalog, today, transactions, ids)
+                .sync(task.id, List.of(), definition);
         return taskId;
-    }
-
-    private long nextCatalogOrder() {
-        return Math.max(0, catalog.maxCatalogOrder()) + CATALOG_ORDER_STEP;
-    }
-
-    private List<TaskStepTemplate> templates(TaskId taskId,
-                                             List<TaskStepDefinition> definitions) {
-        List<TaskStepTemplate> result = new ArrayList<>();
-        for (int i = 0; i < definitions.size(); i++) {
-            TaskStepDefinition step = definitions.get(i);
-            String id = step.id == null ? ids.nextId() : step.id;
-            result.add(new TaskStepTemplate(id, taskId, i, step.text, step.weekdayMask,
-                    step.intervalDays, step.prescription, step.note,
-                    step.activationKind));
-        }
-        return result;
     }
 }

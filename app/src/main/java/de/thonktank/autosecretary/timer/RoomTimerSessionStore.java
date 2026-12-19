@@ -31,12 +31,16 @@ public final class RoomTimerSessionStore implements TimerSessionStore {
     public List<TimerSession> forOwner(Owner owner, String id) {
         return map(switch (owner) {
             case STEP -> dao.forStep(id);
-            case OCCURRENCE -> dao.forOccurrence(id);
+            case OCCURRENCE -> dao.forOccurrences(java.util.Collections.singletonList(id));
             case TASK -> dao.forTask(id);
             case FLOW_STEP -> dao.forFlowStep(id);
             case FLOW_RUN -> dao.forFlowRun(id);
             case ROLLOVER -> dao.forRollover(id);
         });
+    }
+
+    public List<TimerSession> forOccurrences(List<String> ids) {
+        return map(dao.forOccurrences(ids));
     }
 
     @Override public List<TimerSession> forStep(String stepId) {
@@ -48,10 +52,22 @@ public final class RoomTimerSessionStore implements TimerSessionStore {
                 session.kind.name(), session.state.name(), session.totalSeconds,
                 session.remainingMillis, session.targetElapsedRealtime,
                 session.targetEpochMillis, session.notificationId,
-                session.completionObserved));
+                session.completionObserved, session.bootCount));
     }
 
-    @Override public List<TimerSession> all() {
+    @Override public List<Checked> checkedSessions() {
+        List<Checked> result = new ArrayList<>();
+        for (var row : dao.checkedSessions(TaskResumption.SKIPPED_STEP.toString()))
+            result.add(new Checked(map(row.session), row.live));
+        return result;
+    }
+
+    @Override public Checked checkedSession(String id) {
+        var row = dao.checkedSession(id, TaskResumption.SKIPPED_STEP.toString());
+        return row == null ? null : new Checked(map(row.session), row.live);
+    }
+
+    public List<TimerSession> all() {
         return map(dao.all());
     }
 
@@ -74,6 +90,6 @@ public final class RoomTimerSessionStore implements TimerSessionStore {
         return new TimerSession(entity.id, entity.stepId, entity.title,
                 TimerSession.Kind.valueOf(entity.kind), TimerSession.State.valueOf(entity.state),
                 entity.totalSeconds, entity.remainingMillis, entity.targetElapsedRealtime,
-                entity.targetEpochMillis, entity.notificationId, entity.completionObserved);
+                entity.targetEpochMillis, entity.notificationId, entity.completionObserved, entity.bootCount);
     }
 }

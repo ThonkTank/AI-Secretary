@@ -6,7 +6,31 @@ import java.util.*;
 
 /** Shared order and visibility for app, widget and movement commands. */
 public final class TodayQueue {
-    private TodayQueue() { }
+    private final Set<String> hidden;
+    private final List<TaskResumption> holds;
+    private final LocalDate date;
+    private final List<Entry> canonical;
+    private final Map<String, TodayPlacement> placements;
+
+    /** Sort once per dashboard so the overview and its hidden entries use the same positions. */
+    public TodayQueue(Dashboard dashboard, LocalDate date) {
+        this(date, dashboard.tasks, dashboard.flowTaskSheets, dashboard.todayPlacements,
+                dashboard.hiddenToday, dashboard.resumptions);
+    }
+
+    /** Only entries with active step holds require step details to decide visibility. */
+    public TodayQueue(LocalDate date, List<DashboardTask> tasks, List<FlowTaskSheet> sheets,
+                      List<TodayPlacement> saved, Set<String> hidden, List<TaskResumption> holds) {
+        this.date = date;
+        this.hidden = hidden;
+        this.holds = holds;
+        placements = placementsByKey(saved);
+        List<Entry> entries = new ArrayList<>();
+        for (DashboardTask task : tasks) if (!task.done) entries.add(new Entry(task));
+        for (FlowTaskSheet sheet : sheets) entries.add(new Entry(sheet));
+        canonical = ordered(entries, placements, date);
+    }
+
     /** ACCUMULATE exposes the oldest open occurrence per task and slot, unless that slot was ended today. */
     public static final class AccumulatedSlots {
         private final Map<TaskSlot, Set<String>> occupied = new EnumMap<>(TaskSlot.class);
@@ -22,6 +46,15 @@ public final class TodayQueue {
         public boolean include(String taskId, TaskSlot slot, MissedOccurrenceMode mode) {
             return mode != MissedOccurrenceMode.ACCUMULATE || occupy(taskId, slot);
         }
+    }
+
+    /** Only step-level holds can make a row depend on its open step identities. */
+    public static Set<String> heldOccurrences(List<TaskResumption> holds, LocalDate day) {
+        Set<String> owners = new HashSet<>();
+        for (var hold : holds)
+            if (hold.kind() == TodayPlacement.Kind.OCCURRENCE && hold.isHeldOn(day) && !hold.isWholeExecution())
+                owners.add(hold.ownerId());
+        return owners;
     }
 
     /** The ordering fields needed by movement commands. Open step IDs are consulted only for held rows. */
@@ -69,6 +102,8 @@ public final class TodayQueue {
             this.sheet = sheet;
         }
 
+        public String title() { return sheet == null ? task.task.title : sheet.task.title; }
+
         @Override List<String> openStepIds() {
             List<String> ids = new ArrayList<>();
             if (sheet != null) {
@@ -88,8 +123,7 @@ public final class TodayQueue {
             } else {
                 List<OccurrenceStep> visible = new ArrayList<>(task.steps);
                 visible.removeIf(step -> !step.done && held.contains(step.id));
-                filtered = new Entry(new DashboardTask(task.task, task.occurrence, visible, task.done,
-                        task.stepEarnedXp, task.awardedXp, task.displaySlot, task.backlogCount, task.stepPlannedXp, task.collectedStepXp));
+                filtered = new Entry(task.withVisibleSteps(visible));
             }
             filtered.slot = slot;
             return filtered;
@@ -107,21 +141,22 @@ public final class TodayQueue {
     }
 
     public static List<Entry> visible(Dashboard dashboard, LocalDate date) {
-        return select(entries(dashboard), placementsByKey(dashboard.todayPlacements), dashboard.hiddenToday,
-                dashboard.resumptions, date, false, Entry::withoutHeldSteps);
+        return new TodayQueue(dashboard, date).visible();
     }
 
-    public static List<Entry> hidden(Dashboard dashboard, LocalDate date) {
-        if (dashboard.hiddenToday.isEmpty()) return Collections.emptyList();
-        return select(entries(dashboard), placementsByKey(dashboard.todayPlacements), dashboard.hiddenToday,
-                Collections.emptyList(), date, true, Entry::withoutHeldSteps);
+    /** Saved override, including a future placement that is absent from the visible order. */
+    public TaskSlot placementSlot(String key) {
+        TodayPlacement placement = placements.get(key);
+        return placement == null ? null : placement.slot;
     }
 
-    private static List<Entry> entries(Dashboard dashboard) {
-        List<Entry> entries = new ArrayList<>();
-        for (DashboardTask task : dashboard.tasks) if (!task.done) entries.add(new Entry(task));
-        for (FlowTaskSheet sheet : dashboard.flowTaskSheets) entries.add(new Entry(sheet));
-        return entries;
+    public List<Entry> visible() {
+        return project(canonical, hidden, holds, date, false, Entry::withoutHeldSteps);
+    }
+
+    public List<Entry> hidden() {
+        if (hidden.isEmpty()) return Collections.emptyList();
+        return project(canonical, hidden, Collections.emptyList(), date, true, Entry::withoutHeldSteps);
     }
 
     public static Map<String, TodayPlacement> placementsByKey(List<TodayPlacement> values) {
@@ -133,23 +168,49 @@ public final class TodayQueue {
     public static List<Position> positions(List<Position> rows, Map<String, TodayPlacement> placements,
                                            Set<String> hidden, List<TaskResumption> resumptions,
                                            LocalDate date, boolean showHidden) {
-        return select(rows, placements, hidden, resumptions, date, showHidden, (row, held) -> row);
+        return project(ordered(rows, placements, date), hidden, resumptions, date, showHidden, (row, held) -> row);
     }
 
-    private static <P extends Position> List<P> select(List<P> rows, Map<String, TodayPlacement> placements,
-            Set<String> hidden, List<TaskResumption> resumptions, LocalDate date, boolean showHidden,
+    /** One transaction-local order; visible movement anchors share its Position instances. */
+    public static final class Movement {
+        private final List<Position> canonical;
+        private final List<Position> visible;
+
+        private Movement(List<Position> canonical, List<Position> visible) {
+            this.canonical = canonical;
+            this.visible = visible;
+        }
+
+        public List<Position> canonical() { return canonical; }
+        public List<Position> visible() { return visible; }
+    }
+
+    public static Movement movement(List<Position> rows, Map<String, TodayPlacement> placements,
+                                    Set<String> hidden, List<TaskResumption> resumptions, LocalDate date) {
+        List<Position> canonical = ordered(rows, placements, date);
+        return new Movement(canonical, project(canonical, hidden, resumptions, date, false, (row, held) -> row));
+    }
+
+    private static <P extends Position> List<P> project(List<P> canonical, Set<String> hidden,
+            List<TaskResumption> resumptions, LocalDate date, boolean showHidden,
             java.util.function.BiFunction<P, Set<String>, P> withoutHeldSteps) {
-        List<P> result = ordered(rows, placements, date);
-        result.removeIf(entry -> hidden.contains(entry.key()) != showHidden);
-        if (showHidden || resumptions.isEmpty()) return result;
+        List<P> result = new ArrayList<>();
+        if (showHidden || resumptions.isEmpty()) {
+            for (P entry : canonical) if (hidden.contains(entry.key()) == showHidden) result.add(entry);
+            return result;
+        }
         Map<String, List<TaskResumption>> heldByOwner = new HashMap<>();
         for (TaskResumption row : resumptions) if (row.isHeldOn(date))
             heldByOwner.computeIfAbsent(row.ownerKey(), key -> new ArrayList<>()).add(row);
-        for (var iterator = result.listIterator(); iterator.hasNext();) {
-            P entry = iterator.next();
-            List<TaskResumption> held = heldByOwner.get(entry.key());
-            if (held == null) continue;
-            if (held.stream().anyMatch(TaskResumption::isWholeExecution)) { iterator.remove(); continue; }
+        for (P entry : canonical) {
+            String key = entry.key();
+            if (hidden.contains(key)) continue;
+            List<TaskResumption> held = heldByOwner.get(key);
+            if (held == null) {
+                result.add(entry);
+                continue;
+            }
+            if (held.stream().anyMatch(TaskResumption::isWholeExecution)) continue;
 
             Set<String> open = new HashSet<>(entry.openStepIds());
             Set<String> heldSteps = new HashSet<>();
@@ -160,9 +221,8 @@ public final class TodayQueue {
                 if (row.isDeferredStepOn(date)) deferred = true;
             }
             if (heldSteps.size() == open.size() && (entry.kind == TodayPlacement.Kind.FLOW_TASK_SHEET || deferred))
-                iterator.remove();
-            else if (!heldSteps.isEmpty())
-                iterator.set(withoutHeldSteps.apply(entry, heldSteps));
+                continue;
+            result.add(heldSteps.isEmpty() ? entry : withoutHeldSteps.apply(entry, heldSteps));
         }
         return result;
     }
@@ -184,14 +244,16 @@ public final class TodayQueue {
         }
         positioned.sort(Comparator.comparingInt((Position e) -> placements.get(e.key()).position)
                 .thenComparing(Position::key));
+        // All returns sort after explicit positions. Inserting a return cannot move the
+        // end of another section past an existing row. Keep key order within each slot.
+        Map<TaskSlot, List<P>> returning = new EnumMap<>(TaskSlot.class);
         for (P e : positioned) {
             int position = placements.get(e.key()).position;
-            if (position == Integer.MAX_VALUE) {
-                // A deferred item returns at the end of its original section tomorrow.
-                position = sectionEnd(result, e.slot);
-            }
-            result.add(Math.min(position, result.size()), e);
+            if (position == Integer.MAX_VALUE)
+                returning.computeIfAbsent(e.slot, ignored -> new ArrayList<>()).add(e);
+            else result.add(Math.min(position, result.size()), e);
         }
+        returning.forEach((slot, rows) -> result.addAll(sectionEnd(result, slot), rows));
         return result;
     }
 }

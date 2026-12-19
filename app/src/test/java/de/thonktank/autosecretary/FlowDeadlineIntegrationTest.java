@@ -41,7 +41,7 @@ public final class FlowDeadlineIntegrationTest {
     private DashboardRenderer renderer;
     private LinearLayout content;
     private ScrollView scroll;
-    private long now = 1_000_000;
+    private long now = java.time.Instant.parse("2026-09-17T12:00:00Z").toEpochMilli();
     private int sequence, wakes;
     private final Clock clock = new Clock() {
         public LocalDate today() { return LocalDate.of(2026, 9, 17); }
@@ -140,13 +140,13 @@ public final class FlowDeadlineIntegrationTest {
             public Subscription observeChanges(Runnable observer) { return () -> { }; }
         };
         UiPreferences preferences = new UiPreferences(host.get(), logger);
-        ClockInvalidationSource signals = new ClockInvalidationSource(clock, observer -> () -> { });
+        ClockInvalidationSource signals = new ClockInvalidationSource(
+                () -> now, () -> java.time.ZoneOffset.UTC, observer -> () -> { });
         invalidations = new PresentationInvalidationSource(new DatabaseInvalidationSource(database),
                 new CalendarInvalidationSource(calendar), new PreferenceInvalidationSource(preferences), signals, Runnable::run);
         AndroidUiTextProvider texts = new AndroidUiTextProvider(host.get());
         DashboardPresenter presenter = new DashboardPresenter(clock, app.today.loadDashboard,
-                app.today.materializeDue, new DashboardUiMapper(texts), app.today.applyComboDecay,
-                app.today.settlePreviousPartialOccurrences, app.flows.activateReadyFlows, () -> { });
+                DashboardTexts.projection(texts), app.currentDay(() -> { }));
         FlowDeadlineScheduler deadlines = new FlowDeadlineScheduler(new Handler(Looper.getMainLooper()),
                 () -> now, () -> { wakes++; signals.materializeForeground(); });
         model = new TodayViewModel(app.today, app.catalog, presenter, calendar, preferences, clock, logger,

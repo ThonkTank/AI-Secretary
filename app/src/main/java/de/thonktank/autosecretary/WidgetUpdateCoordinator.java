@@ -7,7 +7,6 @@ import android.os.Bundle;
 import android.widget.RemoteViews;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -22,7 +21,6 @@ import kotlinx.coroutines.flow.Flow;
 
 /** Owns the single observable read pipeline for every installed RemoteViews widget. */
 public final class WidgetUpdateCoordinator {
-    interface CycleLoader { WidgetPresenter.CycleData load(); }
     interface LatestCycleLoader {
         WidgetPresenter.CycleData load(PresentationInvalidation invalidation);
     }
@@ -30,11 +28,11 @@ public final class WidgetUpdateCoordinator {
         WidgetUiModel present(WidgetPresenter.CycleData data, WidgetSizeClassifier.Size size);
     }
     interface ViewsFactory { RemoteViews create(WidgetUiModel model); }
-    interface Host {
+    interface InstalledHost {
+        int[] installedIds();
         Bundle options(int widgetId);
         void update(int widgetId, RemoteViews views);
     }
-    interface InstalledHost extends Host { int[] installedIds(); }
     interface Invalidations {
         Flow<PresentationInvalidation> changes();
         void materializeHostChange();
@@ -45,34 +43,25 @@ public final class WidgetUpdateCoordinator {
     private final AppLogger logger;
     private final WidgetSizeClassifier sizes;
     private final Consumer<PresentationInvalidation> preparation;
-    private final CycleLoader loader;
     private final LatestCycleLoader latestLoader;
     private final Projector projector;
     private final ViewsFactory viewsFactory;
     private final InstalledHost installedHost;
     private final Invalidations invalidations;
     private final Executor collectionExecutor;
-    private final List<Runnable> pendingCompletions = new ArrayList<>();
-    private LatestReadPipeline<PresentationInvalidation, WidgetPresenter.CycleData> reads;
-
-    WidgetUpdateCoordinator(Context context, Executor executor, AppLogger logger,
-                            WidgetSizeClassifier sizes, CycleLoader loader,
-                            Projector projector, ViewsFactory viewsFactory) {
-        this(executor, logger, sizes, ignored -> { }, loader, ignored -> loader.load(), projector,
-                viewsFactory, null, null, null);
-    }
+    private Observation observation;
 
     WidgetUpdateCoordinator(Executor executor, AppLogger logger, WidgetSizeClassifier sizes,
-                            Consumer<PresentationInvalidation> preparation, CycleLoader loader,
+                            Consumer<PresentationInvalidation> preparation,
                             LatestCycleLoader latestLoader, Projector projector,
                             ViewsFactory viewsFactory, InstalledHost installedHost,
                             Invalidations invalidations) {
-        this(executor, logger, sizes, preparation, loader, latestLoader, projector, viewsFactory,
+        this(executor, logger, sizes, preparation, latestLoader, projector, viewsFactory,
                 installedHost, invalidations, null);
     }
 
     WidgetUpdateCoordinator(Executor executor, AppLogger logger, WidgetSizeClassifier sizes,
-                            Consumer<PresentationInvalidation> preparation, CycleLoader loader,
+                            Consumer<PresentationInvalidation> preparation,
                             LatestCycleLoader latestLoader, Projector projector,
                             ViewsFactory viewsFactory, InstalledHost installedHost,
                             Invalidations invalidations, Executor collectionExecutor) {
@@ -80,7 +69,6 @@ public final class WidgetUpdateCoordinator {
         this.logger = logger;
         this.sizes = sizes;
         this.preparation = preparation;
-        this.loader = loader;
         this.latestLoader = latestLoader;
         this.projector = projector;
         this.viewsFactory = viewsFactory;
@@ -117,13 +105,12 @@ public final class WidgetUpdateCoordinator {
             }
         };
         return new WidgetUpdateCoordinator(executor, container.logger,
-                new WidgetSizeClassifier(), presenter::prepare, presenter::load, presenter::load,
+                new WidgetSizeClassifier(), presenter::prepare, presenter::load,
                 presenter::present, factory::create, host, invalidations);
     }
 
     public void update(AppWidgetManager manager, int[] widgetIds, Runnable completion) {
-        int[] stableIds = widgetIds == null ? new int[0] : Arrays.copyOf(widgetIds, widgetIds.length);
-        if (stableIds.length == 0) {
+        if (widgetIds == null || widgetIds.length == 0) {
             complete(completion);
             reconcileInstalledWidgets();
             return;
@@ -138,7 +125,6 @@ public final class WidgetUpdateCoordinator {
 
     /** Starts observation only when the launcher currently owns at least one widget. */
     public void reconcileInstalledWidgets() {
-        if (installedHost == null || invalidations == null) return;
         int[] ids;
         try {
             ids = installedHost.installedIds();
@@ -152,7 +138,7 @@ public final class WidgetUpdateCoordinator {
         }
         try {
             synchronized (lifecycleLock) {
-                ensureObservingLocked();
+                if (observation == null) observation = new Observation();
             }
         } catch (RuntimeException error) {
             logger.error("WidgetUpdate", "Could not start widget observation", error);
@@ -161,103 +147,105 @@ public final class WidgetUpdateCoordinator {
 
     /** Stops source collection when the provider reports that its final widget was removed. */
     public void stopObserving() {
-        LatestReadPipeline<PresentationInvalidation, WidgetPresenter.CycleData> active;
+        Observation active;
         List<Runnable> completions;
         synchronized (lifecycleLock) {
-            active = reads;
-            reads = null;
-            completions = drainCompletionsLocked();
+            active = observation;
+            if (active == null) return;
+            observation = null;
+            completions = new ArrayList<>(active.pending);
+            active.pending.clear();
         }
-        if (active != null) active.close();
+        active.reads.close();
         completeAll(completions);
     }
 
-    void runCycle(int[] widgetIds, Host host, Runnable completion) {
-        try {
-            if (widgetIds.length == 0) return;
-            render(loader.load(), widgetIds, host);
-        } catch (RuntimeException error) {
-            logger.error("WidgetUpdate", "Could not load widget data", error);
-        } finally {
-            complete(completion);
-        }
-    }
-
     boolean observingForTest() {
-        synchronized (lifecycleLock) { return reads != null; }
+        synchronized (lifecycleLock) { return observation != null; }
     }
 
     private void requestObservableUpdate(Runnable completion) {
-        if (installedHost == null || invalidations == null) {
-            complete(completion);
-            return;
-        }
         try {
             synchronized (lifecycleLock) {
-                pendingCompletions.add(completion);
-                ensureObservingLocked();
+                if (observation == null) {
+                    // The initial read already covers the first provider request.
+                    observation = new Observation();
+                } else {
+                    invalidations.materializeHostChange();
+                }
+                observation.pending.add(completion);
             }
-            invalidations.materializeHostChange();
         } catch (RuntimeException error) {
             logger.error("WidgetUpdate", "Could not request widget update", error);
+            complete(completion);
+        }
+    }
+
+    /** collectLatest serializes cycles. A superseded read leaves its requests for its successor. */
+    private final class Observation {
+        final List<Runnable> pending = new ArrayList<>();
+        final LatestReadPipeline<PresentationInvalidation, WidgetPresenter.CycleData> reads;
+        private int preparedCount;
+
+        Observation() {
+            reads = collectionExecutor == null
+                    ? LatestReadPipeline.prepared(invalidations.changes(), executor,
+                            this::prepare, latestLoader::load, this::publish, this::readFailed)
+                    : LatestReadPipeline.prepared(invalidations.changes(), executor, collectionExecutor,
+                            this::prepare, latestLoader::load, this::publish, this::readFailed);
+        }
+
+        private void prepare(PresentationInvalidation event) {
+            synchronized (lifecycleLock) {
+                preparedCount = pending.size();
+            }
+            preparation.accept(event);
+        }
+
+        private void publish(WidgetPresenter.CycleData data) {
+            boolean empty = false;
+            try {
+                int[] ids = installedHost.installedIds();
+                empty = ids == null || ids.length == 0;
+                if (!empty) render(data, ids);
+            } catch (RuntimeException error) {
+                logger.error("WidgetUpdate", "Could not publish widget data", error);
+            } finally {
+                finish(empty);
+            }
+        }
+
+        private void readFailed(Throwable error) {
+            logger.error("WidgetUpdate", "Could not load widget data", error);
+            finish(false);
+        }
+
+        private void finish(boolean empty) {
             List<Runnable> completions;
-            synchronized (lifecycleLock) { completions = drainCompletionsLocked(); }
+            boolean stop;
+            synchronized (lifecycleLock) {
+                if (observation != this) return;
+                // A resize arriving during rendering needs the next projection.
+                List<Runnable> prepared = pending.subList(0, preparedCount);
+                completions = new ArrayList<>(prepared);
+                prepared.clear();
+                stop = empty && pending.isEmpty();
+                if (stop) observation = null;
+            }
+            if (stop) reads.close();
             completeAll(completions);
         }
     }
 
-    private void ensureObservingLocked() {
-        if (reads != null) return;
-        if (collectionExecutor == null) {
-            reads = LatestReadPipeline.prepared(invalidations.changes(), executor,
-                    preparation::accept, latestLoader::load, this::publish,
-                    this::readFailed);
-        } else {
-            reads = LatestReadPipeline.prepared(invalidations.changes(), executor,
-                    collectionExecutor, preparation::accept, latestLoader::load,
-                    this::publish, this::readFailed);
-        }
-    }
-
-    private void publish(WidgetPresenter.CycleData data) {
-        int[] ids = null;
-        try {
-            ids = installedHost.installedIds();
-            if (ids != null && ids.length > 0) render(data, ids, installedHost);
-        } catch (RuntimeException error) {
-            logger.error("WidgetUpdate", "Could not publish widget data", error);
-        } finally {
-            completePending();
-        }
-        if (ids == null || ids.length == 0) stopObserving();
-    }
-
-    private void readFailed(Throwable error) {
-        logger.error("WidgetUpdate", "Could not load widget data", error);
-        completePending();
-    }
-
-    private void render(WidgetPresenter.CycleData data, int[] widgetIds, Host host) {
+    private void render(WidgetPresenter.CycleData data, int[] widgetIds) {
         for (int widgetId : widgetIds) {
             try {
-                WidgetSizeClassifier.Size size = sizes.classify(host.options(widgetId));
-                host.update(widgetId, viewsFactory.create(projector.present(data, size)));
+                WidgetSizeClassifier.Size size = sizes.classify(installedHost.options(widgetId));
+                installedHost.update(widgetId, viewsFactory.create(projector.present(data, size)));
             } catch (RuntimeException error) {
                 logger.error("WidgetUpdate", "Could not update widget " + widgetId, error);
             }
         }
-    }
-
-    private void completePending() {
-        List<Runnable> completions;
-        synchronized (lifecycleLock) { completions = drainCompletionsLocked(); }
-        completeAll(completions);
-    }
-
-    private List<Runnable> drainCompletionsLocked() {
-        List<Runnable> result = new ArrayList<>(pendingCompletions);
-        pendingCompletions.clear();
-        return result;
     }
 
     private void completeAll(List<Runnable> completions) {

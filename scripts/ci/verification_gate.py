@@ -26,7 +26,10 @@ def validate(stage: str, needs: dict, *, event: str, ref: str,
         raise ValueError("Unsupported or missing policy version")
     if outputs.get("release_required") not in {"true", "false"}:
         raise ValueError("Missing release decision")
-    scope = ChangeScope(outputs.get("verification_profile"), outputs["release_required"] == "true")
+    if outputs.get("soak_required") not in {"true", "false"}:
+        raise ValueError("Missing soak decision")
+    scope = ChangeScope(outputs.get("verification_profile"), outputs["release_required"] == "true",
+                        soak_required=outputs["soak_required"] == "true")
     expected = dict(line.split("=", 1) for line in scope.github_output().splitlines())
     for key, value in expected.items():
         if key == "verification_reasons":
@@ -92,6 +95,7 @@ def validate(stage: str, needs: dict, *, event: str, ref: str,
         result("quality", "success" if scope.quality_required else "skipped")
         if stage == "android":
             selected("quality-android", scope.instrumentation_required)
+            selected("gesture-soak", scope.soak_required)
         else:
             if event != "pull_request":
                 raise ValueError("PR gate requires a pull_request event")

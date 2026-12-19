@@ -22,11 +22,11 @@ import de.thonktank.autosecretary.domain.usecase.DeleteTask;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveRequest;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveResult;
-import de.thonktank.autosecretary.domain.steps.MoveTaskStep;
+import de.thonktank.autosecretary.domain.steps.TransferTaskSteps;
 import de.thonktank.autosecretary.domain.steps.StepMoveRequest;
 import de.thonktank.autosecretary.domain.steps.StepTransferResult;
 import de.thonktank.autosecretary.domain.steps.StepSwapRequest;
-import de.thonktank.autosecretary.domain.steps.SwapTaskSteps;
+import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidation;
@@ -60,8 +60,7 @@ public final class TaskManagementViewModel extends ViewModel {
     private final UpdateTask update;
     private final TaskCatalogQuery catalog;
     private final MoveScheduleEntry moveSchedule;
-    private final MoveTaskStep moveStep;
-    private final SwapTaskSteps swapSteps;
+    private final TransferTaskSteps transferSteps;
     private final DeleteTask deleteTask;
     private final UiTextProvider texts;
     private final AppNavigator navigator;
@@ -79,7 +78,7 @@ public final class TaskManagementViewModel extends ViewModel {
     private long requestSequence;
 
     public TaskManagementViewModel(TaskCatalogQuery catalog, UpdateTask update, MoveScheduleEntry moveSchedule,
-                      MoveTaskStep moveStep, SwapTaskSteps swapSteps, DeleteTask deleteTask,
+                      TransferTaskSteps transferSteps, DeleteTask deleteTask,
                       UiTextProvider texts, SavedStateHandle savedState,
                       ExecutorService worker, PresentationInvalidationSource invalidations,
                       Executor collectionExecutor, AppNavigator navigator, TaskListStateOwner taskList) {
@@ -87,8 +86,7 @@ public final class TaskManagementViewModel extends ViewModel {
         this.catalog = catalog;
         this.update = update;
         this.moveSchedule = moveSchedule;
-        this.moveStep = moveStep;
-        this.swapSteps = swapSteps;
+        this.transferSteps = transferSteps;
         this.deleteTask = deleteTask;
         this.texts = texts;
         if (navigator == null) throw new IllegalArgumentException("Navigator is required");
@@ -96,7 +94,7 @@ public final class TaskManagementViewModel extends ViewModel {
         this.savedState = savedState;
         this.worker = worker;
         TaskManagementPresentationState presentation = savedStateAdapter.decode(
-                savedState.get(SAVED_PRESENTATION));
+                savedState.get(SAVED_PRESENTATION), taskList.legacyWeekday());
         List<TaskManagementRequest> requests = requestStateAdapter.decode(
                 savedState.get(SAVED_REQUESTS));
         Long restoredSequence = savedState.get(SAVED_REQUEST_SEQUENCE);
@@ -105,6 +103,7 @@ public final class TaskManagementViewModel extends ViewModel {
             requestSequence = Math.max(requestSequence, sequenceOf(request.id));
         current = new TaskManagementScreenState(TaskManagementUiState.from(null, presentation), requests);
         state = StateFlowKt.MutableStateFlow(current);
+        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         taskList.bindControls(presentation.filter, presentation.priorityOrder,
                 presentation.mode == TaskManagementUiState.Mode.SORT,
                 (filter, order) -> updatePresentation(p -> p.withFilter(filter).withPriorityOrder(order)));
@@ -138,13 +137,15 @@ public final class TaskManagementViewModel extends ViewModel {
         else if (action instanceof TaskManagementAction.RecurrencesChanged change)
             taskList.updateFilter(filter -> filter.withRecurrences(change.value));
         else if (action instanceof TaskManagementAction.WeekdayChanged change)
-            taskList.updateFilter(filter -> filter.withWeekday(change.value));
+            updatePresentation(p -> p.mode == TaskManagementUiState.Mode.SORT
+                    ? p.withSortWeekday(change.value) : p);
         else if (action instanceof TaskManagementAction.ModeChanged mode) {
             updatePresentation(p -> p.withMode(mode.value));
             taskList.setActiveOnly(mode.value == TaskManagementUiState.Mode.SORT);
-        } else if (action instanceof TaskManagementAction.ResetFilters)
+        } else if (action instanceof TaskManagementAction.ResetFilters) {
+            updatePresentation(TaskManagementPresentationState::resetSortWeekdayIfVisible);
             taskList.updateFilter(TaskListFilter::resetVisibleFilters);
-        else if (action instanceof TaskManagementAction.CardToggled)
+        } else if (action instanceof TaskManagementAction.CardToggled)
             updatePresentation(presentation -> presentation.toggleExpanded(
                     ((TaskManagementAction.CardToggled) action).cardKey));
         else if (action instanceof TaskManagementAction.SetPriority change) {
@@ -191,12 +192,12 @@ public final class TaskManagementViewModel extends ViewModel {
 
     private void moveStep(StepMoveRequest request) {
         UiCommand key = new UiCommand(UiCommand.Kind.ORGANIZE, "step:" + request.stepId.value);
-        run(key, () -> stepError(moveStep.execute(request)));
+        run(key, () -> stepError(transferSteps.execute(request)));
     }
 
     private void swapSteps(StepSwapRequest request) {
         UiCommand key = new UiCommand(UiCommand.Kind.ORGANIZE, "step:" + request.stepId.value);
-        run(key, () -> stepError(swapSteps.execute(request)));
+        run(key, () -> stepError(transferSteps.execute(request)));
     }
 
     private void delete(TaskId taskId) {
@@ -328,13 +329,8 @@ public final class TaskManagementViewModel extends ViewModel {
         savedState.set(SAVED_REQUESTS, requestStateAdapter.encode(current.requests));
     }
 
-    private static long sequenceOf(String requestId) {
-        if (requestId == null || !requestId.startsWith("all-tasks:")) return 0L;
-        try {
-            return Long.parseLong(requestId.substring("all-tasks:".length()));
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
+    private static long sequenceOf(String id) {
+        return RequestSequence.number("all-tasks:", id);
     }
 
     @Override public void onCleared() {
@@ -371,8 +367,7 @@ public final class TaskManagementViewModel extends ViewModel {
             if (!modelClass.isAssignableFrom(TaskManagementViewModel.class))
                 throw new IllegalArgumentException("Unsupported ViewModel " + modelClass);
             return (T) new TaskManagementViewModel(container.catalog.loadTaskCatalog, container.catalog.update,
-                    container.catalog.moveScheduleEntry, container.catalog.moveTaskStep,
-                    container.catalog.swapTaskSteps, container.catalog.delete, container.texts,
+                    container.catalog.moveScheduleEntry, container.catalog.transferTaskSteps, container.catalog.delete, container.texts,
                     SavedStateHandleSupport.createSavedStateHandle(extras), workers.get(),
                     container.presentationInvalidations, null, navigator, taskList);
         }

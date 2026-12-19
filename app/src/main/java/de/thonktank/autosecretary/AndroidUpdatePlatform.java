@@ -44,11 +44,13 @@ final class AndroidUpdatePlatform implements UpdatePlatform {
         }
     }
 
-    @Override public void openInstallSettings() {
+    @Override public boolean openInstallSettings() {
         try {
             installPermission.launch(installer.settingsIntent(activity));
+            return true;
         } catch (RuntimeException error) {
             logger.error("Updater", "Could not open Android install settings", error);
+            return false;
         }
     }
 

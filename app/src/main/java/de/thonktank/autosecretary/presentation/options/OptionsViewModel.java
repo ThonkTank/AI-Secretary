@@ -19,6 +19,7 @@ import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.data.preferences.DisplayPreferences;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
+import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 import de.thonktank.autosecretary.presentation.observable.OptionsInvalidationRouting;
@@ -54,7 +55,7 @@ public final class OptionsViewModel extends ViewModel {
     private static final String SAVED_REQUEST_SEQUENCE = "options_request_sequence";
 
     private final UiPreferences preferences;
-    private final CalendarDataSource calendar;
+    private volatile CalendarResult publishedCalendar;
     private final Clock clock;
     private final AppLogger logger;
     private final UiTextProvider texts;
@@ -89,7 +90,7 @@ public final class OptionsViewModel extends ViewModel {
                      UpdateExecutor updateWorker, PresentationInvalidationSource invalidations,
                      @Nullable Executor collectionExecutor) {
         this.preferences = required(preferences);
-        this.calendar = required(calendar);
+        required(calendar);
         this.clock = required(clock);
         this.logger = required(logger);
         this.texts = required(texts);
@@ -119,13 +120,15 @@ public final class OptionsViewModel extends ViewModel {
                 update = UpdateUiState.error(request.errorKind, request.message);
             }
         }
+        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         current = new OptionsScreenState(palette(display, clock.time()), display.themeMode,
                 display.focusStepLimit, display.restTimerDefaultSeconds, display.comboPolicy,
                 CalendarPermissionStatus.UNKNOWN,
                 CalendarUiState.empty(), update, restored);
         state = StateFlowKt.MutableStateFlow(current);
 
-        OptionsInvalidationRouting routing = new OptionsInvalidationRouting(invalidations);
+        OptionsInvalidationRouting routing = new OptionsInvalidationRouting(invalidations,
+                () -> publishedCalendar != null && !calendar.isCurrent(publishedCalendar));
         if (collectionExecutor == null) {
             appearanceReads = LatestReadPipeline.reading(routing.getAppearanceChanges(), worker,
                     this::loadAppearance, this::publishAppearance, this::appearanceReadFailed);
@@ -327,7 +330,7 @@ public final class OptionsViewModel extends ViewModel {
     }
 
     private void failInstaller() {
-        String message = texts.text(R.string.error_update_download);
+        String message = texts.text(R.string.error_update_install);
         synchronized (lock) {
             publish(current.withUpdate(UpdateUiState.error(UpdateFailure.Kind.STORAGE, message)));
         }
@@ -359,7 +362,10 @@ public final class OptionsViewModel extends ViewModel {
     }
 
     private void publishCalendar(CalendarResult result) {
-        synchronized (lock) { publish(current.withCalendar(CalendarUiState.from(result))); }
+        synchronized (lock) {
+            publishedCalendar = result;
+            publish(current.withCalendar(CalendarUiState.from(result)));
+        }
     }
 
     private void appearanceReadFailed(Throwable error) {
@@ -436,13 +442,8 @@ public final class OptionsViewModel extends ViewModel {
         return DayPalette.at(time, DayPalette.Mode.valueOf(preferences.themeMode.name()));
     }
 
-    private static long sequenceOf(String requestId) {
-        if (requestId == null || !requestId.startsWith("options:")) return 0L;
-        try {
-            return Long.parseLong(requestId.substring("options:".length()));
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
+    private static long sequenceOf(String id) {
+        return RequestSequence.number("options:", id);
     }
 
     @Override protected void onCleared() {

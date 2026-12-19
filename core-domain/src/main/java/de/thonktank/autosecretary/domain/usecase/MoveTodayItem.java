@@ -39,7 +39,8 @@ public final class MoveTodayItem {
         return transactions.inTransaction(() -> {
             LocalDate date = clock.today();
             var saved = TodayQueue.placementsByKey(repository.todayPlacements());
-            var entries = positions(date, saved, false);
+            var movement = movement(date, saved);
+            var entries = movement.visible();
             var source = entries.stream().filter(e -> e.key().equals(sourceKey)).findFirst().orElse(null);
             var target = entries.stream().filter(e -> e.key().equals(targetKey)).findFirst().orElse(null);
             if (source == null || target == null || source == target) return false;
@@ -48,17 +49,25 @@ public final class MoveTodayItem {
             int next = entries.indexOf(target) + (after ? 1 : 0);
             if (previous == next && source.slot == target.slot) return false;
             source.slot = target.slot;
-            entries.add(next, source);
-            savePositions(entries, date, saved);
+            var canonical = movement.canonical();
+            canonical.remove(source);
+            canonical.add(canonical.indexOf(target) + (after ? 1 : 0), source);
+            savePositions(canonical, date, saved);
             return true;
         });
     }
 
-    private List<TodayQueue.Position> positions(LocalDate day, Map<String, TodayPlacement> saved, boolean hidden) {
-        var hiddenKeys = repository.hiddenToday(day);
-        if (hidden && hiddenKeys.isEmpty()) return Collections.emptyList();
-        List<TaskResumption> holds = hidden ? Collections.emptyList() : repository.resumptions();
-        return TodayQueue.positions(queue.positions(day, holds), saved, hiddenKeys, holds, day, hidden);
+    private TodayQueue.Movement movement(LocalDate day, Map<String, TodayPlacement> saved) {
+        var hidden = repository.hiddenToday(day);
+        var holds = repository.resumptions();
+        return TodayQueue.movement(queue.positions(day, holds), saved, hidden, holds, day);
+    }
+
+    private List<TodayQueue.Position> hiddenPositions(LocalDate day, Map<String, TodayPlacement> saved) {
+        var hidden = repository.hiddenToday(day);
+        if (hidden.isEmpty()) return Collections.emptyList();
+        return TodayQueue.positions(queue.positions(day, Collections.emptyList()), saved, hidden,
+                Collections.emptyList(), day, true);
     }
 
     private void savePositions(List<TodayQueue.Position> entries, LocalDate date, Map<String, TodayPlacement> saved) {
@@ -75,7 +84,8 @@ public final class MoveTodayItem {
         return transactions.inTransaction(() -> {
             LocalDate date = clock.today();
             var saved = TodayQueue.placementsByKey(repository.todayPlacements());
-            var entries = positions(date, saved, action == Action.RESTORE);
+            var movement = action == Action.RESTORE ? null : movement(date, saved);
+            var entries = action == Action.RESTORE ? hiddenPositions(date, saved) : movement.visible();
             TodayQueue.Position moving = null;
             for (TodayQueue.Position e : entries) if (e.kind == kind && e.id.equals(id)) moving = e;
             if (moving == null) return false;
@@ -84,10 +94,13 @@ public final class MoveTodayItem {
                 return true;
             }
             if (action == Action.FIRST && entries.get(0) == moving) return true;
+            var canonical = movement.canonical();
+            canonical.remove(moving);
             TaskSlot slot = moving.slot;
             if (action == Action.FIRST) {
-                moving.slot = entries.get(0).slot;
-                entries.remove(moving); entries.add(0, moving);
+                var first = entries.get(0);
+                moving.slot = first.slot;
+                canonical.add(canonical.indexOf(first), moving);
             } else {
                 int last = -1;
                 for (int i = 0; i < entries.size(); i++) if (entries.get(i).slot == slot) last = i;
@@ -101,10 +114,15 @@ public final class MoveTodayItem {
                 } else {
                     if (atEnd) slot = TaskSlot.values()[slot.ordinal() + 1];
                     moving.slot = slot;
-                    entries.add(TodayQueue.sectionEnd(entries, slot), moving);
+                    int next = TodayQueue.sectionEnd(entries, slot);
+                    int insertion;
+                    if (next < entries.size()) insertion = canonical.indexOf(entries.get(next));
+                    else if (!entries.isEmpty()) insertion = canonical.indexOf(entries.get(next - 1)) + 1;
+                    else insertion = TodayQueue.sectionEnd(canonical, slot);
+                    canonical.add(insertion, moving);
                 }
             }
-            savePositions(entries, date, saved);
+            savePositions(canonical, date, saved);
             return true;
         });
     }

@@ -22,8 +22,10 @@ import de.thonktank.autosecretary.presentation.UiTextProvider;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -33,6 +35,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /** Cached read-only projection of today's visible calendar instances. */
 public final class CalendarRepository implements CalendarDataSource {
     private static final String TAG = "CalendarRepository";
+    private static final int MAX_SNAPSHOT_ATTEMPTS = 3;
     private static final String GOOGLE_ACCOUNT_TYPE = "com.google";
     private final Context context;
     private final ContentResolver resolver;
@@ -44,14 +47,32 @@ public final class CalendarRepository implements CalendarDataSource {
     private final ContentObserver contentObserver;
     private final List<Runnable> observers = new CopyOnWriteArrayList<>();
     private final Object cacheLock = new Object();
+    private final Object registrationLock = new Object();
     private boolean contentObserverRegistered;
-    private LocalDate cachedDate;
-    private ZoneId cachedZone;
-    private CalendarPolicy cachedPolicy;
-    private boolean cachedPermissionGranted;
-    private CalendarResult cachedResult;
-    private long generation;
-    private long cachedGeneration = -1;
+    private DayCache cache;
+
+    // Identity is the observer generation. All fields are guarded by cacheLock.
+    private static final class DayCache {
+        final LocalDate day;
+        final ZoneId zone;
+        final CalendarPolicy policy;
+        final boolean granted;
+        final Object retryLock = new Object();
+        CalendarResult result;
+        LocalDateTime limitedToMinute;
+
+        DayCache(LocalDate day, ZoneId zone, CalendarPolicy policy, boolean granted) {
+            this.day = day;
+            this.zone = zone;
+            this.policy = policy;
+            this.granted = granted;
+            if (!granted) result = new CalendarResult.PermissionMissing();
+        }
+
+        boolean reusable(LocalDateTime minute) {
+            return result != null && (limitedToMinute == null || limitedToMinute.equals(minute));
+        }
+    }
 
     public CalendarRepository(Context context, Clock clock, ZoneIdProvider zones,
                               CalendarPolicyProvider policies, AppLogger logger,
@@ -70,32 +91,73 @@ public final class CalendarRepository implements CalendarDataSource {
         };
     }
 
+    @Override public boolean isCurrent(CalendarResult published) {
+        synchronized (cacheLock) {
+            LocalDateTime now = minute();
+            DayCache current = currentDay(now);
+            return current.result == published && current.reusable(now);
+        }
+    }
+
     @Override public CalendarResult loadToday() {
-        while (true) {
-            LocalDate day = clock.today();
-            ZoneId zone = zones.zoneId();
-            CalendarPolicy policy = policies.policy();
-            boolean permissionGranted = context.checkSelfPermission(Manifest.permission.READ_CALENDAR)
-                    == PackageManager.PERMISSION_GRANTED;
-            if (permissionGranted) ensureContentObserverRegistered();
-            long readGeneration;
+        for (int attempt = 0; attempt < MAX_SNAPSHOT_ATTEMPTS; attempt++) {
+            DayCache target;
+            boolean retry;
             synchronized (cacheLock) {
-                readGeneration = generation;
-                if (readGeneration == cachedGeneration && day.equals(cachedDate) && zone.equals(cachedZone)
-                        && policy == cachedPolicy && permissionGranted == cachedPermissionGranted
-                        && cachedResult != null) return cachedResult;
+                LocalDateTime now = minute();
+                target = currentDay(now);
+                if (target.reusable(now)) return target.result;
+                retry = target.result != null;
             }
-            CalendarResult loaded = query(day, zone, policy);
+            CalendarResult result = retry ? retryExpired(target) : read(target);
+            if (result != null) return result;
+        }
+        return new CalendarResult.Error(new IllegalStateException("Calendar changed during every read"));
+    }
+
+    // Only retries for this generation wait for each other. A provider notification or
+    // a new key can supersede an in-flight call without waiting for provider I/O.
+    private CalendarResult retryExpired(DayCache target) {
+        synchronized (target.retryLock) {
             synchronized (cacheLock) {
-                if (readGeneration != generation) continue;
-                cachedDate = day;
-                cachedZone = zone;
-                cachedPolicy = policy;
-                cachedPermissionGranted = permissionGranted;
-                cachedResult = loaded;
-                cachedGeneration = readGeneration;
-                return cachedResult;
+                LocalDateTime now = minute();
+                if (target != currentDay(now)) return null;
+                if (target.reusable(now)) return target.result;
             }
+            return read(target);
+        }
+    }
+
+    private LocalDateTime minute() {
+        return clock.now().truncatedTo(ChronoUnit.MINUTES);
+    }
+
+    private DayCache currentDay(LocalDateTime now) {
+        LocalDate day = now.toLocalDate();
+        ZoneId zone = zones.zoneId();
+        CalendarPolicy policy = policies.policy();
+        boolean granted = context.checkSelfPermission(Manifest.permission.READ_CALENDAR)
+                == PackageManager.PERMISSION_GRANTED;
+        if (cache == null || !cache.day.equals(day) || !cache.zone.equals(zone)
+                || cache.policy != policy || cache.granted != granted)
+            cache = new DayCache(day, zone, policy, granted);
+        return cache;
+    }
+
+    /** Null means the provider read was superseded by a new key or observer generation. */
+    private CalendarResult read(DayCache target) {
+        boolean observed = ensureContentObserverRegistered();
+        CalendarResult loaded = query(target.day, target.zone, target.policy);
+        synchronized (cacheLock) {
+            LocalDateTime now = minute();
+            if (target != currentDay(now)) return null;
+            if (target.result instanceof CalendarResult.Success && target.reusable(now)
+                    && (target.limitedToMinute == null || !(loaded instanceof CalendarResult.Success)))
+                return target.result;
+            // An unobserved snapshot and a transient failure are valid only for this minute.
+            target.result = loaded;
+            target.limitedToMinute = observed && loaded instanceof CalendarResult.Success ? null : now;
+            return loaded;
         }
     }
 
@@ -104,9 +166,9 @@ public final class CalendarRepository implements CalendarDataSource {
         return () -> observers.remove(observer);
     }
 
-    private void ensureContentObserverRegistered() {
-        synchronized (cacheLock) {
-            if (contentObserverRegistered) return;
+    private boolean ensureContentObserverRegistered() {
+        synchronized (registrationLock) {
+            if (contentObserverRegistered) return true;
             try {
                 resolver.registerContentObserver(CalendarContract.Events.CONTENT_URI, true,
                         contentObserver);
@@ -117,6 +179,7 @@ public final class CalendarRepository implements CalendarDataSource {
             } catch (RuntimeException error) {
                 logger.error(TAG, "Calendar observer is unavailable", error);
             }
+            return contentObserverRegistered;
         }
     }
 
@@ -167,11 +230,11 @@ public final class CalendarRepository implements CalendarDataSource {
                 : local.format(DateTimeFormatter.ofPattern("HH:mm", Locale.GERMANY));
         return new CalendarEventSnapshot(time,
                 title == null || title.trim().isEmpty() ? texts.text(R.string.calendar_untitled) : title,
-                allDay ? 0 : local.getHour() * 60 + local.getMinute());
+                allDay ? null : local);
     }
 
     private void invalidate() {
-        synchronized (cacheLock) { generation++; }
+        synchronized (cacheLock) { cache = null; }
         for (Runnable observer : observers) observer.run();
     }
 }

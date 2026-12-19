@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider;
 import androidx.room.Room;
 import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.domain.model.*;
+import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository.Demand;
 import de.thonktank.autosecretary.domain.usecase.FlowGraphExecution;
 import java.time.LocalDate;
 import java.util.*;
@@ -47,7 +48,7 @@ public final class GraphPersistenceContractTest {
                     nodes, List.of(new FlowGraphDefinition.Lease("definition-lease", "rack", "template0", "template2", 1, false))));
         });
         room.flows().insertFlowCandidate(new FlowCandidateEntity("candidate", "task", "template0", "not-started", DATE.toString(), "MORNING", 456, 123));
-        room.flows().putFlowTaskSheetPlacement(new FlowTaskSheetPlacementEntity("placement", "task", "MORNING", DATE.plusDays(1).toString(), 987));
+        room.flows().insertPlacementIfAbsent(new FlowTaskSheetPlacementEntity("placement", "task", "MORNING", DATE.plusDays(1).toString(), 987));
     }
 
     @After public void tearDown() { room.close(); }
@@ -56,6 +57,8 @@ public final class GraphPersistenceContractTest {
         run("run", FlowGraphRun.State.WAITING_TIME, 1, FlowResourceState.ACTIVE, 0);
         FlowGraphRun original = read("run");
         FlowGraphRun extended = engine().adjustWait(original, "flow-wait:run-s0", 2500, 500, capacity()).run;
+        db.execSQL("CREATE TRIGGER protect_other_steps BEFORE UPDATE ON flow_run_steps "
+                + "WHEN OLD.id != 'run-s0' BEGIN SELECT RAISE(ABORT, 'unrelated step'); END");
         write(extended, 500);
         FlowGraphRun loaded = read("run");
         assertEquals(Long.valueOf(2500), loaded.steps.get("run-s0").readyAtEpochMillis);
@@ -65,9 +68,44 @@ public final class GraphPersistenceContractTest {
         assertEquals("Wäscheständer zur Startzeit", scalar("SELECT resourceName FROM flow_run_resources"));
     }
 
+    @Test public void outdatedWaitCannotOverwriteAnotherEditWithTheSameTimestamp() {
+        run("run", FlowGraphRun.State.WAITING_TIME, 1, FlowResourceState.ACTIVE, 0);
+        FlowGraphRun before = read("run");
+        FlowGraphRun stale = engine().adjustWait(before, "flow-wait:run-s0", 3000, 500, capacity()).run;
+        write(engine().adjustWait(before, "flow-wait:run-s0", 2500, 500, capacity()).run, 500);
+        assertThrows(IllegalStateException.class, () -> inTransaction(() ->
+                repository().update(new FlowRunTransition(before, stale), 500)));
+        assertEquals(Long.valueOf(2500), read("run").steps.get("run-s0").readyAtEpochMillis);
+    }
+
+    @Test public void changedPaymentRollsBackTheEntireTransitionIncludingStepsAndClaims() {
+        run("run", FlowGraphRun.State.AVAILABLE, 2, FlowResourceState.ACTIVE, 0);
+        FlowGraphRun before = read("run");
+        FlowGraphRun after = engine().complete(before, "run-s2", null, 4, 1000, capacity()).run;
+        db.execSQL("UPDATE step_flow_runs SET alreadyPaidTau=1 WHERE id='run'");
+        assertThrows(IllegalStateException.class, () -> inTransaction(() ->
+                repository().update(new FlowRunTransition(before, after), 1000)));
+        FlowGraphRun kept = read("run");
+        assertEquals(1, kept.alreadyPaidTau);
+        assertFalse(kept.collected);
+        assertEquals(FlowGraphRun.State.AVAILABLE, kept.steps.get("run-s2").state);
+        assertEquals(FlowResourceState.ACTIVE, kept.leases.get(0).state);
+    }
+
+    @Test public void missingResourceRollsBackTheEntireNewSnapshot() {
+        FlowGraphRun run = newParallelRun();
+        db.execSQL("DELETE FROM step_resource_leases WHERE resourceId='rack'");
+        db.execSQL("DELETE FROM capacity_resources WHERE id='rack'");
+        assertThrows(IllegalStateException.class, () -> insertRun(run));
+        assertEquals("0", scalar("SELECT COUNT(*) FROM step_flow_runs"));
+        assertEquals("0", scalar("SELECT COUNT(*) FROM flow_run_steps"));
+    }
+
     @Test public void newParallelSnapshotRoundTripsAndWaitsRemainIndependentlyAddressable() {
         FlowGraphRun run = newParallelRun();
         insertRun(run);
+        assertEquals("3", scalar("SELECT capacityAtCreation FROM flow_run_resources"));
+        assertEquals("Wäscheständer", scalar("SELECT resourceName FROM flow_run_resources"));
         FlowGraphRun loaded = read(run.id);
         assertEquals(2, loaded.availableSteps().size());
         assertEquals(new HashSet<>(run.graph.links), new HashSet<>(loaded.graph.links));
@@ -127,7 +165,7 @@ public final class GraphPersistenceContractTest {
         assertThrows(IllegalStateException.class, () -> {
             db.beginTransaction();
             try {
-                new FlowGraphSnapshotWriter(db).update(completed.run, 1000);
+                repository().update(new FlowRunTransition(before, completed.run), 1000);
                 throw new IllegalStateException("Simulated ledger write failure");
             } finally { db.endTransaction(); }
         });
@@ -203,6 +241,49 @@ public final class GraphPersistenceContractTest {
         assertEquals("1", scalar("SELECT COUNT(*) FROM flow_candidates"));
     }
 
+    private int allocateOne(long now) {
+        return repository().allocateExecutions(Map.of("run", new Demand(1, now))).get("run").sequences.get(0);
+    }
+
+    @Test public void batchSkipsLegacyKeysWithoutLosingFreeSequencesAcrossTheBindLimit() {
+        run("run", FlowGraphRun.State.AVAILABLE, 1, FlowResourceState.ACTIVE, 0);
+        run("other", FlowGraphRun.State.AVAILABLE, 1, FlowResourceState.ACTIVE, 0);
+        for (int n : List.of(9, 12, 1007)) {
+            occurrence("old" + n, "run", "COMPLETED", "template0", true);
+            db.execSQL("UPDATE occurrences SET sourceKey=?,flowExecutionSequence=7 WHERE id=?",
+                    new Object[]{"flow-step:run:" + n, "old" + n});
+        }
+        var history = unchangedRows();
+        inTransaction(() -> {
+            var batch = repository().allocateExecutions(Map.of(
+                    "run", new Demand(1001, 501), "other", new Demand(2, 502)));
+            assertEquals(Integer.valueOf(987), batch.get("run").placementOrder);
+            List<Integer> expected = new ArrayList<>();
+            for (int i = 8; i < 1012; i++) if (i != 9 && i != 12 && i != 1007) expected.add(i);
+            assertEquals(expected, batch.get("run").sequences);
+            assertEquals(List.of(7, 8), batch.get("other").sequences);
+            assertEquals(1012, repository().find("run").nextExecutionSequence);
+            assertEquals(9, repository().find("other").nextExecutionSequence);
+            assertEquals(502, repository().find("other").updatedAtEpochMillis);
+        });
+        assertEquals(history, unchangedRows());
+    }
+
+    @Test public void missingRunAndOverflowRejectTheWholeReservationBeforeWriting() {
+        run("run", FlowGraphRun.State.AVAILABLE, 1, FlowResourceState.ACTIVE, 0);
+        run("other", FlowGraphRun.State.AVAILABLE, 1, FlowResourceState.ACTIVE, 0);
+        db.execSQL("UPDATE step_flow_runs SET nextExecutionSequence=2147483646 WHERE id='other'");
+        inTransaction(() -> {
+            var one = new Demand(1, 1000);
+            assertThrows(IllegalStateException.class, () -> repository().allocateExecutions(
+                    Map.of("run", one, "missing", one)));
+            assertThrows(ArithmeticException.class, () -> repository().allocateExecutions(
+                    Map.of("run", one, "other", new Demand(2, 1000))));
+            assertEquals(7, repository().find("run").nextExecutionSequence);
+            assertEquals(Integer.MAX_VALUE - 1, repository().find("other").nextExecutionSequence);
+        });
+    }
+
     @Test public void executionAllocationRespectsReservedKeysEvenWithOlderSequenceMetadata() {
         run("run", FlowGraphRun.State.AVAILABLE, 1, FlowResourceState.ACTIVE, 0);
         occurrence("history", "run", "COMPLETED", "template0", true);
@@ -210,8 +291,8 @@ public final class GraphPersistenceContractTest {
         db.execSQL("UPDATE step_flow_runs SET nextExecutionSequence=10 WHERE id='run'");
         Map<String, String> history = unchangedRows();
         inTransaction(() -> {
-            assertEquals(11, repository().allocateExecutionSequence("run", 1000));
-            assertEquals(12, repository().allocateExecutionSequence("run", 1001));
+            assertEquals(11, allocateOne(1000));
+            assertEquals(12, allocateOne(1001));
         });
         assertEquals(history, unchangedRows());
         assertEquals("13", scalar("SELECT nextExecutionSequence FROM step_flow_runs WHERE id='run'"));
@@ -223,13 +304,17 @@ public final class GraphPersistenceContractTest {
         run("planned", FlowGraphRun.State.WAITING_RESOURCE, 1, FlowResourceState.PLANNED, 1);
         run("released", FlowGraphRun.State.DONE, 2, FlowResourceState.RELEASED, 0);
         inTransaction(() -> {
-            assertEquals(Map.of("rack", 2L), repository().consumingUnitsExcluding("new-run"));
-            assertEquals(Map.of("rack", 1L), repository().consumingUnitsExcluding("active"));
+            assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(Set.of("rack")));
+            assertTrue(repository().consumingUnitsFor(Set.of("other")).isEmpty());
+            Set<String> ids = new LinkedHashSet<>();
+            for (int i = 0; i < 1000; i++) ids.add("unused-" + i);
+            ids.add("rack");
+            assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(ids));
             db.execSQL("UPDATE capacity_resources SET capacity=1 WHERE id='rack'");
-            assertEquals(Map.of("rack", 2L), repository().consumingUnitsExcluding("new-run"));
+            assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(Set.of("rack")));
             db.execSQL("DELETE FROM step_resource_leases WHERE resourceId='rack'");
             db.execSQL("DELETE FROM capacity_resources WHERE id='rack'");
-            assertEquals(Map.of("rack", 2L), repository().consumingUnitsExcluding("new-run"));
+            assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(Set.of("rack")));
             assertEquals(FlowResourceState.ACTIVE, repository().find("active").run.leases.get(0).state);
         });
     }
@@ -270,6 +355,8 @@ public final class GraphPersistenceContractTest {
             assertTrue(repository().active().get(0).run.collectionAvailable());
             assertTrue(repository().active().get(0).run.availableSteps().isEmpty());
         });
+        db.execSQL("CREATE TRIGGER protect_finished_steps BEFORE UPDATE ON flow_run_steps "
+                + "BEGIN SELECT RAISE(ABORT, 'step changed during collection'); END");
         write(engine().collect(run).run, 110);
         inTransaction(() -> assertTrue(repository().active().isEmpty()));
     }
@@ -298,15 +385,15 @@ public final class GraphPersistenceContractTest {
     @Test public void executionSequenceAllocationIsAtomicAndPreservesStoredSequence() {
         run("run", FlowGraphRun.State.AVAILABLE, 1, FlowResourceState.ACTIVE, 0);
         assertThrows(IllegalStateException.class, () -> inTransaction(() -> {
-            assertEquals(7, repository().allocateExecutionSequence("run", 400));
+            assertEquals(7, allocateOne(400));
             throw new IllegalStateException("Occurrence insertion failed");
         }));
         inTransaction(() -> {
-            assertEquals(7, repository().allocateExecutionSequence("run", 500));
-            assertEquals(8, repository().allocateExecutionSequence("run", 500));
+            assertEquals(7, allocateOne(500));
+            assertEquals(8, allocateOne(500));
             assertEquals(9, repository().find("run").nextExecutionSequence);
             db.execSQL("UPDATE step_flow_runs SET nextExecutionSequence=? WHERE id='run'", new Object[]{Integer.MAX_VALUE});
-            assertThrows(ArithmeticException.class, () -> repository().allocateExecutionSequence("run", 600));
+            assertThrows(ArithmeticException.class, () -> allocateOne(600));
             assertEquals(Integer.MAX_VALUE, repository().find("run").nextExecutionSequence);
         });
     }
@@ -319,9 +406,9 @@ public final class GraphPersistenceContractTest {
         assertThrows(IllegalStateException.class, repository::active);
         assertThrows(IllegalStateException.class, () -> repository.active(TaskId.of("task")));
         assertThrows(IllegalStateException.class, repository::nextReadyAtEpochMillis);
-        assertThrows(IllegalStateException.class, () -> repository.consumingUnitsExcluding("run"));
+        assertThrows(IllegalStateException.class, () -> repository.consumingUnitsFor(Set.of("rack")));
         assertThrows(IllegalStateException.class, () -> repository.reorder("run", 1, 100));
-        assertThrows(IllegalStateException.class, () -> repository.allocateExecutionSequence("run", 100));
+        assertThrows(IllegalStateException.class, () -> repository.allocateExecutions(Map.of("run", new Demand(1, 100))));
     }
 
     private SqlFlowGraphRunRepository repository() { return new SqlFlowGraphRunRepository(() -> db); }
@@ -361,8 +448,11 @@ public final class GraphPersistenceContractTest {
     }
     private void write(FlowGraphRun run, long now) {
         db.beginTransaction();
-        try { new FlowGraphSnapshotWriter(db).update(run, now); db.setTransactionSuccessful(); }
-        finally { db.endTransaction(); }
+        try {
+            FlowGraphRun current = repository().find(run.id).run;
+            repository().update(new FlowRunTransition(current, run), now);
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
     }
 
     private void task(String id) {
@@ -416,8 +506,10 @@ public final class GraphPersistenceContractTest {
 
     private FlowGraphRun read(String id) {
         db.beginTransaction();
-        try { return new FlowGraphSnapshotReader(db).find(id); }
-        finally { db.endTransaction(); }
+        try {
+            var record = repository().find(id);
+            return record == null ? null : record.run;
+        } finally { db.endTransaction(); }
     }
 
     private String scalar(String query) {
@@ -427,7 +519,7 @@ public final class GraphPersistenceContractTest {
     private Map<String, String> unchangedRows() {
         Map<String, String> rows = new LinkedHashMap<>();
         for (String table : Arrays.asList("tasks", "task_steps", "occurrences", "occurrence_steps", "reward_bookings",
-                "reward_assignments", "capacity_resources", "flow_candidates", "flow_task_sheet_placements")) {
+                "capacity_resources", "flow_candidates", "flow_task_sheet_placements")) {
             StringBuilder values = new StringBuilder();
             try (Cursor cursor = db.query("SELECT * FROM " + table + " ORDER BY 1")) {
                 while (cursor.moveToNext()) {

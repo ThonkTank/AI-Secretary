@@ -227,6 +227,7 @@
     <string name="open_github">GitHub öffnen</string>
     <string name="error_update_check">Die Updateprüfung ist gerade nicht erreichbar.</string>
     <string name="error_update_download">Das Update konnte nicht sicher geladen oder geprüft werden.</string>
+    <string name="error_update_install">Die Updateinstallation konnte nicht gestartet werden.</string>
     <string name="task_edit">bearbeiten</string>
     <string name="task_move">verschieben</string>
     <string name="task_delete">löschen</string>
@@ -407,7 +408,7 @@
     <string name="hint_every_n">Danach rückt die Fälligkeit um %1$d Tage weiter — gerechnet ab dem Tag, an dem du abhakst.</string>
     <string name="hint_steps">Die Reihenfolge bleibt genau so. Wochentage gelten für diesen Schritt — leer heißt: immer.</string>
     <string name="err_title_empty">geht so nicht — eine Aufgabe braucht einen Titel.</string>
-    <string name="err_title_long">geht so nicht — der Titel darf höchstens 120 Zeichen haben.</string>
+    <string name="err_title_long">geht so nicht — der Titel darf höchstens %1$d Zeichen haben.</string>
     <string name="err_duration_zero">geht so nicht — die Dauer braucht mindestens eine Minute.</string>
     <string name="err_weekdays_empty">geht so nicht — wähle mindestens einen Wochentag.</string>
     <string name="err_interval_zero">geht so nicht — der Abstand braucht mindestens einen Tag.</string>
@@ -508,6 +509,7 @@
     <string name="timer_permission_open">Freigaben öffnen</string>
     <string name="continue_action">Weiter</string>
     <string name="timer_start">Start</string>
+    <string name="timer_recovery_pending">Prüfe Zeit…</string>
     <string name="timer_pause">Pause</string>
     <string name="timer_resume">Weiter</string>
     <string name="timer_reset">Zurücksetzen</string>

@@ -13,7 +13,7 @@ Eine kleine, private ADHS-Task-App für Android mit **jetzt**, **danach** und ei
 - Ist-Wiederholungen direkt erfassen und Schritte oder Schrittnotizen im Heute-Tab bearbeiten
 - Sanftes Verschieben mit „Später“, XP-Stufen, Routinegefäßen und einer sichtbaren Kombo-Maserung
 - Uhrzeitabhängiger Heute-Screen im Design „Tiefer Wald, goldener Sonnenaufgang“
-- Vier responsive Homescreen-Widgetgrößen mit direkten binären Schritt- und Abschlussaktionen; Mengen-/Satzschritte öffnen die App
+- Vier responsive Homescreen-Widgetgrößen mit direkten binären Schritt- (einschließlich Dauer) und Abschlussaktionen; Mengen-/Satzschritte öffnen die App
 - Rein lesende Einbindung aller sichtbaren Kalender über die Android-Kalenderfreigabe
 - Optionen für automatische, helle oder dunkle Darstellung und einen geprüften GitHub-Updatekanal
 - Das Widget zeigt fällige Aufgaben. Selbst gestartete Timer können ihr Ende per Benachrichtigung melden.
@@ -21,7 +21,7 @@ Eine kleine, private ADHS-Task-App für Android mit **jetzt**, **danach** und ei
 
 ## Einstieg für Änderungen
 
-Die [Änderungsrechte und Hintergrundpfade](docs/architecture/architecture-map.md#änderungsrechte-und-hintergrundarbeit) zeigen, wer einen gespeicherten Wert ändern darf und welcher Einstieg ihn prüft.
+Der [Einstieg nach Aufgabe](docs/architecture/architecture-map.md#einstieg-nach-aufgabe) führt zu Ist-Owner, Featurepfad, Soll, aktivem Arbeitsissue und verbindlichen Verträgen. Die [Änderungsrechte](docs/architecture/architecture-map.md#änderungsrechte-und-hintergrundarbeit) zeigen, wer einen gespeicherten Wert ändern darf.
 
 Beantworte im Feature-PR die folgenden Fragen. Die [Architekturkarte mit Einstiegstests](docs/architecture/architecture-map.md#featurepfade) führt für jeden betroffenen Pfad zu Code und Testbefehl.
 

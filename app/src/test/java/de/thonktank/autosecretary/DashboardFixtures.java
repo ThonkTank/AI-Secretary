@@ -88,7 +88,8 @@ final class DashboardFixtures {
     }
 
     static java.util.List<CalendarEventSnapshot> calendarEvents() {
-        return Arrays.asList(new CalendarEventSnapshot("ganztägig", "Urlaub", 0),
-                new CalendarEventSnapshot("10:15", "Arzttermin", 10 * 60 + 15));
+        return Arrays.asList(new CalendarEventSnapshot("ganztägig", "Urlaub", null),
+                new CalendarEventSnapshot("10:15", "Arzttermin",
+                        java.time.ZonedDateTime.parse("2026-11-30T10:15Z")));
     }
 }

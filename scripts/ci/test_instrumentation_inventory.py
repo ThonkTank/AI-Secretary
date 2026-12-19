@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from instrumentation_results import inventory, verify
+from instrumentation_results import class_inventory, inventory, verify
 
 
 class ExactNativeEvidenceTest(unittest.TestCase):
@@ -38,6 +38,20 @@ class UnexpectedTest {
 }""")
         with self.assertRaisesRegex(ValueError, "Unsupported"):
             inventory(self.sources)
+
+    def test_complete_class_inventory_requires_one_existing_class(self):
+        for name in ("EditorTest", "EditorTestExtra"):
+            self.source(name + ".java", f"""package example;
+class {name} {{
+    @Test public void edit() {{}}
+    @Test public void restore() {{}}
+}}""")
+        self.assertEqual(("example.EditorTest#edit", "example.EditorTest#restore"),
+                         class_inventory(self.sources, "example.EditorTest"))
+        for selector in ("", "example.Missing", "example.EditorTest#edit",
+                         "example.EditorTest,example.EditorTestExtra"):
+            with self.subTest(selector=selector), self.assertRaises(ValueError):
+                class_inventory(self.sources, selector)
 
     def test_inventory_does_not_silently_exclude_new_upgrade_methods(self):
         self.source("UpgradePersistenceTest.java", """package de.thonktank.autosecretary;

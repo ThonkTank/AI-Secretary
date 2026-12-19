@@ -16,8 +16,7 @@ public final class FlowWakeWorker extends Worker {
         if (DiagnosticBootstrap.isDiagnosing()) return Result.retry();
         AppContainer container = AutoSecretaryApplication.from(getApplicationContext()).container();
         try {
-            container.flows.activateReadyFlows.execute();
-            container.flowWakeScheduler.reschedule();
+            container.currentDay.activateReadyFlows();
             return Result.success();
         } catch (RuntimeException error) {
             container.logger.error("FlowWakeWorker", "Could not activate ready flows", error);

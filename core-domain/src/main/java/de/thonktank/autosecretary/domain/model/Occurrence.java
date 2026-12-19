@@ -105,12 +105,33 @@ public final class Occurrence {
                 newSortOrder, completedOn, kind, sourceKey, flowRunId, flowExecutionSequence);
     }
 
+    public static String flowStepKey(String runId, int executionSequence) {
+        return "flow-step:" + runId + ':' + executionSequence;
+    }
+
     public static Occurrence flowStep(String id, TaskId taskId, LocalDate scheduledOn,
                                       TaskSlot slot, int sortOrder, String runId,
                                       int executionSequence) {
-        String key = "flow-step:" + runId + ':' + executionSequence;
+        String key = flowStepKey(runId, executionSequence);
         return new Occurrence(id, taskId, scheduledOn, slot, OccurrenceState.OPEN, sortOrder,
                 null, OccurrenceKind.FLOW_STEP, key, runId, executionSequence);
+    }
+
+    /** Moving a placement keeps the original scheduled identity. Legacy keys remain opaque. */
+    public TaskSlot scheduledSlot() {
+        for (TaskSlot candidate : TaskSlot.values())
+            if (sourceKey.equals(defaultSourceKey(taskId, scheduledOn, candidate, OccurrenceKind.SCHEDULED)))
+                return candidate;
+        return slot;
+    }
+
+    private static final String CARRY_PREFIX = "carry:";
+
+    public static String carryKey(String occurrenceId) { return CARRY_PREFIX + occurrenceId; }
+
+    public String carriedFromId() {
+        return kind == OccurrenceKind.SCHEDULED && sourceKey.startsWith(CARRY_PREFIX)
+                ? sourceKey.substring(CARRY_PREFIX.length()) : null;
     }
 
     private static String defaultSourceKey(TaskId taskId, LocalDate date, TaskSlot slot,

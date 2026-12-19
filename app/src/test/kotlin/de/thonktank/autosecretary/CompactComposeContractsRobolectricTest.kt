@@ -45,6 +45,35 @@ class CompactComposeContractsRobolectricTest {
         else System.setProperty(visibleProperty, previousVisibility!!)
     }
 
+    @Test fun titleLimitKeepsCompleteEmojiOnly() {
+        Robolectric.buildActivity(TaskEditorComposeHarnessActivity::class.java).use { host ->
+            compose.runOnUiThread {
+                host.setup().get().render(TaskEditorGoldenScenario.ALL[0].state(), today = TaskEditorGoldenScenario.TODAY)
+            }
+            val title = compose.onNodeWithTag("task:title").performScrollTo()
+            val exact = "a".repeat(118) + "🚀"
+            title.performTextReplacement(exact + "x")
+            compose.runOnIdle { assertEquals(exact, host.get().state.draft.title) }
+            val prefix = "a".repeat(119)
+            title.performTextReplacement(prefix + "🚀")
+            compose.runOnIdle { assertEquals(prefix, host.get().state.draft.title) }
+        }
+    }
+
+    @Test fun restoredOverlongTitleShowsTheLimitWithoutChangingTheDraft() {
+        Robolectric.buildActivity(TaskEditorComposeHarnessActivity::class.java).use { host ->
+            val raw = "a".repeat(121)
+            compose.runOnUiThread {
+                val state = EditorUiState.create()
+                val restored = EditorUiState.fromBundle(state.withDraft(state.draft.copy(title = raw)).toBundle())
+                host.setup().get().render(restored)
+            }
+            compose.onNodeWithTag("task-editor:primary").performClick()
+            compose.onNodeWithText("höchstens 120 Zeichen", substring = true).assertExists()
+            compose.runOnIdle { assertEquals(raw, host.get().state.draft.title) }
+        }
+    }
+
     @Test fun compactTitleAndRhythmRemainEditableAtLargeFontScale() {
         Robolectric.buildActivity(TaskEditorComposeHarnessActivity::class.java).use { host ->
             compose.runOnUiThread {

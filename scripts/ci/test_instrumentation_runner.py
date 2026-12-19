@@ -7,6 +7,7 @@ import textwrap
 import unittest
 from unittest.mock import patch
 
+from instrumentation_results import class_inventory, inventory
 from test_verification_gate import evidence
 from verification_gate import validate
 
@@ -24,6 +25,8 @@ class InstrumentationRunnerTest(unittest.TestCase):
             "INSTRUMENTATION_RESULTS_DIR": str(self.results),
             "INSTRUMENTATION_REPORT_ROOT": str(pathlib.Path(temporary.name) / "reports"),
             "INSTRUMENTATION_TEST_CLASS": "",
+            "INSTRUMENTATION_COMPLETE_CLASS": "false",
+            "INSTRUMENTATION_FULL_SUITE": "false",
         })
         self.environment.start()
         self.addCleanup(self.environment.stop)
@@ -315,6 +318,64 @@ class InstrumentationRunnerTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate("pr", needs, event="pull_request", ref="refs/pull/7/merge")
 
+    def test_full_suite_uses_independent_discovery_and_exact_method_evidence(self):
+        methods = inventory(ROOT / "app/src/androidTest")
+        cases = [f'<testcase classname="{name.split("#")[0]}" name="{name.split("#")[1]}"/>'
+                 for name in methods]
+        self.assertGreater(len(cases), 1)
+        def xml(items):
+            return "<testsuite>" + "".join(items) + "</testsuite>"
+        with patch.dict(os.environ, {"INSTRUMENTATION_FULL_SUITE": "true"}):
+            result, report = self._run_fixture(xml(cases), "")
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            proof = json.loads((report / "test-results.json").read_text())
+            self.assertEqual(list(methods), proof["required"])
+            self.assertEqual(list(methods), proof["tests"])
+            arguments = (report.parent.parent / "gradle-arguments.txt").read_text().splitlines()
+            self.assertFalse(any("RunnerArguments.class=" in arg for arg in arguments))
+            self.assertIn("-Pandroid.testInstrumentationRunnerArguments.notClass="
+                          "de.thonktank.autosecretary.UpgradePersistenceTest", arguments)
+            for items in (cases[1:], cases + ['<testcase classname="example.Extra" name="extra"/>']):
+                result, _ = self._run_fixture(xml(items), "")
+                self.assertEqual(45, result.returncode, result.stdout + result.stderr)
+            result, report = self._run_fixture(xml(cases), "example.EditorTest")
+            self.assertEqual(45, result.returncode)
+            self.assertFalse((report.parent.parent / "gradle-arguments.txt").exists())
+
+    def test_complete_class_rejects_partial_or_extra_results_without_method_filter(self):
+        target = "de.thonktank.autosecretary.ui.today.TodayInteractionInstrumentationTest"
+        methods = class_inventory(ROOT / "app/src/androidTest", target)
+        cases = [f'<testcase classname="{target}" name="{name.split("#")[1]}"/>'
+                 for name in methods]
+        self.assertGreater(len(cases), 1)
+        def xml(items):
+            return "<testsuite>" + "".join(items) + "</testsuite>"
+        invalid = (cases[1:], cases + [cases[0]], cases + [
+            f'<testcase classname="{target}" name="unexpected"/>'],
+            [cases[0].replace("/>", "><skipped/></testcase>")] + cases[1:],
+            [cases[0].replace("/>", "><failure/></testcase>")] + cases[1:])
+        with patch.dict(os.environ, {"INSTRUMENTATION_COMPLETE_CLASS": "true"}):
+            result, report = self._run_fixture(xml(cases), target)
+            self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+            proof = json.loads((report / "test-results.json").read_text())
+            self.assertEqual(list(methods), proof["required"])
+            self.assertEqual(list(methods), proof["tests"])
+            arguments = (report.parent.parent / "gradle-arguments.txt").read_text().splitlines()
+            self.assertIn("-Pandroid.testInstrumentationRunnerArguments.class=" + target, arguments)
+            self.assertFalse(any("#" in argument for argument in arguments))
+            for items in invalid:
+                result, _ = self._run_fixture(xml(items), target)
+                self.assertEqual(45, result.returncode, result.stdout + result.stderr)
+            for selection in ("", target + "#unknown", target + ",example.Other", "example.Missing"):
+                result, report = self._run_fixture(xml(cases), selection)
+                self.assertEqual(45, result.returncode, result.stdout + result.stderr)
+                self.assertFalse((report.parent.parent / "gradle-arguments.txt").exists())
+            with patch.dict(os.environ, {"INSTRUMENTATION_FULL_SUITE": "true"}):
+                result, _ = self._run_fixture(xml(cases), "")
+                self.assertEqual(45, result.returncode)
+        result, _ = self._run_fixture(xml(cases[:1]), target)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
     def test_required_method_and_selector_format_cannot_be_substituted(self):
         xml = '<testsuite><testcase classname="example.PaletteTest" name="other"/></testsuite>'
         for selection in ("example.PaletteTest#live", "example.PaletteTest,",
@@ -363,6 +424,8 @@ class InstrumentationRunnerTest(unittest.TestCase):
         root = pathlib.Path(temporary.name)
         report_root = report_root or root / "reports"
         script = "#!/usr/bin/env bash\n"
+        script += 'mkdir -p "$INSTRUMENTATION_REPORT_ROOT"\n'
+        script += 'printf "%s\\n" "$@" > "$INSTRUMENTATION_REPORT_ROOT/gradle-arguments.txt"\n'
         if xml is not None:
             script += 'mkdir -p "$INSTRUMENTATION_RESULTS_DIR/device"\n'
             script += 'cat > "$INSTRUMENTATION_RESULTS_DIR/device/TEST-result.xml" <<\'JUNIT\'\n' + xml + "\nJUNIT\n"

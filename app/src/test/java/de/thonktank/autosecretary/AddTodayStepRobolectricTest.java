@@ -54,9 +54,9 @@ public final class AddTodayStepRobolectricTest {
                 StepPrescription.forAmount(StepAmount.setsReps(3, 12)), "40 kg", 0, 0)));
         Occurrence selected = occurrence(task);
         OccurrenceStep existing = repository.steps.occurrenceSteps(selected.id).get(0);
-        cases.today.recordSetResult.execute(existing.id, new SetResult(10));
+        cases.today.steps.recordSetResult(existing.id, new SetResult(10));
         db.timers().put(new TimerSessionEntity("rest", existing.id, existing.text, "REST", "PAUSED",
-                60, 25000, 0, 0, 1234, false));
+                60, 25000, 0, 0, 1234, false, null));
         assertFalse(rows("SELECT id FROM reward_bookings").isEmpty());
         assertFalse(rows("SELECT stepId FROM repetition_results").isEmpty());
         Occurrence other = new Occurrence("other-occurrence", task, clock.today().minusDays(1),
@@ -66,7 +66,7 @@ public final class AddTodayStepRobolectricTest {
                 0, existing.text, false, existing.prescription, "Frühere Notiz", List.of(),
                 existing.sourceTemplateId, existing.comboOwnerId, null, CarryForwardReason.NONE)));
         List<String> protectedTables = snapshot("tasks", "task_schedule_entries", "occurrences",
-                "repetition_results", "stats", "reward_bookings", "reward_assignments",
+                "repetition_results", "stats", "reward_bookings",
                 "combo_progress", "combo_obligations", "timer_sessions");
         List<String> previousTemplates = rows("SELECT * FROM task_steps ORDER BY id");
         List<String> previousExecutions = rows("SELECT * FROM occurrence_steps ORDER BY id");
@@ -94,7 +94,7 @@ public final class AddTodayStepRobolectricTest {
         assertFalse(created.done);
         assertTrue(created.repetitionProgress.results.isEmpty());
         assertEquals(protectedTables, snapshot("tasks", "task_schedule_entries", "occurrences",
-                "repetition_results", "stats", "reward_bookings", "reward_assignments",
+                "repetition_results", "stats", "reward_bookings",
                 "combo_progress", "combo_obligations", "timer_sessions"));
         assertEquals(previousTemplates, rows("SELECT * FROM task_steps WHERE id<>? ORDER BY id", template.id));
         assertEquals(previousExecutions, rows("SELECT * FROM occurrence_steps WHERE id<>? ORDER BY id", created.id));
@@ -166,7 +166,7 @@ public final class AddTodayStepRobolectricTest {
         List<OccurrenceStep> original = repository.steps.occurrenceSteps(occurrenceId);
         cases.today.moveTodayStep.execute(original.get(2).id, original.get(0).id);
         // An older execution can retain a step whose reusable source was removed elsewhere.
-        repository.steps.deleteTemplate(original.get(2).sourceTemplateId);
+        repository.steps.deleteTemplates(List.of(original.get(2).sourceTemplateId));
 
         assertTrue(cases.today.addTodayStep.executeOnce("append", occurrenceId, plain("D", 99)));
 
@@ -395,7 +395,7 @@ public final class AddTodayStepRobolectricTest {
 
     private List<String> allWrites() {
         return snapshot("tasks", "task_schedule_entries", "task_steps", "occurrences", "occurrence_steps",
-                "repetition_results", "stats", "reward_bookings", "reward_assignments", "combo_progress",
+                "repetition_results", "stats", "reward_bookings", "combo_progress",
                 "combo_obligations", "timer_sessions", "task_write_receipts");
     }
 

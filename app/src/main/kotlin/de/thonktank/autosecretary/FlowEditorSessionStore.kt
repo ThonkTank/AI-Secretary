@@ -48,9 +48,8 @@ class FlowEditorSessionStore internal constructor(root: File, sessionId: String)
 
     /** Enqueues immutable state. Rapid input can replace a write that has not started yet. */
     fun schedule(snapshot: FlowSessionSnapshot) {
-        // FlowWaitInput is immutable; only the remaining generic fields need a defensive copy.
-        val captured = snapshot.copy(history = snapshot.history.toList(),
-            form = snapshot.form?.let { it.copy(fields = it.fields.toMap()) })
+        // Typed forms contain immutable values; staged parent IDs are copied by FlowStepPosition.After.
+        val captured = snapshot.copy(history = snapshot.history.toList())
         writer.schedule(captured)
     }
 
@@ -79,7 +78,10 @@ class FlowEditorSessionStore internal constructor(root: File, sessionId: String)
                 }
                 throw failure
             }
+            // Claim the validated session under diskLock before exposing it. An old host can
+            // still have a queued write or discard, even before this host's first edit.
             generation = version
+            publishHead(state)
             stored.clear()
             stored += revisions.keys
             state
@@ -120,9 +122,7 @@ class FlowEditorSessionStore internal constructor(root: File, sessionId: String)
         retain(state.current)
         state.history.forEach(::retain)
         state.pending?.let(::retain)
-        val next = generation + 1
-        replaceEditorCheckpoint(head, FlowSessionCodec.encodeHead(next, state))
-        generation = next
+        publishHead(state)
         // The new head no longer needs these undo steps. A cleanup failure leaves a harmless orphan.
         val unused = stored - retained
         for (id in unused) {
@@ -130,6 +130,13 @@ class FlowEditorSessionStore internal constructor(root: File, sessionId: String)
             if (file.delete() || !file.exists()) stored.remove(id)
             else Log.w("FlowEditor", "Unable to remove unused editor revision")
         }
+    }
+
+    private fun publishHead(state: FlowSessionSnapshot) {
+        if (generation == Long.MAX_VALUE) throw IOException("Ungültige Entwurfsversion")
+        val next = generation + 1
+        replaceEditorCheckpoint(head, FlowSessionCodec.encodeHead(next, state))
+        generation = next
     }
 
     private fun diskGeneration() = if (head.exists()) FlowSessionCodec.generation(head) else 0L

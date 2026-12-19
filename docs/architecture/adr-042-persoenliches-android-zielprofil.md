@@ -23,6 +23,21 @@ bleiben aktiv. Policy-2-Nachweise dürfen nicht wiederverwendet werden. Die fün
 am Touch-Treiber oder dem Soak-Runner automatisch im PR; ansonsten bleibt sie optional manuell.
 Für geänderte Touch-Treiber ist ihr Nachweis gemäß Release-Anleitung erforderlich.
 
+Präzisierung #506 (Policy 4): Die bedingte Pflicht für Treiber-, Runner- und Workflowänderungen
+liegt im Scope-Classifier und im verbindlichen Verify-Gate einschließlich Main-Reuse;
+die separate manuelle Diagnose ist optional. Siehe [Releasevertrag](../releasing.md).
+
+Präzisierung #510/#512 (Policy 5): Die reguläre Vollsuite nutzt unabhängige
+AndroidJUnitRunner-Discovery ohne positiven Methodenfilter. Die konservative Quellinventur
+liefert ausschließlich das Soll für den exakten JUnit-XML-Abgleich; zusätzliche, fehlende,
+doppelte, übersprungene oder rote Methoden verhindern die Freigabe. Discoverbare
+JUnit-Deklarationen außerhalb der erkannten Quellformen scheitern am Abgleich;
+dies ist kein allgemeiner JUnit-Parser. Jeder Pflichtsoak-Versuch selektiert nur die
+Zielklasse und prüft separat deren vollständige Methodensollmenge. Bewusst partielle
+Direktaufrufe behalten ihre bisherige Semantik. Policy 4 ist nicht wiederverwendbar.
+Die einzige reguläre Negativselektion betrifft den bisherigen zweiphasigen
+UpgradePersistenceTest-Adapter; der signierte Upgrade-Runner bleibt separat.
+
 Die signierte Upgrade-Prüfung prüft weiterhin beide unterschiedlichen unterstützten
 Quellinstallationen, den exakten signierten Kandidaten, die gebündelte Inferenz, Diagnose,
 Persistenz und Folgetag-Recovery auf API 37.0. Der Übergangsrelease

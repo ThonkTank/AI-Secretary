@@ -2,6 +2,8 @@ package de.thonktank.autosecretary;
 
 
 import android.content.Context;
+import java.util.concurrent.Executors;
+import de.thonktank.autosecretary.presentation.secretary.SecretaryConversation;
 
 import de.thonktank.autosecretary.calendar.CalendarDataSource;
 import de.thonktank.autosecretary.data.local.DatabaseFactory;
@@ -19,7 +21,7 @@ import de.thonktank.autosecretary.domain.usecase.UuidGenerator;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.DashboardPresenter;
 import de.thonktank.autosecretary.presentation.shell.AppAppearance;
-import de.thonktank.autosecretary.presentation.DashboardUiMapper;
+import de.thonktank.autosecretary.presentation.DashboardTexts;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationSource;
@@ -50,6 +52,7 @@ public final class AppContainer {
     public final AppDatabase database;
     public final DatabaseInvalidationSource databaseInvalidations;
     public final Clock clock;
+    final MomentSource moments;
     public final ZoneIdProvider zones;
     public final IdGenerator ids;
     public final AppLogger logger;
@@ -64,6 +67,7 @@ public final class AppContainer {
     public final PresentationInvalidationSource presentationInvalidations;
     public final AppAppearance appearance;
     public final DashboardPresenter dashboardPresenter;
+    public final CurrentDayPreparation currentDay;
     public final UiTextProvider texts;
     public final AppExecutors executors;
     public final WidgetUpdateCoordinator widgetUpdates;
@@ -75,14 +79,20 @@ public final class AppContainer {
     public final UpdateExecutorFactory updateExecutors;
     public final UpdateInstaller updateInstaller;
     public final TimerManager timers;
-    public final AgentConversationStore agentConversation;
+    private final AgentConversationStore agentConversation;
     public final AgentInference agentInference;
-    public final AgentJsonCodec agentJson;
+    private SecretaryConversation secretary;
 
     public AppContainer(Context context, Clock clock, ZoneIdProvider zones,
                         IdGenerator ids, AppLogger logger, DatabaseFactory databases) {
+        this(context, clock, zones, ids, logger, databases, new SystemMomentSource());
+    }
+
+    AppContainer(Context context, Clock clock, ZoneIdProvider zones,
+                 IdGenerator ids, AppLogger logger, DatabaseFactory databases, MomentSource moments) {
         Context app = context.getApplicationContext();
         this.clock = clock;
+        this.moments = moments;
         this.zones = zones;
         this.ids = ids;
         this.logger = logger;
@@ -92,9 +102,9 @@ public final class AppContainer {
         this.executors = new AppExecutors();
         this.timers = new TimerManager(new RoomTimerSessionStore(database),
                 new AndroidTimerScheduler(app), new TimerNotificationPublisher(app),
-                new AndroidTimerClock(), executors.timerSerial, logger);
+                new AndroidTimerClock(app), executors.timerSerial, logger);
         ApplicationUseCaseComposition useCases = new ApplicationUseCaseComposition(database,
-                clock, new SystemMomentSource(), ids, uiPreferences, timers);
+                clock, moments, ids, uiPreferences, timers, uiPreferences::restTimerDefaultSeconds);
         this.catalog = useCases.catalog;
         this.today = useCases.today;
         this.flows = useCases.flows;
@@ -104,15 +114,14 @@ public final class AppContainer {
         this.calendarInvalidations = new CalendarInvalidationSource(calendar);
         this.preferenceInvalidations = new PreferenceInvalidationSource(uiPreferences);
         this.clockInvalidations = new ClockInvalidationSource(
-                clock, zones, new AndroidMinuteTicker());
+                moments, zones, new AndroidMinuteTicker());
         this.presentationInvalidations = new PresentationInvalidationSource(databaseInvalidations,
                 calendarInvalidations, preferenceInvalidations, clockInvalidations);
-        this.appearance = new AppAppearance(uiPreferences, clock, zones, presentationInvalidations);
+        this.appearance = new AppAppearance(uiPreferences, clockInvalidations, presentationInvalidations);
         this.flowWakeScheduler = new FlowWakeScheduler(app, flows.activateReadyFlows, logger);
+        this.currentDay = useCases.currentDay(flowWakeScheduler::reschedule);
         this.dashboardPresenter = new DashboardPresenter(clock, today.loadDashboard,
-                today.materializeDue, new DashboardUiMapper(texts), today.applyComboDecay,
-                today.settlePreviousPartialOccurrences, flows.activateReadyFlows,
-                flowWakeScheduler::reschedule);
+                DashboardTexts.projection(texts), currentDay);
         this.widgetUpdates = WidgetUpdateCoordinator.create(app, this, executors.widgetSerial);
         this.updateConfiguration = BuildConfig.DEBUG
                 ? UpdateConfiguration.development(BuildConfig.UPDATE_REPOSITORY_OWNER,
@@ -135,7 +144,15 @@ public final class AppContainer {
         this.agentConversation = new RoomAgentConversationStore(database, useCases.transactions);
         this.agentInference = new BundledAssistant(app, new de.thonktank.autosecretary.agent.RoomAssistantTaskLookup(
                 database.catalog(), catalog.loadAgentTaskCatalog));
-        this.agentJson = new AgentJsonCodec();
+    }
+
+    public synchronized SecretaryConversation secretary() {
+        if (secretary == null) {
+            secretary = new SecretaryConversation(agentConversation, catalog, currentDay,
+                    agentInference, new AgentJsonCodec(), ids, logger,
+                    Executors.newSingleThreadExecutor(job -> new Thread(job, "auto-secretary-chat")));
+        }
+        return secretary;
     }
 
     public static AppContainer create(Context context, AppLogger logger) {

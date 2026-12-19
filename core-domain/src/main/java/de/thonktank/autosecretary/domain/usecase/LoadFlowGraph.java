@@ -23,9 +23,9 @@ public final class LoadFlowGraph {
         return transactions.inTransaction(() -> {
             if (id == null) return new Setup(null, Collections.emptyList(), null, resources.capacityResources());
             Task task = tasks.findTask(id);
-            FlowGraphDefinition definition = task == null ? null : graphs.find(id);
-            if (task == null || definition == null) throw new IllegalArgumentException("Ablauf existiert nicht mehr");
-            return new Setup(task.withKind(TaskKind.FLOW), steps.templates(id), definition, resources.capacityResources());
+            if (task == null || task.kind != TaskKind.FLOW) throw new IllegalArgumentException("Ablauf existiert nicht mehr");
+            List<TaskStepTemplate> templates = steps.templates(id);
+            return new Setup(task, templates, graphs.loadDefinition(id, templates), resources.capacityResources());
         });
     }
 

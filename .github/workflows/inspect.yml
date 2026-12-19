@@ -1,0 +1,60 @@
+name: Inspect Android checkout
+on:
+  push:
+    branches: ['diagnostics/inspect/**']
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Parse immutable target and literal search terms
+        id: request
+        shell: bash
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^diagnostics/inspect/([0-9a-f]{40})/([a-zA-Z0-9_]+(,[a-zA-Z0-9_]+)*)$ ]] || exit 1
+          echo "target=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          echo "terms=${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.request.outputs.target }}
+          persist-credentials: false
+      - name: Search every tracked text file before building
+        env:
+          TARGET: ${{ steps.request.outputs.target }}
+          TERMS: ${{ steps.request.outputs.terms }}
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          echo "Target $TARGET, tree $(git rev-parse HEAD^{tree})"
+          git ls-files | wc -l
+          status=0
+          git grep -nIiE -e "${TERMS//,/|}" "$TARGET" -- > "$RUNNER_TEMP/matches" || status=$?
+          (( status <= 1 )) || exit "$status"
+          wc -l "$RUNNER_TEMP/matches"
+          cut -d: -f2-3 "$RUNNER_TEMP/matches" | sed 's/^/match /'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@4733eaac7c1b0da527e4206b7671e0061de1ce37 # v6
+        with:
+          cache-read-only: true
+      - name: Generate Room schema with the real annotation processor
+        run: |
+          ./gradlew :app:compileDebugJavaWithJavac --no-build-cache
+          git status --short --untracked-files=all -- app/schemas
+          sha256sum app/schemas/*/*.json
+      - name: Retain search results and schema for review
+        if: always() && steps.request.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: inspection-${{ steps.request.outputs.target }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/matches
+            app/schemas/*/*.json
+          if-no-files-found: error
+          retention-days: 7

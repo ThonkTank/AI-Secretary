@@ -10,11 +10,10 @@ public final class FlowUseCases {
     public final StartFlowCandidate startFlowCandidate;
 
     public FlowUseCases(GraphFlowRuntime runtime, LoadFlowGraph loadGraph, SaveFlowGraph saveGraph,
-                        LoadGraphFlowSheets sheets,
-                        de.thonktank.autosecretary.Clock clock) {
+                        LoadFlowRuns loadFlowRuns) {
         this.runtime = runtime; this.loadGraph = loadGraph; this.saveGraph = saveGraph;
         this.activateReadyFlows = new ActivateReadyFlows(runtime);
-        this.loadFlowRuns = new LoadFlowRuns(sheets, clock);
+        this.loadFlowRuns = loadFlowRuns;
         this.startFlowCandidate = new StartFlowCandidate(runtime);
     }
 }

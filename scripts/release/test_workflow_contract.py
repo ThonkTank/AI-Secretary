@@ -333,7 +333,7 @@ class WorkflowContractTest(unittest.TestCase):
     def test_change_scope_separates_quality_instrumentation_and_release(self):
         release_scope = job("release_scope")
         for field in ("quality_required", "instrumentation_required", "release_required",
-                      "native_api", "reuse_pr_verification"):
+                      "native_api", "reuse_pr_verification", "soak_required"):
             self.assertIn(field + ":", release_scope)
         self.assertIn("scripts/ci/reuse_pr_verification.py", release_scope)
         self.assertIn("python3 scripts/ci/change_scope.py", release_scope)
@@ -344,6 +344,24 @@ class WorkflowContractTest(unittest.TestCase):
                       job("quality"))
         self.assertIn("outputs.release_required == 'true'", job("package"))
 
+    def test_main_serializes_release_planning_through_publication_without_replacing_waiters(self):
+        # A job-level lock would release the version between package and publish.
+        header = WORKFLOW.split("\njobs:", 1)[0]
+        self.assertIn(
+            "concurrency:\n"
+            "  group: verify-${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}\n"
+            "  cancel-in-progress: false\n"
+            "  queue: max\n",
+            header,
+        )
+        for phase in ("package", "publish"):
+            steps = job(phase)
+            self.assertLess(steps.index("fetch-depth: 0"), steps.index("release_tool.py plan"))
+            self.assertIn("release_tool.py plan --verify-history", steps)
+        publish = job("publish")
+        self.assertIn("commitSha productionTag productionCommit; do", publish)
+        self.assertLess(publish.index("Release plan changed"), publish.index("gh release create"))
+
     def test_main_reuses_only_content_identical_profile_matched_green_pr_verification(self):
         release_scope, package, upgrade, publish = (job(name) for name in
             ("release_scope", "package", "current-upgrade", "publish"))
@@ -352,7 +370,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("github.event_name == 'push'", release_scope)
         self.assertIn("github.ref == 'refs/heads/main'", release_scope)
         self.assertIn("--release-required", release_scope)
-        for name in ("quality-host", "quality-android"):
+        for name in ("quality-host", "quality-android", "gesture-soak"):
             self.assertIn("outputs.reuse_pr_verification != 'true'", job(name))
         self.assertIn("verification_gate.py quality", job("quality"))
         self.assertIn("verification_gate.py android", job("instrumentation-gate"))
@@ -365,7 +383,8 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("always()", publish)
         self.assertIn("needs.package.result == 'success'", publish)
         self.assertIn("needs.current-upgrade.result == 'success'", publish)
-        self.assertIn("required_jobs(profile)", REUSE_PR_VERIFICATION)
+        self.assertIn("required_jobs(profile, soak_required=soak_required)", REUSE_PR_VERIFICATION)
+        self.assertIn('--soak-required "${{ steps.scope.outputs.soak_required }}"', release_scope)
         self.assertIn('--profile "${{ steps.scope.outputs.verification_profile }}"', release_scope)
         self.assertIn('--policy-version "${{ steps.scope.outputs.verification_policy }}"', release_scope)
         self.assertIn('event_name != "push"', REUSE_PR_VERIFICATION)
@@ -474,6 +493,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("api-level: ${{ needs.release_scope.outputs.native_api }}", android)
         self.assertIn("script: python3 scripts/ci/native_instrumentation_clock.py", android)
         self.assertIn("-timezone Etc/UTC", android)
+        self.assertIn("-vsync-rate 30", android)
         self.assertIn("disable-animations: false", android)
         self.assertIn('INSTRUMENTATION_ANIMATION_SCALE: "1.0"', android)
         self.assertIn('INSTRUMENTATION_FULL_SUITE: "true"', android)
@@ -485,7 +505,7 @@ class WorkflowContractTest(unittest.TestCase):
         for obsolete in ("quality-contracts", "quality-goldens", "quality-build",
                          "instrumentation", "animation-instrumentation"):
             self.assertNotIn("\n  " + obsolete + ":", WORKFLOW)
-        self.assertIn("needs: [quality, release_scope, verification-policy, verification-content, quality-android]", gate)
+        self.assertIn("needs: [quality, release_scope, verification-policy, verification-content, quality-android, gesture-soak]", gate)
         self.assertIn("verification_gate.py android", gate)
         self.assertIn("VERIFICATION_NEEDS: ${{ toJSON(needs) }}", gate)
         self.assertIn("name: pull-request-gate", pr)
@@ -510,8 +530,8 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertFalse(any(".UpgradePersistenceTest#" in name for name in selected))
         self.assertIn("inventory", INSTRUMENTATION_RUNNER)
         self.assertIn("--exact", INSTRUMENTATION_RUNNER)
-        self.assertIn('"-Pandroid.testInstrumentationRunnerArguments.class=$test_class"',
-                      INSTRUMENTATION_RUNNER)
+        self.assertIn('--selection "$expected_selection"', INSTRUMENTATION_RUNNER)
+        self.assertIn("INSTRUMENTATION_COMPLETE_CLASS=true", SOAK_RUNNER)
 
     def test_card_images_and_native_execution_evidence_are_both_retained(self):
         android = job("quality-android")
@@ -547,11 +567,39 @@ class WorkflowContractTest(unittest.TestCase):
             with self.subTest(diagnostic=diagnostic):
                 self.assertIn(diagnostic, INSTRUMENTATION_RUNNER)
 
+    def test_quality_gradle_cache_writes_are_limited_to_main_and_same_repo_pr_merge_refs(self):
+        guard = (
+            "cache-read-only: ${{ github.ref != 'refs/heads/main' && "
+            "!(github.event_name == 'pull_request' && "
+            "github.event.pull_request.head.repo.full_name == github.repository && "
+            "github.ref == format('refs/pull/{0}/merge', github.event.pull_request.number)) }}"
+        )
+        for name, lane in (
+            ("host", job("quality-host")),
+            ("android", job("quality-android")),
+            ("soak", SOAK_WORKFLOW),
+        ):
+            with self.subTest(lane=name):
+                self.assertEqual(lane.count(guard), 1)
+        self.assertNotIn("cache-read-only:", job("package"))
+        self.assertEqual(WORKFLOW.count(guard), 2)
+
     def test_targeted_soak_runs_five_clean_today_gesture_suites(self):
         self.assertIn("workflow_dispatch:", SOAK_WORKFLOW)
-        self.assertIn("pull_request:\n    paths:", SOAK_WORKFLOW)
-        self.assertIn("'app/src/androidTest/java/de/thonktank/autosecretary/ui/today/TouchGestureDriver.java'", SOAK_WORKFLOW)
-        self.assertIn("'scripts/ci/run-instrumentation-soak.sh'", SOAK_WORKFLOW)
+        self.assertIn("workflow_call:", SOAK_WORKFLOW)
+        self.assertNotIn("pull_request:", SOAK_WORKFLOW)
+        self.assertIn("name: soak", SOAK_WORKFLOW)
+        self.assertIn("expected_tree:", SOAK_WORKFLOW)
+        self.assertIn("EXPECTED_TREE: ${{ inputs.expected_tree }}", SOAK_WORKFLOW)
+        self.assertIn("github.run_id || github.ref", SOAK_WORKFLOW)
+        mandatory = job("gesture-soak")
+        self.assertIn("name: gesture-soak", mandatory)
+        self.assertIn("outputs.soak_required == 'true'", mandatory)
+        self.assertIn("uses: ./.github/workflows/instrumentation-soak.yml", mandatory)
+        self.assertIn("expected_tree: ${{ needs.release_scope.outputs.verification_tree }}", mandatory)
+        self.assertIn("soak=${{ needs.release_scope.outputs.soak_required }}", job("verification-policy"))
+        self.assertIn("gesture-soak / soak", required_jobs("full", soak_required=True))
+        self.assertNotIn("gesture-soak / soak", required_jobs("full"))
         self.assertIn("api-level: '37.0'", SOAK_WORKFLOW)
         self.assertNotIn("api-level: 26", SOAK_WORKFLOW)
         self.assertNotIn("api-level: 35", SOAK_WORKFLOW)

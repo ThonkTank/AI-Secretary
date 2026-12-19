@@ -84,7 +84,8 @@ class EmulatorClockFixture:
             call("emulator-5554", "shell", "settings", "put", "global", "auto_time", "1", read=False, timeout=30),
             call("emulator-5554", "unroot", read=False, timeout=30),
             call("emulator-5554", "wait-for-device", read=False, timeout=30),
-        ], self.adb.call_args_list[-5:])
+            call("emulator-5554", "shell", "id", "-u", read=True, timeout=30),
+        ], self.adb.call_args_list[-6:])
         self.assertFalse(self.rooted)
 
     def assert_no_device_mutation(self):

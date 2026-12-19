@@ -2,87 +2,74 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.ScheduleCalculator;
 import de.thonktank.autosecretary.domain.model.Occurrence;
-import de.thonktank.autosecretary.domain.model.Recurrence;
+import de.thonktank.autosecretary.domain.model.OccurrenceKind;
+import de.thonktank.autosecretary.domain.model.StepActivationKind;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
+import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
-import de.thonktank.autosecretary.domain.model.TaskSchedule;
-import de.thonktank.autosecretary.domain.model.StepActivationKind;
-import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
-/** Pure calendar planning. It does not inspect or mutate open occurrence state. */
+/** Resolve date and slot collisions before loading any step payloads. */
 final class DueDatePlanner {
-    Plan throughToday(Task task, TaskSchedule schedule, LocalDate today, List<Occurrence> history,
-                      List<TaskStepTemplate> templates) {
-        Map<TaskSlot, List<TaskStepTemplate>> result = new LinkedHashMap<>();
-        List<PlannedDue> dues = new ArrayList<>();
+    private DueDatePlanner() { }
+
+    static List<Plan> throughToday(List<Task> active, TaskSchedule schedule, LocalDate today,
+                                   Map<TaskId, List<Occurrence>> history,
+                                   Function<List<TaskId>, List<TaskStepTemplate>> loadTemplates) {
+        List<CalendarPlan> calendar = new ArrayList<>(active.size());
+        List<TaskId> requested = new ArrayList<>();
+        for (Task task : active) {
+            CalendarPlan dates = datesFor(task, schedule, today, history.getOrDefault(task.id, Collections.emptyList()));
+            calendar.add(dates);
+            if (!dates.slots.isEmpty() || dates.needsAnchorCheck()) requested.add(task.id);
+        }
+        Map<TaskId, List<TaskStepTemplate>> templates = requested.isEmpty() ? Collections.emptyMap()
+                : TaskStepTemplate.byTask(loadTemplates.apply(requested));
+        List<Plan> plans = new ArrayList<>(calendar.size());
+        for (CalendarPlan dates : calendar)
+            plans.add(new Plan(dates, templates.getOrDefault(dates.task.id, Collections.emptyList())));
+        return plans;
+    }
+
+    private static CalendarPlan datesFor(Task task, TaskSchedule schedule, LocalDate today,
+                                         List<Occurrence> history) {
+        List<DateSlot> dates = new ArrayList<>();
         LocalDate cursor = task.planningCursor();
-        int materialized = 0;
-        if (task.boundKind == TaskBoundKind.N_TIMES
-                && (task.remainingCount == null || task.remainingCount <= 0))
-            return new Plan(result, dues, null, 0, !same(task.planningCursor(), null));
-        Set<String> existingDates = new HashSet<>();
-        for (Occurrence occurrence : history)
-            if (occurrence.kind != OccurrenceKind.FLOW_STEP)
-                existingDates.add(key(occurrence.taskId, occurrence.scheduledOn, occurrence.slot));
+        if (!allowed(task, 0)) return new CalendarPlan(task, dates, null);
         List<TaskSlot> slots = schedule.slots(task.id);
         if (slots.isEmpty())
             throw new IllegalStateException("Active task has no schedule: " + task.id.value);
-        LocalDate intervalAnchor = task.cadenceAnchorOn;
-        if (!task.archived && !task.conditionDone && hasIntervalCadence(templates)
-                && intervalAnchor == null)
-            throw new IllegalStateException("Active task with step intervals has no cadence "
-                    + "anchor: " + task.id.value);
-        while (cursor != null && !cursor.isAfter(today) && canPlan(task, cursor)
-                && (task.boundKind != TaskBoundKind.N_TIMES
-                || materialized < (task.remainingCount == null ? 0 : task.remainingCount))) {
-            for (TaskSlot slot : slots) {
-                String occurrenceKey = key(task.id, cursor, slot);
-                boolean alreadyMaterialized = existingDates.contains(occurrenceKey);
-                if (!alreadyMaterialized && allowed(task, materialized)) {
-                    List<TaskStepTemplate> applicable = applicable(templates, cursor,
-                            intervalAnchor);
-                    dues.add(new PlannedDue(cursor, slot, applicable));
-                    List<TaskStepTemplate> selected = result.computeIfAbsent(slot,
-                            ignored -> new ArrayList<>());
-                    Set<String> seen = templateIds(selected);
-                    for (TaskStepTemplate template : applicable)
-                        if (seen.add(template.id)) selected.add(template);
-                    if (applicable.isEmpty() && selected.isEmpty()) result.put(slot, null);
-                    materialized++;
-                }
-            }
-            LocalDate next = ScheduleCalculator.nextDue(task, cursor);
-            if (next == null || (task.boundKind == TaskBoundKind.N_TIMES
-                    && materialized >= (task.remainingCount == null ? 0 : task.remainingCount))) {
-                cursor = null;
-                break;
-            }
-            cursor = next;
-        }
-        if (task.recurrence == Recurrence.ONCE && task.planningCursor() != null
-                && task.planningCursor().isAfter(today))
-            cursor = task.planningCursor();
-        if (cursor != null && !ScheduleCalculator.withinBound(task, cursor)) cursor = null;
-        return new Plan(result, dues, cursor, materialized,
-                !same(cursor, task.planningCursor()));
-    }
+        if (!ScheduleCalculator.withinBound(task, cursor)) return new CalendarPlan(task, dates, null);
+        if (cursor.isAfter(today)) return new CalendarPlan(task, dates, cursor);
 
-    private static boolean canPlan(Task task, LocalDate date) {
-        return ScheduleCalculator.withinBound(task, date)
-                && (task.boundKind != TaskBoundKind.N_TIMES
-                || task.remainingCount != null && task.remainingCount > 0);
+        Map<TaskSlot, Set<LocalDate>> existingDates = new EnumMap<>(TaskSlot.class);
+        for (Occurrence occurrence : history)
+            if (occurrence.kind != OccurrenceKind.FLOW_STEP && task.id.equals(occurrence.taskId))
+                existingDates.computeIfAbsent(occurrence.slot, ignored -> new HashSet<>())
+                        .add(occurrence.scheduledOn);
+        while (cursor != null && !cursor.isAfter(today)) {
+            for (TaskSlot slot : slots) {
+                if (!allowed(task, dates.size())) break;
+                if (existingDates.getOrDefault(slot, Collections.emptySet()).contains(cursor)) continue;
+                dates.add(new DateSlot(cursor, slot));
+            }
+            cursor = allowed(task, dates.size()) ? ScheduleCalculator.nextDue(task, cursor) : null;
+        }
+        return new CalendarPlan(task, dates, cursor);
     }
 
     private static boolean allowed(Task task, int alreadyPlanned) {
@@ -92,11 +79,11 @@ final class DueDatePlanner {
 
     private static List<TaskStepTemplate> applicable(List<TaskStepTemplate> templates,
                                                       LocalDate date, LocalDate intervalAnchor) {
-        if (templates == null) return Collections.emptyList();
+        if (templates.isEmpty()) return Collections.emptyList();
         List<TaskStepTemplate> result = new ArrayList<>();
         for (TaskStepTemplate template : templates)
             if (appliesOn(template, date, intervalAnchor)) result.add(template);
-        return result;
+        return Collections.unmodifiableList(result);
     }
 
     private static boolean appliesOn(TaskStepTemplate template, LocalDate date,
@@ -108,43 +95,68 @@ final class DueDatePlanner {
         return elapsed >= 0 && elapsed % template.intervalDays == 0;
     }
 
-    private static boolean hasIntervalCadence(List<TaskStepTemplate> templates) {
-        if (templates == null) return false;
-        for (TaskStepTemplate template : templates)
-            if (template.intervalDays > 0) return true;
-        return false;
+    private static final class DateSlot {
+        final LocalDate date;
+        final TaskSlot slot;
+
+        DateSlot(LocalDate date, TaskSlot slot) {
+            this.date = date;
+            this.slot = slot;
+        }
     }
 
-    private static Set<String> templateIds(List<TaskStepTemplate> values) {
-        Set<String> result = new HashSet<>();
-        for (TaskStepTemplate value : values) result.add(value.id);
-        return result;
-    }
+    private static final class CalendarPlan {
+        final Task task;
+        final List<DateSlot> slots;
+        final LocalDate nextDue;
 
-    private static String key(de.thonktank.autosecretary.domain.model.TaskId taskId,
-                              LocalDate date, TaskSlot slot) {
-        return taskId.value + '|' + date + '|' + slot;
-    }
+        CalendarPlan(Task task, List<DateSlot> slots, LocalDate nextDue) {
+            this.task = task;
+            this.slots = slots;
+            this.nextDue = nextDue;
+        }
 
-    private static boolean same(LocalDate left, LocalDate right) {
-        return left == null ? right == null : left.equals(right);
+        // Even on idle days, detect interval steps without an anchor unless the count is exhausted.
+        boolean needsAnchorCheck() {
+            return task.cadenceAnchorOn == null && !task.archived && !task.conditionDone && allowed(task, 0);
+        }
     }
 
     static final class Plan {
-        final Map<TaskSlot, List<TaskStepTemplate>> stepsBySlot;
-        final List<PlannedDue> dues;
+        final Task task;
         final LocalDate nextDue;
-        final int materializedCount;
         final boolean nextDueChanged;
+        final List<TaskStepTemplate> templates;
+        private final List<DateSlot> dates;
 
-        Plan(Map<TaskSlot, List<TaskStepTemplate>> stepsBySlot, List<PlannedDue> dues,
-             LocalDate nextDue,
-             int materializedCount, boolean nextDueChanged) {
-            this.stepsBySlot = stepsBySlot;
-            this.dues = Collections.unmodifiableList(new ArrayList<>(dues));
-            this.nextDue = nextDue;
-            this.materializedCount = materializedCount;
-            this.nextDueChanged = nextDueChanged;
+        private Plan(CalendarPlan calendar, List<TaskStepTemplate> templates) {
+            task = calendar.task;
+            dates = calendar.slots;
+            nextDue = calendar.nextDue;
+            nextDueChanged = !Objects.equals(nextDue, task.planningCursor());
+            if (calendar.needsAnchorCheck() && templates.stream().anyMatch(step -> step.intervalDays > 0))
+                throw new IllegalStateException("Active task with step intervals has no cadence anchor: " + task.id.value);
+            this.templates = templates.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(templates);
+        }
+
+        int count() { return dates.size(); }
+        boolean hasDue(TaskSlot slot) { return dates.stream().anyMatch(date -> date.slot == slot); }
+
+        // Expand only the current task's backlog, not all dates times all steps in the catalog.
+        List<PlannedDue> dues() {
+            if (dates.isEmpty()) return Collections.emptyList();
+            List<PlannedDue> dues = new ArrayList<>(dates.size());
+            LocalDate previous = null;
+            List<TaskStepTemplate> daySteps = Collections.emptyList();
+            for (DateSlot entry : dates) {
+                // Slots on the same day share one immutable selection.
+                if (!entry.date.equals(previous)) {
+                    daySteps = applicable(templates, entry.date, task.cadenceAnchorOn);
+                    previous = entry.date;
+                }
+                dues.add(new PlannedDue(entry.date, entry.slot, daySteps));
+            }
+            return dues;
         }
     }
 
@@ -153,10 +165,10 @@ final class DueDatePlanner {
         final TaskSlot slot;
         final List<TaskStepTemplate> templates;
 
-        PlannedDue(LocalDate scheduledOn, TaskSlot slot, List<TaskStepTemplate> templates) {
+        private PlannedDue(LocalDate scheduledOn, TaskSlot slot, List<TaskStepTemplate> templates) {
             this.scheduledOn = scheduledOn;
             this.slot = slot;
-            this.templates = Collections.unmodifiableList(new ArrayList<>(templates));
+            this.templates = templates;
         }
     }
 }

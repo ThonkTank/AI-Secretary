@@ -19,8 +19,4 @@ public final class TaskScheduleEntry {
     public TaskScheduleEntry move(TaskSlot target, long order) {
         return new TaskScheduleEntry(id, taskId, target, order);
     }
-
-    public TaskScheduleEntry withOrder(long order) {
-        return new TaskScheduleEntry(id, taskId, slot, order);
-    }
 }

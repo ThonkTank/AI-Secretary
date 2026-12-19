@@ -38,6 +38,7 @@ import de.thonktank.autosecretary.domain.usecase.FlowUseCases;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveResult;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.DashboardPresenter;
+import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
 import de.thonktank.autosecretary.presentation.navigation.AppNavigator;
@@ -143,7 +144,8 @@ public final class TodayViewModel extends ViewModel {
         this.flows = flows;
         this.flowDeadlines = flowDeadlines;
         this.catalog = catalog;
-        this.contents = new TodayContentReader(clock::today, dashboard::prepare, dashboard::loadOverview, calendar::loadToday);
+        this.contents = new TodayContentReader(clock::today, dashboard::prepareDate,
+                dashboard::loadOverview, calendar::loadToday, calendar::isCurrent);
         this.preferences = preferences;
         this.clock = clock;
         this.logger = logger;
@@ -170,12 +172,13 @@ public final class TodayViewModel extends ViewModel {
                 (kind, message) -> enqueue(TodayRequest.feedback(nextRequestId(), kind, message)));
         current = current.withStepDialog(stepDialogs.draft());
         state = StateFlowKt.MutableStateFlow(current);
+        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         todayCoordinator = new TodayCoordinator(initial,
                 this::persistTodayReorder, this::publishTodayFeatureState);
         taskList = new TaskListStateOwner(savedState, todayCoordinator::rebind);
         if (timers != null) timers.addListener(timerListener);
         DashboardInvalidationRouting routing = new DashboardInvalidationRouting(
-                invalidations, this::loadedDashboardDate);
+                invalidations, this::loadedDashboardDate, contents::calendarExpired);
         if (collectionExecutor == null) {
             contentReads = LatestReadPipeline.prepared(routing.getContentChanges(), worker,
                     contents::prepare, ignored -> contents.read(), this::publishContent,
@@ -253,7 +256,7 @@ public final class TodayViewModel extends ViewModel {
             case COMPLETE_REMAINING -> completeRemaining(action.id);
             case HARVEST -> harvest(action.id);
             case COLLECT_READY -> runTodayReward(command(UiCommand.Kind.HARVEST, action.id),
-                    () -> today.harvest.collectReady(action.id));
+                    () -> today.occurrences.collectReadyOccurrence(action.id));
             case END_DAY_HINT -> enqueue(TodayRequest.feedback(nextRequestId(),
                     TodayRequest.Kind.INFO, texts.text(R.string.today_end_hint)));
             case REQUEST_END_DAY -> enqueue(TodayRequest.endDay(nextRequestId(), action.target, clock.today()));
@@ -340,12 +343,7 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private static long sequenceOf(String id) {
-        if (id == null || !id.startsWith("today-request-")) return 0L;
-        try {
-            return Long.parseLong(id.substring("today-request-".length()));
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
+        return RequestSequence.number("today-request-", id);
     }
 
     private void reduceRepetitionInput(TodayAction action) {
@@ -372,12 +370,12 @@ public final class TodayViewModel extends ViewModel {
 
     private void recordRepetitionResult(RepetitionInputReducer.Submission submission) {
         runTodayStepResult(command(UiCommand.Kind.RECORD_REPETITION_RESULT, submission.stepId),
-                () -> today.recordSetResult.execute(submission.stepId,
+                () -> today.steps.recordSetResult(submission.stepId,
                         repetitionResult(submission)));
     }
     private void correctRepetitionResult(RepetitionInputReducer.Submission submission) {
         runTodayStepResult(command(UiCommand.Kind.CORRECT_REPETITION_RESULT, submission.stepId),
-                () -> today.correctSetResult.execute(submission.stepId,
+                () -> today.steps.correctSetResult(submission.stepId,
                         submission.editingIndex, repetitionResult(submission)));
     }
 
@@ -386,7 +384,7 @@ public final class TodayViewModel extends ViewModel {
     }
     private void close(String taskId) {
         runTodayReward(command(UiCommand.Kind.CLOSE, taskId),
-                () -> today.closeOngoing.execute(TaskId.of(taskId)));
+                () -> today.occurrences.closeCondition(TaskId.of(taskId)));
     }
     private void move(String taskId, @Nullable TaskSlot sourceSlot, TaskSlot targetSlot) {
         run(command(UiCommand.Kind.MOVE, taskId), () -> {
@@ -403,23 +401,23 @@ public final class TodayViewModel extends ViewModel {
 
     private void completeOccurrence(String occurrenceId) {
         runTodayReward(command(UiCommand.Kind.COMPLETE, occurrenceId),
-                () -> today.complete.execute(occurrenceId));
+                () -> today.occurrences.completeOccurrence(occurrenceId));
     }
 
     private void completeRemaining(String occurrenceId) {
         runTodayReward(command(UiCommand.Kind.COMPLETE_REMAINING, occurrenceId),
-                () -> today.completeRemainingSteps.execute(occurrenceId));
+                () -> today.occurrences.completeRemainingSteps(occurrenceId));
     }
 
     private void harvest(String occurrenceId) {
         runTodayReward(command(UiCommand.Kind.HARVEST, occurrenceId),
-                () -> today.harvest.execute(occurrenceId));
+                () -> today.occurrences.harvestOccurrence(occurrenceId));
     }
 
     private void endDay(TodayRequest request) {
         String occurrenceId = request.target.item.id;
         runTodayReward(command(UiCommand.Kind.HARVEST, occurrenceId),
-                () -> today.harvest.endForToday(occurrenceId, request.requestedDay));
+                () -> today.occurrences.endForToday(occurrenceId, request.requestedDay));
     }
 
     private void moveTodayItem(TodayItemTarget target, MoveTodayItem.Action action) {
@@ -453,17 +451,17 @@ public final class TodayViewModel extends ViewModel {
 
     private void toggleStep(String stepId, Long chosenDelayMillis) {
         runTodayReward(command(UiCommand.Kind.TOGGLE_STEP, stepId),
-                () -> today.toggleStep.execute(stepId, chosenDelayMillis));
+                () -> today.steps.toggleStep(stepId, chosenDelayMillis));
     }
 
     private void finishStep(String stepId) {
         runTodayReward(command(UiCommand.Kind.FINISH_STEP, stepId),
-                () -> today.finishStepForToday.execute(stepId));
+                () -> today.steps.finishStepForToday(stepId));
     }
 
     private void undoOccurrence(String occurrenceId) {
         runTodayReward(command(UiCommand.Kind.UNDO, occurrenceId),
-                () -> today.undoOccurrence.execute(occurrenceId));
+                () -> today.occurrences.undoOccurrence(occurrenceId));
     }
 
     private void startDurationTimer(String stepId, String title, int seconds) {
@@ -496,13 +494,16 @@ public final class TodayViewModel extends ViewModel {
 
     private void runTodayAdvance(UiCommand key, String stepId) {
         // Advance reports a general save error even for invalid input.
-        runCommand(key, () -> today.advanceTodayStep.execute(stepId).rewardReceipt, false);
+        runCommand(key, () -> today.steps.advanceStepWithPlannedResult(stepId).rewardReceipt, false);
     }
 
     private void runTodayStepResult(UiCommand key, Supplier<StepExecutionResult> action) {
         runTodayReward(key, () -> {
             StepExecutionResult result = action.get();
-            startRestTimerAfterRecordedSet(result);
+            if (result.status == StepExecutionResult.Status.REST_ACTIVE)
+                enqueue(TodayRequest.feedback(nextRequestId(), TodayRequest.Kind.INFO,
+                        texts.text(R.string.rest_timer_still_running)));
+            if (result.restStarted) warnAboutTimerPermissions();
             return result.rewardReceipt;
         });
     }
@@ -630,26 +631,19 @@ public final class TodayViewModel extends ViewModel {
         synchronized (stateLock) { publish(current.withTimers(snapshot)); }
     }
 
-    private void startRestTimerAfterRecordedSet(StepExecutionResult result) {
-        if (timers == null || result.status != StepExecutionResult.Status.RECORDED
-                || result.step == null) return;
-        int seconds = result.step.prescription.rest.effectiveSeconds(
-                preferences.restTimerDefaultSeconds());
-        if (seconds < 1) return;
-        timers.start(result.step.id, result.step.text, TimerSession.Kind.REST, seconds);
-        warnAboutTimerPermissions();
-    }
-
     private boolean restTimerBlocks(String stepId) {
-        if (timers == null) return false;
-        TimerSession session = timers.snapshot().forStep(stepId);
-        return session != null && session.kind == TimerSession.Kind.REST
-                && (session.state == TimerSession.State.RUNNING
-                || session.state == TimerSession.State.PAUSED);
+        return timers != null && timers.snapshot().restBlocks(stepId);
     }
 
     private void warnAboutTimerPermissions() {
-        if (timers == null || timerPermissionWarningShown || !timers.snapshot().degraded()) return;
+        if (timers == null || timerPermissionWarningShown) return;
+        // A platform capability query is advisory, never a failure of a committed write.
+        try {
+            if (!timers.snapshot().degraded()) return;
+        } catch (RuntimeException error) {
+            logger.error("TodayViewModel", "Could not check timer permissions", error);
+            return;
+        }
         timerPermissionWarningShown = true;
         savedState.set(SAVED_TIMER_PERMISSION_WARNED, true);
         enqueue(TodayRequest.timerPermissions(nextRequestId()));

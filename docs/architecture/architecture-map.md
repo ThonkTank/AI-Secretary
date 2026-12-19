@@ -1,5 +1,32 @@
 # Architekturkarte
 
+## Einstieg nach Aufgabe
+
+- Ändern: [Featurepfade](#featurepfade) · [Schreibgrenzen](#änderungsrechte-und-hintergrundarbeit) · [Zustandsbesitzer](#zustandsbesitz-der-oberflächen).
+- Umbauen: [Soll](#sollarchitektur) · [Roadmap und Arbeitsissue](https://github.com/ThonkTank/AI-Secretary/issues/485#aktive-roadmap-und-übergabe).
+- Verträge: [Produkt](../produktziele.md) · [Tests](teststrategie.md) · [Release](../releasing.md) · [ADR/Historie](README.md).
+
+## Sollarchitektur
+
+**Beschlossenes Ziel, nicht Beschreibung der laufenden App.** Gültiges Verhalten, bestehende Daten, Offlinebetrieb und Upgradegrenze bleiben erhalten. Die folgenden Grenzen übernehmen die Entscheidung aus [#485](https://github.com/ThonkTank/AI-Secretary/issues/485); offene Fachfragen werden nicht vorweggenommen. Der Ist-Einstieg beginnt bei [Modulgrenzen](#modulgrenzen).
+
+**Gemeinsamer Fluss:** App, Widget, Worker, Alarm und bestätigter Assistent übergeben typisierte fachliche Aufträge mit stabiler Ziel-/Auftragsidentität an den zuständigen Use Case und seine Transaktion. Lokale Daten sind maßgeblich; datierte unveränderliche Lese-Snapshots speisen verbraucherspezifische Projektionen. Tagesvorbereitung ist ein expliziter Schreibauftrag vor dem aktuellen Read; beliebige datierte Reads bleiben lesend. Quittungen/Invalidierung dürfen keine alte Projektion als neuen Stand bestätigen. Kurzlebige Gesten und Entwürfe sind keine zweite persistente Wahrheit. Prozessweite Plattformbesitzer für laufende Arbeit, Screens besitzen ihre Sitzung und Controls; externe Systeme sind Adapter, kein globaler Store/Event-Bus.
+
+| Bereich | Zielgrenze, entfallender Aufwand und Arbeit |
+| --- | --- |
+| Modul/Datenkern | Ein Composition Root, Android-freie Fachregeln/Ports in core-domain, Room und Android-Adapter in app, Projektionen in today-core, lokale JNI-Inferenz in assistant-runtime. Definition, Platzierung, Ausführung, eingefrorener Graph, Ergebnis und Buchung bleiben getrennte Identitäten. Nur belegte doppelte Übersetzungen/Owner abbauen; kein Room-/Sprachwechsel, kein generisches CRUD oder Big-Bang-Schema. [#489](https://github.com/ThonkTank/AI-Secretary/issues/489) |
+| Planung/Reward/Graph | Domain besitzt Rhythmus/Tagesgrenze, Fortschritt, Herkunft, wirksamen Besitzer, Teilernte und Gegenbuchung; Graph besitzt eingefrorenen Lauf, Warte-/Ressourcenidentität und eigene Sammelgrenze. Keine zweite Engine oder Neuberechnung der Historie. Teilernte-Transfer/Altfallsemantik bleiben offen in [#529](https://github.com/ThonkTank/AI-Secretary/issues/529) (Abnehmer [#528](https://github.com/ThonkTank/AI-Secretary/issues/528), [#519](https://github.com/ThonkTank/AI-Secretary/issues/519), [#504](https://github.com/ThonkTank/AI-Secretary/issues/504), [#495](https://github.com/ThonkTank/AI-Secretary/issues/495), [#531](https://github.com/ThonkTank/AI-Secretary/issues/531)). |
+| Heute/Alle/Shell | Eine Compose-Lazy-Liste mit stabilen typisierten Zeilen, gemeinsamem Karten-/Aktionsvertrag aus aktueller Scope-Projektion. Listeneigentümer allein Scope/Filter/Sortierung/Selection, Shell nur Zielbereich/Systemhost; ein Rohkatalog mit direkten unveränderlichen Ableitungen, lokale Verwaltungsexpansion/Sortier-Wochentage. Preview-/Fallback, native Scroll-/Bindepfade, View-Lookups und redundante Scope-/Managementspiegelung nach Parität entfernen; Legacy-Reads und geteilte Filter erhalten. [#487](https://github.com/ThonkTank/AI-Secretary/issues/487) → [#488](https://github.com/ThonkTank/AI-Secretary/issues/488) → [#489](https://github.com/ThonkTank/AI-Secretary/issues/489) |
+| Editor/Optionen/Host | Getrennte Aufgaben-, Graph- und direkte Schrittentwürfe mit typisierten Aktionen, Sitzungs-ID/Erstellbeleg und Konfliktprüfung beim Commit. Gemeinsame Felder/Validierung je Vertrag, gemeinsame Host-/Dialogprimitiven statt universeller Editor-State-Machine; Optionen besitzen Systemanfragen, kein Activity-Host als persistenter Besitzer. Unterstützte alte Formularformate lesbar; Restore schreibt nicht ungefragt. [#488](https://github.com/ThonkTank/AI-Secretary/issues/488) (typisierter Graphvertrag #484 bereits integriert). |
+| Plattform/Widget/Kalender/Timer | Android-Alarm/Worker/RemoteViews bleiben. Je Timer-/Flow-Termin eine persistente Autorität, idempotente Reconciliation ([#523](https://github.com/ThonkTank/AI-Secretary/issues/523)), gemeinsame Kalender-Gültigkeit ([#514](https://github.com/ThonkTank/AI-Secretary/issues/514), [#515](https://github.com/ThonkTank/AI-Secretary/issues/515)). Doppelte Termin-/Aktionsprädikate an der Fachgrenze konsolidieren; Widget-Format-/Größenprojektion bleibt, kein zweiter Fachspeicher oder Renderer. Mengen/Erstellen öffnen die App gemäß [#497](https://github.com/ThonkTank/AI-Secretary/issues/497); kein Preview-Verhalten als Ist. |
+| Assistent | Prozessweiter Gesprächsdienst besitzt Turn-Zulassung und beobachtbare Projektion; Screen bindet Verlauf, Eingabe, Auswahlkontext. Persistierte Frage/Antwort/Vorschlag und Bestätigungsquittung bleiben autoritativ; bestätigte Änderung in derselben Fachtransaktion. Keine zweite Historie, keine Modellaktion ohne Zustimmung oder Cloudpflicht; begrenzte Kontextreads. Integriert mit [#548](https://github.com/ThonkTank/AI-Secretary/pull/548) für [#532](https://github.com/ThonkTank/AI-Secretary/issues/532); aktueller Pfad unter Featurepfade. |
+| Updates/Sicherheit | Prozessweiter Besitz laufender Updateoperation und Angebotsidentität statt pro Options-Host; keine parallelen Cache-Writer oder zweite Updatequelle. GitHub-Release/Trustpolicy, typisierte Fehler, OS-Installer und frühe geschützte Recovery erhalten; keine Änderung an Fingerprint, Paket oder Signatur, keine Wiederholung mit veraltetem Angebot. [#526](https://github.com/ThonkTank/AI-Secretary/issues/526), [#524](https://github.com/ThonkTank/AI-Secretary/issues/524) |
+| Tests/Betrieb/Doku | Bestehende risikobasierte Prüf- und Releaseverträge unverändert; identische Nachweise nur nach gültiger Bindung wiederverwenden. Exklusive Altpfadtests, Preview-/Benchmarkmodul, ungenutzte Abhängigkeiten und überholte Plankopien erst nach belegtem Ersatz entfernen. Architekturkarte für Ist/Soll, Issues für nächsten Schnitt, ADR/Commit/CI für Historie. [#489](https://github.com/ThonkTank/AI-Secretary/issues/489) |
+
+Der produktive Listenumbau und Rückbau gehen vor neuen kollidierenden Initiativen. Reihenfolge, offene Abnahmen und Referenzfälle bleiben in der [Roadmap #485](https://github.com/ThonkTank/AI-Secretary/issues/485); keine zweite Roadmap hier.
+
+**Integrierter Stand:** Die folgenden Abschnitte beschreiben die produktive Architektur.
+
 ## Modulgrenzen
 
 | Modul | Verantwortlich für | Abhängigkeiten im Projekt |
@@ -21,6 +48,18 @@ Eine Aufgabe besitzt ihre Definition und ihren Zeitplan. Bei Fälligkeit entsteh
 | Ausführung abschließen und Timer fortsetzen | App, Widget und automatische Vortagsabrechnung melden ihre Ausführungs-IDs an den `TransactionRunner`. Room bucht Fortschritt und XP und entfernt ungültige Timer im selben Commit. `TimerManager` prüft die gespeicherte Zuordnung beim Kaltstart und bei Eingang eines Alarms. | [Timerzustände](../../app/src/test/java/de/thonktank/autosecretary/TimerSessionTest.java) und [Widget-Schreibpfad](../../app/src/test/java/de/thonktank/autosecretary/TaskWritePathTest.java) |
 | Assistentenvorschlag bestätigen | Der Gesprächsspeicher und der Aufgaben-Use-Case schreiben Vorschlagsstatus und Fachdaten in derselben Transaktion. Eine Modellantwort allein verändert keine Aufgabe. | [Bestätigung mit Room](../../app/src/test/java/de/thonktank/autosecretary/AgentTaskIntegrationRobolectricTest.java) |
 
+### Timer wiederherstellen
+
+Bei App-Start und nach einem Neustart liest Room alle Timer samt Gültigkeit ihrer
+Ausführung in einer Abfrage. `TimerSessionTransitions` entfernt verwaiste Sitzungen
+und aktualisiert Fristen in einer gemeinsamen Transaktion. Erst nach dem Commit
+ersetzt `TimerManager` den sichtbaren Bestand und gleicht Alarme und Meldungen ab.
+Bei einem Schreibfehler bleibt der vorherige Stand für den nächsten Versuch erhalten.
+Einzelalarme verwenden dieselbe Gültigkeitsprüfung und prüfen zusätzlich ihre Zielzeit.
+Eine unbekannte Boot-ID hält die Sitzung zur erneuten Prüfung offen. Ein abgelehnter
+Alarm lässt den Countdown im Vordergrund weiterlaufen.
+[Abfrage, Rollback und Wiederholung](../../app/src/test/java/de/thonktank/autosecretary/TaskWritePathTest.java)
+
 ## Wahl der Oberfläche
 
 Heute und Alle verwenden dieselbe Aufgabenliste. Fokusblatt und Liste nutzen Android-Views,
@@ -40,13 +79,161 @@ und Filter und Sortierung aus dem bisherigen Verwaltungsstand. Der Schlüssel
 der umbenannten Verwaltung bleibt erhalten, damit ausstehende Bestätigungen und ihre
 Anfragennummer wiedergefunden werden. [Prozesswiederherstellung](../../app/src/test/java/de/thonktank/autosecretary/UiComponentRobolectricTest.java)
 
+Beim Wiederherstellen gleichen Heute, Verwaltung, Editor und Optionen ihre Anfragenummern
+mit den noch offenen Anfragen ab. `RequestSequence` sichert eine höhere Nummer sofort im
+`SavedStateHandle`. Damit kann eine alte Bestätigung auch nach Quittierung und erneutem
+Prozessstart keine neue Anfrage mit derselben Nummer treffen.
+[Wiederherstellungsfälle](../../app/src/test/java/de/thonktank/autosecretary/PresentationStateRobolectricTest.java)
+
 ## Today-Datenfluss
+
+`CurrentDayPreparation` besitzt app-weit die Reihenfolge Vortagsabrechnung → Materialisierung →
+Komboverfall → Flow-Aktivierung → Wakeup. Vortagsabrechnung (einschließlich Kandidatenauswahl)
+und irreversible Materialisierung verwenden dieselbe Room-Schreibtransaktion; Fortschritt kann
+nicht dazwischen committed werden. Der Planungstag wird innerhalb der Grenze geprüft; bei
+Datumswechsel bereitet sie den neuen Tag mit begrenzten Wiederholungen vor. Timer werden erst
+nach erfolgreichem Commit benachrichtigt; Verfall, Flow-Aktivierung und Wakeup bleiben außerhalb
+dieser Schreibtransaktion. Today und Widget verwenden den vorbereiteten Tag für ihren Lesezyklus,
+der Editor dieselbe Vorbereitung nach quittiertem Speichern. Explizit datierte
+`LoadDashboard`-Abfragen bleiben lesend.
+
+Für den Tageswechsel liest die Planung nur die IDs offener Ausführungen mit
+Zurückstellungen. Diese bleiben auch nach dem Rückkehrdatum erhalten.
+Beim Abschluss liest `OccurrenceCompletionService` die Schrittmarkierungen der
+betroffenen Ausführung einmal. „Für heute beenden“ speichert neu übersprungene
+Schritte zusammen mit der Teilernte in einer Transaktion. Eine Wiederholung lässt
+vorhandene Markierungen unverändert.
+[Abschluss, Rollback und Wiederanlauf](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
+
+Für die Vortagsabrechnung liefert Room ältere offene Ausführungen außerhalb von Abläufen,
+wenn Buchungen am wirksamen Besitzer, Satzergebnisse oder Timer vorliegen. Jede Zeile
+enthält auch den Schutz durch eine Zurückstellung der Ausführung oder eines Schritts.
+Der Transaktionsbesitzer erfasst die Timer aller Kandidaten gemeinsam. Für ungeschützte
+Ausführungen lädt die Abrechnung Aufgaben und Buchungen gebündelt. Bei `ACCUMULATE`
+bleiben Rückstände mit aktiver Schrittbuchung am Planungstag offen. Erst für die übrigen
+Kandidaten lädt sie Schritte und Ergebnisse. Die Abrechnung behält die Kandidatenreihenfolge
+bei, weil mehrere Ausführungen dieselben Kombo-Konten verändern können. Ein Fehler
+rollt den gesamten Durchlauf zurück.
+
+Beim Rückgängigmachen von „Für heute beenden“ im Modus
+`COLLAPSE` zählt jede offene Ausführung derselben Aufgabe im selben Tagesabschnitt,
+einschließlich Ablaufschritten. [Abfrage- und Konflikttests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+
+`DashboardSelection` bestimmt je Aufgabe und Tagesabschnitt die erste Ausführung,
+weitere Rückstände und fortlaufende Bedingungen. `TodayQueue` berücksichtigt danach
+Platzierungen, ausgeblendete Karten und Zurückstellungen. Alle drei Lesewege von
+`LoadDashboard` verwenden diese Regeln innerhalb ihrer jeweiligen Lesetransaktion.
+
+Für den Assistenten liefert `agenda(day)` die sichtbare Tagesfolge. Das Widget erhält
+über `focus(day)` die erste Karte, den nächsten Titel und die früheste Wartefrist
+aller angezeigten Läufe, auch wenn gerade keine Karte sichtbar ist. Beide Wege lesen
+für beendete Tagesabschnitte nur Aufgabe und Abschnitt. Bei einzelnen zurückgestellten
+Schritten entscheidet der Fortschritt schon vor der Fokuswahl über die Sichtbarkeit.
+Für die übrigen normalen Ausführungen lädt `AgendaSelection` erst nach dieser Auswahl
+die benötigten Schritte. Ablaufangebote verwenden dieselben eingefrorenen Ziele wie
+in der App. Die beiden kompakten Abfragen lesen keine XP-, Buchungs- oder Kombodaten.
+[Abfrageumfang und Tagesfolge](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
+und [Ablauffristen](../../app/src/test/java/de/thonktank/autosecretary/StepFlowRuntimeRobolectricTest.java)
+
+`execute(day)` liest für „Heute“ und „Alle“ die Aufgaben der offenen und am angefragten Tag abgeschlossenen
+Ausführungen sowie aktive Abläufe, fortlaufende Bedingungen und am Tag archivierte
+Abschlüsse. Nur Karten ohne Ausführung brauchen die primäre Zeitplanplatzierung.
+Schritte und Satzergebnisse gewöhnlicher Ausführungen werden gebündelt geladen.
+Die Komboauswahl folgt den Konto-IDs der Aufgaben, Schritte und Ablauf-Snapshots.
+Ein übertragener Schritt kann ein Konto einer anderen Aufgabe verwenden.
+Für Ablaufblätter kommen Platzierungen der beteiligten Aufgaben und Ressourcen
+der sichtbaren Läufe und angefragten Startdefinitionen hinzu.
+`LoadGraphFlowSheets` lädt die offenen Angebote über die Zuordnung zum eingefrorenen Lauf.
+Beide lesen über `DashboardReader` in derselben Transaktion. Für gewöhnliche Karten liefert
+Room pro wirksamer Ausführung und Schritt eine Saldozeile. Buchungen ohne Schritt bilden
+eine eigene Gruppe. Der letzte gesetzte Planwert folgt Buchungstag und ID, auch bei einer
+Gegenbuchung. `RewardLedger.Display` zieht die Teilernte vom gesamten Gefäß ab, bevor es
+die Anzeige auf den Ganzzahlbereich begrenzt. Gefilterte Karten teilen diese Werte.
+
+Nur unmittelbar abschließbare Ablaufangebote benötigen zusätzlich zum Saldo des Laufs
+den eigenen Schrittsaldo. Die Vorschau verwendet dafür ausschließlich Gefäßbuchungen
+beim wirksamen Besitzer. Bei einfachen Schritten zählt, ob noch ein Original ohne
+Gegenbuchung vorliegt. Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/StepExecutionReadTest.java)
+vergleichen beide Projektionen mit der geordneten Historie und prüfen Abfragepläne,
+lange Korrekturfolgen und die SQLite-Parametergrenze.
+
+Bei der Tagesvorbereitung bestimmt `DueDatePlanner` für Aufgaben und Abläufe zuerst
+die noch freien Termine je Tagesabschnitt. Die Rangfolge bezieht weiterhin alle aktiven
+Platzierungen ein. Für neue Termine lädt die Planung die Schrittvorlagen gebündelt.
+Fehlt das Bezugsdatum, prüft sie auch ohne neuen Termin, ob ein Schrittintervall dieses
+Datum benötigt.
+
+`OccurrenceRollover` bestimmt je Aufgabe und Tagesabschnitt einmal, welche Ausführung
+bestehen bleibt und welche als Übertragsquelle infrage kommt. Room liefert offene Schritte
+mit ihren Satzergebnissen. Eine leere Schrittliste kennzeichnet eine Ausführung ohne Schritte.
+Sind alle Schritte erledigt, entfällt die Quelle. Bei einer zurückgestellten Ausführung
+braucht die Planung nur für neue Termine die Vorlagen-IDs und Positionen aller vorhandenen
+Schritte, auch der erledigten.
+
+`OccurrencePlanner` berechnet daraus je Aufgabe die Änderungen für `COLLAPSE` und
+`ACCUMULATE`. Nur echte Termine erzeugen Kombo-Verpflichtungen. Für lange Rückstände
+gibt der Planer vollständige Ausführungen mit Schritten und Verpflichtungen in Gruppen
+weiter. `MaterializeDueOccurrences` schreibt alle Gruppen und den Planungsfortschritt
+in derselben Transaktion. Bei einem Fehler im letzten Teil fällt auch der erste zurück.
+[Abfrageumfang, Rangfolge und Übertrag](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+
+Für fällige Abläufe prüft `FlowCandidatePlan` die Startschlüssel gegen wartende Kandidaten und
+alle bereits gestarteten Läufe. Planung, Tageskarten und Editor verwenden die Schrittvorlagen
+ihrer jeweiligen Lesetransaktion auch zum Aufbau der Graphdefinition.
+
+Beim Start übergibt Room den gerade eingefrorenen Lauf an `GraphFlowRuntime`.
+Bei einer Folgeaktion liest der Dienst den Lauf über die Lauf-Schritt-ID. Beide Wege
+und der letzte direkt erfasste Satz verwenden denselben Graphübergang. `FlowOccurrences`
+ordnet jedem verfügbaren Laufschritt sein Angebot zu, behält erfasste Sätze und legt
+fehlende Angebote aus dem eingefrorenen Schritt an. Die Auszahlung liefert die vorhandene
+oder gerade erzeugte Buchung als Quittung. Die anschließende gemeinsame Aktivierung prüft
+alle aktiven Läufe in Warteschlangenreihenfolge. Während eines Kommandos können beim
+Aktivieren nur weitere Schritte verfügbar werden. Deshalb prüft der Abgleich jede
+verfügbare Laufschritt-ID einmal, auch wenn eine spätere Freigabe weitere Runden erfordert.
+Beim nächsten Kommando prüft er erneut, damit fehlende Angebote reparierbar bleiben.
+
+Für fehlende Angebote reserviert `FlowExecutionAllocator` die Ausführungsnummern
+gemeinsam. Pro Lauf zählen die gespeicherte Platzierung, der nächste Zähler und die
+höchste historische Ausführungsnummer. Bereits belegte Quellschlüssel bleiben auch
+bei abweichenden alten Nummern geschützt. Nur für Kollisionen werden Ersatznummern
+gesucht. Pro Runde wird der Zähler jedes betroffenen Laufs einmal fortgeschrieben.
+Die Vorkommen und ihre eingefrorenen Schritte folgen in derselben Transaktion in
+Lauf- und Graphreihenfolge. Start, Reparatur und Einsammeln verwenden denselben
+Reservierungsvertrag.
+Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
+prüfen Abfragezahlen, Wiederanlauf, die SQLite-Parametergrenze und den Erhalt gespeicherter Platzierungen.
+
+`FlowStepDemand` summiert alle Bindungen eines Schritts pro Ressource, auch bei
+verschiedenen Freigabezeitpunkten. Der Editor prüft die Entwurfswerte. Beim Speichern
+gelten die in der Transaktion aufgelösten Kapazitäten einschließlich der eigenen Änderungen.
+Der Abgleich braucht höchstens eine Katalogabfrage für alle Bindungen.
+
+In einem neuen Lauf kann zunächst nur der gewählte Start handeln. Tageskarten und
+Verschiebeziele prüfen deshalb je angebotener Wurzel nur deren Bedarf gegen dieselbe
+Kapazitätsregel wie die Ausführung. `FlowCapacity` zählt reservierte und aktive Einheiten
+auch unsichtbarer Läufe. Die Vorschau erzeugt keine Lauf-IDs und reserviert nichts.
+Nur eine Wurzel ohne Nachfolger mit fester Wartezeit null zeigt die sofortige Ernte.
+Jedes Angebot behält seine eigene ID.
+Der tatsächliche Start prüft die Belegung in seiner Schreibtransaktion erneut.
+Start, Abschluss, Wartezeitänderung und Aktivierung lesen nur die Ressourcen der
+betroffenen Läufe. Je Aktivierungsrunde sieht jeder Lauf die Freigaben und Reservierungen
+seiner Vorgänger. Im Lauf bekommt ein Schritt alle benötigten Einheiten zusammen oder
+bleibt wartend. Eine spätere Freigabe kann in der nächsten Runde einen früheren Lauf
+entsperren. [Fachtests](../../core-domain/src/test/java/de/thonktank/autosecretary/FlowGraphExecutionTest.java)
+und [Speichervertrag](../../app/src/test/java/de/thonktank/autosecretary/data/local/GraphPersistenceContractTest.java)
+
+Ein Lauf lässt eine Aktion erst nach Abschluss aller direkten Vorgänger zu.
+Für die Änderbarkeit einer abgelaufenen Wartezeit genügen daher die direkten
+Nachfolger. Beim erneuten Verlängern bestimmt `FlowTileGraph.reachableIds` alle
+betroffenen Schritte. Auch der Editor prüft beim Verschieben die verbleibenden
+Verbindungen direkt und bezieht jede neu geschlossene Lücke in die nächste Prüfung ein.
+[Graph und Verschieben](../../core-domain/src/test/java/de/thonktank/autosecretary/FlowTileGraphTest.java)
 
 Schrittaktionen wie Erfassen und Korrigieren folgen diesem Pfad.
 
 ```text
 Today-Oberfläche → TodayAction → TodayViewModel → Use Case → Repository-Port → lokaler Adapter
-  → DashboardPresenter / DashboardUiMapper → TodayScreenState → DashboardRenderer
+  → DashboardPresenter → DashboardProjection → TodayScreenState → DashboardRenderer
 ```
 
 Die Auswahl in der Übersicht öffnet das Detail anhand von Art und ID des Today-Eintrags.
@@ -60,12 +247,123 @@ dem ViewModel einen Schreibauftrag mit Command-ID, Schritt-ID und Zielposition.
 die Eingaben an das ViewModel und rendert den Screen State. Die Projektionen für Fokus,
 Tagesfolge und Historie liegen im [Today-Kern](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/today).
 Der Widgetpfad verwendet seine [eigene Projektion](../../app/src/main/java/de/thonktank/autosecretary/widget).
+Die Uhr liefert aus einem Zeitpunkt der gemeinsamen `MomentSource` auch das lokale Datum
+und die Uhrzeit. `PresentationInvalidationSource` ergänzt fehlende Uhrdaten vor der
+Widget-Vorbereitung einmal je Impuls. Vorbereitung, Palette und alle Widgetgrößen
+verwenden dieselbe Aufnahme. `WidgetPresenter` wählt aus dem vollständigen Tageskalender
+den nächsten Start ab der aktuellen Minute nach absoluter Zeit. Ein führender ganztägiger
+Eintrag bleibt sichtbar. Die lokale Sortierung in Heute bleibt davon unabhängig.
 
 [StepExecutionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java)
 führt Schritte aus und erfasst oder korrigiert Ergebnisse.
 [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java)
-besitzt Abschluss, Ernte und Undo. [ADR-025](adr-025-mengenbasierte-schritt-rewards.md) hält die
-Regeln für Mengen, XP und Tageswechsel fest. Die [Ablaufkandidaten und gemeinsamen Today-Blätter](adr-033-ablaufkandidaten-und-gemeinsame-today-blaetter.md)
+entscheidet über Abschluss, Ernte und Undo.
+
+[DatedCommands](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/DatedCommands.java)
+liest den lokalen Kalendertag nach Eintritt in die Schreibtransaktion einmal je Auftrag.
+Bei einem Abschluss gilt er für Ausführung, XP, Kombo, Folgeangebote und eine sofortige
+Ablaufernte. Beim Rückgängigmachen gilt derselbe Tag für Zulassung und Gegenbuchung.
+Eine bestätigte Chat-Änderung verwendet ihn für alle neuen Aufgaben und Rhythmuswechsel.
+Der nächste Auftrag liest den Tag neu, auch eine spätere manuelle Ablaufernte.
+Wartefristen verwenden weiterhin Zeitstempel. Die Tagesvorbereitung prüft den Datumswechsel
+weiterhin ausdrücklich vor der Planung.
+
+[StepCompletion](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepCompletion.java)
+schließt einen einzelnen Schritt innerhalb des laufenden Auftrags ab. Heute und der
+Ablaufdienst verwenden den zurückgegebenen Schritt für den Graphübergang. Auch ein
+Abschluss ohne XP kann den Graphen fortsetzen. Die [Room-Tests zum Tageswechsel](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
+prüfen direkte Abschlüsse, letzte Sätze und die spätere Ernte.
+
+Für einen einzelnen Schritt liest Room am wirksamen Vorkommen entweder das letzte
+aktive Original oder den vorzeichenbehafteten XP- und Kombosaldo mit dem letzten
+gespeicherten Planwert. Der Schrittindex begrenzt beide Abfragen auf die Buchungen
+dieses Schritts. Die Menge seiner eigenen Korrekturen bleibt für den Aufwand relevant.
+`RewardPolicy` verwendet denselben `RewardLedger.StepBalance` für Einzelbuchung,
+Sammelabschluss und Ablaufvorschau. Zum automatischen Nullabschluss prüft der
+Schrittdienst erst auf offene Schritte und nur beim letzten Abschluss die rohe
+Gefäßsumme der Ausführung vor Abzug der Teilernten.
+
+Manuelles Verschieben und automatisches Vorziehen nach einem Plansatz verwenden
+`TodayStepOrder` mit Kennung, Position und Abschlussstatus. Vollständig belegte
+Satzfolgen gelten auch bei altem offenem Status als erledigt. Eine Lücke bleibt offen.
+Der Auftrag gibt die berechnete Reihenfolge nach dem Schreiben direkt zurück.
+Die [Room-Vergleichstests](../../app/src/test/java/de/thonktank/autosecretary/StepExecutionReadTest.java)
+prüfen Buchungen gegen die vollständige Historie, Abfragepläne und die gespeicherte Reihenfolge.
+
+Bei einem Sammelabschluss hält `CompletionSnapshot` Aufgabe, Ausführung, Tag, Schritte und
+wirksame Buchungen innerhalb der Transaktion zusammen. „Rest erledigen“ und der vollständige
+Abschluss ergänzen fehlende Planwerte. „Für heute beenden“ und die Vortagsabrechnung
+schließen nur Schritte mit positiven Teilergebnissen ab. Zurückstellungen bleiben wirksam.
+Ablaufschritte behalten ihren eigenen Übergang im Graphen.
+
+Room schreibt Ergebnisänderungen anhand des vorherigen und des neuen Schrittstands.
+`RewardAccounting` lädt die beteiligten Kombo-Konten gemeinsam und führt jedes Konto
+in Schrittreihenfolge fort. Mehrere Schritte können dasselbe Konto haben.
+`CompletionSnapshot.Result` verbindet die abgeschlossenen Schritte mit den neuen
+Schrittbuchungen. `RewardLedger` addiert deren vorzeichenbehaftete XP zum Ausgangssaldo
+und zieht frühere Teilernten vor der Begrenzung auf den buchbaren Wertebereich ab.
+Die Ernte braucht damit keinen zweiten Abruf der Buchungshistorie. Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+prüfen die Lesezugriffe, die SQLite-Parametergrenze und die getrennten Buchungskennungen
+der Vortagsabrechnung.
+
+[RewardAccounting](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/RewardAccounting.java)
+verbucht einfache Schritte, Mengenergebnisse, Ernten und Gegenbuchungen für diese Dienste und
+den Ablaufgraphen. Der Graph bestimmt weiterhin den Sammelzeitpunkt und den wiederholbaren
+Buchungsschlüssel. `RewardLedger` ermittelt die Restbasis nach Abzug aller Teilernten.
+`RewardPosting` verbindet die Buchung mit dem resultierenden Kombostand. Nur die Gutschrift
+oder Gegenbuchung am Kopf verändert die Gesamt-XP. Room schreibt diese Werte ausschließlich
+in der laufenden Fachtransaktion. Ein Überlauf beim Ernten oder ein Fehler am letzten
+Ledger-Eintrag rollt auch die Schrittänderungen zurück. Die Anzeige begrenzt zu große
+Altwerte auf den darstellbaren Bereich.
+
+[ApplyComboDecay](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/ApplyComboDecay.java)
+plant pro Konto zusammenhängende Verfallstage nach der gewählten Terminregel.
+[RoomDecayPeriods](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomDecayPeriods.java)
+gleicht die Zeiträume kontenübergreifend mit den Tagesbelegen ab. Nur für Lücken und bei
+positivem Verfall lädt die Domäne die betroffenen Konten gebündelt. Sie verbucht die Tage
+chronologisch je Konto, auch bei null Punkten, und schreibt den Endstand höchstens einmal.
+Abgleich und Buchungen teilen sich eine Transaktion.
+
+`ComboObligationResolver` unterscheidet den geplanten Termin von der aktuellen Platzierung.
+Bei „Einzeln nachholen“ gilt die gespeicherte Ausführungs-ID, bei einer Fortsetzung die
+explizite Kette ihrer Vorgänger mit gleicher Aufgabe und gleichem Termin. Eine Korrektur
+kann damit keinen anderen offenen Tag erfüllen. „Zusammenfassen“ berücksichtigt zusätzlich
+den bisherigen Rückstand der ursprünglichen Tageszeit. Später direkt derselben Ausführung
+zugeordnete Termine bleiben auch nach einem Wechsel der Tageszeit erreichbar.
+
+Room folgt einer Fortsetzung in einer rekursiven Abfrage. Fehlende, zyklische oder
+fachlich fremde Vorgänger liefern keinen Ursprung und lösen keinen Termin auf.
+In derselben Transaktion wie die XP-Buchung wechselt Room den Zustand aller
+passenden offenen Termine je Kontengruppe mit einem Update. Rückgängig öffnet
+ausschließlich direkt gebundene Termine desselben Kontos und Buchungstags.
+Die Zahl der betroffenen Zeilen wächst mit dem Rückstand. Die Zahl der Updates
+hängt von der Zahl der Konten und der SQLite-Parametergrenze ab.
+Der [Grenztest](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+prüft beide Seiten der Batchgrenze. Das
+[Room-Szenario](../../app/src/test/java/de/thonktank/autosecretary/XpComboRobolectricTest.java)
+prüft Verschieben, Zurückstellen, Abschluss, Undo und erneuten Abschluss. Die Produktfrage
+zu bereits erledigten, erneut fälligen Vorlagen und die Lebensdauer bei Aufgabenwechsel
+bleiben in [#504](https://github.com/ThonkTank/AI-Secretary/issues/504) offen.
+
+[ADR-025](adr-025-mengenbasierte-schritt-rewards.md) hält die
+Regeln für Mengen, XP und Tageswechsel fest. [ADR-010](adr-010-reward-ledger-und-gegenbuchungen.md)
+trennt die unveränderliche Buchungsherkunft vom wirksamen Lebensdaueranker in `reward_bookings`.
+
+Beim Verschieben und Tauschen von Schritten liest `TransferTaskSteps` die offenen Ausführungen
+beider Aufgaben über `StepDao.openStepOrders` in einer Abfrage. Auch ein leeres Ziel zählt.
+`StepTransferPlan` prüft die Positionen, wählt je Tageszeit das älteste offene Ziel und
+berechnet die endgültige Reihenfolge. Beim Tausch steht jeder Gegenschritt nur einmal zur
+Verfügung. Ausführungen ohne Zuordnung behalten beim Aufgabenwechsel ihre Reihenfolge.
+Die [Verwaltungstests](../../app/src/test/java/de/thonktank/autosecretary/TaskManagementFeatureRobolectricTest.java)
+prüfen Rückstände und den Abbruch während der Buchungszuordnung.
+
+Dieselbe Transaktion umfasst die Snapshot-Verschiebung und das gemeinsame
+Update des effektiven Ankers aller Schrittbuchungen; eine frühere Quelllöschung entfernt sie
+nicht mehr. Einzel-, Sammel- und Flow-Abfragen verwenden denselben indizierten Anker. Die
+Invalidierung folgt der Buchungstabelle, nicht einer separaten Zuordnungstabelle. Der
+[Room-Upgrade-Test](../../app/src/test/java/de/thonktank/autosecretary/CurrentUpgradeSmokeRoomTest.java)
+prüft Altzuordnung, Löschgrenzen, Wiederöffnung und Ernte/Undo auch bei fehlenden historischen
+Originalen. Die [Ablaufkandidaten und gemeinsamen Today-Blätter](adr-033-ablaufkandidaten-und-gemeinsame-today-blaetter.md)
 trennen fällige Kandidaten vom nutzergestarteten Lauf. [ADR-036](adr-036-kachel-editor-und-parallele-ablaeufe.md)
 beschreibt Kachelgraph und parallele Ausführung.
 
@@ -99,6 +397,22 @@ einschließlich des Nachbarschritts beim Verschieben. [Eingabe- und Speicherfäl
 prüfen mehrere Eingaben ohne erneutes Binden, alte Sitzungen und entfernte Schritte.
 [Host und nativer Picker](../../app/src/test/kotlin/de/thonktank/autosecretary/TaskEditorHostActionsRobolectricTest.kt)
 prüfen zusätzlich die tatsächlich gebundene Rückmeldung.
+
+Verwaltung, Aufgabeneditor und Assistent lesen über `LoadTaskCatalog` denselben
+`TaskCatalog.Item` aus Aufgabe, geordneten Vorlagen und Zeitplatzierungen. Der Editor
+lädt eine Aufgabe, die Verwaltung den Bestand. Bei einer Bestätigung lädt der Assistent
+alle betroffenen Einträge gemeinsam in der Schreibtransaktion. Er prüft sämtliche
+Fingerabdrücke vor dem ersten Schreiben und verwendet die geprüften Einträge für die
+Änderungen in Vorschlagsreihenfolge. Jede Aufgabe kommt höchstens einmal im Vorschlag vor.
+[Bestätigung und Wiederholung mit 20 Aufgaben](../../app/src/test/java/de/thonktank/autosecretary/AgentTaskIntegrationRobolectricTest.java)
+
+`TaskTemplates` gleicht die Schrittvorlagen für Aufgaben und Abläufe nach ID und
+vollständigem Schrittwert einschließlich Position ab. Neue Vorlagen werden eingefügt,
+geänderte aktualisiert und entfernte in Gruppen von bis zu 999 IDs gelöscht. Alle
+Gruppen gehören zur selben Transaktion. Der Ablaufeditor bindet Kanten, Wartezeiten
+und Kapazitäten an die endgültigen IDs. Bestehende Ausführungen behalten ihre Schritte.
+[Rollback und Wiederholung](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+und [Graphbearbeitung](../../app/src/test/java/de/thonktank/autosecretary/FlowGraphEditorPersistenceTest.java)
 
 Der normale Aufgabeneditor speichert den beim Öffnen gelesenen Ausgangsstand zusammen mit dem
 Entwurf in seiner privaten Sitzungsdatei. Beim Speichern vergleicht `SaveTaskConfiguration`
@@ -140,8 +454,11 @@ wird vor erneuten Eingaben der dauerhafte Beleg abgeglichen. Ein bereits ausgef�
 schließt den Entwurf; ein noch nicht gespeicherter Auftrag muss ausdrücklich bestätigt werden.
 Die Wiederherstellung schreibt nichts. Frühere `note`-Entwürfe bleiben auch bei vorhandener
 Vorlage reine Notizentwürfe; die bestehenden gespeicherten Formate bleiben lesbar.
-`EditStepNote` und `EditStep` regeln Vorlagenbezug
-und Fortschrittsschutz. [Notizvertrag](adr-039-schrittnotizen-ohne-trainingsassistent.md) · [Schrittbearbeitung](adr-040-schritte-direkt-bearbeiten.md)
+`StepEditRepository` löst für `EditStep` und `EditStepNote` das gewählte Ziel samt Vorlage auf.
+Laufende Abläufe prüfen alle Ausführungen desselben Laufschritts. Beim Bearbeiten und Entfernen
+schützen Erledigung, vorhandene Satzergebnisse und Timer die bisherigen Vorgaben.
+`StepEditPlan` leitet aus Entwurf und aktuellem Stand die Änderungen je Ziel ab.
+`StoredPrescription` übersetzt Mengen und Pausen für Vorlagen, Ausführungen und Ablauf-Snapshots. [Notizvertrag](adr-039-schrittnotizen-ohne-trainingsassistent.md) · [Schrittbearbeitung](adr-040-schritte-direkt-bearbeiten.md)
 
 ## Featurepfade
 
@@ -150,22 +467,26 @@ Die Befehle starten im Repository-Stamm. Wähle den Test für das Verhalten, das
 | Änderung | Zuständiger Code und Datenpfad | Gezielter Test |
 | --- | --- | --- |
 | Zwischen „Heute“ und „Alle“ wechseln und filtern | `TaskListStateOwner` besitzt Umfang, Filter, Sortierung und geöffnete Ausführung. Er prüft Chat-Verweise mit derselben Projektion wie die sichtbare Liste. `TaskListProjection.rows` führt Tagesausführungen mit ihren Katalogplatzierungen zusammen. | `./gradlew :app:testInstrumentationUnitTest --tests "*TaskListProjectionTest.allIncludesFutureTemplatesAndSortsByPriorityBeforeCatalogOrder"` · [Nativer Listenpfad](../../app/src/androidTest/java/de/thonktank/autosecretary/TaskListViewportTest.java) für Filter, Scrollposition, geöffnetes Blatt und Wischen bei 1.200 Aufgaben. |
-| Tagesreihenfolge ändern | `MoveTodayItem` liest über `TodayMovementReader` die sichtbaren Ausführungen und Ablaufangebote. Bei der ersten manuellen Sortierung erhalten alle sichtbaren Einträge eine Position. Danach schreibt der Befehl nur neue und geänderte Positionen. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayPlacementRoomTest.largeQueueMoveReadsOnlyQueueDataAndWritesChangedOrMissingPositions*'` |
-| Schritte in „Heute“, „Alle“ und im offenen Blatt darstellen | `DashboardUiMapper` bereitet Schritte je Ausführung auf. Zeile und Blatt verwenden dieselben Schrittwerte. Ein teilweise auf morgen verschobener Eintrag behält in „Alle“ seine vollständige Schrittliste. | `./gradlew :app:testInstrumentationUnitTest --tests '*DashboardRewardProjectionTest'` |
+| Tagesreihenfolge ändern | `MoveTodayItem` liest über `TodayMovementReader` die heutigen Ausführungen und Ablaufangebote. `TodayQueue` ordnet die gemeinsame Grundmenge vor dem Hide-/Hold-Filter; sichtbare Einträge sind die Anker für die Bewegung. Positionen gelten in der Grundmenge, auch für ausgeblendete und gehaltene Einträge. Der Befehl schreibt nur neue und geänderte Positionen. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayPlacementRoomTest.largeQueueMoveReadsOnlyQueueDataAndWritesChangedOrMissingPositions*'` |
+| Schritte in „Heute“, „Alle“ und im offenen Blatt darstellen | `DashboardProjection` und `DashboardSteps` in `:today-core` bereiten Zeile und Blatt mit gemeinsamen Schrittwerten vor. `DashboardTexts` löst die Android-Texte auf. `TodayQueue` filtert sichtbare Schritte über `DashboardTask.withVisibleSteps`, ohne den vollständigen fachlichen Ledgerwert oder die Klassifikation zu verändern. Ein teilweise auf morgen verschobener Eintrag behält in „Alle“ seine vollständige Schrittliste. | `./gradlew :today-core:test --tests '*DashboardProjectionTest' :app:testInstrumentationUnitTest --tests '*DashboardRewardProjectionTest' --tests '*TodayPlacementRoomTest.deferredSetResumesWithSameIdentityAfterPartialHarvestAndReopen'` |
+| Normalen Schritttitel umbrechen | [FocusStepRowView](../../app/src/main/java/de/thonktank/autosecretary/ui/today/FocusStepRowView.java) (Produkt); `StepRowPrototype` (Versuch [#491](https://github.com/ThonkTank/AI-Secretary/pull/491)). | `FocusTaskViewTest`, `FocusTaskViewGoldenRobolectricTest`, `TodayInteractionInstrumentationTest`; [Golden-Register FT-01–03](../../app/src/test/resources/golden-risks.tsv). |
+| Erntebasis, Mengen-Korrektur und Undo auswerten | `RewardLedger` wertet die geordneten Buchungen des wirksamen Vorkommens aus. Einzelaktionen lesen gezielt Schrittsaldo oder aktives Original. `OccurrenceCompletionService`, `StepExecutionService`, `SettlePreviousPartialOccurrences` und `LoadDashboard` benutzen den gemeinsamen Vertrag für Rohsalden, Teilerntebasis, Planwerte bzw. aktive Originale. Fokus und Timeline verwenden dieselbe verbleibende Basis; sichtbarer Füllstand und Aktionsbindung bleiben getrennt. | `./gradlew :core-domain:test --tests '*RewardLedgerTest' :app:testInstrumentationUnitTest --tests '*XpComboRobolectricTest'` |
 | Countdown im offenen Aufgabenblatt | `TodayViewModel` veröffentlicht den Timerstand. `DashboardRenderer` aktualisiert das Detail. Tagesmodell, Katalog und Palette bestimmen, wann die Liste erneut gebunden wird. | `./gradlew :app:testInstrumentationUnitTest --tests '*DashboardCharacterizationTest.tenTimerTicksUpdateTheOpenStepWithoutRebuildingTheLargeList'` |
-| Nachricht senden und Vorschlag übernehmen | `SecretaryViewModel` liest die letzten Nachrichten. Eine direkte Heute-Frage nutzt die fachliche Tageswarteschlange und wird lokal beantwortet. Für freie Modellprompts liest der Assistent die Warteschlange einmal pro Anfrage, eindeutige Änderungsbefehle brauchen sie nicht. Aufgabennamen und die Definition der gewählten Aufgabe lädt der Assistent bei Bedarf. `BundledAssistant` führt das Sprachmodell mit llama.cpp auf dem Gerät aus. Bei Bestätigung führt `ApplyAgentTaskChangeSet` die Änderungen in der Gesprächstransaktion aus. | `./gradlew :app:testInstrumentationUnitTest --tests "*SecretaryViewModelRobolectricTest" --tests "*AgentTaskIntegrationRobolectricTest"` |
+| Nachricht senden und Vorschlag übernehmen | [`SecretaryConversation`](../../app/src/main/java/de/thonktank/autosecretary/presentation/secretary/SecretaryConversation.java) im `AppContainer` serialisiert Anfragen, Wiederholungen und Vorschlagsentscheidungen bis zur Veröffentlichung. Das Activity-ViewModel hält nur das Verlaufsfenster über Konfigurationswechsel. Nach dem letzten Fenster bleiben höchstens 40 Nachrichten im Speicher, der Modellkontext umfasst höchstens 20. Eine direkte Heute-Frage nutzt den datierten Snapshot von `CurrentDayPreparation.readCurrent` und wird lokal beantwortet. Für freie Modellprompts liest der Assistent den vorbereiteten Tagesstand einmal bei Bedarf; eindeutige Änderungsbefehle bereiten ihn nicht vor und lesen ihn nicht. Aufgabennamen und die Definition der gewählten Aufgabe lädt der Assistent bei Bedarf. `BundledAssistant` führt das Sprachmodell mit llama.cpp auf dem Gerät aus. Bei Bestätigung führt `ApplyAgentTaskChangeSet` die Änderungen in der Gesprächstransaktion aus. | `./gradlew :app:testInstrumentationUnitTest --tests "*SecretaryViewModelRobolectricTest" --tests "*AgentTaskIntegrationRobolectricTest"` |
 | Normalaufgabe anlegen oder bearbeiten | [TaskEditorViewModel](../../app/src/main/java/de/thonktank/autosecretary/TaskEditorViewModel.java) hält den Wizardzustand. `TaskEditorSessionStore` sichert Entwurf und Ausgangsstand app-privat. Android hält die Sitzungskennung und bei neuen Aufgaben den Erstellbeleg. `SaveTaskConfiguration` speichert Aufgabe, Schrittvorlagen und den Beleg für die Erstellung bzw. Änderung gemeinsam. | `./gradlew :app:testInstrumentationUnitTest --tests '*TaskEditorHostRestorationTest' --tests '*PresentationStateRobolectricTest.committed*'` |
-| Lauf starten, Schritt abschließen oder Tau einsammeln | `GraphFlowRuntime` nimmt die Kandidaten-ID zum Start, die Lauf-Schritt-ID zum Abschließen und die Lauf-ID zum Einsammeln. Graphzustand, Ressourcen und Buchungen teilen eine Room-Transaktion. Ein erneut gestarteter, bereits verbrauchter Kandidat liefert `NOT_FOUND`. | `./gradlew :app:testInstrumentationUnitTest --tests '*GraphFlowRuntimePersistenceTest'` prüft konkurrierende Kommandos, Kapazitätsgrenzen, Abbruch und Wiederanlauf. |
-| Wartezeit im Ablaufmonitor ändern | `LoadGraphFlowSheets` liefert die Schritte des eingefrorenen Laufs. Der Dialog übergibt Lauf-ID und Warte-ID an `GraphFlowRuntime.adjustWait`. | Die native Probe `de.thonktank.autosecretary.GraphFlowRunWaitInstrumentationTest` führt Abbrechen, Bestätigen und erneutes Öffnen durch. |
-| Wartezeit im Ablaufeditor bearbeiten | [FlowWaitInput](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowWaitInput.kt) hält Rohtext, Einheit und Nachfrage. Erst beim Bestätigen entsteht die Wartezeitregel; `FlowEditorViewModel` übernimmt Name, Wartezeit, Position und Rhythmus gemeinsam als einen Undo-Schritt. | `./gradlew :app:testInstrumentationUnitTest --tests '*FlowWaitInputTest' --tests '*FlowEditorViewModelTest'` |
-| Ablauf bearbeiten oder wiederherstellen | `FlowSetupActivity` öffnet den Kacheleditor. [FlowEditorViewModel](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorViewModel.kt) und [FlowEditorSessionStore](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorSessionStore.kt) erhalten Formular und Undo. `SaveFlowGraph` speichert den Graphen samt Quittung für denselben Auftragsschlüssel. | `./gradlew :app:testInstrumentationUnitTest --tests '*FlowEditorHostRestorationTest' --tests '*FlowGraphEditorPersistenceTest'` |
+| Lauf starten, Schritt abschließen oder Tau einsammeln | `GraphFlowRuntime` nimmt die Kandidaten-ID zum Start, die Lauf-Schritt-ID zum Abschließen und die Lauf-ID zum Einsammeln. Graphzustand, Ressourcen und Buchungen teilen eine Room-Transaktion. Die Aktivierung liest die aktiven Läufe einmal und führt Freigaben und Reservierungen in Warteschlangenreihenfolge bis zum stabilen Zustand fort. `FlowRunTransition` schützt den eingefrorenen Graphen und die Auszahlungshistorie. Room prüft den vorherigen Zustand der betroffenen Zeilen beim Schreiben und aktualisiert nur den Laufkopf und geänderte Schritte und Bindungen. Ein erneut gestarteter, bereits verbrauchter Kandidat liefert `NOT_FOUND`. | `./gradlew :app:testInstrumentationUnitTest --tests '*GraphFlowRuntimePersistenceTest'` prüft konkurrierende Kommandos, Kapazitätsgrenzen, Abbruch und Wiederanlauf. |
+| Wartezeit im Ablaufmonitor ändern | `LoadFlowRuns` liest die aktiven Laufsnapshots und die zugehörigen Aufgaben und Ressourcen in einer Transaktion. `FlowRunSummary` bestimmt gemeinsam für Monitor und Tagesansicht die sichtbaren Läufe. Nur `LoadGraphFlowSheets` prüft mögliche Starts für die Tagesliste. Der Dialog übergibt Lauf-ID und Warte-ID an `GraphFlowRuntime.adjustWait`. | Die native Probe `de.thonktank.autosecretary.GraphFlowRunWaitInstrumentationTest` führt Abbrechen, Bestätigen und erneutes Öffnen durch. |
+| Schritt, Kapazität oder Zuordnung im Ablaufeditor bearbeiten | [FlowEditorForm](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorForm.kt) beschreibt die drei Formulararten und die vorgemerkte Anordnung. Zahlen bleiben bis zur Bestätigung Rohtext; `FlowWaitInput` hält zusätzlich Einheit und Nachfrage. [FlowEditorViewModel](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorViewModel.kt) verarbeitet gezielte Eingaben und übernimmt Name, Wartezeit, Position und Rhythmus gemeinsam als einen Undo-Schritt. | `./gradlew :app:testInstrumentationUnitTest --tests '*FlowEditorFormTest' --tests '*FlowWaitInputTest' --tests '*FlowEditorViewModelTest'` · [Native Produktprobe](../../app/src/androidTest/kotlin/de/thonktank/autosecretary/FlowProductEditorInstrumentationTest.kt) für die tatsächlichen Kapazitäts- und Zuordnungseingaben. |
+| Ablauf bearbeiten oder wiederherstellen | `FlowSetupActivity` öffnet den Kacheleditor. [FlowEditorSessionStore](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowEditorSessionStore.kt) erhält Formular und Undo. Nach erfolgreicher Prüfung übernimmt der wiederhergestellte Editor die Sitzung durch atomaren Austausch der Kopfdatei. Damit kann eine ältere Instanz schon vor der ersten Eingabe den Entwurf weder ersetzen noch löschen. [FlowSessionCodec](../../app/src/main/kotlin/de/thonktank/autosecretary/FlowSessionCodec.kt) übersetzt das v1-Dateiformat einschließlich historischer Schritt-/Cadencewerte unmittelbar in vollständige typisierte Formulare. `SaveFlowGraph` speichert den Graphen samt Quittung für denselben Auftragsschlüssel. | `./gradlew :app:testInstrumentationUnitTest --tests '*FlowEditorSessionStoreTest' --tests '*FlowEditorPersistenceViewModelTest' --tests '*FlowEditorHostRestorationTest' --tests '*FlowGraphEditorPersistenceTest'` |
 | Aktion in Heute | [TodayViewModel](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayViewModel.java) leitet die `TodayAction` an den Use Case. `runCommand` bündelt laufende Kommandoidentitäten, Workerstart, Abschluss und Fehler-/Reward-Verarbeitung; Advance behält die allgemeine Fehlermeldung. `TodayCoordinator` und `TodayReducer` besitzen die Schrittauswahl und laufende Umsortierung mit eigener Rückabwicklung im geöffneten Blatt. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayActionIntegrationRobolectricTest' --tests '*PresentationStateRobolectricTest.todayCommand*'` |
-| Schritt erfassen, abschließen oder rückgängig machen | [StepExecutionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java) erfasst und korrigiert Ergebnisse. [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java) verbucht Abschluss, Ernte und Undo. | `./gradlew :core-domain:test --tests '*TodayStepExecutionTest' --tests '*CompletionInMemoryTest'` |
+| Schrittentfernung und Schutz in Heute | `TodayAction.removeTodayStep` → `RemoveTodayStep`; [Today-Speichervertrag](../implementation/today-placement-actions.md#ownership-and-persistence). | `TodayActionIntegrationRobolectricTest.removingUntouchedStepDeletesTemplateAndSelectedExecutionOnly` und `removingStartedStepPreservesResultsAndTemplate`. |
+| Schritt erfassen, abschließen oder rückgängig machen | [StepExecutionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/StepExecutionService.java) erfasst und korrigiert Ergebnisse. [OccurrenceCompletionService](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/OccurrenceCompletionService.java) prüft Abschluss, Ernte und Undo. Beide delegieren die Buchung an `RewardAccounting`. | `./gradlew :core-domain:test --tests '*TodayStepExecutionTest' --tests '*CompletionInMemoryTest'` |
 | Aufgaben im Katalog laden | [LoadTaskCatalog](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/LoadTaskCatalog.java) liest Aufgaben, Vorlagen und Zeitplatzierungen in einer Transaktion. `TaskManagementViewModel` stellt das Ergebnis für die Verwaltung und die gemeinsame Liste bereit. | `./gradlew :app:testInstrumentationUnitTest --tests '*UseCaseRobolectricTest.editorCatalogAndTodayReadTheSameCanonicalSchedule*'` |
 | Gefilterte Room-Abfragen mit vielen IDs | [RoomIdQueries](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomIdQueries.java) teilt die ID-Liste für die Room-Adapter in SQLite-kompatible Gruppen. Der Dashboardtest prüft Zuordnung, Reihenfolge und Abfragezahl bei 0, 999, 1.000 und 2.001 Schritten. | `./gradlew :app:testInstrumentationUnitTest --tests '*UseCaseRobolectricTest.dashboardReadsRepetitionsAcrossSqliteBindBoundaries*'` |
-| Widget-Aktion ausführen | `TaskActionReceiver` nimmt die Aktion entgegen. `TaskActionHandler` löst sie für die übergebene Ausführungs- oder Schritt-ID aus. Beim Umschalten eines Schritts entfernt derselbe Schreibauftrag wie in Heute die zugehörigen Timer. `WidgetContentReader` verwendet die gelesenen Inhalte bei Größen-, Paletten- und Countdownänderungen weiter. | `./gradlew :app:testInstrumentationUnitTest --tests "*TaskWritePathTest.coldWidgetToggleClearsBothStoredTimersAndCancelsTheirAlarms" --tests "*WidgetContentReaderTest"` |
-| Kalendereinträge anzeigen | `CalendarRepository` liest den Android-Provider mit der gewählten Berechtigung und Tagesgrenze. Ein ContentObserver meldet Änderungen. | `./gradlew :app:testInstrumentationUnitTest --tests '*CalendarIntegrationRobolectricTest'` |
-| Darstellung und Kalenderfreigabe in den Optionen ändern | `OptionsViewModel` besitzt Auswahl und offene Systemanfrage. `OptionsRequestHost` startet den Android-Dialog. Die gespeicherten Anzeigeeinstellungen und die vom System erteilte Kalenderfreigabe werden beim Wiederöffnen erneut berücksichtigt. | `./gradlew :app:testInstrumentationUnitTest --tests '*OptionsActivityRecreationRobolectricTest' --tests '*OptionsViewModelTest'` |
+| Widget aktualisieren | `WidgetUpdateCoordinator` lädt einen Stand für alle installierten Größen. Ab dem ersten Leseimpuls nimmt die Beobachtung Größenänderungen direkt entgegen. Nach der Ausgabe oder einem Fehler quittiert sie die bis zum Beginn der Vorbereitung eingegangenen Anfragen. Ein abgebrochener Leseversuch überlässt seine Anfragen dem nächsten Durchlauf. Beim Abmelden schließt die Beobachtung nur ihre eigenen offenen Anfragen ab. | `./gradlew :app:testInstrumentationUnitTest --tests "*WidgetObservableUpdateTest" --tests "*PresentationInvalidationSourceTest"` |
+| Widget-Aktion ausführen | `TaskActionReceiver` nimmt die Aktion entgegen. `TaskActionHandler` löst sie für die übergebene Ausführungs- oder Schritt-ID aus und ruft danach für gültige materialisierungsrelevante Aktionen die gemeinsame Tagesvorbereitung auf. Beim Umschalten eines Schritts entfernt derselbe Schreibauftrag wie in Heute die zugehörigen Timer. `WidgetContentReader` verwendet die Aufgaben bei Größen-, Paletten- und Countdownänderungen weiter und liest den gemeinsamen Kalenderstand einmal pro Zyklus. | `./gradlew :app:testInstrumentationUnitTest --tests "*TaskWritePathTest.coldWidgetToggleClearsBothStoredTimersAndCancelsTheirAlarms" --tests "*WidgetContentReaderTest"` |
+| Kalendereinträge anzeigen | `CalendarRepository` prüft Tag, Zone, Richtlinie und Berechtigung auch nach der Abfrage. Beobachtete Erfolge gelten bis zur Änderung. Fehler und Ergebnisse ohne ContentObserver gelten nur für die laufende Minute. Beim nächsten Leseimpuls teilen sich Heute, Widget und Optionen den erneuten Versuch. | `./gradlew :app:testInstrumentationUnitTest --tests '*CalendarIntegrationRobolectricTest' --tests '*WidgetCalendarRecoveryTest'` |
+| Darstellung und Kalenderfreigabe in den Optionen ändern | `OptionsViewModel` besitzt Auswahl und offene Systemanfrage. `OptionsRequestHost` startet den Android-Dialog. Beim Wiederöffnen gelten die gespeicherten Anzeigeeinstellungen und die aktuelle Kalenderfreigabe. Uhrsignale aktualisieren einen abgelaufenen Kalenderstatus auch bei unveränderter Freigabe. | `./gradlew :app:testInstrumentationUnitTest --tests '*OptionsActivityRecreationRobolectricTest' --tests '*OptionsViewModelTest'` |
 | Fälligen Timer nach Prozessneustart zustellen | Der Alarm enthält die Sitzungs-ID und die erwartete Zielzeit. `TimerManager` prüft die gespeicherte Sitzung vor der Zustellung. | `./gradlew :app:testInstrumentationUnitTest --tests '*TaskWritePathTest.lateAlarmCannotFinishPausedResumedOrReplacementSessions*' --tests '*TimerSessionTest'` |
 | Gebündeltes Sprachmodell ausliefern | Die APK bindet GGUF-Modell und native Bibliotheken. Auf dem API-37-x86_64-Emulator muss der Chat der signierten Kandidaten-APK über JNI einen bestätigbaren Erstellvorschlag erzeugen. | [Modellprobe über die Produktoberfläche](../../app/src/androidTest/java/de/thonktank/autosecretary/SignedAssistantProbe.java) und [signierter Upgrade-Lauf](../releasing.md) |
 | App aktualisieren | Das Releasewerkzeug bindet Paket, Signatur und Kandidat. Der Updater prüft den Download und übergibt die APK an den Systeminstaller. | [Signierte Upgradeprüfung](../releasing.md) |

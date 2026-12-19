@@ -21,6 +21,7 @@ import de.thonktank.autosecretary.R
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -37,7 +38,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
     attrs: AttributeSet? = null,
 ) : AbstractComposeView(context, attrs) {
     interface Listener {
-        fun onSend(message: String)
+        fun onSend(message: String): Boolean
         fun onRetry(messageId: String)
         fun onLoadOlderMessages()
         fun onConfirm(proposalId: String)
@@ -47,7 +48,15 @@ class SecretaryComposeHostView @JvmOverloads constructor(
 
     private var state by mutableStateOf(SecretaryScreenState.empty())
     private var palette by mutableStateOf(DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO))
-    private var listener: Listener? = null
+    // Hide/show can bind the same listener again. A retained click belongs only
+    // to the binding that installed it, even when the displayed data is identical.
+    private class Binding(var listener: Listener?)
+    private var binding by mutableStateOf<Binding?>(null)
+
+    fun unbind() {
+        binding?.listener = null
+        binding = null
+    }
 
     private var taskKey by mutableStateOf<String?>(null)
     private var taskTitle by mutableStateOf("")
@@ -61,10 +70,14 @@ class SecretaryComposeHostView @JvmOverloads constructor(
         taskTitle = title
         this.state = state
         this.palette = palette
-        this.listener = listener
+        if (binding?.listener !== listener) {
+            unbind()
+            binding = listener?.let(::Binding)
+        }
     }
 
     @Composable override fun Content() {
+        val installed = binding
         val ink = Color(palette.ink)
         val muted = Color(palette.muted)
         val surface = Color(palette.leaf1)
@@ -97,12 +110,12 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = history, reverseLayout = true,
                     verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Top)) {
                     state.pendingProposal?.let { proposal -> item(key = "proposal:${proposal.id}") {
-                        ProposalCard(proposal.summary, proposal.operations, palette,
-                            confirm = { listener?.onConfirm(proposal.id) },
-                            reject = { listener?.onReject(proposal.id) })
+                        ProposalCard(proposal.summary, proposal.operations, palette, enabled = !state.sending,
+                            confirm = { installed?.listener?.onConfirm(proposal.id) },
+                            reject = { installed?.listener?.onReject(proposal.id) })
                     } }
                     if (showRetry) item(key = "retry") {
-                        TextButton("Erneut senden", ink) { listener?.onRetry(newest.id) }
+                        TextButton("Erneut senden", ink) { installed?.listener?.onRetry(newest.id) }
                     }
                     items(state.messages.asReversed(), key = { "message:${it.id}" }) { message ->
                         val own = message.role == "user"
@@ -125,7 +138,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                                 modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 8.dp))
                         } else {
                             TextButton("Ältere Nachrichten laden", ink, enabled = !state.sending) {
-                                listener?.onLoadOlderMessages()
+                                installed?.listener?.onLoadOlderMessages()
                             }
                         }
                     }
@@ -136,7 +149,7 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                 }
                 if (state.sending) Text("Lokaler Assistent arbeitet …", muted, 13)
                 val key = taskKey
-                if (key != null) TextButton("Aufgabe öffnen · " + taskTitle, ink) { listener?.onOpenTask(key) }
+                if (key != null) TextButton("Aufgabe öffnen · " + taskTitle, ink) { installed?.listener?.onOpenTask(key) }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp)
                     .background(Color(palette.leaf2), RoundedCornerShape(15.dp))
                     .border(1.dp, edge, RoundedCornerShape(15.dp)).padding(horizontal = 4.dp),
@@ -145,11 +158,9 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                         draft = it
                     }
                     val canSend = !state.sending && draft.isNotBlank() && draft.trim().length <= 4000
-                    Box(Modifier.size(48.dp).clickable(enabled = canSend,
-                        role = androidx.compose.ui.semantics.Role.Button) {
+                    Box(Modifier.size(48.dp).boundClick(canSend) {
                         val outgoing = draft.trim()
-                        if (outgoing.isNotEmpty()) draft = ""
-                        listener?.onSend(outgoing)
+                        if (outgoing.isNotEmpty() && installed?.listener?.onSend(outgoing) == true) draft = ""
                     }.semantics { contentDescription = "Senden" }, contentAlignment = Alignment.Center) {
                         Box(Modifier.size(36.dp).background(Color(palette.accent)
                             .copy(alpha = if (canSend) 1f else .55f), RoundedCornerShape(50)),
@@ -163,10 +174,21 @@ class SecretaryComposeHostView @JvmOverloads constructor(
     }
 }
 
+// Capture the installed action for accessibility too. The default clickable
+// semantics delegate to the node's latest callback, even after a rebind.
+private fun Modifier.boundClick(enabled: Boolean, action: () -> Unit): Modifier =
+    semantics {
+        onClick {
+            if (enabled) action()
+            enabled
+        }
+    }.clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = action)
+
 @Composable private fun ProposalCard(
     summary: String,
     operations: List<AgentTaskOperation>,
     palette: DayPalette,
+    enabled: Boolean,
     confirm: () -> Unit,
     reject: () -> Unit,
 ) {
@@ -191,8 +213,8 @@ class SecretaryComposeHostView @JvmOverloads constructor(
                     RoundedCornerShape(12.dp)).padding(10.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton("Verwerfen", Color(palette.bad), action = reject)
-            ActionButton("Bestätigen", palette, true, confirm)
+            TextButton("Verwerfen", Color(palette.bad), enabled, reject)
+            ActionButton("Bestätigen", palette, enabled, confirm)
         }
     }
 }
@@ -219,14 +241,14 @@ class SecretaryComposeHostView @JvmOverloads constructor(
 ) {
     val color = if (enabled) Color(palette.accent) else Color(palette.muted)
     Box(Modifier.heightIn(min = 48.dp).background(color, RoundedCornerShape(14.dp))
-        .clickable(enabled = enabled, onClick = action).semantics { contentDescription = label }
+        .boundClick(enabled, action).semantics { contentDescription = label }
         .padding(horizontal = 17.dp), contentAlignment = Alignment.Center) {
         Text(label, Color(palette.accentText), 15, FontWeight.SemiBold)
     }
 }
 
 @Composable private fun TextButton(label: String, color: Color, enabled: Boolean = true, action: () -> Unit) {
-    Box(Modifier.heightIn(min = 48.dp).clickable(enabled = enabled, onClick = action).padding(horizontal = 8.dp),
+    Box(Modifier.heightIn(min = 48.dp).boundClick(enabled, action).padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center) { Text(label, color, 14, FontWeight.SemiBold) }
 }
 

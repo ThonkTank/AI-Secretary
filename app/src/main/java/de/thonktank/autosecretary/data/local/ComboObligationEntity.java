@@ -7,6 +7,13 @@ import androidx.room.ForeignKey;
 import androidx.room.Index;
 import androidx.room.PrimaryKey;
 
+import de.thonktank.autosecretary.domain.model.ComboObligation;
+import de.thonktank.autosecretary.domain.model.ComboProgress;
+import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TaskSlot;
+
+import java.time.LocalDate;
+
 @Entity(tableName = "combo_obligations",
         foreignKeys = {
                 @ForeignKey(entity = TaskEntity.class, parentColumns = "id",
@@ -43,5 +50,20 @@ public final class ComboObligationEntity {
         this.occurrenceId = occurrenceId;
         this.state = state;
         this.resolvedOn = resolvedOn;
+    }
+
+    public static ComboObligationEntity fromDomain(ComboObligation value) {
+        return new ComboObligationEntity(value.id, value.ownerId, value.taskId.value,
+                value.kind.name(), value.slot.storageCode, value.scheduledOn.toString(),
+                value.occurrenceId, value.state.name(),
+                value.resolvedOn == null ? null : value.resolvedOn.toString());
+    }
+
+    public ComboObligation toDomain() {
+        return new ComboObligation(id, ownerId, TaskId.of(taskId),
+                ComboProgress.Kind.valueOf(kind), TaskSlot.fromStorage(slot),
+                LocalDate.parse(scheduledOn), occurrenceId,
+                ComboObligation.State.valueOf(state),
+                resolvedOn == null ? null : LocalDate.parse(resolvedOn));
     }
 }

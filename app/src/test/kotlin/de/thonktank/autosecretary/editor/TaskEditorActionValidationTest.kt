@@ -17,6 +17,21 @@ class TaskEditorActionValidationTest {
     private val today = LocalDate.of(2026, 8, 23)
 
     @Test
+    fun titleValidationKeepsRawDraftAndChecksTheTrimmedLength() {
+        val state = validState()
+        val titleIssue = ValidationIssue.task(ValidationIssue.Field.TITLE)
+        for (length in 119..121) {
+            val text = "a".repeat(length)
+            val raw = " $text "
+            val draft = state.withDraft(state.draft.copy(title = raw))
+            val result = TaskEditorStateReducer.reduce(draft, TaskEditorAction.advance(), today)
+            assertEquals(raw, result.state.draft.title)
+            assertEquals(length > 120, result.state.feedback.issues.contains(titleIssue))
+            if (length <= 120) assertEquals(text, result.state.draft.definition().title)
+        }
+    }
+
+    @Test
     fun fieldCorrectionRefreshesAttemptedValidationBeforeAdvancing() {
         val invalid = validState().withDraft(validState().draft.copy(title = ""))
         val blocked = TaskEditorStateReducer.reduce(invalid, TaskEditorAction.advance(), today)

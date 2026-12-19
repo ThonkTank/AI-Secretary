@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary
 
 import de.thonktank.autosecretary.domain.model.FlowDelayPolicy
+import de.thonktank.autosecretary.domain.model.FlowTileGraph
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -36,12 +37,11 @@ class FlowEditorSessionStoreTest {
         val revision = File(directory(), "${current.id}.draft")
         assertTrue(revision.setLastModified(1_600_000_000_000L))
         val text = " roh 🪴, ".repeat(9000) + '\uD83D'
-        val fields = mutableMapOf("name" to "Entwurf 🪴")
         val waitInput = FlowWaitInput(text, FlowWaitUnit.DAYS, true)
         val renamed = current.copy(draft = structure.rename("  Titel 🪴  "))
         store.schedule(FlowSessionSnapshot(renamed, listOf(before), page = 2,
-            form = FlowEditorForm("step", stepId, fields, waitInput), error = "Eingabe prüfen", loadId = "existing"))
-        fields["name"] = "changed after enqueue"
+            form = FlowEditorForm.Step(stepId, "Entwurf 🪴", waitInput, "1"),
+            error = "Eingabe prüfen", loadId = "existing"))
         store.close()
 
         val reopened = store()
@@ -49,8 +49,9 @@ class FlowEditorSessionStoreTest {
         assertEquals(1_600_000_000_000L, revision.lastModified())
         assertEquals(2, directory().listFiles()!!.count { it.extension == "draft" })
         assertEquals("  Titel 🪴  ", recovered.current.draft.name)
-        assertEquals(waitInput, recovered.form!!.waitInput)
-        assertEquals(mapOf("name" to "Entwurf 🪴"), recovered.form!!.fields)
+        val form = recovered.form as FlowEditorForm.Step
+        assertEquals(waitInput, form.waitInput)
+        assertEquals("Entwurf 🪴", form.nameText)
         assertEquals("Anfang", recovered.history.single().draft.name)
         assertEquals(2, recovered.page)
         assertEquals("existing", recovered.loadId)
@@ -62,21 +63,22 @@ class FlowEditorSessionStoreTest {
         assertEquals(structure.nextIdentity, recovered.current.draft.nextIdentity)
         reopened.schedule(recovered.copy(pendingKey = "request", pending = recovered.current, form = null))
         reopened.checkpoint()
-        val replay = store().restore()
+        val owner = store()
+        val replay = owner.restore()
         assertEquals("request", replay.pendingKey)
         assertEquals(replay.current.id, replay.pending!!.id)
         assertEquals("  Titel 🪴  ", replay.pending.draft.name)
-        reopened.discard()
+        owner.discard()
         assertFalse(directory().exists())
     }
 
     @Test fun versionOneStepFormPreservesRawInputUndoAndFrozenSave() {
         val recovered = restoreVersionOneHead("step-raw")
-        val form = requireNotNull(recovered.form)
-        assertEquals("step", form.kind)
+        val form = recovered.form as FlowEditorForm.Step
         assertEquals("draft:1", form.id)
         assertEquals(FlowWaitInput("0,", FlowWaitUnit.HOURS, false), form.waitInput)
-        assertEquals(mapOf("name" to "Geändert 🪴", "days" to "5"), form.fields)
+        assertEquals("Geändert 🪴", form.nameText)
+        assertEquals("5", form.daysText)
         assertEquals("  Titel 🪴  ", recovered.current.draft.name)
         assertEquals("Anfang", recovered.history.single().draft.name)
         assertEquals("legacy-request", recovered.pendingKey)
@@ -85,48 +87,137 @@ class FlowEditorSessionStoreTest {
         assertEquals("Eingabe prüfen", recovered.error)
     }
 
-    @Test fun versionOnePartialStepKeepsRawUtf16AndFillsOnlyMissingWaitFields() {
-        val form = requireNotNull(restoreVersionOneHead("step-partial").form)
+    @Test fun versionOnePartialStepKeepsRawUtf16AndFillsOnlyMissingFields() {
+        val form = restoreVersionOneHead("step-partial").form as FlowEditorForm.Step
         assertEquals(FlowWaitInput(" roh 🪴, ".repeat(9000) + '\uD83D', FlowWaitUnit.HOURS, true), form.waitInput)
-        assertTrue(form.fields.isEmpty())
+        assertEquals("Waschen", form.nameText)
+        assertEquals("1", form.daysText)
     }
 
-    @Test fun versionOneCadenceFormUsesTheRememberedWaitAndKeepsItsOwnFields() {
-        val form = requireNotNull(restoreVersionOneHead("cadence-defaults").form)
-        assertEquals("cadence", form.kind)
+    @Test fun versionOneCadenceBecomesAStepWithItsOwnRawDaysAndRememberedWait() {
+        val form = restoreVersionOneHead("cadence-defaults").form as FlowEditorForm.Step
         assertEquals(FlowWaitInput("2", FlowWaitUnit.HOURS, true), form.waitInput)
-        assertEquals(mapOf("days" to "5"), form.fields)
+        assertEquals("Waschen", form.nameText)
+        assertEquals("5", form.daysText)
     }
 
     @Test fun versionOnePositionedStepDoesNotRegainRemovedCadenceFields() {
-        val form = requireNotNull(restoreVersionOneHead("step-positioned").form)
+        val form = restoreVersionOneHead("step-positioned").form as FlowEditorForm.Step
         assertEquals(FlowWaitInput("1,5", FlowWaitUnit.MINUTES, true), form.waitInput)
-        assertEquals(mapOf("name" to "Geändert", "position.action" to "AFTER",
-            "position.target" to "draft:2", "position.label" to "Nach Trocknen"), form.fields)
+        assertEquals("Geändert", form.nameText)
+        assertNull(form.daysText)
+        assertEquals(FlowStepPosition.Relative("draft:2", FlowTileGraph.Placement.AFTER,
+            false, "Nach Trocknen"), form.position)
     }
 
     @Test fun versionOneNewStepDefaultsToZeroMinutesWithoutAsking() {
-        val form = requireNotNull(restoreVersionOneHead("new-step-defaults").form)
+        val form = restoreVersionOneHead("new-step-defaults").form as FlowEditorForm.Step
         assertNull(form.id)
         assertEquals(FlowWaitInput("0", FlowWaitUnit.MINUTES, false), form.waitInput)
-        assertEquals(mapOf("name" to "Neu"), form.fields)
+        assertEquals("Neu", form.nameText)
+        assertNull(form.daysText)
     }
 
     @Test fun versionOneUnknownUnitIsRejectedInsteadOfChangingTheInput() {
         assertThrows(IOException::class.java) { restoreVersionOneHead("step-unknown-unit") }
     }
 
+    @Test fun versionOneExplicitEmptyInputIsNotReplacedByDraftDefaults() {
+        val form = restoreVersionOneHead("step-empty").form as FlowEditorForm.Step
+        assertEquals("", form.nameText)
+        assertEquals("", form.daysText)
+        assertEquals(FlowWaitInput("", FlowWaitUnit.HOURS, false), form.waitInput)
+    }
+
+    @Test fun versionOneResourceAndLeaseKeepUnsubmittedRawValuesWhenCheckpointedAgain() {
+        val steps = legacyDraft()
+        val resources = steps.capacities.addResource("Maschine", 3)
+        val capacities = resources.addLease(resources.resources.single().key, "draft:1", "draft:2", 2)
+        val draft = steps.withCapacities(capacities)
+        val cases = listOf(
+            "resource-raw" to FlowEditorForm.Resource("flow-resource:1", "  Maschine 🪴  ", "0,"),
+            "lease-raw" to FlowEditorForm.Lease("flow-lease:1", "flow-resource:1", "",
+                "draft:1", "draft:2", true),
+        )
+        for ((fixture, expected) in cases) {
+            val recovered = restoreVersionOneHead(fixture, draft)
+            assertEquals(expected, recovered.form)
+            val writer = store()
+            writer.restore()
+            writer.schedule(recovered)
+            writer.close()
+            assertEquals(expected, store().restore().form)
+        }
+    }
+
+    @Test fun versionOneJoinAndWidthKeepTheStagedActionAndOldParentMembershipRules() {
+        val join = restoreVersionOneHead("step-join").form as FlowEditorForm.Step
+        assertEquals(FlowStepPosition.Join("draft:2", "Trocknen als gemeinsamen Folgeschritt"), join.position)
+        assertEquals("5", join.daysText)
+        val draft = independentSteps()
+        val width = restoreVersionOneHead("step-width", draft).form as FlowEditorForm.Step
+        // The v1 map stores draft:2 first and draft:1 with "false". Membership, not its value,
+        // selected parents; positionedGraph used graph order. Keep that existing interpretation.
+        assertEquals(FlowStepPosition.After(listOf("draft:1", "draft:2"),
+            "Nach Waschen und Trocknen"), width.position)
+        assertNull(width.daysText)
+    }
+
+    @Test fun unknownStoredFormOrPlacementCannotBecomeAnEditableFallback() {
+        for (fixture in listOf("unknown-form", "step-unknown-position")) {
+            assertThrows(IOException::class.java) { restoreVersionOneHead(fixture) }
+        }
+    }
+
+    @Test fun stagedParentSelectionAndHistoryAreFrozenBeforeTheWriteRuns() {
+        val writer = store()
+        val draft = independentSteps()
+        val parents = mutableListOf("draft:1", "draft:2")
+        val history = mutableListOf(FlowSessionRevision.fresh(FlowEditorDraft.empty().rename("Anfang")))
+        val form = FlowEditorForm.Step.open(draft, "draft:3").copy(daysText = null,
+            position = FlowStepPosition.After(parents, "Nach beiden Starts"))
+        writer.schedule(FlowSessionSnapshot(FlowSessionRevision.fresh(draft), history, form = form))
+        parents.clear()
+        parents.add("changed after enqueue")
+        history.clear()
+        writer.close()
+        val recovered = store().restore()
+        assertEquals("Anfang", recovered.history.single().draft.name)
+        assertEquals(form, recovered.form)
+        assertEquals(listOf("draft:1", "draft:2"),
+            ((recovered.form as FlowEditorForm.Step).position as FlowStepPosition.After).parents)
+    }
+
+    @Test fun typedFormsAndAllRelativePlacementsRoundTripWithoutParsingPartialText() {
+        val writer = store()
+        val steps = independentSteps()
+        val draft = steps.withCapacities(steps.capacities.addResource("Maschine", 2))
+        val revision = FlowSessionRevision.fresh(draft)
+        val forms = listOf<FlowEditorForm>(
+            FlowEditorForm.Resource(null, "", "-"),
+            FlowEditorForm.Lease(null, "flow-resource:1", "0,", "draft:1", "draft:2", false),
+        ) + FlowTileGraph.Placement.values().map { placement ->
+            FlowEditorForm.Step("draft:3", "", FlowWaitInput("0,", FlowWaitUnit.DAYS, true), "",
+                FlowStepPosition.Relative("draft:1", placement, true, "Vorgemerkt"))
+        }
+        for (form in forms) {
+            writer.schedule(FlowSessionSnapshot(revision, form = form))
+            writer.checkpoint()
+            assertEquals(form, writer.restore().form)
+        }
+        writer.discard()
+    }
+
     /**
-     * Fixed binary heads follow the v1 layout at 9f5dfae3. They were generated independently
+     * The six original heads follow the v1 layout at 9f5dfae3 and remain byte-identical.
+     * Additional resource/lease, empty-input, JOIN/WIDTH and invalid-discriminator heads use the
+     * same unchanged layout at 1c566d943. All heads were generated independently
      * with Python big-endian primitives/UTF-16/CRC32, not by either version of this Kotlin codec.
      * Only the unchanged structural draft files are written here; the form bytes stay frozen.
      */
-    private fun restoreVersionOneHead(name: String): FlowSessionSnapshot {
+    private fun restoreVersionOneHead(name: String, current: FlowEditorDraft = legacyDraft()): FlowSessionSnapshot {
         val currentId = "11111111-1111-4111-8111-111111111111"
         val previousId = "22222222-2222-4222-8222-222222222222"
-        val current = FlowEditorDraft.empty()
-            .appendStep("Waschen", FlowDelayPolicy.rememberLast(86_400_000L).remember(7_200_000L))
-            .appendStep("Trocknen", FlowDelayPolicy.fixed(0))
         assertTrue(directory().mkdirs() || directory().isDirectory)
         File(directory(), "$currentId.draft").writeBytes(FlowSessionCodec.encodeDraft(current))
         File(directory(), "$previousId.draft").writeBytes(FlowSessionCodec.encodeDraft(FlowEditorDraft.empty()))
@@ -136,21 +227,33 @@ class FlowEditorSessionStoreTest {
         return store().restore()
     }
 
+    private fun legacyDraft() = FlowEditorDraft.empty()
+        .appendStep("Waschen", FlowDelayPolicy.rememberLast(86_400_000L).remember(7_200_000L))
+        .appendStep("Trocknen", FlowDelayPolicy.fixed(0))
+
+    private fun independentSteps() = FlowEditorDraft.empty()
+        .addStep("Waschen", FlowDelayPolicy.fixed(0))
+        .addStep("Trocknen", FlowDelayPolicy.fixed(0))
+        .addStep("Einräumen", FlowDelayPolicy.fixed(0))
+
     @Test fun failedWritePreservesPreviousHeadAndCanBeRetried() {
         val store = store()
         val initial = FlowSessionRevision.fresh(FlowEditorDraft.empty().rename("Old"))
         store.schedule(FlowSessionSnapshot(initial)); store.checkpoint()
+        val head = File(directory(), "head")
+        val original = head.readBytes()
         val next = FlowSessionRevision.fresh(initial.draft.appendStep("Next", FlowDelayPolicy.fixed(0)))
         // Prevent the atomic rename of the new revision while the old head is still usable.
         val blocker = File(directory(), "${next.id}.draft")
         assertTrue(blocker.mkdir())
         store.schedule(FlowSessionSnapshot(next, listOf(initial)))
         assertThrows(IOException::class.java) { store.checkpoint() }
-        assertEquals(initial.id, store().restore().current.id)
+        assertArrayEquals(original, head.readBytes())
         assertTrue(blocker.delete())
         store.schedule(FlowSessionSnapshot(next, listOf(initial))); store.checkpoint()
-        assertEquals(next.id, store().restore().current.id)
-        store.discard()
+        val owner = store()
+        assertEquals(next.id, owner.restore().current.id)
+        owner.discard()
     }
 
     @Test fun droppingUndoStepsReclaimsOnlyUnreferencedRevisions() {
@@ -159,10 +262,11 @@ class FlowEditorSessionStoreTest {
         store.schedule(FlowSessionSnapshot(revisions[100], revisions.take(100))); store.checkpoint()
         store.schedule(FlowSessionSnapshot(revisions[101], revisions.subList(1, 101))); store.checkpoint()
         assertEquals(101, directory().listFiles()!!.count { it.extension == "draft" })
-        val restored = store().restore()
+        val owner = store()
+        val restored = owner.restore()
         assertEquals((1..100).map(Int::toString), restored.history.map { it.draft.name })
         assertEquals("101", restored.current.draft.name)
-        store.discard()
+        owner.discard()
     }
 
     @Test fun missingAndDamagedDataCannotRestoreAsAnEmptyDraft() {
@@ -197,6 +301,38 @@ class FlowEditorSessionStoreTest {
         assertFalse(directory().exists())
     }
 
+    @Test fun failedOwnershipTransferLeavesTheLastReadableCheckpointIntact() {
+        val snapshot = FlowSessionSnapshot(FlowSessionRevision.fresh(FlowEditorDraft.empty().rename("Entwurf")))
+        val previous = store()
+        previous.schedule(snapshot)
+        previous.close()
+        val head = File(directory(), "head")
+        val last = FlowSessionCodec.encodeHead(Long.MAX_VALUE, snapshot)
+        head.writeBytes(last)
+
+        assertThrows(IOException::class.java) { store().restore() }
+        assertArrayEquals(last, head.readBytes())
+    }
+
+    @Test fun restoreRejectsLateWritesBeforeTheFirstNewEdit() {
+        val previous = store()
+        val snapshot = FlowSessionSnapshot(FlowSessionRevision.fresh(FlowEditorDraft.empty().rename("Entwurf")))
+        previous.schedule(snapshot)
+        previous.checkpoint()
+        val current = store()
+        val recovered = current.restore()
+
+        previous.schedule(snapshot.copy(error = "veraltet"))
+        assertThrows(IOException::class.java) { previous.checkpoint() }
+        assertThrows(IOException::class.java) { previous.discard() }
+        current.schedule(recovered.copy(page = 2))
+        current.close()
+        val next = store().restore()
+        assertEquals(2, next.page)
+        assertNull(next.error)
+        assertEquals("Entwurf", next.current.draft.name)
+    }
+
     @Test fun aStaleWriterCannotOverwriteOrDiscardANewerCheckpoint() {
         val first = store()
         val draft = FlowSessionRevision.fresh(FlowEditorDraft.empty())
@@ -206,7 +342,8 @@ class FlowEditorSessionStoreTest {
         first.schedule(FlowSessionSnapshot(draft, error = "stale"))
         assertThrows(IOException::class.java) { first.checkpoint() }
         assertThrows(IOException::class.java) { first.discard() }
-        assertEquals("newer", store().restore().error)
-        second.discard()
+        val owner = store()
+        assertEquals("newer", owner.restore().error)
+        owner.discard()
     }
 }

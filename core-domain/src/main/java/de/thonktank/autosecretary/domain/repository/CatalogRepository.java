@@ -5,6 +5,7 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /** Tasks, catalog queries, schedules and reusable task definitions. */
@@ -13,9 +14,14 @@ public interface CatalogRepository {
     void updateTask(Task task);
     Task findTask(TaskId id);
     List<Task> activeTasks();
+    /** Definitions that can contribute without an ordinary occurrence on the requested day. */
+    List<Task> dashboardExtras(LocalDate day);
+    /** Active flows and conditions, excluding archived history. */
+    List<Task> queueExtras();
     List<Task> allTasks();
     List<Task> tasksFor(List<TaskId> ids);
     long maxCatalogOrder();
+    long maxScheduleOrder(TaskSlot slot);
     void deleteTask(TaskId id);
     void putScheduleEntries(List<TaskScheduleEntry> entries);
     void deleteScheduleEntry(String id);

@@ -2,11 +2,13 @@ package de.thonktank.autosecretary.domain.model;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.PriorityQueue;
 import java.util.Set;
 
 /**
@@ -19,27 +21,32 @@ public final class FlowTileGraph {
     public final List<Link> links;
     private final Map<String, List<String>> incoming = new LinkedHashMap<>();
     private final Map<String, List<String>> outgoing = new LinkedHashMap<>();
+    private final List<String> roots;
+    private final List<String> topologicalOrder;
 
     public FlowTileGraph(List<String> stepIds, List<Link> links) {
         if (stepIds == null || links == null)
             throw new FlowDefinitionException("Ablauf ist unvollständig");
         this.stepIds = Collections.unmodifiableList(new ArrayList<>(stepIds));
         this.links = Collections.unmodifiableList(new ArrayList<>(links));
-        for (String id : stepIds) {
+        for (String id : this.stepIds) {
             if (id == null || id.trim().isEmpty() || incoming.containsKey(id))
                 throw new FlowDefinitionException("Schritt-ID fehlt oder ist doppelt");
             incoming.put(id, new ArrayList<>());
             outgoing.put(id, new ArrayList<>());
         }
         Set<Link> unique = new LinkedHashSet<>();
-        for (Link link : links) {
+        for (Link link : this.links) {
             if (link == null || !incoming.containsKey(link.source)
                     || !incoming.containsKey(link.target) || !unique.add(link))
                 throw new FlowDefinitionException("Verbindung fehlt, ist doppelt oder verweist auf fremde Schritte");
             incoming.get(link.target).add(link.source);
             outgoing.get(link.source).add(link.target);
         }
-        topologicalOrder();
+        List<String> starts = new ArrayList<>();
+        for (String id : this.stepIds) if (isRoot(id)) starts.add(id);
+        roots = Collections.unmodifiableList(starts);
+        topologicalOrder = computeOrder();
     }
 
     public List<String> predecessors(String id) {
@@ -52,50 +59,69 @@ public final class FlowTileGraph {
         return Collections.unmodifiableList(outgoing.get(id));
     }
 
-    public List<String> roots() {
-        List<String> result = new ArrayList<>();
-        for (String id : stepIds) if (incoming.get(id).isEmpty()) result.add(id);
-        return Collections.unmodifiableList(result);
+    public boolean isRoot(String id) {
+        List<String> parents = incoming.get(id);
+        return parents != null && parents.isEmpty();
     }
 
-    /** Stable Kahn ordering, used for layout/migration only, never to serialize execution. */
+    public List<String> roots() {
+        return roots;
+    }
+
     public List<String> topologicalOrder() {
-        Map<String, Integer> remaining = new LinkedHashMap<>();
-        for (String id : stepIds) remaining.put(id, incoming.get(id).size());
-        List<String> result = new ArrayList<>();
-        while (result.size() < stepIds.size()) {
-            String next = null;
-            for (String id : stepIds)
-                if (remaining.get(id) == 0) { next = id; break; }
-            if (next == null) throw new FlowDefinitionException("Ablauf enthält einen Kreis");
-            result.add(next);
-            remaining.put(next, -1);
-            for (String target : outgoing.get(next))
-                remaining.put(target, remaining.get(target) - 1);
+        return topologicalOrder;
+    }
+
+    /** A newly ready step can precede one already waiting. Break ties by original tile index. */
+    private List<String> computeOrder() {
+        Map<String, Integer> index = new HashMap<>();
+        int[] remaining = new int[stepIds.size()];
+        PriorityQueue<Integer> ready = new PriorityQueue<>();
+        for (int i = 0; i < stepIds.size(); i++) {
+            String id = stepIds.get(i);
+            index.put(id, i);
+            remaining[i] = incoming.get(id).size();
+            if (remaining[i] == 0) ready.add(i);
         }
+        List<String> result = new ArrayList<>(stepIds.size());
+        while (!ready.isEmpty()) {
+            String next = stepIds.get(ready.remove());
+            result.add(next);
+            for (String target : outgoing.get(next)) {
+                int i = index.get(target);
+                if (--remaining[i] == 0) ready.add(i);
+            }
+        }
+        if (result.size() != stepIds.size())
+            throw new FlowDefinitionException("Ablauf enthält einen Kreis");
         return Collections.unmodifiableList(result);
     }
 
     public boolean reaches(String source, String target) {
         requireStep(source);
         requireStep(target);
-        return reachableIds(source).contains(target);
+        return source.equals(target) || outgoing.get(source).contains(target)
+                || reachableIds(source).contains(target);
     }
 
-    private Set<String> reachableIds(String source) {
+    /** The source and its descendants, without constructing another topology. */
+    public Set<String> reachableIds(String source) {
+        requireStep(source);
         Set<String> result = new LinkedHashSet<>();
+        expand(source, outgoing, result);
+        return Collections.unmodifiableSet(result);
+    }
+
+    private static void expand(String source, Map<String, List<String>> edges, Set<String> reached) {
         List<String> pending = new ArrayList<>();
-        pending.add(source);
-        for (int i = 0; i < pending.size(); i++) {
-            String current = pending.get(i);
-            if (result.add(current)) pending.addAll(outgoing.get(current));
-        }
-        return result;
+        if (reached.add(source)) pending.add(source);
+        for (int i = 0; i < pending.size(); i++)
+            for (String next : edges.getOrDefault(pending.get(i), Collections.emptyList()))
+                if (reached.add(next)) pending.add(next);
     }
 
     /** Other alternative roots are absent, including their edges into shared successors. */
     public FlowTileGraph reachableFrom(String root) {
-        requireStep(root);
         Set<String> reachable = reachableIds(root);
         List<String> nodes = new ArrayList<>();
         for (String id : stepIds) if (reachable.contains(id)) nodes.add(id);
@@ -144,9 +170,10 @@ public final class FlowTileGraph {
         if (parents == null || parents.isEmpty())
             throw new FlowDefinitionException("Mindestens einen Vorgänger auswählen");
         Set<String> wanted = new LinkedHashSet<>(parents);
+        Set<String> descendants = reachableIds(id);
         for (String parent : wanted) {
             requireStep(parent);
-            if (reaches(id, parent)) throw new FlowDefinitionException("Schritt liegt im eigenen Folgestapel");
+            if (descendants.contains(parent)) throw new FlowDefinitionException("Schritt liegt im eigenen Folgestapel");
         }
         Set<Link> edges = new LinkedHashSet<>(links);
         for (String old : predecessors(id)) if (!wanted.contains(old)) {
@@ -157,7 +184,7 @@ public final class FlowTileGraph {
             edges.add(new Link(parent, id));
             for (String next : successors(parent)) {
                 if (next.equals(id)) continue;
-                if (reaches(id, next)) edges.remove(new Link(parent, next));
+                if (descendants.contains(next)) edges.remove(new Link(parent, next));
                 else if (!predecessors(id).contains(parent) && !reaches(next, id)) {
                     // Occupying a new lane also inserts before that lane's continuation.
                     edges.remove(new Link(parent, next));
@@ -209,10 +236,7 @@ public final class FlowTileGraph {
             else if (b) entering.add(edge);
             else leaving.add(edge);
         }
-        for (Link before : entering) for (Link after : leaving)
-            if (!new FlowTileGraph(stepIds, new ArrayList<>(edges))
-                    .reaches(before.source, after.target))
-                edges.add(new Link(before.source, after.target));
+        reconnect(edges, entering, leaving);
         List<String> tails = new ArrayList<>();
         for (String id : moved)
             if (outgoing.get(id).stream().noneMatch(moved::contains)) tails.add(id);
@@ -243,6 +267,24 @@ public final class FlowTileGraph {
         for (String id : stepIds) if (moved.contains(id)) movedOrder.add(id);
         ordered.addAll(at, movedOrder);
         return new FlowTileGraph(ordered, new ArrayList<>(edges));
+    }
+
+    /** Bridge the gap in edge order. Each new bridge can make later ones redundant. */
+    private static void reconnect(Set<Link> edges, List<Link> entering, List<Link> leaving) {
+        if (entering.isEmpty() || leaving.isEmpty()) return;
+        Map<String, List<String>> remaining = new HashMap<>();
+        for (Link edge : edges)
+            remaining.computeIfAbsent(edge.source, ignored -> new ArrayList<>()).add(edge.target);
+        for (Link before : entering) {
+            Set<String> reached = new LinkedHashSet<>();
+            expand(before.source, remaining, reached);
+            for (Link after : leaving) {
+                if (reached.contains(after.target)) continue;
+                edges.add(new Link(before.source, after.target));
+                remaining.computeIfAbsent(before.source, ignored -> new ArrayList<>()).add(after.target);
+                expand(after.target, remaining, reached);
+            }
+        }
     }
 
     private void requireStep(String id) {

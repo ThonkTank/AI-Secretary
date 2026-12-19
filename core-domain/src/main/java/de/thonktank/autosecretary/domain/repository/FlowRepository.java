@@ -6,21 +6,21 @@ import de.thonktank.autosecretary.domain.model.FlowTaskSheetPlacement;
 import de.thonktank.autosecretary.domain.model.TaskId;
 
 import java.util.List;
+import java.util.Set;
 
 /** Flow definitions, runs, transitions and capacity resources. */
 public interface FlowRepository {
     List<CapacityResource> capacityResources();
-    CapacityResource findCapacityResource(String id);
+    List<CapacityResource> capacityResourcesFor(List<String> ids);
     void putCapacityResource(CapacityResource resource);
     void deleteCapacityResource(String id);
     boolean insertFlowCandidate(FlowCandidate candidate);
     FlowCandidate findFlowCandidate(String id);
-    FlowCandidate findFlowCandidateBySourceKey(String sourceKey);
+    /** Pending candidates and all previously started runs, including completed and cancelled ones. */
+    Set<String> existingFlowSources(List<String> sourceKeys);
     List<FlowCandidate> flowCandidates();
     List<FlowCandidate> flowCandidates(TaskId taskId);
     void deleteFlowCandidate(String id);
-    void putFlowTaskSheetPlacement(FlowTaskSheetPlacement placement);
-    FlowTaskSheetPlacement findFlowTaskSheetPlacement(TaskId taskId,
-                                                      de.thonktank.autosecretary.domain.model.TaskSlot slot);
-    List<FlowTaskSheetPlacement> flowTaskSheetPlacements();
+    void insertPlacementIfAbsent(FlowTaskSheetPlacement placement);
+    List<FlowTaskSheetPlacement> flowTaskSheetPlacementsFor(Set<TaskId> taskIds);
 }

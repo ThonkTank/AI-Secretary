@@ -2,6 +2,7 @@ package de.thonktank.autosecretary;
 
 import static org.junit.Assert.*;
 
+import androidx.lifecycle.ViewModelStore;
 import androidx.room.Room;
 import androidx.room.RoomDatabase;
 import androidx.test.core.app.ApplicationProvider;
@@ -10,6 +11,7 @@ import de.thonktank.autosecretary.data.local.AgentMessageEntity;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
+import de.thonktank.autosecretary.presentation.secretary.SecretaryConversation;
 import de.thonktank.autosecretary.presentation.secretary.SecretaryViewModel;
 import java.io.File;
 import java.io.InputStream;
@@ -20,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -41,12 +44,18 @@ public final class SecretaryViewModelRobolectricTest {
     private static final String OLDER = "SELECT * FROM agent_messages WHERE sequence < ? ORDER BY sequence DESC LIMIT ?";
     private AppDatabase database;
     private ApplicationUseCaseComposition app;
-    private SecretaryViewModel viewModel;
+    private SecretaryConversation owner;
+    private ViewModelStore host;
+    private Runnable beforePage = () -> {};
+    private Runnable beforeDecision = () -> {};
+    private boolean failResolution;
     private RoomAgentConversationStore conversation;
     private ExecutorService worker;
+    private volatile LocalDate currentDay = DATE;
     private int ids;
     private int dashboardReads;
     private boolean failFirst;
+    private Runnable beforeReply = () -> {};
     private boolean failNextOlderRead;
     private boolean failNextProposalRead;
     private final List<List<String>> requests = new CopyOnWriteArrayList<>();
@@ -61,12 +70,13 @@ public final class SecretaryViewModelRobolectricTest {
     private void connect(RoomDatabase.Builder<AppDatabase> builder) {
         database = builder.allowMainThreadQueries()
                 .setQueryCallback((sql, args) -> {
-                    if (sql.equalsIgnoreCase("SELECT * FROM tasks")) dashboardReads++;
+                    if (sql.equalsIgnoreCase("SELECT * FROM tasks")
+                            || sql.startsWith("SELECT * FROM tasks WHERE (archived=")) dashboardReads++;
                     if (sql.startsWith("SELECT * FROM agent_messages"))
                         messageQueries.add(new MessageQuery(sql, new ArrayList<>(args)));
                 }, Runnable::run).build();
         Clock clock = new Clock() {
-            public LocalDate today() { return DATE; }
+            public LocalDate today() { return currentDay; }
             public LocalTime time() { return LocalTime.NOON; }
         };
         app = new ApplicationUseCaseComposition(database, clock,
@@ -83,9 +93,10 @@ public final class SecretaryViewModelRobolectricTest {
                 .put("message", "Ich habe einen Vorschlag vorbereitet.")
                 .put("proposal", new JSONObject(codec.proposal(proposal))).toString();
         worker = Executors.newSingleThreadExecutor();
-        viewModel = new SecretaryViewModel(new FaultingConversationStore(), app.catalog, app.today.loadDashboard,
+        owner = new SecretaryConversation(new FaultingConversationStore(), app.catalog, app.currentDay(() -> { }),
                 (history, day) -> {
                     requests.add(history.stream().map(message -> message.body).toList());
+                    beforeReply.run();
                     if (failFirst) {
                         failFirst = false;
                         throw new java.io.IOException("offline");
@@ -93,27 +104,313 @@ public final class SecretaryViewModelRobolectricTest {
                     return response;
                 }, codec,
                 () -> "message-" + ++ids, new SilentLogger(), worker);
+        openHost();
         awaitIdle();
     }
 
+    private void startDayViewModel() throws Exception {
+        worker = Executors.newSingleThreadExecutor();
+        AgentInference inference = new BundledAssistant(ApplicationProvider.getApplicationContext(),
+                new RoomAssistantTaskLookup(database.catalog(), app.catalog.loadAgentTaskCatalog));
+        owner = new SecretaryConversation(conversation, app.catalog, app.currentDay(() -> { }),
+                inference, new AgentJsonCodec(), () -> "message-" + ++ids, new SilentLogger(), worker);
+        openHost();
+        awaitIdle();
+    }
+
+    private void openHost() {
+        host = new ViewModelStore();
+        host.put("assistant", new SecretaryViewModel(owner));
+    }
+
+    private static class Barrier implements Runnable, AutoCloseable {
+        private final CountDownLatch entered = new CountDownLatch(1);
+        private final CountDownLatch release = new CountDownLatch(1);
+        @Override public void run() {
+            entered.countDown();
+            try {
+                if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Barrier timed out");
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+            }
+        }
+        void awaitEntry() throws InterruptedException { assertTrue(entered.await(10, TimeUnit.SECONDS)); }
+        @Override public void close() { release.countDown(); }
+    }
+
+    @Test public void acceptedReplyReachesNextActivityStoreWithoutAnotherRequest() throws Exception {
+        startViewModel();
+        try (var inference = new Barrier()) {
+            beforeReply = inference;
+            assertTrue(owner.send("Routine", null));
+            inference.awaitEntry();
+            host.clear();
+            openHost();
+            assertVisibleSequence(1, 1);
+            var busy = owner.state().getValue();
+            assertTrue(busy.sending);
+            assertFalse(owner.send("Zweite Nachricht", null));
+            owner.retry(busy.messages.get(0).id, null);
+        }
+        awaitIdle();
+        assertEquals(2, conversation.latestMessages(2).size());
+        assertVisibleSequence(1, 2);
+        assertEquals("assistant", owner.state().getValue().messages.get(1).role);
+        assertEquals("proposal-1", owner.state().getValue().pendingProposal.id);
+        assertEquals(1, requests.size());
+    }
+
+    @Test public void previousProposalCannotDisplaceQuestionDuringHostChange() throws Exception {
+        restoreBaselineProposal("rename");
+        startViewModel();
+        try (var inference = new Barrier()) {
+            beforeReply = inference;
+            assertTrue(owner.send("Routine", null));
+            inference.awaitEntry();
+            host.clear();
+            openHost();
+            owner.confirm("legacy-rename");
+            owner.reject("legacy-rename");
+            assertEquals("PENDING", conversation.proposal("legacy-rename").status);
+        }
+        awaitIdle();
+        assertVisibleSequence(1, 4);
+        assertEquals("PENDING", conversation.proposal("legacy-rename").status);
+        assertEquals("assistant", owner.state().getValue().messages.get(3).role);
+        try (var decision = new Barrier()) {
+            beforeDecision = decision;
+            owner.confirm("legacy-rename");
+            decision.awaitEntry();
+            host.clear();
+            openHost();
+            owner.reject("legacy-rename");
+            owner.confirm("legacy-rename");
+            assertFalse(owner.send("Busy", null));
+        }
+        awaitIdle();
+        assertEquals("APPLIED", conversation.proposal("legacy-rename").status);
+        assertVisibleSequence(1, 5);
+        assertEquals("proposal-1", owner.state().getValue().pendingProposal.id);
+        assertTrue(owner.state().getValue().error.isEmpty());
+    }
+
+    @Test public void failedInferenceCanBeRetriedAfterHostAndProcessRestart() throws Exception {
+        reopenProposalDatabase();
+        startViewModel();
+        failFirst = true;
+        try (var inference = new Barrier()) {
+            beforeReply = inference;
+            assertTrue(owner.send("Routine", null));
+            inference.awaitEntry();
+            host.clear();
+            openHost();
+        }
+        awaitIdle();
+        assertFalse(owner.state().getValue().sending);
+        assertEquals("offline", owner.state().getValue().error);
+        var question = owner.state().getValue().messages.get(0);
+        reopenProposalDatabase();
+        startViewModel();
+        assertVisibleSequence(1, 1);
+        assertEquals(question.id, owner.state().getValue().messages.get(0).id);
+        owner.retry(question.id, null);
+        awaitIdle();
+        assertVisibleSequence(1, 2);
+        assertEquals(2, requests.size());
+    }
+
+    @Test public void lastWindowDiscardsOlderPagesAndLateReadWithoutLosingNewPage() throws Exception {
+        seedHistory(125);
+        startViewModel();
+        owner.loadOlderMessages();
+        awaitIdle();
+        assertVisibleSequence(46, 125);
+        var first = host;
+        openHost();
+        first.clear();
+        assertVisibleSequence(46, 125);
+        try (var page = new Barrier()) {
+            beforePage = page;
+            owner.loadOlderMessages();
+            page.awaitEntry();
+            host.clear();
+            assertVisibleSequence(86, 125);
+            openHost();
+        }
+        awaitIdle();
+        assertVisibleSequence(86, 125);
+        assertFalse(owner.state().getValue().loadingOlderMessages);
+        owner.loadOlderMessages();
+        awaitIdle();
+        assertVisibleSequence(46, 125);
+    }
+
+    @Test public void staleRetryReconcilesAReplyAlreadyCommittedInRoom() throws Exception {
+        startViewModel();
+        failFirst = true;
+        owner.send("Routine", null);
+        awaitIdle();
+        var id = owner.state().getValue().messages.get(0).id;
+        assertNotNull(conversation.appendReply(id, "reply", "Fertig", null, null, 2));
+        owner.retry(id, null);
+        awaitIdle();
+        assertVisibleSequence(1, 2);
+        assertEquals("Fertig", owner.state().getValue().messages.get(1).body);
+        assertEquals(1, requests.size());
+    }
+
+    @Test public void committedDecisionIsNotOfferedAgainAfterDetailsReadFailure() throws Exception {
+        startViewModel();
+        owner.send("Routine", null);
+        awaitIdle();
+        failNextProposalRead = true;
+        owner.reject("proposal-1");
+        awaitIdle();
+        assertNull(owner.state().getValue().pendingProposal);
+        assertEquals("REJECTED", conversation.proposal("proposal-1").status);
+        assertFalse(owner.state().getValue().sending);
+    }
+
+    @Test public void rejectedSubmissionReleasesBusyAndReturnsFalse() throws Exception {
+        seedHistory(45);
+        startViewModel();
+        assertFalse(owner.send("  ", null));
+        assertFalse(owner.send("x".repeat(4_001), null));
+        worker.shutdown();
+        owner.loadOlderMessages();
+        assertFalse(owner.state().getValue().loadingOlderMessages);
+        assertFalse(owner.send("Routine", null));
+        assertFalse(owner.state().getValue().sending);
+        assertFalse(owner.state().getValue().error.isEmpty());
+        assertVisibleSequence(6, 45);
+    }
+
+    @Test public void failedDecisionRollsBackTaskAndRemainsRetryable() throws Exception {
+        startViewModel();
+        owner.send("Routine", null);
+        awaitIdle();
+        failResolution = true;
+        owner.confirm("proposal-1");
+        awaitIdle();
+        assertTrue(app.catalog.loadTaskCatalog.execute().items.isEmpty());
+        assertEquals("PENDING", conversation.proposal("proposal-1").status);
+        assertFalse(owner.state().getValue().sending);
+        assertVisibleSequence(1, 2);
+        failResolution = false;
+        owner.confirm("proposal-1");
+        awaitIdle();
+        assertEquals(1, app.catalog.loadTaskCatalog.execute().items.size());
+        assertVisibleSequence(1, 3);
+    }
+
+    @Test public void directTodayQuestionIncludesNewDueDefinitionsWithoutOtherReaders() throws Exception {
+        app.catalog.create.execute(TaskDefinition.basic("Morgenroutine",
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Wasser trinken")));
+        app.catalog.create.execute(TaskDefinition.basic("Abendroutine",
+                TaskSlot.EVENING, Recurrence.DAILY, 1, 0, List.of("Lesen", "Aufräumen")));
+        assertTrue(AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(DATE), DATE), null).items.isEmpty());
+
+        startDayViewModel();
+        owner.send("Was steht heute noch an?", null);
+        awaitIdle();
+        assertDirectAnswerMatchesPreparedQueue(DATE);
+    }
+
+    @Test public void queuedTodayQuestionUsesDayAtActualReadAfterMidnight() throws Exception {
+        TaskId task = app.catalog.create.execute(TaskDefinition.basic("Tagesroutine",
+                TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        app.today.materializeDue.execute();
+        RoomRepositoryFixture repository = new RoomRepositoryFixture(database);
+        Occurrence previous = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        assertNotNull(previous);
+        app.today.occurrences.completeOccurrence(previous.id);
+        assertTrue(AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(DATE), DATE), null).items.isEmpty());
+
+        startDayViewModel();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        var barrier = worker.submit(() -> {
+            entered.countDown();
+            try {
+                assertTrue("Worker barrier timed out", release.await(10, TimeUnit.SECONDS));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(interrupted);
+            }
+        });
+        try {
+            assertTrue(entered.await(10, TimeUnit.SECONDS));
+            owner.send("Was steht heute noch an?", "OCCURRENCE:" + previous.id);
+            currentDay = DATE.plusDays(1);
+        } finally {
+            release.countDown();
+        }
+        barrier.get(10, TimeUnit.SECONDS);
+        awaitIdle();
+        assertDirectAnswerMatchesPreparedQueue(currentDay);
+        Occurrence next = repository.today.openOccurrence(task, TaskSlot.MORNING);
+        assertNotNull(next);
+        assertEquals(currentDay, next.scheduledOn);
+        assertNotEquals(previous.id, next.id);
+    }
+
+    private void assertDirectAnswerMatchesPreparedQueue(LocalDate date) {
+        var state = owner.state().getValue();
+        assertFalse(state.sending);
+        assertTrue(state.error, state.error.isEmpty());
+        assertEquals(2, state.messages.size());
+        String actual = state.messages.get(1).body;
+        AssistantDay beforeReference = AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(date), date), null);
+
+        // Only after capturing the isolated chat reply, establish the reference with the
+        // existing application use cases in their normal preparation order.
+        app.today.settlePreviousPartialOccurrences.execute();
+        app.today.materializeDue.execute();
+        app.today.applyComboDecay.execute();
+        app.flows.activateReadyFlows.execute();
+        AssistantDay expected = AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(date), date), null);
+        assertFalse("Fixture must have open tasks after preparation", expected.items.isEmpty());
+        StringBuilder answer = new StringBuilder("Heute ist noch offen:");
+        for (AssistantDay.Item item : expected.items) {
+            answer.append("\n• ").append(item.title);
+            if (!item.openSteps.isEmpty()) answer.append(" · ").append(String.join(", ", item.openSteps));
+        }
+        assertEquals(answer.toString(), actual);
+        assertEquals(expected.items.stream().map(item -> item.key).toList(),
+                beforeReference.items.stream().map(item -> item.key).toList());
+    }
+
     @After public void close() {
-        if (worker != null) worker.shutdownNow();
+        stopOwner();
         database.close();
+    }
+
+    private void stopOwner() {
+        if (worker == null) return;
+        host.clear();
+        worker.shutdown();
+        try {
+            assertTrue(worker.awaitTermination(10, TimeUnit.SECONDS));
+        } catch (InterruptedException e) {
+            throw new AssertionError(e);
+        }
+        worker = null;
     }
 
     @Test public void proposalIsReadOnlyUntilConfirmedThenAppliesAtomically() throws Exception {
         startViewModel();
-        viewModel.send("Lege mir eine Morgenroutine an", DATE, null);
+        owner.send("Lege mir eine Morgenroutine an", null);
         awaitIdle();
-        assertNotNull(viewModel.state().getValue().pendingProposal);
+        assertNotNull(owner.state().getValue().pendingProposal);
         assertEquals(0, dashboardReads);
         assertEquals(0, app.catalog.loadTaskCatalog.execute().items.size());
-        assertEquals(2, viewModel.state().getValue().messages.size());
+        assertEquals(2, owner.state().getValue().messages.size());
 
-        viewModel.confirm("proposal-1");
+        owner.confirm("proposal-1");
         awaitIdle();
-        assertNull(viewModel.state().getValue().pendingProposal);
-        assertEquals(3, viewModel.state().getValue().messages.size());
+        assertNull(owner.state().getValue().pendingProposal);
+        assertEquals(3, owner.state().getValue().messages.size());
         assertEquals(1, app.catalog.loadTaskCatalog.execute().items.size());
         assertEquals("Morgenroutine", app.catalog.loadTaskCatalog.execute().items
                 .get(0).task.title);
@@ -121,14 +418,14 @@ public final class SecretaryViewModelRobolectricTest {
 
     @Test public void rejectionSurvivesAnotherConfirmationAttempt() throws Exception {
         startViewModel();
-        viewModel.send("Routine", DATE, null);
+        owner.send("Routine", null);
         awaitIdle();
-        assertNotNull(viewModel.state().getValue().pendingProposal);
-        viewModel.reject("proposal-1");
+        assertNotNull(owner.state().getValue().pendingProposal);
+        owner.reject("proposal-1");
         awaitIdle();
-        viewModel.confirm("proposal-1");
+        owner.confirm("proposal-1");
         awaitIdle();
-        assertFalse(viewModel.state().getValue().error.isEmpty());
+        assertFalse(owner.state().getValue().error.isEmpty());
         assertEquals("REJECTED", conversation.proposal("proposal-1").status);
         assertEquals(3, conversation.latestMessages(4).size());
         assertTrue(app.catalog.loadTaskCatalog.execute().items.isEmpty());
@@ -137,9 +434,9 @@ public final class SecretaryViewModelRobolectricTest {
     @Test public void previouslyStoredRenameSurvivesReopeningAndReplaysOnce() throws Exception {
         restoreBaselineProposal("rename");
         startViewModel();
-        AgentTaskChangeSet pending = viewModel.state().getValue().pendingProposal;
+        AgentTaskChangeSet pending = owner.state().getValue().pendingProposal;
         assertEquals("legacy-rename", pending.id);
-        viewModel.confirm(pending.id);
+        owner.confirm(pending.id);
         awaitIdle();
         assertEquals("APPLIED", conversation.proposal(pending.id).status);
         TaskDefinition edited = app.catalog.loadAgentTaskCatalog.execute(List.of(TaskId.of("domain-1")))
@@ -159,9 +456,9 @@ public final class SecretaryViewModelRobolectricTest {
     @Test public void previouslyStoredDeleteSurvivesReopeningAndReplaysOnce() throws Exception {
         restoreBaselineProposal("delete");
         startViewModel();
-        AgentTaskChangeSet pending = viewModel.state().getValue().pendingProposal;
+        AgentTaskChangeSet pending = owner.state().getValue().pendingProposal;
         assertEquals("legacy-delete", pending.id);
-        viewModel.confirm(pending.id);
+        owner.confirm(pending.id);
         awaitIdle();
         assertEquals("APPLIED", conversation.proposal(pending.id).status);
         assertTrue(app.catalog.loadTaskCatalog.execute().items.isEmpty());
@@ -176,13 +473,14 @@ public final class SecretaryViewModelRobolectricTest {
         restoreBaselineProposal("delete");
         app.today.materializeDue.execute();
         startViewModel();
-        viewModel.confirm("legacy-delete");
+        owner.confirm("legacy-delete");
         awaitIdle();
         assertEquals("STALE", conversation.proposal("legacy-delete").status);
         assertEquals(Integer.valueOf(1), app.catalog.loadTaskCatalog.execute().items.get(0).task.remainingCount);
     }
 
     private void reopenProposalDatabase() {
+        stopOwner();
         database.close();
         File file = new File(files.getRoot(), "proposals.db");
         connect(Room.databaseBuilder(ApplicationProvider.getApplicationContext(),
@@ -211,28 +509,28 @@ public final class SecretaryViewModelRobolectricTest {
         seedHistory(10_000);
         startViewModel();
         assertReads(new MessageQuery(LATEST, List.of(41L)));
-        assertTrue(viewModel.state().getValue().hasOlderMessages);
+        assertTrue(owner.state().getValue().hasOlderMessages);
         assertVisibleSequence(9_961, 10_000);
 
-        viewModel.loadOlderMessages();
+        owner.loadOlderMessages();
         awaitIdle();
         assertReads(new MessageQuery(OLDER, List.of(9_961L, 41L)));
         assertVisibleSequence(9_921, 10_000);
 
         failFirst = true;
-        viewModel.send("Routine", DATE, null);
+        owner.send("Routine", null);
         awaitIdle();
         assertReads(new MessageQuery(LATEST, List.of(20L)));
-        assertFalse(viewModel.state().getValue().error.isEmpty());
+        assertFalse(owner.state().getValue().error.isEmpty());
         assertVisibleSequence(9_921, 10_001);
-        var question = viewModel.state().getValue().messages.get(80);
+        var question = owner.state().getValue().messages.get(80);
 
-        viewModel.retry(question.id, DATE, null);
+        owner.retry(question.id, null);
         awaitIdle();
         assertReads(new MessageQuery(LATEST, List.of(20L)));
-        assertNotNull(viewModel.state().getValue().pendingProposal);
+        assertNotNull(owner.state().getValue().pendingProposal);
         assertVisibleSequence(9_921, 10_002);
-        assertEquals(question.id, viewModel.state().getValue().messages.get(80).id);
+        assertEquals(question.id, owner.state().getValue().messages.get(80).id);
         assertEquals(2, requests.size());
         assertEquals(requests.get(0), requests.get(1));
         var history = requests.get(1);
@@ -241,20 +539,20 @@ public final class SecretaryViewModelRobolectricTest {
             assertEquals("Nachricht " + (9982 + i), history.get(i));
         assertEquals("Routine", history.get(19));
 
-        viewModel.retry(question.id, DATE, null);
+        owner.retry(question.id, null);
         awaitIdle();
         assertReads(new MessageQuery(LATEST, List.of(20L)));
         assertEquals(2, requests.size());
         assertVisibleSequence(9_921, 10_002);
 
         for (long cursor = 9_921; cursor > 1; cursor -= 40) {
-            viewModel.loadOlderMessages();
+            owner.loadOlderMessages();
             awaitIdle();
             assertReads(new MessageQuery(OLDER, List.of(cursor, 41L)));
         }
-        assertFalse(viewModel.state().getValue().hasOlderMessages);
+        assertFalse(owner.state().getValue().hasOlderMessages);
         assertVisibleSequence(1, 10_002);
-        viewModel.loadOlderMessages();
+        owner.loadOlderMessages();
         awaitIdle();
         assertTrue(messageQueries.isEmpty());
     }
@@ -264,17 +562,17 @@ public final class SecretaryViewModelRobolectricTest {
         startViewModel();
         failNextOlderRead = true;
 
-        viewModel.loadOlderMessages();
+        owner.loadOlderMessages();
         awaitIdle();
-        var failed = viewModel.state().getValue();
+        var failed = owner.state().getValue();
         assertFalse(failed.loadingOlderMessages);
         assertTrue(failed.hasOlderMessages);
         assertFalse(failed.error.isEmpty());
         assertVisibleSequence(6, 45);
 
-        viewModel.loadOlderMessages();
+        owner.loadOlderMessages();
         awaitIdle();
-        var recovered = viewModel.state().getValue();
+        var recovered = owner.state().getValue();
         assertFalse(recovered.loadingOlderMessages);
         assertFalse(recovered.hasOlderMessages);
         assertTrue(recovered.error.isEmpty());
@@ -285,18 +583,18 @@ public final class SecretaryViewModelRobolectricTest {
         startViewModel();
         failNextProposalRead = true;
 
-        viewModel.send("Routine", DATE, null);
+        owner.send("Routine", null);
         awaitIdle();
-        var failed = viewModel.state().getValue();
+        var failed = owner.state().getValue();
         assertFalse(failed.sending);
         assertFalse(failed.error.isEmpty());
         assertEquals(2, failed.messages.size());
         assertNull(failed.pendingProposal);
         assertNotNull(conversation.proposal("proposal-1"));
 
-        viewModel.retry(failed.messages.get(0).id, DATE, null);
+        owner.retry(failed.messages.get(0).id, null);
         awaitIdle();
-        var recovered = viewModel.state().getValue();
+        var recovered = owner.state().getValue();
         assertTrue(recovered.error.isEmpty());
         assertNotNull(recovered.pendingProposal);
         assertEquals("proposal-1", recovered.pendingProposal.id);
@@ -317,7 +615,7 @@ public final class SecretaryViewModelRobolectricTest {
     }
 
     private void assertVisibleSequence(long first, long last) {
-        var messages = viewModel.state().getValue().messages;
+        var messages = owner.state().getValue().messages;
         assertEquals(last - first + 1, messages.size());
         for (int i = 0; i < messages.size(); i++) assertEquals(first + i, messages.get(i).sequence);
     }
@@ -338,6 +636,7 @@ public final class SecretaryViewModelRobolectricTest {
 
     private final class FaultingConversationStore implements AgentConversationStore {
         @Override public <T> T transact(Callable<T> change) {
+            beforeDecision.run();
             return conversation.transact(change);
         }
 
@@ -346,6 +645,7 @@ public final class SecretaryViewModelRobolectricTest {
         }
 
         @Override public List<Message> olderMessages(long beforeSequence, int limit) {
+            beforePage.run();
             if (failNextOlderRead) {
                 failNextOlderRead = false;
                 throw new IllegalStateException("Older message query unavailable");
@@ -375,7 +675,7 @@ public final class SecretaryViewModelRobolectricTest {
         }
 
         @Override public boolean resolve(String id, String status, long resolvedAt) {
-            return conversation.resolve(id, status, resolvedAt);
+            return !failResolution && conversation.resolve(id, status, resolvedAt);
         }
     }
 

@@ -92,7 +92,16 @@ public final class FlowGraphRun {
     }
 
     public long uncollectedTau() {
-        return collected || cancelled ? 0L : Math.max(0L, earnedTau() - alreadyPaidTau);
+        return uncollectedFrom(earnedTau());
+    }
+
+    /** Completion replaces the snapshot value, including any migrated partial progress. */
+    public long uncollectedAfter(Step action, long finalStepTau) {
+        return uncollectedFrom(Math.addExact(earnedTau() - action.earnedTau, finalStepTau));
+    }
+
+    private long uncollectedFrom(long total) {
+        return collected || cancelled ? 0L : Math.max(0L, total - alreadyPaidTau);
     }
 
     /** Stable ledger identity; storage inserts it and the resulting run in the same transaction. */
@@ -125,9 +134,10 @@ public final class FlowGraphRun {
         if (step.state == State.WAITING_TIME) return true;
         if (step.state != State.DONE || step.chosenDelayMillis == null || step.chosenDelayMillis == 0L)
             return false;
-        for (String descendant : graph.reachableFrom(stepId).stepIds)
-            if (!descendant.equals(stepId) && steps.get(descendant).actionAtEpochMillis != null)
-                return false;
+        // Every started step requires all predecessors DONE (checked in the constructor).
+        // If any descendant has acted, at least one direct successor has acted.
+        for (String next : graph.successors(stepId))
+            if (steps.get(next).actionAtEpochMillis != null) return false;
         return true;
     }
 

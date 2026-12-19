@@ -15,7 +15,6 @@ public final class TaskListSavedControls {
         if (priorityOrder != null) value.putBoolean("priorityOrder", priorityOrder);
         value.putString("query", filter.query);
         value.putString("status", filter.status.name());
-        value.putInt("weekday", filter.weekday);
         ArrayList<String> slots = new ArrayList<>();
         for (TaskSlot slot : filter.slots) slots.add(slot.name());
         value.putStringArrayList("slots", slots);
@@ -32,8 +31,12 @@ public final class TaskListSavedControls {
                 Recurrence.class, value.getStringArrayList("recurrences"));
         return new TaskListFilter(value.getString("query", ""),
                 enumValue(TaskListFilter.Status.class, value.getString("status"),
-                        TaskListFilter.Status.ACTIVE), slots, recurrences,
-                value.getInt("weekday"));
+                        TaskListFilter.Status.ACTIVE), slots, recurrences);
+    }
+
+    /** Read only the historical shared weekday before rewriting the shared checkpoint. */
+    @Nullable public static Integer legacyWeekday(@Nullable Bundle value) {
+        return value != null && value.containsKey("weekday") ? value.getInt("weekday") : null;
     }
 
     @Nullable public static Boolean order(@Nullable Bundle value) {

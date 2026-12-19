@@ -84,6 +84,38 @@ class NativeInstrumentationClockTest(EmulatorClockFixture, unittest.TestCase):
                              for c in self.adb.call_args_list))
         self.assertFalse(self.rooted)
 
+    def test_unroot_transport_closure_is_accepted_only_after_reconnected_uid_proof(self):
+        self.sdk = "37"
+
+        def reconnect(serial, *arguments, **kwargs):
+            result = self.emulator_command(serial, *arguments, **kwargs)
+            if arguments == ("unroot",):
+                raise subprocess.CalledProcessError(1, ["adb", "unroot"], stderr="closed")
+            return result
+
+        self.adb.side_effect = reconnect
+        self.assertEqual(0, native_instrumentation_clock.run_native_instrumentation("37.0"))
+        self.assert_clock_restored()
+
+    def test_unroot_requires_uid_restoration_even_if_command_succeeds(self):
+        self.sdk = "37"
+        for exit_error in (False, True):
+            with self.subTest(exit_error=exit_error):
+                self.rooted = False
+
+                def denied(serial, *arguments, **kwargs):
+                    if arguments == ("unroot",):
+                        if exit_error:
+                            raise subprocess.CalledProcessError(1, ["adb", "unroot"], stderr="closed")
+                        return ""
+                    return self.emulator_command(serial, *arguments, **kwargs)
+
+                self.adb.side_effect = denied
+                with self.assertRaisesRegex(ValueError, "did not restore its original shell UID"):
+                    native_instrumentation_clock.run_native_instrumentation("37.0")
+                self.assertTrue(self.rooted)
+                self.assertEqual({"auto_time": "1", "auto_time_zone": "null"}, self.settings)
+
     def test_missing_selected_ci_lane_is_rejected_before_any_adb_call(self):
         with self.assertRaisesRegex(ValueError, "explicit selected CI API"):
             native_instrumentation_clock.run_native_instrumentation("")

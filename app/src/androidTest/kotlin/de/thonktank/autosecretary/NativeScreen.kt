@@ -54,20 +54,39 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
                 }
             }
         }
-        throw AssertionError("Native element not reachable: $selector")
+        throw nativeSearchFailure("Native element not reachable: $selector",
+            "scroll=$scroll, maxScrolls=$maxScrolls") {
+            instrumentation.uiAutomation.rootInActiveWindow
+        }
     }
 
     fun click(selector: BySelector, scroll: BySelector? = null) {
-        // AnimatedContent can replace a node between discovery and the tap.
-        // Retry only discovery/bounds, never a click that may already have fired.
+        val tap: (Rect) -> Unit = { bounds ->
+            assertTrue("Native tap failed for $selector", device.click(bounds.centerX(), bounds.centerY()))
+            instrumentation.waitForIdleSync()
+        }
+        if (scroll == null) {
+            // AnimatedContent can replace several nodes after the authoritative state has changed.
+            tapNativeWhenReady(
+                discoverBounds = { device.findObject(selector)?.visibleBounds },
+                tap = tap,
+                failure = {
+                    nativeSearchFailure("Native element has no reachable click bounds: $selector",
+                        "scroll=null, timeoutMs=5000") {
+                        instrumentation.uiAutomation.rootInActiveWindow
+                    }
+                },
+            )
+            return
+        }
+        // Keep the existing bounded scrolling search and its single stale-node retry.
         val bounds = try {
             find(selector, scroll).visibleBounds
         } catch (_: StaleObjectException) {
             find(selector, scroll).visibleBounds
         }
         assertTrue("Empty click bounds for $selector", !bounds.isEmpty)
-        assertTrue("Native tap failed for $selector", device.click(bounds.centerX(), bounds.centerY()))
-        instrumentation.waitForIdleSync()
+        tap(bounds)
     }
 
     /** Scroll the actual tagged native viewport; a missing scroll-finished event is not an end-of-list proof. */
@@ -88,7 +107,10 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
             }
             device.wait(Until.findObject(selector), 650)?.let { return it }
         }
-        throw AssertionError("Native element not reachable after $maxPages pages in $tag: $selector")
+        throw nativeSearchFailure("Native element not reachable after $maxPages pages in $tag: $selector",
+            "list=$tag, maxPages=$maxPages") {
+            instrumentation.uiAutomation.rootInActiveWindow
+        }
     }
 
     /** Snapshot actual visible row geometry, including while a pointer is still held. */
@@ -174,4 +196,95 @@ internal class NativeScreen<A : Activity>(private val scenario: ActivityScenario
 
     fun actionLabels(tag: String): List<String> =
         accessibilityNode(tag).actionList.mapNotNull { it.label?.toString() }
+}
+
+/** Retry only locating a visible target, within the normal five-second search budget.
+ * A failed or already dispatched tap is never retried. Framework IPC is cooperative. */
+internal fun tapNativeWhenReady(
+    discoverBounds: () -> Rect?,
+    tap: (Rect) -> Unit,
+    failure: () -> AssertionError,
+    now: () -> Long = { SystemClock.uptimeMillis() },
+    pause: () -> Unit = { SystemClock.sleep(40) },
+) {
+    val deadline = now() + 5_000
+    do {
+        val bounds = try {
+            discoverBounds()
+        } catch (_: StaleObjectException) {
+            null
+        }
+        if (bounds != null && !bounds.isEmpty) {
+            tap(bounds)
+            return
+        }
+        if (now() >= deadline) break
+        pause()
+    } while (now() < deadline)
+    throw failure()
+}
+
+internal fun nativeSearchFailure(
+    message: String,
+    context: String,
+    root: () -> AccessibilityNodeInfo?,
+): AssertionError = AssertionError("$message\n" + nativeSearchFailureSnapshot(context, root))
+
+/** Failure-only, best-effort snapshot before the scenario is torn down. No UI waits or retries. */
+private fun nativeSearchFailureSnapshot(
+    context: String,
+    root: () -> AccessibilityNodeInfo?,
+): String {
+    val started = SystemClock.elapsedRealtime()
+    val result = StringBuilder("Native search snapshot (deviceEpochMs=${System.currentTimeMillis()}, $context)\n")
+    val bounds = Rect()
+    var visited = 0
+    var truncated = false
+
+    // Limit both traversal and text. The time budget is cooperative between accessibility
+    // calls; an individual framework IPC can take longer.
+    fun withinBudget(): Boolean {
+        val allowed = visited < 96 && result.length < 6000 &&
+            SystemClock.elapsedRealtime() - started < 400
+        if (!allowed) truncated = true
+        return allowed
+    }
+
+    fun field(value: CharSequence?): String =
+        value?.take(120)?.map { if (it.isISOControl()) ' ' else it }?.joinToString("") ?: "-"
+
+    fun walk(node: AccessibilityNodeInfo, depth: Int) {
+        if (!withinBudget()) return
+        visited++
+        if (node.isVisibleToUser) {
+            node.getBoundsInScreen(bounds)
+            val row = "${" ".repeat(depth)}class=${field(node.className)} id=${field(node.viewIdResourceName)} " +
+                "text=${field(node.text)} desc=${field(node.contentDescription)} bounds=${bounds.toShortString()}\n"
+            if (result.length + row.length > 6000) {
+                truncated = true
+                return
+            }
+            result.append(row)
+        }
+        if (depth >= 14) {
+            if (node.childCount > 0) truncated = true
+            return
+        }
+        for (index in 0 until node.childCount) {
+            if (!withinBudget()) break
+            node.getChild(index)?.let { walk(it, depth + 1) }
+        }
+    }
+
+    try {
+        val active = root()
+        if (active == null) result.append("Active accessibility root unavailable.\n")
+        else walk(active, 0)
+    } catch (failure: Throwable) {
+        // Preserve the original search assertion even if accessibility capture itself fails.
+        result.append("Snapshot unavailable or incomplete: ${failure.javaClass.simpleName}\n")
+    }
+    if (truncated) result.append("Snapshot truncated (node, depth, text or time limit).\n")
+    result.append("Snapshot visited=$visited elapsedMs=${SystemClock.elapsedRealtime() - started}")
+    return result.toString()
 }
