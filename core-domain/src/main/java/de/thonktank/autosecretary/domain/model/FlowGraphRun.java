@@ -134,9 +134,10 @@ public final class FlowGraphRun {
         if (step.state == State.WAITING_TIME) return true;
         if (step.state != State.DONE || step.chosenDelayMillis == null || step.chosenDelayMillis == 0L)
             return false;
-        for (String descendant : graph.reachableFrom(stepId).stepIds)
-            if (!descendant.equals(stepId) && steps.get(descendant).actionAtEpochMillis != null)
-                return false;
+        // Every started step requires all predecessors DONE (checked in the constructor).
+        // If any descendant has acted, at least one direct successor has acted.
+        for (String next : graph.successors(stepId))
+            if (steps.get(next).actionAtEpochMillis != null) return false;
         return true;
     }
 

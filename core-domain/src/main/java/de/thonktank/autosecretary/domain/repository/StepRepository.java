@@ -13,14 +13,10 @@ import java.util.Set;
 
 /** Reusable templates, materialized steps, ordering and their atomic set results. */
 public interface StepRepository {
-    de.thonktank.autosecretary.domain.model.StepNote findNote(String stepId);
-    /** Caller owns the transaction; changes only the chosen execution and source note. */
-    boolean updateNote(String stepId, String note);
     void insertTemplates(List<TaskStepTemplate> steps);
-    void upsertTemplates(List<TaskStepTemplate> steps);
-    void updateTemplate(TaskStepTemplate template);
-    void deleteTemplates(TaskId taskId);
-    void deleteTemplate(String id);
+    void updateTemplates(List<TaskStepTemplate> steps);
+    /** Caller owns the transaction spanning all SQLite batches. */
+    void deleteTemplates(List<String> ids);
     List<TaskStepTemplate> templates(TaskId taskId);
     TaskStepTemplate findTemplate(String id);
     List<TaskStepTemplate> allTemplates();
@@ -35,6 +31,11 @@ public interface StepRepository {
     String occurrenceIdForStep(String stepId);
     List<OccurrenceStep> occurrenceSteps(String occurrenceId);
     List<OccurrenceStep> occurrenceStepsFor(List<String> occurrenceIds);
+    /** Only unfinished steps in position order. A step-free source has an empty list.
+     * Sources with exclusively finished steps are absent. */
+    Map<String, List<OccurrenceStep>> carrySources(List<String> occurrenceIds);
+    /** Include finished and deferred steps when appending newly due templates. */
+    Map<String, List<OpenStepOrder.Entry>> retainedStepOrders(List<String> occurrenceIds);
     /** Both snapshots must belong to the same step in the current execution transaction. */
     void updateExecutionProgress(OccurrenceStep before, OccurrenceStep step);
     /** Open non-flow executions, oldest first per slot, with steps in position order. */

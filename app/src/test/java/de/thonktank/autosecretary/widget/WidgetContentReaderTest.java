@@ -5,14 +5,13 @@ import static de.thonktank.autosecretary.presentation.observable.PresentationInv
 
 import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.calendar.CalendarResult;
-import de.thonktank.autosecretary.domain.model.Dashboard;
+import de.thonktank.autosecretary.domain.today.TodayAgenda;
 import de.thonktank.autosecretary.FlowChainFixtures;
 import de.thonktank.autosecretary.presentation.today.FlowChainUiModel;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
@@ -25,7 +24,7 @@ public final class WidgetContentReaderTest {
         var reader = new WidgetContentReader(() -> actualDay.updateAndGet(day -> day.plusDays(1)),
                 date -> {
                     readDay.set(date);
-                    return new Dashboard(0, List.of(), Map.of(), List.of());
+                    return new TodayAgenda.Focus(date, null, null, null);
                 }, () -> new CalendarResult.Success(List.of()),
                 new WidgetDashboardMapper((id, args) -> ""));
         // The clock signal was captured before midnight; preparation crosses the boundary.
@@ -44,8 +43,8 @@ public final class WidgetContentReaderTest {
         LocalDate day = LocalDate.of(2026, 8, 21);
         var actualDay = new AtomicReference<>(day);
         var reader = new WidgetContentReader(() -> { preparations.incrementAndGet(); return actualDay.get(); },
-                date -> new Dashboard(0, List.of(), Map.of(), reads.incrementAndGet() == 1
-                        ? List.of(wait) : List.of()), () -> {
+                date -> new TodayAgenda.Focus(date, null, null, reads.incrementAndGet() == 1
+                        ? wait.readyAtEpochMillis : null), () -> {
                     calendars.incrementAndGet();
                     return new CalendarResult.Success(List.of());
                 }, new WidgetDashboardMapper((id, args) -> ""));

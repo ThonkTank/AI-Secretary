@@ -3,11 +3,11 @@ package de.thonktank.autosecretary.domain.usecase;
 import de.thonktank.autosecretary.domain.model.AgentTaskSnapshot;
 import de.thonktank.autosecretary.domain.model.TaskCatalog;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import java.util.function.Function;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /** Loads current definitions and fingerprints for the requested normal-task IDs. */
 public final class LoadAgentTaskCatalog {
@@ -24,9 +24,11 @@ public final class LoadAgentTaskCatalog {
         return AgentTaskSnapshot.from(value);
     }
 
-    Map<TaskId, AgentTaskSnapshot> snapshotsById(List<TaskId> ids) {
-        Map<TaskId, AgentTaskSnapshot> snapshots = new HashMap<>();
-        for (AgentTaskSnapshot task : execute(ids)) snapshots.put(task.id, task);
-        return snapshots;
+    /** Retain the source rows for confirmation. A flow and a missing task are different rejections. */
+    Map<TaskId, TaskCatalog.Item> itemsById(List<TaskId> ids) {
+        if (ids.isEmpty()) return Map.of();
+        Map<TaskId, TaskCatalog.Item> items = new HashMap<>();
+        for (TaskCatalog.Item item : catalog.apply(ids).items) items.put(item.task.id, item);
+        return items;
     }
 }

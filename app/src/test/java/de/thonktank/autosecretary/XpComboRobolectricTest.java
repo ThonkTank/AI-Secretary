@@ -114,7 +114,7 @@ public final class XpComboRobolectricTest {
                         comboWrites.incrementAndGet();
                     if (sql.startsWith("SELECT") && sql.contains("FROM combo_progress"))
                         comboReadBinds.add(args.size());
-                    if (sql.startsWith("SELECT") && sql.contains("FROM reward_bookings WHERE effectiveOccurrenceId"))
+                    if (sql.startsWith("SELECT") && sql.contains("FROM reward_bookings"))
                         ledgerReads.incrementAndGet();
                     if ((sql.startsWith("SELECT") || sql.startsWith("WITH")) && sql.contains("FROM occurrences"))
                         occurrenceReads.incrementAndGet();
@@ -1012,7 +1012,7 @@ public final class XpComboRobolectricTest {
                     "question", 1, "user", "Was steht heute noch an?", 0)), () -> {
                 var snapshot = preparation.readCurrent();
                 assertEquals(today, snapshot.date());
-                return AssistantDay.from(snapshot.dashboard(), snapshot.date(), null);
+                return AssistantDay.from(snapshot, null);
             }));
             String reply = new AgentJsonCodec().response(chat.get(10, TimeUnit.SECONDS)).message;
             assertFalse(todayRead.isDone());
@@ -1034,7 +1034,7 @@ public final class XpComboRobolectricTest {
             PendingIntent currentAlarm = timerAlarm(context, currentTimer);
             assertTrue(hasAlarm(alarms, currentAlarm));
 
-            var queue = AssistantDay.from(commands.loadDashboard.execute(today), today, null);
+            var queue = AssistantDay.from(AgendaReference.all(commands.loadDashboard.execute(today), today), null);
             assertFalse(queue.items.isEmpty());
             StringBuilder expected = new StringBuilder("Heute ist noch offen:");
             for (var item : queue.items) {

@@ -34,9 +34,12 @@ public final class TaskScheduleService {
     }
 
     /** Uses the task snapshot already read in the caller's create/edit transaction. */
-    public void sync(TaskId id, TaskSchedule current, TaskDefinition definition) {
+    public void sync(TaskId id, List<TaskScheduleEntry> current, TaskDefinition definition) {
         Map<TaskSlot, TaskScheduleEntry> existing = new EnumMap<>(TaskSlot.class);
-        for (TaskScheduleEntry entry : current.placements(id)) existing.put(entry.slot, entry);
+        for (TaskScheduleEntry entry : current) {
+            if (!entry.taskId.equals(id)) throw new IllegalArgumentException("Foreign placement");
+            existing.put(entry.slot, entry);
+        }
         List<TaskScheduleEntry> additions = new ArrayList<>();
         for (TaskSlot slot : TaskSchedule.desiredSlots(definition)) {
             if (existing.remove(slot) == null)

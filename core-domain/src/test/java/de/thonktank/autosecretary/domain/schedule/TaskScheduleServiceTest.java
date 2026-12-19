@@ -75,7 +75,7 @@ public final class TaskScheduleServiceTest {
         store.transactions.inTransaction(() -> {
             var current = new TaskSchedule(store.catalog.scheduleEntries(routine.id));
             new TaskScheduleService(store.catalog, store.today, store.transactions, () -> "unused")
-                    .sync(routine.id, current, TaskDefinition.basic("routine", TaskSlot.MORNING,
+                    .sync(routine.id, current.placements(routine.id), TaskDefinition.basic("routine", TaskSlot.MORNING,
                             Recurrence.DAILY, 1, 0, List.of()));
             return null;
         });

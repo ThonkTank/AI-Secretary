@@ -111,6 +111,19 @@ public final class FlowTileGraphTest {
         assertEquals(Arrays.asList(link("a", "x"), link("x", "b")), before.links);
     }
 
+    @Test public void movingAJoinKeepsExistingPathsAndSkipsRedundantBridgesInOrder() {
+        var graph = new FlowTileGraph(Arrays.asList("a", "b", "join", "x", "y", "z", "target"),
+                Arrays.asList(link("a", "join"), link("b", "join"), link("b", "a"),
+                        link("join", "x"), link("join", "y"), link("join", "z"),
+                        link("x", "y"), link("b", "z")));
+        var moved = graph.place("join", "target", Placement.AFTER, false);
+        assertEquals(Arrays.asList(link("b", "a"), link("x", "y"), link("b", "z"),
+                link("a", "x"), link("a", "z"), link("target", "join")), moved.links);
+        assertEquals(java.util.Set.of("b", "a", "x", "y", "z"), moved.reachableIds("b"));
+        assertThrows(UnsupportedOperationException.class, () -> moved.reachableIds("b").clear());
+        assertThrows(FlowDefinitionException.class, () -> moved.reachableIds("missing"));
+    }
+
     @Test public void movingBranchDoesNotMoveItsJoin() {
         FlowTileGraph result = dinner().place("k", "d", Placement.AFTER, true);
         assertEquals(Collections.singletonList("d"), result.predecessors("k"));

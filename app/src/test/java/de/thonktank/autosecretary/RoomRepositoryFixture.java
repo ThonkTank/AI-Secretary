@@ -2,6 +2,7 @@ package de.thonktank.autosecretary;
 
 import java.util.List;
 import java.time.LocalDate;
+import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 
@@ -25,7 +26,6 @@ import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
@@ -33,7 +33,7 @@ import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 final class RoomRepositoryFixture {
     final CatalogRepository catalog;
     final StepRepository steps;
-    final TodayRepository today;
+    final RoomTodayRepository today;
     final TodayPlacementRepository placements;
     final FlowRepository flows;
     final TransactionRunner transactions;
@@ -59,6 +59,10 @@ final class RoomRepositoryFixture {
     /** Seed historical evidence independently of the current balance. */
     void insertBookingRow(RewardBooking booking) {
         history.insertRewardBooking(RewardBookingEntity.fromDomain(booking));
+    }
+
+    CapacityResource findCapacityResource(String id) {
+        return flows.capacityResourcesFor(List.of(id)).stream().findFirst().orElse(null);
     }
 
     List<Occurrence> allOccurrences() {

@@ -148,10 +148,7 @@ public final class SecretaryConversation {
         Supplier<AssistantDay> day = new Supplier<>() {
             private AssistantDay snapshot;
             @Override public AssistantDay get() {
-                if (snapshot == null) {
-                    CurrentDayPreparation.Snapshot prepared = currentDay.readCurrent();
-                    snapshot = AssistantDay.from(prepared.dashboard(), prepared.date(), selectedKey);
-                }
+                if (snapshot == null) snapshot = AssistantDay.from(currentDay.readCurrent(), selectedKey);
                 return snapshot;
             }
         };

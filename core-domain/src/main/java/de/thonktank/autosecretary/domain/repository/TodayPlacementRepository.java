@@ -2,6 +2,7 @@ package de.thonktank.autosecretary.domain.repository;
 
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
+import de.thonktank.autosecretary.domain.today.TodayQueue;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -9,6 +10,7 @@ import java.util.Set;
 
 /** Queue placement, visibility and resumption markers for Today's existing executions. */
 public interface TodayPlacementRepository {
+    TodayQueue.AccumulatedSlots endedSlots(LocalDate day);
     List<TaskResumption> resumptions();
     /** Only step markers of the specified open occurrence, including skipped and returned steps. */
     List<TaskResumption> stepResumptions(String occurrenceId);

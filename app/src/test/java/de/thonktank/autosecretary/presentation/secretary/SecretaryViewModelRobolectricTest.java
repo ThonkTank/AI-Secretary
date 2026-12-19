@@ -309,7 +309,7 @@ public final class SecretaryViewModelRobolectricTest {
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Wasser trinken")));
         app.catalog.create.execute(TaskDefinition.basic("Abendroutine",
                 TaskSlot.EVENING, Recurrence.DAILY, 1, 0, List.of("Lesen", "Aufräumen")));
-        assertTrue(AssistantDay.from(app.today.loadDashboard.execute(DATE), DATE, null).items.isEmpty());
+        assertTrue(AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(DATE), DATE), null).items.isEmpty());
 
         startDayViewModel();
         owner.send("Was steht heute noch an?", null);
@@ -325,7 +325,7 @@ public final class SecretaryViewModelRobolectricTest {
         Occurrence previous = repository.today.openOccurrence(task, TaskSlot.MORNING);
         assertNotNull(previous);
         app.today.occurrences.completeOccurrence(previous.id);
-        assertTrue(AssistantDay.from(app.today.loadDashboard.execute(DATE), DATE, null).items.isEmpty());
+        assertTrue(AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(DATE), DATE), null).items.isEmpty());
 
         startDayViewModel();
         CountDownLatch entered = new CountDownLatch(1);
@@ -361,7 +361,7 @@ public final class SecretaryViewModelRobolectricTest {
         assertTrue(state.error, state.error.isEmpty());
         assertEquals(2, state.messages.size());
         String actual = state.messages.get(1).body;
-        AssistantDay beforeReference = AssistantDay.from(app.today.loadDashboard.execute(date), date, null);
+        AssistantDay beforeReference = AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(date), date), null);
 
         // Only after capturing the isolated chat reply, establish the reference with the
         // existing application use cases in their normal preparation order.
@@ -369,7 +369,7 @@ public final class SecretaryViewModelRobolectricTest {
         app.today.materializeDue.execute();
         app.today.applyComboDecay.execute();
         app.flows.activateReadyFlows.execute();
-        AssistantDay expected = AssistantDay.from(app.today.loadDashboard.execute(date), date, null);
+        AssistantDay expected = AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(date), date), null);
         assertFalse("Fixture must have open tasks after preparation", expected.items.isEmpty());
         StringBuilder answer = new StringBuilder("Heute ist noch offen:");
         for (AssistantDay.Item item : expected.items) {

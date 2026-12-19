@@ -12,9 +12,9 @@ import java.util.Set;
 public interface FlowRepository {
     List<CapacityResource> capacityResources();
     List<CapacityResource> capacityResourcesFor(List<String> ids);
-    CapacityResource findCapacityResource(String id);
     void putCapacityResource(CapacityResource resource);
     void deleteCapacityResource(String id);
+    /** At most one pending candidate per task, seed step and slot. An existing offer wins. */
     boolean insertFlowCandidate(FlowCandidate candidate);
     FlowCandidate findFlowCandidate(String id);
     /** Pending candidates and all previously started runs, including completed and cancelled ones. */
@@ -23,7 +23,5 @@ public interface FlowRepository {
     List<FlowCandidate> flowCandidates(TaskId taskId);
     void deleteFlowCandidate(String id);
     void insertPlacementIfAbsent(FlowTaskSheetPlacement placement);
-    FlowTaskSheetPlacement findFlowTaskSheetPlacement(TaskId taskId,
-                                                      de.thonktank.autosecretary.domain.model.TaskSlot slot);
     List<FlowTaskSheetPlacement> flowTaskSheetPlacementsFor(Set<TaskId> taskIds);
 }

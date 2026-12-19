@@ -1,7 +1,7 @@
 package de.thonktank.autosecretary.agent;
 
-import de.thonktank.autosecretary.domain.model.Dashboard;
-import de.thonktank.autosecretary.domain.today.TodayQueue;
+import de.thonktank.autosecretary.domain.today.TodayAgenda;
+
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -31,17 +31,13 @@ public final class AssistantDay {
         }
     }
 
-    public static AssistantDay from(Dashboard dashboard, LocalDate date, String selectedKey) {
+    public static AssistantDay from(TodayAgenda agenda, String selectedKey) {
         List<Item> entries = new ArrayList<>();
-        for (TodayQueue.Entry row : TodayQueue.visible(dashboard, date)) {
+        for (var row : agenda.items) {
             List<String> steps = new ArrayList<>();
-            if (row.sheet != null) {
-                for (var entry : row.sheet.entries) steps.add(entry.title);
-            } else {
-                for (var step : row.task.steps) if (!step.done) steps.add(step.text);
-            }
-            entries.add(new Item(row.key(), row.title(), steps));
+            for (var step : row.steps) if (!step.done) steps.add(step.title);
+            entries.add(new Item(row.key, row.title, steps));
         }
-        return new AssistantDay(date, entries, selectedKey);
+        return new AssistantDay(agenda.date(), entries, selectedKey);
     }
 }

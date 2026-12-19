@@ -3,25 +3,26 @@ package de.thonktank.autosecretary.domain.usecase;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.domain.model.DashboardTask;
-import de.thonktank.autosecretary.domain.model.FlowTaskSheet;
-import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
+import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
+import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.DashboardReader;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
-import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+import de.thonktank.autosecretary.domain.today.TodayAgenda;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
+import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -54,13 +55,42 @@ public final class LoadDashboard {
         return transactions.inTransaction(() -> read(today));
     }
 
+    public TodayAgenda agenda(LocalDate day) {
+        return transactions.inTransaction(() -> select(day).all());
+    }
+
+    public TodayAgenda.Focus focus(LocalDate day) {
+        return transactions.inTransaction(() -> select(day).focus());
+    }
+
+    private AgendaSelection select(LocalDate day) {
+        List<Occurrence> open = today.openOccurrences();
+        var tasks = dashboardTasks(catalog.queueExtras(), open, Collections.emptyList());
+        var selected = new DashboardSelection(open, tasks, placements.endedSlots(day));
+        var graph = graphSheets.prepare(day, tasks).actions();
+        var conditions = primaryPlacements(selected.conditions(tasks, graph.sheets));
+        return new AgendaSelection(day, selected.primary, tasks, conditions, graph, placements, steps);
+    }
+
+    private List<TaskScheduleEntry> primaryPlacements(List<TaskId> ids) {
+        if (ids.isEmpty()) return Collections.emptyList();
+        TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntriesFor(ids));
+        List<TaskScheduleEntry> result = new ArrayList<>();
+        for (TaskId id : ids) result.add(schedule.primary(id));
+        return result;
+    }
+
     private Dashboard read(LocalDate today) {
         List<Occurrence> open = this.today.openOccurrences();
         List<Occurrence> completed = this.today.completedOccurrences(today);
-        Map<TaskId, Task> tasks = dashboardTasks(today, open, completed);
+        Map<TaskId, Task> tasks = dashboardTasks(catalog.dashboardExtras(today), open, completed);
+        var slots = new TodayQueue.AccumulatedSlots();
+        for (Occurrence row : completed)
+            if (row.state == OccurrenceState.ENDED_FOR_TODAY) slots.ended(row.taskId.value, row.slot);
+        var selected = new DashboardSelection(open, tasks, slots);
         List<String> taskOccurrenceIds = new ArrayList<>();
-        for (Occurrence row : open)
-            if (visibleOpenTask(row, tasks.get(row.taskId))) taskOccurrenceIds.add(row.id);
+        for (var row : selected.primary) taskOccurrenceIds.add(row.id);
+        for (var row : selected.additional) taskOccurrenceIds.add(row.id);
         for (Occurrence row : completed)
             if (row.kind != OccurrenceKind.FLOW_STEP) taskOccurrenceIds.add(row.id);
         Map<String, List<OccurrenceStep>> steps = OccurrenceStep.byOccurrence(this.steps.occurrenceStepsFor(taskOccurrenceIds));
@@ -78,69 +108,28 @@ public final class LoadDashboard {
 
         List<DashboardTask> additional = new ArrayList<>();
         List<DashboardTask> result = new ArrayList<>();
-        Set<TaskId> included = new HashSet<>();
-        open.sort(Comparator.comparing((Occurrence value) -> value.scheduledOn)
-                .thenComparingInt(value -> value.sortOrder).thenComparing(value -> value.id));
-        Map<String, Integer> openCounts = new HashMap<>();
-        Set<TaskId> openTasks = new HashSet<>();
-        Set<String> flowOpenSlots = new HashSet<>();
-        for (Occurrence occurrence : open) {
-            String key = occurrence.taskId.value + '|' + occurrence.slot.name();
-            if (occurrence.kind == OccurrenceKind.FLOW_STEP) {
-                flowOpenSlots.add(key);
-                continue;
-            }
-            openTasks.add(occurrence.taskId);
-            openCounts.put(key, openCounts.getOrDefault(key, 0) + 1);
+        for (var row : selected.primary) {
+            Task task = tasks.get(row.taskId);
+            result.add(item(task, row, steps, rewards, false, selected.backlog(row, task), false));
         }
-        var accumulatedSlots = new TodayQueue.AccumulatedSlots();
-        for (Occurrence occurrence : completed)
-            if (occurrence.state == de.thonktank.autosecretary.domain.model.OccurrenceState.ENDED_FOR_TODAY)
-                accumulatedSlots.ended(occurrence.taskId.value, occurrence.slot);
-        for (FlowTaskSheet sheet : graph.sheets) included.add(sheet.task.id);
-        for (Occurrence occurrence : open) {
-            Task task = tasks.get(occurrence.taskId);
-            if (!visibleOpenTask(occurrence, task)) continue;
-            String key = occurrence.taskId.value + '|' + occurrence.slot.name();
-            if (!accumulatedSlots.include(task.id.value, occurrence.slot, task.missedOccurrenceMode)) {
-                additional.add(item(task, occurrence, steps, rewards, false, 0, false));
-                continue;
-            }
-            int backlog = task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
-                    ? Math.max(0, openCounts.getOrDefault(key, 1) - 1) : 0;
-            result.add(item(task, occurrence, steps, rewards, false, backlog, false));
-            included.add(task.id);
-        }
-        // An ongoing condition can still be actionable alongside its completed history.
-        List<TaskId> withoutOccurrence = new ArrayList<>();
-        for (Task task : tasks.values())
-            if (task.ongoing && !task.conditionText.isEmpty() && !task.archived
-                    && !task.conditionDone && !included.contains(task.id))
-                withoutOccurrence.add(task.id);
-        for (Occurrence occurrence : completed) {
-            if (occurrence.kind == OccurrenceKind.FLOW_STEP) continue;
-            Task task = tasks.get(occurrence.taskId);
+        for (var row : selected.additional)
+            additional.add(item(tasks.get(row.taskId), row, steps, rewards, false, 0, false));
+
+        List<TaskId> withoutOccurrence = selected.conditions(tasks, graph.sheets);
+        Set<TaskId> history = new HashSet<>();
+        for (var row : completed) {
+            if (row.kind == OccurrenceKind.FLOW_STEP) continue;
+            Task task = tasks.get(row.taskId);
             if (task == null) continue;
-            String key = occurrence.taskId.value + '|' + occurrence.slot.name();
-            boolean blocked = switch (UndoQueueConflict.scope(occurrence, task)) {
-                case NONE -> false;
-                case TASK -> openTasks.contains(task.id);
-                case SLOT -> openCounts.containsKey(key);
-                case SLOT_INCLUDING_FLOW -> openCounts.containsKey(key) || flowOpenSlots.contains(key);
-            };
-            result.add(item(task, occurrence, steps, rewards, true, 0, !blocked));
-            included.add(task.id);
+            result.add(item(task, row, steps, rewards, true, 0, selected.canUndo(row, task)));
+            history.add(task.id);
         }
         for (Task task : tasks.values())
-            if (task.archived && today.equals(task.lastCompletedOn) && !included.contains(task.id))
+            if (task.archived && today.equals(task.lastCompletedOn) && !history.contains(task.id))
                 withoutOccurrence.add(task.id);
-        if (!withoutOccurrence.isEmpty()) {
-            TaskSchedule schedule = new TaskSchedule(catalog.scheduleEntriesFor(withoutOccurrence));
-            for (TaskId id : withoutOccurrence) {
-                Task task = tasks.get(id);
-                result.add(new DashboardTask(task, null, new ArrayList<>(), task.archived,
-                        schedule.primary(id).slot));
-            }
+        for (var placement : primaryPlacements(withoutOccurrence)) {
+            Task task = tasks.get(placement.taskId);
+            result.add(new DashboardTask(task, null, Collections.emptyList(), task.archived, placement.slot));
         }
         result.sort(Comparator.comparingInt((DashboardTask item) -> item.done ? 1 : 0)
                 .thenComparing(item -> item.occurrence == null
@@ -154,10 +143,10 @@ public final class LoadDashboard {
                 this.placements.todayPlacements(), this.placements.hiddenToday(today), additional, this.placements.resumptions());
     }
 
-    private Map<TaskId, Task> dashboardTasks(LocalDate today, List<Occurrence> open,
+    private Map<TaskId, Task> dashboardTasks(List<Task> extras, List<Occurrence> open,
                                               List<Occurrence> completed) {
         Map<TaskId, Task> tasks = new HashMap<>();
-        for (Task task : catalog.dashboardExtras(today)) tasks.put(task.id, task);
+        for (Task task : extras) tasks.put(task.id, task);
         Set<TaskId> referenced = new HashSet<>();
         for (Occurrence row : open)
             if (row.kind != OccurrenceKind.FLOW_STEP) referenced.add(row.taskId);
@@ -166,11 +155,6 @@ public final class LoadDashboard {
         referenced.removeAll(tasks.keySet());
         for (Task task : catalog.tasksFor(new ArrayList<>(referenced))) tasks.put(task.id, task);
         return tasks;
-    }
-
-    private static boolean visibleOpenTask(Occurrence row, Task task) {
-        return row.kind != OccurrenceKind.FLOW_STEP && task != null && !task.archived
-                && !task.conditionDone && task.kind != TaskKind.FLOW;
     }
 
     private static DashboardTask item(Task task, Occurrence occurrence,

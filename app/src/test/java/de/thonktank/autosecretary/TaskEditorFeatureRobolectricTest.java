@@ -63,6 +63,29 @@ public final class TaskEditorFeatureRobolectricTest {
 
     @After public void tearDown() { database.close(); }
 
+    @Test public void editingStepsWritesOnlyTheChangedAddedAndRemovedTemplates() {
+        var create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        TaskId id = create.execute(TaskDefinition.basic("Liste", TaskSlot.MORNING, Recurrence.DAILY,
+                1, 0, List.of("Bleibt", "Alt", "Entfällt")));
+        var before = repository.steps.templates(id);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TEMP TRIGGER unchanged BEFORE UPDATE ON task_steps WHEN OLD.position=0 "
+                + "BEGIN SELECT RAISE(ABORT, 'unexpected template write'); END");
+        var changed = de.thonktank.autosecretary.testing.StepTestFixtures.definition(
+                before.get(1).id, 1, "Neu", 0, StepAmount.repetitions(5), "Notiz");
+        var added = before.get(2).definition().withIdentity(null, 2);
+        new UpdateTask(repository.catalog, repository.steps, repository.today, repository.transactions, ids, clock)
+                .execute(id, definition("Liste", Recurrence.DAILY, 0, TaskBoundKind.FOREVER, null,
+                        List.of(before.get(0).definition(), changed, added)));
+        var after = repository.steps.templates(id);
+        assertEquals(3, after.size());
+        assertEquals(before.get(0).definition(), after.get(0).definition());
+        assertEquals(changed, after.get(1).definition());
+        assertFalse(before.get(2).id.equals(after.get(2).id));
+        assertEquals(added.withIdentity(after.get(2).id, 2), after.get(2).definition());
+    }
+
     @Test public void multipleTimesMaterializeDistinctIdempotentOccurrencesAndRespectCount() {
         TaskDefinition definition = new TaskDefinition("Katze", 15, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,

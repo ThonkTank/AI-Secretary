@@ -94,31 +94,9 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
         return true;
     }
 
-    @Override public int allocateExecutionSequence(String runId, long now) {
-        requireIdentity(runId); requireTime(now);
-        int allocated;
-        try (Cursor row = database().query("SELECT nextExecutionSequence, "
-                + "(SELECT COALESCE(MAX(flowExecutionSequence),0) FROM occurrences WHERE flowRunId=r.id) "
-                + "FROM step_flow_runs r WHERE id=? AND collected=0 AND cancelled=0", new Object[]{runId})) {
-            if (!row.moveToFirst()) throw new IllegalStateException("No active flow execution to attach an occurrence to");
-            int next = Math.toIntExact(row.getLong(0));
-            if (next < 0) throw new IllegalArgumentException("Flow execution metadata is invalid");
-            allocated = Math.toIntExact(Math.max(next, Math.addExact(row.getLong(1), 1L)));
-        }
-        // Older counters can lag behind retained history. Also respect the actual unique key
-        // if a legacy row's sequence metadata differs; never replace its history or children.
-        while (hasExecutionKey(runId, allocated)) allocated = Math.addExact(allocated, 1);
-        int next = Math.addExact(allocated, 1);
-        database().execSQL("UPDATE step_flow_runs SET nextExecutionSequence=?,updatedAtEpochMillis=? WHERE id=?",
-                new Object[]{next, now, runId});
-        return allocated;
-    }
-
-    private boolean hasExecutionKey(String runId, int sequence) {
-        try (Cursor existing = database().query("SELECT 1 FROM occurrences WHERE sourceKey=?",
-                new Object[]{"flow-step:" + runId + ':' + sequence})) {
-            return existing.moveToFirst();
-        }
+    @Override public Map<String, Allocation> allocateExecutions(Map<String, Demand> byRun) {
+        for (String id : byRun.keySet()) requireIdentity(id);
+        return new FlowExecutionAllocator(database()).reserve(byRun);
     }
 
     private SupportSQLiteDatabase database() {

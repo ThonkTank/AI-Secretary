@@ -39,37 +39,13 @@ public final class RoomStepRepository implements StepRepository {
         this.transactions = transactions;
     }
 
-    @Override public de.thonktank.autosecretary.domain.model.StepNote findNote(String stepId) {
-        OccurrenceStepEntity step = dao.occurrenceStep(stepId);
-        if (step != null) return new de.thonktank.autosecretary.domain.model.StepNote(step.id, step.text, step.note);
-        GraphRunStepEntity graph = dao.graphStep(stepId);
-        if (graph != null) return new de.thonktank.autosecretary.domain.model.StepNote(graph.id, graph.text, graph.note);
-        TaskStepEntity template = dao.template(stepId);
-        return template == null ? null : new de.thonktank.autosecretary.domain.model.StepNote(template.id, template.text, template.note);
-    }
-
-    @Override public boolean updateNote(String stepId, String note) {
-        OccurrenceStepEntity step = dao.occurrenceStep(stepId);
-        if (step != null) {
-            dao.updateOccurrenceNote(step.id, note);
-            if (step.sourceTemplateId != null) dao.updateTemplateNote(step.sourceTemplateId, note);
-            if (step.flowRunStepId != null) dao.updateGraphStepNote(step.flowRunStepId, note);
-            return true;
-        }
-        GraphRunStepEntity graph = dao.graphStep(stepId);
-        if (graph == null) return dao.updateTemplateNote(stepId, note) == 1;
-        dao.updateGraphStepNote(graph.id, note);
-        dao.updateRuntimeOccurrenceNote(graph.id, note);
-        dao.updateTemplateNote(graph.sourceTemplateId, note);
-        return true;
-    }
-
     @Override public void insertTemplates(List<TaskStepTemplate> steps) {
         if (!steps.isEmpty()) dao.insertTemplates(templateEntities(steps));
     }
 
-    @Override public void upsertTemplates(List<TaskStepTemplate> steps) {
-        if (!steps.isEmpty()) dao.upsertTemplates(templateEntities(steps));
+    @Override public void updateTemplates(List<TaskStepTemplate> steps) {
+        if (!steps.isEmpty() && dao.updateTemplates(templateEntities(steps)) != steps.size())
+            throw new IllegalStateException("Missing step template during update");
     }
 
     private List<TaskStepEntity> templateEntities(List<TaskStepTemplate> steps) {
@@ -78,13 +54,10 @@ public final class RoomStepRepository implements StepRepository {
         return entities;
     }
 
-    @Override public void updateTemplate(TaskStepTemplate template) {
-        dao.updateTemplate(mapper.toEntity(template));
+    @Override public void deleteTemplates(List<String> ids) {
+        for (int i = 0; i < ids.size(); i += RoomIdQueries.LIMIT)
+            dao.deleteTemplates(ids.subList(i, Math.min(i + RoomIdQueries.LIMIT, ids.size())));
     }
-
-    @Override public void deleteTemplates(TaskId taskId) { dao.deleteTemplates(taskId.value); }
-
-    @Override public void deleteTemplate(String id) { dao.deleteTemplate(id); }
 
     @Override public List<TaskStepTemplate> templates(TaskId taskId) {
         return mapTemplates(dao.templates(taskId.value));
@@ -152,6 +125,25 @@ public final class RoomStepRepository implements StepRepository {
     @Override public List<OccurrenceStep> occurrenceStepsFor(List<String> occurrenceIds) {
         if (occurrenceIds.isEmpty()) return new ArrayList<>();
         return mapOccurrenceSteps(idQueries.byId(occurrenceIds, dao::occurrenceStepsFor));
+    }
+
+    @Override public Map<String, List<OccurrenceStep>> carrySources(List<String> ids) {
+        List<OccurrenceStepEntity> open = new ArrayList<>();
+        Map<String, List<OccurrenceStep>> sources = new LinkedHashMap<>();
+        for (var row : idQueries.byId(ids, dao::carrySources)) {
+            if (row.step == null) sources.put(row.sourceId, java.util.Collections.emptyList());
+            else open.add(row.step);
+        }
+        sources.putAll(OccurrenceStep.byOccurrence(mapOccurrenceSteps(open)));
+        return sources;
+    }
+
+    @Override public Map<String, List<OpenStepOrder.Entry>> retainedStepOrders(List<String> ids) {
+        Map<String, List<OpenStepOrder.Entry>> result = new LinkedHashMap<>();
+        for (var row : idQueries.byId(ids, dao::retainedStepOrders))
+            result.computeIfAbsent(row.occurrenceId, ignored -> new ArrayList<>())
+                    .add(new OpenStepOrder.Entry(row.id, row.sourceTemplateId, row.position, row.tieOrder));
+        return result;
     }
 
     @Override public Set<String> openFlowOfferIds(List<String> runtimeStepIds) {

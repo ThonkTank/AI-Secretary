@@ -6,17 +6,29 @@ import java.util.*;
 
 /** Shared order and visibility for app, widget and movement commands. */
 public final class TodayQueue {
-    private final Dashboard dashboard;
+    private final Set<String> hidden;
+    private final List<TaskResumption> holds;
     private final LocalDate date;
     private final List<Entry> canonical;
     private final Map<String, TodayPlacement> placements;
 
     /** Sort once per dashboard so the overview and its hidden entries use the same positions. */
     public TodayQueue(Dashboard dashboard, LocalDate date) {
-        this.dashboard = dashboard;
+        this(date, dashboard.tasks, dashboard.flowTaskSheets, dashboard.todayPlacements,
+                dashboard.hiddenToday, dashboard.resumptions);
+    }
+
+    /** Only entries with active step holds require step details to decide visibility. */
+    public TodayQueue(LocalDate date, List<DashboardTask> tasks, List<FlowTaskSheet> sheets,
+                      List<TodayPlacement> saved, Set<String> hidden, List<TaskResumption> holds) {
         this.date = date;
-        placements = placementsByKey(dashboard.todayPlacements);
-        canonical = ordered(entries(dashboard), placements, date);
+        this.hidden = hidden;
+        this.holds = holds;
+        placements = placementsByKey(saved);
+        List<Entry> entries = new ArrayList<>();
+        for (DashboardTask task : tasks) if (!task.done) entries.add(new Entry(task));
+        for (FlowTaskSheet sheet : sheets) entries.add(new Entry(sheet));
+        canonical = ordered(entries, placements, date);
     }
 
     /** ACCUMULATE exposes the oldest open occurrence per task and slot, unless that slot was ended today. */
@@ -34,6 +46,15 @@ public final class TodayQueue {
         public boolean include(String taskId, TaskSlot slot, MissedOccurrenceMode mode) {
             return mode != MissedOccurrenceMode.ACCUMULATE || occupy(taskId, slot);
         }
+    }
+
+    /** Only step-level holds can make a row depend on its open step identities. */
+    public static Set<String> heldOccurrences(List<TaskResumption> holds, LocalDate day) {
+        Set<String> owners = new HashSet<>();
+        for (var hold : holds)
+            if (hold.kind() == TodayPlacement.Kind.OCCURRENCE && hold.isHeldOn(day) && !hold.isWholeExecution())
+                owners.add(hold.ownerId());
+        return owners;
     }
 
     /** The ordering fields needed by movement commands. Open step IDs are consulted only for held rows. */
@@ -130,19 +151,12 @@ public final class TodayQueue {
     }
 
     public List<Entry> visible() {
-        return project(canonical, dashboard.hiddenToday, dashboard.resumptions, date, false, Entry::withoutHeldSteps);
+        return project(canonical, hidden, holds, date, false, Entry::withoutHeldSteps);
     }
 
     public List<Entry> hidden() {
-        if (dashboard.hiddenToday.isEmpty()) return Collections.emptyList();
-        return project(canonical, dashboard.hiddenToday, Collections.emptyList(), date, true, Entry::withoutHeldSteps);
-    }
-
-    private static List<Entry> entries(Dashboard dashboard) {
-        List<Entry> entries = new ArrayList<>();
-        for (DashboardTask task : dashboard.tasks) if (!task.done) entries.add(new Entry(task));
-        for (FlowTaskSheet sheet : dashboard.flowTaskSheets) entries.add(new Entry(sheet));
-        return entries;
+        if (hidden.isEmpty()) return Collections.emptyList();
+        return project(canonical, hidden, Collections.emptyList(), date, true, Entry::withoutHeldSteps);
     }
 
     public static Map<String, TodayPlacement> placementsByKey(List<TodayPlacement> values) {

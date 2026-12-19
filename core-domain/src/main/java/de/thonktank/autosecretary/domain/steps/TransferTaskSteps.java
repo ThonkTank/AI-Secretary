@@ -78,7 +78,7 @@ public final class TransferTaskSteps {
             reparent(accounts, first.id, target.id);
             if (swap) reparent(accounts, anchor.id, source.id);
         }
-        for (TaskStepTemplate template : plan.templates) steps.updateTemplate(template);
+        steps.updateTemplates(plan.templates);
         for (ComboProgress account : accounts) today.putCombo(account);
         for (var change : plan.positions) {
             steps.relocateOccurrenceStep(change.stepId, change.occurrenceId, change.position);

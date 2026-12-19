@@ -58,7 +58,6 @@ public final class TaskManagementViewModel extends ViewModel {
     private static final String SAVED_REQUEST_SEQUENCE = "all_tasks_request_sequence";
 
     private final UpdateTask update;
-    private final TaskCatalogQuery catalog;
     private final MoveScheduleEntry moveSchedule;
     private final TransferTaskSteps transferSteps;
     private final DeleteTask deleteTask;
@@ -83,7 +82,6 @@ public final class TaskManagementViewModel extends ViewModel {
                       ExecutorService worker, PresentationInvalidationSource invalidations,
                       Executor collectionExecutor, AppNavigator navigator, TaskListStateOwner taskList) {
         this.taskList = taskList;
-        this.catalog = catalog;
         this.update = update;
         this.moveSchedule = moveSchedule;
         this.transferSteps = transferSteps;
@@ -272,8 +270,7 @@ public final class TaskManagementViewModel extends ViewModel {
     private void updatePresentation(PresentationChange change) {
         synchronized (lock) {
             TaskManagementPresentationState presentation = change.apply(current.content.presentation);
-            current = current.withContent(TaskManagementUiState.from(current.content.catalog,
-                    presentation));
+            current = current.withContent(current.content.withPresentation(presentation));
             savedState.set(SAVED_PRESENTATION, savedStateAdapter.encode(presentation));
             state.setValue(current);
         }

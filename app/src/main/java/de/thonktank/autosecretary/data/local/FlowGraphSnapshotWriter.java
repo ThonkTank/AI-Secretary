@@ -118,21 +118,14 @@ final class FlowGraphSnapshotWriter {
         return values;
     }
 
-    /** Serialize the frozen graph payload directly; never create an old linear snapshot to write it. */
     private static void putPrescription(ContentValues values, StepPrescription prescription) {
-        StepAmount amount = prescription.amount;
-        values.put("amountKind", amount.kind().storageCode());
-        values.putNull("plannedSets"); values.putNull("plannedReps"); values.putNull("plannedDurationSeconds");
-        if (amount instanceof StepAmount.SetsReps) {
-            values.put("plannedSets", ((StepAmount.SetsReps) amount).sets);
-            values.put("plannedReps", ((StepAmount.SetsReps) amount).repetitions);
-        } else if (amount instanceof StepAmount.Repetitions) {
-            values.put("plannedReps", ((StepAmount.Repetitions) amount).repetitions);
-        } else if (amount instanceof StepAmount.Duration) {
-            values.put("plannedDurationSeconds", ((StepAmount.Duration) amount).seconds);
-        }
-        values.put("restTimerMode", prescription.rest.mode.name());
-        values.put("restTimerSeconds", prescription.rest.customSeconds);
+        var stored = new StoredPrescription(prescription);
+        values.put("amountKind", stored.kind);
+        values.put("plannedSets", stored.sets);
+        values.put("plannedReps", stored.repetitions);
+        values.put("plannedDurationSeconds", stored.durationSeconds);
+        values.put("restTimerMode", stored.restMode);
+        values.put("restTimerSeconds", stored.restSeconds);
     }
 
     private void requireTransaction(long now) {

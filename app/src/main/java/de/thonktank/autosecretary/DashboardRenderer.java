@@ -58,6 +58,7 @@ public final class DashboardRenderer {
     private String selectedKey;
     private TodayUiModel boundDashboard;
     private TaskListCatalog boundCatalog;
+    private Boolean boundOrder;
     private DayPalette boundPalette;
     private final java.util.EnumMap<NavigationDestination, TodayOverviewView.ScrollPosition> listPositions =
             new java.util.EnumMap<>(NavigationDestination.class);
@@ -90,7 +91,9 @@ public final class DashboardRenderer {
                        OptionsScreenState optionsState) {
         if (mounted != shell.navigation) mount(shell.navigation);
         if (shell.navigation.isTaskList()) {
-            bindToday(todayState, shell.palette, taskManagementState == null ? TaskListCatalog.empty() : taskManagementState.listCatalog);
+            bindToday(todayState, shell.palette,
+                    taskManagementState == null ? TaskListCatalog.empty() : taskManagementState.listCatalog,
+                    taskManagementState == null ? null : taskManagementState.presentation.priorityOrder);
         }
         else if (shell.navigation == NavigationDestination.MANAGEMENT)
             taskManagement.bind(taskManagementState, shell.palette, taskManagementActions,
@@ -260,7 +263,7 @@ public final class DashboardRenderer {
         content.addView(completedToday, completedParams);
     }
 
-    private void bindToday(TodayScreenState state, DayPalette palette, TaskListCatalog catalog) {
+    private void bindToday(TodayScreenState state, DayPalette palette, TaskListCatalog catalog, Boolean order) {
         TodayUiModel dashboard = state.today();
         FocusTaskUiModel selected = dashboard.focus;
         String key = selected == null ? null : selected.actionTarget.item.key();
@@ -270,13 +273,14 @@ public final class DashboardRenderer {
         int before = anchor == null ? 0 : windowY(anchor);
         selectedKey = key;
         // Timer and input snapshots retain these immutable list inputs.
-        boolean listChanged = boundDashboard != dashboard || boundCatalog != catalog || boundPalette != palette;
+        boolean listChanged = boundDashboard != dashboard || boundCatalog != catalog || boundPalette != palette
+                || !java.util.Objects.equals(boundOrder, order);
         if (listChanged) {
             boundDashboard = dashboard;
             boundCatalog = catalog;
             boundPalette = palette;
             boolean all = mounted == NavigationDestination.ALL_TASKS;
-            Boolean order = catalog.priorityOrder;
+            boundOrder = order;
             boolean priority = TaskListStateOwner.priorityFor(all, order);
             listRule.setBackgroundColor(UiStyle.alpha(context.getColor(R.color.journal_canopy_edge), .60f));
             listControls.bind(all, order, catalog.filter, palette,

@@ -18,7 +18,6 @@ import de.thonktank.autosecretary.presentation.today.CompletedTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.StepExecutionUiAction;
 import de.thonktank.autosecretary.presentation.today.TaskActionTarget;
-import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.presentation.today.TimelineStepUiModel;
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
@@ -92,11 +91,11 @@ public final class DebugPreviewFixtures {
             PreviewTask call = PreviewTask.named("doctor", "Praxis anrufen").slot(TaskSlot.MIDDAY);
             PreviewTask dinner = PreviewTask.named("dinner", "Abendessen vorbereiten").slot(TaskSlot.EVENING);
             PreviewTask hidden = PreviewTask.named("plants", "Pflanzen gießen");
-            return new TodayUiModel(new XpProgress(70), null, List.of(), List.of(), List.of(),
+            return TodayUiModel.overview(new XpProgress(70), List.of(), List.of(),
                     List.of(gym, laundry, call, dinner).stream()
                             .map(task -> new TodayUiModel.OpenTask(task.timeline(), task.focus(true)))
                             .collect(java.util.stream.Collectors.toList()),
-                    List.of(hidden.timeline())).select(null);
+                    List.of(hidden.timeline()), List.of());
         }
         PreviewTask morning = morning(false, "step".equals(state));
         PreviewTask after = PreviewTask.named("preview-after", "Abgabe Statistik-Übung")
@@ -110,11 +109,11 @@ public final class DebugPreviewFixtures {
         if ("empty".equals(state)) return TodayUiModel.empty();
         if ("later".equals(state)) return today(120, after, morning, laundry, hiddenOne, hiddenTwo);
         if ("complete".equals(state) || "harvested".equals(state)) {
-            return new TodayUiModel(new XpProgress(120), null, List.of(),
+            return TodayUiModel.overview(new XpProgress(120),
                     List.of(morning(true, true).completed()), List.of(),
                     List.of(after, laundry, hiddenOne, hiddenTwo).stream()
                             .map(task -> new TodayUiModel.OpenTask(task.timeline(), task.focus(true)))
-                            .collect(java.util.stream.Collectors.toList()), List.of()).select(null);
+                            .collect(java.util.stream.Collectors.toList()), List.of(), List.of());
         }
         if ("evening".equals(state)) {
             PreviewTask ongoing = PreviewTask.named("preview-ongoing", "Praktikum")
@@ -152,8 +151,7 @@ public final class DebugPreviewFixtures {
                     false, false, index, reward);
             tasks.add(new TodayUiModel.OpenTask(row, detail.build(), java.time.LocalDate.of(2026, 11, 30), false));
         }
-        return new TodayUiModel(new XpProgress(242948), null, List.of(), List.of(),
-                List.of(), tasks, List.of()).select(null);
+        return TodayUiModel.overview(new XpProgress(242948), List.of(), List.of(), tasks, List.of(), List.of());
     }
 
     public static List<CalendarEventSnapshot> referenceCalendar(String state) {
@@ -215,20 +213,18 @@ public final class DebugPreviewFixtures {
             open++;
         }
         FocusTaskUiModel focus = focusSource == null ? null : focusSource.focus(open > 1);
-        List<TimelineItemUiModel> timeline = new ArrayList<>();
         List<TodayUiModel.OpenTask> choices = new ArrayList<>();
         List<CompletedTaskUiModel> completed = new ArrayList<>();
         for (PreviewTask example : examples) {
             if (example.done) completed.add(example.completed());
             else {
                 var row = example.timeline();
-                timeline.add(TimelineItemUiModel.task(row));
                 choices.add(new TodayUiModel.OpenTask(row,
                         example == focusSource ? focus : example.focus(open > 1)));
             }
         }
-        return new TodayUiModel(new XpProgress(xp), focus, timeline, completed,
-                List.of(), choices, List.of());
+        var overview = TodayUiModel.overview(new XpProgress(xp), completed, List.of(), choices, List.of(), List.of());
+        return focus == null ? overview : overview.select(focus.actionTarget.item.key());
     }
 
     private static final class PreviewTask {

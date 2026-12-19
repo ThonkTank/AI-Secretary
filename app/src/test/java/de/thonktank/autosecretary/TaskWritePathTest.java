@@ -75,7 +75,7 @@ public final class TaskWritePathTest {
         repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry("morning", id, TaskSlot.MORNING, 1024)));
         TaskDefinition opened = app.catalog.loadAgentTaskCatalog.execute(List.of(id)).get(0).definition;
         app.catalog.saveTaskConfiguration.updateOnce("editor", id, opened, definition("Editor"));
-        assertEquals("Abnahme erfolgt", app.catalog.loadTaskDetails.execute(id).condition);
+        assertEquals("Abnahme erfolgt", app.catalog.loadTaskCatalog.find(id).task.conditionText);
         var snapshot = app.catalog.loadAgentTaskCatalog.execute(List.of(id)).get(0);
         var proposal = new AgentTaskChangeSet("proposal", "Umbenennen", List.of(
                 AgentTaskOperation.update(id, snapshot.fingerprint, definition("Agent"))));
@@ -368,7 +368,7 @@ public final class TaskWritePathTest {
         var data = new de.thonktank.autosecretary.widget.WidgetPresenter.CycleData(
             new de.thonktank.autosecretary.widget.WidgetDashboardMapper(
                 new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(context))
-                .map(app.today.loadDashboard.execute(day), day),
+                .map(app.today.loadDashboard.focus(day)),
             new de.thonktank.autosecretary.calendar.CalendarResult.Success(List.of()),
             DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT),
             day.atTime(LocalTime.NOON).toInstant(java.time.ZoneOffset.UTC));
