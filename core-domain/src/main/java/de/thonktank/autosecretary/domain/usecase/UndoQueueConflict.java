@@ -12,7 +12,7 @@ enum UndoQueueConflict {
 
     static UndoQueueConflict scope(Occurrence occurrence, Task task) {
         if (occurrence.state == OccurrenceState.ENDED_FOR_TODAY)
-            return task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE ? NONE : SLOT_INCLUDING_FLOW;
+            return task.calendar.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE ? NONE : SLOT_INCLUDING_FLOW;
         return switch (occurrence.kind) {
             case SCHEDULED -> SLOT;
             case CONDITION -> TASK;

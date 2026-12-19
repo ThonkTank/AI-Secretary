@@ -772,7 +772,7 @@ public final class TodayPlacementRoomTest {
             assertEquals(original.id, queue().get(0).id);
             assertEquals(5, repository.steps.findOccurrenceStep(first).repetitionProgress.results.get(0).repetitions);
             assertEquals(previousXp, repository.today.xp());
-            assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
+            assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).calendar.nextDueOn);
             var tuesday = repository.steps.occurrenceSteps(original.id);
             assertEquals(List.of("Montag", "Dienstag"),
                     tuesday.stream().map(s -> s.text).collect(Collectors.toList()));
@@ -791,7 +791,7 @@ public final class TodayPlacementRoomTest {
             preparation.prepare();
             assertEquals(List.of(first, second.id), repository.steps.occurrenceSteps(original.id).stream()
                     .map(s -> s.id).collect(Collectors.toList()));
-            assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
+            assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).calendar.nextDueOn);
             assertEquals(1, repository.openComboObligations(
                     ComboProgress.stepOwner(second.sourceTemplateId), TaskSlot.MORNING).size());
             assertEquals(previousXp, repository.today.xp());
@@ -831,7 +831,7 @@ public final class TodayPlacementRoomTest {
             assertTrue(repository.steps.findOccurrenceStep(first).done);
             assertTrue(repository.steps.findOccurrenceStep(second.id).done);
             assertTrue(repository.openComboObligations(owner, TaskSlot.MORNING).isEmpty());
-            assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
+            assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).calendar.nextDueOn);
             var recollected = app.today.occurrences.collectReadyOccurrence(original.id);
             assertTrue(recollected.xp > 0);
             assertEquals(previousXp + recollected.xp, repository.today.xp());
@@ -885,7 +885,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(1, obligations.size());
         assertEquals(original.id, obligations.get(0).occurrenceId);
         assertEquals(date, obligations.get(0).scheduledOn);
-        assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
+        assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).calendar.nextDueOn);
 
         preparation.prepare();
         assertEquals(original.id, repository.today.openOccurrence(taskId).id);
@@ -894,7 +894,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(List.of(obligations.get(0).id),
                 repository.openComboObligations(owner, TaskSlot.MORNING).stream()
                         .map(o -> o.id).collect(Collectors.toList()));
-        assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
+        assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).calendar.nextDueOn);
         assertEquals(previousXp, repository.today.xp());
     }
 
@@ -939,7 +939,7 @@ public final class TodayPlacementRoomTest {
         var existingBookingIds = repository.today.rewardBookings(original.id).stream()
                 .map(b -> b.id).collect(Collectors.toSet());
         int previousXp = repository.today.xp();
-        assertEquals(Integer.valueOf(3), repository.catalog.findTask(taskId).remainingCount);
+        assertEquals(Integer.valueOf(3), repository.catalog.findTask(taskId).calendar.remainingCount);
 
         date = date.plusDays(1);
         preparation.prepare();
@@ -956,15 +956,15 @@ public final class TodayPlacementRoomTest {
         assertFalse(tuesday.get(3).done);
         assertFalse(tuesday.get(4).done);
         assertEquals(original.id, repository.today.openOccurrence(taskId).id);
-        assertEquals(Integer.valueOf(2), repository.catalog.findTask(taskId).remainingCount);
-        assertEquals(returnOn, repository.catalog.findTask(taskId).nextDueOn);
+        assertEquals(Integer.valueOf(2), repository.catalog.findTask(taskId).calendar.remainingCount);
+        assertEquals(returnOn, repository.catalog.findTask(taskId).calendar.nextDueOn);
         if (whole) assertTrue(queue().isEmpty());
         else assertEquals(List.of(c, interval, tuesday.get(3).id, tuesday.get(4).id),
                 queue().get(0).task.steps.stream().map(s -> s.id).collect(Collectors.toList()));
 
         var retainedIds = tuesday.stream().map(s -> s.id).collect(Collectors.toList());
         preparation.prepare();
-        assertEquals(Integer.valueOf(2), repository.catalog.findTask(taskId).remainingCount);
+        assertEquals(Integer.valueOf(2), repository.catalog.findTask(taskId).calendar.remainingCount);
         date = returnOn;
         preparation.prepare();
         assertEquals(original.id, queue().get(0).id);
@@ -972,8 +972,8 @@ public final class TodayPlacementRoomTest {
                 .map(s -> s.id).collect(Collectors.toList()));
         assertEquals(retainedIds, repository.steps.occurrenceSteps(original.id).stream()
                 .map(s -> s.id).collect(Collectors.toList()));
-        assertEquals(Integer.valueOf(1), repository.catalog.findTask(taskId).remainingCount);
-        assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).nextDueOn);
+        assertEquals(Integer.valueOf(1), repository.catalog.findTask(taskId).calendar.remainingCount);
+        assertEquals(date.plusDays(1), repository.catalog.findTask(taskId).calendar.nextDueOn);
         assertEquals(previousXp, repository.today.xp());
         assertTrue(repository.today.rewardBookings(original.id).stream()
                 .map(b -> b.id).collect(Collectors.toSet()).containsAll(existingBookingIds));
@@ -1117,8 +1117,8 @@ public final class TodayPlacementRoomTest {
                 assertEquals(5, repository.steps.findOccurrenceStep(a).repetitionProgress.results.get(0).repetitions);
                 assertEquals(oldObligations, repository.today.openComboObligations().stream()
                         .map(o -> o.id).collect(Collectors.toSet()));
-                assertEquals(Integer.valueOf(2), repository.catalog.findTask(retainedId).remainingCount);
-                assertEquals(date, repository.catalog.findTask(retainedId).nextDueOn);
+                assertEquals(Integer.valueOf(2), repository.catalog.findTask(retainedId).calendar.remainingCount);
+                assertEquals(date, repository.catalog.findTask(retainedId).calendar.nextDueOn);
                 assertEquals(xp, repository.today.xp());
                 assertEquals(otherTimers, timerStore.forStep(otherStep));
                 assertEquals(retainedTimers, timerStore.forStep(a));
@@ -1132,7 +1132,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(independent.id).state);
         assertEquals(List.of("A", "B"), repository.steps.occurrenceSteps(retained.id).stream()
                 .map(s -> s.text).collect(Collectors.toList()));
-        assertEquals(Integer.valueOf(1), repository.catalog.findTask(retainedId).remainingCount);
+        assertEquals(Integer.valueOf(1), repository.catalog.findTask(retainedId).calendar.remainingCount);
         assertTrue(timerStore.forStep(otherStep).isEmpty());
         assertEquals(retainedTimers, timerStore.forStep(a));
         assertEquals(otherIds, new HashSet<>(cancelled));
@@ -1146,7 +1146,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(settledXp, repository.today.xp());
         assertEquals(insertedIds, repository.steps.occurrenceSteps(retained.id).stream()
                 .map(s -> s.id).collect(Collectors.toList()));
-        assertEquals(Integer.valueOf(1), repository.catalog.findTask(retainedId).remainingCount);
+        assertEquals(Integer.valueOf(1), repository.catalog.findTask(retainedId).calendar.remainingCount);
         assertEquals(otherIds, new HashSet<>(cancelled));
         assertEquals(otherIds.size(), cancelled.size());
     }

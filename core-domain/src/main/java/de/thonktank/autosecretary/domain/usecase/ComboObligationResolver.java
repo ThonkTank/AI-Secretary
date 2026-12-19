@@ -36,7 +36,7 @@ final class ComboObligationResolver {
         Occurrence source = scheduledSource(occurrence);
         if (source == null) return;
         // A second result for A must never consume the next open date B.
-        TaskSlot collapseSlot = task.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE
+        TaskSlot collapseSlot = task.calendar.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE
                 ? source.scheduledSlot() : null;
         repository.resolveAssignedObligations(owners, source.id, collapseSlot, date);
     }

@@ -211,16 +211,19 @@ public final class FlowGraphEditorPersistenceTest {
         repository.catalog.updateTask(exhausted);
         repository.catalog.putScheduleEntries(Collections.singletonList(new TaskScheduleEntry("extra", id, TaskSlot.EVENING, 901)));
         List<TaskScheduleEntry> placements = repository.catalog.scheduleEntries(id);
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "CREATE TRIGGER protect_calendar BEFORE UPDATE OF nextDueOn, remainingCount, cadenceAnchorOn, "
+                        + "recurrence, note, catalogOrder ON tasks BEGIN SELECT RAISE(ABORT,'calendar write'); END");
         save.execute(FlowEditorDraft.from(load.execute(id)).rename("Umbenannt").edit());
         Task changed = repository.catalog.findTask(id);
         assertEquals("Umbenannt", changed.title);
-        assertEquals(Integer.valueOf(0), changed.remainingCount);
-        assertEquals(Recurrence.INTERVAL, changed.recurrence);
-        assertEquals(7, changed.intervalDays);
-        assertEquals(DATE.plusDays(10), changed.nextDueOn);
+        assertEquals(Integer.valueOf(0), changed.calendar.remainingCount);
+        assertEquals(Recurrence.INTERVAL, changed.calendar.recurrence);
+        assertEquals(7, changed.calendar.intervalDays);
+        assertEquals(DATE.plusDays(10), changed.calendar.nextDueOn);
         assertEquals(17, changed.estimatedMinutes.intValue());
         assertEquals(exhausted.note, changed.note);
-        assertEquals(MissedOccurrenceMode.ACCUMULATE, changed.missedOccurrenceMode);
+        assertEquals(MissedOccurrenceMode.ACCUMULATE, changed.calendar.missedOccurrenceMode);
         List<TaskScheduleEntry> kept = repository.catalog.scheduleEntries(id);
         assertEquals(placements.size(), kept.size());
         for (int i = 0; i < placements.size(); i++) {

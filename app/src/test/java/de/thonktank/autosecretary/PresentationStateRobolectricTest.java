@@ -892,7 +892,7 @@ public final class PresentationStateRobolectricTest {
         assertFalse(editorValue().open);
         Task stored = repository.catalog.findTask(id);
         assertEquals("Umbenannt", stored.title);
-        assertEquals(Integer.valueOf(0), stored.remainingCount);
+        assertEquals(Integer.valueOf(0), stored.calendar.remainingCount);
     }
 
     @Test public void committedUpdateCannotReplaceNewerEditsOrRecreateDeletedTask() {

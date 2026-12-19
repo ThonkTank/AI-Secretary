@@ -75,7 +75,7 @@ public final class DuePlanningTest {
                 TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit, TaskBoundKind.N_TIMES,
                 null, null, count, null, "", mode, List.of(step.definition()));
         var task = Task.create(TASK, definition, FIRST, 1);
-        return DueDatePlanner.throughToday(List.of(task), schedule(), day,
+        return DueDatePlanner.throughToday(List.of(task.calendar), schedule(), day,
                 Map.of(TASK, occupied), ignored -> List.of(step)).get(0);
     }
 }

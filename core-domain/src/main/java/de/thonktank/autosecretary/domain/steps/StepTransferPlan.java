@@ -105,7 +105,7 @@ final class StepTransferPlan {
     private static Map<String, Integer> rank(Task owner, List<TaskStepTemplate> ordered,
                                              List<TaskStepTemplate> changes) {
         Map<String, Integer> rank = new HashMap<>();
-        boolean once = owner.recurrence == Recurrence.ONCE;
+        boolean once = owner.calendar.recurrence == Recurrence.ONCE;
         for (int i = 0; i < ordered.size(); i++) {
             TaskStepTemplate step = ordered.get(i);
             rank.put(step.id, i);

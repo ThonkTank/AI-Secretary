@@ -22,6 +22,9 @@ import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
 import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.Task;
+import de.thonktank.autosecretary.domain.model.TaskCalendar;
+import de.thonktank.autosecretary.domain.model.TaskPriority;
+import de.thonktank.autosecretary.domain.model.TaskOrdering;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -158,7 +161,44 @@ public final class InMemoryExecutionRepository {
             throw new IllegalStateException("Duplicate task ID: " + task.id.value);
     }
     public synchronized void updateTask(Task task) { tasks.put(task.id, task); }
-    public synchronized void updatePlanningProgress(Task planned) { updateTask(planned); }
+    public synchronized void updatePlanningProgress(TaskCalendar planned) {
+        updateTask(tasks.get(planned.id).withPlanningProgress(planned));
+    }
+    public synchronized void updateCompletion(Task task) {
+        Task current = tasks.get(task.id);
+        if (task.conditionDone != current.conditionDone)
+            current = task.conditionDone ? current.closeCondition(task.lastCompletedOn) : current.reopenCondition();
+        updateTask(current.withOccurrenceState(task.archived, task.lastScheduledOn, task.lastCompletedOn,
+                task.hasCompletedOccurrence));
+    }
+    public synchronized void updatePriority(TaskId id, TaskPriority priority) {
+        if (tasks.containsKey(id)) updateTask(tasks.get(id).withPriority(priority));
+    }
+    public synchronized List<TaskOrdering.Entry> catalogOrder() {
+        return tasks.values().stream().map(task ->
+                new TaskOrdering.Entry(task.id, task.priority, task.catalogOrder)).toList();
+    }
+    public synchronized void updateCatalogOrder(TaskId id, long order) {
+        updateTask(tasks.get(id).withCatalogOrder(order));
+    }
+    public synchronized void renameTask(TaskId id, String title) {
+        Task current = tasks.get(id);
+        updateTask(current.edit(title, current.catalogOrder));
+    }
+    public synchronized void archiveOnce(TaskId id) {
+        Task task = tasks.get(id);
+        updateTask(task.afterPlanning(null, 0).withOccurrenceState(true, task.lastScheduledOn,
+                task.lastCompletedOn, task.hasCompletedOccurrence));
+    }
+    public synchronized List<TaskCalendar> activeCalendars() {
+        return activeTasks().stream().map(task -> task.calendar).toList();
+    }
+    public synchronized List<TaskScheduleEntry> activePlacements() {
+        return schedule.values().stream().filter(entry -> {
+            Task task = tasks.get(entry.taskId);
+            return !task.archived && !task.conditionDone;
+        }).toList();
+    }
     public synchronized Task findTask(TaskId id) { return tasks.get(id); }
     public synchronized List<Task> activeTasks() {
         List<Task> result = new ArrayList<>();
@@ -174,7 +214,7 @@ public final class InMemoryExecutionRepository {
             Task task = tasks.get(row.taskId);
             if (row.kind != OccurrenceKind.FLOW_STEP && task.kind == TaskKind.TASK && !task.archived && !task.conditionDone)
                 result.add(new TodayQueueReader.Open(row.id, row.taskId, row.slot, row.scheduledOn,
-                        row.sortOrder, task.missedOccurrenceMode));
+                        row.sortOrder, task.calendar.missedOccurrenceMode));
         }
         return result;
     }
@@ -394,7 +434,7 @@ public final class InMemoryExecutionRepository {
                 .filter(row -> {
                     Task task = tasks.get(row.taskId);
                     return task != null && !task.archived && !task.conditionDone
-                            && task.missedOccurrenceMode == de.thonktank.autosecretary.domain.model.MissedOccurrenceMode.ACCUMULATE;
+                            && task.calendar.missedOccurrenceMode == de.thonktank.autosecretary.domain.model.MissedOccurrenceMode.ACCUMULATE;
                 }).toList();
     }
 

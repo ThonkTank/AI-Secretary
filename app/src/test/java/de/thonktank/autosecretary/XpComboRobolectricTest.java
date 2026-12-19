@@ -403,7 +403,7 @@ public final class XpComboRobolectricTest {
         assertEquals(50, harvest.xp);
         assertEquals(50, repository.today.xp());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
-        assertEquals(today.plusDays(1), repository.catalog.findTask(occurrence.taskId).nextDueOn);
+        assertEquals(today.plusDays(1), repository.catalog.findTask(occurrence.taskId).calendar.nextDueOn);
 
         RewardReceipt undo = commands.occurrences.undoOccurrence(occurrence.id);
         assertEquals(-2, undo.comboPointDelta);
@@ -412,7 +412,7 @@ public final class XpComboRobolectricTest {
         assertEquals(harvest.bookings.get(0).id, undo.bookings.get(0).reversesBookingId);
         assertEquals(0, repository.today.xp());
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
-        assertEquals(today.plusDays(1), repository.catalog.findTask(occurrence.taskId).nextDueOn);
+        assertEquals(today.plusDays(1), repository.catalog.findTask(occurrence.taskId).calendar.nextDueOn);
         assertTrue(repository.steps.findOccurrenceStep(step.id).done);
         int afterOccurrenceUndo = repository.today.rewardBookings(occurrence.id).size();
         assertEquals(0, commands.occurrences.undoOccurrence(occurrence.id).xp);

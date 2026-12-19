@@ -29,8 +29,8 @@ public final class TaskEntityMappingTest {
         Task task = mapper.toDomain(entity);
         TaskEntity roundTrip = mapper.toEntity(task);
 
-        assertEquals(Recurrence.DAILY, task.recurrence);
-        assertEquals(LocalDate.of(2026, 8, 15), task.cadenceAnchorOn);
+        assertEquals(Recurrence.DAILY, task.calendar.recurrence);
+        assertEquals(LocalDate.of(2026, 8, 15), task.calendar.cadenceAnchorOn);
         assertEquals("DAILY", roundTrip.recurrence);
         assertEquals(1_001_000L, roundTrip.catalogOrder);
     }

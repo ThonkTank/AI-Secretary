@@ -203,7 +203,7 @@ public final class AddTodayStepRobolectricTest {
             assertNotNull(cases.today.addTodayStep.loadIfAvailable(occurrenceId));
             Task task = repository.catalog.findTask(taskId);
             if (change.equals("archive")) {
-                repository.catalog.updateTask(task.withOccurrenceState(true, task.nextDueOn,
+                repository.catalog.updateTask(task.withOccurrenceState(true,
                         task.lastScheduledOn, task.lastCompletedOn, task.hasCompletedOccurrence));
             } else if (change.equals("condition")) {
                 db.getOpenHelper().getWritableDatabase().execSQL(

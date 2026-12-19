@@ -2,7 +2,10 @@ package de.thonktank.autosecretary.data.local;
 
 import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.domain.model.Task;
+import de.thonktank.autosecretary.domain.model.TaskCalendar;
 import de.thonktank.autosecretary.domain.model.TaskId;
+import de.thonktank.autosecretary.domain.model.TaskPriority;
+import de.thonktank.autosecretary.domain.model.TaskOrdering;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
@@ -26,7 +29,27 @@ public final class RoomCatalogRepository implements CatalogRepository {
     @Override public void insertTask(Task task) { dao.insertTask(mapper.toEntity(task)); }
     @Override public void updateTask(Task task) { dao.updateTask(mapper.toEntity(task)); }
 
-    @Override public void updatePlanningProgress(Task planned) {
+    @Override public void updateCompletion(Task task) {
+        dao.updateCompletion(task.id.value, task.conditionDone, task.archived,
+                TaskEntityMapper.nullableText(task.lastScheduledOn), TaskEntityMapper.nullableText(task.lastCompletedOn),
+                task.hasCompletedOccurrence);
+    }
+
+    @Override public void updatePriority(TaskId id, TaskPriority priority) {
+        dao.updatePriority(id.value, priority.name());
+    }
+
+    @Override public List<TaskOrdering.Entry> catalogOrder() {
+        List<TaskOrdering.Entry> result = new ArrayList<>();
+        for (var row : dao.catalogOrder())
+            result.add(new TaskOrdering.Entry(TaskId.of(row.id), TaskPriority.valueOf(row.priority), row.catalogOrder));
+        return result;
+    }
+
+    @Override public void updateCatalogOrder(TaskId id, long order) { dao.updateCatalogOrder(id.value, order); }
+    @Override public void renameTask(TaskId id, String title) { dao.renameTask(id.value, title); }
+
+    @Override public void updatePlanningProgress(TaskCalendar planned) {
         dao.updatePlanningProgress(planned.id.value, TaskEntityMapper.nextDueText(planned.nextDueOn),
                 planned.remainingCount);
     }
@@ -36,7 +59,18 @@ public final class RoomCatalogRepository implements CatalogRepository {
         return value == null ? null : mapper.toDomain(value);
     }
 
-    @Override public List<Task> activeTasks() { return mapTasks(dao.activeTasks()); }
+    @Override public List<TaskCalendar> activeCalendars() {
+        List<TaskCalendar> calendars = new ArrayList<>();
+        for (var row : dao.activeCalendars()) calendars.add(mapper.toDomain(row));
+        return calendars;
+    }
+
+    @Override public List<TaskScheduleEntry> activePlacements() {
+        return mapScheduleEntries(dao.activePlacements());
+    }
+
+    @Override public void archiveOnce(TaskId taskId) { dao.archiveOnce(taskId.value); }
+
     @Override public long maxCatalogOrder() { return dao.maxCatalogOrder(); }
     @Override public List<Task> dashboardExtras(LocalDate day) {
         return mapTasks(dao.dashboardExtras(day.toString()));

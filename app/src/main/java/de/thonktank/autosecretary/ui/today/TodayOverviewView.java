@@ -380,7 +380,7 @@ public final class TodayOverviewView extends LinearLayout {
             title.setTextColor(colors.ink);
             progress.setTextColor(colors.hint);
             String status = definition.archived ? getContext().getString(R.string.all_archived)
-                    : getContext().getString(R.string.task_next_due, dateAndSlot(task.nextDueOn, definition.slot));
+                    : getContext().getString(R.string.task_next_due, dateAndSlot(task.calendar.nextDueOn, definition.slot));
             progress.setText(status);
             progress.setVisibility(VISIBLE);
             vessel.setVisibility(GONE);

@@ -119,11 +119,12 @@ public final class TaskManagementUiState {
     }
 
     private static boolean eligibleOn(Task task, int weekday) {
-        if (weekday == 0 || task.recurrence == Recurrence.DAILY
-                || task.recurrence == Recurrence.INTERVAL) return true;
-        if (task.recurrence == Recurrence.WEEKDAYS)
-            return (task.weekdayMask & 1 << (weekday - 1)) != 0;
-        return task.nextDueOn != null
-                && task.nextDueOn.getDayOfWeek() == DayOfWeek.of(weekday);
+        var calendar = task.calendar;
+        if (weekday == 0 || calendar.recurrence == Recurrence.DAILY
+                || calendar.recurrence == Recurrence.INTERVAL) return true;
+        if (calendar.recurrence == Recurrence.WEEKDAYS)
+            return (calendar.weekdayMask & 1 << (weekday - 1)) != 0;
+        return calendar.nextDueOn != null
+                && calendar.nextDueOn.getDayOfWeek() == DayOfWeek.of(weekday);
     }
 }

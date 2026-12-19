@@ -82,13 +82,14 @@ public final class EditorUiState {
 
     public static EditorUiState edit(TaskCatalog.Item item) {
         var details = item.task;
+        var calendar = details.calendar;
         List<EditorStepState> steps = new ArrayList<>();
         for (TaskStepTemplate value : item.steps) steps.add(EditorStepState.from(value));
         TaskEditorDraft draft = new TaskEditorDraft(details.title, item.primarySlot(),
-                details.estimatedMinutes, details.recurrence, details.intervalDays,
-                details.weekdayMask, item.timeOfDayMask(), details.boundKind,
-                details.boundUntilOn, details.boundWeeks, details.remainingCount,
-                details.deadlineOn, details.note, details.missedOccurrenceMode, steps, 1);
+                details.estimatedMinutes, calendar.recurrence, calendar.intervalDays,
+                calendar.weekdayMask, item.timeOfDayMask(), calendar.boundKind,
+                calendar.boundUntilOn, calendar.boundWeeks, calendar.remainingCount,
+                details.deadlineOn, details.note, calendar.missedOccurrenceMode, steps, 1);
         return new EditorUiState(true, false, false, details.id.value, draft,
                 new TaskEditorNavigation(Page.SUMMARY, false, null),
                 TaskEditorFeedback.empty(), null);

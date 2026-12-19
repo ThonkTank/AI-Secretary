@@ -5,20 +5,20 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
-import de.thonktank.autosecretary.domain.model.Task;
+import de.thonktank.autosecretary.domain.model.TaskCalendar;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.model.TaskKind;
+import de.thonktank.autosecretary.domain.model.TaskBoundKind;
+import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 
 import org.junit.Test;
 
 import java.time.LocalDate;
 
 public class ScheduleCalculatorTest {
-    private Task task(Recurrence recurrence, int interval, int mask, LocalDate due) {
-        return Task.restore(TaskId.of("id"), "Test", recurrence, interval, mask,
-                false, "", false, false, due, null, null, due, 1_001_000L, false,
-                null, de.thonktank.autosecretary.domain.model.TaskBoundKind.FOREVER,
-                null, null, null, null, "");
+    private TaskCalendar task(Recurrence recurrence, int interval, int mask, LocalDate due) {
+        return new TaskCalendar(TaskId.of("id"), TaskKind.TASK, recurrence, interval, mask,
+                due, due, TaskBoundKind.FOREVER, null, null, null, MissedOccurrenceMode.COLLAPSE);
     }
 
     @Test public void intervalIsAnchoredToPlannedDate() {
