@@ -16,6 +16,9 @@ public interface FlowGraphRunRepository {
     FlowGraphRunRecord findByStepId(String runtimeStepId);
     List<FlowGraphRunRecord> active();
     List<FlowGraphRunRecord> active(TaskId taskId);
+    /** Active runs that may advance or need an offer repaired at this instant, in queue order.
+     * Capacity usage still includes runs outside this selection. */
+    List<FlowGraphRunRecord> activationCandidates(long now);
     Long nextReadyAtEpochMillis();
     /** All reserved and active units for the requested IDs, even after resource deletion. */
     Map<String, Long> consumingUnitsFor(Set<String> resourceIds);

@@ -53,6 +53,39 @@ public final class GraphPersistenceContractTest {
 
     @After public void tearDown() { room.close(); }
 
+    @Test public void activationIncludesRestoredReadyStepsAndOnlyElapsedWaits() {
+        run("ready", FlowGraphRun.State.BLOCKED, 1, FlowResourceState.ACTIVE, 0);
+        run("waiting", FlowGraphRun.State.WAITING_TIME, 1, FlowResourceState.ACTIVE, 0);
+        run("cancelled", FlowGraphRun.State.AVAILABLE, 2, FlowResourceState.RELEASED, 0);
+        inTransaction(() -> {
+            assertEquals(List.of("ready"), repository().activationCandidates(998).stream()
+                    .map(row -> row.run.id).toList());
+            assertEquals(List.of("ready", "waiting"), repository().activationCandidates(999).stream()
+                    .map(row -> row.run.id).toList());
+        });
+    }
+
+    @Test public void selectedSnapshotsKeepQueueOrderAndChildrenAcrossTheBindLimit() {
+        inTransaction(() -> {
+            for (int i = 0; i <= RoomIdQueries.LIMIT; i++)
+                run("batch-" + i, FlowGraphRun.State.WAITING_TIME, 1, FlowResourceState.ACTIVE, 0);
+            db.execSQL("UPDATE step_flow_runs SET queueOrder=0 WHERE id='batch-9'");
+            var selected = repository().activationCandidates(999);
+            assertEquals(RoomIdQueries.LIMIT + 1, selected.size());
+            assertEquals("batch-9", selected.get(0).run.id);
+            var expected = new TreeSet<String>();
+            for (int i = 0; i <= RoomIdQueries.LIMIT; i++) expected.add("batch-" + i);
+            expected.remove("batch-9");
+            assertEquals(new ArrayList<>(expected), selected.stream().skip(1).map(row -> row.run.id).toList());
+            for (var row : selected) {
+                var run = row.run;
+                assertEquals(3, run.steps.size());
+                assertEquals(2, run.graph.links.size());
+                assertEquals(run.id + "-lease", run.leases.get(0).id);
+            }
+        });
+    }
+
     @Test public void savedWaitCanBeExtendedAndSavedWithoutRewritingResourceHistory() {
         run("run", FlowGraphRun.State.WAITING_TIME, 1, FlowResourceState.ACTIVE, 0);
         FlowGraphRun original = read("run");

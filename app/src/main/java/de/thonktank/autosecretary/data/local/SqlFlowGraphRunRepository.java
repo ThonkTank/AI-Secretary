@@ -44,10 +44,29 @@ public final class SqlFlowGraphRunRepository implements FlowGraphRunRepository {
         return activeRecords(Objects.requireNonNull(taskId));
     }
 
+    private static final String ACTIVE = "collected=0 AND cancelled=0";
+
     private List<FlowGraphRunRecord> activeRecords(TaskId taskId) {
-        String filter = "collected=0 AND cancelled=0" + (taskId == null ? "" : " AND taskId=?");
+        String filter = ACTIVE + (taskId == null ? "" : " AND taskId=?");
         Object[] args = taskId == null ? new Object[]{} : new Object[]{taskId.value};
         return new FlowGraphSnapshotReader(database()).readRecords(filter, args);
+    }
+
+    // Include restored BLOCKED steps whose predecessors are already done, even without a timer.
+    // A due predecessor selects its entire run. Admission and allocation stay in FlowGraphExecution.
+    private static final String ACTIVATION = ACTIVE + " AND EXISTS ("
+            + "SELECT 1 FROM flow_run_steps r WHERE r.runId=step_flow_runs.id AND ("
+            + "(r.state='WAITING_TIME' AND r.readyAtEpochMillis<=?) "
+            + "OR r.state='WAITING_RESOURCE' "
+            + "OR (r.state='BLOCKED' AND NOT EXISTS (SELECT 1 FROM flow_run_edges e "
+            + "JOIN flow_run_steps p ON p.id=e.sourceStepId WHERE e.targetStepId=r.id AND p.state!='DONE')) "
+            // Zero offers require repair. Duplicates must reach the existing integrity check.
+            + "OR (r.state='AVAILABLE' AND 1!=(SELECT COUNT(*)" + StepDao.OFFER_SOURCE
+            + "WHERE " + StepDao.OPEN_OFFER + "))))";
+
+    @Override public List<FlowGraphRunRecord> activationCandidates(long now) {
+        requireTime(now);
+        return new FlowGraphSnapshotReader(database()).readRecords(ACTIVATION, new Object[]{now});
     }
 
     @Override public Long nextReadyAtEpochMillis() {
