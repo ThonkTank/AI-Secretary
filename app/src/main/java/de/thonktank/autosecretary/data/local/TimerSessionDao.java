@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary.data.local;
 
 import androidx.room.Dao;
+import androidx.room.Embedded;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
@@ -22,6 +23,21 @@ public interface TimerSessionDao {
             + "JOIN step_flow_runs r ON r.id=fs.runId WHERE r.id=o.flowRunId AND r.taskId=t.id "
             + "AND fs.id=s.flowRunStepId AND fs.state='AVAILABLE' AND r.cancelled=0 AND r.collected=0)) ";
 
+    class CheckedSession {
+        @Embedded public TimerSessionEntity session;
+        public boolean live;
+    }
+
+    // Include obsolete rows so their alarms can be cancelled after the deletion commits.
+    String CHECKED_SESSIONS = "SELECT ts.*, EXISTS(" + LIVE_OWNER
+            + "AND s.id=ts.stepId) AS live FROM timer_sessions ts ";
+
+    @Query(CHECKED_SESSIONS + "ORDER BY ts.notificationId")
+    List<CheckedSession> checkedSessions(String skippedOn);
+
+    @Query(CHECKED_SESSIONS + "WHERE ts.id=:id")
+    CheckedSession checkedSession(String id, String skippedOn);
+
     @Query("SELECT EXISTS(" + LIVE_OWNER + "AND s.id=:stepId)")
     boolean canStartForStep(String stepId, String skippedOn);
 
@@ -32,8 +48,8 @@ public interface TimerSessionDao {
     String FOR_OCCURRENCES = "SELECT ts.* FROM timer_sessions ts "
             + "JOIN occurrence_steps s ON s.id=ts.stepId JOIN occurrences o ON s.occurrenceId=o.id WHERE ";
 
-    @Query(FOR_OCCURRENCES + "o.id=:occurrenceId")
-    List<TimerSessionEntity> forOccurrence(String occurrenceId);
+    @Query(FOR_OCCURRENCES + "o.id IN (:ids) ORDER BY o.id, ts.id")
+    List<TimerSessionEntity> forOccurrences(List<String> ids);
 
     @Query(FOR_OCCURRENCES + "o.kind='SCHEDULED' AND o.state='OPEN' AND o.scheduledOn<:day")
     List<TimerSessionEntity> forRollover(String day);

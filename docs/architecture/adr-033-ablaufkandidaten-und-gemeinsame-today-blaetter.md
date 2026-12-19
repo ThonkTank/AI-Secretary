@@ -43,6 +43,11 @@ seine Ressourcen in einen Snapshot auf.
 
 ### Ein Run beginnt nur durch eine Nutzeraktion
 
+Die Trennung von Kandidat, gestarteter Ausführung und transaktionaler Kapazitätszulassung gilt
+weiterhin. Die folgenden Symbol- und Zustandsnamen beschreiben die historische Einführung;
+für den heutigen produktiven Start, Abschluss und die Tau-Sammlung gelten die
+[Featurepfade](architecture-map.md#featurepfade) (`GraphFlowRuntime`, `LoadGraphFlowSheets`).
+
 `StepFlowRun` wird ausschließlich durch `StartFlowCandidate` erzeugt. Der Use Case lädt den
 Kandidaten und die aktuelle Definition innerhalb einer Transaktion erneut, löst den Pfad,
 prüft die am Seed erworbenen Ressourcen gegen die aktuelle Belegung, erzeugt Run-, Step- und
@@ -68,7 +73,12 @@ Seine stabile ID wird aus Task und Slot gebildet. Eine eigene persistente
 `FlowTaskSheetPlacement` hält Datum und Today-Sortierposition; sie ist weder Run noch
 Occurrence-Historie.
 
-Das Blatt enthält typisierte Einträge:
+Die folgende Aufzählung beschreibt die ursprünglichen Eintragstypen, nicht die heutige
+vollständige Aktionsmenge. Maßgeblich ist
+[`FlowTaskSheet.Entry.Kind`](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/model/FlowTaskSheet.java),
+einschließlich `COLLECTION` mit Lauf-ID für die ausdrückliche Tau-Sammlung.
+
+Das Blatt enthielt bei der Einführung typisierte Einträge:
 
 - `FlowCandidateEntry` startet genau einen Kandidaten;
 - `FlowRunStepEntry` bearbeitet genau den angebotenen Schritt eines gestarteten Runs.

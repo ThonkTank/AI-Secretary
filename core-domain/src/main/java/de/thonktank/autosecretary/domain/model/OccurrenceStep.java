@@ -1,7 +1,10 @@
 package de.thonktank.autosecretary.domain.model;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class OccurrenceStep {
     public final String id;
@@ -101,6 +104,23 @@ public final class OccurrenceStep {
                 ? copy(false, Collections.emptyList()) : withProgress(repetitionProgress.reopen());
     }
 
+    /** Retain actual slots and fill the missing suffix in one pass. */
+    public OccurrenceStep fillPlannedResults() {
+        if (repetitionProgress == null || done)
+            throw new IllegalStateException("Step does not accept repetition progress");
+        int planned = prescribedRepetitions();
+        SetResult value = SetResult.repetitions(planned);
+        List<SetResult> filled = new java.util.ArrayList<>(repetitionProgress.results);
+        while (filled.size() < repetitionProgress.plannedSlots) filled.add(value);
+        return copy(true, filled);
+    }
+
+    public Integer prescribedRepetitions() {
+        if (prescription.amount instanceof StepAmount.SetsReps sets) return sets.repetitions;
+        if (prescription.amount instanceof StepAmount.Repetitions reps) return reps.repetitions;
+        return null;
+    }
+
     public OccurrenceStep recordRepetitionResult(int repetitions) {
         return recordSetResult(SetResult.repetitions(repetitions));
     }
@@ -145,5 +165,13 @@ public final class OccurrenceStep {
     private List<SetResult> results() {
         return repetitionProgress == null ? Collections.emptyList()
                 : repetitionProgress.results;
+    }
+
+    /** Preserve repository order within each execution. */
+    public static Map<String, List<OccurrenceStep>> byOccurrence(List<OccurrenceStep> rows) {
+        Map<String, List<OccurrenceStep>> result = new HashMap<>();
+        for (OccurrenceStep row : rows)
+            result.computeIfAbsent(row.occurrenceId, ignored -> new ArrayList<>()).add(row);
+        return result;
     }
 }

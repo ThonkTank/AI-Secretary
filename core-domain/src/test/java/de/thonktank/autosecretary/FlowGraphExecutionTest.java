@@ -21,6 +21,29 @@ public final class FlowGraphExecutionTest {
     private final FlowGraphExecution engine = new FlowGraphExecution(() -> "id:" + ids.incrementAndGet());
     private static final Capacity FREE = new Capacity(Collections.emptyMap(), Collections.emptyMap());
 
+    @Test public void transitionKeepsOnlyAffectedBranchesAndRejectsChangedBindingsOrPaidHistory() {
+        var definition = withLeases(definition("s,a,b", "s:a,s:b", Map.of()),
+                new FlowGraphDefinition.Lease("claim", "rack", "a", "a", 1, false));
+        var capacity = new Capacity(Map.of("rack", 2), Map.of());
+        var before = complete(start(definition, "s", capacity), "s", null, 0, capacity).run;
+        var after = complete(before, "a", null, 100, capacity).run;
+        var transition = new FlowRunTransition(before, after);
+        assertEquals(1, transition.steps.size());
+        assertEquals("a", transition.steps.get(0).after.source.id);
+        assertEquals(1, transition.leases.size());
+        assertEquals(FlowResourceState.RESERVED, transition.leases.get(0).before.state);
+        assertEquals(FlowResourceState.RELEASED, transition.leases.get(0).after.state);
+
+        var lease = after.leases.get(0);
+        var changed = new FlowGraphRun.Lease(lease.id, lease.sourceLeaseId, lease.resourceId,
+                lease.acquireStepId, lease.releaseStepId, 2, lease.releaseAfterWait, lease.state);
+        var edited = new FlowGraphRun(after.id, after.taskId, after.startStepId, after.graph,
+                new ArrayList<>(after.steps.values()), List.of(changed), 0, false);
+        assertThrows(IllegalArgumentException.class, () -> new FlowRunTransition(before, edited));
+        var paid = complete(after, "b", null, 200, capacity).run;
+        assertThrows(IllegalArgumentException.class, () -> new FlowRunTransition(paid, after));
+    }
+
     @Test public void alternativeStartsExcludeOtherPrerequisitesAndHaveIndependentSnapshots() {
         FlowGraphDefinition definition = definition("b,w,h,a,p", "b:h,w:h,h:a,a:p", Collections.emptyMap());
         FlowGraphRun bunt = start(definition, "b", FREE);
@@ -98,6 +121,22 @@ public final class FlowGraphExecutionTest {
         assertEquals(FlowGraphRun.State.WAITING_RESOURCE, node(run, "a").state);
         run = engine.settle(run, 0L, new Capacity(Map.of("m", 1), Collections.emptyMap()));
         assertEquals(Arrays.asList("a", "b"), available(run));
+    }
+
+    @Test public void failedMultiResourceRequestLeavesEveryUnitForTheNextBranch() {
+        var definition = withLeases(definition("s,a,b", "s:a,s:b", Map.of()),
+                new FlowGraphDefinition.Lease("a-x", "x", "a", "a", 1, false),
+                new FlowGraphDefinition.Lease("a-y1", "y", "a", "a", 1, false),
+                new FlowGraphDefinition.Lease("a-y2", "y", "a", "a", 1, false),
+                new FlowGraphDefinition.Lease("b-x", "x", "b", "b", 1, false));
+        var limited = new Capacity(Map.of("x", 1, "y", 2), Map.of("y", 1L));
+        var run = complete(start(definition, "s", limited), "s", null, 0, limited).run;
+        assertEquals(List.of("b"), available(run));
+        for (int i = 0; i < 3; i++) assertEquals(FlowResourceState.PLANNED, run.leases.get(i).state);
+        assertEquals(FlowResourceState.RESERVED, run.leases.get(3).state);
+        assertSame(run, engine.settle(run, 1, limited));
+        var free = new Capacity(Map.of("x", 1, "y", 2), Map.of());
+        assertEquals(List.of("a"), available(complete(run, "b", null, 2, free).run));
     }
 
     @Test public void sharedCapacitySerializesParallelActionsWithoutSerializingTheirGraph() {

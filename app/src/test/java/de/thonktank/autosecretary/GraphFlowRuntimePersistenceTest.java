@@ -9,6 +9,7 @@ import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.*;
 import de.thonktank.autosecretary.domain.usecase.*;
 import de.thonktank.autosecretary.domain.today.StepExecutionResult;
+import de.thonktank.autosecretary.testing.MidnightClock;
 import de.thonktank.autosecretary.testing.StepTestFixtures;
 import java.time.*;
 import java.util.*;
@@ -69,6 +70,66 @@ public final class GraphFlowRuntimePersistenceTest {
 
     @After public void close() { database.close(); }
 
+    @Test public void flowPlacementOfferStepAndAutoCollectionUseOneDayInsideTheWriter() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Ein Ablauf")
+                .addStep("Start", FlowDelayPolicy.fixed(0)).edit());
+        var midnight = new MidnightClock(DATE);
+        Clock writerClock = new Clock() {
+            @Override public LocalDate today() {
+                assertTrue(database.inTransaction());
+                return midnight.today();
+            }
+            @Override public LocalTime time() { return LocalTime.MIDNIGHT; }
+        };
+        var app = new ApplicationUseCaseComposition(database, writerClock, () -> now, ids,
+                ComboPolicySource.defaults());
+        var result = app.flows.runtime.start(candidate(task, "Start"), null);
+        assertEquals(GraphFlowRuntime.Status.CHANGED, result.status);
+        var closed = repository.allOccurrences().get(0);
+        assertEquals(DATE, repository.flows.findFlowTaskSheetPlacement(task, closed.slot).displayOn);
+        assertEquals(DATE, closed.scheduledOn);
+        assertEquals(DATE, closed.completedOn);
+        var ledger = repository.today.rewardBookings(closed.id);
+        assertEquals(2, ledger.size());
+        for (var booking : ledger) assertEquals(DATE, booking.bookedOn);
+        assertEquals(DATE, result.reward.bookings.get(0).bookedOn);
+    }
+
+    @Test public void finalRecordedSetPassesItsDayToTheGraphAndCollection() {
+        TaskId task = training();
+        String runId = runtime.start(candidate(task, "Start"), null).runId;
+        var offer = repository.today.openOccurrences().get(0);
+        var step = repository.steps.occurrenceSteps(offer.id).get(0);
+        var first = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
+        first.today.steps.recordRepetitionResult(step.id, 8);
+        var last = new ApplicationUseCaseComposition(database, new MidnightClock(DATE),
+                () -> now, ids, ComboPolicySource.defaults());
+        assertEquals(StepExecutionResult.Status.COMPLETED,
+                last.today.steps.recordRepetitionResult(step.id, 10).status);
+        assertEquals(DATE, repository.today.findOccurrence(offer.id).completedOn);
+        var payment = repository.today.findRewardBooking(run(runId).collectionKey());
+        assertEquals(DATE, payment.bookedOn);
+        assertEquals(payment.xpDelta, repository.today.xp());
+    }
+
+    @Test public void explicitCollectionUsesItsOwnDayAfterTheWait() {
+        var task = save.execute(FlowEditorDraft.empty().rename("Warten")
+                .addStep("Start", FlowDelayPolicy.fixed(100)).edit());
+        String runId = runtime.start(candidate(task, "Start"), null).runId;
+        now += 100;
+        assertTrue(runtime.activateReady());
+        LocalDate paymentDay = DATE.plusDays(1);
+        var app = new ApplicationUseCaseComposition(database, new MidnightClock(paymentDay),
+                () -> now, ids, ComboPolicySource.defaults());
+        var payment = app.flows.runtime.collect(runId).reward.bookings.get(0);
+        var closed = repository.today.findOccurrence(payment.originOccurrenceId);
+        assertEquals(paymentDay, closed.scheduledOn);
+        assertEquals(paymentDay, payment.bookedOn);
+        assertEquals(paymentDay, closed.completedOn);
+        assertEquals(GraphFlowRuntime.Status.UNCHANGED, app.flows.runtime.collect(runId).status);
+        assertEquals(payment.xpDelta, repository.today.xp());
+    }
+
     @Test public void planningAndDashboardBatchIndependentFlowDefinitions() {
         var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         List<TaskId> tasks = new ArrayList<>();
@@ -92,7 +153,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 assertNull(start.finalTau);
             }
         });
-        assertEquals("planning / idle / dashboard", List.of(1L, 1L, 1L),
+        assertEquals("planning / idle / dashboard", List.of(1L, 0L, 1L),
                 List.of(planning, idle, dashboard).stream().map(sql -> sql.stream()
                         .filter(q -> q.contains("FROM task_steps ")).count()).toList());
         for (String table : List.of("flow_step_waits", "step_transitions", "step_resource_leases")) {
@@ -176,6 +237,84 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
 
+    @Test public void startAndFinalActionUseTheirOwnSnapshotAndReturnTheCommittedBooking() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Zwei Schritte")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        String candidate = candidate(task, "Start");
+        var startReads = readsDuring(() ->
+                assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(candidate, null).status));
+        String id = repository.transactions.inTransaction(runs::active).get(0).run.id;
+        String last = step(id, "Ende").id;
+        var finalReads = readsDuring(() -> {
+            var result = runtime.complete(last, null);
+            assertEquals(GraphFlowRuntime.Status.CHANGED, result.status);
+            assertEquals(id, result.runId);
+            assertEquals(RewardReceipt.Target.HEAD, result.reward.target);
+            assertEquals("flow-collection:" + id, result.reward.bookings.get(0).id);
+        });
+        assertTrue(run(id).collected);
+        assertEquals(repository.today.findRewardBooking(run(id).collectionKey()).xpDelta, repository.today.xp());
+        assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.complete(last, null).status);
+        // Only the global activation pass needs the still-active graph after admission.
+        for (var reads : List.of(startReads, finalReads)) {
+            for (String table : List.of("flow_run_steps", "flow_run_edges", "flow_run_resources"))
+                assertEquals(table, 1, reads.stream().filter(q -> q.contains("FROM " + table + " WHERE runId IN")).count());
+        }
+        assertFalse(startReads.stream().anyMatch(q -> q.contains("FROM repetition_results")));
+        assertEquals(1, finalReads.stream().filter(q -> q.contains("FROM reward_bookings WHERE id")).count());
+    }
+
+    @Test public void missingOfferIsRebuiltFromItsFrozenStepAndPaidOnlyOnce() {
+        var task = save.execute(FlowEditorDraft.empty().rename("Wiederanlauf")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        String id = runtime.start(candidate(task, "Start"), null).runId;
+        String action = step(id, "Ende").id;
+        var missing = repository.today.openOccurrences().get(0);
+        repository.today.deleteOccurrence(missing.id);
+
+        var result = runtime.complete(action, null);
+        assertEquals(GraphFlowRuntime.Status.CHANGED, result.status);
+        var replacement = repository.today.findOccurrence(result.reward.bookings.get(0).originOccurrenceId);
+        assertEquals(id, replacement.flowRunId);
+        assertTrue(replacement.flowExecutionSequence > missing.flowExecutionSequence);
+        assertEquals(OccurrenceState.COMPLETED, replacement.state);
+        var completed = repository.steps.occurrenceSteps(replacement.id).get(0);
+        assertEquals(action, completed.flowRunStepId);
+        assertTrue(completed.done);
+        assertEquals(GraphFlowRuntime.Status.UNCHANGED, runtime.complete(action, null).status);
+        assertEquals(result.reward.xp, repository.today.xp());
+    }
+
+    @Test public void existingCollectionKeyReturnsTheOriginalReceiptWithoutPayingAgain() {
+        var task = save.execute(FlowEditorDraft.empty().rename("Auszahlung")
+                .appendStep("Start", FlowDelayPolicy.fixed(0)).edit());
+        var paid = runtime.start(candidate(task, "Start"), null);
+        var original = paid.reward.bookings.get(0);
+        // Historical run metadata lags behind the durable payment.
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE step_flow_runs SET collected=0, alreadyPaidTau=0 WHERE id=?", new Object[]{paid.runId});
+        var replay = runtime.collect(paid.runId);
+        assertEquals(GraphFlowRuntime.Status.CHANGED, replay.status);
+        assertEquals(original.id, replay.reward.bookings.get(0).id);
+        assertEquals(original.originOccurrenceId, replay.reward.bookings.get(0).originOccurrenceId);
+        assertEquals(original.xpDelta, repository.today.xp());
+        assertTrue(run(paid.runId).collected);
+    }
+
+    @Test public void simultaneousDeadlinesUseOneActiveSnapshotIncludingTheStabilityPass() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Wartend")
+                .appendStep("Start", FlowDelayPolicy.fixed(100)).edit());
+        List<String> waiting = new ArrayList<>();
+        for (int i = 0; i < 30; i++) waiting.add(runtime.start(candidate(task, "Start"), null).runId);
+        now += 100;
+        var reads = readsDuring(() -> assertTrue(runtime.activateReady()));
+        assertEquals(4, reads.size());
+        for (String id : waiting) assertTrue(run(id).collectionAvailable());
+        assertFalse(runtime.activateReady());
+    }
+
     @Test public void idleActivationBatchesWaitingRuns() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Wartend")
                 .appendStep("Start", FlowDelayPolicy.fixed(60_000L)).edit());
@@ -190,8 +329,65 @@ public final class GraphFlowRuntimePersistenceTest {
             assertFalse(runtime.activateReady());
             int selects = measuredReads.size();
             measuredReads = null;
-            assertEquals("Idle SELECTs for " + count + " waiting runs", 6, selects);
+            assertEquals("Idle SELECTs for " + count + " waiting runs", 4, selects);
         }
+    }
+
+    @Test public void repeatedStartsStayDistinctAndRecheckSharedCapacityAfterEveryCommit() {
+        TaskId task = training();
+        List<String> ids = new ArrayList<>();
+        for (TaskSlot slot : TaskSlot.values()) ids.add(candidate(task, "Start", slot));
+        for (int i = 0; i < 30; i++)
+            repository.flows.putCapacityResource(new CapacityResource("unused-" + i, "Frei " + i, 1));
+        assertEquals(ids, projectedStarts());
+        assertTrue(repository.transactions.inTransaction(runs::active).isEmpty());
+
+        String chosen = ids.remove(1);
+        measuredThread = Thread.currentThread();
+        measuredReads = new ArrayList<>();
+        String run = runtime.start(chosen, null).runId;
+        var queries = measuredReads;
+        measuredReads = null;
+        for (String fragment : List.of("FROM capacity_resources", "SUM(units)")) {
+            var reads = queries.stream().filter(q -> q.getSql().contains(fragment)).toList();
+            assertFalse(fragment, reads.isEmpty());
+            for (var read : reads) assertEquals(read.getSql(), 1, read.getArgCount());
+        }
+        assertTrue(projectedStarts().isEmpty());
+        assertEquals(GraphFlowRuntime.Status.CAPACITY_UNAVAILABLE, runtime.start(ids.get(0), null).status);
+        assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.complete(step(run, "Sätze").id, null).status);
+        assertEquals(ids, projectedStarts());
+    }
+
+    private List<String> projectedStarts() {
+        return projection().flowTaskSheets.stream().flatMap(sheet -> sheet.entries.stream())
+                .filter(entry -> entry.kind == FlowTaskSheet.Entry.Kind.CANDIDATE)
+                .map(entry -> entry.targetId).toList();
+    }
+
+    @Test public void elapsedWaitReusesItsOwnUnitWithoutBorrowingAnotherRunsUnit() {
+        var draft = FlowEditorDraft.empty().rename("Zwei Durchgänge")
+                .appendStep("Start", FlowDelayPolicy.fixed(100L))
+                .appendStep("Weiter", FlowDelayPolicy.fixed(0));
+        String first = draft.graph.stepIds.get(0);
+        String next = draft.graph.stepIds.get(1);
+        var capacities = draft.capacities.addResource("Maschine", 2);
+        String resource = capacities.resources.get(0).key;
+        capacities = capacities.addLease(resource, first, first, 1)
+                .addLease(resource, next, next, 1);
+        TaskId task = save.execute(draft.withCapacities(capacities)
+                .releaseAfter(capacities.leases.get(0).key, true).edit());
+        String earlier = runtime.start(candidate(task, "Start"), null).runId;
+        now += 50;
+        String later = runtime.start(candidate(task, "Start"), null).runId;
+        now += 50;
+        assertTrue(runtime.activateReady());
+        assertEquals(FlowGraphRun.State.AVAILABLE, step(earlier, "Weiter").state);
+        assertEquals(FlowGraphRun.State.WAITING_TIME, step(later, "Start").state);
+        String pending = candidate(task, "Start");
+        assertEquals(GraphFlowRuntime.Status.CAPACITY_UNAVAILABLE, runtime.start(pending, null).status);
+        runtime.complete(step(earlier, "Weiter").id, null);
+        assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(pending, null).status);
     }
 
     @Test public void laterReleaseAllowsExactlyOneEarlierWaitingRunToReserve() {
@@ -579,7 +775,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 new StartFlowCandidate(runtime).execute(pending, null).status);
         runtime.activateReady();
         assertEquals(Long.valueOf(3), repository.transactions.inTransaction(() ->
-                runs.consumingUnitsExcluding("no-such-run")).get(rack.id));
+                runs.consumingUnitsFor(Set.of(rack.id))).get(rack.id));
         for (FlowGraphRunRecord record : active)
             runtime.complete(step(record.run.id, "Abhängen").id, null);
         assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(pending, null).status);
@@ -964,6 +1160,27 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(6, projection().combos.get(future).points);
     }
 
+    @Test public void nonFinalOffersNeedNoLedgerReadsAndFinalPreviewRequiresAnUnbookedStep() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Kette")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Mitte", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        String runId = runtime.start(candidate(task, "Start"), null).runId;
+        var reads = readsDuring(() -> assertNull(projection().flowTaskSheets.get(0).entries.get(0).finalTau));
+        assertFalse(reads.stream().anyMatch(sql -> sql.contains("reward_bookings")));
+        runtime.complete(step(runId, "Mitte").id, null);
+        String action = step(runId, "Ende").id;
+        OccurrenceStep offer = repository.steps.openFlowOffers(List.of(action)).get(action);
+        var original = new RewardBooking("z", "tx", offer.occurrenceId, offer.id, offer.comboOwnerId,
+                RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL, 10, 0, DATE, null);
+        repository.insertBookingRow(original);
+        assertNull(projection().flowTaskSheets.get(0).entries.get(0).finalTau);
+        repository.insertBookingRow(original.reverse("a", "undo", DATE));
+        var preview = projection().flowTaskSheets.get(0).entries.get(0).finalTau;
+        assertNotNull(preview);
+        assertEquals(preview.longValue(), runtime.complete(action, null).reward.xp);
+    }
+
     @Test public void parallelFinalOffersShareOneBalanceReadAndMonitorLoadsNoRewards() {
         var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Parallel")
@@ -982,6 +1199,9 @@ public final class GraphFlowRuntimePersistenceTest {
         var entries = projection().flowTaskSheets.get(0).entries;
         assertEquals(10, entries.size());
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("SUM(xpDelta)")).count());
+        var previews = measuredReads.stream().filter(q -> q.getSql().contains("FROM reward_bookings b")).toList();
+        assertEquals(1, previews.size());
+        assertEquals(10, previews.get(0).getArgCount());
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM combo_progress")).count());
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM occurrence_steps")).count());
         assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM repetition_results")).count());
@@ -1088,11 +1308,15 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     private String candidate(TaskId task, String title) {
+        return candidate(task, title, TaskSlot.MORNING);
+    }
+
+    private String candidate(TaskId task, String title, TaskSlot slot) {
         String seed = repository.transactions.inTransaction(() -> definitions.find(task)).nodes.values().stream()
                 .filter(node -> node.title.equals(title)).findFirst().orElseThrow().id;
         String id = ids.nextId();
         assertTrue(repository.flows.insertFlowCandidate(new FlowCandidate(id, task, seed, "source:" + id,
-                DATE, TaskSlot.MORNING, nextId.get() * 1000L, now)));
+                DATE, slot, nextId.get() * 1000L, now)));
         return id;
     }
 

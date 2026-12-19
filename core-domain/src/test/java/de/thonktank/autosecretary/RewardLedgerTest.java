@@ -20,8 +20,31 @@ public final class RewardLedgerTest {
         var uncollected = new RewardLedger(List.of(large, extra));
         assertEquals(Integer.MAX_VALUE, uncollected.remainingVesselXp());
         assertThrows(ArithmeticException.class, uncollected::harvestBasisXp);
+        assertEquals(Integer.MAX_VALUE - 10, new RewardLedger(List.of(large, partial))
+                .afterSteps("occurrence", List.of(extra)).harvestBasisXp());
         assertEquals(Integer.MAX_VALUE - 10,
                 new RewardLedger(List.of(large, extra, partial)).harvestBasisXp());
+    }
+
+    @Test public void stepPostingsAdvanceOnlyTheHarvestBalanceOfTheirExecution() {
+        var original = row("step", "a", RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL,
+                12, 2, null, 12);
+        var partial = row("harvest", null, RewardBooking.Kind.PARTIAL_HARVEST,
+                RewardBooking.Target.HEAD, 15, 2, null, 10);
+        var undo = original.reverse("undo", "reverse", DAY);
+        var before = new RewardLedger(List.of(original, partial, undo));
+        var adjustment = row("again", "a", RewardBooking.Kind.STEP_ADJUSTMENT,
+                RewardBooking.Target.VESSEL, 7, 2, null, 12);
+        var fresh = row("new", "b", RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL,
+                9, 2, null, 9);
+        var projected = before.afterSteps("occurrence", List.of(adjustment, fresh));
+        var stored = new RewardLedger(List.of(adjustment, partial, fresh, original, undo));
+        assertEquals(stored.netVesselXp(), projected.netVesselXp());
+        assertEquals(stored.harvestBasisXp(), projected.harvestBasisXp());
+        assertEquals(6, projected.harvestBasisXp());
+        assertEquals(0, before.netVesselXp());
+        assertThrows(IllegalArgumentException.class, () -> before.afterSteps("other", List.of(fresh)));
+        assertThrows(IllegalArgumentException.class, () -> before.afterSteps("occurrence", List.of(partial)));
     }
 
     @Test public void signedBalancesAndPartialBasisRemainDistinct() {

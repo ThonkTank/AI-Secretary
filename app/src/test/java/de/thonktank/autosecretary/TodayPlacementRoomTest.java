@@ -1043,7 +1043,7 @@ public final class TodayPlacementRoomTest {
         assertTrue(repository.steps.findOccurrenceStep(steps.get(0).id).done);
         assertFalse(repository.steps.findOccurrenceStep(steps.get(1).id).done);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
-        assertTrue(repository.placements.preservesOccurrence(other.id));
+        assertTrue(repository.placements.preservedOccurrenceIds().contains(other.id));
         assertScopedStepRead();
 
         date = date.plusDays(1);

@@ -43,8 +43,16 @@ public final class TaskWritePathTest {
     private long millis = 100_000;
     private final List<String> cancelled = new ArrayList<>();
 
+    private final List<String> timerReads = new ArrayList<>();
+    private Thread measuredThread;
+
     @Before public void setup() {
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries().build();
+        database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries()
+                .setQueryCallback((sql, args) -> {
+                    if (Thread.currentThread() == measuredThread && sql.startsWith("SELECT")
+                            && (sql.contains("timer_sessions") || sql.contains("occurrence_steps")))
+                        timerReads.add(sql);
+                }, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
         timers = timers();
         app = composition(timers);
@@ -105,7 +113,7 @@ public final class TaskWritePathTest {
         assertEquals("Neu", database.steps().occurrenceStep(stepId).text);
         TaskId target = app.catalog.create.execute(definition("Ziel"));
         app.today.materializeDue.execute();
-        assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, app.catalog.moveTaskStep.execute(
+        assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED, app.catalog.transferTaskSteps.execute(
                 new StepMoveRequest(TaskStepId.of(original.id), target, Optional.empty())));
         assertEquals(repository.today.openOccurrence(target).id, database.steps().occurrenceStep(stepId).occurrenceId);
         app.today.steps.toggleStep(stepId, null);
@@ -211,6 +219,58 @@ public final class TaskWritePathTest {
         assertEquals(TimerSession.State.FINISHED, timers.snapshot().forStep(step).state);
         assertEquals(List.of(id), scheduled);
         assertFalse(repository.steps.findOccurrenceStep(step).done);
+    }
+
+    @Test public void recoveryReadsAllTimersAndTheirOwnersOnceIncludingObsoleteRows() {
+        String running = startTimer(openStep());
+        String paused = startTimer(openStep());
+        timers.pause(paused);
+        String obsoleteStep = openStep();
+        String obsolete = startTimer(obsoleteStep);
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE occurrence_steps SET done=1 WHERE id=?", new Object[]{obsoleteStep});
+        scheduled.clear();
+        cancelled.clear();
+        TimerManager cold = timers();
+        measuredThread = Thread.currentThread();
+        try {
+            cold.reconcile();
+        } finally {
+            measuredThread = null;
+        }
+        assertEquals(timerReads.toString(), 1, timerReads.size());
+        assertEquals(List.of(running), scheduled);
+        assertEquals(List.of(obsolete), cancelled);
+        assertNull(database.timers().find(obsolete));
+        assertEquals("PAUSED", database.timers().find(paused).state);
+        assertEquals(new RoomTimerSessionStore(database).all(), cold.snapshot().sessions);
+    }
+
+    @Test public void recoveryRollsBackTheWholeSetBeforeChangingCacheOrAlarms() {
+        startTimer(openStep());
+        startTimer(openStep());
+        var before = timers.snapshot().sessions;
+        var store = new RoomTimerSessionStore(database);
+        assertEquals(before, store.all());
+        scheduled.clear();
+        boot = 8;
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER reject_second_rebase BEFORE INSERT ON timer_sessions "
+                + "WHEN NEW.id = '" + before.get(1).id + "' "
+                + "BEGIN SELECT RAISE(ABORT,'test failure'); END");
+        var completions = new ArrayList<Boolean>();
+        timers.reconcile(() -> completions.add(true));
+        assertEquals(List.of(true), completions);
+        assertEquals(before, store.all());
+        assertEquals(before, timers.snapshot().sessions);
+        assertTrue(scheduled.isEmpty());
+        assertTrue(cancelled.isEmpty());
+
+        sql.execSQL("DROP TRIGGER reject_second_rebase");
+        timers.reconcile();
+        assertEquals(store.all(), timers.snapshot().sessions);
+        for (TimerSession session : store.all()) assertEquals(boot, session.bootCount);
+        assertEquals(List.of(before.get(0).id, before.get(1).id), scheduled);
     }
 
     @Test public void schedulingFailureCannotInterruptRecoveryOfOtherTimers() {

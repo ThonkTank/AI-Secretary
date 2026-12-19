@@ -10,6 +10,11 @@ grüne PR-Nachweise mit gleicher Soak-Entscheidung übernehmen. Jeder Produktrel
 0.2.226 und vom letzten veröffentlichten Offline-Release. Sind beide Quellen identisch,
 genügt ein Lauf.
 
+Die native Interaktionssuite läuft auf dem Software-Renderer mit 30 Hz. Damit bleibt bei
+dauerhaft animiertem Hintergrund Zeit zwischen Frames für die Leerlaufabfragen von
+ActivityScenario. Die drei Animationsskalen bleiben auf 1,0. Der separate Gesten-Soak
+und die signierten Upgradeprüfungen behalten ihren bisherigen Bildtakt.
+
 ## Dauerhafter Signaturschlüssel
 
 Das Repository verwendet diese Actions-Secrets:
@@ -124,6 +129,16 @@ erzeugt kein Duplikat.
 
 ### Einen fehlgeschlagenen Releasejob wiederholen
 
+**Übergang zur gemeinsamen Warteschlange ab [#578](https://github.com/ThonkTank/AI-Secretary/pull/578)**
+
+Vor der Umstellung alle laufenden und wartenden `verify.yml`-Läufe auf `main`
+prüfen und produktionswirksame Altstarts abschließen lassen. Ein Wiederanlauf
+verwendet die ursprüngliche Workflowfassung. Ältere Fassungen mit einer Gruppe je SHA
+laufen außerhalb der neuen Warteschlange und prüfen die Abstammung nicht. Solche
+Releasejobs nach der Umstellung nicht erneut starten. Falls eine Veröffentlichung
+noch aussteht, den aktuellen Stand von `main` über `workflow_dispatch` prüfen und
+veröffentlichen. Die folgenden Wiederanlaufschritte gelten für die neue Fassung.
+
 `package` veröffentlicht die zwei unveränderlichen Artefakt-IDs zusammen mit erzeugendem Lauf,
 Paketierungsversuch, Commit und Kandidaten-APK-Hash als Joboutputs. Das Gate verlangt zwei
 verschiedene gültige IDs aus demselben erfolgreichen Produzenten, den erwarteten Lauf und Commit
@@ -148,6 +163,25 @@ und Inhaltsprüfungen bleiben erforderlich.
   Artefakt oder ist es abgelaufen, muss ab `package` neu gestartet werden. Ein Verbraucher-Wiederanlauf verlängert die
   Aufbewahrung nicht. Es gibt keine Suche nach einem Ersatzkandidaten, keine Auswahl nur
   anhand des Commits und keine Wiederverwendung aus einem anderen Workflow-Lauf.
+
+Seit #578 teilen sich neue Läufe von `verify.yml` auf `main` eine Warteschlange. So kann während
+der Paketierung und der signierten Upgrades kein zweiter solcher Lauf dieselbe nächste
+Version einplanen. Das gilt auch für manuelle Starts auf `main`. PRs laufen weiterhin
+getrennt nach Commit. [GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency)
+lässt mit `queue: max` bis zu 100 wartende Läufe zu. Die Einreihung richtet sich nach
+dem Wartebeginn und kann von der Commit-Reihenfolge abweichen.
+
+Vor Paketierung und Veröffentlichung prüft `release_tool.py plan --verify-history`
+die vollständige Git-Historie. Der Commit der höchsten stabilen Produktionsversion
+muss ein Vorfahr des Kandidaten sein. Beide Schritte verwenden dieselbe Quellauswahl
+wie das signierte Upgrade. Der Planvergleich bindet zusätzlich Tag und Commit dieser
+Quelle. Damit kann ein verspäteter älterer Stand keine höhere Version erhalten.
+Bereits veröffentlichte Commits bleiben ohne erneute Veröffentlichung.
+
+Bei abgelehnter Abstammung prüfe den im Fehler genannten Commit und das aktuelle
+Produktions-Tag. Einen überholten Lauf nicht wiederholen. Für eine gewollte Rücknahme
+eine neue Änderung auf aktuellem `main` durch den regulären PR-Prozess führen.
+Fehlt die Git-Historie, zuerst den vollständigen Checkout wiederherstellen.
 
 Der aktuelle Releaseplan wird vor der Veröffentlichung weiterhin erneut geprüft. Passt er
 inzwischen nicht mehr zum Kandidaten, muss neu paketiert und geprüft werden. Ein Wiederanlauf

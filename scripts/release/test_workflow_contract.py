@@ -344,6 +344,24 @@ class WorkflowContractTest(unittest.TestCase):
                       job("quality"))
         self.assertIn("outputs.release_required == 'true'", job("package"))
 
+    def test_main_serializes_release_planning_through_publication_without_replacing_waiters(self):
+        # A job-level lock would release the version between package and publish.
+        header = WORKFLOW.split("\njobs:", 1)[0]
+        self.assertIn(
+            "concurrency:\n"
+            "  group: verify-${{ github.ref == 'refs/heads/main' && 'main' || github.sha }}\n"
+            "  cancel-in-progress: false\n"
+            "  queue: max\n",
+            header,
+        )
+        for phase in ("package", "publish"):
+            steps = job(phase)
+            self.assertLess(steps.index("fetch-depth: 0"), steps.index("release_tool.py plan"))
+            self.assertIn("release_tool.py plan --verify-history", steps)
+        publish = job("publish")
+        self.assertIn("commitSha productionTag productionCommit; do", publish)
+        self.assertLess(publish.index("Release plan changed"), publish.index("gh release create"))
+
     def test_main_reuses_only_content_identical_profile_matched_green_pr_verification(self):
         release_scope, package, upgrade, publish = (job(name) for name in
             ("release_scope", "package", "current-upgrade", "publish"))
@@ -475,6 +493,7 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("api-level: ${{ needs.release_scope.outputs.native_api }}", android)
         self.assertIn("script: python3 scripts/ci/native_instrumentation_clock.py", android)
         self.assertIn("-timezone Etc/UTC", android)
+        self.assertIn("-vsync-rate 30", android)
         self.assertIn("disable-animations: false", android)
         self.assertIn('INSTRUMENTATION_ANIMATION_SCALE: "1.0"', android)
         self.assertIn('INSTRUMENTATION_FULL_SUITE: "true"', android)

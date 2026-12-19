@@ -8,13 +8,16 @@ import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
+import de.thonktank.autosecretary.domain.model.ComboDecayPeriod;
 import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
+import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPosting;
+import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
@@ -24,10 +27,12 @@ import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowRepository;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.steps.OpenStepOrder;
 import de.thonktank.autosecretary.domain.steps.StepPositionCompaction;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
+import de.thonktank.autosecretary.domain.today.TodayStepOrder;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
 import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
@@ -118,6 +123,8 @@ public final class InMemoryExecutionRepository {
 
     // This fixture does not support deferrals. Room tests exercise persisted markers.
     public Set<String> preservedOccurrenceIds() { return java.util.Collections.emptySet(); }
+
+    public void trackOccurrences(List<String> ids) { }
 
     public void trackExecution(TransactionRunner.Owner owner, String id) { }
 
@@ -306,10 +313,10 @@ public final class InMemoryExecutionRepository {
     public synchronized boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot) {
         return openOccurrences().stream().anyMatch(row -> row.taskId.equals(taskId) && row.slot == slot);
     }
-    public synchronized List<String> settlementCandidates(LocalDate day) {
+    public synchronized List<SettlementCandidate> settlementCandidates(LocalDate day) {
         return openOccurrences().stream()
                 .filter(row -> row.kind != OccurrenceKind.FLOW_STEP && row.scheduledOn.isBefore(day))
-                .map(row -> row.id).toList();
+                .map(row -> new SettlementCandidate(row, false)).toList();
     }
     public synchronized List<Occurrence> openOccurrences() {
         return byState(OccurrenceState.OPEN);
@@ -393,9 +400,26 @@ public final class InMemoryExecutionRepository {
     public synchronized OccurrenceStep findOccurrenceStep(String id) {
         return occurrenceSteps.get(id);
     }
-    public synchronized void updateExecutionProgress(OccurrenceStep step) {
+    public synchronized void updateExecutionProgress(OccurrenceStep before, OccurrenceStep step) {
         occurrenceSteps.put(step.id, step);
     }
+    public synchronized List<OpenStepOrder> openStepOrders(TaskId source, TaskId target) {
+        List<OpenStepOrder> result = new ArrayList<>();
+        Map<String, Long> tieOrder = new LinkedHashMap<>();
+        for (String id : occurrenceSteps.keySet()) tieOrder.put(id, (long) tieOrder.size());
+        for (TaskId task : List.of(source, target)) {
+            for (Occurrence row : openOccurrences(task)) {
+                if (row.kind == OccurrenceKind.FLOW_STEP) continue;
+                List<OpenStepOrder.Entry> entries = new ArrayList<>();
+                for (OccurrenceStep step : occurrenceSteps(row.id))
+                    entries.add(new OpenStepOrder.Entry(step.id, step.sourceTemplateId, step.position, tieOrder.get(step.id)));
+                result.add(new OpenStepOrder(task, row.slot, row.id, entries));
+            }
+            if (source.equals(target)) break;
+        }
+        return result;
+    }
+
     public synchronized void relocateOccurrenceStep(String stepId, String occurrenceId, int position) {
         OccurrenceStep step = occurrenceSteps.get(stepId);
         if (step != null) occurrenceSteps.put(stepId, step.relocate(occurrenceId, position));
@@ -468,6 +492,23 @@ public final class InMemoryExecutionRepository {
     }
     public synchronized RewardBooking findRewardBooking(String id) { return bookings.get(id); }
 
+    public synchronized Map<String, RewardLedger.Display> displayRewards(List<String> occurrenceIds) {
+        Map<String, RewardLedger.Display> result = new LinkedHashMap<>();
+        RewardBooking.byEffectiveOccurrence(rewardBookings(occurrenceIds))
+                .forEach((id, rows) -> result.put(id, new RewardLedger(rows).display()));
+        return result;
+    }
+
+    public synchronized Map<String, RewardLedger.StepPreview> stepPreviews(List<String> stepIds) {
+        Map<String, RewardLedger.StepPreview> result = new LinkedHashMap<>();
+        for (String id : stepIds) {
+            OccurrenceStep step = findOccurrenceStep(id);
+            if (step != null) result.put(id, new RewardLedger.StepPreview(
+                    stepBalance(step), activeStepOriginal(step) != null));
+        }
+        return result;
+    }
+
     public synchronized long vesselXpForFlowStep(String runId, String ownerId) {
         return vesselXpForFlowSteps(Map.of(runId, ownerId)).get(runId);
     }
@@ -482,6 +523,35 @@ public final class InMemoryExecutionRepository {
                 totals.merge(occurrence.flowRunId, (long) value.xpDelta, Long::sum);
         }
         return totals;
+    }
+
+    public synchronized RewardBooking activeStepOriginal(OccurrenceStep step) {
+        return new RewardLedger(rewardBookings(step.occurrenceId)).activeStepOriginal(step.id);
+    }
+
+    public synchronized RewardLedger.StepBalance stepBalance(OccurrenceStep step) {
+        return new RewardLedger(rewardBookings(step.occurrenceId)).stepBalance(step.id);
+    }
+
+    public synchronized long vesselXp(String occurrenceId) {
+        return rewardBookings(occurrenceId).stream().filter(row -> row.target == RewardBooking.Target.VESSEL)
+                .mapToLong(row -> row.xpDelta).sum();
+    }
+
+    public synchronized boolean hasOpenSteps(String occurrenceId) {
+        return !stepOrder(occurrenceId).openStepIds().isEmpty();
+    }
+
+    public synchronized String occurrenceIdForStep(String stepId) {
+        var step = findOccurrenceStep(stepId);
+        return step == null ? null : step.occurrenceId;
+    }
+
+    public synchronized TodayStepOrder stepOrder(String occurrenceId) {
+        List<TodayStepOrder.Entry> slots = new ArrayList<>();
+        for (OccurrenceStep step : occurrenceSteps(occurrenceId))
+            slots.add(new TodayStepOrder.Entry(step.id, step.position, step.done));
+        return new TodayStepOrder(occurrenceId, slots);
     }
 
     public synchronized List<RewardBooking> rewardBookings(String occurrenceId) {
@@ -523,10 +593,28 @@ public final class InMemoryExecutionRepository {
                 .filter(value -> value.ownerId.equals(ownerId) && value.slot == slot).toList();
     }
 
-    public synchronized List<ComboObligation> openAssignedObligations(String ownerId, String occurrenceId,
-                                                                     TaskSlot collapseSlot) {
-        return openComboObligations().stream().filter(row -> row.ownerId.equals(ownerId)
-                && (row.occurrenceId.equals(occurrenceId) || row.slot == collapseSlot)).toList();
+    public synchronized Occurrence carrySource(String predecessorId, TaskId taskId, LocalDate scheduledOn) {
+        var seen = new HashSet<String>();
+        while (seen.add(predecessorId)) {
+            Occurrence prior = occurrences.get(predecessorId);
+            if (prior == null || !prior.taskId.equals(taskId) || !prior.scheduledOn.equals(scheduledOn))
+                return null;
+            predecessorId = prior.carriedFromId();
+            if (predecessorId == null) return prior;
+        }
+        return null;
+    }
+
+    public synchronized void resolveAssignedObligations(List<String> owners, String occurrenceId,
+                                                        TaskSlot collapseSlot, LocalDate day) {
+        comboObligations.replaceAll((id, row) -> owners.contains(row.ownerId)
+                && (row.occurrenceId.equals(occurrenceId) || row.slot == collapseSlot)
+                ? row.resolve(day) : row);
+    }
+
+    public synchronized void reopenObligations(String ownerId, String occurrenceId, LocalDate day) {
+        for (var row : resolvedComboObligations(ownerId, occurrenceId, day))
+            comboObligations.put(row.id, row.reopen());
     }
 
     public synchronized List<ComboObligation> resolvedComboObligations(String ownerId, String occurrenceId,
@@ -540,15 +628,16 @@ public final class InMemoryExecutionRepository {
         for (ComboObligation value : values) comboObligations.putIfAbsent(value.id, value);
     }
 
-    public synchronized void updateComboObligation(ComboObligation value) {
-        if (comboObligations.containsKey(value.id)) comboObligations.put(value.id, value);
-    }
-
-    public synchronized Set<LocalDate> evaluatedDecayDays(String ownerId, Set<LocalDate> candidates) {
-        Set<LocalDate> evaluated = new HashSet<>();
-        for (LocalDate day : candidates)
-            if (comboDecayEvents.containsKey(decayKey(ownerId, day))) evaluated.add(day);
-        return evaluated;
+    public synchronized List<ComboDecayPeriod> pendingDecayPeriods(List<ComboDecayPeriod> candidates) {
+        List<ComboDecayPeriod> result = new ArrayList<>();
+        for (ComboDecayPeriod period : candidates) {
+            for (LocalDate day = period.first; ; day = day.plusDays(1)) {
+                if (!comboDecayEvents.containsKey(decayKey(period.ownerId, day)))
+                    result.add(new ComboDecayPeriod(period.ownerId, day, day));
+                if (day.equals(period.last)) break;
+            }
+        }
+        return result;
     }
 
     public synchronized ComboDecayEvent comboDecayEvent(String ownerId,

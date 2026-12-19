@@ -16,11 +16,11 @@ public final class RewardPolicy {
     }
 
     /** An actual-results completion never supplies missing planned repetitions. */
-    public static RecordedStep recordedStep(OccurrenceStep step, RewardLedger ledger, int currentPlan) {
-        Integer frozen = ledger.stepVesselPlan(step.id);
+    public static RecordedStep recordedStep(OccurrenceStep step, RewardLedger.StepBalance balance, int currentPlan) {
+        Integer frozen = balance.plannedXp;
         int plan = frozen == null ? currentPlan : frozen;
         int total = recordedXp(step.prescription.amount, step.repetitionProgress, plan);
-        return new RecordedStep(plan, frozen != null, total, Math.subtractExact(total, ledger.stepVesselXp(step.id)));
+        return new RecordedStep(plan, frozen != null, total, Math.subtractExact(total, balance.xp));
     }
 
     public static int recordedXp(StepAmount amount, RepetitionProgress progress, int plannedXp) {

@@ -10,29 +10,25 @@ import java.util.*;
 
 /** Read all due starts together, then write in the original task, date, slot and step order. */
 final class FlowCandidatePlan {
-    private final Map<TaskId, DueDatePlanner.Plan> plans = new HashMap<>();
     private final Map<TaskId, List<Start>> starts = new HashMap<>();
     private final Set<String> existing = new HashSet<>();
 
-    FlowCandidatePlan(List<Task> active, TaskSchedule schedule, LocalDate day,
-                      Map<TaskId, List<Occurrence>> history, Map<TaskId, List<TaskStepTemplate>> templates,
-                      DueDatePlanner planner, FlowGraphDefinitionRepository graphs, FlowRepository flows) {
+    FlowCandidatePlan(List<DueDatePlanner.Plan> plans,
+                      FlowGraphDefinitionRepository graphs, FlowRepository flows) {
         Map<TaskId, List<TaskStepTemplate>> requested = new LinkedHashMap<>();
-        for (Task task : active) {
-            if (task.kind != TaskKind.FLOW) continue;
+        for (DueDatePlanner.Plan plan : plans) {
+            if (plan.task.kind != TaskKind.FLOW) continue;
             if (graphs == null) throw new IllegalStateException("Graph repository is required for flows");
-            List<TaskStepTemplate> steps = templates.getOrDefault(task.id, Collections.emptyList());
-            DueDatePlanner.Plan plan = planner.throughToday(task, schedule, day,
-                    history.getOrDefault(task.id, Collections.emptyList()), steps);
-            plans.put(task.id, plan);
-            if (!plan.dues.isEmpty()) requested.put(task.id, steps);
+            if (plan.count() > 0) requested.put(plan.task.id, plan.templates);
         }
         if (requested.isEmpty()) return;
         Map<TaskId, FlowGraphDefinition> definitions = graphs.loadDefinitions(requested);
         List<String> keys = new ArrayList<>();
-        for (TaskId id : requested.keySet()) {
+        for (DueDatePlanner.Plan plan : plans) {
+            TaskId id = plan.task.id;
+            if (!requested.containsKey(id)) continue;
             FlowGraphDefinition definition = Objects.requireNonNull(definitions.get(id), "Missing flow definition");
-            for (DueDatePlanner.PlannedDue due : plans.get(id).dues) {
+            for (DueDatePlanner.PlannedDue due : plan.dues()) {
                 for (TaskStepTemplate step : due.templates) {
                     if (!definition.graph.isRoot(step.id)) continue;
                     String key = "flow:" + id.value + ':' + step.id + ':' + due.scheduledOn + ':' + due.slot.storageCode;
@@ -43,8 +39,6 @@ final class FlowCandidatePlan {
         }
         existing.addAll(flows.existingFlowSources(keys));
     }
-
-    DueDatePlanner.Plan plan(TaskId id) { return plans.get(id); }
 
     boolean insert(TaskId id, TaskSchedule schedule, LocalDate day, FlowRepository flows,
                    IdGenerator ids, MomentSource moments) {

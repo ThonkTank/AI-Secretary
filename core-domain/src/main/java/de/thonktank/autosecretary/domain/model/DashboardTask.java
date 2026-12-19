@@ -3,7 +3,6 @@ package de.thonktank.autosecretary.domain.model;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 public final class DashboardTask {
     public final Task task;
@@ -12,8 +11,7 @@ public final class DashboardTask {
     public final boolean done;
     /** Classification of the full execution, independent of presentation filtering. */
     public final boolean routine;
-    private final Map<String, Integer> stepEarnedXp;
-    private final Map<String, Integer> stepPlannedXp;
+    private final RewardLedger.Display rewards;
     public final int awardedXp;
     public final int collectedStepXp;
     public final int remainingVesselXp;
@@ -29,22 +27,18 @@ public final class DashboardTask {
 
     public DashboardTask(Task task, Occurrence occurrence, List<OccurrenceStep> steps, boolean done,
                          TaskSlot displaySlot) {
-        this(task, occurrence, steps, done, new RewardLedger(Collections.emptyList()), displaySlot, 0, false);
+        this(task, occurrence, steps, done, RewardLedger.Display.EMPTY, displaySlot, 0, false);
     }
 
     public DashboardTask(Task task, Occurrence occurrence, List<OccurrenceStep> steps, boolean done,
-                         RewardLedger ledger, TaskSlot displaySlot, int backlogCount,
+                         RewardLedger.Display rewards, TaskSlot displaySlot, int backlogCount,
                          boolean undoAvailable) {
-        this(task, occurrence, steps, done, !steps.isEmpty(), ledger.stepVesselXp(),
-                ledger.netHeadXp(), ledger.stepDisplayPlans(), ledger.collectedStepXp(),
-                ledger.remainingVesselXp(), displaySlot, backlogCount, undoAvailable);
+        this(task, occurrence, steps, done, !steps.isEmpty(), rewards, displaySlot, backlogCount, undoAvailable);
     }
 
     private DashboardTask(Task task, Occurrence occurrence, List<OccurrenceStep> steps, boolean done,
-                          boolean routine, Map<String, Integer> stepEarnedXp, int awardedXp,
-                          Map<String, Integer> stepPlannedXp, int collectedStepXp,
-                          int remainingVesselXp, TaskSlot displaySlot, int backlogCount,
-                          boolean undoAvailable) {
+                          boolean routine, RewardLedger.Display rewards, TaskSlot displaySlot,
+                          int backlogCount, boolean undoAvailable) {
         if (task == null) throw new IllegalArgumentException("Dashboard task needs a task");
         if (displaySlot == null)
             throw new IllegalArgumentException("Dashboard task needs its schedule placement");
@@ -53,25 +47,20 @@ public final class DashboardTask {
         this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
         this.done = done;
         this.routine = routine;
-        // The maps come from the immutable ledger evaluation and can be shared with a filtered row.
-        this.stepEarnedXp = stepEarnedXp;
-        this.stepPlannedXp = stepPlannedXp;
-        this.awardedXp = Math.max(0, awardedXp);
-        this.collectedStepXp = collectedStepXp;
-        this.remainingVesselXp = remainingVesselXp;
+        this.rewards = rewards;
+        this.awardedXp = rewards.awardedXp;
+        this.collectedStepXp = rewards.collectedStepXp;
+        this.remainingVesselXp = rewards.remainingVesselXp;
         this.displaySlot = displaySlot;
         this.backlogCount = Math.max(0, backlogCount);
         this.undoAvailable = undoAvailable;
     }
 
     public DashboardTask withVisibleSteps(List<OccurrenceStep> visible) {
-        return new DashboardTask(task, occurrence, visible, done, routine, stepEarnedXp,
-                awardedXp, stepPlannedXp, collectedStepXp, remainingVesselXp, displaySlot, backlogCount,
-                undoAvailable);
+        return new DashboardTask(task, occurrence, visible, done, routine, rewards, displaySlot,
+                backlogCount, undoAvailable);
     }
 
-    public int earnedXp(String stepId) { return Math.max(0, stepEarnedXp.getOrDefault(stepId, 0)); }
-    public int plannedXp(String stepId, int fallback) {
-        return Math.max(0, stepPlannedXp.getOrDefault(stepId, fallback));
-    }
+    public int earnedXp(String stepId) { return rewards.earnedXp(stepId); }
+    public int plannedXp(String stepId, int fallback) { return rewards.plannedXp(stepId, fallback); }
 }

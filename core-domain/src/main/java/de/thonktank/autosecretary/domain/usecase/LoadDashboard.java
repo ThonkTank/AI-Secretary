@@ -8,15 +8,14 @@ import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
-import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.DashboardReader;
 import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
@@ -34,13 +33,13 @@ import java.util.Set;
 public final class LoadDashboard {
     private final CatalogRepository catalog;
     private final StepRepository steps;
-    private final TodayRepository today;
+    private final DashboardReader today;
     private final TodayPlacementRepository placements;
     private final LoadGraphFlowSheets graphSheets;
     private final TransactionRunner transactions;
 
     public LoadDashboard(CatalogRepository catalog, StepRepository steps,
-                         TodayRepository today, TodayPlacementRepository placements,
+                         DashboardReader today, TodayPlacementRepository placements,
                          TransactionRunner transactions,
                          LoadGraphFlowSheets graphSheets) {
         this.catalog = catalog;
@@ -64,19 +63,18 @@ public final class LoadDashboard {
             if (visibleOpenTask(row, tasks.get(row.taskId))) taskOccurrenceIds.add(row.id);
         for (Occurrence row : completed)
             if (row.kind != OccurrenceKind.FLOW_STEP) taskOccurrenceIds.add(row.id);
-        Map<String, List<OccurrenceStep>> steps = groupSteps(this.steps.occurrenceStepsFor(taskOccurrenceIds));
+        Map<String, List<OccurrenceStep>> steps = OccurrenceStep.byOccurrence(this.steps.occurrenceStepsFor(taskOccurrenceIds));
         Set<String> comboOwners = new HashSet<>();
         for (TaskId id : tasks.keySet()) comboOwners.add(ComboProgress.taskOwner(id));
         for (List<OccurrenceStep> group : steps.values())
             for (OccurrenceStep step : group) comboOwners.add(step.comboOwnerId);
         var prepared = graphSheets.prepare(today, tasks);
-        List<String> rewardIds = new ArrayList<>(taskOccurrenceIds);
-        prepared.addAccounts(comboOwners, rewardIds);
+        prepared.addComboOwners(comboOwners);
         Map<String, ComboProgress> combos = new HashMap<>();
         for (ComboProgress combo : this.today.combosFor(new ArrayList<>(comboOwners)))
             combos.put(combo.ownerId, combo);
-        Map<String, List<RewardBooking>> rewards = groupRewards(this.today.rewardBookings(rewardIds));
-        LoadGraphFlowSheets.Result graph = prepared.display(combos, rewards);
+        var rewards = this.today.displayRewards(taskOccurrenceIds);
+        LoadGraphFlowSheets.Result graph = prepared.display(combos);
 
         List<DashboardTask> additional = new ArrayList<>();
         List<DashboardTask> result = new ArrayList<>();
@@ -177,26 +175,11 @@ public final class LoadDashboard {
 
     private static DashboardTask item(Task task, Occurrence occurrence,
                                       Map<String, List<OccurrenceStep>> steps,
-                                      Map<String, List<RewardBooking>> rewards, boolean done,
+                                      Map<String, RewardLedger.Display> rewards, boolean done,
                                       int backlogCount, boolean undoAvailable) {
         List<OccurrenceStep> values = steps.get(occurrence.id);
-        RewardLedger ledger = new RewardLedger(rewards.getOrDefault(occurrence.id, java.util.Collections.emptyList()));
         return new DashboardTask(task, occurrence, values == null ? new ArrayList<>() : values,
-                done, ledger, occurrence.slot, backlogCount, undoAvailable);
+                done, rewards.getOrDefault(occurrence.id, RewardLedger.Display.EMPTY), occurrence.slot,
+                backlogCount, undoAvailable);
     }
-
-    private static Map<String, List<OccurrenceStep>> groupSteps(List<OccurrenceStep> values) {
-        Map<String, List<OccurrenceStep>> result = new HashMap<>();
-        for (OccurrenceStep step : values)
-            result.computeIfAbsent(step.occurrenceId, ignored -> new ArrayList<>()).add(step);
-        return result;
-    }
-
-    private static Map<String, List<RewardBooking>> groupRewards(List<RewardBooking> values) {
-        Map<String, List<RewardBooking>> result = new HashMap<>();
-        for (RewardBooking booking : values)
-            result.computeIfAbsent(booking.effectiveOccurrenceId, ignored -> new ArrayList<>()).add(booking);
-        return result;
-    }
-
 }

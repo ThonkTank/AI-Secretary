@@ -1,6 +1,10 @@
 package de.thonktank.autosecretary.domain.model;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /** Immutable ledger entry for one signed XP/combo change. */
 public final class RewardBooking {
@@ -77,4 +81,12 @@ public final class RewardBooking {
     }
 
     private static boolean blank(String value) { return value == null || value.trim().isEmpty(); }
+
+    /** Preserve repository order within each execution. */
+    public static Map<String, List<RewardBooking>> byEffectiveOccurrence(List<RewardBooking> rows) {
+        Map<String, List<RewardBooking>> result = new HashMap<>();
+        for (RewardBooking row : rows)
+            result.computeIfAbsent(row.effectiveOccurrenceId, ignored -> new ArrayList<>()).add(row);
+        return result;
+    }
 }
