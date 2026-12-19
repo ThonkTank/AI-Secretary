@@ -167,7 +167,7 @@ public final class InMemoryExecutionRepository {
     public synchronized List<Task> allTasks() { return new ArrayList<>(tasks.values()); }
     public synchronized void deleteTask(TaskId id) {
         tasks.remove(id);
-        deleteTemplates(id);
+        templates.values().removeIf(value -> value.taskId.equals(id));
         schedule.values().removeIf(value -> value.taskId.equals(id));
         Set<String> occurrenceIds = new HashSet<>();
         occurrences.values().removeIf(value -> {
@@ -188,16 +188,18 @@ public final class InMemoryExecutionRepository {
             if (templates.containsKey(value.id) || !ids.add(value.id))
                 throw new IllegalStateException("Duplicate step template ID: " + value.id);
         }
-        upsertTemplates(values);
-    }
-    public synchronized void upsertTemplates(List<TaskStepTemplate> values) {
         for (TaskStepTemplate value : values) templates.put(value.id, value);
     }
-    public synchronized void deleteTemplates(TaskId taskId) {
-        templates.values().removeIf(value -> value.taskId.equals(taskId));
+    public synchronized void updateTemplates(List<TaskStepTemplate> values) {
+        for (TaskStepTemplate value : values) {
+            if (!templates.containsKey(value.id)) throw new IllegalStateException("Missing template " + value.id);
+            updateTemplate(value);
+        }
     }
-    public synchronized void deleteTemplate(String id) { templates.remove(id); }
-    public synchronized void updateTemplate(TaskStepTemplate template) {
+    public synchronized void deleteTemplates(List<String> ids) {
+        for (String id : ids) templates.remove(id);
+    }
+    private void updateTemplate(TaskStepTemplate template) {
         templates.put(template.id, template);
     }
     public synchronized List<TaskStepTemplate> templates(TaskId taskId) {

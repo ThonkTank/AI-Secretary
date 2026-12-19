@@ -176,8 +176,7 @@ public final class TaskEditorWriteOwnershipTest {
     }
 
     private TaskDefinition read(TaskId id) {
-        return TaskDefinition.from(data.findTask(id), data.templates(id),
-                new TaskSchedule(data.scheduleEntries(id)).placements(id));
+        return new LoadTaskCatalog(data.catalog, data.steps, data.transactions).find(id).definition();
     }
 
     private static TaskDefinition bounded(String title, int count) {

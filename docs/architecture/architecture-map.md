@@ -355,6 +355,22 @@ prüfen mehrere Eingaben ohne erneutes Binden, alte Sitzungen und entfernte Schr
 [Host und nativer Picker](../../app/src/test/kotlin/de/thonktank/autosecretary/TaskEditorHostActionsRobolectricTest.kt)
 prüfen zusätzlich die tatsächlich gebundene Rückmeldung.
 
+Verwaltung, Aufgabeneditor und Assistent lesen über `LoadTaskCatalog` denselben
+`TaskCatalog.Item` aus Aufgabe, geordneten Vorlagen und Zeitplatzierungen. Der Editor
+lädt eine Aufgabe, die Verwaltung den Bestand. Bei einer Bestätigung lädt der Assistent
+alle betroffenen Einträge gemeinsam in der Schreibtransaktion. Er prüft sämtliche
+Fingerabdrücke vor dem ersten Schreiben und verwendet die geprüften Einträge für die
+Änderungen in Vorschlagsreihenfolge. Jede Aufgabe kommt höchstens einmal im Vorschlag vor.
+[Bestätigung und Wiederholung mit 20 Aufgaben](../../app/src/test/java/de/thonktank/autosecretary/AgentTaskIntegrationRobolectricTest.java)
+
+`TaskTemplates` gleicht die Schrittvorlagen für Aufgaben und Abläufe nach ID und
+vollständigem Schrittwert einschließlich Position ab. Neue Vorlagen werden eingefügt,
+geänderte aktualisiert und entfernte in Gruppen von bis zu 999 IDs gelöscht. Alle
+Gruppen gehören zur selben Transaktion. Der Ablaufeditor bindet Kanten, Wartezeiten
+und Kapazitäten an die endgültigen IDs. Bestehende Ausführungen behalten ihre Schritte.
+[Rollback und Wiederholung](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+und [Graphbearbeitung](../../app/src/test/java/de/thonktank/autosecretary/FlowGraphEditorPersistenceTest.java)
+
 Der normale Aufgabeneditor speichert den beim Öffnen gelesenen Ausgangsstand zusammen mit dem
 Entwurf in seiner privaten Sitzungsdatei. Beim Speichern vergleicht `SaveTaskConfiguration`
 Ausgangsstand, Entwurf und aktuelle Aufgabe innerhalb der Schreibtransaktion. Ein neuer Titel

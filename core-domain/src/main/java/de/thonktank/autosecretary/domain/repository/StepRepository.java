@@ -14,10 +14,9 @@ import java.util.Set;
 /** Reusable templates, materialized steps, ordering and their atomic set results. */
 public interface StepRepository {
     void insertTemplates(List<TaskStepTemplate> steps);
-    void upsertTemplates(List<TaskStepTemplate> steps);
-    void updateTemplate(TaskStepTemplate template);
-    void deleteTemplates(TaskId taskId);
-    void deleteTemplate(String id);
+    void updateTemplates(List<TaskStepTemplate> steps);
+    /** Caller owns the transaction spanning all SQLite batches. */
+    void deleteTemplates(List<String> ids);
     List<TaskStepTemplate> templates(TaskId taskId);
     TaskStepTemplate findTemplate(String id);
     List<TaskStepTemplate> allTemplates();

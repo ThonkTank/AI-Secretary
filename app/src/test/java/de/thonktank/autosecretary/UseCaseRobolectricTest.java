@@ -45,7 +45,6 @@ import de.thonktank.autosecretary.domain.usecase.DeleteTask;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
-import de.thonktank.autosecretary.domain.usecase.LoadTaskDetails;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.schedule.MoveTaskPlacement;
 import de.thonktank.autosecretary.domain.usecase.UpdateTask;
@@ -72,6 +71,7 @@ public final class UseCaseRobolectricTest {
 
     private volatile Runnable beforeTemplatesRead;
     private final List<String> queries = new CopyOnWriteArrayList<>();
+    private final List<Integer> templateDeleteBinds = new ArrayList<>();
     private final List<Integer> obligationWriteBinds = new ArrayList<>();
     private final List<Object> resultStepIds = new ArrayList<>();
     private final List<Object> templateTaskIds = new ArrayList<>();
@@ -85,6 +85,7 @@ public final class UseCaseRobolectricTest {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, arguments) -> {
+                    if (sql.startsWith("DELETE FROM task_steps WHERE id IN")) templateDeleteBinds.add(arguments.size());
                     if (sql.startsWith("UPDATE combo_obligations")) obligationWriteBinds.add(arguments.size());
                     if (sql.startsWith("SELECT * FROM repetition_results WHERE stepId IN"))
                         resultStepIds.addAll(arguments);
@@ -133,11 +134,35 @@ public final class UseCaseRobolectricTest {
         assertEquals(1_024L, dashboard.tasks.get(0).task.catalogOrder);
     }
 
+    @Test public void failingTheLastTemplateBatchRollsBackTheEntireEditAndAllowsRetry() {
+        var create = new CreateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, clock, ids);
+        var update = new UpdateTask(repository.catalog, repository.steps, repository.today,
+                repository.transactions, ids, clock);
+        var id = create.execute(TaskDefinition.basic("Alt", TaskSlot.MORNING, Recurrence.DAILY,
+                1, 0, Collections.nCopies(1001, "Schritt")));
+        var cleared = TaskDefinition.basic("Neu", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of());
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TEMP TRIGGER fail_last BEFORE DELETE ON task_steps WHEN OLD.position=1000 "
+                + "BEGIN SELECT RAISE(ABORT, 'last batch'); END");
+        org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException.class, () -> update.execute(id, cleared));
+        assertEquals(List.of(999, 2), templateDeleteBinds);
+        assertEquals("Alt", repository.catalog.findTask(id).title);
+        assertEquals(1001, repository.steps.templates(id).size());
+
+        sql.execSQL("DROP TRIGGER fail_last");
+        templateDeleteBinds.clear();
+        update.execute(id, cleared);
+        assertEquals(List.of(999, 2), templateDeleteBinds);
+        assertEquals("Neu", repository.catalog.findTask(id).title);
+        assertTrue(repository.steps.templates(id).isEmpty());
+    }
+
     @Test public void editorReadsOneRevisionWhileAnotherThreadSaves() throws Exception {
         TaskId id = new CreateTask(repository.catalog, repository.steps, repository.today,
                 repository.transactions, clock, ids).execute(TaskDefinition.basic("Alt", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt A")));
-        var reader = new LoadTaskDetails(repository.catalog, repository.steps, repository.transactions);
+        var reader = new LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions);
         var reading = new java.util.concurrent.CountDownLatch(1);
         var writerStarted = new java.util.concurrent.CountDownLatch(1);
         var workers = java.util.concurrent.Executors.newFixedThreadPool(2);
@@ -151,7 +176,7 @@ public final class UseCaseRobolectricTest {
                     throw new AssertionError(interrupted);
                 }
             };
-            var snapshot = workers.submit(() -> reader.execute(id));
+            var snapshot = workers.submit(() -> reader.find(id));
             assertTrue(reading.await(5, java.util.concurrent.TimeUnit.SECONDS));
             var edit = workers.submit(() -> {
                 writerStarted.countDown();
@@ -163,14 +188,14 @@ public final class UseCaseRobolectricTest {
                 });
             });
             var old = snapshot.get(5, java.util.concurrent.TimeUnit.SECONDS);
-            assertEquals("Alt", old.title);
-            assertEquals(List.of("Schritt A"), old.steps);
-            assertEquals(TaskSlot.MORNING, old.slot);
+            assertEquals("Alt", old.task.title);
+            assertEquals(List.of("Schritt A"), old.steps.stream().map(step -> step.text).toList());
+            assertEquals(TaskSlot.MORNING, old.primarySlot());
             edit.get(5, java.util.concurrent.TimeUnit.SECONDS);
-            var fresh = reader.execute(id);
-            assertEquals("Neu", fresh.title);
-            assertEquals(List.of("Schritt B"), fresh.steps);
-            assertEquals(TaskSlot.EVENING, fresh.slot);
+            var fresh = reader.find(id);
+            assertEquals("Neu", fresh.task.title);
+            assertEquals(List.of("Schritt B"), fresh.steps.stream().map(step -> step.text).toList());
+            assertEquals(TaskSlot.EVENING, fresh.primarySlot());
         } finally {
             writerStarted.countDown();
             workers.shutdownNow();
@@ -221,7 +246,7 @@ public final class UseCaseRobolectricTest {
                 new TaskSchedule(repository.catalog.scheduleEntries(task.id)).slots(task.id).stream()
                         .collect(java.util.stream.Collectors.toList()));
         assertEquals(TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
-                new LoadTaskDetails(repository.catalog, repository.steps, repository.transactions).execute(task.id).timeOfDayMask);
+                new LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions).find(task.id).timeOfDayMask());
         TaskCatalog.Item catalog = new LoadTaskCatalog(repository.catalog, repository.steps, repository.transactions).execute().items.get(0);
         assertEquals(Arrays.asList(TaskSlot.MORNING, TaskSlot.EVENING), catalog.schedule.stream()
                 .map(value -> value.slot).collect(java.util.stream.Collectors.toList()));

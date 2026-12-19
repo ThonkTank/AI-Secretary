@@ -6,7 +6,6 @@ import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
 import androidx.room.Update;
-import androidx.room.Upsert;
 
 import java.util.List;
 
@@ -86,12 +85,12 @@ public interface StepDao {
     int updateGraphStepNote(String id, String note);
 
     @Insert void insertTemplates(List<TaskStepEntity> steps);
-    @Upsert void upsertTemplates(List<TaskStepEntity> steps);
+    @Update int updateTemplates(List<TaskStepEntity> steps);
     @Update void updateTemplate(TaskStepEntity step);
     @Query("UPDATE task_steps SET position = :position WHERE id = :stepId")
     int updateTemplatePosition(String stepId, int position);
-    @Query("DELETE FROM task_steps WHERE id = :id") void deleteTemplate(String id);
-    @Query("DELETE FROM task_steps WHERE taskId = :taskId") void deleteTemplates(String taskId);
+    @Query("DELETE FROM task_steps WHERE id IN (:ids)") void deleteTemplates(List<String> ids);
+    default void deleteTemplate(String id) { deleteTemplates(List.of(id)); }
     @Query("SELECT * FROM task_steps WHERE taskId = :taskId ORDER BY position")
     List<TaskStepEntity> templates(String taskId);
     @Query("SELECT * FROM task_steps WHERE id = :id LIMIT 1") TaskStepEntity template(String id);
