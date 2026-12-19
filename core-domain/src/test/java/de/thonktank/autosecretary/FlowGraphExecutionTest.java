@@ -111,6 +111,31 @@ public final class FlowGraphExecutionTest {
         assertFalse(engine.adjustWait(run, run.id, 300L, 120L, FREE).changed);
     }
 
+    @Test public void elapsedWaitCanRetractOffersUntilAnImmediateSuccessorActs() {
+        var definition = withLeases(definition("s,a,b,x,y,j", "s:a,s:b,a:x,a:y,x:j,y:j,b:j",
+                Map.of("a", FlowDelayPolicy.fixed(10), "x", FlowDelayPolicy.fixed(20))),
+                new FlowGraphDefinition.Lease("x", "rack", "x", "x", 1, false));
+        var capacity = new Capacity(Map.of("rack", 1), Map.of());
+        var run = complete(start(definition, "s", capacity), "s", null, 0, capacity).run;
+        run = complete(run, "a", null, 10, capacity).run;
+        run = complete(run, "b", null, 20, capacity).run;
+        var wait = node(run, "a");
+        assertTrue(run.canAdjustWait(wait.id));
+        assertEquals(List.of("x", "y"), available(run));
+        var extended = engine.adjustWait(run, wait.waitId(), 50, 20, capacity).run;
+        assertTrue(available(extended).isEmpty());
+        assertEquals(FlowResourceState.PLANNED, extended.leases.get(0).state);
+        assertEquals(FlowGraphRun.State.DONE, node(extended, "b").state);
+        run = engine.settle(extended, 50, capacity);
+        run = complete(run, "x", null, 50, capacity).run;
+        assertEquals(FlowGraphRun.State.WAITING_TIME, node(run, "x").state);
+        assertFalse(run.canAdjustWait(wait.id));
+        assertFalse(engine.adjustWait(run, wait.waitId(), 80, 50, capacity).changed);
+        run = engine.settle(run, 70, capacity);
+        assertFalse(run.canAdjustWait(wait.id));
+        assertTrue(run.canAdjustWait(node(run, "x").id));
+    }
+
     @Test public void resourceWaitingDoesNotBlockAnIndependentBranch() {
         FlowGraphDefinition definition = withLeases(definition("s,a,b", "s:a,s:b", Collections.emptyMap()),
                 new FlowGraphDefinition.Lease("machine", "m", "a", "a", 1, false));

@@ -7,6 +7,7 @@ import de.thonktank.autosecretary.domain.model.FlowGraphRun.Lease;
 import de.thonktank.autosecretary.domain.model.FlowGraphRun.State;
 import de.thonktank.autosecretary.domain.model.FlowGraphRun.Step;
 import de.thonktank.autosecretary.domain.model.FlowResourceState;
+import de.thonktank.autosecretary.domain.model.FlowStepDemand;
 import de.thonktank.autosecretary.domain.model.FlowTileGraph;
 
 import java.util.ArrayList;
@@ -128,13 +129,13 @@ public final class FlowGraphExecution {
             Map<String, Step> steps = new LinkedHashMap<>(run.steps);
             List<Lease> leases = new ArrayList<>(run.leases);
             if (step.state == State.DONE) {
-                var descendants = new java.util.HashSet<>(run.graph.reachableFrom(step.id).stepIds);
+                var descendants = run.graph.reachableIds(step.id);
                 for (String id : descendants) if (!id.equals(step.id)) {
                     Step descendant = steps.get(id);
                     steps.put(id, new Step(id, descendant.source, State.BLOCKED,
                             null, null, null, descendant.earnedTau));
                 }
-                Map<String, Long> required = new HashMap<>();
+                FlowStepDemand required = new FlowStepDemand();
                 Map<String, Long> used = new HashMap<>();
                 for (int i = 0; i < leases.size(); i++) {
                     Lease lease = leases.get(i);
@@ -148,7 +149,7 @@ public final class FlowGraphExecution {
                         used.merge(lease.resourceId, (long) lease.units, Math::addExact);
                     if (lease.state == FlowResourceState.RELEASED && lease.releaseAfterWait
                             && lease.releaseStepId.equals(step.id)) {
-                        required.merge(lease.resourceId, (long) lease.units, Math::addExact);
+                        required.add(lease.resourceId, lease.units);
                         leases.set(i, lease.withState(FlowResourceState.ACTIVE));
                     }
                 }
@@ -197,13 +198,13 @@ public final class FlowGraphExecution {
         boolean reserve(String stepId) {
             List<Integer> indices = planned.get(stepId);
             if (indices == null) return true;
-            Map<String, Long> required = new HashMap<>();
+            FlowStepDemand required = new FlowStepDemand();
             for (int index : indices) {
                 Lease lease = leases.get(index);
-                required.merge(lease.resourceId, (long) lease.units, Math::addExact);
+                required.add(lease.resourceId, lease.units);
             }
             if (!capacity.fits(required, used)) return false;
-            required.forEach((id, units) -> used.merge(id, units, Math::addExact));
+            required.units().forEach((id, count) -> used.merge(id, count, Math::addExact));
             for (int index : indices)
                 leases.set(index, leases.get(index).withState(FlowResourceState.RESERVED));
             return true;
@@ -225,8 +226,8 @@ public final class FlowGraphExecution {
         /** Consuming claims from other runs only; this run is accounted for by the reducer. */
         private final Map<String, Long> otherRunsUsed;
 
-        private boolean fits(Map<String, Long> required, Map<String, Long> held) {
-            for (var entry : required.entrySet()) {
+        boolean fits(FlowStepDemand required, Map<String, Long> held) {
+            for (var entry : required.units().entrySet()) {
                 String id = entry.getKey();
                 long used = Math.addExact(otherRunsUsed.getOrDefault(id, 0L), held.getOrDefault(id, 0L));
                 if (entry.getValue() > total.getOrDefault(id, 0) - used) return false;

@@ -12,7 +12,6 @@ import java.util.Set;
 public interface FlowRepository {
     List<CapacityResource> capacityResources();
     List<CapacityResource> capacityResourcesFor(List<String> ids);
-    CapacityResource findCapacityResource(String id);
     void putCapacityResource(CapacityResource resource);
     void deleteCapacityResource(String id);
     boolean insertFlowCandidate(FlowCandidate candidate);

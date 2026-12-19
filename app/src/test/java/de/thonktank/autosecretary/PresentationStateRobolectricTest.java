@@ -744,7 +744,7 @@ public final class PresentationStateRobolectricTest {
         assertFalse(editorValue().loading);
         assertFalse(editorValue().dirty);
         assertEquals(0, worker.pendingCount());
-        assertEquals("Wäscheständer", repository.flows.findCapacityResource("shared-rack").name);
+        assertEquals("Wäscheständer", repository.findCapacityResource("shared-rack").name);
     }
 
     @Test public void dismissingAStillLoadingEditorPreventsStaleReopen() {
