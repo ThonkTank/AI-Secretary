@@ -47,7 +47,7 @@ import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
-import de.thonktank.autosecretary.domain.schedule.MoveTaskPlacement;
+import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
 
 import org.junit.After;
 import org.junit.Before;
@@ -781,7 +781,7 @@ public final class UseCaseRobolectricTest {
         definitions.update(first, new TaskDefinition("Umbenannt", null, TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, 0, TaskBoundKind.FOREVER, null, null, null,
                 null, "", Collections.emptyList()));
-        new MoveTaskPlacement(repository.catalog, repository.today, repository.transactions).execute(first, null, TaskSlot.EVENING);
+        new MoveScheduleEntry(repository.catalog, repository.today, repository.transactions).moveToEnd(first, null, TaskSlot.EVENING);
         definitions.delete(second);
 
         assertEquals(1, repository.catalog.allTasks().size());
@@ -878,6 +878,31 @@ public final class UseCaseRobolectricTest {
 
         assertNotEquals(first, TodayQueue.visible(after, TODAY).get(0).task.task.id);
         assertEquals(first, TodayQueue.visible(after, TODAY).get(1).task.task.id);
+    }
+
+    @Test public void conditionHarvestConvertsTheOpenExecutionAndUndoKeepsItsIdentity() {
+        Task task = Task.restore(TaskId.of("ongoing"), "Praktikum", Recurrence.ONCE,
+                1, 0, true, "Vertrag unterschrieben", false, false, null, null, null,
+                null, 1_024L, false, null, TaskBoundKind.FOREVER, null, null, null, null, "");
+        repository.catalog.insertTask(task);
+        var open = new Occurrence("existing", task.id, TODAY.minusDays(1), TaskSlot.EVENING,
+                OccurrenceState.OPEN, 73, null);
+        repository.today.insertOccurrence(open);
+        var commands = repository.execution(clock).occurrences;
+        commands.closeCondition(task.id);
+        var closed = repository.today.findOccurrence(open.id);
+        assertEquals(OccurrenceKind.CONDITION, closed.kind);
+        assertEquals("condition:ongoing", closed.sourceKey);
+        assertEquals(OccurrenceState.COMPLETED, closed.state);
+        assertEquals(TODAY, closed.completedOn);
+        commands.undoOccurrence(open.id);
+        var restored = repository.today.findOccurrence(open.id);
+        assertEquals(OccurrenceState.OPEN, restored.state);
+        assertEquals(closed.sourceKey, restored.sourceKey);
+        assertEquals(OccurrenceKind.CONDITION, restored.kind);
+        assertEquals(open.scheduledOn, restored.scheduledOn);
+        assertEquals(open.slot, restored.slot);
+        assertEquals(open.sortOrder, restored.sortOrder);
     }
 
     @Test public void closingOngoingTaskCreatesAReceiptAndCanBeFullyUndoneToday() {
@@ -1051,7 +1076,7 @@ public final class UseCaseRobolectricTest {
             reads.add((int) queries.stream().filter(sql -> !sql.equals("SELECT changes()")).count());
             assertEquals(TODAY.minusDays(count + 1), repository.catalog.findTask(task).lastScheduledOn);
             assertEquals(2 * count, repository.today.combo(ComboProgress.taskOwner(task)).points);
-            assertTrue(repository.today.openOccurrences(task).isEmpty());
+            assertNull(repository.today.openOccurrence(task));
         }
         assertEquals(List.of(9, 9), reads);
         assertEquals(82, repository.today.combo("step:shared").points);
@@ -1217,7 +1242,7 @@ public final class UseCaseRobolectricTest {
                 && sql.contains("slot=") && sql.contains("state='OPEN'")));
         assertEquals(OccurrenceState.ENDED_FOR_TODAY, repository.today.findOccurrence(ended.id).state);
 
-        repository.today.deleteOccurrence("same");
+        database.today().deleteOccurrence("same");
         assertTrue(repository.dashboard().execute(TODAY).tasks.get(0).undoAvailable);
         commands.undoOccurrence(ended.id);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(ended.id).state);

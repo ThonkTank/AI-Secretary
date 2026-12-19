@@ -183,7 +183,7 @@ public final class OccurrenceCompletionService {
                     ? writes.accounts.harvest(task, occurrence, true, collected, transactionId, day,
                             continuing ? RewardAccounting.Harvest.PARTIAL : RewardAccounting.Harvest.STANDARD)
                     : RewardReceipt.none();
-            if (!continuing) today.updateOccurrence(occurrence.endForToday(day));
+            if (!continuing) today.updateOccurrenceState(occurrence.endForToday(day));
             return receipt;
         });
     }
@@ -260,7 +260,8 @@ public final class OccurrenceCompletionService {
         Occurrence harvested = hasMissedSteps
                 ? states.harvestWithMissedSteps(occurrence, day)
                 : states.completeOccurrence(occurrence, day);
-        writes.update(task, harvested);
+        if (mode == HarvestMode.CONDITION) writes.harvestCondition(task, harvested);
+        else writes.update(task, harvested);
         return receipt;
     }
 
@@ -293,7 +294,7 @@ public final class OccurrenceCompletionService {
 
         Occurrence reopened = states.reopenOccurrence(occurrence);
         if (endedToday || occurrence.kind == OccurrenceKind.FLOW_STEP) {
-            today.updateOccurrence(reopened);
+            today.updateOccurrenceState(reopened);
             if (reopenCondition) catalog.updateCompletion(task);
         } else {
             var writes = batch();

@@ -97,12 +97,12 @@ public final class TaskEditorFeatureRobolectricTest {
         assertEquals(Integer.valueOf(1), repository.catalog.allTasks().get(0).calendar.remainingCount);
         assertEquals(2, repository.dashboard().execute(TODAY).tasks.size());
 
-        Occurrence morning = repository.today.findOccurrence(repository.catalog.allTasks().get(0).id,
+        Occurrence morning = repository.findOccurrence(repository.catalog.allTasks().get(0).id,
                 TODAY, TaskSlot.MORNING);
         var complete = repository.execution(clock).occurrences;
         complete.completeOccurrence(morning.id);
         materialize.execute();
-        assertEquals(morning.id, repository.today.findOccurrence(repository.catalog.allTasks().get(0).id,
+        assertEquals(morning.id, repository.findOccurrence(repository.catalog.allTasks().get(0).id,
                 TODAY, TaskSlot.MORNING).id);
         assertEquals(1, database.today().occurrencesByState("OPEN").size());
         assertEquals(1, repository.today.completedOccurrences(TODAY).size());

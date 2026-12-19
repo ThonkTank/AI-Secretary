@@ -10,6 +10,7 @@ import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
 
 import de.thonktank.autosecretary.domain.model.Occurrence;
+import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.usecase.ApplyComboDecay;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
@@ -103,6 +104,10 @@ public final class TaskManagementFeatureRobolectricTest {
 
         var moved = repository.today.openOccurrence(task.id, TaskSlot.MIDDAY);
         var step = repository.steps.occurrenceSteps(moved.id).get(0);
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "CREATE TRIGGER protect_placement BEFORE UPDATE OF id, taskId, scheduledOn, slot, sortOrder, "
+                        + "kind, sourceKey, flowRunId, flowExecutionSequence ON occurrences "
+                        + "BEGIN SELECT RAISE(ABORT,'status change only'); END");
         var execution = repository.execution(clock);
         var owner = ComboProgress.taskOwner(task.id);
         for (int attempt = 0; attempt < 2; attempt++) {
@@ -121,6 +126,81 @@ public final class TaskManagementFeatureRobolectricTest {
         }
         new ApplyComboDecay(repository.today, repository.transactions, clock).execute(TODAY.plusDays(1));
         assertTrue(repository.today.openComboObligations().stream().allMatch(row -> row.slot == TaskSlot.EVENING));
+    }
+
+    @Test public void orderReconciliationGroupsBacklogsAndOnlyWritesChangedOpenRanks() {
+        var definitions = repository.definitions(clock, ids);
+        var first = definitions.create(TaskDefinition.basic("Erste", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of()));
+        var second = definitions.create(TaskDefinition.basic("Zweite", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of()));
+        var rows = new java.util.ArrayList<Occurrence>();
+        for (int i = 0; i < 1_100; i++)
+            rows.add(new Occurrence("old-" + i, first, TODAY.minusDays(i), OccurrenceState.OPEN,
+                    i == 0 ? 2 : 1, null));
+        rows.add(new Occurrence("second", second, TODAY, OccurrenceState.OPEN, 2, null));
+        rows.add(new Occurrence("history", first, TODAY.minusDays(1200), OccurrenceState.COMPLETED, 7, TODAY));
+        repository.today.insertOccurrences(rows);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER keep_identity BEFORE UPDATE OF id, taskId, scheduledOn, slot, kind, "
+                + "sourceKey, flowRunId, flowExecutionSequence, state, completedOn ON occurrences "
+                + "BEGIN SELECT RAISE(ABORT,'rank only'); END");
+        sql.execSQL("CREATE TRIGGER keep_correct BEFORE UPDATE ON occurrences "
+                + "WHEN OLD.id IN ('old-0','history') BEGIN SELECT RAISE(ABORT,'unnecessary write'); END");
+        var request = move(repository.catalog.scheduleEntries(second).get(0).id, TaskSlot.MORNING,
+                repository.catalog.scheduleEntries(first).get(0).id);
+        var command = new MoveScheduleEntry(repository.catalog, repository.today, repository.transactions);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            queries.clear();
+            measuring = Thread.currentThread();
+            try {
+                assertEquals(ScheduleMoveResult.MOVED, command.execute(request));
+            } finally {
+                measuring = null;
+            }
+            assertEquals(attempt == 0 ? 2 : 0, queries.stream()
+                    .filter(query -> query.startsWith("UPDATE occurrences")).count());
+            assertEquals(2, repository.today.openOrders(TaskSlot.MORNING).size());
+            assertEquals(1, repository.today.findOccurrence("second").sortOrder);
+            assertEquals(7, repository.today.findOccurrence("history").sortOrder);
+            assertEquals(1_100, repository.occurrences(first).stream().filter(row -> row.sortOrder == 2).count());
+        }
+    }
+
+    @Test public void movingOldestLeavesAnOrderedTailAndRollsBackOnFailure() {
+        var task = repository.definitions(clock, ids).create(TaskDefinition.basic(
+                "Routine", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        var entry = repository.catalog.scheduleEntries(task).get(0);
+        var command = new MoveScheduleEntry(repository.catalog, repository.today, repository.transactions);
+        var request = move(entry.id, TaskSlot.EVENING, null);
+        var oldest = new Occurrence("oldest", task, TODAY.minusDays(3), OccurrenceState.OPEN, 7, null);
+        repository.today.insertOccurrences(List.of(oldest,
+                new Occurrence("newer", task, TODAY, OccurrenceState.OPEN, 8, null),
+                new Occurrence("older", task, TODAY.minusDays(1), OccurrenceState.OPEN, 8, null),
+                Occurrence.flowStep("flow", task, TODAY, TaskSlot.MORNING, 8, "run", 2)));
+        var conflict = new Occurrence("conflict", task, oldest.scheduledOn, TaskSlot.EVENING,
+                OccurrenceState.COMPLETED, 2, TODAY);
+        repository.today.insertOccurrence(conflict);
+        assertEquals(ScheduleMoveResult.REJECTED_TODAY_SLOT_OCCUPIED, command.execute(request));
+        assertEquals(TaskSlot.MORNING, repository.catalog.findScheduleEntry(entry.id).slot);
+        database.today().deleteOccurrence(conflict.id);
+
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER stop_tail BEFORE UPDATE ON occurrences WHEN OLD.id='newer' "
+                + "BEGIN SELECT RAISE(ABORT,'stop tail'); END");
+        org.junit.Assert.assertThrows(RuntimeException.class, () -> command.execute(request));
+        assertEquals(TaskSlot.MORNING, repository.catalog.findScheduleEntry(entry.id).slot);
+        assertEquals(TaskSlot.MORNING, repository.today.findOccurrence(oldest.id).slot);
+        assertTrue(repository.occurrences(task).stream().allMatch(row -> row.sortOrder >= 7));
+        sql.execSQL("DROP TRIGGER stop_tail");
+        assertEquals(ScheduleMoveResult.MOVED, command.execute(request));
+        var moved = repository.today.findOccurrence(oldest.id);
+        assertEquals(TaskSlot.EVENING, moved.slot);
+        assertEquals(1, moved.sortOrder);
+        assertEquals(oldest.sourceKey, moved.sourceKey);
+        assertEquals(1, repository.today.findOccurrence("older").sortOrder);
+        assertEquals(2, repository.today.findOccurrence("flow").sortOrder);
+        assertEquals(3, repository.today.findOccurrence("newer").sortOrder);
     }
 
     @Test public void reorderingOneSlotAlsoReordersItsOpenTodayRows() {
@@ -600,11 +680,11 @@ public final class TaskManagementFeatureRobolectricTest {
                 .findFirst().orElseThrow();
         Occurrence historical = occurrence(source.id);
         OccurrenceStep snapshot = repository.steps.occurrenceSteps(historical.id).get(0);
-        repository.today.updateOccurrence(historical.complete(TODAY));
+        repository.today.updateOccurrenceState(historical.complete(TODAY));
         TaskStepTemplate moving = repository.steps.templates(source.id).get(0);
         Occurrence harvested = new Occurrence("harvested-history", source.id,
                 TODAY.minusDays(1), TaskSlot.MORNING,
-                de.thonktank.autosecretary.domain.model.OccurrenceState.OPEN, 1, null)
+                OccurrenceState.OPEN, 1, null)
                 .harvestedWithMissedSteps(TODAY.minusDays(1));
         OccurrenceStep harvestedSnapshot = de.thonktank.autosecretary.testing.StepTestFixtures.occurrence("harvested-step", harvested.id,
                 0, moving.text, false, moving.prescription, moving.note,
@@ -617,7 +697,7 @@ public final class TaskManagementFeatureRobolectricTest {
                         TaskStepId.of(moving.id), target.id, java.util.Optional.empty())));
 
         assertEquals(historical.id, repository.steps.findOccurrenceStep(snapshot.id).occurrenceId);
-        assertEquals(de.thonktank.autosecretary.domain.model.OccurrenceState.COMPLETED,
+        assertEquals(OccurrenceState.COMPLETED,
                 repository.today.findOccurrence(historical.id).state);
         assertEquals(harvested.id,
                 repository.steps.findOccurrenceStep(harvestedSnapshot.id).occurrenceId);
@@ -720,7 +800,7 @@ public final class TaskManagementFeatureRobolectricTest {
 
     private void open(String id, TaskStepTemplate step, int age, boolean includeStep) {
         repository.today.insertOccurrence(new Occurrence(id, step.taskId, TODAY.minusDays(age),
-                TaskSlot.MORNING, de.thonktank.autosecretary.domain.model.OccurrenceState.OPEN, 0, null));
+                TaskSlot.MORNING, OccurrenceState.OPEN, 0, null));
         if (includeStep)
             repository.steps.insertOccurrenceSteps(List.of(de.thonktank.autosecretary.testing.StepTestFixtures
                     .occurrence("step-" + id, id, 0, step.text, false, step.prescription, step.note,

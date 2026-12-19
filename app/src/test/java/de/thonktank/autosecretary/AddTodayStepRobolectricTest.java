@@ -186,7 +186,7 @@ public final class AddTodayStepRobolectricTest {
         String occurrenceId = occurrence(task).id;
         assertUnavailable("missing", "missing");
         assertNotNull(cases.today.addTodayStep.loadIfAvailable(occurrenceId));
-        repository.today.deleteOccurrence(occurrenceId);
+        db.today().deleteOccurrence(occurrenceId);
         assertUnavailable("deleted-occurrence", occurrenceId);
 
         TaskId secondTask = seed();
@@ -221,7 +221,7 @@ public final class AddTodayStepRobolectricTest {
         assertNotNull(cases.today.addTodayStep.loadIfAvailable(selected.id));
         for (Occurrence closed : List.of(selected.complete(clock.today()), selected.endForToday(clock.today()),
                 selected.missed())) {
-            repository.today.updateOccurrence(closed);
+            repository.today.updateOccurrenceState(closed);
             assertUnavailable(closed.state.name(), selected.id);
         }
         Occurrence flow = Occurrence.flowStep("flow-occurrence", task, clock.today(),
@@ -369,7 +369,7 @@ public final class AddTodayStepRobolectricTest {
     }
 
     private Occurrence occurrence(TaskId task) {
-        return repository.today.findOccurrence(task, clock.today(), TaskSlot.MORNING);
+        return repository.findOccurrence(task, clock.today(), TaskSlot.MORNING);
     }
 
     private List<String> titles(String occurrenceId) {

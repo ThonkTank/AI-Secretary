@@ -349,32 +349,20 @@ public final class InMemoryExecutionRepository {
     public synchronized void insertOccurrence(Occurrence occurrence) {
         occurrences.putIfAbsent(occurrence.id, occurrence);
     }
-    public synchronized void updateOccurrence(Occurrence occurrence) {
-        occurrences.put(occurrence.id, occurrence);
+    public synchronized void updateOccurrenceState(Occurrence next) {
+        Occurrence current = occurrences.get(next.id);
+        occurrences.put(next.id, new Occurrence(current.id, current.taskId, current.scheduledOn,
+                current.slot, next.state, current.sortOrder, next.completedOn, current.kind,
+                current.sourceKey, current.flowRunId, current.flowExecutionSequence));
     }
-    public synchronized void deleteOccurrence(String id) {
-        occurrences.remove(id);
-        occurrenceSteps.values().removeIf(value -> value.occurrenceId.equals(id));
-        bookings.values().removeIf(value -> id.equals(value.effectiveOccurrenceId)
-                || (value.occurrenceStepId != null && !occurrenceSteps.containsKey(value.occurrenceStepId)));
+    public synchronized void harvestCondition(Occurrence next) {
+        Occurrence current = occurrences.get(next.id);
+        occurrences.put(next.id, new Occurrence(current.id, current.taskId, current.scheduledOn,
+                current.slot, next.state, current.sortOrder, next.completedOn, OccurrenceKind.CONDITION,
+                next.sourceKey, current.flowRunId, current.flowExecutionSequence));
     }
     public synchronized Occurrence findOccurrence(String id) {
         return occurrences.get(id);
-    }
-    public synchronized Occurrence findOccurrence(TaskId taskId, LocalDate scheduledOn,
-                                                            TaskSlot slot) {
-        for (Occurrence value : occurrences.values())
-            if (value.taskId.equals(taskId) && value.scheduledOn.equals(scheduledOn)
-                    && value.slot == slot) return value;
-        return null;
-    }
-    public synchronized List<Occurrence> openOccurrences(TaskId taskId,
-                                                                   LocalDate scheduledOn) {
-        List<Occurrence> result = new ArrayList<>();
-        for (Occurrence value : occurrences.values())
-            if (value.taskId.equals(taskId) && value.scheduledOn.equals(scheduledOn)
-                    && value.state == OccurrenceState.OPEN) result.add(value);
-        return result;
     }
     public synchronized List<Occurrence> openOccurrences(TaskId taskId) {
         List<Occurrence> result = new ArrayList<>();
@@ -405,14 +393,6 @@ public final class InMemoryExecutionRepository {
     }
     public synchronized List<Occurrence> openOccurrences() {
         return byState(OccurrenceState.OPEN);
-    }
-    public synchronized List<Occurrence> openOccurrences(TaskSlot slot) {
-        List<Occurrence> result = new ArrayList<>();
-        for (Occurrence value : occurrences.values())
-            if (value.slot == slot && value.state == OccurrenceState.OPEN) result.add(value);
-        result.sort(Comparator.comparingInt((Occurrence value) -> value.sortOrder)
-                .thenComparing(value -> value.scheduledOn).thenComparing(value -> value.id));
-        return result;
     }
     public synchronized OpenWork openWork() {
         var open = new OpenWork();

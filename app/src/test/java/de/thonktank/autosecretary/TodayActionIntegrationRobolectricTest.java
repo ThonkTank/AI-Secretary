@@ -1252,7 +1252,7 @@ public final class TodayActionIntegrationRobolectricTest {
         var before = domainSnapshot();
         useCases.today.occurrences.undoOccurrence(target.id);
         assertEquals(before, domainSnapshot());
-        repository.today.deleteOccurrence(conflict.id);
+        database.today().deleteOccurrence(conflict.id);
         assertTrue(mapper.mapOverview(useCases.today.loadDashboard.execute(day), day).completedToday
                 .stream().filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow()
                 .undoAvailable);
@@ -1272,7 +1272,9 @@ public final class TodayActionIntegrationRobolectricTest {
         // Regular graph execution has its own lifecycle and does not create this harvest.
         Occurrence flow = Occurrence.flowStep(target.id, task, day, target.slot,
                 target.sortOrder, "defensive-flow-run", 1).complete(day);
-        repository.today.updateOccurrence(flow);
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE occurrences SET kind='FLOW_STEP', sourceKey=?, flowRunId=?, flowExecutionSequence=? WHERE id=?",
+                new Object[]{flow.sourceKey, flow.flowRunId, flow.flowExecutionSequence, flow.id});
         assertEquals(OccurrenceKind.FLOW_STEP, repository.today.findOccurrence(target.id).kind);
         assertNull(repository.today.openOccurrence(task, target.slot));
         var mapper = DashboardTexts.projection(new AndroidUiTextProvider(context));

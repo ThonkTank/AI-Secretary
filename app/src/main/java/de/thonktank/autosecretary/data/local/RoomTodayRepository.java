@@ -17,6 +17,7 @@ import de.thonktank.autosecretary.domain.model.RewardPosting;
 import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.domain.repository.ScheduleExecutions;
 import de.thonktank.autosecretary.domain.repository.TodayRepository;
 import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 
@@ -29,7 +30,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Room adapter for occurrences, materialization, rewards, combos and obligations. */
-public final class RoomTodayRepository implements TodayRepository {
+public final class RoomTodayRepository implements TodayRepository, ScheduleExecutions {
     private static final List<String> ALL_SLOTS = java.util.Arrays.stream(TaskSlot.values())
             .map(slot -> slot.storageCode).collect(java.util.stream.Collectors.toList());
     private final AppDatabase database;
@@ -63,27 +64,15 @@ public final class RoomTodayRepository implements TodayRepository {
     @Override public void insertOccurrence(Occurrence value) {
         dao.insertOccurrence(mapper.toEntity(value));
     }
-    @Override public void updateOccurrence(Occurrence value) {
-        dao.updateOccurrence(mapper.toEntity(value));
+    @Override public void updateOccurrenceState(Occurrence value) {
+        dao.updateOccurrenceState(value.id, value.state.storageCode(), TaskEntityMapper.nullableText(value.completedOn));
     }
-    @Override public void deleteOccurrence(String id) { dao.deleteOccurrence(id); }
+    @Override public void harvestCondition(Occurrence value) {
+        dao.harvestCondition(value.id, value.state.storageCode(), value.completedOn.toString(), value.sourceKey);
+    }
     @Override public Occurrence findOccurrence(String id) {
         OccurrenceEntity value = dao.occurrence(id);
         return value == null ? null : mapper.toDomain(value);
-    }
-    @Override public Occurrence findOccurrence(TaskId taskId, LocalDate scheduledOn,
-                                               TaskSlot slot) {
-        OccurrenceEntity value = dao.occurrence(taskId.value, scheduledOn.toString(),
-                slot.storageCode);
-        return value == null ? null : mapper.toDomain(value);
-    }
-    @Override public List<Occurrence> openOccurrences(TaskId taskId, LocalDate scheduledOn) {
-        return mapOccurrences(dao.occurrences(taskId.value, scheduledOn.toString(),
-                OccurrenceState.OPEN.storageCode()));
-    }
-    @Override public List<Occurrence> openOccurrences(TaskId taskId) {
-        return mapOccurrences(dao.openOccurrencesForTask(taskId.value,
-                OccurrenceState.OPEN.storageCode()));
     }
     @Override public Occurrence openOccurrence(TaskId taskId, TaskSlot slot) {
         OccurrenceEntity value = dao.openForTaskSlot(taskId.value, slot.storageCode,
@@ -106,10 +95,31 @@ public final class RoomTodayRepository implements TodayRepository {
     @Override public List<Occurrence> openOccurrences() {
         return mapOccurrences(dao.occurrencesByState(OccurrenceState.OPEN.storageCode()));
     }
-    @Override public List<Occurrence> openOccurrences(TaskSlot slot) {
-        return mapOccurrences(dao.occurrencesByStateAndSlot(OccurrenceState.OPEN.storageCode(),
-                slot.storageCode));
+
+    @Override public MoveSource moveSource(TaskId task, TaskSlot from, TaskSlot to) {
+        var row = dao.moveSource(task.value, from.storageCode, to.storageCode);
+        return row == null ? null : new MoveSource(row.id, row.occupied);
     }
+
+    @Override public List<Order> openOrders(TaskSlot slot) {
+        List<Order> result = new ArrayList<>();
+        for (var row : dao.openOrders(slot.storageCode))
+            result.add(new Order(TaskId.of(row.taskId), row.unplacedId, row.firstRank, row.lastRank));
+        return result;
+    }
+
+    @Override public void moveOpenOccurrence(String id, TaskSlot slot, int rank) {
+        dao.moveOpenOccurrence(id, slot.storageCode, rank);
+    }
+
+    @Override public void rankOpenTask(TaskId task, TaskSlot slot, int rank) {
+        dao.rankOpenTask(task.value, slot.storageCode, rank);
+    }
+
+    @Override public void rankOpenOccurrence(String id, int rank) {
+        dao.rankOpenOccurrence(id, rank);
+    }
+
     @Override public OpenWork openWork() {
         var open = new OpenWork();
         for (var row : dao.openWork())

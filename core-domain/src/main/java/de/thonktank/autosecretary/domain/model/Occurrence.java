@@ -95,16 +95,6 @@ public final class Occurrence {
                 flowExecutionSequence);
     }
 
-    public Occurrence moveTo(int newSortOrder) {
-        return new Occurrence(id, taskId, scheduledOn, slot, state, newSortOrder, completedOn,
-                kind, sourceKey, flowRunId, flowExecutionSequence);
-    }
-
-    public Occurrence moveTo(TaskSlot newSlot, int newSortOrder) {
-        return new Occurrence(id, taskId, scheduledOn, newSlot, state,
-                newSortOrder, completedOn, kind, sourceKey, flowRunId, flowExecutionSequence);
-    }
-
     public static String flowStepKey(String runId, int executionSequence) {
         return "flow-step:" + runId + ':' + executionSequence;
     }

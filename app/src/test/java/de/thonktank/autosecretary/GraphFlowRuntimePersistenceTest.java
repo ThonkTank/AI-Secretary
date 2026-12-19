@@ -320,7 +320,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertIdleActivation();
         var missing = repository.today.openOccurrences().get(6);
         String action = repository.steps.occurrenceSteps(missing.id).get(0).flowRunStepId;
-        repository.today.deleteOccurrence(missing.id);
+        database.today().deleteOccurrence(missing.id);
         var selected = repository.transactions.inTransaction(() -> runs.activationCandidates(now));
         assertEquals(List.of(missing.flowRunId), selected.stream().map(row -> row.run.id).toList());
         assertTrue(runtime.activateReady());
@@ -453,7 +453,7 @@ public final class GraphFlowRuntimePersistenceTest {
         String id = runtime.start(candidate(task, "Start"), null).runId;
         String action = step(id, "Ende").id;
         var missing = repository.today.openOccurrences().get(0);
-        repository.today.deleteOccurrence(missing.id);
+        database.today().deleteOccurrence(missing.id);
         assertFlowAgenda();
 
         var result = runtime.complete(action, null);

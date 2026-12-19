@@ -206,7 +206,7 @@ public final class GraphFlowRuntime implements FlowProgression {
 
     private RewardReceipt finishOccurrence(FlowGraphExecution.Change change, Occurrence occurrence, LocalDate day) {
         var receipt = credit(change, occurrence, day);
-        today.updateOccurrence(occurrence.complete(day));
+        today.updateOccurrenceState(occurrence.complete(day));
         return receipt;
     }
 

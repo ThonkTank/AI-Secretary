@@ -149,6 +149,12 @@ Ausführungen in Gruppen. Die erste Kopfbuchung liest den Gesamtstand. Jede weit
 Buchung verwendet die bereits fortgeschriebenen XP und Kombopunkte. Die einzelnen
 Buchungen und ihre Kennungen bleiben erhalten.
 
+Für Tageswechsel, Abschluss, Ablauf und Undo schreibt
+[Room](../../app/src/main/java/de/thonktank/autosecretary/data/local/TodayDao.java)
+am Vorkommen nur Zustand und Abschlussdatum. Der Abschluss einer Bedingung darf zusätzlich
+Art und Herkunftsschlüssel auf die Bedingung umstellen. Undo öffnet dieselbe Ausführung
+mit dieser Identität wieder. Platzierung und Rang bleiben bei beiden Vorgängen erhalten.
+
 Erst nach den Abschlüssen erhält der `ScheduleProjector` je betroffener Aufgabe
 den Offenstatus und das Datumspaar der letzten Ernte. Bei gleichem Abschlussdatum
 zählt der spätere geplante Termin. Ablaufschritte zählen für beide Angaben nicht.
@@ -574,9 +580,23 @@ in einer Abfrage. Erst der äußere Commit gibt die Änderungen an den Timerdien
 liest den höchsten Rang im Katalog und je Tagesabschnitt erst beim ersten Anhängen.
 So zählt eine vorherige Löschung bereits mit. Eine spätere Änderung kann die neue
 Platzierung wegen der eindeutigen Ziele im Auftrag nicht entfernen. Der nächste Auftrag
-liest die Ränge erneut. Das Verschieben bestehender Platzierungen mit Abgleich offener
-Ausführungen bleibt bei `TaskScheduleService`.
+liest die Ränge erneut.
 [Bestätigung und Wiederholung mit 100 Aufgaben](../../app/src/test/java/de/thonktank/autosecretary/AgentTaskIntegrationRobolectricTest.java)
+
+[MoveScheduleEntry](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/schedule/MoveScheduleEntry.java)
+verschiebt eine Platzierung und gleicht die offenen Ausführungen in derselben Transaktion ab.
+Beim Abschnittswechsel folgt die älteste offene Ausführung der Aufgabe außer Ablaufschritten.
+Eine belegte Zielzeit am selben Plandatum verhindert den Wechsel auch bei einem bereits
+abgeschlossenen Vorkommen. Der ursprüngliche Planungsschlüssel bleibt erhalten.
+
+`TaskSchedule` bestimmt die Zielränge. Über
+[ScheduleExecutions](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/repository/ScheduleExecutions.java)
+liest der Befehl für jeden betroffenen Abschnitt den kleinsten und größten offenen Rang je
+platzierter Aufgabe. Bei Abweichung korrigiert ein Update alle abweichenden offenen Zeilen
+dieser Gruppe. SQLite verarbeitet weiterhin die einzelnen Zeilen. Ausführungen ohne aktuelle
+Platzierung erhalten einzeln die nachfolgenden Ränge in Reihenfolge von altem Rang,
+Plandatum und ID. Auch eine wiederholte Verschiebung gleicht veraltete Ränge ab.
+[Rückstände, Schreibgrenzen und Rollback](../../app/src/test/java/de/thonktank/autosecretary/TaskManagementFeatureRobolectricTest.java)
 
 `TaskTemplates` gleicht die Schrittvorlagen für Aufgaben und Abläufe nach ID und
 vollständigem Schrittwert einschließlich Position ab. Neue Vorlagen werden eingefügt,
