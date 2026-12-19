@@ -185,11 +185,13 @@ Gegenbuchung vorliegt. Die [Room-Tests](../../app/src/test/java/de/thonktank/aut
 vergleichen beide Projektionen mit der geordneten Historie und prüfen Abfragepläne,
 lange Korrekturfolgen und die SQLite-Parametergrenze.
 
-Bei der Tagesvorbereitung bestimmt `DueDatePlanner` für Aufgaben und Abläufe zuerst
-die noch freien Termine je Tagesabschnitt. Die Rangfolge bezieht weiterhin alle aktiven
-Platzierungen ein. Für neue Termine lädt die Planung die Schrittvorlagen gebündelt.
-Fehlt das Bezugsdatum, prüft sie auch ohne neuen Termin, ob ein Schrittintervall dieses
-Datum benötigt.
+Bei der Tagesvorbereitung zählt `DueDatePlanner` freie Termine je Aufgabe über alle
+Tagesabschnitte. Belegte Termine verbrauchen kein Restkontingent. Die Planung merkt sich
+Kollisionen, betroffene Abschnitte, Anzahl und nächsten Termin. Aus denselben Eingaben
+kann sie die Termine in Kalenderreihenfolge erneut durchlaufen, ohne die gesamte Folge
+zu speichern oder Room erneut zu fragen. Sie lädt Vorlagen gebündelt für fällige Aufgaben
+und prüft bei fehlendem Bezugsdatum auch ohne neuen Termin auf Schrittintervalle.
+[Terminkollisionen und Mengenbegrenzung](../../core-domain/src/test/java/de/thonktank/autosecretary/domain/usecase/DuePlanningTest.java)
 
 `OccurrenceRollover` bestimmt je Aufgabe und Tagesabschnitt einmal, welche Ausführung
 bestehen bleibt und welche als Übertragsquelle infrage kommt. Room liefert offene Schritte
@@ -198,16 +200,22 @@ Sind alle Schritte erledigt, entfällt die Quelle. Bei einer zurückgestellten A
 braucht die Planung nur für neue Termine die Vorlagen-IDs und Positionen aller vorhandenen
 Schritte, auch der erledigten.
 
-`OccurrencePlanner` berechnet daraus je Aufgabe die Änderungen für `COLLAPSE` und
-`ACCUMULATE`. Nur echte Termine erzeugen Kombo-Verpflichtungen. Für lange Rückstände
-gibt der Planer vollständige Ausführungen mit Schritten und Verpflichtungen in Gruppen
-weiter. `MaterializeDueOccurrences` schreibt alle Gruppen und den Planungsfortschritt
-in derselben Transaktion. Bei einem Fehler im letzten Teil fällt auch der erste zurück.
-[Abfrageumfang, Rangfolge und Übertrag](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+Bei `ACCUMULATE` erstellt `OccurrencePlanner` pro Termin eine Ausführung. Bei `COLLAPSE`
+bestimmt der erste passende Termin die Reihenfolge neuer Schritte je Abschnitt. Danach
+erzeugt ein weiterer Durchlauf die Kombo-Verpflichtungen aller echten Termine für die
+gemeinsame Ausführung. Überträge erzeugen keine neuen Verpflichtungen. Ab 512 Zeilen
+beginnt mit dem nächsten Termin oder Übertrag eine neue Schreibgruppe. Ein einzelner
+Termin kann größer sein. `MaterializeDueOccurrences` schreibt alle Gruppen und den
+Planungsfortschritt in derselben Transaktion.
+[Abfrageumfang, Rangfolge und Rollback](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
-Für fällige Abläufe prüft `FlowCandidatePlan` die Startschlüssel gegen wartende Kandidaten und
-alle bereits gestarteten Läufe. Planung, Tageskarten und Editor verwenden die Schrittvorlagen
-ihrer jeweiligen Lesetransaktion auch zum Aufbau der Graphdefinition.
+Pro Aufgabe, Startschritt und Abschnitt kann genau ein Ablaufangebot warten.
+`FlowCandidatePlan` prüft bis zu 512 Startschlüssel zusammen gegen wartende Kandidaten
+und alle bereits gestarteten Läufe. Der erste freie Termin gewinnt. Ein bereits wartendes
+Angebot behält seinen Platz. Auch ausgelassene Starts zählen für den Planungsfortschritt.
+Planung, Tageskarten und Editor verwenden die Schrittvorlagen ihrer jeweiligen Lesetransaktion
+auch zum Aufbau der Graphdefinition.
+[Startauswahl und Abfragen](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
 
 Beim Start übergibt Room den gerade eingefrorenen Lauf an `GraphFlowRuntime`.
 Bei einer Folgeaktion liest der Dienst den Lauf über die Lauf-Schritt-ID. Beide Wege

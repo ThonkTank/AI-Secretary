@@ -164,6 +164,32 @@ public final class GraphFlowRuntimePersistenceTest {
         assertFalse(idle.stream().anyMatch(q -> q.contains("flow_step_waits") || q.startsWith("SELECT sourceKey FROM")));
     }
 
+    @Test public void longBacklogOffersOnlyTheFirstUnusedSourcePerRootAndSlot() {
+        var task = save.execute(FlowEditorDraft.empty().rename("Rückstand")
+                .addStep("Start", FlowDelayPolicy.fixed(0)).edit());
+        var root = repository.steps.templates(task).get(0).id;
+        var first = DATE.minusDays(2000);
+        String prefix = "flow:" + task.value + ":" + root + ":";
+        var started = new FlowCandidate("started", task, root, prefix + first + ":MORNING",
+                first, TaskSlot.MORNING, 1, now);
+        assertTrue(repository.flows.insertFlowCandidate(started));
+        assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(started.id, null).status);
+        repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry("evening", task, TaskSlot.EVENING, 1)));
+        var db = database.getOpenHelper().getWritableDatabase();
+        db.execSQL("UPDATE tasks SET nextDueOn=?, cadenceAnchorOn=? WHERE id=?",
+                new Object[]{first.toString(), first.toString(), task.value});
+        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
+        int before = nextId.get();
+        var reads = readsDuring(() -> assertTrue(app.today.materializeDue.execute()));
+        assertEquals(2, nextId.get() - before);
+        assertEquals(2, reads.stream().filter(q -> q.startsWith("SELECT sourceKey FROM")).count());
+        var candidates = repository.flows.flowCandidates(task);
+        assertEquals(List.of(prefix + first + ":EVENING", prefix + first.plusDays(1) + ":MORNING"),
+                candidates.stream().map(row -> row.sourceKey).toList());
+        assertEquals(DATE.plusDays(1), repository.catalog.findTask(task).nextDueOn);
+        assertFalse(app.today.materializeDue.execute());
+    }
+
     @Test public void definitionBatchesKeepTheLastTaskBeyondTheBindLimit() {
         save.execute(FlowEditorDraft.empty().rename("Muster").appendStep("Start", FlowDelayPolicy.fixed(0)).edit());
         TaskEntity task = database.catalog().allTasks().get(0);
