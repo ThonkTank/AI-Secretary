@@ -1,7 +1,6 @@
 package de.thonktank.autosecretary.presentation.today;
 
 
-import de.thonktank.autosecretary.domain.model.TaskSlot;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -39,8 +38,6 @@ public final class TodayAction {
         CREATE_STEP, REMOVE_TODAY_STEP,
         OPEN_TASK_MENU,
         EDIT_TASK,
-        REQUEST_MOVE_TASK,
-        MOVE_TASK,
         REQUEST_DELETE_TASK,
         CONFIRM_DELETE_TASK,
         CONFIRM_CLOSE_TASK,
@@ -61,19 +58,18 @@ public final class TodayAction {
     public final long longValue;
     public final List<String> order;
     public final TaskActionTarget target;
-    public final TaskSlot slot;
 
     private TodayAction(Kind kind, String id, String relatedId,
                         String text, int value, List<String> order,
-                        TaskActionTarget target, TaskSlot slot) {
-        this(kind, id, relatedId, text, value, 0L, order, target, slot);
+                        TaskActionTarget target) {
+        this(kind, id, relatedId, text, value, 0L, order, target);
     }
 
 
 
     private TodayAction(Kind kind, String id, String relatedId,
                         String text, int value, long longValue, List<String> order,
-                        TaskActionTarget target, TaskSlot slot) {
+                        TaskActionTarget target) {
         if (kind == null) throw new IllegalArgumentException("Today action kind is required");
         this.kind = kind;
         this.id = id == null ? "" : id;
@@ -83,7 +79,6 @@ public final class TodayAction {
         this.longValue = longValue;
         this.order = Collections.unmodifiableList(new ArrayList<>(order));
         this.target = target;
-        this.slot = slot;
     }
 
     public static TodayAction completeOccurrence(String occurrenceId) {
@@ -92,7 +87,7 @@ public final class TodayAction {
 
     public static TodayAction requestClose(String taskId, String title) {
         return new TodayAction(Kind.REQUEST_CLOSE, requiredId(taskId), null,
-                title == null ? "" : title, 0, Collections.emptyList(), null, null);
+                title == null ? "" : title, 0, Collections.emptyList(), null);
     }
 
     public static TodayAction completeRemaining(String occurrenceId) {
@@ -125,7 +120,7 @@ public final class TodayAction {
 
     public static TodayAction showOverview() {
         return new TodayAction(Kind.SHOW_OVERVIEW, null, null, null, 0,
-                Collections.emptyList(), null, null);
+                Collections.emptyList(), null);
     }
 
     public static TodayAction hideTask(TaskActionTarget target) {
@@ -139,7 +134,7 @@ public final class TodayAction {
     private static TodayAction taskTarget(Kind kind, TaskActionTarget target) {
         if (target == null) throw new IllegalArgumentException("Today target is required");
         return new TodayAction(kind, target.item.id, null, null, 0,
-                Collections.emptyList(), target, null);
+                Collections.emptyList(), target);
     }
 
     public static TodayAction createStep(String occurrenceId) {
@@ -152,19 +147,19 @@ public final class TodayAction {
 
     public static TodayAction reorderTask(TaskActionTarget source, TodayItemTarget anchor, boolean after) {
         return new TodayAction(Kind.REORDER_TASK, source.item.key(), anchor.key(), null,
-                after ? 1 : 0, Collections.emptyList(), source, null);
+                after ? 1 : 0, Collections.emptyList(), source);
     }
 
     public static TodayAction tomorrow(TaskActionTarget target, String stepId) {
         if (target == null) throw new IllegalArgumentException("Execution is required");
         return new TodayAction(Kind.TOMORROW, target.item.id, stepId, null, 0,
-                Collections.emptyList(), target, null);
+                Collections.emptyList(), target);
     }
 
     public static TodayAction defer(TaskActionTarget target) {
         if (target == null) throw new IllegalArgumentException("Defer target is required");
         return new TodayAction(Kind.DEFER, target.item.id, null, null, 0,
-                Collections.emptyList(), target, null);
+                Collections.emptyList(), target);
     }
 
     public static TodayAction startFlowCandidate(String candidateId) {
@@ -174,7 +169,7 @@ public final class TodayAction {
     public static TodayAction startFlowCandidate(String candidateId, long delayMillis) {
         if (delayMillis < 0L) throw new IllegalArgumentException("Delay must not be negative");
         return new TodayAction(Kind.START_FLOW_CANDIDATE_WITH_DELAY, requiredId(candidateId),
-                null, null, 0, delayMillis, Collections.emptyList(), null, null);
+                null, null, 0, delayMillis, Collections.emptyList(), null);
     }
 
     public static TodayAction toggleStep(String stepId) {
@@ -188,7 +183,7 @@ public final class TodayAction {
     public static TodayAction completeFlowStep(String runtimeStepId, long delayMillis) {
         if (delayMillis < 0) throw new IllegalArgumentException("Delay must not be negative");
         return new TodayAction(Kind.COMPLETE_FLOW_STEP_WITH_DELAY, requiredId(runtimeStepId), null,
-                null, 0, delayMillis, Collections.emptyList(), null, null);
+                null, 0, delayMillis, Collections.emptyList(), null);
     }
 
     public static TodayAction collectFlow(String runId) { return identified(Kind.COLLECT_FLOW, runId); }
@@ -196,14 +191,14 @@ public final class TodayAction {
     public static TodayAction adjustFlowWait(String runId, String waitId, long readyAt) {
         if (readyAt < 0) throw new IllegalArgumentException("Ready time must not be negative");
         return new TodayAction(Kind.ADJUST_FLOW_WAIT, requiredId(runId), requiredId(waitId),
-                null, 0, readyAt, Collections.emptyList(), null, null);
+                null, 0, readyAt, Collections.emptyList(), null);
     }
 
     public static TodayAction toggleStep(String stepId, long chosenDelayMillis) {
         if (chosenDelayMillis < 0L)
             throw new IllegalArgumentException("Delay must not be negative");
         return new TodayAction(Kind.TOGGLE_STEP_WITH_DELAY, requiredId(stepId), null,
-                null, 0, chosenDelayMillis, Collections.emptyList(), null, null);
+                null, 0, chosenDelayMillis, Collections.emptyList(), null);
     }
 
     public static TodayAction editStep(String stepId) {
@@ -225,13 +220,13 @@ public final class TodayAction {
     public static TodayAction adjustRepetition(String stepId, int delta) {
         if (delta == 0) throw new IllegalArgumentException("Adjustment must not be zero");
         return new TodayAction(Kind.ADJUST_REPETITION, requiredId(stepId), null,
-                null, delta, Collections.emptyList(), null, null);
+                null, delta, Collections.emptyList(), null);
     }
 
     public static TodayAction editRepetition(String stepId, int index) {
         if (index < 0) throw new IllegalArgumentException("Saved result index is required");
         return new TodayAction(Kind.EDIT_REPETITION, requiredId(stepId), null,
-                null, index, Collections.emptyList(), null, null);
+                null, index, Collections.emptyList(), null);
     }
 
 
@@ -253,7 +248,7 @@ public final class TodayAction {
     public static TodayAction startDurationTimer(String stepId, String title, int seconds) {
         if (seconds < 1) throw new IllegalArgumentException("Timer duration is required");
         return new TodayAction(Kind.START_DURATION_TIMER, requiredId(stepId), null,
-                title == null ? "" : title, seconds, Collections.emptyList(), null, null);
+                title == null ? "" : title, seconds, Collections.emptyList(), null);
     }
 
     public static TodayAction pauseTimer(String timerId) {
@@ -274,27 +269,17 @@ public final class TodayAction {
 
     public static TodayAction addTask() {
         return new TodayAction(Kind.ADD_TASK, "", null, null, 0,
-                Collections.emptyList(), null, null);
+                Collections.emptyList(), null);
     }
 
     public static TodayAction openTaskMenu(TaskActionTarget target) {
         if (target == null) throw new IllegalArgumentException("Task menu target is required");
         return new TodayAction(Kind.OPEN_TASK_MENU, target.taskId, null, null, 0,
-                Collections.emptyList(), target, null);
+                Collections.emptyList(), target);
     }
 
     public static TodayAction editTask(String requestId) {
         return identified(Kind.EDIT_TASK, requestId);
-    }
-
-    public static TodayAction requestMoveTask(String requestId) {
-        return identified(Kind.REQUEST_MOVE_TASK, requestId);
-    }
-
-    public static TodayAction moveTask(String requestId, TaskSlot slot) {
-        if (slot == null) throw new IllegalArgumentException("Task slot is required");
-        return new TodayAction(Kind.MOVE_TASK, requiredId(requestId), null, null, 0,
-                Collections.emptyList(), null, slot);
     }
 
     public static TodayAction requestDeleteTask(String requestId) {
@@ -335,12 +320,12 @@ public final class TodayAction {
 
     public static TodayAction dropReorder(String stepId, String beforeStepId) {
         return new TodayAction(Kind.DROP_REORDER, requiredId(stepId), beforeStepId,
-                null, 0, Collections.emptyList(), null, null);
+                null, 0, Collections.emptyList(), null);
     }
 
     private static TodayAction identified(Kind kind, String id) {
         return new TodayAction(kind, requiredId(id), null, null, 0,
-                Collections.emptyList(), null, null);
+                Collections.emptyList(), null);
     }
 
     private static TodayAction ordered(Kind kind, String id, String relatedId,
@@ -348,7 +333,7 @@ public final class TodayAction {
         if (order == null) throw new IllegalArgumentException("Step order is required");
         List<String> copy = new ArrayList<>();
         for (String stepId : order) copy.add(requiredId(stepId));
-        return new TodayAction(kind, requiredId(id), relatedId, null, 0, copy, null, null);
+        return new TodayAction(kind, requiredId(id), relatedId, null, 0, copy, null);
     }
 
     private static String requiredId(String value) {
