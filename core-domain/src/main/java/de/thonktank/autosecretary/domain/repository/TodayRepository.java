@@ -19,6 +19,7 @@ import java.util.List;
 
 /** Occurrences, materialization state, rewards, combos and obligations. */
 public interface TodayRepository extends DashboardReader {
+    void insertOccurrences(List<Occurrence> occurrences);
     void insertOccurrence(Occurrence occurrence);
     void updateOccurrence(Occurrence occurrence);
     void deleteOccurrence(String id);

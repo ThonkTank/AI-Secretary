@@ -140,6 +140,7 @@ final class DueDatePlanner {
         }
 
         int count() { return dates.size(); }
+        boolean hasDue(TaskSlot slot) { return dates.stream().anyMatch(date -> date.slot == slot); }
 
         // Expand only the current task's backlog, not all dates times all steps in the catalog.
         List<PlannedDue> dues() {

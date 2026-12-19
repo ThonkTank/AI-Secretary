@@ -129,6 +129,25 @@ public final class RoomStepRepository implements StepRepository {
         return mapOccurrenceSteps(idQueries.byId(occurrenceIds, dao::occurrenceStepsFor));
     }
 
+    @Override public Map<String, List<OccurrenceStep>> carrySources(List<String> ids) {
+        List<OccurrenceStepEntity> open = new ArrayList<>();
+        Map<String, List<OccurrenceStep>> sources = new LinkedHashMap<>();
+        for (var row : idQueries.byId(ids, dao::carrySources)) {
+            if (row.step == null) sources.put(row.sourceId, java.util.Collections.emptyList());
+            else open.add(row.step);
+        }
+        sources.putAll(OccurrenceStep.byOccurrence(mapOccurrenceSteps(open)));
+        return sources;
+    }
+
+    @Override public Map<String, List<OpenStepOrder.Entry>> retainedStepOrders(List<String> ids) {
+        Map<String, List<OpenStepOrder.Entry>> result = new LinkedHashMap<>();
+        for (var row : idQueries.byId(ids, dao::retainedStepOrders))
+            result.computeIfAbsent(row.occurrenceId, ignored -> new ArrayList<>())
+                    .add(new OpenStepOrder.Entry(row.id, row.sourceTemplateId, row.position, row.tieOrder));
+        return result;
+    }
+
     @Override public Set<String> openFlowOfferIds(List<String> runtimeStepIds) {
         List<String> open = idQueries.byId(runtimeStepIds, dao::openFlowOfferIds);
         Set<String> unique = new HashSet<>(open);

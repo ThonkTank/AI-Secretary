@@ -13,6 +13,7 @@ import java.util.List;
 
 @Dao
 public interface TodayDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE) void insertOccurrences(List<OccurrenceEntity> rows);
     @Insert(onConflict = OnConflictStrategy.IGNORE) void insertOccurrence(OccurrenceEntity value);
     @Update void updateOccurrence(OccurrenceEntity occurrence);
     @Query("DELETE FROM occurrences WHERE id = :id") void deleteOccurrence(String id);

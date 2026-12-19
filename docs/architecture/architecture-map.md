@@ -145,7 +145,20 @@ Bei der Tagesvorbereitung bestimmt `DueDatePlanner` für Aufgaben und Abläufe z
 die noch freien Termine je Tagesabschnitt. Die Rangfolge bezieht weiterhin alle aktiven
 Platzierungen ein. Für neue Termine lädt die Planung die Schrittvorlagen gebündelt.
 Fehlt das Bezugsdatum, prüft sie auch ohne neuen Termin, ob ein Schrittintervall dieses
-Datum benötigt. Ein reiner Übertrag verwendet die gespeicherten Schritte der Ausführung.
+Datum benötigt.
+
+`OccurrenceRollover` bestimmt je Aufgabe und Tagesabschnitt einmal, welche Ausführung
+bestehen bleibt und welche als Übertragsquelle infrage kommt. Room liefert offene Schritte
+mit ihren Satzergebnissen. Eine leere Schrittliste kennzeichnet eine Ausführung ohne Schritte.
+Sind alle Schritte erledigt, entfällt die Quelle. Bei einer zurückgestellten Ausführung
+braucht die Planung nur für neue Termine die Vorlagen-IDs und Positionen aller vorhandenen
+Schritte, auch der erledigten.
+
+`OccurrencePlanner` berechnet daraus je Aufgabe die Änderungen für `COLLAPSE` und
+`ACCUMULATE`. Nur echte Termine erzeugen Kombo-Verpflichtungen. Für lange Rückstände
+gibt der Planer vollständige Ausführungen mit Schritten und Verpflichtungen in Gruppen
+weiter. `MaterializeDueOccurrences` schreibt alle Gruppen und den Planungsfortschritt
+in derselben Transaktion. Bei einem Fehler im letzten Teil fällt auch der erste zurück.
 [Abfrageumfang, Rangfolge und Übertrag](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
 Für fällige Abläufe prüft `FlowCandidatePlan` die Startschlüssel gegen wartende Kandidaten und

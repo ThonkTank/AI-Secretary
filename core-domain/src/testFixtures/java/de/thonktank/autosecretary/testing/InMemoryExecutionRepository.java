@@ -261,6 +261,10 @@ public final class InMemoryExecutionRepository {
         return result;
     }
 
+    public synchronized void insertOccurrences(List<Occurrence> values) {
+        values.forEach(this::insertOccurrence);
+    }
+
     public synchronized void insertOccurrence(Occurrence occurrence) {
         occurrences.putIfAbsent(occurrence.id, occurrence);
     }
@@ -387,6 +391,24 @@ public final class InMemoryExecutionRepository {
         result.sort(Comparator.comparingInt(value -> value.position));
         return result;
     }
+    public synchronized Map<String, List<OccurrenceStep>> carrySources(List<String> ids) {
+        Map<String, List<OccurrenceStep>> result = new LinkedHashMap<>();
+        for (String id : ids) {
+            var all = occurrenceSteps(id);
+            var open = all.stream().filter(step -> !step.done).toList();
+            if (all.isEmpty() || !open.isEmpty()) result.put(id, open);
+        }
+        return result;
+    }
+
+    public synchronized Map<String, List<OpenStepOrder.Entry>> retainedStepOrders(List<String> ids) {
+        Map<String, List<OpenStepOrder.Entry>> result = new LinkedHashMap<>();
+        for (var step : occurrenceStepsFor(ids))
+            result.computeIfAbsent(step.occurrenceId, ignored -> new ArrayList<>())
+                    .add(new OpenStepOrder.Entry(step.id, step.sourceTemplateId, step.position, 0));
+        return result;
+    }
+
     public synchronized List<OccurrenceStep> occurrenceStepsFor(
             List<String> occurrenceIds) {
         Set<String> selected = new HashSet<>(occurrenceIds);
