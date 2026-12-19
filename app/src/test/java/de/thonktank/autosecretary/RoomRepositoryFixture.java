@@ -1,7 +1,9 @@
 package de.thonktank.autosecretary;
 
-import java.util.List;
-import java.time.LocalDate;
+import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
+import de.thonktank.autosecretary.domain.usecase.LoadGraphFlowSheets;
+import de.thonktank.autosecretary.domain.usecase.LoadTodayQueue;
+import de.thonktank.autosecretary.data.local.RoomTodayQueueReader;
 import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -29,6 +31,9 @@ import de.thonktank.autosecretary.domain.repository.StepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
+import java.time.LocalDate;
+import java.util.List;
+
 /** Composes the real Room adapters for cross-slice integration tests. */
 final class RoomRepositoryFixture {
     final CatalogRepository catalog;
@@ -41,8 +46,10 @@ final class RoomRepositoryFixture {
     final de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository graphRuns;
 
     private final TodayDao history;
+    private final RoomTodayQueueReader queue;
 
     RoomRepositoryFixture(AppDatabase database) {
+        queue = new RoomTodayQueueReader(database);
         history = database.today();
         transactions = new RoomTransactionRunner(database);
         catalog = new RoomCatalogRepository(database);
@@ -92,9 +99,10 @@ final class RoomRepositoryFixture {
                 new RewardAccounting(catalog, today, policies), FlowProgression.NONE, StepExecutionService.RestPause.NONE);
     }
 
-    de.thonktank.autosecretary.domain.usecase.LoadDashboard dashboard() {
-        return new de.thonktank.autosecretary.domain.usecase.LoadDashboard(catalog, steps, today, placements,
-                transactions, new de.thonktank.autosecretary.domain.usecase.LoadGraphFlowSheets(
-                steps, today, flows, graphDefinitions, graphRuns));
+    LoadDashboard dashboard() {
+        var graph = new LoadGraphFlowSheets(
+                steps, today, flows, graphDefinitions, graphRuns);
+        return new LoadDashboard(catalog, steps, today, placements,
+                transactions, graph, new LoadTodayQueue(queue, placements, graph));
     }
 }

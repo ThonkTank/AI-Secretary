@@ -147,19 +147,23 @@ Beim Rückgängigmachen von „Für heute beenden“ im Modus
 `COLLAPSE` zählt jede offene Ausführung derselben Aufgabe im selben Tagesabschnitt,
 einschließlich Ablaufschritten. [Abfrage- und Konflikttests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
-`DashboardSelection` bestimmt je Aufgabe und Tagesabschnitt die erste Ausführung,
-weitere Rückstände und fortlaufende Bedingungen. `TodayQueue` berücksichtigt danach
-Platzierungen, ausgeblendete Karten und Zurückstellungen. Alle drei Lesewege von
-`LoadDashboard` verwenden diese Regeln innerhalb ihrer jeweiligen Lesetransaktion.
+`DashboardSelection` unterscheidet für die vollständige Liste zwischen erster Ausführung
+und weiteren Rückständen. Für Verschieben, Widget und Assistent liest
+[LoadTodayQueue](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/LoadTodayQueue.java)
+zunächst nur die Felder für die Reihenfolge, die fortlaufenden Bedingungen und die
+Ziele der Ablaufblätter. Beide Wege verwenden `TodayQueue.AccumulatedSlots` für die
+älteste Ausführung pro Abschnitt und `TodayQueue` für Platzierungen und Sichtbarkeit.
+Bei einer Zurückstellung einzelner Schritte braucht die Auswahl die offenen Schritt-IDs.
+Für normale Schritte gilt dabei wie beim Zurückstellen selbst `StepDao.IS_OPEN`.
+Ein vollständig erfasster Satzplan zählt auch bei einem alten offenen Flag als erledigt.
 
 Für den Assistenten liefert `agenda(day)` die sichtbare Tagesfolge. Das Widget erhält
 über `focus(day)` die erste Karte, den nächsten Titel und die früheste Wartefrist
-aller angezeigten Läufe, auch wenn gerade keine Karte sichtbar ist. Beide Wege lesen
-für beendete Tagesabschnitte nur Aufgabe und Abschnitt. Bei einzelnen zurückgestellten
-Schritten entscheidet der Fortschritt schon vor der Fokuswahl über die Sichtbarkeit.
-Für die übrigen normalen Ausführungen lädt `AgendaSelection` erst nach dieser Auswahl
-die benötigten Schritte. Ablaufangebote verwenden dieselben eingefrorenen Ziele wie
-in der App. Die beiden kompakten Abfragen lesen keine XP-, Buchungs- oder Kombodaten.
+aller angezeigten Läufe, auch wenn gerade keine Karte sichtbar ist. `AgendaSelection`
+lädt die Aufgabendetails und Schritte der ausgewählten Karten in derselben Transaktion.
+Für das Widget braucht nur die erste Karte Schrittdetails. Bei laufenden Abläufen
+werden nur die sichtbaren Angebote der ausgewählten Blätter nachgeladen. Die beiden
+kompakten Abfragen lesen keine XP-, Buchungs- oder Kombodaten.
 [Abfrageumfang und Tagesfolge](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
 und [Ablauffristen](../../app/src/test/java/de/thonktank/autosecretary/StepFlowRuntimeRobolectricTest.java)
 
@@ -515,7 +519,7 @@ Die Befehle starten im Repository-Stamm. Wähle den Test für das Verhalten, das
 | Änderung | Zuständiger Code und Datenpfad | Gezielter Test |
 | --- | --- | --- |
 | Zwischen „Heute“ und „Alle“ wechseln und filtern | `TaskListStateOwner` besitzt Umfang, Filter, Sortierung und geöffnete Ausführung. Er prüft Chat-Verweise mit demselben Ausführungsschlüssel und Katalogfilter wie die sichtbare Liste. `TaskListProjection.rows` führt Tagesausführungen mit ihren Katalogplatzierungen zusammen. | `./gradlew :app:testInstrumentationUnitTest --tests "*TaskListProjectionTest.allIncludesFutureTemplatesAndSortsByPriorityBeforeCatalogOrder"` · [Nativer Listenpfad](../../app/src/androidTest/java/de/thonktank/autosecretary/TaskListViewportTest.java) für Filter, Scrollposition, geöffnetes Blatt und Wischen bei 1.200 Aufgaben. |
-| Tagesreihenfolge ändern | `MoveTodayItem` liest über `TodayMovementReader` die heutigen Ausführungen und Ablaufangebote. `TodayQueue` ordnet die gemeinsame Grundmenge vor dem Hide-/Hold-Filter; sichtbare Einträge sind die Anker für die Bewegung. Positionen gelten in der Grundmenge, auch für ausgeblendete und gehaltene Einträge. Der Befehl schreibt nur neue und geänderte Positionen. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayPlacementRoomTest.largeQueueMoveReadsOnlyQueueDataAndWritesChangedOrMissingPositions*'` |
+| Tagesreihenfolge ändern | `MoveTodayItem` liest über `LoadTodayQueue` die heutigen Ausführungen und Ablaufangebote. `TodayQueue` ordnet die gemeinsame Grundmenge vor dem Hide-/Hold-Filter; sichtbare Einträge sind die Anker für die Bewegung. Positionen gelten in der Grundmenge, auch für ausgeblendete und gehaltene Einträge. Der Befehl schreibt nur neue und geänderte Positionen. | `./gradlew :app:testInstrumentationUnitTest --tests '*TodayPlacementRoomTest.largeQueueMoveReadsOnlyQueueDataAndWritesChangedOrMissingPositions*'` |
 | Schritte in „Heute“, „Alle“ und im offenen Blatt darstellen | `DashboardProjection` und `DashboardSteps` in `:today-core` bereiten Zeile und Blatt mit gemeinsamen Schrittwerten vor. `DashboardTexts` löst die Android-Texte auf. `TodayQueue` filtert sichtbare Schritte über `DashboardTask.withVisibleSteps`, ohne den vollständigen fachlichen Ledgerwert oder die Klassifikation zu verändern. Ein teilweise auf morgen verschobener Eintrag behält in „Alle“ seine vollständige Schrittliste. | `./gradlew :today-core:test --tests '*DashboardProjectionTest' :app:testInstrumentationUnitTest --tests '*DashboardRewardProjectionTest' --tests '*TodayPlacementRoomTest.deferredSetResumesWithSameIdentityAfterPartialHarvestAndReopen'` |
 | Normalen Schritttitel umbrechen | [FocusStepRowView](../../app/src/main/java/de/thonktank/autosecretary/ui/today/FocusStepRowView.java) (Produkt); `StepRowPrototype` (Versuch [#491](https://github.com/ThonkTank/AI-Secretary/pull/491)). | `FocusTaskViewTest`, `FocusTaskViewGoldenRobolectricTest`, `TodayInteractionInstrumentationTest`; [Golden-Register FT-01–03](../../app/src/test/resources/golden-risks.tsv). |
 | Erntebasis, Mengen-Korrektur und Undo auswerten | `RewardLedger` bündelt die Salden und aktiven Buchungstage des wirksamen Vorkommens. Einzelaktionen lesen gezielt Schrittsaldo oder aktives Original. `OccurrenceCompletionService`, `StepExecutionService`, `SettlePreviousPartialOccurrences` und `LoadDashboard` benutzen den gemeinsamen Vertrag für Rohsalden, Teilerntebasis, Planwerte bzw. aktive Originale. Fokus und Timeline verwenden dieselbe verbleibende Basis; sichtbarer Füllstand und Aktionsbindung bleiben getrennt. | `./gradlew :core-domain:test --tests '*RewardLedgerTest' :app:testInstrumentationUnitTest --tests '*XpComboRobolectricTest'` |

@@ -20,10 +20,6 @@ public final class RoomTodayPlacementRepository implements TodayPlacementReposit
     }
 
     @Override public TodayQueue.AccumulatedSlots endedSlots(LocalDate day) {
-        return endedSlots(dao, day);
-    }
-
-    static TodayQueue.AccumulatedSlots endedSlots(TodayPlacementDao dao, LocalDate day) {
         var slots = new TodayQueue.AccumulatedSlots();
         for (var row : dao.endedSlots(day.toString()))
             slots.ended(row.taskId, TaskSlot.fromStorage(row.slot));

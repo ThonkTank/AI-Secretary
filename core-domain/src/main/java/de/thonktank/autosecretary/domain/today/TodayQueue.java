@@ -14,20 +14,13 @@ public final class TodayQueue {
 
     /** Sort once per dashboard so the overview and its hidden entries use the same positions. */
     public TodayQueue(Dashboard dashboard, LocalDate date) {
-        this(date, dashboard.tasks, dashboard.flowTaskSheets, dashboard.todayPlacements,
-                dashboard.hiddenToday, dashboard.resumptions);
-    }
-
-    /** Only entries with active step holds require step details to decide visibility. */
-    public TodayQueue(LocalDate date, List<DashboardTask> tasks, List<FlowTaskSheet> sheets,
-                      List<TodayPlacement> saved, Set<String> hidden, List<TaskResumption> holds) {
         this.date = date;
-        this.hidden = hidden;
-        this.holds = holds;
-        placements = placementsByKey(saved);
+        hidden = dashboard.hiddenToday;
+        holds = dashboard.resumptions;
+        placements = placementsByKey(dashboard.todayPlacements);
         List<Entry> entries = new ArrayList<>();
-        for (DashboardTask task : tasks) if (!task.done) entries.add(new Entry(task));
-        for (FlowTaskSheet sheet : sheets) entries.add(new Entry(sheet));
+        for (DashboardTask task : dashboard.tasks) if (!task.done) entries.add(new Entry(task));
+        for (FlowTaskSheet sheet : dashboard.flowTaskSheets) entries.add(new Entry(sheet));
         canonical = ordered(entries, placements, date);
     }
 
@@ -57,19 +50,21 @@ public final class TodayQueue {
         return owners;
     }
 
-    /** The ordering fields needed by movement commands. Open step IDs are consulted only for held rows. */
+    /** Queue identity and ordering before loading details. Open step IDs are consulted only for held rows. */
     public static class Position {
         public final TodayPlacement.Kind kind;
         public final String id;
+        public final TaskId taskId;
         public final TaskSlot originalSlot;
         public TaskSlot slot;
-        final LocalDate date;
+        public final LocalDate date;
         final int order;
         private final List<String> openStepIds;
 
-        public Position(TodayPlacement.Kind kind, String id, TaskSlot slot, LocalDate date, int order,
+        public Position(TodayPlacement.Kind kind, String id, TaskId taskId, TaskSlot slot, LocalDate date, int order,
                         List<String> openStepIds) {
             this.kind = kind;
+            this.taskId = taskId;
             this.id = id;
             this.originalSlot = slot;
             this.slot = slot;
@@ -88,7 +83,7 @@ public final class TodayQueue {
 
         private Entry(DashboardTask task) {
             super(task.occurrence == null ? TodayPlacement.Kind.TASK : TodayPlacement.Kind.OCCURRENCE,
-                    task.occurrence == null ? task.task.id.value : task.occurrence.id, task.displaySlot,
+                    task.occurrence == null ? task.task.id.value : task.occurrence.id, task.task.id, task.displaySlot,
                     task.occurrence == null ? LocalDate.MAX : task.occurrence.scheduledOn,
                     task.occurrence == null ? Integer.MAX_VALUE : task.occurrence.sortOrder, Collections.emptyList());
             this.task = task;
@@ -96,7 +91,7 @@ public final class TodayQueue {
         }
 
         private Entry(FlowTaskSheet sheet) {
-            super(TodayPlacement.Kind.FLOW_TASK_SHEET, sheet.placement.id, sheet.placement.slot,
+            super(TodayPlacement.Kind.FLOW_TASK_SHEET, sheet.placement.id, sheet.task.id, sheet.placement.slot,
                     sheet.placement.displayOn, sheet.placement.sortOrder, Collections.emptyList());
             this.task = null;
             this.sheet = sheet;
@@ -165,30 +160,31 @@ public final class TodayQueue {
         return placements;
     }
 
-    public static List<Position> positions(List<Position> rows, Map<String, TodayPlacement> placements,
-                                           Set<String> hidden, List<TaskResumption> resumptions,
-                                           LocalDate date, boolean showHidden) {
-        return project(ordered(rows, placements, date), hidden, resumptions, date, showHidden, (row, held) -> row);
+    public static List<Position> hiddenPositions(List<Position> rows, Map<String, TodayPlacement> placements,
+                                                  Set<String> hidden, LocalDate day) {
+        return project(ordered(rows, placements, day), hidden, Collections.emptyList(), day, true, (row, held) -> row);
     }
 
-    /** One transaction-local order; visible movement anchors share its Position instances. */
-    public static final class Movement {
+    /** Movement anchors and agenda selections refer to the same canonical positions. */
+    public static final class Selection {
         private final List<Position> canonical;
         private final List<Position> visible;
+        private final Map<String, Set<String>> heldSteps = new HashMap<>();
 
-        private Movement(List<Position> canonical, List<Position> visible) {
-            this.canonical = canonical;
-            this.visible = visible;
+        public Selection(List<Position> rows, Map<String, TodayPlacement> placements,
+                         Set<String> hidden, List<TaskResumption> resumptions, LocalDate date) {
+            canonical = ordered(rows, placements, date);
+            visible = project(canonical, hidden, resumptions, date, false, (row, held) -> {
+                heldSteps.put(row.key(), held);
+                return row;
+            });
         }
 
         public List<Position> canonical() { return canonical; }
         public List<Position> visible() { return visible; }
-    }
-
-    public static Movement movement(List<Position> rows, Map<String, TodayPlacement> placements,
-                                    Set<String> hidden, List<TaskResumption> resumptions, LocalDate date) {
-        List<Position> canonical = ordered(rows, placements, date);
-        return new Movement(canonical, project(canonical, hidden, resumptions, date, false, (row, held) -> row));
+        public Set<String> heldSteps(Position row) {
+            return heldSteps.getOrDefault(row.key(), Collections.emptySet());
+        }
     }
 
     private static <P extends Position> List<P> project(List<P> canonical, Set<String> hidden,

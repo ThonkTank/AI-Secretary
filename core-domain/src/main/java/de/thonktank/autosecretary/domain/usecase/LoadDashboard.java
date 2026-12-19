@@ -37,12 +37,14 @@ public final class LoadDashboard {
     private final DashboardReader today;
     private final TodayPlacementRepository placements;
     private final LoadGraphFlowSheets graphSheets;
+    private final LoadTodayQueue queue;
     private final TransactionRunner transactions;
 
     public LoadDashboard(CatalogRepository catalog, StepRepository steps,
                          DashboardReader today, TodayPlacementRepository placements,
                          TransactionRunner transactions,
-                         LoadGraphFlowSheets graphSheets) {
+                         LoadGraphFlowSheets graphSheets, LoadTodayQueue queue) {
+        this.queue = queue;
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
@@ -56,20 +58,11 @@ public final class LoadDashboard {
     }
 
     public TodayAgenda agenda(LocalDate day) {
-        return transactions.inTransaction(() -> select(day).all());
+        return transactions.inTransaction(() -> queue.agenda(day, catalog, steps).all());
     }
 
     public TodayAgenda.Focus focus(LocalDate day) {
-        return transactions.inTransaction(() -> select(day).focus());
-    }
-
-    private AgendaSelection select(LocalDate day) {
-        List<Occurrence> open = today.openOccurrences();
-        var tasks = dashboardTasks(catalog.queueExtras(), open, Collections.emptyList());
-        var selected = new DashboardSelection(open, tasks, placements.endedSlots(day));
-        var graph = graphSheets.prepare(day, tasks).actions();
-        var conditions = primaryPlacements(selected.conditions(tasks, graph.sheets));
-        return new AgendaSelection(day, selected.primary, tasks, conditions, graph, placements, steps);
+        return transactions.inTransaction(() -> queue.agenda(day, catalog, steps).focus());
     }
 
     private List<TaskScheduleEntry> primaryPlacements(List<TaskId> ids) {

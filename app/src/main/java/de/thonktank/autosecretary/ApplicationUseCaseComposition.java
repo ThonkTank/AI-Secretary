@@ -6,7 +6,7 @@ import de.thonktank.autosecretary.data.local.RoomSetRest;
 import de.thonktank.autosecretary.data.local.RoomStepEditRepository;
 import de.thonktank.autosecretary.data.local.RoomStepRepository;
 import de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts;
-import de.thonktank.autosecretary.data.local.RoomTodayMovementReader;
+import de.thonktank.autosecretary.data.local.RoomTodayQueueReader;
 import de.thonktank.autosecretary.data.local.RoomTodayPlacementRepository;
 import de.thonktank.autosecretary.data.local.RoomTodayRepository;
 import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
@@ -37,6 +37,7 @@ import de.thonktank.autosecretary.domain.usecase.GraphFlowRuntime;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
+import de.thonktank.autosecretary.domain.usecase.LoadTodayQueue;
 import de.thonktank.autosecretary.domain.usecase.LoadFlowGraph;
 import de.thonktank.autosecretary.domain.usecase.LoadFlowRuns;
 import de.thonktank.autosecretary.domain.usecase.LoadGraphFlowSheets;
@@ -125,8 +126,9 @@ final class ApplicationUseCaseComposition {
                 new ApplyAgentTaskChangeSet(transactions, clock, create, update, delete,
                         loadAgentTaskCatalog, receipts));
 
+        var queue = new LoadTodayQueue(new RoomTodayQueueReader(database), placements, graphSheets);
         LoadDashboard dashboard = new LoadDashboard(catalogRepository, stepRepository, todayRepository, placements,
-                transactions, graphSheets);
+                transactions, graphSheets, queue);
         StepExecutionService.RestPause restPause = timers == null
                 ? StepExecutionService.RestPause.NONE
                 : new RoomSetRest(database, roomTransactions, timers.sessionStarter(), restDefaultSeconds);
@@ -139,7 +141,7 @@ final class ApplicationUseCaseComposition {
                 new MaterializeDueOccurrences(catalogRepository, stepRepository, todayRepository, placements,
                         flowRepository, transactions, clock, moments, ids, definitions),
                 dashboard, new MoveTodayItem(
-                        placements, new RoomTodayMovementReader(database, graphSheets), transactions, clock),
+                        placements, queue, transactions, clock),
                 new EditStepNote(stepEdits, transactions),
                 new EditStep(stepEdits, transactions),
                 new AddTodayStep(

@@ -33,7 +33,6 @@ public final class RoomCatalogRepository implements CatalogRepository {
 
     @Override public List<Task> activeTasks() { return mapTasks(dao.activeTasks()); }
     @Override public long maxCatalogOrder() { return dao.maxCatalogOrder(); }
-    @Override public List<Task> queueExtras() { return mapTasks(dao.queueExtras()); }
     @Override public List<Task> dashboardExtras(LocalDate day) {
         return mapTasks(dao.dashboardExtras(day.toString()));
     }
