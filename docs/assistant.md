@@ -20,7 +20,9 @@ Die Gewichte stammen aus [Qwen3.5-0.8B-GGUF von Unsloth](https://huggingface.co/
 
 `AssistantParityScenario` erstellt 50 verschieden konfigurierte Aufgaben mit 137 Schritten in zwei getrennten Room-Datenbanken. Verglichen werden nach der Übernahme und Tagesvorbereitung alle Spalten von `tasks`, `task_steps`, `task_schedule_entries`, `occurrences` und `occurrence_steps`. Eine zweite Ausführung desselben Auftrags muss dieselben IDs zurückgeben.
 
-Der reproduzierbare Hosttest verwendet vorgegebene Modellantworten und prüft den Weg ab der Interpretation der Formularfelder.
+Zwei Hosttests prüfen den Weg von den Formularfeldern bis zur Datenbank. Der erste verwendet von Hand vorgegebene Modellantworten. Der zweite spielt Ausgaben des lokalen Qwen3.5-Modells für genau diesen synthetischen Testkorpus ab. Die Aufzeichnung entstand mit der nativen Windows-Laufzeit und denselben Gewichten. Sie dient als Regressionstest, da die Beispiele auch zur Entwicklung verwendet wurden.
+
+Die Datei `app/src/test/resources/agent/qwen35-parity.jsonl` enthält pro Abschnitt die ursprüngliche Modellantwort und die separate Auswertung der Überschrift. Die Antworten sind als Zeichenketten gespeichert, damit doppelte Schlüssel erhalten bleiben. Der Test verwendet die zweite Antwort nur, wenn der produktive Interpreter sie anfordert. Ein fehlgeschlagener Aufruf am Tokenlimit ist als `null` samt der Antwort auf den einmaligen Wiederholungsversuch in Spalte drei erfasst. Der Test korrigiert keine Modellwerte von Hand.
 
 ```sh
 ./gradlew :app:testInstrumentationUnitTest --tests '*AssistantParityTest' --tests '*FormInterpreterTest' --tests '*AssistantPromptTest' --tests '*SecretaryViewModelRobolectricTest'

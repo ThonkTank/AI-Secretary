@@ -59,6 +59,15 @@ class FormInterpreterTest {
         assertEquals(1, review.copy(rows = listOf(review.rows.last().copy(allowDuplicate = true))).changeSet(today).operations.size)
     }
 
+    @Test fun layoutKeepsHeadingsWithStepsWithoutImposingACommandSyntax() {
+        val sections = FormInterpreter.split("A\r\n\r\n- B\r\n- C\r\nD\r\n  • E\r\n  • F\n\nG")
+        assertEquals(listOf("A\n- B\n- C", "D\n  • E\n  • F", "G"), sections)
+        val large = "L".repeat(619) + "🌳" + "k".repeat(350)
+        val blocks = FormInterpreter.split(large)
+        assertTrue(blocks.all { it.length <= 620 && !it.last().isHighSurrogate() })
+        assertEquals(large, blocks.joinToString(""))
+    }
+
     @Test fun cancellationDiscardsTheEntireTurn() {
         val token = AtomicBoolean()
         var calls = 0
@@ -126,6 +135,21 @@ class FormInterpreterTest {
         assertEquals(5, task.intervalDays)
         assertEquals(7, task.remainingCount)
         assertEquals(StepAmount.duration(600), task.steps.single().prescription.amount)
+    }
+
+    @Test fun durationAndWeekLimitRequireSeparateSupportedValues() {
+        val replies = listOf(
+            """[{"neu":"Yoga","Wochentage":"Mittwoch","Tageszeit":"abends","Dauer":"2 Wochen","Dauer":"40 Minuten"},{"Schritt":"Dehnen"}]""",
+            """[{"neu":"Yoga","Wochentage":"Mittwoch","Tageszeit":"abends","Wochen":"2","Dauer":"40 Minuten"}]""",
+        ).iterator()
+        val review = requireNotNull(interpreter.interpret("Yoga mittwochs abends für 2 Wochen, 40 Minuten\n- Dehnen",
+            null, AtomicBoolean(), { _, _ -> }) { _, _ -> replies.next() })
+        val task = review.changeSet(today).operations.single().definition
+        assertEquals(2, task.boundWeeks)
+        assertEquals(40, task.estimatedMinutes)
+        val conflict = ask("Yoga einmalig 20 oder 40 Minuten",
+            """[{"neu":"Yoga","Rhythmus":"einmalig","Dauer":"20 Minuten","Dauer":"40 Minuten"}]""")
+        assertFalse(conflict.rows.single().ready(today))
     }
 
     @Test fun conflictingFieldsAreNeverOverwrittenSilently() {

@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary.agent
 
 import de.thonktank.autosecretary.EditorStepState
+import de.thonktank.autosecretary.Utf16
 import de.thonktank.autosecretary.EditorUiState
 import de.thonktank.autosecretary.TaskEditorDraft
 import de.thonktank.autosecretary.domain.model.AgentTaskOperation.Kind
@@ -37,20 +38,21 @@ class FormInterpreter(
             val context = buildString {
                 if (previous != null) {
                     append("Offene Vorschau. Beziehe Antworten mit Entwurf auf: ")
-                    append(previous.rows.joinToString("; ") { it.draft.title + " " + it.questions.joinToString() }.take(650))
+                    val relevant = previous.rows.sortedBy {
+                        when {
+                            it.draft.title.isNotBlank() && part.contains(it.draft.title, true) -> 0
+                            it.selected && it.questions.isNotEmpty() -> 1
+                            else -> 2
+                        }
+                    }
+                    append(Utf16.prefix(relevant.joinToString("; ") {
+                        (it.draft.title + " " + it.questions.joinToString()).trim()
+                    }, 650))
                     append("\nAntwort: ")
                 }
-                if (last != null && part.startsWith("- ")) append("Fortsetzung für ${last.title.take(120)}:\n")
+                if (last != null && bullet.containsMatchIn(part)) append("Fortsetzung für ${Utf16.prefix(last.title, 120)}:\n")
             }
-            fun unclear(message: String) = JSONArray().put(JSONObject().put("Rückfrage", message))
-            val result = try {
-                decode(model.generate(FormPrompt.text(part, context), FormPrompt.GRAMMAR))
-            } catch (failure: java.io.IOException) {
-                unclear("Bitte prüfe diesen Abschnitt. Die Antwort war unvollständig.")
-            } catch (failure: IllegalArgumentException) {
-                if (parts.size == 1) throw failure
-                unclear(failure.message ?: "Bitte prüfe diesen Abschnitt.")
-            }
+            val result = generateSection(part, context, model, cancelled)
             check(!cancelled.get()) { "Verarbeitung abgebrochen." }
             if (previous == null) refineHeader(part, result, model)
             check(!cancelled.get()) { "Verarbeitung abgebrochen." }
@@ -222,24 +224,50 @@ class FormInterpreter(
     private fun fields(item: JSONObject) = item.keys().asSequence().filterNot { it in actions }
         .associateWith { item.getString(it) }
 
+    private fun generateSection(source: String, context: String, model: Model, cancelled: AtomicBoolean): JSONArray {
+        // The native runtime reports its token budget as an argument error. Retry that
+        // section once with a shorter-answer instruction. Never retry a cancellation.
+        for (request in listOf(context, context + "Antworte kurz. Jede Aufgabe und jeden Schritt nur einmal ausgeben.\n")) {
+            check(!cancelled.get()) { "Verarbeitung abgebrochen." }
+            try {
+                val response = model.generate(FormPrompt.text(source, request), FormPrompt.GRAMMAR)
+                val entries = decode(response, source)
+                if (entries.length() > 0) return entries
+            } catch (_: java.io.IOException) {
+                // Incomplete JSON cannot safely be used as a partial instruction.
+            } catch (_: IllegalArgumentException) {
+                // The prompt or answer exceeded the local model's limit.
+            }
+        }
+        return JSONArray().put(JSONObject().put("Rückfrage",
+            "Bitte prüfe diesen Abschnitt. Die Modellantwort war unvollständig."))
+    }
+
     // Ask the model to focus on the heading only if it already identified a single task
     // and aligned every following line with one step. Never infer fields from delimiters.
-    private fun refineHeader(source: String, entries: JSONArray, model: Model) {
+    private fun alignedLines(source: String, entries: JSONArray): List<String>? {
         val lines = source.lines().filter(String::isNotBlank)
-        if (lines.size < 2 || lines.size != entries.length()) return
+        if (lines.size < 2 || lines.size != entries.length()) return null
         val head = entries.getJSONObject(0)
         val title = head.optString("neu")
         val first = lines.first()
-        if (title.isBlank() || !first.contains(title, true)) return
+        if (title.isBlank() || !first.contains(title, true)) return null
         if ((1 until lines.size).any { i ->
                 val name = entries.getJSONObject(i).optString("Schritt")
                 name.isBlank() || !lines[i].contains(name, true)
-            }) return
+            }) return null
+        return lines
+    }
+
+    private fun refineHeader(source: String, entries: JSONArray, model: Model) {
+        val first = alignedLines(source, entries)?.first() ?: return
+        val head = entries.getJSONObject(0)
+        val title = head.getString("neu")
         val original = FormEvidence(first)
         original.check(JSONObject(head.toString()))
         if (original.unassigned() == null) return
         val candidate = try {
-            decode(model.generate(FormPrompt.header(first), FormPrompt.HEADER_GRAMMAR)).optJSONObject(0)
+            decode(model.generate(FormPrompt.header(first), FormPrompt.HEADER_GRAMMAR), first).optJSONObject(0)
         } catch (_: java.io.IOException) { null }
           catch (_: IllegalArgumentException) { null } ?: return
         val proposed = candidate.optString("neu")
@@ -256,8 +284,9 @@ class FormInterpreter(
     }
 
     // JSONObject silently overwrites repeated keys. Preserve such conflicts as a review question.
-    private fun decode(raw: String): JSONArray = JsonReader(StringReader(raw)).use { reader ->
+    private fun decode(raw: String, source: String): JSONArray = JsonReader(StringReader(raw)).use { reader ->
         val array = JSONArray()
+        val durations = mutableMapOf<Int, MutableSet<String>>()
         reader.beginArray()
         while (reader.hasNext()) {
             reader.beginObject()
@@ -266,14 +295,35 @@ class FormInterpreter(
             while (reader.hasNext()) {
                 val name = reader.nextName()
                 val value = reader.nextString()
-                if (entry.has(name)) conflicts.add(name) else entry.put(name, value)
+                if (!entry.has(name)) {
+                    entry.put(name, value)
+                } else if (name == "Dauer") {
+                    durations.getOrPut(array.length()) { mutableSetOf(entry.getString(name)) }.add(value)
+                } else conflicts.add(name)
             }
             reader.endObject()
             if (conflicts.isNotEmpty()) entry.warn("Welche Angabe gilt für ${conflicts.joinToString()}?")
             array.put(entry)
         }
         reader.endArray()
+        if (durations.isNotEmpty()) {
+            val lines = alignedLines(source, array)
+            for ((index, options) in durations) {
+                // A step duration cannot support a conflicting task estimate, or vice versa.
+                val scope = lines?.get(index) ?: source
+                val supported = options.singleOrNull { supportedDuration(scope, it) }
+                val entry = array.getJSONObject(index)
+                if (supported == null) entry.warn("Welche Dauer soll gelten?")
+                else entry.put("Dauer", supported)
+            }
+        }
         array
+    }
+
+    private fun supportedDuration(source: String, raw: String): Boolean {
+        val duration = JSONObject().put("Dauer", raw)
+        return FormEvidence(source).check(duration).isEmpty() &&
+            FormValues(day, mapOf("Dauer" to raw)).hasValidDuration()
     }
 
     private fun JSONObject.warn(message: String) {
@@ -289,8 +339,39 @@ class FormInterpreter(
         @JvmStatic fun key(value: String) = value.trim().lowercase(Locale.ROOT).replace(Regex("""\s+"""), " ")
 
         /** Bound each model call without cutting a UTF-16 pair. Only layout determines the cuts. */
-        internal fun split(text: String): List<String> =
-            text.split(Regex("""\r?\n[ \t]*\r?\n""")).flatMap(::splitParagraph)
+        internal fun split(text: String): List<String> {
+            val result = mutableListOf<String>()
+            val block = StringBuilder()
+            var gap = false
+            var previousBullet = false
+            var previousIndent = 0
+            fun flush() {
+                result.addAll(splitParagraph(block.toString()))
+                block.clear()
+            }
+            for (line in text.lineSequence()) {
+                if (line.isBlank()) {
+                    gap = true
+                    continue
+                }
+                val stripped = line.trimStart()
+                val isBullet = bullet.containsMatchIn(stripped)
+                val indent = line.length - stripped.length
+                // Keep a heading with its bullets even when pasted with an extra blank line.
+                if (block.isNotEmpty() && ((!isBullet && (gap || previousBullet && indent == 0)) ||
+                        (indent == 0 && previousIndent > 0) || (gap && isBullet && previousBullet && indent == 0)))
+                    flush()
+                if (block.isNotEmpty()) block.append('\n')
+                block.append(line)
+                previousBullet = isBullet
+                previousIndent = indent
+                gap = false
+            }
+            flush()
+            return result
+        }
+
+        private val bullet = Regex("""^(?:[-*•+]|\d+[.)])\s+""")
 
         private fun splitParagraph(text: String): List<String> {
             val result = mutableListOf<String>()

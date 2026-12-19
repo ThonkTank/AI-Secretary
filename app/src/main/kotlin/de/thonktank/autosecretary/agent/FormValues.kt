@@ -47,6 +47,8 @@ internal class FormValues(private val day: LocalDate, private val values: Map<St
         total.toInt().takeIf { it > 0 && it.toDouble() == total }
     }
 
+    fun hasValidDuration(): Boolean = seconds("Dauer") != null
+
     private fun date(input: String): LocalDate? {
         val raw = input.lowercase(Locale.GERMAN)
         when (raw) {

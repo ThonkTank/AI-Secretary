@@ -41,4 +41,35 @@ class AssistantParityTest {
             })
         }
     }
+
+    @Test fun recordedLocalModelRepliesMatchTheManualEditorWithoutCorrections() {
+        // Keep duplicate keys in the model output intact until production decoding.
+        val recordings = requireNotNull(javaClass.getResourceAsStream("/agent/qwen35-parity.jsonl"))
+            .bufferedReader().useLines { lines -> lines.map { JSONArray(it) }.toList() }
+        val scenario = AssistantParityScenario()
+        scenario.verify { lookup, clock, input ->
+            val interpreter = FormInterpreter(lookup, clock.today(), TaskSlot.MIDDAY)
+            var index = -1
+            var headerChecks = 0
+            var attempts = 0
+            val result = requireNotNull(interpreter.interpret(input, null, AtomicBoolean(), { done, total ->
+                check(total == recordings.size)
+                index = done
+                attempts = 0
+            }) { prompt, _ ->
+                val request = scenario.request(index)
+                if (prompt.contains(request)) {
+                    val column = if (attempts++ == 0) 0 else 2
+                    if (recordings[index].isNull(column)) throw IllegalArgumentException("Token budget")
+                    recordings[index].getString(column)
+                } else {
+                    check(prompt.contains(request.substringBefore('\n')))
+                    headerChecks++
+                    recordings[index].getString(1)
+                }
+            })
+            check(headerChecks > 0)
+            result
+        }
+    }
 }
