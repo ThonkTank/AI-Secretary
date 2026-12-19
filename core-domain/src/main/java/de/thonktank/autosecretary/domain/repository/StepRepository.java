@@ -32,6 +32,11 @@ public interface StepRepository {
     String occurrenceIdForStep(String stepId);
     List<OccurrenceStep> occurrenceSteps(String occurrenceId);
     List<OccurrenceStep> occurrenceStepsFor(List<String> occurrenceIds);
+    /** Only unfinished steps in position order. A step-free source has an empty list.
+     * Sources with exclusively finished steps are absent. */
+    Map<String, List<OccurrenceStep>> carrySources(List<String> occurrenceIds);
+    /** Include finished and deferred steps when appending newly due templates. */
+    Map<String, List<OpenStepOrder.Entry>> retainedStepOrders(List<String> occurrenceIds);
     /** Both snapshots must belong to the same step in the current execution transaction. */
     void updateExecutionProgress(OccurrenceStep before, OccurrenceStep step);
     /** Open non-flow executions, oldest first per slot, with steps in position order. */

@@ -18,6 +18,7 @@ import de.thonktank.autosecretary.domain.model.Dashboard;
 import de.thonktank.autosecretary.domain.model.FlowCandidate;
 import de.thonktank.autosecretary.domain.model.FlowDelayPolicy;
 import de.thonktank.autosecretary.domain.model.FlowTaskSheet;
+import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceKind;
@@ -72,6 +73,7 @@ public final class UseCaseRobolectricTest {
     private volatile Runnable beforeTemplatesRead;
     private final List<String> queries = new CopyOnWriteArrayList<>();
     private final List<Integer> obligationWriteBinds = new ArrayList<>();
+    private final List<Object> resultStepIds = new ArrayList<>();
     private final List<Object> templateTaskIds = new ArrayList<>();
     private AppDatabase database;
     private RoomRepositoryFixture repository;
@@ -84,6 +86,8 @@ public final class UseCaseRobolectricTest {
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, arguments) -> {
                     if (sql.startsWith("UPDATE combo_obligations")) obligationWriteBinds.add(arguments.size());
+                    if (sql.startsWith("SELECT * FROM repetition_results WHERE stepId IN"))
+                        resultStepIds.addAll(arguments);
                     if (sql.startsWith("SELECT * FROM task_steps WHERE taskId IN"))
                         templateTaskIds.addAll(arguments);
                     if (beforeTemplatesRead != null && sql.startsWith("SELECT * FROM task_steps WHERE taskId =")) {
@@ -481,6 +485,100 @@ public final class UseCaseRobolectricTest {
         assertEquals("Ursprünglich", step.text);
         assertEquals(original, step.originOccurrenceId);
         assertFalse(next.today.materializeDue.execute());
+    }
+
+    @Test public void accumulatedBacklogRollsBackEarlierBatchesAndReplaysOnce() {
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        var definition = TaskDefinition.basic("Rückstand", TaskSlot.MORNING, Recurrence.DAILY,
+                1, 0, List.of("Schritt"));
+        TaskId task = app.catalog.create.execute(new TaskDefinition(definition.title, null, TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES,
+                null, null, 300, null, "", MissedOccurrenceMode.ACCUMULATE, definition.steps));
+        var db = database.getOpenHelper().getWritableDatabase();
+        LocalDate first = TODAY.minusDays(299);
+        db.execSQL("UPDATE tasks SET nextDueOn=?, cadenceAnchorOn=? WHERE id=?",
+                new Object[]{first.toString(), first.toString(), task.value});
+        db.execSQL("CREATE TRIGGER reject_last BEFORE INSERT ON occurrences WHEN NEW.scheduledOn='"
+                + TODAY + "' BEGIN SELECT RAISE(ABORT,'last execution'); END");
+        org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException.class,
+                app.today.materializeDue::execute);
+        assertTrue(repository.occurrences(task).isEmpty());
+        assertTrue(repository.today.openComboObligations().isEmpty());
+        assertEquals(first, repository.catalog.findTask(task).nextDueOn);
+        assertEquals(Integer.valueOf(300), repository.catalog.findTask(task).remainingCount);
+        db.execSQL("DROP TRIGGER reject_last");
+        assertTrue(app.today.materializeDue.execute());
+        assertFalse(app.today.materializeDue.execute());
+        var rows = repository.occurrences(task);
+        assertEquals(300, rows.size());
+        assertEquals(300, rows.stream().map(row -> row.scheduledOn).distinct().count());
+        assertEquals(300, repository.steps.occurrenceStepsFor(rows.stream().map(row -> row.id).toList()).size());
+        assertEquals(600, repository.today.openComboObligations().size());
+        assertEquals(Integer.valueOf(0), repository.catalog.findTask(task).remainingCount);
+    }
+
+    @Test public void rolloverReadsResultsOnlyForUnfinishedStepsAndKeepsTheirOrigin() {
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        String source = partialRoutine(1001);
+        var task = repository.today.findOccurrence(source).taskId;
+        var rows = database.steps().occurrenceSteps(source);
+        for (int i = 0; i < 999; i++) database.steps().updateExecutionProgress(rows.get(i).id, true);
+        // Full results override the stale open flag of a historical step.
+        database.steps().putRepetitionResult(new RepetitionResultEntity(rows.get(999).id, 1, 0));
+        resultStepIds.clear();
+        assertTrue(app.today.materializeDue.execute());
+        assertEquals(List.of(rows.get(1000).id), resultStepIds);
+        var target = repository.today.openOccurrence(task);
+        assertEquals(OccurrenceState.MISSED, repository.today.findOccurrence(source).state);
+        var carried = repository.steps.occurrenceSteps(target.id);
+        assertEquals(1, carried.size());
+        assertEquals(source, carried.get(0).originOccurrenceId);
+        assertEquals(rows.get(1000).comboOwnerId, carried.get(0).comboOwnerId);
+        assertEquals(List.of(5), carried.get(0).repetitionProgress.repetitions());
+        assertFalse(app.today.materializeDue.execute());
+    }
+
+    @Test public void rolloverDistinguishesStepFreeFromFinishedAcrossSqliteBatches() {
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        TaskId task = app.catalog.create.execute(TaskDefinition.basic("Rückstand", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of()));
+        var sources = new ArrayList<Occurrence>();
+        for (int i = 1; i <= 1000; i++)
+            sources.add(new Occurrence("past-" + i, task, TODAY.minusDays(i), OccurrenceState.OPEN, 1, null));
+        repository.today.insertOccurrences(sources);
+        database.steps().insertOccurrenceSteps(List.of(new OccurrenceStepEntity("done", "past-1", 0,
+                "Fertig", true, "SETS_REPS", 2, 10, null, "", "", null, "step:done")));
+        queries.clear();
+        var remaining = repository.steps.carrySources(sources.stream().map(row -> row.id).toList());
+        assertEquals(999, remaining.size());
+        assertFalse(remaining.containsKey("past-1"));
+        assertTrue(remaining.values().stream().allMatch(List::isEmpty));
+        assertEquals(2, queries.stream().filter(sql -> sql.contains("LEFT JOIN occurrence_steps")).count());
+        assertTrue(resultStepIds.isEmpty());
+    }
+
+    @Test public void heldOccurrenceUsesOnlyPositionsWhenAppendingAndNoStepsOnReplay() {
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        var task = app.catalog.create.execute(TaskDefinition.basic("Verschoben", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of("Neu")));
+        var source = new Occurrence("held", task, TODAY.minusDays(1), OccurrenceState.OPEN, 1, null);
+        repository.today.insertOccurrence(source);
+        database.steps().insertOccurrenceSteps(List.of(new OccurrenceStepEntity("held-step", source.id, 9,
+                "Sätze", false, "SETS_REPS", 2, 10, null, "", "", null, "step:held")));
+        database.steps().putRepetitionResult(new RepetitionResultEntity("held-step", 0, 5));
+        repository.placements.putResumption(TaskResumption.deferUntil(
+                TodayPlacement.Kind.OCCURRENCE, source.id, "", TODAY.plusDays(2)), TODAY);
+        queries.clear();
+        assertTrue(app.today.materializeDue.execute());
+        assertEquals(1, queries.stream().filter(sql -> sql.contains("FROM occurrence_steps")).count());
+        assertTrue(queries.stream().noneMatch(sql -> sql.contains("repetition_results")));
+        queries.clear();
+        assertFalse(app.today.materializeDue.execute());
+        assertTrue(queries.stream().noneMatch(sql -> sql.contains("FROM occurrence_steps")
+                || sql.contains("repetition_results")));
+        var retained = repository.steps.occurrenceSteps(source.id);
+        assertEquals(List.of(9, 10), retained.stream().map(step -> step.position).toList());
+        assertEquals(List.of(5), retained.get(0).repetitionProgress.repetitions());
     }
 
     @Test public void idlePlanningStillRejectsStepIntervalsWithoutAnAnchor() {

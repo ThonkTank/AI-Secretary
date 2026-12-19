@@ -48,6 +48,12 @@ public final class RoomTodayRepository implements TodayRepository {
         return day == null ? null : LocalDate.parse(day);
     }
 
+    @Override public void insertOccurrences(List<Occurrence> values) {
+        List<OccurrenceEntity> rows = new ArrayList<>(values.size());
+        for (Occurrence value : values) rows.add(mapper.toEntity(value));
+        dao.insertOccurrences(rows);
+    }
+
     @Override public void insertOccurrence(Occurrence value) {
         dao.insertOccurrence(mapper.toEntity(value));
     }

@@ -109,6 +109,29 @@ public interface StepDao {
             + "SELECT COUNT(*) FROM repetition_results r WHERE r.stepId=s.id "
             + "AND r.slotIndex>=0 AND r.slotIndex<" + PLANNED_SLOTS + ")<" + PLANNED_SLOTS + ")";
 
+    final class CarryRow {
+        public String sourceId;
+        @Embedded public OccurrenceStepEntity step;
+    }
+
+    // Filtering after the join preserves a row for a source without steps, but
+    // removes every row of a source whose steps are all complete.
+    @Query("SELECT o.id AS sourceId, s.* FROM occurrences o "
+            + "LEFT JOIN occurrence_steps s ON s.occurrenceId=o.id "
+            + "WHERE o.id IN (:ids) AND (s.id IS NULL OR (" + IS_OPEN + ")) "
+            + "ORDER BY o.id, s.position, s.rowid")
+    List<CarryRow> carrySources(List<String> ids);
+
+    final class RetainedRow {
+        public String occurrenceId, id, sourceTemplateId;
+        public int position;
+        public long tieOrder;
+    }
+
+    @Query("SELECT occurrenceId, id, sourceTemplateId, position, rowid AS tieOrder "
+            + "FROM occurrence_steps WHERE occurrenceId IN (:ids) ORDER BY occurrenceId, position, rowid")
+    List<RetainedRow> retainedStepOrders(List<String> ids);
+
     @Query("SELECT EXISTS(SELECT 1 FROM occurrence_steps s WHERE s.occurrenceId=:occurrenceId AND " + IS_OPEN + ")")
     boolean hasOpenSteps(String occurrenceId);
 
