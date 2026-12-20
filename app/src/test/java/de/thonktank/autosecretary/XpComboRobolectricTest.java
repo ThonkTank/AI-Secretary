@@ -15,7 +15,6 @@ import android.net.Uri;
 import android.content.Intent;
 
 import androidx.room.Room;
-import androidx.sqlite.db.SimpleSQLiteQuery;
 import androidx.test.core.app.ApplicationProvider;
 
 import de.thonktank.autosecretary.domain.model.ComboProgress;
@@ -93,28 +92,13 @@ public final class XpComboRobolectricTest {
     private ApplicationUseCaseComposition app;
     private MutableClock clock;
     private int id;
-    private final AtomicInteger comboWrites = new AtomicInteger();
-    private final AtomicInteger occurrenceReads = new AtomicInteger();
-    private final List<SimpleSQLiteQuery> obligationWrites = Collections.synchronizedList(new java.util.ArrayList<>());
-    private final AtomicInteger ledgerReads = new AtomicInteger();
-    private final List<SimpleSQLiteQuery> obligationReads = Collections.synchronizedList(new java.util.ArrayList<>());
+    private final RoomTrace trace = RoomTrace.scoped();
 
     @Before public void setUp() {
         Context context = ApplicationProvider.getApplicationContext();
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries()
-                .setQueryCallback((sql, args) -> {
-                    if (sql.startsWith("INSERT") && sql.contains("combo_progress"))
-                        comboWrites.incrementAndGet();
-                    if (sql.startsWith("SELECT") && sql.contains("FROM reward_bookings"))
-                        ledgerReads.incrementAndGet();
-                    if ((sql.startsWith("SELECT") || sql.startsWith("WITH")) && sql.contains("FROM occurrences"))
-                        occurrenceReads.incrementAndGet();
-                    if (sql.startsWith("UPDATE") && sql.contains("combo_obligations"))
-                        obligationWrites.add(new SimpleSQLiteQuery("EXPLAIN QUERY PLAN " + sql, args.toArray()));
-                    if ((sql.startsWith("SELECT") || sql.startsWith("WITH")) && sql.contains("FROM combo_obligations"))
-                        obligationReads.add(new SimpleSQLiteQuery("EXPLAIN QUERY PLAN " + sql, args.toArray()));
-                }, Runnable::run).build();
+                .setQueryCallback(trace, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
         clock = new MutableClock(today);
         app = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
@@ -181,6 +165,16 @@ public final class XpComboRobolectricTest {
                 first.slot, first.id, clock.date).size());
     }
 
+    private List<RoomTrace.Statement> obligationWrites() {
+        var writes = trace.writesTo("combo_obligations");
+        assertTrue(writes.stream().allMatch(q -> q.sql().startsWith("UPDATE")));
+        return writes;
+    }
+
+    private List<RoomTrace.Statement> obligationReads() {
+        return trace.reads().stream().filter(q -> q.sql().contains("FROM combo_obligations")).toList();
+    }
+
     @Test public void collapsedBacklogUsesOneTransitionPerActionIncludingUndo() {
         var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
@@ -189,16 +183,14 @@ public final class XpComboRobolectricTest {
         var occurrence = repository.today.openOccurrence(task);
         var step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         assertEquals(1000, repository.openComboObligations(step.comboOwnerId, occurrence.slot).size());
-        obligationReads.clear();
-        commands.steps.toggleStep(step.id);
-        assertEquals(1, obligationWrites.size());
-        assertTrue(obligationReads.isEmpty());
+        trace.run(() -> commands.steps.toggleStep(step.id));
+        assertEquals(1, obligationWrites().size());
+        assertTrue(obligationReads().isEmpty());
         assertEquals(1000, repository.resolvedComboObligations(step.comboOwnerId,
                 occurrence.slot, occurrence.id, clock.date).size());
-        obligationReads.clear();
-        commands.steps.toggleStep(step.id);
-        assertEquals(2, obligationWrites.size());
-        assertTrue(obligationReads.isEmpty());
+        trace.run(() -> commands.steps.toggleStep(step.id));
+        assertEquals(1, obligationWrites().size());
+        assertTrue(obligationReads().isEmpty());
         assertEquals(1000, repository.openComboObligations(step.comboOwnerId, occurrence.slot).size());
     }
 
@@ -217,23 +209,21 @@ public final class XpComboRobolectricTest {
                 + "SELECT 'prior-'||n,taskId,scheduledOn,state,sortOrder,completedOn,slot,kind,"
                 + "'carry:'||CASE WHEN n=1 THEN id ELSE 'prior-'||(n-1) END FROM occurrences,seq WHERE id=?",
                 new Object[]{first.id});
-        obligationWrites.clear();
-        occurrenceReads.set(0);
-        commands.steps.recordRepetitionResult(step.id, 5);
-        assertEquals(2, occurrenceReads.get());
+        trace.run(() -> commands.steps.recordRepetitionResult(step.id, 5));
+        assertSingleTransition();
         assertEquals(1, repository.resolvedComboObligations(step.comboOwnerId, first.slot, first.id, clock.date).size());
-        occurrenceReads.set(0);
-        commands.steps.correctRepetitionResult(step.id, 0, 0);
-        assertEquals(2, occurrenceReads.get());
+        trace.run(() -> commands.steps.correctRepetitionResult(step.id, 0, 0));
+        assertSingleTransition();
         assertEquals(3, repository.openComboObligations(step.comboOwnerId, first.slot).size());
-        assertEquals(2, obligationWrites.size());
+    }
+
+    private void assertSingleTransition() {
+        assertEquals(2, trace.readSql().stream().filter(sql -> sql.contains("FROM occurrences")).count());
+        var writes = obligationWrites();
+        assertEquals(1, writes.size());
         // A lookup by account alone would also visit every other open date of this step.
-        for (var query : obligationWrites) {
-            try (var plan = sql.query(query)) {
-                assertTrue(plan.moveToFirst());
-                assertTrue(plan.getString(3), plan.getString(3).contains("occurrenceId=?"));
-            }
-        }
+        var plan = writes.get(0).plan(database);
+        assertTrue(plan.toString(), plan.get(0).contains("occurrenceId=?"));
     }
 
     @Test public void brokenCarryLinksNeverFallBackToAnotherExecution() {
@@ -340,10 +330,10 @@ public final class XpComboRobolectricTest {
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
         commands.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(task);
-        comboWrites.set(0);
-        var receipt = commands.occurrences.completeOccurrence(occurrence.id);
+        var receipt = trace.measure(() -> commands.occurrences.completeOccurrence(occurrence.id));
         assertEquals(2, receipt.bookings.size());
-        assertEquals(2, comboWrites.get());
+        assertEquals(2, trace.writesTo("combo_progress").size());
+        assertTrue(trace.writesTo("combo_progress").stream().allMatch(q -> q.sql().startsWith("INSERT")));
         assertEquals(10, repository.rewards.xp());
         for (var booking : receipt.bookings)
             assertEquals(booking.comboPointDelta, repository.rewards.combo(booking.ownerId).points);
@@ -367,9 +357,8 @@ public final class XpComboRobolectricTest {
         commands.steps.toggleStep(steps.get(0).id);
         commands.steps.recordRepetitionResult(steps.get(1).id, 3);
 
-        ledgerReads.set(0);
-        var receipt = commands.occurrences.completeOccurrence(occurrence.id);
-        assertEquals(1, ledgerReads.get());
+        var receipt = trace.measure(() -> commands.occurrences.completeOccurrence(occurrence.id));
+        assertEquals(1, trace.readSql().stream().filter(sql -> sql.contains("FROM reward_bookings")).count());
         assertEquals(41, receipt.bookings.size());
         assertEquals(398, receipt.xp);
         assertEquals(1, receipt.bookings.stream().map(row -> row.transactionId).distinct().count());
@@ -605,28 +594,27 @@ public final class XpComboRobolectricTest {
                 + "SELECT 'history-'||n,?,?,'STEP','MORNING','2025-01-01',?,'RESOLVED','2025-01-01' FROM seq",
                 new Object[]{step.comboOwnerId, occurrence.taskId.value, occurrence.id});
         assertEquals(1, repository.openComboObligations(step.comboOwnerId, occurrence.slot).size());
-        assertQuantitativeBookings(occurrence, step);
-        obligationReads.clear();
+        trace.run(() -> assertQuantitativeBookings(occurrence, step));
+        var plans = new java.util.ArrayList<>(obligationWrites());
+        assertFalse(plans.isEmpty());
         clock.date = today.plusDays(1);
-        assertTrue(commands.applyComboDecay.execute());
-        assertFalse(commands.applyComboDecay.execute());
-        assertFalse(obligationReads.isEmpty());
-        assertFalse(obligationWrites.isEmpty());
-        var plans = new java.util.ArrayList<>(obligationReads);
-        plans.addAll(obligationWrites);
+        trace.run(() -> {
+            assertTrue(commands.applyComboDecay.execute());
+            assertFalse(commands.applyComboDecay.execute());
+        });
+        assertFalse(obligationReads().isEmpty());
+        plans.addAll(obligationReads());
+        plans.addAll(obligationWrites());
         for (var query : plans) {
-            try (var plan = sql.query(query)) {
-                boolean indexed = false;
-                while (plan.moveToNext()) {
-                    String detail = plan.getString(3);
-                    // Scanning the grouped first days is fine. Both reads of the stored rows need an index.
-                    if (detail.contains("combo_obligations") || detail.matches(".*\\b(SCAN|SEARCH) (TABLE )?o\\b.*")) {
-                        assertTrue(detail, detail.contains("SEARCH"));
-                        indexed = true;
-                    }
+            boolean indexed = false;
+            for (String detail : query.plan(database)) {
+                // Scanning the grouped first days is fine. Both reads of the stored rows need an index.
+                if (detail.contains("combo_obligations") || detail.matches(".*\\b(SCAN|SEARCH) (TABLE )?o\\b.*")) {
+                    assertTrue(detail, detail.contains("SEARCH"));
+                    indexed = true;
                 }
-                assertTrue(query.getSql(), indexed);
             }
+            assertTrue(query.sql(), indexed);
         }
         try (var rows = sql.query("SELECT count(*) FROM combo_obligations WHERE resolvedOn='2025-01-01'")) {
             assertTrue(rows.moveToFirst());
@@ -1125,7 +1113,6 @@ public final class XpComboRobolectricTest {
     private void resetRolloverFixture() {
         database.close();
         id = 0;
-        obligationReads.clear();
         setUp();
     }
 

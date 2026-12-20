@@ -38,19 +38,13 @@ public final class GraphFlowRuntimePersistenceTest {
     private SaveFlowGraph save;
     private long now = 1_000;
     private final AtomicInteger nextId = new AtomicInteger();
-    private Thread measuredThread;
-    private List<androidx.sqlite.db.SimpleSQLiteQuery> measuredReads;
+    private final RoomTrace trace = RoomTrace.scoped();
     private final IdGenerator ids = () -> "graph-runtime-" + nextId.incrementAndGet();
     private static final LocalDate DATE = LocalDate.of(2026, 9, 11);
 
     @Before public void setup() {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
-                .allowMainThreadQueries().setQueryCallback((sql, args) -> {
-                    if (Thread.currentThread() == measuredThread && measuredReads != null
-                            && !sql.contains("room_table_modification_log")
-                            && (sql.startsWith("SELECT") || sql.startsWith("WITH")))
-                        measuredReads.add(new androidx.sqlite.db.SimpleSQLiteQuery(sql, args.toArray()));
-                }, Runnable::run).build();
+                .allowMainThreadQueries().setQueryCallback(trace, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
         definitions = repository.graphDefinitions;
         runs = repository.graphRuns;
@@ -231,23 +225,17 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(root, entry.get(0).candidateTemplate.id);
         assertEquals(300, entry.get(0).waitAfter.proposedDelayMillis());
         assertFlowAgenda();
-        measuredThread = Thread.currentThread();
-        measuredReads = new ArrayList<>();
-        repository.dashboard().focus(DATE);
-        var reads = measuredReads;
-        measuredReads = null;
-        var roots = reads.stream().filter(q -> q.getSql().contains("flow_step_waits")).toList();
-        var demands = reads.stream().filter(q -> q.getSql().contains("step_resource_leases")).toList();
+        trace.run(() -> repository.dashboard().focus(DATE));
+        var reads = trace.reads();
+        var roots = reads.stream().filter(q -> q.sql().contains("flow_step_waits")).toList();
+        var demands = reads.stream().filter(q -> q.sql().contains("step_resource_leases")).toList();
         assertEquals(1, roots.size());
-        assertEquals(2, roots.get(0).getArgCount());
+        assertEquals(2, roots.get(0).bindCount());
         assertEquals(1, demands.size());
-        assertEquals(1, demands.get(0).getArgCount());
-        try (var cursor = db.query("EXPLAIN QUERY PLAN " + roots.get(0).getSql(), new Object[]{root, "stale"})) {
-            List<String> plan = new ArrayList<>();
-            while (cursor.moveToNext()) plan.add(cursor.getString(3));
-            for (String key : List.of("id=?", "targetStepId=?", "sourceStepId=?"))
-                assertTrue(plan.toString(), plan.stream().anyMatch(line -> line.contains("SEARCH ") && line.contains(key)));
-        }
+        assertEquals(1, demands.get(0).bindCount());
+        var plan = roots.get(0).plan(database);
+        for (String key : List.of("id=?", "targetStepId=?", "sourceStepId=?"))
+            assertTrue(plan.toString(), plan.stream().anyMatch(line -> line.contains("SEARCH ") && line.contains(key)));
     }
 
     @Test public void startBatchesKeepTheLastTaskBeyondTheBindLimit() {
@@ -410,14 +398,8 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     private List<String> readsDuring(Runnable action) {
-        measuredThread = Thread.currentThread();
-        measuredReads = new ArrayList<>();
-        try {
-            action.run();
-            return measuredReads.stream().map(androidx.sqlite.db.SimpleSQLiteQuery::getSql).toList();
-        } finally {
-            measuredReads = null;
-        }
+        trace.run(action);
+        return trace.readSql();
     }
 
 
@@ -544,14 +526,11 @@ public final class GraphFlowRuntimePersistenceTest {
         String step = loaded.steps.get(0).id;
         var caps = loaded.capacities.addLease("unused-0", step, step, 1)
                 .updateResource("unused-1", "Anderer Name", 2);
-        measuredThread = Thread.currentThread();
-        measuredReads = new ArrayList<>();
-        save.execute(loaded.withCapacities(caps).edit());
-        var queries = measuredReads.stream().filter(q -> q.getSql().contains("FROM capacity_resources")).toList();
-        measuredReads = null;
+        trace.run(() -> save.execute(loaded.withCapacities(caps).edit()));
+        var queries = trace.reads().stream().filter(q -> q.sql().contains("FROM capacity_resources")).toList();
         assertEquals(2, queries.size());
-        assertEquals(2, queries.get(0).getArgCount());
-        assertEquals(1, queries.get(1).getArgCount());
+        assertEquals(2, queries.get(0).bindCount());
+        assertEquals(1, queries.get(1).bindCount());
         assertEquals("Anderer Name", repository.findCapacityResource("unused-1").name);
     }
 
@@ -578,13 +557,10 @@ public final class GraphFlowRuntimePersistenceTest {
         String resource = loaded.capacities.resources.stream().filter(r -> r.name.equals("Plätze"))
                 .findFirst().orElseThrow().persistedId;
         String start = candidate(task, "Start");
-        measuredThread = Thread.currentThread();
-        measuredReads = new ArrayList<>();
-        assertEquals(List.of(start), projectedStarts());
-        var lookups = measuredReads.stream().filter(q -> q.getSql().contains("FROM capacity_resources")).toList();
-        measuredReads = null;
+        trace.run(() -> assertEquals(List.of(start), projectedStarts()));
+        var lookups = trace.reads().stream().filter(q -> q.sql().contains("FROM capacity_resources")).toList();
         assertEquals(1, lookups.size());
-        assertEquals(1, lookups.get(0).getArgCount());
+        assertEquals(1, lookups.get(0).bindCount());
 
         repository.putCapacityResource(new CapacityResource(resource, "Plätze", 1));
         var stale = loaded.rename("Nicht übernehmen").edit();
@@ -663,15 +639,12 @@ public final class GraphFlowRuntimePersistenceTest {
         assertTrue(repository.transactions.inTransaction(runs::active).isEmpty());
 
         String chosen = ids.remove(1);
-        measuredThread = Thread.currentThread();
-        measuredReads = new ArrayList<>();
-        String run = runtime.start(chosen, null).runId;
-        var queries = measuredReads;
-        measuredReads = null;
+        String run = trace.measure(() -> runtime.start(chosen, null).runId);
+        var queries = trace.reads();
         for (String fragment : List.of("FROM capacity_resources", "SUM(units)")) {
-            var reads = queries.stream().filter(q -> q.getSql().contains(fragment)).toList();
+            var reads = queries.stream().filter(q -> q.sql().contains(fragment)).toList();
             assertFalse(fragment, reads.isEmpty());
-            for (var read : reads) assertEquals(read.getSql(), 1, read.getArgCount());
+            for (var read : reads) assertEquals(read.sql(), 1, read.bindCount());
         }
         assertTrue(projectedStarts().isEmpty());
         assertFlowAgenda();
@@ -755,11 +728,8 @@ public final class GraphFlowRuntimePersistenceTest {
         String stepId = step(run, "Ende").id;
         String sheet = app.today.loadDashboard.execute(DATE).flowTaskSheets.get(0).placement.id;
 
-        measuredThread = Thread.currentThread();
-        measuredReads = new ArrayList<>();
-        assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.FLOW_TASK_SHEET, sheet, stepId));
-        List<String> sql = measuredReads.stream().map(query -> query.getSql().toLowerCase(Locale.ROOT)).toList();
-        measuredReads = null;
+        trace.run(() -> assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.FLOW_TASK_SHEET, sheet, stepId)));
+        List<String> sql = trace.reads().stream().map(query -> query.sql().toLowerCase(Locale.ROOT)).toList();
         assertNoRunSnapshots(sql);
         assertTrue(sql.toString(), sql.stream().anyMatch(query -> query.startsWith("select s.flowrunstepid from occurrence_steps")));
         assertFalse(sql.toString(), sql.stream().anyMatch(query -> query.contains("repetition_results")
@@ -791,28 +761,22 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     private int[] readBudget(String runId, String offeredStep, String rewardOwner) {
-        measuredThread = Thread.currentThread();
-        measuredReads = new ArrayList<>();
-        assertFalse(runtime.activateReady());
-        assertTrue(projection().flowTaskSheets.stream().flatMap(sheet -> sheet.entries.stream())
-                .anyMatch(entry -> entry.targetId.equals(offeredStep)));
-        assertTrue(repository.rewards.vesselXpForFlowStep(runId, rewardOwner) > 0);
-        List<androidx.sqlite.db.SimpleSQLiteQuery> queries = measuredReads;
-        measuredReads = null;
-        assertTrue(queries.stream().anyMatch(query -> query.getSql().contains("s.flowRunStepId IN")));
-        assertTrue(queries.stream().anyMatch(query -> query.getSql().contains("SUM(xpDelta)")));
+        trace.run(() -> {
+            assertFalse(runtime.activateReady());
+            assertTrue(projection().flowTaskSheets.stream().flatMap(sheet -> sheet.entries.stream())
+                    .anyMatch(entry -> entry.targetId.equals(offeredStep)));
+            assertTrue(repository.rewards.vesselXpForFlowStep(runId, rewardOwner) > 0);
+        });
+        var queries = trace.reads();
+        assertTrue(queries.stream().anyMatch(query -> query.sql().contains("s.flowRunStepId IN")));
+        assertTrue(queries.stream().anyMatch(query -> query.sql().contains("SUM(xpDelta)")));
         int returnedRows = 0;
         var sql = database.getOpenHelper().getReadableDatabase();
-        for (var query : queries) try (var cursor = sql.query(query)) {
+        for (var query : queries) try (var cursor = sql.query(query.query())) {
             returnedRows += cursor.getCount();
         }
-        for (var query : queries) if (query.getSql().contains("SUM(xpDelta)")) {
-            var plan = new StringBuilder();
-            var statement = new androidx.sqlite.db.SimpleSQLiteQuery("EXPLAIN QUERY PLAN " + query.getSql(),
-                    new Object[]{runId, rewardOwner});
-            try (var cursor = sql.query(statement)) {
-                while (cursor.moveToNext()) plan.append(cursor.getString(3)).append(' ');
-            }
+        for (var query : queries) if (query.sql().contains("SUM(xpDelta)")) {
+            var plan = query.plan(database);
             assertTrue(plan.toString(), plan.toString().contains("index_occurrences_flowRunId"));
             assertTrue(plan.toString(), plan.toString().contains("index_reward_bookings_effectiveOccurrenceId"));
         }
@@ -1431,12 +1395,9 @@ public final class GraphFlowRuntimePersistenceTest {
                 .appendStep("Start", FlowDelayPolicy.fixed(60_000L)).edit());
         candidate(pending, "Start");
 
-        measuredThread = Thread.currentThread();
-        measuredReads = new ArrayList<>();
-        assertTrue(app.flows.loadFlowRuns.execute().isEmpty());
-        assertEquals(1, measuredReads.size());
-        assertTrue(measuredReads.get(0).getSql().contains("FROM step_flow_runs"));
-        measuredReads = null;
+        assertTrue(trace.measure(app.flows.loadFlowRuns::execute).isEmpty());
+        assertEquals(1, trace.reads().size());
+        assertTrue(trace.reads().get(0).sql().contains("FROM step_flow_runs"));
     }
 
     @Test public void monitorReadsOnlyRunningTasksAndTheirResourcesDespitePendingStarts() {
@@ -1448,11 +1409,8 @@ public final class GraphFlowRuntimePersistenceTest {
         String runId = runtime.start(candidate(active, "Start"), null).runId;
         assertEquals(2, projection().flowTaskSheets.size());
 
-        measuredThread = Thread.currentThread();
-        measuredReads = new ArrayList<>();
-        var monitor = app.flows.loadFlowRuns.execute();
-        var queries = measuredReads;
-        measuredReads = null;
+        var monitor = trace.measure(app.flows.loadFlowRuns::execute);
+        var queries = trace.reads();
 
         assertEquals(1, monitor.size());
         assertEquals(runId, monitor.get(0).id);
@@ -1460,13 +1418,13 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals("Bank", monitor.get(0).resources.get(0).name);
         assertEquals(3, queries.size());
         for (var query : queries) {
-            String sql = query.getSql();
+            String sql = query.sql();
             assertFalse(sql, sql.contains("flow_candidates") || sql.contains("flow_task_sheet_placements"));
             assertFalse(sql, sql.contains("SELECT *") || sql.contains("sourceLeaseId")
                     || sql.contains("note") || sql.contains("plannedReps"));
         }
-        assertEquals(1, queries.get(1).getArgCount());
-        assertEquals(1, queries.get(2).getArgCount());
+        assertEquals(1, queries.get(1).bindCount());
+        assertEquals(1, queries.get(2).bindCount());
     }
 
     @Test public void dashboardReadsCandidateAndFutureRunCombosAndOnlyReferencedResources() {
@@ -1475,15 +1433,12 @@ public final class GraphFlowRuntimePersistenceTest {
         String root = repository.flows.findFlowCandidate(id).seedStepId;
         String startOwner = ComboProgress.stepOwner(root);
         repository.rewards.putCombo(new ComboProgress(startOwner, task, ComboProgress.Kind.STEP, 2, DATE));
-        measuredThread = Thread.currentThread();
-        measuredReads = new ArrayList<>();
-        Dashboard before = projection();
-        var reads = measuredReads;
-        measuredReads = null;
+        Dashboard before = trace.measure(this::projection);
+        var reads = trace.reads();
         assertEquals(2, before.combos.get(startOwner).points);
-        var resources = reads.stream().filter(q -> q.getSql().contains("FROM capacity_resources")).toList();
+        var resources = reads.stream().filter(q -> q.sql().contains("FROM capacity_resources")).toList();
         assertEquals(1, resources.size());
-        assertEquals(1, resources.get(0).getArgCount());
+        assertEquals(1, resources.get(0).bindCount());
 
         TaskId chain = save.execute(FlowEditorDraft.empty().rename("Kette")
                 .appendStep("Start", FlowDelayPolicy.fixed(60_000L))
@@ -1540,14 +1495,12 @@ public final class GraphFlowRuntimePersistenceTest {
         });
         assertNoRunSnapshots(queries);
         assertFalse(queries.stream().anyMatch(q -> q.contains("flow_run_resources") || q.contains("capacity_resources")));
-        var queueReads = queries.stream().filter(q -> q.contains("seed.actionAtEpochMillis")).toList();
+        var queueReads = trace.reads().stream().filter(q -> q.sql().contains("seed.actionAtEpochMillis")).toList();
         assertEquals(2, queueReads.size());
-        try (var cursor = db.query("EXPLAIN QUERY PLAN " + queueReads.get(0))) {
-            List<String> plan = new ArrayList<>();
-            while (cursor.moveToNext()) plan.add(cursor.getString(3));
-            assertTrue(plan.toString(), plan.stream().anyMatch(line -> line.contains("SEARCH s ") && line.contains("runId=?")));
-            assertTrue(plan.toString(), plan.stream().anyMatch(line -> line.contains("SEARCH u ") && line.contains("runId=?")));
-        }
+        var plan = queueReads.get(0).plan(database);
+        for (String alias : List.of("s", "u"))
+            assertTrue(plan.toString(), plan.stream().anyMatch(line ->
+                    line.contains("SEARCH " + alias + " ") && line.contains("runId=?")));
     }
 
     private static void assertNoRunSnapshots(List<String> queries) {
@@ -1605,25 +1558,19 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(2, expected.items.size());
         assertFlowAgenda();
 
-        measuredThread = Thread.currentThread();
-        measuredReads = new ArrayList<>();
-        try {
-            var focus = reader.focus(DATE);
-            assertEquals(Long.valueOf(now + 300), focus.nextDeadline);
-            assertEquals(expected.items.get(1).title, focus.afterTitle);
-            assertEquals(List.of(first.steps.get(1).id), focus.first.steps.stream().map(s -> s.id).toList());
-            assertEquals(List.of(1), offerDetailBatchSizes());
-            measuredReads.clear();
-            var agenda = reader.agenda(DATE);
-            assertEquals(expected.items.stream().flatMap(item -> item.steps.stream()).map(step -> step.id).toList(),
-                    agenda.items.stream().flatMap(item -> item.steps.stream()).map(step -> step.id).toList());
-            assertEquals(List.of(2), offerDetailBatchSizes());
-        } finally { measuredReads = null; }
+        var focus = trace.measure(() -> reader.focus(DATE));
+        assertEquals(Long.valueOf(now + 300), focus.nextDeadline);
+        assertEquals(expected.items.get(1).title, focus.afterTitle);
+        assertEquals(List.of(first.steps.get(1).id), focus.first.steps.stream().map(s -> s.id).toList());
+        assertEquals(List.of(1), offerDetailBatchSizes());
+        var agenda = trace.measure(() -> reader.agenda(DATE));
+        assertEquals(expected.items.stream().flatMap(item -> item.steps.stream()).map(step -> step.id).toList(),
+                agenda.items.stream().flatMap(item -> item.steps.stream()).map(step -> step.id).toList());
+        assertEquals(List.of(2), offerDetailBatchSizes());
     }
 
     private List<Integer> offerDetailBatchSizes() {
-        return measuredReads.stream().filter(q -> q.getSql().startsWith("SELECT s.* FROM occurrence_steps s"))
-                .map(q -> q.getArgCount()).toList();
+        return trace.bindCounts("SELECT s.* FROM occurrence_steps s");
     }
 
     @Test public void parallelFinalOffersShareOneBalanceReadAndMonitorLoadsNoRewards() {
@@ -1632,35 +1579,34 @@ public final class GraphFlowRuntimePersistenceTest {
                 .appendStep("Start", FlowDelayPolicy.fixed(0))
                 .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
         for (int i = 0; i < 10; i++) runtime.start(candidate(task, "Start"), null);
-        measuredThread = Thread.currentThread();
-        measuredReads = new ArrayList<>();
-        assertEquals(10, app.flows.loadFlowRuns.execute().size());
-        assertEquals(3, measuredReads.size());
-        assertTrue(measuredReads.get(0).getSql().contains("JOIN tasks"));
-        assertEquals(0, measuredReads.get(0).getArgCount());
-        assertEquals(10, measuredReads.get(1).getArgCount());
-        assertEquals(10, measuredReads.get(2).getArgCount());
-        assertFalse(measuredReads.stream().anyMatch(q -> q.getSql().contains("reward_bookings")
-                || q.getSql().contains("combo_progress") || q.getSql().contains("repetition_results")));
-        measuredReads.clear();
-        var entries = projection().flowTaskSheets.get(0).entries;
+        assertEquals(10, trace.measure(app.flows.loadFlowRuns::execute).size());
+        var monitorReads = trace.reads();
+        assertEquals(3, monitorReads.size());
+        assertTrue(monitorReads.get(0).sql().contains("JOIN tasks"));
+        assertEquals(0, monitorReads.get(0).bindCount());
+        assertEquals(10, monitorReads.get(1).bindCount());
+        assertEquals(10, monitorReads.get(2).bindCount());
+        assertFalse(monitorReads.stream().anyMatch(q -> q.sql().contains("reward_bookings")
+                || q.sql().contains("combo_progress") || q.sql().contains("repetition_results")));
+        var entries = trace.measure(() -> projection().flowTaskSheets.get(0).entries);
         assertEquals(10, entries.size());
-        assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("SUM(xpDelta)")).count());
-        var previews = measuredReads.stream().filter(q -> q.getSql().contains("FROM reward_bookings b")).toList();
+        var sheetReads = trace.reads();
+        assertEquals(1, sheetReads.stream().filter(q -> q.sql().contains("SUM(xpDelta)")).count());
+        var previews = sheetReads.stream().filter(q -> q.sql().contains("FROM reward_bookings b")).toList();
         assertEquals(1, previews.size());
-        assertEquals(10, previews.get(0).getArgCount());
-        assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM combo_progress")).count());
-        assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM occurrence_steps")).count());
-        assertEquals(1, measuredReads.stream().filter(q -> q.getSql().contains("FROM repetition_results")).count());
-        measuredReads.clear();
+        assertEquals(10, previews.get(0).bindCount());
+        assertEquals(1, sheetReads.stream().filter(q -> q.sql().contains("FROM combo_progress")).count());
+        assertEquals(1, sheetReads.stream().filter(q -> q.sql().contains("FROM occurrence_steps")).count());
+        assertEquals(1, sheetReads.stream().filter(q -> q.sql().contains("FROM repetition_results")).count());
         var expected = entries.stream().map(entry -> entry.targetId).toList();
-        var focus = app.today.loadDashboard.focus(DATE);
-        assertEquals(expected, focus.first.steps.stream().map(step -> step.id).toList());
-        var agenda = app.today.loadDashboard.agenda(DATE);
-        assertEquals(expected, agenda.items.get(0).steps.stream().map(step -> step.id).toList());
-        assertFalse(measuredReads.stream().anyMatch(q -> q.getSql().contains("reward_bookings")
-                || q.getSql().contains("combo_progress") || q.getSql().contains("FROM stats")));
-        measuredReads = null;
+        trace.run(() -> {
+            var focus = app.today.loadDashboard.focus(DATE);
+            assertEquals(expected, focus.first.steps.stream().map(step -> step.id).toList());
+            var agenda = app.today.loadDashboard.agenda(DATE);
+            assertEquals(expected, agenda.items.get(0).steps.stream().map(step -> step.id).toList());
+        });
+        assertFalse(trace.reads().stream().anyMatch(q -> q.sql().contains("reward_bookings")
+                || q.sql().contains("combo_progress") || q.sql().contains("FROM stats")));
         for (var entry : entries) assertEquals(Long.valueOf(entry.run.uncollectedTau + 10), entry.finalTau);
     }
 

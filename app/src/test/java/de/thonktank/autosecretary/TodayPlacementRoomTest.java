@@ -31,9 +31,7 @@ public final class TodayPlacementRoomTest {
     private AppDatabase database;
     private RoomRepositoryFixture repository;
     private int sequence;
-    private final List<String> sqlLog = new ArrayList<>();
-    private Thread measuredThread;
-    private final List<Object> stepOwners = new ArrayList<>();
+    private final RoomTrace trace = RoomTrace.scoped();
     private LocalDate date = LocalDate.of(2026, 9, 12);
     private final Clock clock = new Clock() {
         public LocalDate today() { return date; }
@@ -41,12 +39,7 @@ public final class TodayPlacementRoomTest {
     };
     @Before public void setUp() {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
-                .allowMainThreadQueries().setQueryCallback((sql, args) -> {
-                    if (Thread.currentThread() == measuredThread && sql.startsWith("SELECT * FROM occurrence_steps WHERE occurrenceId IN"))
-                        stepOwners.addAll(args);
-                    if (Thread.currentThread() == measuredThread && !sql.contains("room_table_modification_log"))
-                        sqlLog.add(sql.toLowerCase(Locale.ROOT).replace("`", ""));
-                }, Runnable::run).build();
+                .allowMainThreadQueries().setQueryCallback(trace, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
     }
     @After public void tearDown() { database.close(); }
@@ -124,13 +117,12 @@ public final class TodayPlacementRoomTest {
         assertOrder(c, b);
         String ck = "OCCURRENCE:" + c.id, bk = "OCCURRENCE:" + b.id;
         String ak = "OCCURRENCE:" + a.id;
-        measuredThread = Thread.currentThread();
-        try {
+        trace.run(() -> {
             assertFalse(mover().drop(ck, bk, false));
             move(c, MoveTodayItem.Action.FIRST);
             assertFalse(mover().drop(ck, ak, false));
             assertFalse(mover().drop(ak, bk, true));
-        } finally { measuredThread = null; }
+        });
         assertEquals(0L, placementWrites());
         assertTrue(mover().drop(ck, bk, true));
         assertOrder(b, c);
@@ -234,24 +226,17 @@ public final class TodayPlacementRoomTest {
         String second = "OCCURRENCE:" + open.get(1).id;
         MoveTodayItem move = mover();
 
-        measuredThread = Thread.currentThread();
-        assertTrue(move.drop(first, second, true));
-        measuredThread = null;
+        trace.run(() -> assertTrue(move.drop(first, second, true)));
         assertEquals(size, placementWrites());
         Occurrence extra = add("Neue überfällige Aufgabe", TaskSlot.MORNING, date.minusDays(1));
-        sqlLog.clear();
-        measuredThread = Thread.currentThread();
-        List<TodayQueue.Entry> oldReadPath = queue();
-        measuredThread = null;
-        long dashboardReads = reads();
+        var oldReadPath = trace.measure(this::queue);
+        long dashboardReads = trace.reads().size();
         assertEquals(extra.id, oldReadPath.get(size).id);
 
-        sqlLog.clear();
-        measuredThread = Thread.currentThread();
-        assertTrue(move.drop(first, second, false));
-        measuredThread = null;
+        trace.run(() -> assertTrue(move.drop(first, second, false)));
+        var sqlLog = sqlLog();
         assertEquals(sqlLog.toString(), 3L, placementWrites());
-        long movementReads = reads();
+        long movementReads = trace.reads().size();
         assertTrue(sqlLog.toString(), movementReads <= 9);
         assertTrue(movementReads < dashboardReads);
         assertFalse(sqlLog.toString(), sqlLog.stream().anyMatch(sql -> sql.contains("reward_booking")
@@ -265,12 +250,18 @@ public final class TodayPlacementRoomTest {
         assertEquals(extra.id, visible.get(size).id);
     }
 
-    private long reads() {
-        return sqlLog.stream().filter(sql -> sql.startsWith("select ") || sql.startsWith("with ")).count();
+    private List<String> sqlLog() {
+        return trace.snapshot().stream().map(q -> q.sql().toLowerCase(Locale.ROOT).replace("`", "")).toList();
+    }
+
+    private List<?> stepOwners() {
+        return trace.bindings("SELECT * FROM occurrence_steps WHERE occurrenceId IN");
     }
 
     private long placementWrites() {
-        return sqlLog.stream().filter(sql -> sql.startsWith("insert or replace into today_placements")).count();
+        var writes = trace.writesTo("today_placements");
+        assertTrue(writes.stream().allMatch(q -> q.sql().startsWith("INSERT OR REPLACE")));
+        return writes.size();
     }
 
     @Test public void heldExecutionUsesCompletedResultsEvenWithLegacyOpenFlag() {
@@ -317,11 +308,11 @@ public final class TodayPlacementRoomTest {
         assertEquals(first.id, focus.first.id);
         assertTrue(focus.first.overdue);
         assertEquals("Training 999", focus.afterTitle);
-        assertEquals(List.of(first.id), stepOwners);
-        assertEquals(2, sqlLog.stream().filter(sql -> sql.startsWith("select s.occurrenceid, s.id from occurrence_steps")).count());
-        assertFalse(sqlLog.stream().anyMatch(sql -> sql.startsWith("select * from repetition_results")));
+        assertEquals(List.of(first.id), stepOwners());
+        assertEquals(2, sqlLog().stream().filter(sql -> sql.startsWith("select s.occurrenceid, s.id from occurrence_steps")).count());
+        assertFalse(sqlLog().stream().anyMatch(sql -> sql.startsWith("select * from repetition_results")));
         var agenda = measureAgenda(() -> reader.agenda(date));
-        assertEquals(List.of(first.id, rows.get(999).id), stepOwners);
+        assertEquals(List.of(first.id, rows.get(999).id), stepOwners());
         assertEquals(2, agenda.items.size());
         assertEquals(List.of("remaining"), agenda.items.get(1).steps.stream().map(step -> step.id).toList());
     }
@@ -357,7 +348,7 @@ public final class TodayPlacementRoomTest {
         assertEquals(1000, full.additionalExecutions.size());
         var expected = AgendaReference.all(full, date);
         var focus = measureAgenda(() -> reader.focus(date));
-        assertEquals(List.of("work-1000"), stepOwners);
+        assertEquals(List.of("work-1000"), stepOwners());
         assertEquals(expected.items.get(0).key, focus.first.key);
         assertEquals("Danach", focus.afterTitle);
         assertEquals("step-1000", focus.first.steps.get(0).id);
@@ -365,21 +356,17 @@ public final class TodayPlacementRoomTest {
         assertEquals("Notiz", focus.first.steps.get(0).note);
 
         var agenda = measureAgenda(() -> reader.agenda(date));
-        assertEquals(List.of("work-1000", after.id), stepOwners);
+        assertEquals(List.of("work-1000", after.id), stepOwners());
         assertEquals(expected.items.stream().map(row -> row.key).toList(),
                 agenda.items.stream().map(row -> row.key).toList());
         repository.today.updateOccurrenceState(open.get(1000).endForToday(date));
         assertEquals(after.id, measureAgenda(() -> reader.focus(date)).first.id);
-        assertEquals(List.of(after.id), stepOwners);
+        assertEquals(List.of(after.id), stepOwners());
     }
 
     private <T> T measureAgenda(java.util.function.Supplier<T> load) {
-        sqlLog.clear();
-        stepOwners.clear();
-        measuredThread = Thread.currentThread();
-        T value;
-        try { value = load.get(); }
-        finally { measuredThread = null; }
+        T value = trace.measure(load);
+        var sqlLog = sqlLog();
         assertFalse(sqlLog.toString(), sqlLog.stream().anyMatch(sql -> sql.contains("reward_bookings")
                 || sql.contains("from combo_progress") || sql.contains("from stats")
                 || sql.contains("lastcompletedon=") || sql.contains("select * from occurrences where state in")
@@ -1172,18 +1159,15 @@ public final class TodayPlacementRoomTest {
         assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, occurrence.id, steps.get(0).id));
 
         for (int attempt = 0; attempt < 2; attempt++) {
-            sqlLog.clear();
-            measuredThread = Thread.currentThread();
-            app.today.occurrences.endForToday(occurrence.id, date);
-            measuredThread = null;
+            trace.run(() -> app.today.occurrences.endForToday(occurrence.id, date));
             var markers = repository.placements.resumptions();
             assertEquals(5, markers.size());
             assertEquals(4, markers.stream().filter(TaskResumption::isSkippedStep).count());
             assertTrue(markers.stream().anyMatch(row -> row.stepId().equals(steps.get(0).id)
                     && row.isDeferredStepOn(date)));
-            assertEquals(attempt == 0 ? 1 : 0, sqlLog.stream()
+            assertEquals(attempt == 0 ? 1 : 0, sqlLog().stream()
                     .filter(sql -> sql.startsWith("delete from task_resumptions")).count());
-            if (attempt > 0) assertFalse(sqlLog.stream().anyMatch(sql ->
+            if (attempt > 0) assertFalse(sqlLog().stream().anyMatch(sql ->
                     sql.startsWith("insert") && sql.contains("task_resumptions")));
         }
     }
@@ -1199,9 +1183,7 @@ public final class TodayPlacementRoomTest {
         var other = add("Andere", TaskSlot.MORNING, date);
         assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, other.id, null));
 
-        measuredThread = Thread.currentThread();
-        app.today.occurrences.completeOccurrence(occurrence.id);
-        measuredThread = null;
+        trace.run(() -> app.today.occurrences.completeOccurrence(occurrence.id));
         assertTrue(repository.steps.findOccurrenceStep(steps.get(0).id).done);
         assertFalse(repository.steps.findOccurrenceStep(steps.get(1).id).done);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
@@ -1213,17 +1195,14 @@ public final class TodayPlacementRoomTest {
         assertTrue(app.today.occurrences.collectReadyOccurrence(occurrence.id).bookings.isEmpty());
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
         app.today.occurrences.completeRemainingSteps(occurrence.id);
-        sqlLog.clear();
-        measuredThread = Thread.currentThread();
-        assertTrue(app.today.occurrences.collectReadyOccurrence(occurrence.id).xp > 0);
-        measuredThread = null;
+        trace.run(() -> assertTrue(app.today.occurrences.collectReadyOccurrence(occurrence.id).xp > 0));
         assertScopedStepRead();
         assertEquals(Set.of(other.id), repository.placements.preservedOccurrenceIds());
-        assertEquals(1, sqlLog.stream().filter(sql -> sql.startsWith("select * from occurrence_steps")).count());
+        assertEquals(1, sqlLog().stream().filter(sql -> sql.startsWith("select * from occurrence_steps")).count());
     }
 
     private void assertScopedStepRead() {
-        var reads = sqlLog.stream().filter(sql -> sql.startsWith("select") && sql.contains("from task_resumptions"))
+        var reads = sqlLog().stream().filter(sql -> sql.startsWith("select") && sql.contains("from task_resumptions"))
                 .collect(Collectors.toList());
         assertEquals(reads.toString(), 1, reads.size());
         assertTrue(reads.toString(), reads.get(0).contains("ownerid=?"));

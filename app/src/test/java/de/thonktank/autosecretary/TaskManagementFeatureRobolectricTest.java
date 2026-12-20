@@ -61,16 +61,13 @@ public final class TaskManagementFeatureRobolectricTest {
     private SequenceIds ids;
     private Clock clock;
 
-    private final List<String> queries = new java.util.ArrayList<>();
-    private Thread measuring;
+    private final RoomTrace trace = RoomTrace.scoped();
 
     @Before public void setUp() {
         Context context = ApplicationProvider.getApplicationContext();
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries()
-                .setQueryCallback((sql, args) -> {
-                    if (Thread.currentThread() == measuring) queries.add(sql.trim());
-                }, Runnable::run).build();
+                .setQueryCallback(trace, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
         transfers = new TransferTaskSteps(repository.catalog::findTask, repository.transfers, repository.rewards, repository.transactions);
         ids = new SequenceIds();
@@ -173,15 +170,9 @@ public final class TaskManagementFeatureRobolectricTest {
                 repository.catalog.scheduleEntries(first).get(0).id);
         var command = new MoveScheduleEntry(repository.catalog, repository.today, repository.transactions);
         for (int attempt = 0; attempt < 2; attempt++) {
-            queries.clear();
-            measuring = Thread.currentThread();
-            try {
-                assertEquals(ScheduleMoveResult.MOVED, command.execute(request));
-            } finally {
-                measuring = null;
-            }
-            assertEquals(attempt == 0 ? 2 : 0, queries.stream()
-                    .filter(query -> query.startsWith("UPDATE occurrences")).count());
+            assertEquals(ScheduleMoveResult.MOVED, trace.measure(() -> command.execute(request)));
+            assertEquals(attempt == 0 ? 2 : 0, trace.writesTo("occurrences").size());
+            assertTrue(trace.writesTo("occurrences").stream().allMatch(q -> q.sql().startsWith("UPDATE")));
             assertEquals(2, repository.today.openOrders(TaskSlot.MORNING).size());
             assertEquals(1, repository.today.findOccurrence("second").sortOrder);
             assertEquals(7, repository.today.findOccurrence("history").sortOrder);
@@ -801,17 +792,14 @@ public final class TaskManagementFeatureRobolectricTest {
         for (int age = 0; age < 40; age++) open("source-" + age, first, age, true);
         open("newer", second, 0, true);
         open("oldest", second, 1, swap);
-        measuring = Thread.currentThread();
-        try {
+        trace.run(() -> {
             if (swap)
                 assertEquals(StepTransferResult.STEPS_SWAPPED,
                         transfers.execute(new StepSwapRequest(TaskStepId.of(first.id), TaskStepId.of(second.id))));
             else
                 assertEquals(StepTransferResult.DEFINITION_AND_TODAY_MOVED,
                         transfers.execute(new StepMoveRequest(TaskStepId.of(first.id), target.id, java.util.Optional.empty())));
-        } finally {
-            measuring = null;
-        }
+        });
         var moved = repository.steps.occurrenceSteps("oldest");
         assertEquals(swap ? 1 : 40, moved.size());
         for (int i = 0; i < moved.size(); i++) {
@@ -823,16 +811,14 @@ public final class TaskManagementFeatureRobolectricTest {
             assertEquals("source-39", repository.steps.findOccurrenceStep("step-oldest").occurrenceId);
             assertEquals("source-38", repository.steps.findOccurrenceStep("step-source-38").occurrenceId);
         }
-        assertEquals(1, queries.stream().filter(sql -> sql.startsWith("SELECT")
-                && (sql.contains("occurrences") || sql.contains("occurrence_steps")
-                || sql.contains("repetition_results"))).count());
-        var templateReads = queries.stream().filter(sql -> sql.startsWith("SELECT")
-                && sql.contains("FROM task_steps")).toList();
+        assertEquals(1, trace.readSql().stream().filter(sql -> sql.contains("occurrences")
+                || sql.contains("occurrence_steps") || sql.contains("repetition_results")).count());
+        var templateReads = trace.readSql().stream().filter(sql -> sql.contains("FROM task_steps")).toList();
         assertFalse(templateReads.isEmpty());
         assertTrue(templateReads.toString(), templateReads.stream().noneMatch(sql ->
                 sql.contains("*") || sql.contains("note") || sql.contains("text") || sql.contains("amountKind")));
-        assertEquals(swap ? 2 : 40, queries.stream().filter(sql ->
-                sql.startsWith("UPDATE occurrence_steps")).count());
+        assertEquals(swap ? 2 : 40, trace.writesTo("occurrence_steps").size());
+        assertTrue(trace.writesTo("occurrence_steps").stream().allMatch(q -> q.sql().startsWith("UPDATE")));
     }
 
     private void open(String id, TaskStepTemplate step, int age, boolean includeStep) {

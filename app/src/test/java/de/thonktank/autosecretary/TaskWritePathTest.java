@@ -43,16 +43,11 @@ public final class TaskWritePathTest {
     private long millis = 100_000;
     private final List<String> cancelled = new ArrayList<>();
 
-    private final List<String> timerReads = new ArrayList<>();
-    private Thread measuredThread;
+    private final RoomTrace trace = RoomTrace.scoped();
 
     @Before public void setup() {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries()
-                .setQueryCallback((sql, args) -> {
-                    if (Thread.currentThread() == measuredThread && sql.startsWith("SELECT")
-                            && (sql.contains("timer_sessions") || sql.contains("occurrence_steps")))
-                        timerReads.add(sql);
-                }, Runnable::run).build();
+                .setQueryCallback(trace, Runnable::run).build();
         repository = new RoomRepositoryFixture(database);
         timers = timers();
         app = composition(timers);
@@ -232,12 +227,9 @@ public final class TaskWritePathTest {
         scheduled.clear();
         cancelled.clear();
         TimerManager cold = timers();
-        measuredThread = Thread.currentThread();
-        try {
-            cold.reconcile();
-        } finally {
-            measuredThread = null;
-        }
+        trace.run(cold::reconcile);
+        var timerReads = trace.readSql().stream().filter(sql ->
+                sql.contains("timer_sessions") || sql.contains("occurrence_steps")).toList();
         assertEquals(timerReads.toString(), 1, timerReads.size());
         assertEquals(List.of(running), scheduled);
         assertEquals(List.of(obsolete), cancelled);

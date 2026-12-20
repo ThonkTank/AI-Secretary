@@ -101,7 +101,6 @@ import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
@@ -126,7 +125,7 @@ public final class PresentationStateRobolectricTest {
     private CalendarInvalidationSource calendarInvalidations;
     private ClockInvalidationSource clockInvalidations;
     private Runnable clockTick;
-    private final List<String> databaseQueries = new CopyOnWriteArrayList<>();
+    private final RoomTrace trace = RoomTrace.allThreads();
 
     @Before public void setUp() {
         context = ApplicationProvider.getApplicationContext();
@@ -135,7 +134,7 @@ public final class PresentationStateRobolectricTest {
                 .allowMainThreadQueries()
                 .setQueryExecutor(Runnable::run)
                 .setTransactionExecutor(Runnable::run)
-                .setQueryCallback((sql, arguments) -> databaseQueries.add(sql), Runnable::run)
+                .setQueryCallback(trace, Runnable::run)
                 .build();
         repository = new RoomRepositoryFixture(database);
         IdGenerator idGenerator = () -> "presentation-" + ids.incrementAndGet();
@@ -1253,7 +1252,7 @@ public final class PresentationStateRobolectricTest {
         viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor(), calendar);
         assertTrue(value().today().calendar.isEmpty());
         assertEquals(1, provider.queries);
-        databaseQueries.clear();
+        trace.clear();
         provider.returnNull = false;
         provider.add("Zurück", 0L, true);
         clock.setTime(LocalTime.of(10, 16));
@@ -1261,16 +1260,16 @@ public final class PresentationStateRobolectricTest {
 
         assertEquals("Zurück", value().today().calendar.get(0).title);
         assertEquals(2, provider.queries);
-        assertTrue(databaseQueries.toString(), databaseQueries.isEmpty());
+        assertTrue(trace.snapshot().toString(), trace.snapshot().isEmpty());
     }
 
     @Test public void todayRefreshDoesNotExecuteTheManagementCatalogQuery() {
         viewModel = newViewModel(new SavedStateHandle());
-        databaseQueries.clear();
+        trace.clear();
 
         calendarInvalidations.materializeExternalChange();
 
-        long inventoryReads = databaseQueries.stream()
+        long inventoryReads = trace.readSql().stream()
                 .map(value -> value.trim().toLowerCase(java.util.Locale.ROOT))
                 .filter(value -> value.equals("select * from tasks")
                         || value.startsWith("select * from tasks where (archived="))
@@ -1282,10 +1281,10 @@ public final class PresentationStateRobolectricTest {
     @Test public void managementCatalogSkipsAnUnrelatedRoomWriteAndReloadsChangedTasks() {
         TaskManagementViewModel management = newTaskManagementViewModel(new SavedStateHandle());
         try {
-            databaseQueries.clear();
+            trace.clear();
             database.rewards().putStats(new de.thonktank.autosecretary.data.local.StatsEntity(20));
             refreshDatabase();
-            assertFalse(databaseQueries.stream().anyMatch(sql -> sql.trim().equalsIgnoreCase("select * from tasks")));
+            assertFalse(trace.readSql().stream().anyMatch(sql -> sql.trim().equalsIgnoreCase("select * from tasks")));
 
             tasks.catalog.definitions.create(TaskDefinition.basic("Neue Aufgabe", TaskSlot.MORNING,
                     Recurrence.DAILY, 1, 0, Collections.emptyList()));
@@ -1317,7 +1316,7 @@ public final class PresentationStateRobolectricTest {
         List<String> preview = new ArrayList<>(canonical);
         preview.remove(first);
         preview.add(first);
-        databaseQueries.clear();
+        trace.clear();
         calendarLoads.set(0);
 
         viewModel.dispatch(new TodayAction.BeginReorder(first, canonical));
@@ -1326,7 +1325,7 @@ public final class PresentationStateRobolectricTest {
 
         assertEquals(0, calendarLoads.get());
         assertEquals(first, value().today().focus.steps.get(2).id);
-        long dashboardReads = databaseQueries.stream()
+        long dashboardReads = trace.readSql().stream()
                 .map(sql -> sql.trim().toLowerCase(java.util.Locale.ROOT))
                 .filter(sql -> sql.startsWith("select * from tasks where (archived="))
                 .count();

@@ -47,12 +47,12 @@ public final class AgentTaskIntegrationRobolectricTest {
     private ApplicationUseCaseComposition app;
     private Clock clock;
     private int ids;
-    private final List<String> queries = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final RoomTrace trace = RoomTrace.allThreads();
 
     @Before public void setup() {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),
                 AppDatabase.class).allowMainThreadQueries()
-                .setQueryCallback((sql, args) -> queries.add(sql.trim()), Runnable::run).build();
+                .setQueryCallback(trace, Runnable::run).build();
         clock = new Clock() {
             @Override public LocalDate today() { return LocalDate.of(2026, 10, 5); }
             @Override public LocalTime time() { return LocalTime.NOON; }
@@ -74,15 +74,15 @@ public final class AgentTaskIntegrationRobolectricTest {
             operations.add(AgentTaskOperation.update(snapshot.id, snapshot.fingerprint, renamed));
         }
         var proposal = new AgentTaskChangeSet("rename", "Umbenennen", operations);
-        queries.clear();
+        trace.clear();
         assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
         assertEquals(0, countReads("MAX("));
         assertEquals(0, countReads("FROM timer_sessions"));
         for (String table : List.of("tasks", "task_steps", "task_schedule_entries"))
-            assertEquals(table, 1, queries.stream().filter(sql -> sql.startsWith("SELECT * FROM " + table + " ")).count());
-        queries.clear();
+            assertEquals(table, 1, trace.readSql().stream().filter(sql -> sql.startsWith("SELECT * FROM " + table + " ")).count());
+        trace.clear();
         assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
-        assertFalse(queries.stream().anyMatch(sql -> sql.startsWith("SELECT * FROM task")));
+        assertFalse(trace.readSql().stream().anyMatch(sql -> sql.startsWith("SELECT * FROM task")));
         var saved = inventory();
         assertEquals(AgentTaskChangeSet.MAX_OPERATIONS, saved.size());
         for (var snapshot : saved) assertEquals("Neu " + snapshot.id.value, snapshot.definition.title);
@@ -98,7 +98,7 @@ public final class AgentTaskIntegrationRobolectricTest {
                 AgentTaskOperation.create(allSlots("Erste")),
                 AgentTaskOperation.update(retained, find(before, retained).fingerprint, allSlots("Bleibt")),
                 AgentTaskOperation.create(allSlots("Zweite"))));
-        queries.clear();
+        trace.clear();
         var result = app.catalog.applyAgentTaskChangeSet.execute(proposal);
         assertEquals(AgentTaskChangeResult.Status.APPLIED, result.status);
         assertEquals(1, countReads("MAX(catalogOrder)"));
@@ -131,7 +131,7 @@ public final class AgentTaskIntegrationRobolectricTest {
             changes.add(AgentTaskOperation.update(snapshot.id, snapshot.fingerprint,
                     limited(snapshot.definition.intervalDays)));
         }
-        queries.clear();
+        trace.clear();
         var proposal = new AgentTaskChangeSet("extend", "Verlängern", changes);
         assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
         assertEquals(1, countReads("MAX(scheduledOn)"));
@@ -279,11 +279,11 @@ public final class AgentTaskIntegrationRobolectricTest {
         for (int i = 0; i < AgentTaskChangeSet.MAX_OPERATIONS; i++)
             operations.add(AgentTaskOperation.create(task("Aufgabe " + i)));
         AgentTaskChangeSet proposal = new AgentTaskChangeSet("create", "Erstellen", operations);
-        queries.clear();
+        trace.clear();
         AgentTaskChangeResult created = apply.execute(proposal);
         assertEquals(AgentTaskChangeResult.Status.APPLIED, created.status);
         assertEquals(AgentTaskChangeSet.MAX_OPERATIONS, created.createdTaskIds.size());
-        assertFalse(queries.stream().anyMatch(sql -> sql.equalsIgnoreCase("SELECT * FROM tasks")));
+        assertFalse(trace.readSql().stream().anyMatch(sql -> sql.equalsIgnoreCase("SELECT * FROM tasks")));
         assertEquals(1, countReads("MAX(catalogOrder)"));
         assertEquals(1, countReads("MAX(displayOrder)"));
         assertEquals(created.createdTaskIds, apply.execute(proposal).createdTaskIds);
@@ -296,7 +296,7 @@ public final class AgentTaskIntegrationRobolectricTest {
             operations.add(AgentTaskOperation.delete(snapshot.id, snapshot.fingerprint));
         assertEquals(AgentTaskChangeSet.MAX_OPERATIONS, operations.size());
         AgentTaskChangeSet delete = new AgentTaskChangeSet("delete", "Löschen", operations);
-        queries.clear();
+        trace.clear();
         assertEquals(AgentTaskChangeResult.Status.APPLIED, apply.execute(delete).status);
         assertEquals(1, countReads("FROM timer_sessions ts"));
         assertEquals(AgentTaskChangeResult.Status.APPLIED, apply.execute(delete).status);
@@ -306,7 +306,7 @@ public final class AgentTaskIntegrationRobolectricTest {
     }
 
     private long countReads(String fragment) {
-        return queries.stream().filter(sql -> sql.startsWith("SELECT") && sql.contains(fragment)).count();
+        return trace.readSql().stream().filter(sql -> sql.contains(fragment)).count();
     }
 
     private List<AgentTaskSnapshot> inventory() {
