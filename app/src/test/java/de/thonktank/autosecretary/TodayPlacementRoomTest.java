@@ -671,7 +671,7 @@ public final class TodayPlacementRoomTest {
                 assertNotNull(header);
                 assertEquals(R.string.action_complete, header.right().label());
                 header.right().perform().run();
-                assertEquals(occurrence.id, actions.lastToday(TodayAction.Kind.COLLECT_READY).id);
+                assertEquals(occurrence.id, actions.lastToday(TodayAction.CollectReady.class).occurrenceId);
             }
         }
         var finalReward = app.today.occurrences.collectReadyOccurrence(occurrence.id);
@@ -697,19 +697,19 @@ public final class TodayPlacementRoomTest {
             assertNotNull(vessel);
             assertNotNull(header);
             assertTrue(vessel.performClick());
-            assertEquals(occurrenceId, actions.lastToday(TodayAction.Kind.END_DAY_HINT).id);
+            assertEquals(occurrenceId, actions.lastToday(TodayAction.EndDayHint.class).occurrenceId);
             assertTrue(vessel.performLongClick());
-            assertEquals(occurrenceId, actions.lastToday(TodayAction.Kind.REQUEST_END_DAY).target.item.id);
+            assertEquals(occurrenceId, actions.lastToday(TodayAction.RequestEndDay.class).target.item.id);
             assertEquals(R.string.today_end_day, header.right().label());
             header.right().perform().run(); // actual bound swipe command; touch delivery is covered by native tests
             assertTrue(vessel.performAccessibilityAction(
                     android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, null));
-            assertEquals(List.of(TodayAction.Kind.END_DAY_HINT, TodayAction.Kind.REQUEST_END_DAY,
-                    TodayAction.Kind.REQUEST_END_DAY, TodayAction.Kind.REQUEST_END_DAY),
-                    actions.todayActions().stream().map(action -> action.kind).collect(Collectors.toList()));
+            assertEquals(List.of(TodayAction.EndDayHint.class, TodayAction.RequestEndDay.class,
+                    TodayAction.RequestEndDay.class, TodayAction.RequestEndDay.class),
+                    actions.todayActions().stream().map(Object::getClass).collect(Collectors.toList()));
             for (var action : actions.todayActions())
-                if (action.kind == TodayAction.Kind.REQUEST_END_DAY)
-                    assertEquals(occurrenceId, action.target.item.id);
+                if (action instanceof TodayAction.RequestEndDay end)
+                    assertEquals(occurrenceId, end.target.item.id);
         }
     }
 

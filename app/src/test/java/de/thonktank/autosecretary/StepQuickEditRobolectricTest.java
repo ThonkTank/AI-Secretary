@@ -247,7 +247,7 @@ public final class StepQuickEditRobolectricTest {
         mount(new SavedStateHandle()); idle();
         List<String> history = snapshot("repetition_results", "reward_bookings",
                 "stats", "combo_progress", "timer_sessions");
-        model.dispatch(TodayAction.editStep(execution)); idle();
+        model.dispatch(new TodayAction.EditStep(execution)); idle();
         assertNull(stepDraft());
         StepNoteDraft note = noteDraft();
         assertNotNull(note); assertEquals(before.note, note.text);
@@ -266,7 +266,7 @@ public final class StepQuickEditRobolectricTest {
     @Test public void orphanNoteFallbackRestoresDraftAndCancelKeepsStoredNote() {
         seed(); db.stepTemplates().deleteTemplate(source);
         SavedStateHandle handle = new SavedStateHandle(); mount(handle);
-        model.dispatch(TodayAction.editStep(execution)); idle();
+        model.dispatch(new TodayAction.EditStep(execution)); idle();
         assertNotNull(noteDraft());
         model.changeStepNote("Ungespeicherte Notiz");
         Map<String, Object> persisted = new HashMap<>();
@@ -324,7 +324,7 @@ public final class StepQuickEditRobolectricTest {
 
     @Test public void missingStepActionReportsErrorWithoutOpeningNote() {
         seed(); mount(new SavedStateHandle());
-        model.dispatch(TodayAction.editStep("missing")); idle();
+        model.dispatch(new TodayAction.EditStep("missing")); idle();
         assertNull(model.state().getValue().stepDialog);
         TodayRequest error = model.state().getValue().firstRequest();
         assertNotNull(error); assertEquals(TodayRequest.Kind.ERROR, error.kind);
@@ -338,7 +338,7 @@ public final class StepQuickEditRobolectricTest {
         // The note lookup still works: a catch-all fallback would incorrectly open it.
         assertEquals("40 kg", cases.today.editStepNote.load(execution).note);
         List<String> before = snapshot("task_steps", "occurrence_steps");
-        model.dispatch(TodayAction.editStep(execution)); idle();
+        model.dispatch(new TodayAction.EditStep(execution)); idle();
         assertNull(model.state().getValue().stepDialog);
         assertTrue(model.state().getValue().requests.stream().anyMatch(request ->
                 request.kind == TodayRequest.Kind.ERROR
@@ -348,7 +348,7 @@ public final class StepQuickEditRobolectricTest {
 
     @Test public void orphanNoteStorageFailureKeepsDraftAndCanBeRetried() {
         seed(); db.stepTemplates().deleteTemplate(source); mount(new SavedStateHandle());
-        model.dispatch(TodayAction.editStep(execution)); idle();
+        model.dispatch(new TodayAction.EditStep(execution)); idle();
         model.changeStepNote("Noch offen");
         db.getOpenHelper().getWritableDatabase().execSQL(
                 "CREATE TRIGGER reject_orphan_note BEFORE UPDATE OF note ON occurrence_steps "
@@ -408,7 +408,7 @@ public final class StepQuickEditRobolectricTest {
 
     @Test public void todayOwnerValidatesSavesAndKeepsDraftAcrossOtherScreenUpdates() {
         seed(); mount(new SavedStateHandle());
-        model.dispatch(TodayAction.editStep(execution)); idle();
+        model.dispatch(new TodayAction.EditStep(execution)); idle();
         StepEditDraft draft = stepDraft();
         assertNotNull(draft);
         changeStep(draft, EditorStepChange.title(""));
@@ -425,7 +425,7 @@ public final class StepQuickEditRobolectricTest {
 
     @Test public void fieldEventsFromOneRenderedDraftComposeBeforeSavingTheCurrentOwnerState() {
         seed(); mount(new SavedStateHandle());
-        model.dispatch(TodayAction.editStep(execution)); idle();
+        model.dispatch(new TodayAction.EditStep(execution)); idle();
         StepEditDraft rendered = stepDraft();
         List<String> before = snapshot("task_steps", "occurrence_steps");
 
@@ -461,10 +461,10 @@ public final class StepQuickEditRobolectricTest {
                 1, "Andere Ausführung", false, first.prescription, "Andere Notiz", List.of(), source,
                 "other-combo", null, CarryForwardReason.NONE)));
         mount(new SavedStateHandle());
-        model.dispatch(TodayAction.editStep(execution)); idle();
+        model.dispatch(new TodayAction.EditStep(execution)); idle();
         StepEditDraft old = stepDraft();
         model.cancelStepDialog();
-        model.dispatch(TodayAction.editStep("other")); idle();
+        model.dispatch(new TodayAction.EditStep("other")); idle();
         StepEditDraft current = stepDraft();
         assertEquals(old.step.id, current.step.id);
         assertNotEquals(old.id, current.id);
@@ -479,7 +479,7 @@ public final class StepQuickEditRobolectricTest {
 
     @Test public void oldAmountFieldEventsDoNotUndoTheCurrentSelectionOrOtherDraftFields() {
         seed(); mount(new SavedStateHandle());
-        model.dispatch(TodayAction.editStep(execution)); idle();
+        model.dispatch(new TodayAction.EditStep(execution)); idle();
         StepEditDraft rendered = stepDraft();
 
         changeStep(rendered, EditorStepChange.note("Behalten"),
@@ -497,7 +497,7 @@ public final class StepQuickEditRobolectricTest {
 
     @Test public void restoredOwnerKeepsUnsavedDraftAndCancelWritesNothing() {
         seed(); SavedStateHandle handle = new SavedStateHandle(); mount(handle);
-        model.dispatch(TodayAction.editStep(execution)); idle();
+        model.dispatch(new TodayAction.EditStep(execution)); idle();
         changeStep(stepDraft(), EditorStepChange.title("Entwurf"));
         Map<String, Object> persisted = new HashMap<>();
         for (String key : handle.keys()) persisted.put(key, handle.get(key));
@@ -511,7 +511,7 @@ public final class StepQuickEditRobolectricTest {
 
     @Test public void failedSaveLeavesEditableDraftOpen() {
         seed(); mount(new SavedStateHandle());
-        model.dispatch(TodayAction.editStep(execution)); idle();
+        model.dispatch(new TodayAction.EditStep(execution)); idle();
         changeStep(stepDraft(), EditorStepChange.title("Noch offen"), EditorStepChange.note("Auch ungespeichert"));
         db.stepTemplates().deleteTemplate(source);
         model.saveStepDialog(); idle();
@@ -538,7 +538,7 @@ public final class StepQuickEditRobolectricTest {
         String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
         mount(new SavedStateHandle());
         List<String> before = snapshot("task_steps", "occurrence_steps", "task_write_receipts");
-        model.dispatch(TodayAction.createStep(occurrence)); idle();
+        model.dispatch(new TodayAction.CreateStep(occurrence)); idle();
         StepCreateDraft opened = createDraft();
         assertNotNull(opened);
         assertTrue(opened.step.isDraftIdentity());
@@ -585,13 +585,13 @@ public final class StepQuickEditRobolectricTest {
         String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
         mount(new SavedStateHandle());
         List<String> before = snapshot("task_steps", "occurrence_steps", "task_write_receipts");
-        model.dispatch(TodayAction.createStep(occurrence)); idle();
+        model.dispatch(new TodayAction.CreateStep(occurrence)); idle();
         StepCreateDraft opened = createDraft();
         changeStep(opened, EditorStepChange.title("Verworfen"), EditorStepChange.note("Nicht speichern"));
         model.cancelStepDialog(); idle();
         assertNull(model.state().getValue().stepDialog);
         assertEquals(before, snapshot("task_steps", "occurrence_steps", "task_write_receipts"));
-        model.dispatch(TodayAction.createStep(occurrence)); idle();
+        model.dispatch(new TodayAction.CreateStep(occurrence)); idle();
         assertNotEquals(opened.requestId, createDraft().requestId);
         assertNotEquals(opened.step.id, createDraft().step.id);
         changeStep(opened, EditorStepChange.title("Verspätete Eingabe aus dem verworfenen Dialog"));
@@ -602,7 +602,7 @@ public final class StepQuickEditRobolectricTest {
         TaskId task = seed();
         String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
         mount(new SavedStateHandle());
-        model.dispatch(TodayAction.createStep(occurrence)); idle();
+        model.dispatch(new TodayAction.CreateStep(occurrence)); idle();
         StepCreateDraft opened = createDraft();
         EditorStepState desired = opened.step.withText("Erneut versuchen").withNote("Entwurf behalten")
                 .withAmount(StepAmount.duration(75));
@@ -633,7 +633,7 @@ public final class StepQuickEditRobolectricTest {
         TaskId task = seed();
         String occurrence = repository.steps.findOccurrenceStep(execution).occurrenceId;
         mount(new SavedStateHandle());
-        model.dispatch(TodayAction.createStep(occurrence)); idle();
+        model.dispatch(new TodayAction.CreateStep(occurrence)); idle();
         changeStep(createDraft(), EditorStepChange.title("Noch nicht speichern"));
         cases.today.occurrences.completeOccurrence(occurrence);
         List<String> before = snapshot("task_steps", "occurrence_steps", "occurrences", "task_write_receipts");
@@ -659,12 +659,12 @@ public final class StepQuickEditRobolectricTest {
         TaskActionTarget secondTarget = model.state().getValue().today().openTasks.stream()
                 .filter(item -> item.row.actionTarget.taskId.equals(second.value))
                 .findFirst().orElseThrow().row.actionTarget;
-        model.dispatch(TodayAction.selectTask(firstTarget));
+        model.dispatch(new TodayAction.SelectTask(firstTarget.item));
         assertEquals(firstOccurrence, model.state().getValue().today().focus.itemId());
-        model.dispatch(TodayAction.createStep(firstOccurrence)); idle();
+        model.dispatch(new TodayAction.CreateStep(firstOccurrence)); idle();
         changeStep(createDraft(), EditorStepChange.title("Bleibt bei der ersten Aufgabe"));
 
-        model.dispatch(TodayAction.selectTask(secondTarget));
+        model.dispatch(new TodayAction.SelectTask(secondTarget.item));
         assertEquals(secondTarget.item.id, model.state().getValue().today().focus.itemId());
         assertEquals(firstOccurrence, createDraft().occurrenceId);
         model.saveStepDialog(); idle();
@@ -733,7 +733,7 @@ public final class StepQuickEditRobolectricTest {
         ManualExecutor worker = new ManualExecutor();
         mount(handle, worker);
         worker.runAll(); idle();
-        model.dispatch(TodayAction.createStep(occurrence));
+        model.dispatch(new TodayAction.CreateStep(occurrence));
         worker.runAll(); idle();
         changeStep(createDraft(), EditorStepChange.title("Einmal anlegen"));
         model.saveStepDialog();
@@ -767,7 +767,7 @@ public final class StepQuickEditRobolectricTest {
         ManualExecutor oldWorker = new ManualExecutor();
         mount(handle, oldWorker);
         oldWorker.runAll(); idle();
-        model.dispatch(TodayAction.createStep(occurrence));
+        model.dispatch(new TodayAction.CreateStep(occurrence));
         oldWorker.runAll(); idle();
         changeStep(createDraft(), EditorStepChange.title("Alte Eingabe"));
         model.saveStepDialog();
@@ -833,8 +833,8 @@ public final class StepQuickEditRobolectricTest {
         ManualExecutor worker = new ManualExecutor();
         mount(new SavedStateHandle(), worker);
         worker.runAll(); idle();
-        model.dispatch(TodayAction.createStep(occurrence));
-        model.dispatch(TodayAction.editStep(execution));
+        model.dispatch(new TodayAction.CreateStep(occurrence));
+        model.dispatch(new TodayAction.EditStep(execution));
         worker.runAll();
         model.setStepDialogsAvailable(false);
         model.setStepDialogsAvailable(true);
@@ -842,11 +842,11 @@ public final class StepQuickEditRobolectricTest {
         assertNull(model.state().getValue().stepDialog);
         assertNull(model.state().getValue().firstRequest());
 
-        model.dispatch(TodayAction.createStep(occurrence));
+        model.dispatch(new TodayAction.CreateStep(occurrence));
         worker.runAll(); idle();
         StepCreateDraft opened = createDraft();
         assertNotNull(opened);
-        model.dispatch(TodayAction.editStep(execution));
+        model.dispatch(new TodayAction.EditStep(execution));
         assertSame(opened, createDraft());
         changeStep(opened, EditorStepChange.title("Bleibt bei Navigation"));
         model.setStepDialogsAvailable(false);

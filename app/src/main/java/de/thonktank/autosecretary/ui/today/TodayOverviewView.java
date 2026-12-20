@@ -421,13 +421,13 @@ public final class TodayOverviewView extends LinearLayout {
             if (hidden) {
                 restore.setTextColor(palette.hint);
                 restore.setContentDescription(getContext().getString(R.string.today_restore_task, item.title));
-                restore.setOnClickListener(view -> actions.emit(TodayAction.restoreTask(item.actionTarget)));
+                restore.setOnClickListener(view -> actions.emit(new TodayAction.RestoreTask(item.actionTarget.item)));
                 return;
             }
             String description = getContext().getString(expanded
                     ? R.string.today_collapse_task : R.string.today_open_task, item.title);
             titleTarget.setContentDescription(status.isEmpty() ? description : description + ", " + status);
-            titleTarget.setOnClickListener(view -> actions.emit(TodayAction.selectTask(item.actionTarget)));
+            titleTarget.setOnClickListener(view -> actions.emit(new TodayAction.SelectTask(item.actionTarget.item)));
             titleTarget.setOnLongClickListener(view -> drag.begin(this, item.actionTarget.item.key(), null));
             summary = item.steps.isEmpty() ? getContext().getString(R.string.journal_tau, item.reward.resultXp)
                     : getContext().getString(R.string.journal_fraction, done, item.steps.size());
@@ -436,12 +436,12 @@ public final class TodayOverviewView extends LinearLayout {
             SwipeHeader.Action right = item.actionTarget.item.isTask() ? null
                     : flow ? flowSwipe(item, detail, expanded)
                     : item.terminalCondition
-                    ? new SwipeHeader.Action(R.string.condition_met, () -> actions.emit(TodayAction.requestClose(item.taskId, item.title)))
+                    ? new SwipeHeader.Action(R.string.condition_met, () -> actions.emit(new TodayAction.RequestClose(item.taskId, item.title)))
                     : item.steps.stream().allMatch(step -> step.done)
-                    ? new SwipeHeader.Action(R.string.action_complete, () -> actions.emit(TodayAction.collectReady(item.itemId)))
-                    : new SwipeHeader.Action(R.string.today_end_day, () -> actions.emit(TodayAction.requestEndDay(item.actionTarget)));
+                    ? new SwipeHeader.Action(R.string.action_complete, () -> actions.emit(new TodayAction.CollectReady(item.itemId)))
+                    : new SwipeHeader.Action(R.string.today_end_day, () -> actions.emit(new TodayAction.RequestEndDay(item.actionTarget)));
             var left = item.actionTarget.item.isTask() ? null
-                    : new SwipeHeader.Action(R.string.swipe_tomorrow, () -> actions.emit(TodayAction.tomorrow(item.actionTarget, null)));
+                    : new SwipeHeader.Action(R.string.swipe_tomorrow, () -> actions.emit(new TodayAction.Tomorrow(item.actionTarget.item, null)));
             header.bind(item.actionTarget.item.key(), palette, right, left);
             accessibleSwipe(R.id.action_swipe_left, left);
             accessibleSwipe(R.id.action_swipe_right, right);
@@ -465,10 +465,10 @@ public final class TodayOverviewView extends LinearLayout {
             for (var chain : detail.chains)
                 if (chain.mode == de.thonktank.autosecretary.presentation.today.FlowChainUiModel.Mode.READY
                         && detail.steps.stream().noneMatch(step -> step.id.equals(chain.runId)))
-                    choices.add(new SwipeHeader.Action(R.string.swipe_collect, () -> actions.emit(TodayAction.collectFlow(chain.runId))));
+                    choices.add(new SwipeHeader.Action(R.string.swipe_collect, () -> actions.emit(new TodayAction.CollectFlow(chain.runId))));
             if (choices.size() == 1) return choices.get(0);
             if (expanded) return null;
-            return new SwipeHeader.Action(R.string.swipe_open_steps, () -> actions.emit(TodayAction.selectTask(item.actionTarget)));
+            return new SwipeHeader.Action(R.string.swipe_open_steps, () -> actions.emit(new TodayAction.SelectTask(item.actionTarget.item)));
         }
 
         private void bindGrain(FocusCardView card, TodayDetailControls controls) {
@@ -502,7 +502,7 @@ public final class TodayOverviewView extends LinearLayout {
             vessel.setPalette(palette);
             if (flow) {
                 vessel.setContentDescription(getContext().getString(R.string.today_open_task, item.title));
-                vessel.setOnClickListener(v -> actions.emit(TodayAction.selectTask(item.actionTarget)));
+                vessel.setOnClickListener(v -> actions.emit(new TodayAction.SelectTask(item.actionTarget.item)));
                 return;
             }
 
@@ -515,14 +515,14 @@ public final class TodayOverviewView extends LinearLayout {
                     : detail.vessel.withReady(ready));
             vessel.setEnabled(true);
             TodayAction tap = item.terminalCondition
-                    ? TodayAction.requestClose(item.taskId, item.title)
-                    : !hasSteps || ready ? TodayAction.collectReady(item.itemId)
-                    : TodayAction.endDayHint(item.itemId);
+                    ? new TodayAction.RequestClose(item.taskId, item.title)
+                    : !hasSteps || ready ? new TodayAction.CollectReady(item.itemId)
+                    : new TodayAction.EndDayHint(item.itemId);
             vessel.setOnClickListener(view -> actions.emit(tap));
             boolean canEnd = !item.terminalCondition && !ready
                     && item.actionTarget.item.isOccurrence();
             vessel.setOnLongClickListener(canEnd ? view -> {
-                actions.emit(TodayAction.requestEndDay(item.actionTarget));
+                actions.emit(new TodayAction.RequestEndDay(item.actionTarget));
                 return true;
             } : null);
             vessel.setLongClickable(canEnd);

@@ -22,18 +22,18 @@ object PrototypeGraphicViews {
         val right = when {
             row.actionTarget.item.isTask -> null
             row.terminalCondition -> SwipeHeader.Action(R.string.condition_met) {
-                actions.emit(TodayAction.requestClose(row.taskId, row.title))
+                actions.emit(TodayAction.RequestClose(row.taskId, row.title))
             }
             row.steps.all { it.done } -> SwipeHeader.Action(R.string.action_complete) {
-                actions.emit(TodayAction.collectReady(row.itemId))
+                actions.emit(TodayAction.CollectReady(row.itemId))
             }
             else -> SwipeHeader.Action(R.string.today_end_day) {
-                actions.emit(TodayAction.requestEndDay(row.actionTarget))
+                actions.emit(TodayAction.RequestEndDay(row.actionTarget))
             }
         }
         val left = if (row.actionTarget.item.isTask) null
             else SwipeHeader.Action(R.string.swipe_tomorrow) {
-                actions.emit(TodayAction.tomorrow(row.actionTarget, null))
+                actions.emit(TodayAction.Tomorrow(row.actionTarget.item, null))
             }
         bind(row.actionTarget.item.key(), palette, right, left)
     }

@@ -82,7 +82,7 @@ public final class CompletedTodayView extends LinearLayout {
                 task.title, task.awardedXp));
         undo.setVisibility(task.undoAvailable ? VISIBLE : GONE);
         undo.setOnClickListener(view -> events.emit(
-                TodayAction.undoOccurrence(task.occurrenceId)));
+                new TodayAction.UndoOccurrence(task.occurrenceId)));
         LayoutParams undoParams = new LayoutParams(-2, style.dp(48));
         undoParams.leftMargin = style.dp(14);
         row.addView(undo, undoParams);

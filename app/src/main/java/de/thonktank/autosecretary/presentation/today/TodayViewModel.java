@@ -195,86 +195,121 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private void reduce(TodayAction action) {
-        switch (action.kind) {
-            case SELECT_TASK -> taskList.toggle(action.target.item.key());
-            case SHOW_OVERVIEW -> taskList.select(null);
-            case HIDE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.HIDE);
-            case RESTORE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.RESTORE);
-            case TOMORROW -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> today.moveItem.tomorrow(
-                    action.target.item.kind, action.id, action.relatedId));
-            case REORDER_TASK -> run(command(UiCommand.Kind.MOVE, action.id),
-                    () -> today.moveItem.drop(action.id, action.relatedId, action.value != 0));
-            case DEFER -> moveTodayItem(action.target.item, MoveTodayItem.Action.LATER);
-            case CREATE_STEP -> stepDialogs.create(action.id);
-            case REMOVE_TODAY_STEP -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> {
-                var result = today.removeTodayStep.execute(action.id);
-                if (result == de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.PROTECTED)
-                    throw new IllegalArgumentException(texts.text(R.string.error_step_remove_protected));
-                if (result != de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED)
-                    throw new IllegalArgumentException(texts.text(R.string.error_step_remove));
-            });
-            case EDIT_STEP -> stepDialogs.open(action.id);
-            case ADD_TASK -> navigator.navigate(AppDestination.newTask());
-            case OPEN_TASK_MENU -> enqueue(TodayRequest.task(nextRequestId(),
-                    TodayRequest.Kind.TASK_MENU, action.target));
-            case EDIT_TASK -> {
-                TodayRequest request = consume(action.id, TodayRequest.Kind.TASK_MENU);
-                if (request != null)
-                    navigator.navigate(AppDestination.editTask(TaskId.of(request.taskId)));
-            }
-            case REQUEST_DELETE_TASK -> replaceTaskRequest(action.id, TodayRequest.Kind.TASK_MENU,
-                    TodayRequest.Kind.CONFIRM_DELETE);
-            case CONFIRM_DELETE_TASK -> {
-                TodayRequest request = consume(action.id, TodayRequest.Kind.CONFIRM_DELETE);
-                if (request != null) delete(request.taskId);
-            }
-            case CONFIRM_CLOSE_TASK -> {
-                TodayRequest request = consume(action.id, TodayRequest.Kind.CONFIRM_CLOSE);
-                if (request != null) close(request.taskId);
-            }
-            case ACKNOWLEDGE_REQUEST -> acknowledgeRequest(action.id);
-            case ACKNOWLEDGE_REWARD -> publishRewards(rewardQueue.acknowledge(action.id));
-            case COMPLETE_OCCURRENCE -> completeOccurrence(action.id);
-            case REQUEST_CLOSE -> enqueue(TodayRequest.close(nextRequestId(), action.id, action.text));
-            case COMPLETE_REMAINING -> completeRemaining(action.id);
-            case HARVEST -> harvest(action.id);
-            case COLLECT_READY -> runTodayReward(command(UiCommand.Kind.HARVEST, action.id),
-                    () -> today.occurrences.collectReadyOccurrence(action.id));
-            case END_DAY_HINT -> enqueue(TodayRequest.feedback(nextRequestId(),
-                    TodayRequest.Kind.INFO, texts.text(R.string.today_end_hint)));
-            case REQUEST_END_DAY -> enqueue(TodayRequest.endDay(nextRequestId(), action.target, clock.today()));
-            case CONFIRM_END_DAY -> {
-                TodayRequest request = consume(action.id, TodayRequest.Kind.CONFIRM_END_DAY);
-                if (request != null) endDay(request);
-            }
-            case START_FLOW_CANDIDATE -> startFlowCandidate(action.id, null);
-            case START_FLOW_CANDIDATE_WITH_DELAY -> startFlowCandidate(action.id, action.longValue);
-            case COMPLETE_FLOW_STEP -> completeFlowStep(action.id, null);
-            case COMPLETE_FLOW_STEP_WITH_DELAY -> completeFlowStep(action.id, action.longValue);
-            case COLLECT_FLOW -> collectFlow(action.id);
-            case ADJUST_FLOW_WAIT -> adjustFlowWait(action.id, action.relatedId, action.longValue);
-            case TOGGLE_STEP -> toggleStep(action.id, null);
-            case TOGGLE_STEP_WITH_DELAY -> toggleStep(action.id, action.longValue);
-            case FINISH_STEP -> finishStep(action.id);
-            case ADVANCE_STEP -> runTodayAdvance(command(UiCommand.Kind.ADVANCE_TODAY_STEP,
-                    action.id), action.id);
-            case UNDO_OCCURRENCE -> undoOccurrence(action.id);
-            case ADJUST_REPETITION, EDIT_REPETITION, SUBMIT_REPETITION, SUBMIT_NEXT_REPETITION -> reduceRepetitionInput(action);
-            case START_DURATION_TIMER -> startDurationTimer(action.id, action.text, action.value);
-            case PAUSE_TIMER -> {
-                if (timers != null) timers.pause(action.id);
-            }
-            case RESUME_TIMER -> resumeTimer(action.id);
-            case RESET_TIMER -> {
-                if (timers != null) timers.reset(action.id);
-            }
-            case OBSERVE_TIMER -> {
-                if (timers != null) timers.observeCompletion(action.id);
-            }
-            case SELECT_STEP, BEGIN_REORDER, PREVIEW_REORDER, CANCEL_REORDER, DROP_REORDER ->
-                    todayCoordinator.applyStepAction(action);
-            default -> throw new AssertionError("Unhandled Today action " + action.kind);
+        if (action instanceof TodayAction.StepInteraction step) todayCoordinator.applyStepAction(step);
+        else if (action instanceof TodayAction.Repetition input) reduceRepetitionInput(input);
+        else if (action instanceof TodayAction.StartDurationTimer start)
+            startDurationTimer(start.stepId, start.title, start.seconds);
+        else if (action instanceof TodayAction.Timer timer) controlTimer(timer);
+        else if (action instanceof TodayAction.AcknowledgeReward ack)
+            publishRewards(rewardQueue.acknowledge(ack.rewardId));
+        else if (action instanceof TodayAction.ListAction input) updateList(input);
+        else if (action instanceof TodayAction.Dialog input) handleDialog(input);
+        else if (action instanceof TodayAction.Occurrence input) updateOccurrence(input);
+        else if (action instanceof TodayAction.Step input) handleStep(input);
+        else if (action instanceof TodayAction.Flow input) handleFlow(input);
+        else throw new AssertionError(action.getClass());
+    }
+
+    private void updateList(TodayAction.ListAction action) {
+        if (action instanceof TodayAction.AddTask) navigator.navigate(AppDestination.newTask());
+        else if (action instanceof TodayAction.ShowOverview) taskList.select(null);
+        else if (action instanceof TodayAction.SelectTask select) taskList.toggle(select.item.key());
+        else if (action instanceof TodayAction.HideTask hide)
+            moveTodayItem(hide.item, MoveTodayItem.Action.HIDE);
+        else if (action instanceof TodayAction.RestoreTask restore)
+            moveTodayItem(restore.item, MoveTodayItem.Action.RESTORE);
+        else if (action instanceof TodayAction.Defer defer)
+            moveTodayItem(defer.item, MoveTodayItem.Action.LATER);
+        else if (action instanceof TodayAction.Tomorrow move) {
+            var item = move.item;
+            run(command(UiCommand.Kind.ORGANIZE, item.id),
+                    () -> today.moveItem.tomorrow(item.kind, item.id, move.stepId));
+        } else if (action instanceof TodayAction.ReorderTask move) {
+            String source = move.source.key();
+            run(command(UiCommand.Kind.MOVE, source),
+                    () -> today.moveItem.drop(source, move.anchor.key(), move.after));
+        } else throw new AssertionError(action.getClass());
+    }
+
+    private void handleDialog(TodayAction.Dialog action) {
+        if (action instanceof TodayAction.OpenTaskMenu menu)
+            enqueue(TodayRequest.task(nextRequestId(), TodayRequest.Kind.TASK_MENU, menu.target));
+        else if (action instanceof TodayAction.RequestClose close)
+            enqueue(TodayRequest.close(nextRequestId(), close.taskId, close.title));
+        else if (action instanceof TodayAction.RequestEndDay end)
+            enqueue(TodayRequest.endDay(nextRequestId(), end.target, clock.today()));
+        else if (action instanceof TodayAction.EndDayHint)
+            enqueue(TodayRequest.feedback(nextRequestId(), TodayRequest.Kind.INFO, texts.text(R.string.today_end_hint)));
+        else if (action instanceof TodayAction.EditTask edit) {
+            TodayRequest request = consume(edit.requestId, TodayRequest.Kind.TASK_MENU);
+            if (request != null) navigator.navigate(AppDestination.editTask(TaskId.of(request.taskId)));
+        } else if (action instanceof TodayAction.RequestDeleteTask delete)
+            replaceTaskRequest(delete.requestId, TodayRequest.Kind.TASK_MENU, TodayRequest.Kind.CONFIRM_DELETE);
+        else if (action instanceof TodayAction.ConfirmDeleteTask confirm) {
+            TodayRequest request = consume(confirm.requestId, TodayRequest.Kind.CONFIRM_DELETE);
+            if (request != null) delete(request.taskId);
+        } else if (action instanceof TodayAction.ConfirmCloseTask confirm) {
+            TodayRequest request = consume(confirm.requestId, TodayRequest.Kind.CONFIRM_CLOSE);
+            if (request != null) close(request.taskId);
+        } else if (action instanceof TodayAction.ConfirmEndDay confirm) {
+            TodayRequest request = consume(confirm.requestId, TodayRequest.Kind.CONFIRM_END_DAY);
+            if (request != null) endDay(request);
+        } else if (action instanceof TodayAction.AcknowledgeRequest ack) acknowledgeRequest(ack.requestId);
+        else throw new AssertionError(action.getClass());
+    }
+
+    private void updateOccurrence(TodayAction.Occurrence action) {
+        String id = action.occurrenceId;
+        if (action instanceof TodayAction.CompleteOccurrence) completeOccurrence(id);
+        else if (action instanceof TodayAction.CompleteRemaining) completeRemaining(id);
+        else if (action instanceof TodayAction.Harvest) harvest(id);
+        else if (action instanceof TodayAction.CollectReady)
+            runTodayReward(command(UiCommand.Kind.HARVEST, id),
+                    () -> today.occurrences.collectReadyOccurrence(id));
+        else if (action instanceof TodayAction.UndoOccurrence) undoOccurrence(id);
+        else throw new AssertionError(action.getClass());
+    }
+
+    private void handleStep(TodayAction.Step action) {
+        if (action instanceof TodayAction.CreateStep create) stepDialogs.create(create.occurrenceId);
+        else if (action instanceof TodayAction.RemoveTodayStep remove) removeStep(remove.stepId);
+        else if (action instanceof TodayAction.EditStep edit) stepDialogs.open(edit.stepId);
+        else if (action instanceof TodayAction.FinishStep finish) finishStep(finish.stepId);
+        else if (action instanceof TodayAction.AdvanceStep advance)
+            runTodayAdvance(command(UiCommand.Kind.ADVANCE_TODAY_STEP, advance.stepId), advance.stepId);
+        else if (action instanceof TodayAction.ToggleStep toggle) toggleStep(toggle.stepId, toggle.delayMillis);
+        else throw new AssertionError(action.getClass());
+    }
+
+    private void handleFlow(TodayAction.Flow action) {
+        if (action instanceof TodayAction.StartFlowCandidate start)
+            startFlowCandidate(start.candidateId, start.delayMillis);
+        else if (action instanceof TodayAction.CompleteFlowStep complete)
+            completeFlowStep(complete.runtimeStepId, complete.delayMillis);
+        else if (action instanceof TodayAction.CollectFlow collect) collectFlow(collect.runId);
+        else if (action instanceof TodayAction.AdjustFlowWait wait)
+            adjustFlowWait(wait.runId, wait.waitId, wait.readyAtEpochMillis);
+        else throw new AssertionError(action.getClass());
+    }
+
+    private void controlTimer(TodayAction.Timer action) {
+        if (action instanceof TodayAction.ResumeTimer) resumeTimer(action.timerId);
+        else if (timers != null) {
+            if (action instanceof TodayAction.PauseTimer) timers.pause(action.timerId);
+            else if (action instanceof TodayAction.ResetTimer) timers.reset(action.timerId);
+            else if (action instanceof TodayAction.ObserveTimer) timers.observeCompletion(action.timerId);
+            else throw new AssertionError(action.getClass());
         }
+    }
+
+    private void removeStep(String stepId) {
+        run(command(UiCommand.Kind.ORGANIZE, stepId), () -> {
+            var result = today.removeTodayStep.execute(stepId);
+            if (result == de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.PROTECTED)
+                throw new IllegalArgumentException(texts.text(R.string.error_step_remove_protected));
+            if (result != de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED)
+                throw new IllegalArgumentException(texts.text(R.string.error_step_remove));
+        });
     }
 
     private void publishStepDialog(@Nullable StepDialogDraft draft) {
@@ -329,9 +364,8 @@ public final class TodayViewModel extends ViewModel {
         return RequestSequence.number("today-request-", id);
     }
 
-    private void reduceRepetitionInput(TodayAction action) {
-        if ((action.kind == TodayAction.Kind.SUBMIT_REPETITION || action.kind == TodayAction.Kind.SUBMIT_NEXT_REPETITION)
-                && restTimerBlocks(action.id)) {
+    private void reduceRepetitionInput(TodayAction.Repetition action) {
+        if (action instanceof TodayAction.Submission && restTimerBlocks(action.stepId)) {
             enqueue(TodayRequest.feedback(nextRequestId(), TodayRequest.Kind.INFO,
                     texts.text(R.string.rest_timer_still_running)));
             return;
