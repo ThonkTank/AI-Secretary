@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary;
 
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner;
 import java.util.function.BiConsumer;
@@ -228,8 +229,11 @@ public final class DashboardRenderer {
         }
     }
 
-    public SwipeHeader taskHeader(String key) {
-        return overview == null ? null : (SwipeHeader) overview.header(key);
+    public TaskHeaderActions taskHeader(String key) {
+        if (boundDashboard == null) return null;
+        var row = TaskListProjection.header(boundDashboard, boundCatalog,
+                mounted == NavigationDestination.ALL_TASKS, key);
+        return row == null ? null : new TaskHeaderActions(context, row, key.equals(selectedKey), todayActions);
     }
 
     public void rejectPendingDrop() {

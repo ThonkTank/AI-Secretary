@@ -1,6 +1,8 @@
 # ADR-011: Verbraucherspezifische Today-Präsentationsmodelle
 
-- Status: angenommen
+- Status: angenommen, Stand der Umsetzung siehe [Architekturkarte](architecture-map.md#today-datenfluss).
+  Seit Dezember 2026 bezieht die Kopfzeile ihren Fortschritt direkt aus dem Blatt.
+  Die separate Liste der Schrittflags entfällt.
 - Datum: 2026-08-20
 
 ## Kontext

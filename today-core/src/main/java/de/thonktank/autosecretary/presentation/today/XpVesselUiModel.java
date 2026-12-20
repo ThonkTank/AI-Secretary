@@ -29,6 +29,7 @@ public final class XpVesselUiModel {
     }
 
     public XpVesselUiModel withReady(boolean ready) {
+        if (this.ready == ready) return this;
         return new XpVesselUiModel(reward, done, total, earnedXp, plannedXp, ready,
                 multiplierLabel, breakdownLabel);
     }

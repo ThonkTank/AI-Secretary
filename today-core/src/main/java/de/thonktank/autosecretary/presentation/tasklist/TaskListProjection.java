@@ -4,6 +4,7 @@ import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskPriority;
 import de.thonktank.autosecretary.presentation.today.CalendarEventSnapshot;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
+import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -30,6 +31,14 @@ public final class TaskListProjection {
         this.priority = priority;
         rows = rows(day, catalog, all, priority);
         taskCount = (int) rows.stream().filter(row -> row.key != null).count();
+    }
+
+    /** Resolve menu actions against the filtered list even when the row is outside the viewport. */
+    public static TimelineTaskUiModel header(TodayUiModel day, TaskListCatalog catalog, boolean all, String key) {
+        var task = day.execution(key, all);
+        if (task == null || (catalog != null && !catalog.includes(catalog.definition(task.row.actionTarget))))
+            return null;
+        return task.row;
     }
 
     public boolean matches(TodayUiModel day, TaskListCatalog catalog, boolean all, boolean priority) {

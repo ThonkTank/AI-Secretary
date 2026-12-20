@@ -25,7 +25,7 @@ public final class TodayDialogHost {
     private final StepEditorComposeHostView stepEditor;
     private final TodayViewModel todayViewModel;
     private final TaskManagementActionSink taskManagementActions;
-    private final Function<String, SwipeHeader> taskHeader;
+    private final Function<String, TaskHeaderActions> taskHeader;
     private final Runnable rejectPendingDrop;
     private final Runnable requestTimerPermissions;
     private String handledRequestId;
@@ -33,7 +33,7 @@ public final class TodayDialogHost {
 
     public TodayDialogHost(Activity activity, StepEditorComposeHostView stepEditor,
                            TodayViewModel todayViewModel, TaskManagementActionSink taskManagementActions,
-                           Function<String, SwipeHeader> taskHeader, Runnable rejectPendingDrop,
+                           Function<String, TaskHeaderActions> taskHeader, Runnable rejectPendingDrop,
                            Runnable requestTimerPermissions,
                            Bundle savedState) {
         this.activity = activity;
@@ -79,7 +79,7 @@ public final class TodayDialogHost {
             Toast.makeText(activity, request.message, Toast.LENGTH_LONG).show();
             acknowledgeRequest(request.id);
         } else if (request.kind == TodayRequest.Kind.TASK_MENU) {
-            var header = taskHeader.apply(request.target.item.key());
+            var gestures = taskHeader.apply(request.target.item.key());
             var entries = new ArrayList<SwipeHeader.Action>();
             entries.add(new SwipeHeader.Action(R.string.task_edit,
                     () -> todayViewModel.dispatch(new TodayAction.EditTask(request.id))));
@@ -90,8 +90,8 @@ public final class TodayDialogHost {
                 TaskListControls.choosePriority(activity, TaskId.of(request.target.taskId),
                         taskManagementActions);
             }));
-            if (header != null) {
-                for (var gesture : new SwipeHeader.Action[]{header.right(), header.left()}) {
+            if (gestures != null) {
+                for (var gesture : new SwipeHeader.Action[]{gestures.right, gestures.left}) {
                     if (gesture != null) entries.add(new SwipeHeader.Action(gesture.label(), () -> {
                         acknowledgeRequest(request.id);
                         gesture.perform().run();

@@ -41,7 +41,6 @@ import de.thonktank.autosecretary.data.preferences.FocusStepLimit;
 import de.thonktank.autosecretary.domain.model.RewardBreakdown;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.XpProgress;
-import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusStepUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.RewardTextFormatter;
@@ -537,9 +536,7 @@ public final class TodayInteractionInstrumentationTest {
 
         Harness(TodayInteractionHarnessActivity activity) {
             focus = focus();
-            var row = TimelineTaskUiModel.of(focus.actionTarget, focus.actionTarget.slot, "",
-                    List.of(), focus.overdue, focus.reward);
-            var execution = new TodayUiModel.OpenTask(row, focus);
+            var execution = new TodayUiModel.OpenTask(focus);
             today = TodayUiModel.overview(new XpProgress(0), List.of(), List.of(),
                     List.of(), List.of(), List.of(execution)).select(execution.key(), true);
             coordinator = new TodayCoordinator(today, writes::add, state::set);
@@ -596,10 +593,10 @@ public final class TodayInteractionInstrumentationTest {
                         TodayItemTarget.occurrence("occurrence"), "Routine",
                         TaskSlot.MORNING, true, false))
                 .nextAction("Routine fortsetzen")
-                .steps(steps, 3)
+                .steps(steps)
                 .ongoing(true)
                 .allowDefer(true)
-                .reward(reward, vessel)
+                .vessel(vessel)
                 .build();
     }
 

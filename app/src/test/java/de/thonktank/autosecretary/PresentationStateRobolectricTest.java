@@ -1498,9 +1498,9 @@ public final class PresentationStateRobolectricTest {
         var full = FocusTaskFixtures.task("task", "Routine").occurrence("first")
                 .steps(List.of(FocusTaskFixtures.simpleStep("held", "Morgen", false))).build();
         var later = FocusTaskFixtures.task("task", "Routine").occurrence("second").slot(TaskSlot.EVENING).build();
-        var open = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(visible, ""), visible);
-        var replacement = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(full, ""), full, TODAY, false, true);
-        var extra = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(later, ""), later, TODAY, true);
+        var open = new TodayUiModel.OpenTask(visible);
+        var replacement = new TodayUiModel.OpenTask(full, full.actionTarget.slot, "", TODAY, false, true);
+        var extra = new TodayUiModel.OpenTask(later, later.actionTarget.slot, "", TODAY, true, false);
         var overview = TodayUiModel.overview(new XpProgress(0),
                 List.of(), List.of(), List.of(open), List.of(), List.of(extra, replacement))
                 .withCalendar(DashboardFixtures.calendarEvents());

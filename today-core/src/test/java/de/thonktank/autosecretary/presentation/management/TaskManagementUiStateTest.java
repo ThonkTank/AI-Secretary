@@ -8,7 +8,6 @@ import de.thonktank.autosecretary.presentation.today.TaskActionTarget;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.RewardTextFormatter;
 import de.thonktank.autosecretary.presentation.today.XpVesselUiModel;
-import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 
@@ -115,8 +114,7 @@ public final class TaskManagementUiStateTest {
     private static TodayUiModel.OpenTask execution(TaskActionTarget target) {
         var reward = RewardBreakdown.fromStage(0, 0);
         var vessel = XpVesselUiModel.of(reward, 0, 0, false, new RewardTextFormatter(java.util.Locale.GERMANY));
-        return new TodayUiModel.OpenTask(TimelineTaskUiModel.of(target, target.slot, "", List.of(), false, reward),
-                FocusTaskUiModel.builder(target).reward(reward, vessel).build());
+        return new TodayUiModel.OpenTask(FocusTaskUiModel.builder(target).vessel(vessel).build());
     }
 
     @Test public void sortWeekdayDoesNotHideTodayExecutionCalendarOrAllTemplates() {

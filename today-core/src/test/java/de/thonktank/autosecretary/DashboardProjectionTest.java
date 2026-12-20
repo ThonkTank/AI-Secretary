@@ -100,8 +100,8 @@ public final class DashboardProjectionTest {
         var filtered = new TaskListCatalog(catalog.source, TaskListFilter.defaults().withQuery("other"));
         assertTrue(TaskListProjection.rows(agenda, filtered, false, false).isEmpty());
         assertFalse(all.matches(projection.mapOverview(dashboard, DATE), catalog, true, false));
-        assertThrows(IllegalArgumentException.class, () -> new TodayUiModel.OpenTask(
-                day.openTasks.get(0).row, day.openTasks.get(1).detail));
+        assertSame(day.openTasks.get(0).row, TaskListProjection.header(day, catalog, false, day.openTasks.get(0).key()));
+        assertNull(TaskListProjection.header(day, filtered, false, day.openTasks.get(0).key()));
     }
 
     @Test public void nextDayReleasesBothPlacementAndResumptionWithoutMovingTheDeadline() {

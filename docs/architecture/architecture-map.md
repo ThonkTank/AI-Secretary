@@ -94,6 +94,23 @@ liefert die geordnete Liste aus Kopfzeile und Detail je Ausführung. Eine Auswah
 klappt das Detail an seiner Position auf. Die eigenständige Hülle `FocusTaskView`
 dient nur noch als Testaufbau für Komponenten und Bildvergleiche.
 
+[TodayUiModel.OpenTask](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/today/TodayUiModel.java)
+leitet den [Kartenkopf](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/today/TimelineTaskUiModel.java)
+aus dem Detail der jeweiligen Liste ab. Der Kopf übernimmt Aktionsziel, XP und sichtbaren
+Fortschritt. Er führt keine zweite Schrittliste. Ein verschobener Anzeigeabschnitt ändert
+das ursprüngliche Ziel nicht. Ausgeblendete Zeilen brauchen nur Titel, Abschnitt und
+Wiederherstellungsziel. In „Alle“ bleibt die vollständige Ausführung verfügbar.
+
+Die Teilernte im Blatt kann bereits möglich sein, während der Kopf noch offene Schritte
+zeigt. Eine Aufgabe ohne Schritte ist direkt abschließbar. Bei Abläufen führt ein Wisch
+die einzige Aktion aus, auch wenn nur das Einsammeln in der Laufleiste übrig ist.
+Bei mehreren Aktionen öffnet er das Blatt. Im bereits offenen Blatt entfällt dieser Wisch.
+[TaskHeaderActions](../../app/src/main/java/de/thonktank/autosecretary/ui/today/TaskHeaderActions.java)
+bindet Beschriftung und Ausführung für Wischen, Bedienungshilfen und Menü.
+Das Menü findet sein Ziel über den Ausführungsschlüssel und den aktuellen Katalogfilter,
+auch außerhalb des sichtbaren Ausschnitts. Der Compose-Versuch verwendet dieselbe Bindung.
+[Teilernte und Ablaufaktionen](../../app/src/test/java/de/thonktank/autosecretary/DashboardRewardProjectionTest.java)
+
 `TaskListProjection` erzeugt die Zeilen für Darstellung und Gesten. Ausführungen
 tragen ihr Verschieberecht, Vorlagen ihre Katalogplatzierung. Kalendertermine
 erscheinen nur in der ungefilterten Tagesreihenfolge von „Heute“, jeweils vor

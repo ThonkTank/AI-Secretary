@@ -159,15 +159,15 @@ public final class TodayReducer {
         }
         FocusTaskUiModel updatedFocus = FocusTaskUiModel.builder(focus.actionTarget)
                 .nextAction(focus.nextAction)
-                .steps(steps, focus.remainingSteps)
+                .steps(steps)
                 .ongoing(focus.ongoing)
                 .overdue(focus.overdue)
                 .placementLabel(focus.placementLabel)
                 .allowDefer(focus.allowDefer)
-                .harvestReady(focus.harvestReady)
                 .allowBulkComplete(focus.allowBulkComplete)
                 .backlogCount(focus.backlogCount)
-                .reward(focus.reward, focus.vessel)
+                .chains(focus.chains)
+                .vessel(focus.vessel)
                 .grainLevel(focus.grainLevel)
                 .build();
         return today.withUpdatedFocus(updatedFocus);

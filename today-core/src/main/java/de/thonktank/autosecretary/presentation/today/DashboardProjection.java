@@ -49,17 +49,15 @@ public final class DashboardProjection {
         for (TodayQueue.Entry item : index.queue.visible()) {
             if (!visible.add(item.key())) continue;
             if (item.sheet == null) {
-                TaskRow task = new TaskRow(item.task, today, dashboard, index);
-                choices.add(task.open(item.slot, index, false, false));
+                choices.add(openTask(item.task, item.slot, today, dashboard, index, false, false));
             } else {
                 choices.add(openFlow(item.sheet, item.slot, dashboard, index, false));
             }
         }
-        List<TimelineTaskUiModel> hidden = new ArrayList<>();
+        List<TodayUiModel.HiddenTask> hidden = new ArrayList<>();
         for (TodayQueue.Entry item : index.queue.hidden()) {
-            hidden.add(item.sheet == null
-                    ? new TaskRow(item.task, today, dashboard, index).timeline(item.slot)
-                    : timeline(item.sheet, item.slot));
+            var target = item.sheet == null ? itemTarget(item.task) : TodayItemTarget.flowTaskSheet(item.id);
+            hidden.add(new TodayUiModel.HiddenTask(target, item.title(), item.slot));
         }
         for (var item : dashboard.history) {
             if (item.occurrence == null) continue;
@@ -82,8 +80,8 @@ public final class DashboardProjection {
         for (DashboardTask task : executions) {
             String key = itemTarget(task).key();
             if (visible.contains(key) && !withHeldSteps.contains(key)) continue;
-            TaskRow row = new TaskRow(task, today, dashboard, index);
-            other.add(row.open(task.displaySlot, index, postponed.contains(key), withHeldSteps.contains(key)));
+            other.add(openTask(task, task.displaySlot, today, dashboard, index,
+                    postponed.contains(key), withHeldSteps.contains(key)));
         }
         for (var sheet : dashboard.flowTaskSheets) {
             String key = TodayItemTarget.flowTaskSheet(sheet.placement.id).key();
@@ -95,108 +93,77 @@ public final class DashboardProjection {
 
     private TodayUiModel.OpenTask openFlow(FlowTaskSheet sheet, TaskSlot slot, Dashboard dashboard,
                                            ProjectionIndex index, boolean postponed) {
-        var row = timeline(sheet, slot);
-        return new TodayUiModel.OpenTask(row, focus(sheet, dashboard, index, row.actionTarget),
-                sheet.placement.displayOn, postponed);
+        var detail = focus(sheet, dashboard, index, actionTarget(sheet));
+        return new TodayUiModel.OpenTask(detail, slot, texts.softTime(slot, false),
+                sheet.placement.displayOn, postponed, false);
     }
 
-    /** A row and its expanded card share the action identity, due state and complete ledger reward. */
-    private final class TaskRow {
-        final DashboardTask item;
-        final List<FocusStepUiModel> steps;
-        final TaskActionTarget target;
-        final RewardBreakdown reward;
-        final boolean overdue;
+    private TodayUiModel.OpenTask openTask(DashboardTask item, TaskSlot slot, LocalDate today, Dashboard dashboard,
+                                           ProjectionIndex index, boolean postponed, boolean deferred) {
+        var detail = focus(item, today, dashboard, index);
+        return new TodayUiModel.OpenTask(detail, slot, texts.softTime(slot, item.task.ongoing),
+                item.occurrence == null ? null : item.occurrence.scheduledOn, postponed, deferred);
+    }
 
-        TaskRow(DashboardTask item, LocalDate today, Dashboard dashboard, ProjectionIndex index) {
-            this.item = item;
-            steps = index.steps.forTask(item);
-            Task task = item.task;
-            target = TaskActionTarget.of(task.id.value, itemTarget(item), task.title,
-                    item.displaySlot, task.calendar.recurrence != Recurrence.ONCE, !task.conditionText.isEmpty());
-            ComboProgress combo = dashboard.combos.get(ComboProgress.taskOwner(task.id));
-            long late = RewardPolicy.lateDays(task, item.occurrence, today);
-            overdue = late > 0;
-            reward = item.routine ? RewardPolicy.routine(item.remainingVesselXp, combo)
-                    : RewardPolicy.singleTask(late, combo);
-        }
-
-        TodayUiModel.OpenTask open(TaskSlot slot, ProjectionIndex index, boolean postponed, boolean deferred) {
-            return new TodayUiModel.OpenTask(timeline(slot), focus(index),
-                    item.occurrence == null ? null : item.occurrence.scheduledOn, postponed, deferred);
-        }
-
-        TimelineTaskUiModel timeline(TaskSlot slot) {
-            List<TimelineStepUiModel> progress = new ArrayList<>(steps.size());
-            for (FocusStepUiModel step : steps) progress.add(TimelineStepUiModel.completion(step.isDone()));
-            return TimelineTaskUiModel.of(target, slot,
-                    texts.softTime(slot, item.task.ongoing), progress, overdue, reward);
-        }
-
-        FocusTaskUiModel focus(ProjectionIndex index) {
-            Task task = item.task;
-            int remaining = 0;
-            String next = task.conditionText;
-            int earned = 0;
-            int planned = 0;
-            for (FocusStepUiModel step : steps) {
-                earned += step.earnedXp;
-                planned += step.plannedXp;
-                if (!step.isDone()) {
-                    remaining++;
-                    if (remaining == 1) next = step.title;
-                }
+    private FocusTaskUiModel focus(DashboardTask item, LocalDate today, Dashboard dashboard, ProjectionIndex index) {
+        var steps = index.steps.forTask(item);
+        Task task = item.task;
+        var target = TaskActionTarget.of(task.id.value, itemTarget(item), task.title,
+                item.displaySlot, task.calendar.recurrence != Recurrence.ONCE, !task.conditionText.isEmpty());
+        ComboProgress combo = dashboard.combos.get(ComboProgress.taskOwner(task.id));
+        long late = RewardPolicy.lateDays(task, item.occurrence, today);
+        boolean overdue = late > 0;
+        var reward = item.routine ? RewardPolicy.routine(item.remainingVesselXp, combo)
+                : RewardPolicy.singleTask(late, combo);
+        int remaining = 0;
+        String next = task.conditionText;
+        int earned = 0;
+        int planned = 0;
+        for (FocusStepUiModel step : steps) {
+            earned += step.earnedXp;
+            planned += step.plannedXp;
+            if (!step.isDone()) {
+                remaining++;
+                if (remaining == 1) next = step.title;
             }
-            if (next == null || next.isEmpty())
-                next = steps.isEmpty() ? texts.markDone() : texts.allDone();
-            // Visible water level is deliberately separate from the full ledger reward basis.
-            int visibleEarned = Math.max(0, earned - item.collectedStepXp);
-            planned = Math.max(0, planned - item.collectedStepXp);
-            int done = steps.size() - remaining;
-            return FocusTaskUiModel.builder(target)
-                    .nextAction(next)
-                    .steps(steps, remaining)
-                    .ongoing(task.ongoing)
-                    .overdue(overdue)
-                    .backlogCount(item.backlogCount)
-                    .placementLabel(placementLabel(target.item, index))
-                    .allowDefer(true)
-                    .allowBulkComplete(true)
-                    .harvestReady(!steps.isEmpty() && visibleEarned > 0)
-                    .reward(reward, XpVesselUiModel.quantitative(reward, done, steps.size(),
-                            visibleEarned, planned, !steps.isEmpty() && visibleEarned > 0, index.rewards))
-                    .build();
         }
+        if (next == null || next.isEmpty())
+            next = steps.isEmpty() ? texts.markDone() : texts.allDone();
+        // Visible water level is deliberately separate from the full ledger reward basis.
+        int visibleEarned = Math.max(0, earned - item.collectedStepXp);
+        planned = Math.max(0, planned - item.collectedStepXp);
+        int done = steps.size() - remaining;
+        return FocusTaskUiModel.builder(target)
+                .nextAction(next)
+                .steps(steps)
+                .ongoing(task.ongoing)
+                .overdue(overdue)
+                .backlogCount(item.backlogCount)
+                .placementLabel(placementLabel(target.item, index))
+                .allowDefer(true)
+                .allowBulkComplete(true)
+                .vessel(XpVesselUiModel.quantitative(reward, done, steps.size(),
+                        visibleEarned, planned, !steps.isEmpty() && visibleEarned > 0, index.rewards))
+                .build();
     }
 
     private FocusTaskUiModel focus(FlowTaskSheet sheet, Dashboard dashboard,
                                    ProjectionIndex index, TaskActionTarget target) {
         List<FocusStepUiModel> steps = index.steps.forFlow(sheet);
-        int remaining = steps.size();
         String next = steps.isEmpty() ? texts.allDone() : steps.get(0).title;
         RewardBreakdown reward = RewardPolicy.routine(0, null);
         return FocusTaskUiModel.builder(target)
                 .nextAction(next)
-                .steps(steps, remaining)
+                .steps(steps)
                 .ongoing(false)
                 .overdue(false)
                 .placementLabel(placementLabel(target.item, index))
                 .allowDefer(true)
                 .allowBulkComplete(false)
                 .chains(flowChains(sheet, dashboard, index.rewards))
-                .harvestReady(false)
-                .reward(reward, XpVesselUiModel.quantitative(reward, 0, steps.size(),
+                .vessel(XpVesselUiModel.quantitative(reward, 0, steps.size(),
                         0, plannedXp(steps), false, index.rewards))
                 .build();
-    }
-
-    private TimelineTaskUiModel timeline(FlowTaskSheet sheet, TaskSlot displaySlot) {
-        List<TimelineStepUiModel> steps = new ArrayList<>();
-        for (int index = 0; index < sheet.entries.size(); index++)
-            steps.add(TimelineStepUiModel.completion(false));
-        return TimelineTaskUiModel.of(actionTarget(sheet),
-                displaySlot,
-                texts.softTime(displaySlot, false), steps, false, RewardBreakdown.fromStage(0, 0));
     }
 
     private List<FlowChainUiModel> flowChains(
