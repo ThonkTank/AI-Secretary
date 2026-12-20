@@ -3,7 +3,7 @@
 ## Einstieg nach Aufgabe
 
 - Ändern: [Featurepfade](#featurepfade) · [Schreibgrenzen](#änderungsrechte-und-hintergrundarbeit) · [Zustandsbesitzer](#zustandsbesitz-der-oberflächen).
-- Umbauen: [Soll](#sollarchitektur) · [Roadmap und Arbeitsissue](https://github.com/ThonkTank/AI-Secretary/issues/485#aktive-roadmap-und-übergabe).
+- Umbauen: [Soll](#sollarchitektur) · [Offene Umbauten](https://github.com/ThonkTank/AI-Secretary/issues/485).
 - Verträge: [Produkt](../produktziele.md) · [Tests](teststrategie.md) · [Release](../releasing.md) · [ADR/Historie](README.md).
 
 ## Sollarchitektur
@@ -922,9 +922,8 @@ Die native Monitorprobe öffnet den Ablaufmonitor über die Verwaltung. Sie bric
 
 Der [Compose-Aufgabeneditor](adr-022-compose-presentation.md) erhält den veröffentlichten
 Editorzustand über seinen Host. [ADR-026](adr-026-today-und-shell-state-owner.md) beschreibt
-die Zuständigkeiten von Today und App-Shell. Die
-[Frontend-Modernisierung](frontend-modernization-progress.md) dokumentiert die umgesetzten
-Umstellungen und ihre Prüfungen.
+die Zuständigkeiten von Today und App-Shell. Für Änderungen gelten die
+[Wahl der Oberfläche](#wahl-der-oberfläche) und die [Teststrategie](teststrategie.md).
 
 ## Persistenz
 
