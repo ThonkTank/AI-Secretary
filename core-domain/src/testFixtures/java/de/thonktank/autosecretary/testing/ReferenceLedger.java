@@ -84,7 +84,7 @@ public final class ReferenceLedger {
     }
 
     public Display display() {
-        return new Display(vessel, netHeadXp, collected, vesselXpByStep, displayPlanByStep);
+        return new Display(vessel, collected, vesselXpByStep, displayPlanByStep);
     }
 
     public int stepVesselXp(String stepId) { return vesselXpByStep.getOrDefault(stepId, 0); }

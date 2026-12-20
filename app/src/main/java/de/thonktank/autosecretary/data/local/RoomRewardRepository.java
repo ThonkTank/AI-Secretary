@@ -142,6 +142,12 @@ public final class RoomRewardRepository implements RewardRepository, StepRewardT
         return new RewardLedger.StepBalance(row.xp, row.combo, row.plannedXp);
     }
 
+    @Override public Map<String, Long> historyXp(List<String> ids) {
+        Map<String, Long> result = new HashMap<>();
+        for (var row : idQueries.byId(ids, dao::historyXp)) result.put(row.occurrenceId, row.xp);
+        return result;
+    }
+
     @Override public Map<String, RewardLedger.Display> displayRewards(List<String> occurrenceIds) {
         Map<String, CardTotals> totals = new HashMap<>();
         for (var row : idQueries.byId(occurrenceIds, dao::displayRewards))
@@ -152,13 +158,12 @@ public final class RoomRewardRepository implements RewardRepository, StepRewardT
     }
 
     private static final class CardTotals {
-        long vessel, head, collected;
+        long vessel, collected;
         final Map<String, Integer> earned = new HashMap<>();
         final Map<String, Integer> plans = new HashMap<>();
 
         void add(RewardDao.DisplayRow row) {
             vessel += row.vessel;
-            head += row.head;
             collected += row.collected;
             if (row.stepId == null) return;
             // Keep the ledger's int addition for individual steps, wide sums for the whole vessel.
@@ -167,7 +172,7 @@ public final class RoomRewardRepository implements RewardRepository, StepRewardT
         }
 
         RewardLedger.Display display() {
-            return new RewardLedger.Display(vessel, head, collected, earned, plans);
+            return new RewardLedger.Display(vessel, collected, earned, plans);
         }
     }
 

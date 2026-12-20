@@ -67,7 +67,7 @@ public final class DashboardProjectionTest {
         var placement = new TodayPlacement(OCCURRENCE, "placed", DATE.plusDays(1), TaskSlot.LATER, 0);
         var held = TaskResumption.deferUntil(OCCURRENCE, "held", null, DATE.plusDays(1));
         var dashboard = new Dashboard(0, List.of(task("held", 0), task("placed", 1)), Map.of(),
-                List.of(), List.of(), List.of(placement), Set.of(), List.of(), List.of(held));
+                List.of(), List.of(), List.of(placement), Set.of(), List.of(), List.of(held), List.of());
         var before = projection.mapOverview(dashboard, DATE);
         assertTrue(before.openTasks.isEmpty());
         assertEquals(2, before.otherTasks.size());
@@ -94,6 +94,6 @@ public final class DashboardProjectionTest {
                 TaskBoundKind.FOREVER, null, null, null, DATE, "");
         var occurrence = new Occurrence(name, id, DATE.minusDays(2), TaskSlot.MORNING,
                 OccurrenceState.OPEN, order, null);
-        return new DashboardTask(task, occurrence, List.of(), false);
+        return new DashboardTask(task, occurrence, List.of());
     }
 }

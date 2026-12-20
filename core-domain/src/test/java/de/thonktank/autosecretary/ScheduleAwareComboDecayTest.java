@@ -143,10 +143,8 @@ public final class ScheduleAwareComboDecayTest {
         fixture.repository.execution(fixture.clock).occurrences.completeOccurrence(first.tasks.get(0).occurrence.id);
         de.thonktank.autosecretary.domain.model.Dashboard next =
                 fixture.repository.dashboard().execute(fixture.clock.today());
-        assertEquals(MONDAY.plusDays(1), next.tasks.stream().filter(value -> !value.done)
-                .findFirst().orElseThrow().occurrence.scheduledOn);
-        assertEquals(1, next.tasks.stream().filter(value -> !value.done)
-                .findFirst().orElseThrow().backlogCount);
+        assertEquals(MONDAY.plusDays(1), next.tasks.get(0).occurrence.scheduledOn);
+        assertEquals(1, next.tasks.get(0).backlogCount);
 
         // Completing a later execution must leave the older outstanding date open.
         Occurrence latest = fixture.repository.openOccurrences().stream()

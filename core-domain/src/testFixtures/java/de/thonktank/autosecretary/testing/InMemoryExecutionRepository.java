@@ -605,6 +605,14 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
         return completionLedger(occurrenceId).balance;
     }
 
+    public synchronized Map<String, Long> historyXp(List<String> ids) {
+        Map<String, Long> result = new LinkedHashMap<>();
+        for (var booking : rewardBookings(ids))
+            if (booking.target == RewardBooking.Target.HEAD)
+                result.merge(booking.effectiveOccurrenceId, (long) booking.xpDelta, Long::sum);
+        return result;
+    }
+
     public synchronized Map<String, RewardLedger.Display> displayRewards(List<String> occurrenceIds) {
         Map<String, RewardLedger.Display> result = new LinkedHashMap<>();
         byEffectiveOccurrence(rewardBookings(occurrenceIds))

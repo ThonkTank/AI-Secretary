@@ -53,8 +53,8 @@ public final class WidgetDashboardMapperTest {
                 OccurrenceState.OPEN, 0, null);
         var position = new TodayPlacement(TodayPlacement.Kind.OCCURRENCE, old.id, TODAY, TaskSlot.MORNING, 0);
         Dashboard dashboard = new Dashboard(0, List.of(
-                new DashboardTask(first, earlier, List.of(), false),
-                new DashboardTask(invoice, old, List.of(), false)), Map.of(), List.of(), List.of(), List.of(position));
+                new DashboardTask(first, earlier, List.of()),
+                new DashboardTask(invoice, old, List.of())), Map.of(), List.of(), List.of(), List.of(position));
         var result = mapper.map(AgendaReference.focus(dashboard, TODAY));
         assertEquals("Rechnung", result.focus.title);
         assertEquals("Erste", result.afterTitle);
@@ -71,9 +71,9 @@ public final class WidgetDashboardMapperTest {
                 Collections.singletonList(8));
         Task invoice = task("invoice", "Rechnung bezahlen", 2);
         Dashboard dashboard = new Dashboard(0, Arrays.asList(
-                new DashboardTask(gym, occurrence, Collections.singletonList(step), false),
+                new DashboardTask(gym, occurrence, Collections.singletonList(step)),
                 new DashboardTask(invoice, occurrence(invoice, "invoice-today"),
-                        Collections.emptyList(), false)));
+                        Collections.emptyList())));
 
         WidgetDashboardUiModel result = new WidgetDashboardMapper(
                 new AndroidUiTextProvider(context)).map(AgendaReference.focus(dashboard, TODAY));
