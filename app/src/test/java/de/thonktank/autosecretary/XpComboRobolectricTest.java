@@ -665,8 +665,8 @@ public final class XpComboRobolectricTest {
                 de.thonktank.autosecretary.presentation.DashboardTexts.projection(
                         new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(
                                 ApplicationProvider.getApplicationContext()))
-                        .map(repository.dashboard()
-                                .execute(today), today).focus;
+                        .mapOverview(repository.dashboard()
+                                .execute(today), today).openTasks.get(0).detail;
         assertEquals(12, focus.reward.resultXp);
         assertEquals(12, focus.vessel.earnedXp);
         assertEquals(10, focus.vessel.plannedXp);
@@ -865,7 +865,7 @@ public final class XpComboRobolectricTest {
                     assertFalse(hasAlarm(alarms, previousAlarm));
                     wakeups.incrementAndGet();
                 });
-        var presenter = new DashboardPresenter(clock, commands.loadDashboard,
+        var presenter = new DashboardPresenter(commands.loadDashboard,
                 DashboardTexts.projection(new AndroidUiTextProvider(context)), preparation);
         var assistant = new BundledAssistant(context,
                 new RoomAssistantTaskLookup(database.catalog(), app.catalog.loadAgentTaskCatalog));
@@ -1174,7 +1174,7 @@ public final class XpComboRobolectricTest {
             clock.date = today;
         }
 
-        DashboardPresenter presenter = new DashboardPresenter(clock, commands.loadDashboard,
+        DashboardPresenter presenter = new DashboardPresenter(commands.loadDashboard,
                 DashboardTexts.projection(new AndroidUiTextProvider(ApplicationProvider.getApplicationContext())),
                 new CurrentDayPreparation(clock, commands.loadDashboard, materialization,
                         commands.settlePreviousPartialOccurrences, commands.applyComboDecay,

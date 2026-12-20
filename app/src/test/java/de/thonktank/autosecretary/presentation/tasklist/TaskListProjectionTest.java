@@ -51,8 +51,8 @@ public final class TaskListProjectionTest {
         assertTrue(TaskListProjection.rows(TodayUiModel.empty(), catalog, false, false).isEmpty());
         var all = TaskListProjection.rows(TodayUiModel.empty(), catalog, true, true);
         assertEquals(3, all.size());
-        assertEquals(high.id, all.get(0).definition().task.id);
-        assertTrue(all.stream().allMatch(row -> row.entry() == null));
+        assertEquals(high.id, ((TaskListProjection.Template) all.get(0)).definition.task.id);
+        assertTrue(all.stream().allMatch(TaskListProjection.Template.class::isInstance));
         assertEquals(TaskListDrop.group(all.get(1), true), TaskListDrop.group(all.get(2), true));
         assertFalse(all.get(1).key.equals(all.get(2).key));
         assertFalse(TaskListDrop.movable(all.get(0), false));

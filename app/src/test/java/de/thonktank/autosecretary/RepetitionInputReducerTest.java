@@ -18,7 +18,6 @@ import java.util.Collections;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
-import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.presentation.today.FocusStepUiModel;
 import de.thonktank.autosecretary.presentation.today.RepetitionProgressUiModel;
 
@@ -103,8 +102,7 @@ public final class RepetitionInputReducerTest {
     }
 
     private static TodayUiModel today(FocusTaskUiModel focus) {
-        return new TodayUiModel(new XpProgress(0), focus,
-                Collections.emptyList(), Collections.emptyList());
+        return FocusTaskFixtures.focused(focus);
     }
 
     private static FocusStepListUiModel focus(TodayUiModel today) {

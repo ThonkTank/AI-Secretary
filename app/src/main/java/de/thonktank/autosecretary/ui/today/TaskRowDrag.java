@@ -272,7 +272,9 @@ final class TaskRowDrag {
             Group to = groups.get(owner(anchor));
             int insertion = insertAfter ? to.last + 1 : to.first;
             drop = insertion != from.first && insertion != from.last + 1
-                    || !priority && moving.entry().task.slot != destination.entry().task.slot;
+                    || !priority && moving instanceof TaskListProjection.Execution startRow
+                    && destination instanceof TaskListProjection.Execution endRow
+                    && startRow.task.row.slot != endRow.task.row.slot;
         }
         trace(drop ? "drop" : "return", key);
         stopTracking();

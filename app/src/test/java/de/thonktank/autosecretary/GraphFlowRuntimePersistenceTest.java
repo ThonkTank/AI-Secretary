@@ -860,7 +860,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 de.thonktank.autosecretary.presentation.DashboardTexts.projection(
                         new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(ApplicationProvider.getApplicationContext()));
         Dashboard before = projection();
-        var candidateModel = mapper.map(before, DATE).focus;
+        var candidateModel = mapper.mapOverview(before, DATE).openTasks.get(0).detail;
         assertEquals(3, candidateModel.steps.get(0).grainLevel);
         assertEquals(template, candidateModel.steps.get(0).noteTargetId);
         assertEquals(0, candidateModel.steps.get(0).reward.resultXp);
@@ -869,7 +869,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertTrue(projection().flowTaskSheets.isEmpty());
         now += 100; runtime.activateReady();
         Dashboard after = projection();
-        var ready = mapper.map(after, DATE).focus;
+        var ready = mapper.mapOverview(after, DATE).openTasks.get(0).detail;
         assertNotNull(ready); assertTrue(ready.steps.isEmpty()); assertEquals(1, ready.chains.size());
         assertEquals(runId, ready.chains.get(0).runId); assertTrue(ready.chains.get(0).vessel.ready);
         assertEquals(0, repository.rewards.xp());
@@ -1395,7 +1395,7 @@ public final class GraphFlowRuntimePersistenceTest {
     private String previewLabel(Dashboard dashboard) {
         return de.thonktank.autosecretary.presentation.DashboardTexts.projection(
                 new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(
-                        ApplicationProvider.getApplicationContext())).map(dashboard, DATE).focus.steps.get(0).amountLabel;
+                        ApplicationProvider.getApplicationContext())).mapOverview(dashboard, DATE).openTasks.get(0).detail.steps.get(0).amountLabel;
     }
 
     @Test public void overTargetPreviewReplacesLegacyStepAndSubtractsPaidPrincipalBeforeApplyingTaskCombo() {

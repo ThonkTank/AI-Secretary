@@ -9,7 +9,6 @@ import de.thonktank.autosecretary.presentation.management.TaskManagementAction;
 import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
 import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
 import de.thonktank.autosecretary.presentation.editor.TaskEditorComposeHostView;
-import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
@@ -51,7 +50,6 @@ import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.XpProgress;
-import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.ui.leaf.LeafShape;
 import de.thonktank.autosecretary.ui.leaf.LeafSurface;
 
@@ -524,8 +522,8 @@ public final class UiComponentRobolectricTest {
             var overview = new TodayOverviewView(host.get(), actions::add, new RewardAnchorRegistry());
             host.get().setContentView(overview);
             var task = DashboardFixtures.taskWithSteps();
-            var entry = TimelineItemUiModel.task(FocusTaskFixtures.timeline(task, "", 1));
-            var today = new TodayUiModel(new XpProgress(0), null, List.of(entry), List.of());
+            var today = TodayUiModel.overview(new XpProgress(0), List.of(), List.of(),
+                    List.of(FocusTaskFixtures.open(task)), List.of(), List.of());
             overview.bind(today, DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO));
             ShadowLooper.idleMainLooper();
             View vessel = descendants(overview).stream().filter(XpVesselView.class::isInstance)
@@ -664,9 +662,7 @@ public final class UiComponentRobolectricTest {
         AtomicReference<RepetitionInputState> input =
                 new AtomicReference<>(RepetitionInputState.idle());
         AtomicReference<RepetitionInputReducer.Submission> submitted = new AtomicReference<>();
-        TodayUiModel dashboard = new TodayUiModel(
-                new de.thonktank.autosecretary.domain.model.XpProgress(0),
-                task, Collections.emptyList(), Collections.emptyList());
+        TodayUiModel dashboard = FocusTaskFixtures.focused(task);
         de.thonktank.autosecretary.presentation.today.TodayFeatureState feature =
                 de.thonktank.autosecretary.presentation.today.TodayFeatureState.idle(dashboard);
         RepetitionInputReducer reducer = new RepetitionInputReducer();
@@ -792,8 +788,7 @@ public final class UiComponentRobolectricTest {
     }
 
     private static de.thonktank.autosecretary.presentation.today.TodayScreenState state() {
-        TodayUiModel dashboard = TodayUiModel.compose(
-                DashboardFixtures.fullDashboard(), DashboardFixtures.calendarEvents());
+        TodayUiModel dashboard = DashboardFixtures.fullDashboard().withCalendar(DashboardFixtures.calendarEvents());
         return TodayScreenStateFixtures.today(dashboard);
     }
 

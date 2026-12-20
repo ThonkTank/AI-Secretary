@@ -1442,7 +1442,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 new CalendarInvalidationSource(calendar), new PreferenceInvalidationSource(preferences),
                 TestClockSignals.utc(clock, observer -> () -> { }), Runnable::run);
         AndroidUiTextProvider texts = new AndroidUiTextProvider(context);
-        DashboardPresenter presenter = new DashboardPresenter(clock, useCases.today.loadDashboard,
+        DashboardPresenter presenter = new DashboardPresenter(useCases.today.loadDashboard,
                 DashboardTexts.projection(texts), useCases.currentDay(() -> { }));
         viewModel = new TodayViewModel(useCases.today, useCases.catalog, presenter,
                 calendar, preferences, clock, logger, texts, invalidations, timers, destination -> { }, new SavedStateHandle(),

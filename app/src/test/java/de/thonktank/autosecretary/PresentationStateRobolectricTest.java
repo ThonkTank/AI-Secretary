@@ -67,13 +67,8 @@ import de.thonktank.autosecretary.editor.TaskEditorStateReducer;
 import de.thonktank.autosecretary.editor.EditorStepChange;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.TaskStepId;
 import de.thonktank.autosecretary.domain.model.StepAmount;
-import de.thonktank.autosecretary.domain.model.RestTimerPolicy;
-import de.thonktank.autosecretary.domain.model.StepActivationKind;
-import de.thonktank.autosecretary.domain.model.StepPrescription;
-import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveRequest;
@@ -152,7 +147,7 @@ public final class PresentationStateRobolectricTest {
                     if (failure != null) throw failure;
                     return de.thonktank.autosecretary.domain.model.ComboPolicy.defaults();
                 });
-        presenter = new DashboardPresenter(clock, tasks.today.loadDashboard,
+        presenter = new DashboardPresenter(tasks.today.loadDashboard,
                 DashboardTexts.projection(new AndroidUiTextProvider(context)), tasks.currentDay(() -> { }));
         preferences = new UiPreferences(context, logger);
     }
@@ -423,22 +418,20 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void composerMergesCalendarAndTasksOutsideTheActivity() {
-        TodayUiModel model = TodayUiModel.compose(
-                DashboardFixtures.fullDashboard(), DashboardFixtures.calendarEvents());
+        TodayUiModel model = DashboardFixtures.fullDashboard().withCalendar(DashboardFixtures.calendarEvents());
 
-        assertEquals(5, model.timeline.size());
-        assertEquals("Urlaub", model.timeline.get(0).event.title);
-        assertTrue(model.timeline.stream().filter(item -> item.task != null)
-                .noneMatch(item -> model.completedToday.stream().anyMatch(done ->
-                        done.occurrenceId.equals(item.task.itemId))));
+        var rows = TaskListProjection.rows(model, TaskListCatalog.empty(), false, false);
+        assertEquals(6, rows.size());
+        assertEquals("Urlaub", ((TaskListProjection.Calendar) rows.get(0)).event.title);
+        assertTrue(model.openTasks.stream().noneMatch(item -> model.completedToday.stream()
+                .anyMatch(done -> done.occurrenceId.equals(item.row.itemId))));
         assertEquals(1, model.completedToday.size());
         assertEquals("occurrence-done", model.completedToday.get(0).occurrenceId);
         assertEquals("steps", model.focus.taskId());
     }
 
     @Test public void presentationCollectionsCannotBeMutated() {
-        TodayUiModel model = TodayUiModel.compose(
-                DashboardFixtures.fullDashboard(), DashboardFixtures.calendarEvents());
+        TodayUiModel model = DashboardFixtures.fullDashboard().withCalendar(DashboardFixtures.calendarEvents());
         try {
             model.completedToday.clear();
             fail("completed history must be immutable");
@@ -446,10 +439,10 @@ public final class PresentationStateRobolectricTest {
             assertFalse(model.completedToday.isEmpty());
         }
         try {
-            model.timeline.clear();
-            fail("timeline must be immutable");
+            model.calendar.clear();
+            fail("calendar must be immutable");
         } catch (UnsupportedOperationException expected) {
-            assertFalse(model.timeline.isEmpty());
+            assertFalse(model.calendar.isEmpty());
         }
     }
 
@@ -1228,7 +1221,7 @@ public final class PresentationStateRobolectricTest {
         CalendarRepository calendar = new CalendarRepository(context, clock, new SystemZoneIdProvider(),
                 preferences::calendarPolicy, logger, new AndroidUiTextProvider(context));
         viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor(), calendar);
-        assertTrue(value().today().timeline.isEmpty());
+        assertTrue(value().today().calendar.isEmpty());
         assertEquals(1, provider.queries);
         databaseQueries.clear();
         provider.returnNull = false;
@@ -1236,7 +1229,7 @@ public final class PresentationStateRobolectricTest {
         clock.setTime(LocalTime.of(10, 16));
         clockTick.run();
 
-        assertEquals("Zurück", value().today().timeline.get(0).event.title);
+        assertEquals("Zurück", value().today().calendar.get(0).title);
         assertEquals(2, provider.queries);
         assertTrue(databaseQueries.toString(), databaseQueries.isEmpty());
     }
@@ -1475,9 +1468,9 @@ public final class PresentationStateRobolectricTest {
         var full = FocusTaskFixtures.task("task", "Routine").occurrence("first")
                 .steps(List.of(FocusTaskFixtures.simpleStep("held", "Morgen", false))).build();
         var later = FocusTaskFixtures.task("task", "Routine").occurrence("second").slot(TaskSlot.EVENING).build();
-        var open = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(visible, "", 1), visible);
-        var replacement = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(full, "", 1), full, TODAY, false, true);
-        var extra = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(later, "", 2), later, TODAY, true);
+        var open = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(visible, ""), visible);
+        var replacement = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(full, ""), full, TODAY, false, true);
+        var extra = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(later, ""), later, TODAY, true);
         var overview = TodayUiModel.overview(new XpProgress(0),
                 List.of(), List.of(), List.of(open), List.of(), List.of(extra, replacement))
                 .withCalendar(DashboardFixtures.calendarEvents());
@@ -1485,26 +1478,30 @@ public final class PresentationStateRobolectricTest {
         var today = new TaskListProjection(overview, catalog, false, false);
         var all = new TaskListProjection(overview, catalog, true, false);
         var selected = overview.select(open.key());
-        assertSame(overview.timeline, selected.timeline);
+        assertSame(overview.openTasks, selected.openTasks);
         assertSame(visible, selected.focus);
         assertTrue(today.matches(selected, catalog, false, false));
         assertFalse(today.matches(selected, catalog, true, false));
         assertFalse(today.matches(selected, catalog, false, true));
         assertFalse(today.matches(selected.withCalendar(List.of()), catalog, false, false));
         assertEquals(1, today.taskCount);
-        var row = today.rows.stream().filter(r -> r.execution != null).findFirst().orElseThrow();
-        assertSame(open, row.execution);
+        var row = today.rows.stream().filter(TaskListProjection.Execution.class::isInstance)
+                .map(TaskListProjection.Execution.class::cast).findFirst().orElseThrow();
+        assertSame(open, row.task);
         assertFalse(row.multiple);
         assertNull(overview.select(extra.key()).focus);
         assertEquals(2, all.rows.size());
-        assertSame(replacement, all.rows.get(0).execution);
-        assertSame(replacement.row, all.rows.get(0).entry().task);
+        assertSame(replacement, ((TaskListProjection.Execution) all.rows.get(0)).task);
         assertSame(full, overview.select(open.key(), true).focus);
         assertTrue(TaskListDrop.movable(all.rows.get(0), false));
-        assertSame(extra, all.rows.get(1).execution);
+        assertSame(extra, ((TaskListProjection.Execution) all.rows.get(1)).task);
         assertSame(later, overview.select(extra.key(), true).focus);
         assertFalse(TaskListDrop.movable(all.rows.get(1), false));
-        assertTrue(all.rows.stream().allMatch(r -> r.multiple));
+        assertFalse(TaskListDrop.compatible(all.rows.get(0), all.rows.get(1), false));
+        TaskListDrop.commit(all.rows.get(0), all.rows.get(1), false, false,
+                action -> fail("Only Today executions can anchor a day move"),
+                action -> fail("Day moves cannot change priority"));
+        assertTrue(all.rows.stream().allMatch(r -> r instanceof TaskListProjection.Execution e && e.multiple));
     }
 
     @Test public void taskRowDropUsesExecutionKeysForDayOrderAndDefinitionIdsForPriority() {
@@ -1697,8 +1694,7 @@ public final class PresentationStateRobolectricTest {
 
         assertTrue((value().today().focus != null
                         && "Gemeinsame Wahrheit".equals(value().today().focus.title()))
-                || value().today().timeline.stream().anyMatch(item -> item.task != null
-                        && "Gemeinsame Wahrheit".equals(item.task.title)));
+                || value().today().openTasks.stream().anyMatch(item -> "Gemeinsame Wahrheit".equals(item.row.title)));
         assertTrue(management.state().getValue().content.tasks.stream()
                 .anyMatch(item -> "Gemeinsame Wahrheit".equals(item.task.title)));
         management.onCleared();

@@ -268,7 +268,7 @@ class StepEditorHostRobolectricTest {
             CalendarInvalidationSource(calendar), PreferenceInvalidationSource(preferences),
             TestClockSignals.utc(clock) { TimeSignalSubscription { } }, direct)
         val texts = AndroidUiTextProvider(context)
-        val presenter = DashboardPresenter(clock, tasks.today.loadDashboard,
+        val presenter = DashboardPresenter(tasks.today.loadDashboard,
             DashboardTexts.projection(texts), tasks.currentDay { })
         return TodayViewModel(tasks.today, tasks.catalog, presenter, calendar, preferences, clock,
             logger, texts, invalidations, saved, worker, direct)

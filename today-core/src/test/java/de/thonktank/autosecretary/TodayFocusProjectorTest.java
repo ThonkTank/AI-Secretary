@@ -9,7 +9,6 @@ import java.util.Collections;
 import org.junit.Test;
 
 import de.thonktank.autosecretary.domain.model.RewardBreakdown;
-import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.presentation.today.FocusStepRowMode;
 import de.thonktank.autosecretary.presentation.today.FocusStepUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
@@ -61,7 +60,6 @@ public final class TodayFocusProjectorTest {
     private static TodayUiModel today(FocusStepUiModel... steps) {
         FocusTaskUiModel focus = FocusTaskFixtures.task("task", "Task")
                 .occurrence("occurrence").steps(Arrays.asList(steps)).build();
-        return new TodayUiModel(new XpProgress(0), focus, Collections.emptyList(),
-                Collections.emptyList());
+        return FocusTaskFixtures.focused(focus);
     }
 }

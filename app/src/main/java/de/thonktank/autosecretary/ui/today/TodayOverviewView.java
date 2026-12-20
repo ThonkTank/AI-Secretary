@@ -17,7 +17,6 @@ import de.thonktank.autosecretary.AccessibilityRoles;
 import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.UiStyle;
-import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
@@ -163,29 +162,27 @@ public final class TodayOverviewView extends LinearLayout {
 
     private View bindRow(TaskListProjection.Row projected, int index, View previous, String selected,
                          boolean allDates, TaskManagementActionSink catalogActions) {
-        TimelineItemUiModel item = projected.entry();
-        if (item == null) {
-            var definition = projected.definition();
-            TaskRow template = previous == null ? new TaskRow(false) : (TaskRow) previous;
-            template.bindTemplate(definition, palette, catalogActions);
-            return template;
+        if (projected instanceof TaskListProjection.Template template) {
+            TaskRow row = previous == null ? new TaskRow(false) : (TaskRow) previous;
+            row.bindTemplate(template.definition, palette, catalogActions);
+            return row;
         }
-        if (item.task == null) {
+        if (projected instanceof TaskListProjection.Calendar calendar) {
             CalendarLeafView event = previous == null ? new CalendarLeafView(getContext()) : (CalendarLeafView) previous;
-            event.bind(item.event, palette);
+            event.bind(calendar.event, palette);
             return event;
         }
-        String key = projected.key;
-        var execution = projected.execution;
+        var execution = (TaskListProjection.Execution) projected;
+        var item = execution.task;
+        boolean expanded = execution.key.equals(selected);
         TaskRow task = previous == null ? new TaskRow(false) : (TaskRow) previous;
-        task.setShape(key.equals(selected) ? LEAF : index % 2 == 0 ? REVERSED : FORWARD);
-        task.setRotation(key.equals(selected) ? 0 : index % 2 == 0 ? .5f : -.6f);
-        task.bind(item.task, palette, execution == null ? null : execution.detail, key.equals(selected));
-        if (execution != null) {
-            String qualifier = execution.tomorrow ? getContext().getString(R.string.task_tomorrow) : "";
-            if (projected.multiple) qualifier += (qualifier.isEmpty() ? "" : " · ") + dateAndSlot(allDates ? execution.scheduledOn : null, item.task.actionTarget.slot);
-            if (!qualifier.isEmpty()) task.qualify(qualifier);
-        }
+        task.setShape(expanded ? LEAF : index % 2 == 0 ? REVERSED : FORWARD);
+        task.setRotation(expanded ? 0 : index % 2 == 0 ? .5f : -.6f);
+        task.bind(item.row, palette, item.detail, expanded);
+        String qualifier = item.tomorrow ? getContext().getString(R.string.task_tomorrow) : "";
+        if (execution.multiple) qualifier += (qualifier.isEmpty() ? "" : " · ")
+                + dateAndSlot(allDates ? item.scheduledOn : null, item.row.actionTarget.slot);
+        if (!qualifier.isEmpty()) task.qualify(qualifier);
         return task;
     }
 
@@ -227,28 +224,15 @@ public final class TodayOverviewView extends LinearLayout {
     }
 
     private FocusCardView inlineCard;
-    private FocusTaskView standaloneCard;
 
     public void bindDetails(String key, FocusCardUiModel model, TodayDetailControls controls,
                             EdgeAutoScroller.ScrollHost scrollHost) {
         TaskRow row = (TaskRow) timeline.row(key);
         if (inlineCard != null) inlineCard.setVisibility(model != null && row != null ? VISIBLE : GONE);
-        if (standaloneCard != null) standaloneCard.setVisibility(model != null && row == null ? VISIBLE : GONE);
-        if (model == null) { controls.placeMenu(null); return; }
-        View inactive = row == null ? inlineCard : standaloneCard;
-        if (inactive != null && inactive.getParent() instanceof ViewGroup parent) parent.removeView(inactive);
-        if (row == null) {
-            if (standaloneCard == null) {
-                standaloneCard = new FocusTaskView(getContext(), rewardAnchors, scrollHost);
-                standaloneCard.setId(R.id.dashboard_focus);
-            }
-            attach(this, standaloneCard);
+        if (model == null || row == null) {
             controls.placeMenu(null);
-            attach(this, controls.tools());
-            standaloneCard.bind(model, false, actions);
             return;
         }
-
         if (inlineCard == null) {
             inlineCard = new FocusCardView(getContext(), actions, scrollHost, System::currentTimeMillis);
             inlineCard.setId(R.id.dashboard_focus);

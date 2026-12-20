@@ -26,7 +26,6 @@ import org.junit.runner.RunWith;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -42,6 +41,7 @@ import de.thonktank.autosecretary.data.preferences.FocusStepLimit;
 import de.thonktank.autosecretary.domain.model.RewardBreakdown;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.XpProgress;
+import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusStepUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.RewardTextFormatter;
@@ -538,8 +538,11 @@ public final class TodayInteractionInstrumentationTest {
 
         Harness(TodayInteractionHarnessActivity activity) {
             focus = focus();
-            today = new TodayUiModel(new XpProgress(0), focus,
-                    Collections.emptyList(), Collections.emptyList());
+            var row = TimelineTaskUiModel.of(focus.actionTarget, focus.actionTarget.slot, "",
+                    List.of(), focus.overdue, focus.reward);
+            var execution = new TodayUiModel.OpenTask(row, focus);
+            today = TodayUiModel.overview(new XpProgress(0), List.of(), List.of(),
+                    List.of(), List.of(), List.of(execution)).select(execution.key(), true);
             coordinator = new TodayCoordinator(today, writes::add, state::set);
             state.set(coordinator.state());
             scrollHost = new RecordingScrollHost(activity.getWindow().getDecorView());

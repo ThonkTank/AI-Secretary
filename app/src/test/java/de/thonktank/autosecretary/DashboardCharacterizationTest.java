@@ -12,13 +12,10 @@ import de.thonktank.autosecretary.presentation.management.TaskManagementComposeH
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.presentation.today.CompletedTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
-import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.domain.model.FlowRunSummary;
 import de.thonktank.autosecretary.presentation.today.FlowChainUiModel;
-import de.thonktank.autosecretary.domain.model.TaskId;
 
-import de.thonktank.autosecretary.presentation.today.FocusStepUiModel;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -39,7 +36,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import de.thonktank.autosecretary.calendar.CalendarResult;
 
 import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.timer.TimerManager;
@@ -58,12 +54,13 @@ public final class DashboardCharacterizationTest {
     @Test public void completedTaskIsPartitionedAwayFromFocusAndTimeline() {
         CompletedTaskUiModel done = DashboardFixtures.completedTodayTask();
         FocusTaskUiModel open = DashboardFixtures.overdueTask();
-        TodayUiModel state = new TodayUiModel(new XpProgress(10), open,
-                Collections.emptyList(), Collections.singletonList(done));
+        TodayUiModel state = TodayUiModel.overview(new XpProgress(10), List.of(done), List.of(),
+                List.of(FocusTaskFixtures.open(open)), List.of(), List.of()).select(open.actionTarget.item.key());
 
         assertSame(open, state.focus);
         assertSame(done, state.completedToday.get(0));
-        assertTrue(state.timeline.isEmpty());
+        assertEquals(1, state.openTasks.size());
+        assertSame(open, state.openTasks.get(0).detail);
     }
 
     @Test public void taskActionsUseExplicitTargetMetadata() {
@@ -117,8 +114,8 @@ public final class DashboardCharacterizationTest {
         FlowRunSummary flow = FlowChainFixtures.run("run", "Buntwäsche", FlowChainUiModel.Mode.COUNTDOWN,
                 System.currentTimeMillis() + 60_000L);
         TodayUiModel base = DashboardFixtures.fullDashboard();
-        TodayUiModel withFlow = new TodayUiModel(base.xpProgress, base.focus, base.timeline,
-                base.completedToday, Collections.singletonList(flow));
+        TodayUiModel withFlow = TodayUiModel.overview(base.xpProgress, base.completedToday,
+                List.of(flow), base.openTasks, base.hiddenTasks, base.otherTasks);
         DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.MANAGEMENT, palette),
@@ -143,16 +140,13 @@ public final class DashboardCharacterizationTest {
                 action -> { }, (filter, order) -> { });
         List<CalendarEventSnapshot> events = Collections.singletonList(
                 new CalendarEventSnapshot("12:00", "Termin", java.time.ZonedDateTime.parse("2026-08-17T12:00Z")));
-        TodayUiModel dashboardState = new TodayUiModel(new XpProgress(10), null,
-                java.util.Arrays.asList(
-                        TimelineItemUiModel.task(FocusTaskFixtures.timeline(
-                                DashboardFixtures.recurringTask(), "", 2)),
-                        TimelineItemUiModel.task(FocusTaskFixtures.timeline(
-                                DashboardFixtures.ongoingTask(), "", 3))),
-                Collections.singletonList(DashboardFixtures.completedTodayTask()));
+        TodayUiModel dashboardState = TodayUiModel.overview(new XpProgress(10),
+                List.of(DashboardFixtures.completedTodayTask()), List.of(),
+                List.of(FocusTaskFixtures.open(DashboardFixtures.recurringTask()),
+                        FocusTaskFixtures.open(DashboardFixtures.ongoingTask())), List.of(), List.of());
         DayPalette palette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.AUTO);
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette),
-                TodayScreenStateFixtures.today(TodayUiModel.compose(dashboardState, events)),
+                TodayScreenStateFixtures.today(dashboardState.withCalendar(events)),
                 TaskManagementUiState.empty(), options(palette));
 
         LinearLayout timeline = content.findViewById(R.id.dashboard_timeline);
@@ -201,7 +195,7 @@ public final class DashboardCharacterizationTest {
         var entries = new ArrayList<TodayUiModel.OpenTask>();
         for (int i = 0; i < 1200; i++) {
             var task = i == 0 ? focus : FocusTaskFixtures.task("task-" + i, "Aufgabe " + i).build();
-            entries.add(new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(task, "", i), task));
+            entries.add(FocusTaskFixtures.open(task));
         }
         var day = TodayScreenStateFixtures.today(TodayUiModel.overview(new XpProgress(0),
                 List.of(), List.of(), entries, List.of(), List.of()).select(focus.actionTarget.item.key()));
@@ -247,7 +241,7 @@ public final class DashboardCharacterizationTest {
             renderer.render(shell, TodayScreenStateFixtures.today(closed), catalog, options(palette));
             var reopened = closed.select(focus.actionTarget.item.key());
             renderer.render(shell, TodayScreenStateFixtures.today(reopened), catalog, options(palette));
-            assertSame(day.today().timeline, reopened.timeline);
+            assertSame(day.today().openTasks, reopened.openTasks);
             assertSame(card, content.findViewById(R.id.dashboard_focus));
             assertEquals(List.of("rows=1200"), projections);
             renderer.render(shell, day, catalog.withQuery("kein Treffer"), options(palette));
@@ -265,9 +259,8 @@ public final class DashboardCharacterizationTest {
         DashboardRenderer renderer = new DashboardRenderer(context, scroll, content,
                 action -> { }, action -> { }, "test", new RewardAnchorRegistry(),
                 action -> { }, (filter, order) -> { });
-        TodayUiModel today = new TodayUiModel(new XpProgress(10), null,
-                Collections.emptyList(),
-                Collections.singletonList(DashboardFixtures.completedTodayTask()));
+        TodayUiModel today = TodayUiModel.overview(new XpProgress(10), List.of(DashboardFixtures.completedTodayTask()),
+                List.of(), List.of(), List.of(), List.of());
         DayPalette palette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.AUTO);
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette),

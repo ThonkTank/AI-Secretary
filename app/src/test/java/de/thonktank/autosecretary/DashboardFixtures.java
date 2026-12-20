@@ -10,7 +10,6 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.presentation.today.CompletedTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
-import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.widget.WidgetDashboardUiModel;
 import de.thonktank.autosecretary.widget.WidgetStepUiModel;
@@ -60,14 +59,11 @@ final class DashboardFixtures {
 
     static TodayUiModel fullDashboard() {
         FocusTaskUiModel focus = taskWithSteps();
-        return new TodayUiModel(new XpProgress(120), focus, Arrays.asList(
-                TimelineItemUiModel.task(FocusTaskFixtures.timeline(overdueTask(),
-                        "weiche Zeit", 2_001_000L)),
-                TimelineItemUiModel.task(FocusTaskFixtures.timeline(recurringTask(),
-                        "weiche Zeit", 3_001_000L)),
-                TimelineItemUiModel.task(FocusTaskFixtures.timeline(ongoingTask(),
-                        "weiche Zeit", 4_001_000L))),
-                Collections.singletonList(completedTodayTask()));
+        return TodayUiModel.overview(new XpProgress(120), Collections.singletonList(completedTodayTask()),
+                Collections.emptyList(), Arrays.asList(FocusTaskFixtures.open(focus),
+                        FocusTaskFixtures.open(overdueTask()), FocusTaskFixtures.open(recurringTask()),
+                        FocusTaskFixtures.open(ongoingTask())), Collections.emptyList(), Collections.emptyList())
+                .select(focus.actionTarget.item.key());
     }
 
     static WidgetDashboardUiModel widgetDashboard() {
