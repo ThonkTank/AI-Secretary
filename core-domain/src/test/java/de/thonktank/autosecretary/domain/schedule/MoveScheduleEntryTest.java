@@ -17,7 +17,8 @@ import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.DefinitionCatalog;
+import de.thonktank.autosecretary.domain.repository.ScheduleCatalog;
 import de.thonktank.autosecretary.domain.repository.ScheduleExecutions;
 
 import org.junit.Test;
@@ -74,7 +75,7 @@ public final class MoveScheduleEntryTest {
         store.add(routine, new TaskScheduleEntry("e", routine.id, TaskSlot.EVENING, 1_024));
         store.transactions.inTransaction(() -> {
             var current = new TaskSchedule(store.catalog.scheduleEntries(routine.id));
-            new DefinitionOrder(store.catalog, () -> "unused")
+            new DefinitionOrder(store.definitions, () -> "unused")
                     .sync(routine.id, current.placements(routine.id), TaskDefinition.basic("routine", TaskSlot.MORNING,
                             Recurrence.DAILY, 1, 0, List.of()));
             return null;
@@ -132,7 +133,8 @@ public final class MoveScheduleEntryTest {
 
     /** Focused double: it cannot accidentally provide catalog, template, reward or global reads. */
     private static final class ScheduleDouble {
-        final CatalogRepository catalog = adapter(CatalogRepository.class);
+        final ScheduleCatalog catalog = adapter(ScheduleCatalog.class);
+        final DefinitionCatalog definitions = adapter(DefinitionCatalog.class);
         final ScheduleExecutions today = adapter(ScheduleExecutions.class);
         final TransactionRunner transactions = adapter(TransactionRunner.class);
         final Map<TaskId, Task> tasks = new LinkedHashMap<>();
@@ -195,7 +197,7 @@ public final class MoveScheduleEntryTest {
                 if (value.slot == slot) result.add(value);
             return result;
         }
-        public void putScheduleEntries(List<TaskScheduleEntry> entries) {
+        public void moveScheduleEntries(List<TaskScheduleEntry> entries) {
             assertTrue(inTransaction);
             for (TaskScheduleEntry value : entries) {
                 written.add(value.id);

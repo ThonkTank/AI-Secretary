@@ -107,6 +107,19 @@ public final class TaskDefinition {
             throw new IllegalArgumentException("Die neue Anzahl muss positiv sein.");
     }
 
+    /** Placement and step changes have their own storage and do not move the calendar cursor. */
+    public boolean sameCalendar(TaskDefinition other) {
+        return missedOccurrenceMode == other.missedOccurrenceMode && sameTiming(other, false);
+    }
+
+    boolean sameTiming(TaskDefinition other, boolean ignoreCount) {
+        return recurrence == other.recurrence && intervalDays == other.intervalDays
+                && weekdayMask == other.weekdayMask && boundKind == other.boundKind
+                && Objects.equals(boundUntilOn, other.boundUntilOn) && Objects.equals(boundWeeks, other.boundWeeks)
+                && (ignoreCount || Objects.equals(remainingCount, other.remainingCount))
+                && Objects.equals(deadlineOn, other.deadlineOn);
+    }
+
     public TaskSlot primarySlot() {
         return recurrence == Recurrence.ONCE ? fallbackSlot
                 : TimeOfDay.earliestSlot(timeOfDayMask, fallbackSlot);

@@ -265,10 +265,12 @@ public final class UseCaseRobolectricTest {
         TaskId current = definitions.create(TaskDefinition.basic("Heute", TaskSlot.MIDDAY,
                 Recurrence.DAILY, 1, 0, List.of()));
         LocalDate yesterday = TODAY.minusDays(1);
-        repository.catalog.updateTask(repository.catalog.findTask(old)
-                .afterPlanning(null, 0).withOccurrenceState(true, yesterday, yesterday, true));
-        repository.catalog.updateTask(repository.catalog.findTask(legacy)
-                .afterPlanning(null, 0).withOccurrenceState(true, TODAY, TODAY, true));
+        repository.catalog.archiveOnce(old);
+        repository.catalog.archiveOnce(legacy);
+        repository.catalog.updateCompletion(repository.catalog.findTask(old)
+                .withOccurrenceState(true, yesterday, yesterday, true));
+        repository.catalog.updateCompletion(repository.catalog.findTask(legacy)
+                .withOccurrenceState(true, TODAY, TODAY, true));
         repository.today.insertOccurrence(new Occurrence("past", old, yesterday,
                 OccurrenceState.COMPLETED, 0, yesterday));
         repository.today.insertOccurrence(new Occurrence("open", current, TODAY, TaskSlot.MIDDAY,
@@ -292,8 +294,8 @@ public final class UseCaseRobolectricTest {
         assertEquals(7, now.combos.get("step:original").points);
 
         // A later completion in the task summary must not hide an older dated history row.
-        repository.catalog.updateTask(repository.catalog.findTask(old)
-                .afterPlanning(null, 0).withOccurrenceState(true, TODAY, TODAY, true));
+        repository.catalog.updateCompletion(repository.catalog.findTask(old)
+                .withOccurrenceState(true, TODAY, TODAY, true));
         Dashboard past = repository.dashboard().execute(yesterday);
         assertEquals("past", past.history.get(0).occurrence.id);
         assertFalse(past.combos.containsKey(ComboProgress.taskOwner(old)));
@@ -464,7 +466,7 @@ public final class UseCaseRobolectricTest {
                 repository.catalog.insertTask(task);
                 placements.add(new TaskScheduleEntry("entry-" + i, id, TaskSlot.MORNING, i));
             }
-            repository.catalog.putScheduleEntries(placements);
+            repository.catalog.insertScheduleEntries(placements);
         });
         queries.clear();
         assertTrue(app.today.materializeDue.execute());
@@ -826,7 +828,7 @@ public final class UseCaseRobolectricTest {
                 "Archiv", TaskSlot.MORNING, Recurrence.ONCE, 1, 0,
                 Collections.singletonList("Alt")));
         Task task = repository.catalog.allTasks().get(0);
-        repository.catalog.updateTask(task.withOccurrenceState(true,
+        repository.catalog.updateCompletion(task.withOccurrenceState(true,
                 task.lastScheduledOn, TODAY, task.hasCompletedOccurrence));
 
         repository.definitions(clock, ids).update(task.id,
@@ -911,7 +913,7 @@ public final class UseCaseRobolectricTest {
                 1, 0, true, "Vertrag unterschrieben", false, false, null, null, null,
                 null, 1_024L, false, null, TaskBoundKind.FOREVER, null, null, null, null, "");
         repository.catalog.insertTask(ongoing);
-        repository.catalog.putScheduleEntries(Collections.singletonList(
+        repository.catalog.insertScheduleEntries(Collections.singletonList(
                 new de.thonktank.autosecretary.domain.model.TaskScheduleEntry(
                         "ongoing-schedule", ongoing.id, TaskSlot.LATER, 1_024L)));
         var close = repository.execution(clock).occurrences;

@@ -47,6 +47,10 @@ public final class TaskCalendar {
                 draft.remainingCount, draft.missedOccurrenceMode);
     }
 
+    public TaskCalendar edit(TaskDefinition draft, LocalDate next) {
+        return from(id, kind, draft, next, cadenceAnchorOn);
+    }
+
     TaskCalendar withKind(TaskKind value) {
         return new TaskCalendar(id, value, recurrence, intervalDays, weekdayMask, nextDueOn, cadenceAnchorOn,
                 boundKind, boundUntilOn, boundWeeks, remainingCount, missedOccurrenceMode);

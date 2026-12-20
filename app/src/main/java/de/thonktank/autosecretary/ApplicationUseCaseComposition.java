@@ -17,7 +17,6 @@ import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
 import de.thonktank.autosecretary.data.local.RoomFlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.data.local.RoomFlowGraphRunRepository;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
@@ -88,7 +87,7 @@ final class ApplicationUseCaseComposition {
         this.clock = clock;
         RoomTransactionRunner roomTransactions = new RoomTransactionRunner(database, timers);
         transactions = roomTransactions;
-        CatalogRepository catalogRepository = new RoomCatalogRepository(database);
+        var catalogRepository = new RoomCatalogRepository(database);
         var steps = new RoomExecutionStepRepository(database, transactions);
         var templates = new RoomStepTemplateRepository(database);
         var occurrenceRepository = new RoomOccurrenceRepository(database);

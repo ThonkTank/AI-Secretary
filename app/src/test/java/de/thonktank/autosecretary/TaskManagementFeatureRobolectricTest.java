@@ -85,13 +85,19 @@ public final class TaskManagementFeatureRobolectricTest {
     @Test public void movingOneMultiTimePlacementKeepsTheOtherAndMovesOpenTodayRow() {
         create("Routine", TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList("Schritt"));
         Task task = repository.catalog.allTasks().get(0);
-        repository.catalog.putScheduleEntries(Arrays.asList(
+        repository.catalog.insertScheduleEntries(Arrays.asList(
                 new TaskScheduleEntry(ids.nextId(), task.id, TaskSlot.EVENING, 2_048)));
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         TaskScheduleEntry morning = repository.catalog.scheduleEntries(task.id).stream()
                 .filter(value -> value.slot == TaskSlot.MORNING).findFirst().orElseThrow();
 
-        new MoveScheduleEntry(repository.catalog, repository.today, repository.transactions).execute(move(morning.id, TaskSlot.MIDDAY, null));
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER no_replacement BEFORE INSERT ON task_schedule_entries "
+                + "BEGIN SELECT RAISE(ABORT,'replacement'); END");
+        sql.execSQL("CREATE TRIGGER same_owner BEFORE UPDATE OF id, taskId ON task_schedule_entries "
+                + "BEGIN SELECT RAISE(ABORT,'identity write'); END");
+        new MoveScheduleEntry(repository.catalog, repository.today, repository.transactions)
+                .execute(move(morning.id, TaskSlot.MIDDAY, null));
 
         assertTrue(repository.catalog.scheduleEntries(task.id).stream()
                 .anyMatch(value -> value.slot == TaskSlot.MIDDAY));
@@ -127,6 +133,21 @@ public final class TaskManagementFeatureRobolectricTest {
         }
         new ApplyComboDecay(repository.rewards, repository.transactions, clock).execute(TODAY.plusDays(1));
         assertTrue(repository.rewards.openComboObligations().stream().allMatch(row -> row.slot == TaskSlot.EVENING));
+    }
+
+    @Test public void newPlacementCannotReplaceAnOccupiedSlotOrAnotherTasksIdentity() {
+        var definitions = repository.definitions(clock, ids);
+        var task = definitions.create(TaskDefinition.basic("Erste", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        var other = definitions.create(TaskDefinition.basic("Zweite", TaskSlot.EVENING, Recurrence.DAILY, 1, 0, List.of()));
+        var original = repository.catalog.scheduleEntries(task).get(0);
+        for (var duplicate : List.of(new TaskScheduleEntry("duplicate", task, original.slot, 10),
+                new TaskScheduleEntry(original.id, other, TaskSlot.MIDDAY, 20))) {
+            org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException.class,
+                    () -> repository.catalog.insertScheduleEntries(List.of(duplicate)));
+            assertEquals(task, repository.catalog.findScheduleEntry(original.id).taskId);
+            assertEquals(original.displayOrder, repository.catalog.findScheduleEntry(original.id).displayOrder);
+            assertEquals(2, repository.catalog.scheduleEntries().size());
+        }
     }
 
     @Test public void orderReconciliationGroupsBacklogsAndOnlyWritesChangedOpenRanks() {
@@ -447,12 +468,12 @@ public final class TaskManagementFeatureRobolectricTest {
         Task target = repository.catalog.allTasks().stream()
                 .filter(value -> value.title.equals("Ziel")).findFirst().orElseThrow();
         if (matching) {
-            repository.catalog.putScheduleEntries(Arrays.asList(
+            repository.catalog.insertScheduleEntries(Arrays.asList(
                     new TaskScheduleEntry(ids.nextId(), source.id, TaskSlot.MIDDAY, 2_048),
                     new TaskScheduleEntry(ids.nextId(), target.id, TaskSlot.MIDDAY, 1_024)));
         }
         if (matching && !missingSnapshot) {
-            repository.catalog.putScheduleEntries(Arrays.asList(
+            repository.catalog.insertScheduleEntries(Arrays.asList(
                     new TaskScheduleEntry(ids.nextId(), source.id, TaskSlot.LATER, 2_048),
                     new TaskScheduleEntry(ids.nextId(), target.id, TaskSlot.LATER, 1_024)));
         }
@@ -671,7 +692,7 @@ public final class TaskManagementFeatureRobolectricTest {
                 .findFirst().orElseThrow();
         Task target = repository.catalog.allTasks().stream().filter(value -> value.title.equals("Archiv"))
                 .findFirst().orElseThrow();
-        repository.catalog.updateTask(target.withOccurrenceState(true,
+        repository.catalog.updateCompletion(target.withOccurrenceState(true,
                 target.lastScheduledOn, target.lastCompletedOn, target.hasCompletedOccurrence));
         TaskStepTemplate moving = repository.stepTemplates.templates(source.id).get(0);
 

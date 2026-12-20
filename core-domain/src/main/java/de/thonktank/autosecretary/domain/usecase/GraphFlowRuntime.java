@@ -15,7 +15,7 @@ public final class GraphFlowRuntime implements FlowProgression {
     @Override public boolean canHarvestOccurrence(Occurrence occurrence) {
         return occurrence.kind != OccurrenceKind.FLOW_STEP;
     }
-    private final CatalogRepository catalog;
+    private final TaskReader catalog;
     private final OccurrenceRepository today;
     private final FlowOfferRepository flows;
     private final CapacityReader capacities;
@@ -30,7 +30,7 @@ public final class GraphFlowRuntime implements FlowProgression {
     private final StepCompletion completion;
     private final RewardAccounting rewards;
 
-    public GraphFlowRuntime(CatalogRepository catalog, ExecutionStepRepository steps, OccurrenceRepository today,
+    public GraphFlowRuntime(TaskReader catalog, ExecutionStepRepository steps, OccurrenceRepository today,
                             FlowOfferRepository flows, CapacityReader capacities, FlowGraphDefinitionRepository definitions,
                             FlowGraphRunRepository runs, TransactionRunner transactions,
                             Clock clock, MomentSource moments, IdGenerator ids, RewardAccounting rewards) {

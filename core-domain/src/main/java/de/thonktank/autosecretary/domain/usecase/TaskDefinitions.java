@@ -3,7 +3,7 @@ package de.thonktank.autosecretary.domain.usecase;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.ScheduleCalculator;
 import de.thonktank.autosecretary.domain.model.*;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.DefinitionCatalog;
 import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
 import de.thonktank.autosecretary.domain.repository.OccurrenceReader;
 import de.thonktank.autosecretary.domain.schedule.DefinitionOrder;
@@ -19,14 +19,14 @@ import java.util.function.Function;
 
 /** Writes reusable definitions. Editors and confirmed proposals own their conflict checks and receipts. */
 public final class TaskDefinitions {
-    private final CatalogRepository catalog;
+    private final DefinitionCatalog catalog;
     private final StepTemplateRepository steps;
     private final OccurrenceReader today;
     private final TransactionRunner transactions;
     private final DatedCommands commands;
     private final IdGenerator ids;
 
-    public TaskDefinitions(CatalogRepository catalog, StepTemplateRepository steps, OccurrenceReader today,
+    public TaskDefinitions(DefinitionCatalog catalog, StepTemplateRepository steps, OccurrenceReader today,
                            TransactionRunner transactions, Clock clock, IdGenerator ids) {
         this.catalog = catalog;
         this.steps = steps;
@@ -63,6 +63,10 @@ public final class TaskDefinitions {
         TaskDefinition live = item.definition();
         TaskDefinition edited = baseline == null ? draft : TaskDefinitionMerge.merge(baseline, draft, live);
         apply(List.of(new Edit(item, live, edited)), day);
+    }
+
+    void renameInsideTransaction(Task current, String title) {
+        if (!current.title.equals(title)) catalog.renameTask(current.id, title);
     }
 
     public void delete(TaskId id) {
@@ -144,21 +148,31 @@ public final class TaskDefinitions {
                 order.sync(id, List.of(), definition);
                 created.add(id);
             } else if (change instanceof Edit edit) {
-                Task current = edit.item.task;
-                TaskDefinition draft = edit.draft;
-                if (draft.boundKind != current.calendar.boundKind
-                        || !Objects.equals(draft.remainingCount, current.calendar.remainingCount))
-                    draft.requirePositiveNewLimit();
-                LocalDate next = edit.nextDue(day, lastPlanned.get(current.id));
-                catalog.updateTask(current.editDefinition(draft, current.catalogOrder, next));
-                if (!edit.live.steps.equals(draft.steps))
-                    TaskTemplates.edit(steps, current.id, edit.item.steps, draft.steps, ids);
-                order.sync(current.id, edit.item.schedule, draft);
+                saveEdit(edit, day, lastPlanned.get(edit.item.task.id), order);
             } else if (change instanceof Delete deletion) {
                 catalog.deleteTask(deletion.id);
             }
         }
         return created;
+    }
+
+    private void saveEdit(Edit edit, LocalDate day, LocalDate lastPlanned, DefinitionOrder order) {
+        Task current = edit.item.task;
+        TaskDefinition draft = edit.draft;
+        if (draft.boundKind != current.calendar.boundKind
+                || !Objects.equals(draft.remainingCount, current.calendar.remainingCount))
+            draft.requirePositiveNewLimit();
+
+        renameInsideTransaction(current, draft.title);
+        if (!current.note.equals(draft.note)) catalog.updateNote(current.id, draft.note);
+        if (!Objects.equals(current.estimatedMinutes, draft.estimatedMinutes))
+            catalog.updateEstimate(current.id, draft.estimatedMinutes);
+        LocalDate next = edit.nextDue(day, lastPlanned);
+        if (!edit.live.sameCalendar(draft) || !Objects.equals(current.calendar.nextDueOn, next))
+            catalog.updateCalendar(current.calendar.edit(draft, next), draft.deadlineOn);
+        if (!edit.live.steps.equals(draft.steps))
+            TaskTemplates.edit(steps, current.id, edit.item.steps, draft.steps, ids);
+        order.sync(current.id, edit.item.schedule, draft);
     }
 
     public void setPriority(TaskId id, TaskPriority priority) {

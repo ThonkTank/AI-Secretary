@@ -140,12 +140,20 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
                 StepPrescription.forAmount(StepAmount.none()), "", StepActivationKind.SCHEDULED));
         AgentTaskChangeSet proposal = new AgentTaskChangeSet("append", "Schritt ergänzen", List.of(
                 AgentTaskOperation.update(id, opened.fingerprint, daily(opened.definition.title, appended))));
+        var sqlite = database.getOpenHelper().getWritableDatabase();
+        sqlite.execSQL("CREATE TRIGGER steps_only BEFORE UPDATE ON tasks "
+                + "BEGIN SELECT RAISE(ABORT,'step edit wrote task'); END");
         assertEquals(AgentTaskChangeResult.Status.APPLIED, app.catalog.applyAgentTaskChangeSet.execute(proposal).status);
+        sqlite.execSQL("DROP TRIGGER steps_only");
         List<String> stepIds = repository.stepTemplates.templates(id).stream().map(step -> step.id).toList();
         String placementId = repository.catalog.scheduleEntries(id).get(0).id;
 
         // A metadata-only edit must succeed even if SQLite refuses every template or placement mutation.
-        var sqlite = database.getOpenHelper().getWritableDatabase();
+        sqlite.execSQL("CREATE TRIGGER title_only BEFORE UPDATE OF id, taskKind, priority, recurrence, "
+                + "intervalDays, weekdayMask, ongoing, conditionText, conditionDone, archived, nextDueOn, "
+                + "cadenceAnchorOn, lastScheduledOn, lastCompletedOn, catalogOrder, hasCompletedOccurrence, "
+                + "estimatedMinutes, boundKind, boundUntilOn, boundWeeks, remainingCount, deadlineOn, note, "
+                + "missedOccurrenceMode ON tasks BEGIN SELECT RAISE(ABORT,'unexpected field'); END");
         for (String table : List.of("task_steps", "task_schedule_entries")) {
             for (String operation : List.of("INSERT", "UPDATE", "DELETE")) {
                 sqlite.execSQL("CREATE TRIGGER reject_" + table + "_" + operation + " BEFORE " + operation
@@ -159,6 +167,70 @@ public final class TaskEditorSaveBoundaryRobolectricTest {
         assertEquals(2, stepIds.size());
         assertEquals(placementId, repository.catalog.scheduleEntries(id).get(0).id);
         assertTrue(app.catalog.saveTaskConfiguration.alreadyUpdated("title-edit"));
+    }
+
+    @Test public void changingOnlyTheSlotOrConfirmingTheSameDraftNeverRewritesTheTask() {
+        var base = daily("Lesen", List.of());
+        TaskId id = app.catalog.definitions.create(base);
+        var evening = TaskDefinition.basic("Lesen", TaskSlot.EVENING, Recurrence.DAILY, 1, 0, List.of());
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER no_task_change BEFORE UPDATE ON tasks "
+                + "BEGIN SELECT RAISE(ABORT,'unexpected task write'); END");
+        var save = app.catalog.saveTaskConfiguration;
+        save.updateOnce("slot", id, base, evening);
+        var placement = repository.catalog.scheduleEntries(id).get(0);
+        assertEquals(TaskSlot.EVENING, placement.slot);
+        save.updateOnce("same", id, evening, evening);
+        assertTrue(save.alreadyUpdated("same"));
+        assertEquals(placement.id, repository.catalog.scheduleEntries(id).get(0).id);
+    }
+
+    @Test public void receiptFailureRollsBackEveryEditAndRetryKeepsHistoryAndIdentity() {
+        var base = daily("Lesen", List.of());
+        TaskId id = app.catalog.definitions.create(base);
+        var before = repository.catalog.scheduleEntries(id).get(0);
+        app.today.materializeDue.execute();
+        var occurrence = repository.today.openOccurrence(id);
+        app.today.occurrences.completeOccurrence(occurrence.id);
+        app.catalog.definitions.setPriority(id, TaskPriority.HIGH);
+        var sql = database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TRIGGER protect_task BEFORE UPDATE OF id, taskKind, priority, ongoing, "
+                + "conditionText, conditionDone, archived, cadenceAnchorOn, lastScheduledOn, lastCompletedOn, "
+                + "catalogOrder, hasCompletedOccurrence ON tasks BEGIN SELECT RAISE(ABORT,'protected field'); END");
+        sql.execSQL("CREATE TRIGGER reject_receipt BEFORE INSERT ON task_write_receipts "
+                + "BEGIN SELECT RAISE(ABORT,'receipt failure'); END");
+        day = day.plusDays(2);
+        var draft = new TaskDefinition("Schreiben", 20, TaskSlot.EVENING, Recurrence.INTERVAL, 3, 0,
+                TimeOfDay.EVENING.bit, TaskBoundKind.N_TIMES, null, null, 2, null, "Notiz",
+                MissedOccurrenceMode.ACCUMULATE, List.of());
+        var save = app.catalog.saveTaskConfiguration;
+        assertThrows(RuntimeException.class, () -> save.updateOnce("edit", id, base, draft));
+        assertFalse(save.alreadyUpdated("edit"));
+        var old = repository.catalog.findTask(id);
+        assertEquals(base.title, old.title);
+        assertNull(old.estimatedMinutes);
+        assertEquals("", old.note);
+        assertEquals(Recurrence.DAILY, old.calendar.recurrence);
+        assertEquals(before.id, repository.catalog.scheduleEntries(id).get(0).id);
+
+        sql.execSQL("DROP TRIGGER reject_receipt");
+        save.updateOnce("edit", id, base, draft);
+        var saved = repository.catalog.findTask(id);
+        assertEquals("Schreiben", saved.title);
+        assertEquals("Notiz", saved.note);
+        assertEquals(Integer.valueOf(20), saved.estimatedMinutes);
+        assertEquals(TaskPriority.HIGH, saved.priority);
+        assertEquals(old.lastCompletedOn, saved.lastCompletedOn);
+        assertEquals(day.minusDays(2), saved.calendar.cadenceAnchorOn);
+        assertEquals(day, saved.calendar.nextDueOn);
+        assertEquals(Integer.valueOf(2), saved.calendar.remainingCount);
+        assertEquals(MissedOccurrenceMode.ACCUMULATE, saved.calendar.missedOccurrenceMode);
+        var placement = repository.catalog.scheduleEntries(id).get(0);
+        assertEquals(TaskSlot.EVENING, placement.slot);
+        assertEquals(TaskSlot.MORNING, repository.today.findOccurrence(occurrence.id).slot);
+        save.updateOnce("edit", id, base, draft);
+        assertTrue(save.alreadyUpdated("edit"));
+        assertEquals(placement.id, repository.catalog.scheduleEntries(id).get(0).id);
     }
 
     private static TaskDefinition daily(String title, List<TaskStepDefinition> steps) {

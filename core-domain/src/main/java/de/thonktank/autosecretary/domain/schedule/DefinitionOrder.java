@@ -1,7 +1,7 @@
 package de.thonktank.autosecretary.domain.schedule;
 
 import de.thonktank.autosecretary.domain.model.*;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.DefinitionCatalog;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 
 import java.util.ArrayList;
@@ -15,12 +15,12 @@ import java.util.Map;
  * occurs once, so no later change can remove a position appended by this batch.
  */
 public final class DefinitionOrder {
-    private final CatalogRepository catalog;
+    private final DefinitionCatalog catalog;
     private final IdGenerator ids;
     private final Map<TaskSlot, Long> tails = new EnumMap<>(TaskSlot.class);
     private Long catalogTail;
 
-    public DefinitionOrder(CatalogRepository catalog, IdGenerator ids) {
+    public DefinitionOrder(DefinitionCatalog catalog, IdGenerator ids) {
         this.catalog = catalog;
         this.ids = ids;
     }
@@ -50,6 +50,6 @@ public final class DefinitionOrder {
         }
         for (TaskScheduleEntry removed : existing.values())
             catalog.deleteScheduleEntry(removed.id);
-        if (!additions.isEmpty()) catalog.putScheduleEntries(additions);
+        if (!additions.isEmpty()) catalog.insertScheduleEntries(additions);
     }
 }

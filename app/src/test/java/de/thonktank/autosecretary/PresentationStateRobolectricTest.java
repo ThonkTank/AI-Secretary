@@ -471,7 +471,7 @@ public final class PresentationStateRobolectricTest {
                         "ongoing-a", migratedId, 0, "A"),
                 de.thonktank.autosecretary.testing.StepTestFixtures.template(
                         "ongoing-b", migratedId, 1, "B")));
-        repository.catalog.putScheduleEntries(Collections.singletonList(
+        repository.catalog.insertScheduleEntries(Collections.singletonList(
                 new de.thonktank.autosecretary.domain.model.TaskScheduleEntry(
                         "ongoing-schedule", migratedId, TaskSlot.EVENING, 1_024L)));
         String taskId = repository.catalog.allTasks().get(0).id.value;

@@ -87,7 +87,7 @@ public final class TodayPlacementRoomTest {
                 TaskDefinition definition = TaskDefinition.basic(ids[i], TaskSlot.MORNING,
                         Recurrence.ONCE, 1, 0, List.of());
                 repository.catalog.insertTask(Task.create(taskId, definition, date, i));
-                repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry(
+                repository.catalog.insertScheduleEntries(List.of(new TaskScheduleEntry(
                         "schedule-" + ids[i], taskId, TaskSlot.MORNING, i)));
                 Occurrence row = new Occurrence(ids[i], taskId, date, TaskSlot.MORNING,
                         OccurrenceState.OPEN, i, null);
@@ -224,7 +224,7 @@ public final class TodayPlacementRoomTest {
             for (int i = 0; i < size; i++) {
                 TaskId id = TaskId.of("scale-" + i);
                 repository.catalog.insertTask(Task.create(id, def, date, i));
-                repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry("morning-" + i, id, TaskSlot.MORNING, i)));
+                repository.catalog.insertScheduleEntries(List.of(new TaskScheduleEntry("morning-" + i, id, TaskSlot.MORNING, i)));
                 Occurrence row = new Occurrence("work-" + i, id, date, TaskSlot.MORNING, OccurrenceState.OPEN, i, null);
                 repository.today.insertOccurrence(row);
                 open.add(row);

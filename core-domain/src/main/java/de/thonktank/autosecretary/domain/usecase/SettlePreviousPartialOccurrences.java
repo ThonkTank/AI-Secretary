@@ -6,7 +6,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.TaskReader;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepReader;
 import de.thonktank.autosecretary.domain.repository.OccurrenceReader;
 import de.thonktank.autosecretary.domain.repository.RewardReader;
@@ -24,7 +24,7 @@ import java.util.Set;
 
 /** Idempotently closes and harvests positive work left open across a day boundary. */
 public final class SettlePreviousPartialOccurrences {
-    private final CatalogRepository catalog;
+    private final TaskReader catalog;
     private final ExecutionStepReader steps;
     private final OccurrenceReader today;
     private final RewardReader balances;
@@ -32,7 +32,7 @@ public final class SettlePreviousPartialOccurrences {
     private final DatedCommands commands;
     private final OccurrenceCompletionService completion;
 
-    SettlePreviousPartialOccurrences(CatalogRepository catalog, ExecutionStepReader steps,
+    SettlePreviousPartialOccurrences(TaskReader catalog, ExecutionStepReader steps,
             OccurrenceReader today, RewardReader balances, TransactionRunner transactions,
             DatedCommands commands, OccurrenceCompletionService completion) {
         this.catalog = catalog;

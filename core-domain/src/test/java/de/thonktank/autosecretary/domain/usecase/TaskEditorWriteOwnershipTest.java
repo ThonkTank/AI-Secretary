@@ -30,8 +30,16 @@ public final class TaskEditorWriteOwnershipTest {
                 public List<TaskId> find(Scope scope, String id) { return commits.get(scope.name() + id); }
                 public void record(Scope scope, String id, List<TaskId> created) { commits.put(scope.name() + id, created); }
             });
-    private final MaterializeDueOccurrences plan = new MaterializeDueOccurrences(data.catalog, data.steps,
+    private final MaterializeDueOccurrences plan = new MaterializeDueOccurrences(data, data.steps,
             data.today, data.placements, data.flows, data.transactions, clock, ids);
+
+    @Test public void targetedCatalogOrdersItsOwnRowsEvenWhenTheReaderReturnsAnImmutableSnapshot() {
+        var first = definitions.create(bounded("A", 2));
+        var second = definitions.create(bounded("B", 3));
+        var catalog = new LoadTaskCatalog(data, data.stepTemplates, data.transactions);
+        var selected = catalog.forIds(List.of(second, first));
+        assertEquals(List.of(first, second), selected.items.stream().map(item -> item.task.id).toList());
+    }
 
     @Test public void renamePreservesAnotherAuthorsAddedStepAndConsumedDateEvenAfterReplay() {
         TaskId id = definitions.create(bounded("Alt", 3));
@@ -47,7 +55,7 @@ public final class TaskEditorWriteOwnershipTest {
         assertEquals("Neu", read(id).title);
         assertEquals(Integer.valueOf(2), read(id).remainingCount);
         assertEquals(secondId, read(id).steps.get(1).id);
-        data.catalog.deleteTask(id);
+        data.deleteTask(id);
         save.updateOnce("editor", id, base, titleEdit);
         assertNull(data.findTask(id));
     }
@@ -112,7 +120,7 @@ public final class TaskEditorWriteOwnershipTest {
         plan.execute();
         String occurrenceId = data.today.openOccurrence(id).id;
         TaskDefinition exhausted = read(id);
-        var inventory = new LoadTaskCatalog(data.catalog, data.stepTemplates, data.transactions).execute();
+        var inventory = new LoadTaskCatalog(data, data.stepTemplates, data.transactions).execute();
         assertEquals(Integer.valueOf(0), AgentTaskSnapshot.from(inventory).get(0).definition.remainingCount);
         assertThrows(IllegalArgumentException.class, () -> definitions.create(exhausted));
         assertThrows(IllegalArgumentException.class, () -> AgentTaskOperation.create(exhausted));
@@ -175,7 +183,7 @@ public final class TaskEditorWriteOwnershipTest {
     }
 
     private TaskDefinition read(TaskId id) {
-        return new LoadTaskCatalog(data.catalog, data.stepTemplates, data.transactions).find(id).definition();
+        return new LoadTaskCatalog(data, data.stepTemplates, data.transactions).find(id).definition();
     }
 
     private static TaskDefinition bounded(String title, int count) {
