@@ -44,6 +44,3 @@ Neugestaltung bleiben während der Migration eingefroren.
   mutierende Präsentationsmodelle besitzen.
 - Die frühere Aussage in der Architekturübersicht, Compose sei für das damalige Refactoring
   nicht vorgesehen, bleibt historisch korrekt, gilt aber nicht für diese neue Roadmap.
-
-Die vollständige Sequenz, Gates und Ausnahmen stehen in der
-[Frontend-Modernisierungsroadmap](frontend-modernization-roadmap.md).
