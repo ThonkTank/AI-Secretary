@@ -6,6 +6,7 @@ import androidx.room.Room;
 import androidx.sqlite.db.SimpleSQLiteQuery;
 import androidx.test.core.app.ApplicationProvider;
 
+import de.thonktank.autosecretary.data.local.ComboEntity;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.usecase.ApplyComboDecay;
@@ -44,7 +45,9 @@ public final class ComboDecayRoomTest {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, args) -> {
-                    if (sql.startsWith("UPDATE combo_progress")) comboWrites++;
+                    if (sql.startsWith("UPDATE combo_progress")
+                            || ((sql.startsWith("INSERT") || sql.startsWith("REPLACE"))
+                            && sql.contains("combo_progress"))) comboWrites++;
                     if (!sql.startsWith("SELECT") && !sql.startsWith("WITH")) return;
                     if (sql.contains("FROM combo_progress")) comboReadBinds.add(args.size());
                     if (sql.contains("combo_decay_events")) decayReadBinds.add(args.size());
@@ -62,6 +65,19 @@ public final class ComboDecayRoomTest {
                 Recurrence.ONCE, 1, 0, List.of()));
         app.today.materializeDue.execute();
         return repository.today.openOccurrence(task);
+    }
+
+    @Test public void comboWriteCounterIncludesInsertReplacementAndUpdate() {
+        var task = schedule().taskId;
+        String owner = ComboProgress.stepOwner("counter-probe");
+        var account = new ComboEntity(owner, task.value, "STEP", 3, today.toString());
+        comboWrites = 0;
+        database.rewards().insertCombos(List.of(account));
+        assertEquals(1, comboWrites);
+        database.rewards().putCombo(account);
+        assertEquals(2, comboWrites);
+        assertEquals(1, database.rewards().updateCombo(owner, task.value, "STEP", 2, today.toString()));
+        assertEquals(3, comboWrites);
     }
 
     @Test public void decayBatchesOverdueOwnersAndReadsOnlyAccountsWithMissingDays() {
