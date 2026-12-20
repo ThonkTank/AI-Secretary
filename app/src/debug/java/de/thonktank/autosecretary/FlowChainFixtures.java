@@ -6,6 +6,19 @@ import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.presentation.today.*;
 
 public final class FlowChainFixtures {
+    public static FlowRunSummary summary(FlowGraphRunRecord record, String title, List<FlowRunSummary.Resource> resources) {
+        var run = record.run;
+        List<FlowRunSummary.Step> steps = new ArrayList<>();
+        for (String id : run.graph.stepIds) {
+            var step = run.steps.get(id);
+            boolean started = run.graph.successors(id).stream().anyMatch(next -> run.steps.get(next).actionAtEpochMillis != null);
+            steps.add(new FlowRunSummary.Step(id, step.source.id, step.source.title, step.state, step.actionAtEpochMillis,
+                    step.readyAtEpochMillis, step.earnedTau, step.source.waitAfter, step.chosenDelayMillis, started));
+        }
+        return new FlowRunSummary(run.id, run.taskId, record.slot, title, run.steps.get(run.startStepId).source.title,
+                record.queueOrder, run.alreadyPaidTau, steps, resources);
+    }
+
     public static FlowRunSummary run(String id, String title, FlowChainUiModel.Mode mode, long end) {
         List<String> ids = List.of(id + ":s", id + ":a", id + ":f");
         FlowTileGraph graph = new FlowTileGraph(ids, List.of(new FlowTileGraph.Link(ids.get(0), ids.get(1)),
@@ -25,7 +38,7 @@ public final class FlowChainFixtures {
                     acted ? Math.max(0L, end - 3_600_000) : null, acted ? 10L : 0L));
         }
         FlowGraphRun run = new FlowGraphRun(id, TaskId.of("laundry"), ids.get(0), graph, steps, List.of(), 0, false);
-        return new FlowRunSummary(new FlowGraphRunRecord(run, id, LocalDate.of(2026, 9, 14),
+        return summary(new FlowGraphRunRecord(run, id, LocalDate.of(2026, 9, 14),
                 TaskSlot.MORNING, 0, 0, 0, 0), "Wäsche", List.of());
     }
 
@@ -43,7 +56,7 @@ public final class FlowChainFixtures {
                 60_000L, null, 1_000L, 10L);
         FlowGraphRun run = new FlowGraphRun(id, TaskId.of("laundry"), stepId,
                 new FlowTileGraph(List.of(stepId), List.of()), List.of(step), List.of(), 0, false);
-        FlowRunSummary summary = new FlowRunSummary(new FlowGraphRunRecord(run, id,
+        FlowRunSummary summary = summary(new FlowGraphRunRecord(run, id,
                 LocalDate.of(2026, 9, 17), TaskSlot.MORNING, 0, 0, 0, 0), "Wäsche", List.of());
         return new FlowChainUiModel(summary, Map.of(), new RewardTextFormatter(Locale.GERMANY));
     }

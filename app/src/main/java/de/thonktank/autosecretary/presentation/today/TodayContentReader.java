@@ -1,8 +1,7 @@
 package de.thonktank.autosecretary.presentation.today;
 
 import de.thonktank.autosecretary.calendar.CalendarResult;
-import de.thonktank.autosecretary.presentation.observable.PresentationInvalidation;
-import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationCause;
+import de.thonktank.autosecretary.presentation.observable.DayRefresh;
 
 import java.time.LocalDate;
 import java.util.function.Function;
@@ -38,13 +37,11 @@ final class TodayContentReader {
         return last != null && !isCurrent.test(last);
     }
 
-    void prepare(PresentationInvalidation change) {
+    void prepare(DayRefresh change) {
         LocalDate date = change.getClock() == null ? currentDate.get() : change.getClock().getDate();
         boolean newDay = !date.equals(preparedDate);
-        PresentationInvalidationCause cause = change.getCause();
-        if (newDay || cause != PresentationInvalidationCause.DATABASE) publishedCalendar = null;
-        if (newDay || (cause != PresentationInvalidationCause.CALENDAR &&
-                cause != PresentationInvalidationCause.CALENDAR_POLICY)) {
+        if (newDay || change.getCalendar()) publishedCalendar = null;
+        if (newDay || change.getDashboard()) {
             publishedDashboard = null;
             preparedDate = null;
             LocalDate actualDate = reconcile.get();

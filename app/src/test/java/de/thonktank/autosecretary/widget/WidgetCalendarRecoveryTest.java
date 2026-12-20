@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.widget;
 
+import static de.thonktank.autosecretary.presentation.observable.DayRefresh.refreshWidgetDashboard;
 import static de.thonktank.autosecretary.presentation.observable.PresentationInvalidationCause.*;
 import static de.thonktank.autosecretary.WidgetSizeClassifier.Size.*;
 import static org.junit.Assert.assertEquals;
@@ -62,7 +63,7 @@ public final class WidgetCalendarRecoveryTest {
         }, calendar::loadToday, new WidgetDashboardMapper(texts));
         var presenter = new WidgetPresenter(context);
         var palette = DayPalette.at(time, DayPalette.Mode.AUTO);
-        reader.prepare(INITIAL, DAY, now().toEpochMilli());
+        reader.prepare(refreshWidgetDashboard(INITIAL), DAY, now().toEpochMilli());
         assertNull(presenter.present(reader.loadPrepared(palette, now()), TALL).calendar);
         assertEquals(1, provider.queries);
         provider.returnNull = false;
@@ -71,7 +72,7 @@ public final class WidgetCalendarRecoveryTest {
         for (int tick = 1; tick <= 11; tick++) {
             time = time.plusMinutes(1);
             for (var cause : List.of(CLOCK, WIDGET_HOST, DISPLAY_PREFERENCES)) {
-                reader.prepare(cause, DAY, now().toEpochMilli());
+                reader.prepare(refreshWidgetDashboard(cause), DAY, now().toEpochMilli());
                 var data = reader.loadPrepared(palette, now());
                 assertEquals(tick <= 5 ? "Früh" : "Mittag", presenter.present(data, TALL).calendar.title);
                 assertEquals(tick <= 5 ? "09:05" : "13:00", presenter.present(data, LARGE).calendar.time);
@@ -81,7 +82,7 @@ public final class WidgetCalendarRecoveryTest {
         }
         assertEquals(2, provider.queries);
         zone = ZoneId.of("UTC");
-        reader.prepare(WIDGET_HOST, DAY, now().toEpochMilli());
+        reader.prepare(refreshWidgetDashboard(WIDGET_HOST), DAY, now().toEpochMilli());
         assertEquals("12:00", presenter.present(reader.loadPrepared(palette, now()), TALL).calendar.time);
         assertEquals(3, provider.queries);
         assertEquals(1, reads.get());

@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.presentation.flowruns
 
+import de.thonktank.autosecretary.FlowChainFixtures
 import de.thonktank.autosecretary.FlowRunsScreenState
 import de.thonktank.autosecretary.domain.model.FlowDelayPolicy
 import de.thonktank.autosecretary.domain.model.FlowGraphDefinition
@@ -49,7 +50,7 @@ object FlowRunsComposeFixture {
         val lease = FlowGraphRun.Lease("dryer-lease", "dryer-window", "rack", "wash", "finish",
             2, false, FlowResourceState.ACTIVE)
         return summary(PARALLEL_RUN, "Wäsche", steps, links, listOf(lease),
-            listOf(FlowRunSummary.Resource(lease, "Wäscheständer")))
+            listOf(FlowRunSummary.Resource(lease.resourceId, "Wäscheständer", lease.units, lease.state)))
     }
 
     private fun capacity(): FlowRunSummary {
@@ -60,7 +61,7 @@ object FlowRunsComposeFixture {
         val lease = FlowGraphRun.Lease("shoe-lease", "shoe-window", "rack", "dry-shoes", "dry-shoes",
             1, false, FlowResourceState.PLANNED)
         return summary("shoes", "Schuhe pflegen", steps, listOf(FlowTileGraph.Link("prepare", "dry-shoes")),
-            listOf(lease), listOf(FlowRunSummary.Resource(lease, "Wäscheständer")))
+            listOf(lease), listOf(FlowRunSummary.Resource(lease.resourceId, "Wäscheständer", lease.units, lease.state)))
     }
 
     private fun collectable(): FlowRunSummary {
@@ -90,6 +91,6 @@ object FlowRunsComposeFixture {
         val graph = FlowTileGraph(steps.map { it.id }, links)
         val run = FlowGraphRun(id, TaskId.of(id), steps.first().id, graph, steps, leases, 0, false)
         val record = FlowGraphRunRecord(run, id, LocalDate.of(2026, 12, 31), TaskSlot.MORNING, 0, 0, NOW, NOW)
-        return FlowRunSummary(record, title, resources)
+        return FlowChainFixtures.summary(record, title, resources)
     }
 }

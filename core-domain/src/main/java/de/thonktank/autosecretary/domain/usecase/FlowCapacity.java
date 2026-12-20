@@ -2,14 +2,13 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.FlowGraphRun;
-import de.thonktank.autosecretary.domain.model.FlowGraphRunRecord;
+import de.thonktank.autosecretary.domain.repository.FlowRunReader;
 import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
 import de.thonktank.autosecretary.domain.repository.CapacityReader;
 
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,16 +21,8 @@ final class FlowCapacity {
         for (var resource : resources) totals.put(resource.id, resource.capacity);
     }
 
-    /** Sheets already hold all active runs, including those hidden from the user. */
-    static FlowGraphExecution.Capacity preview(Collection<CapacityResource> resources,
-                                               List<FlowGraphRunRecord> active) {
-        FlowCapacity capacity = new FlowCapacity(resources);
-        for (var record : active) capacity.count(record.run, 1);
-        return new FlowGraphExecution.Capacity(capacity.totals, capacity.used);
-    }
-
-    /** The queue needs only aggregate occupancy of resources demanded by candidate roots. */
-    static FlowGraphExecution.Capacity preview(Collection<CapacityResource> resources, FlowGraphRunRepository runs) {
+    /** Every proposed start sees the same occupancy, including hidden runs. */
+    static FlowGraphExecution.Capacity preview(Collection<CapacityResource> resources, FlowRunReader runs) {
         FlowCapacity capacity = new FlowCapacity(resources);
         if (!resources.isEmpty()) capacity.used.putAll(runs.activeUnitsFor(capacity.totals.keySet()));
         return new FlowGraphExecution.Capacity(capacity.totals, capacity.used);

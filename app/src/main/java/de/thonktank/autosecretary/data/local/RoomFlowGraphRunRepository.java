@@ -3,11 +3,12 @@ package de.thonktank.autosecretary.data.local;
 import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
+import de.thonktank.autosecretary.domain.repository.FlowRunReader;
 import java.util.*;
-import java.util.function.Function;
+import java.util.function.*;
 
 /** Admission, state changes, offers and payment share the caller's Room transaction. */
-public final class RoomFlowGraphRunRepository implements FlowGraphRunRepository {
+public final class RoomFlowGraphRunRepository implements FlowGraphRunRepository, FlowRunReader {
     private final AppDatabase database;
     private final RoomIdQueries ids;
 
@@ -30,6 +31,14 @@ public final class RoomFlowGraphRunRepository implements FlowGraphRunRepository 
         return snapshots(dao().active(taskId.value));
     }
 
+    @Override public List<FlowRunSummary> visibleRuns() {
+        var dao = dao();
+        return assemble(dao.visibleRuns(), row -> row.id, FlowRunMapper.Display::new, (keys, byRun) -> {
+            for (var step : dao.stepStatuses(keys)) byRun.get(step.runId).add(step);
+            for (var claim : dao.resourceStatuses(keys)) byRun.get(claim.runId).add(claim);
+        }, FlowRunMapper.Display::assemble);
+    }
+
     @Override public List<FlowGraphRunRecord> activationCandidates(long now) {
         requireTime(now);
         return snapshots(dao().activationCandidates(now));
@@ -41,16 +50,24 @@ public final class RoomFlowGraphRunRepository implements FlowGraphRunRepository 
 
     private List<FlowGraphRunRecord> snapshots(List<GraphRunEntity> headers) {
         var dao = dao();
-        List<FlowGraphRunRecord> result = new ArrayList<>(headers.size());
-        for (int i = 0; i < headers.size(); i += RoomIdQueries.LIMIT) {
-            var batch = headers.subList(i, Math.min(i + RoomIdQueries.LIMIT, headers.size()));
-            Map<String, FlowRunMapper.Snapshot> byRun = new HashMap<>();
-            for (var row : batch) byRun.put(row.id, new FlowRunMapper.Snapshot());
-            var keys = new ArrayList<>(byRun.keySet());
+        return assemble(headers, row -> row.id, FlowRunMapper.Snapshot::new, (keys, byRun) -> {
             for (var step : dao.steps(keys)) byRun.get(step.runId).add(step);
             for (var edge : dao.edges(keys)) byRun.get(edge.runId).add(edge);
             for (var claim : dao.claims(keys)) byRun.get(claim.runId).add(claim);
-            for (var row : batch) result.add(byRun.get(row.id).assemble(row));
+        }, FlowRunMapper.Snapshot::assemble);
+    }
+
+    /** Header order is authoritative. Hold child rows for at most one SQLite batch at a time. */
+    private static <H, B, R> List<R> assemble(List<H> headers, Function<H, String> id, Supplier<B> builder,
+                                              BiConsumer<List<String>, Map<String, B>> load,
+                                              BiFunction<B, H, R> finish) {
+        List<R> result = new ArrayList<>(headers.size());
+        for (int i = 0; i < headers.size(); i += RoomIdQueries.LIMIT) {
+            var batch = headers.subList(i, Math.min(i + RoomIdQueries.LIMIT, headers.size()));
+            Map<String, B> byRun = new HashMap<>();
+            for (var row : batch) byRun.put(id.apply(row), builder.get());
+            load.accept(new ArrayList<>(byRun.keySet()), byRun);
+            for (var row : batch) result.add(finish.apply(byRun.get(id.apply(row)), row));
         }
         return Collections.unmodifiableList(result);
     }
