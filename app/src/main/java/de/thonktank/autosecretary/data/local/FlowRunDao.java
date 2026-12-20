@@ -22,6 +22,45 @@ public interface FlowRunDao {
     @Query(SELECT_RUN + ACTIVE + " AND taskId=:taskId" + QUEUE)
     List<GraphRunEntity> active(String taskId);
 
+    // A pending root is not yet a running flow. The queue uses the same admission fact.
+    String STARTED = "FROM step_flow_runs r JOIN flow_run_steps seed ON seed.id=r.startStepId ";
+    String VISIBLE = "r.collected=0 AND r.cancelled=0 AND seed.actionAtEpochMillis IS NOT NULL ";
+
+    final class Header {
+        public String id, taskId, slot, taskTitle, seedTitle;
+        public long queueOrder, alreadyPaidTau;
+    }
+
+    @Query("SELECT r.id,r.taskId,r.slot,r.queueOrder,r.alreadyPaidTau,t.title AS taskTitle,seed.text AS seedTitle "
+            + STARTED + "JOIN tasks t ON t.id=r.taskId WHERE " + VISIBLE
+            + "AND t.archived=0 AND t.conditionDone=0 ORDER BY r.queueOrder,r.createdAtEpochMillis,r.id")
+    List<Header> visibleRuns();
+
+    final class StepStatus {
+        public String runId, id, sourceTemplateId, text, state, delayMode;
+        public long earnedTau, defaultDelayMillis;
+        public Long lastUsedDelayMillis, chosenDelayMillis, readyAtEpochMillis, actionAtEpochMillis;
+        public boolean successorStarted;
+    }
+
+    // Only elapsed waits need a successor check. Never transfer edges or prescriptions for display.
+    @Query("SELECT s.runId,s.id,s.sourceTemplateId,s.text,s.state,s.earnedTau,s.delayMode,"
+            + "s.defaultDelayMillis,s.lastUsedDelayMillis,s.chosenDelayMillis,s.readyAtEpochMillis,s.actionAtEpochMillis,"
+            + "CASE WHEN s.state='DONE' AND s.chosenDelayMillis>0 THEN EXISTS ("
+            + "SELECT 1 FROM flow_run_edges e JOIN flow_run_steps n ON n.id=e.targetStepId "
+            + "WHERE e.runId=s.runId AND e.sourceStepId=s.id AND n.actionAtEpochMillis IS NOT NULL) "
+            + "ELSE 0 END AS successorStarted FROM flow_run_steps s WHERE s.runId IN (:ids) ORDER BY s.runId,s.position")
+    List<StepStatus> stepStatuses(List<String> ids);
+
+    final class ResourceStatus {
+        public String runId, resourceId, name, state;
+        public int units;
+    }
+
+    @Query("SELECT c.runId,c.resourceId,p.name,c.state,c.units FROM flow_run_resources c "
+            + "LEFT JOIN capacity_resources p ON p.id=c.resourceId WHERE c.runId IN (:ids) ORDER BY c.runId,c.id")
+    List<ResourceStatus> resourceStatuses(List<String> ids);
+
     // Include restored BLOCKED steps and missing or ambiguous offers. The domain
     // decides which transitions are possible, including any successors due now.
     @Query(SELECT_RUN + ACTIVE + " AND EXISTS ("

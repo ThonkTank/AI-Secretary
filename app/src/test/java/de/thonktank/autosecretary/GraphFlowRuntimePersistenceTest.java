@@ -627,6 +627,32 @@ public final class GraphFlowRuntimePersistenceTest {
         }
     }
 
+    @Test public void reservedStartBlocksBothPreviewsWithoutLoadingItsGraphForDisplay() {
+        TaskId task = training();
+        var offer = repository.flows.findFlowCandidate(candidate(task, "Start"));
+        var engine = new FlowGraphExecution(ids);
+        repository.transactions.inTransaction(() -> {
+            var definition = definitions.find(task);
+            var resource = definition.leases.get(0).resourceId;
+            var capacity = new FlowGraphExecution.Capacity(Map.of(resource, 1), Map.of());
+            var run = engine.settle(engine.snapshot(definition, offer.seedStepId), now, capacity);
+            assertEquals(FlowResourceState.RESERVED, run.leases.get(0).state);
+            runs.insert(offer, run, now);
+            repository.flows.deleteFlowCandidate(offer.id);
+            return null;
+        });
+        String pending = candidate(task, "Start", TaskSlot.EVENING);
+        var reads = readsDuring(() -> {
+            var dashboard = projection();
+            assertTrue(dashboard.flowRuns.isEmpty());
+            assertTrue(dashboard.flowTaskSheets.isEmpty());
+            assertTrue(repository.dashboard().agenda(DATE).items.isEmpty());
+        });
+        assertEquals(2, reads.stream().filter(sql -> sql.contains("SUM(units)")).count());
+        assertFalse(reads.stream().anyMatch(sql -> sql.contains("flow_run_edges") || sql.contains("sourceTemplateId")));
+        assertEquals(GraphFlowRuntime.Status.CAPACITY_UNAVAILABLE, runtime.start(pending, null).status);
+    }
+
     @Test public void repeatedStartsStayDistinctAndRecheckSharedCapacityAfterEveryCommit() {
         TaskId task = training();
         List<String> ids = new ArrayList<>();
@@ -1432,12 +1458,15 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(runId, monitor.get(0).id);
         assertEquals("Training", monitor.get(0).taskTitle);
         assertEquals("Bank", monitor.get(0).resources.get(0).name);
+        assertEquals(3, queries.size());
         for (var query : queries) {
             String sql = query.getSql();
             assertFalse(sql, sql.contains("flow_candidates") || sql.contains("flow_task_sheet_placements"));
-            if (sql.contains("FROM tasks") || sql.contains("FROM capacity_resources"))
-                assertEquals(sql, 1, query.getArgCount());
+            assertFalse(sql, sql.contains("SELECT *") || sql.contains("sourceLeaseId")
+                    || sql.contains("note") || sql.contains("plannedReps"));
         }
+        assertEquals(1, queries.get(1).getArgCount());
+        assertEquals(1, queries.get(2).getArgCount());
     }
 
     @Test public void dashboardReadsCandidateAndFutureRunCombosAndOnlyReferencedResources() {
@@ -1606,9 +1635,11 @@ public final class GraphFlowRuntimePersistenceTest {
         measuredThread = Thread.currentThread();
         measuredReads = new ArrayList<>();
         assertEquals(10, app.flows.loadFlowRuns.execute().size());
-        var taskReads = measuredReads.stream().filter(q -> q.getSql().contains("FROM tasks")).toList();
-        assertEquals(1, taskReads.size());
-        assertEquals(1, taskReads.get(0).getArgCount());
+        assertEquals(3, measuredReads.size());
+        assertTrue(measuredReads.get(0).getSql().contains("JOIN tasks"));
+        assertEquals(0, measuredReads.get(0).getArgCount());
+        assertEquals(10, measuredReads.get(1).getArgCount());
+        assertEquals(10, measuredReads.get(2).getArgCount());
         assertFalse(measuredReads.stream().anyMatch(q -> q.getSql().contains("reward_bookings")
                 || q.getSql().contains("combo_progress") || q.getSql().contains("repetition_results")));
         measuredReads.clear();

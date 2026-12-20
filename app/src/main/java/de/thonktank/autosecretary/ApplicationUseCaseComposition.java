@@ -19,7 +19,6 @@ import de.thonktank.autosecretary.data.local.RoomFlowGraphRunRepository;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
-import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
 import de.thonktank.autosecretary.domain.repository.FlowOfferRepository;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
 import de.thonktank.autosecretary.domain.steps.TransferTaskSteps;
@@ -98,8 +97,7 @@ final class ApplicationUseCaseComposition {
 
         FlowGraphDefinitionRepository definitions =
                 new RoomFlowGraphDefinitionRepository(database, templates);
-        FlowGraphRunRepository graphRuns =
-                new RoomFlowGraphRunRepository(database);
+        var graphRuns = new RoomFlowGraphRunRepository(database);
         var rewards = new RewardAccounting(catalogRepository, rewardRepository, policies);
         GraphFlowRuntime flowRuntime =
                 new GraphFlowRuntime(catalogRepository,
@@ -150,7 +148,7 @@ final class ApplicationUseCaseComposition {
                         templates, capacities, definitions, transactions),
                 new SaveFlowGraph(catalogRepository,
                         templates, capacities, definitions, taskDefinitions, ids),
-                new LoadFlowRuns(graphRuns, catalogRepository, capacities, transactions));
+                new LoadFlowRuns(graphRuns, transactions));
     }
 
     CurrentDayPreparation currentDay(Runnable rescheduleWake) {

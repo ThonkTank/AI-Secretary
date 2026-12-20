@@ -92,16 +92,11 @@ public final class FlowGraphRun {
     }
 
     public long uncollectedTau() {
-        return uncollectedFrom(earnedTau());
+        return collected || cancelled ? 0L : outstanding(earnedTau(), alreadyPaidTau);
     }
 
-    /** Completion replaces the snapshot value, including any migrated partial progress. */
-    public long uncollectedAfter(Step action, long finalStepTau) {
-        return uncollectedFrom(Math.addExact(earnedTau() - action.earnedTau, finalStepTau));
-    }
-
-    private long uncollectedFrom(long total) {
-        return collected || cancelled ? 0L : Math.max(0L, total - alreadyPaidTau);
+    static long outstanding(long total, long paid) {
+        return Math.max(0L, total - paid);
     }
 
     /** Stable ledger identity; storage inserts it and the resulting run in the same transaction. */
@@ -130,16 +125,18 @@ public final class FlowGraphRun {
     public boolean canAdjustWait(String stepId) {
         if (collected || cancelled) return false;
         Step step = steps.get(stepId);
-        if (step == null) return false;
-        if (step.state == State.WAITING_TIME) return true;
-        if (step.state != State.DONE || step.chosenDelayMillis == null || step.chosenDelayMillis == 0L)
-            return false;
-        // Every started step requires all predecessors DONE (checked in the constructor).
-        // If any descendant has acted, at least one direct successor has acted.
+        if (step == null || !adjustableWait(step.state, step.chosenDelayMillis)) return false;
+        // Every started descendant requires a started direct successor on its path.
         for (String next : graph.successors(stepId))
             if (steps.get(next).actionAtEpochMillis != null) return false;
         return true;
     }
+
+    static boolean adjustableWait(State state, Long chosenDelayMillis) {
+        return state == State.WAITING_TIME || (state == State.DONE && chosenDelayMillis != null && chosenDelayMillis > 0);
+    }
+
+    static String waitId(String stepId) { return "flow-wait:" + stepId; }
 
     public static final class Step {
         public final String id;
@@ -177,7 +174,7 @@ public final class FlowGraphRun {
         }
 
         /** One wait per runtime step; never addressed by the ambiguous run ID. */
-        public String waitId() { return "flow-wait:" + id; }
+        public String waitId() { return FlowGraphRun.waitId(id); }
     }
 
     public static final class Lease {

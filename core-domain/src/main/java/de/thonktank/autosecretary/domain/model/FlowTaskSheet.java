@@ -42,10 +42,10 @@ public final class FlowTaskSheet {
         public static String actionTitle(String seed, String step) { return seed + ": " + step; }
         public static String collectionTitle(String seed) { return seed + ": Tau einsammeln"; }
 
-        public static Entry action(FlowRunSummary summary, FlowGraphRun.Step step,
+        public static Entry action(FlowRunSummary summary, FlowRunSummary.Step step,
                                    OccurrenceStep occurrence, Long finalTau) {
-            return new Entry(Kind.RUN_STEP, step.id, actionTitle(summary.seedTitle, step.source.title),
-                    summary.queueOrder, null, occurrence, summary, step.source.waitAfter, finalTau);
+            return new Entry(Kind.RUN_STEP, step.id, actionTitle(summary.seedTitle, step.title),
+                    summary.queueOrder, null, occurrence, summary, step.waitAfter, finalTau);
         }
 
         public static Entry collection(FlowRunSummary summary) {

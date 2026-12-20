@@ -3,11 +3,9 @@ package de.thonktank.autosecretary.domain.model;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
-/** Read model for the compact running strip and the functional run overview. */
+/** A started, active run in the monitor and on today's sheets. No executable graph. */
 public final class FlowRunSummary {
-    /** Every actionable/waiting branch is represented; IDs refer to the frozen execution. */
     public static final class Step {
         public final String id;
         public final String waitId;
@@ -18,74 +16,85 @@ public final class FlowRunSummary {
         public final FlowGraphRun.State state;
         public final Long readyAtEpochMillis;
         public final boolean canAdjustWait;
+        public final FlowDelayPolicy waitAfter;
 
-        public Step(FlowGraphRun.Step step, boolean canAdjustWait) {
-            id = step.id; waitId = step.waitId(); title = step.source.title;
-            sourceTemplateId = step.source.id;
-            actionAtEpochMillis = step.actionAtEpochMillis; earnedTau = step.earnedTau;
-            state = step.state;
-            readyAtEpochMillis = step.readyAtEpochMillis;
-            this.canAdjustWait = canAdjustWait;
+        public Step(String id, String sourceTemplateId, String title, FlowGraphRun.State state,
+                    Long actionAtEpochMillis, Long readyAtEpochMillis, long earnedTau,
+                    FlowDelayPolicy waitAfter, Long chosenDelayMillis, boolean successorStarted) {
+            this.id = id;
+            waitId = FlowGraphRun.waitId(id);
+            this.sourceTemplateId = sourceTemplateId;
+            this.title = title;
+            this.state = state;
+            this.actionAtEpochMillis = actionAtEpochMillis;
+            this.readyAtEpochMillis = readyAtEpochMillis;
+            this.earnedTau = earnedTau;
+            this.waitAfter = waitAfter;
+            canAdjustWait = !successorStarted && FlowGraphRun.adjustableWait(state, chosenDelayMillis);
         }
     }
+
     public static final class Resource {
         public final String id;
         public final String name;
         public final int units;
         public final FlowResourceState state;
 
-        public Resource(FlowGraphRun.Lease lease, String name) {
-            this.id = lease.resourceId;
-            this.name = name;
-            this.units = lease.units;
-            this.state = lease.state;
+        public Resource(String id, String name, int units, FlowResourceState state) {
+            this.id = id;
+            this.name = name == null ? "Entfernte Kapazität" : name.trim();
+            this.units = units;
+            this.state = state;
         }
     }
 
     public final String id;
     public final TaskId taskId;
+    public final TaskSlot slot;
     public final String taskTitle;
     public final String seedTitle;
     public final Long readyAtEpochMillis;
     public final long queueOrder;
     public final List<Resource> resources;
     public final List<Step> steps;
+    public final List<Step> available;
     public final boolean collectionAvailable;
     public final long uncollectedTau;
+    private final long earnedTau;
+    private final long alreadyPaidTau;
 
-    /** A candidate blocked on capacity has not yet started a background run. */
-    public static boolean isVisible(FlowGraphRun run, Task task) {
-        // The frozen graph has exactly one root. Every other action requires that root to be done.
-        return task != null && !task.archived && !task.conditionDone
-                && run.steps.get(run.startStepId).actionAtEpochMillis != null;
-    }
-
-    public static FlowRunSummary from(FlowGraphRunRecord record, Task task,
-                                      Map<String, CapacityResource> resources) {
-        List<Resource> claims = new ArrayList<>();
-        for (FlowGraphRun.Lease lease : record.run.leases) {
-            CapacityResource resource = resources.get(lease.resourceId);
-            claims.add(new Resource(lease, resource == null ? "Entfernte Kapazität" : resource.name));
-        }
-        return new FlowRunSummary(record, task.title, claims);
-    }
-
-    public FlowRunSummary(FlowGraphRunRecord record, String taskTitle, List<Resource> resources) {
-        FlowGraphRun run = record.run;
-        FlowGraphRun.Step seed = run.steps.get(run.startStepId);
-        this.id = run.id;
-        this.taskId = run.taskId;
-        this.taskTitle = taskTitle;
-        this.seedTitle = seed.source.title;
-        List<Step> states = new ArrayList<>();
-        for (String stepId : run.graph.stepIds) {
-            states.add(new Step(run.steps.get(stepId), run.canAdjustWait(stepId)));
-        }
-        this.steps = Collections.unmodifiableList(states);
-        this.collectionAvailable = run.collectionAvailable();
-        this.uncollectedTau = run.uncollectedTau();
-        this.queueOrder = record.queueOrder;
+    public FlowRunSummary(String id, TaskId taskId, TaskSlot slot, String taskTitle, String seedTitle,
+                          long queueOrder, long alreadyPaidTau, List<Step> steps, List<Resource> resources) {
+        this.id = id;
+        this.taskId = taskId;
+        this.slot = slot;
+        this.taskTitle = TaskTitle.requireValid(taskTitle);
+        this.seedTitle = seedTitle;
+        this.queueOrder = queueOrder;
+        this.alreadyPaidTau = alreadyPaidTau;
+        this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
         this.resources = Collections.unmodifiableList(new ArrayList<>(resources));
-        this.readyAtEpochMillis = run.nextReadyAt();
+        if (steps.isEmpty()) throw new IllegalArgumentException("A started run needs its frozen steps");
+        List<Step> actions = new ArrayList<>();
+        long total = 0;
+        Long next = null;
+        boolean done = true;
+        for (Step step : steps) {
+            total = Math.addExact(total, step.earnedTau);
+            if (step.state == FlowGraphRun.State.AVAILABLE) actions.add(step);
+            if (step.state != FlowGraphRun.State.DONE) done = false;
+            if (step.readyAtEpochMillis != null && (next == null || step.readyAtEpochMillis < next))
+                next = step.readyAtEpochMillis;
+        }
+        available = Collections.unmodifiableList(actions);
+        collectionAvailable = done;
+        earnedTau = total;
+        uncollectedTau = FlowGraphRun.outstanding(total, alreadyPaidTau);
+        readyAtEpochMillis = next;
+    }
+
+    /** Completion replaces the snapshot value, including any migrated partial progress. */
+    public long uncollectedAfter(Step action, long finalStepTau) {
+        return FlowGraphRun.outstanding(Math.addExact(earnedTau - action.earnedTau, finalStepTau), alreadyPaidTau);
     }
 }
