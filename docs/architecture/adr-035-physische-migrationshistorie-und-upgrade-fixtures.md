@@ -118,6 +118,4 @@ Korpus wird nicht pauschal über alle Android-Versionen kreuzmultipliziert.
 Zum ursprünglichen Entscheidungszeitpunkt war das Zielschema 24. Seitdem folgt das Zielschema
 der Probe `DatabaseContract.VERSION` des jeweils gebauten Kandidaten. Den
 operativen, datenbewahrenden Gerätepfad beschreibt das
-[Signing- und Recovery-Runbook](../signing-and-recovery.md); die phasenweise Herleitung steht in
-der [Migrationssicherheits-Roadmap](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/database-migration-safety-roadmap.md) und ihrem
-[Ausführungsprotokoll](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/database-migration-safety-execution.md).
+[Signing- und Recovery-Runbook](../signing-and-recovery.md).
