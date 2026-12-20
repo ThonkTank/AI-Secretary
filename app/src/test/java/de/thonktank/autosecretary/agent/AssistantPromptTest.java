@@ -7,17 +7,8 @@ import androidx.test.core.app.ApplicationProvider;
 import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.data.local.*;
 import de.thonktank.autosecretary.domain.model.*;
-import de.thonktank.autosecretary.domain.usecase.ApplyAgentTaskChangeSet;
-import de.thonktank.autosecretary.domain.usecase.TaskDefinitions;
-import de.thonktank.autosecretary.domain.usecase.IdGenerator;
+import de.thonktank.autosecretary.AssistantRoomFixture;
 import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
-import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
-import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
-import de.thonktank.autosecretary.domain.usecase.FlowProgression;
-import de.thonktank.autosecretary.domain.usecase.RewardAccounting;
-import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
-import de.thonktank.autosecretary.domain.usecase.TodayExecution;
-import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +27,7 @@ public class AssistantPromptTest {
     private int dayReads;
     private final List<TaskId> loaded = new ArrayList<>();
     private AppDatabase database;
+    private AssistantRoomFixture app;
     private RoomCatalogRepository tasks;
     private AssistantTaskLookup lookup;
 
@@ -43,11 +35,10 @@ public class AssistantPromptTest {
         Context context = ApplicationProvider.getApplicationContext();
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries().build();
         tasks = new RoomCatalogRepository(database);
-        var transactions = new RoomTransactionRunner(database);
-        var catalog = new LoadTaskCatalog(tasks, new RoomStepTemplateRepository(database), transactions);
+        app = new AssistantRoomFixture(database, DATE);
         lookup = new RoomAssistantTaskLookup(database.catalog(), new LoadAgentTaskCatalog(ids -> {
             loaded.addAll(ids);
-            return catalog.forIds(ids);
+            return app.catalog.loadTaskCatalog.forIds(ids);
         }));
     }
 
@@ -223,21 +214,9 @@ public class AssistantPromptTest {
     }
 
     @Test public void largeExistingTaskCanBeRenamedAndExtendedAfterProposalPersistence() throws Exception {
-        var transactions = new RoomTransactionRunner(database);
-        var steps = new RoomExecutionStepRepository(database, transactions);
-        var templates = new RoomStepTemplateRepository(database);
+        var steps = new RoomExecutionStepRepository(database, app.transactions);
         var today = new RoomOccurrenceRepository(database);
         var rewards = new RoomRewardRepository(database);
-        var clock = new de.thonktank.autosecretary.Clock() {
-            @Override public LocalDate today() { return DATE; }
-            @Override public java.time.LocalTime time() { return java.time.LocalTime.NOON; }
-        };
-        var sequence = new java.util.concurrent.atomic.AtomicInteger();
-        IdGenerator ids = () -> "large-" + sequence.incrementAndGet();
-        var writer = new TaskDefinitions(tasks, templates, today, transactions, clock, ids);
-        var catalog = new LoadTaskCatalog(tasks, templates, transactions);
-        var apply = new ApplyAgentTaskChangeSet(writer,
-                new LoadAgentTaskCatalog(catalog::forIds), new RoomTaskWriteReceipts(database.catalog()));
 
         List<TaskStepDefinition> definitions = new ArrayList<>();
         for (int i = 0; i < 101; i++) {
@@ -250,20 +229,16 @@ public class AssistantPromptTest {
             definitions.add(new TaskStepDefinition(null, i, i == 0 ? "a".repeat(241) : "Schritt " + i,
                     0, 0, prescription, "Notiz " + i, StepActivationKind.SCHEDULED));
         }
-        TaskId id = writer.create(new TaskDefinition("Routine", 30, TaskSlot.MORNING, Recurrence.DAILY,
+        TaskId id = app.catalog.definitions.create(new TaskDefinition("Routine", 30, TaskSlot.MORNING, Recurrence.DAILY,
                 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER, null, null, null, null,
                 "Aufgabennotiz", definitions));
-        var placements = new RoomTodayPlacementRepository(database.todayPlacements());
-        new MaterializeDueOccurrences(tasks, steps, today, placements,
-                new RoomFlowOfferRepository(database), transactions, clock, ids).execute();
+        app.today.materializeDue.execute();
         var occurrence = today.openOccurrence(id, TaskSlot.MORNING);
         assertNotNull(occurrence);
         List<OccurrenceStep> execution = steps.occurrenceSteps(occurrence.id);
         assertEquals(101, execution.size());
         String completedId = execution.get(0).id;
-        new TodayExecution(tasks, steps, today, placements, transactions, clock,
-                new RewardAccounting(tasks, rewards, ComboPolicySource.defaults()), FlowProgression.NONE, StepExecutionService.RestPause.NONE)
-                .steps.toggleStep(completedId);
+        app.today.steps.toggleStep(completedId);
         assertTrue(steps.findOccurrenceStep(completedId).done);
         int xp = rewards.xp();
 
@@ -271,7 +246,7 @@ public class AssistantPromptTest {
         String renameQuestion = "Benenne Routine in Neue Routine um";
         JSONObject rename = prompt(renameQuestion).response(new JSONObject()
                 .put("umbenennen", "Routine").put("neuerTitel", "Neue Routine"), "rename");
-        persistAndConfirm(renameQuestion, rename, before, transactions, apply);
+        persistAndConfirm(renameQuestion, rename, before);
         AgentTaskSnapshot renamed = lookup.definition(id.value);
         assertEquals(AgentJsonCodec.definition(before.definition).put("title", "Neue Routine").toString(),
                 AgentJsonCodec.definition(renamed.definition).toString());
@@ -281,7 +256,7 @@ public class AssistantPromptTest {
         String appendQuestion = "Ergänze bei Neue Routine Wasser trinken";
         JSONObject append = prompt(appendQuestion).response(new JSONObject()
                 .put("ergänzen", "Neue Routine").put("schritt", "Wasser trinken"), "append");
-        persistAndConfirm(appendQuestion, append, renamed, transactions, apply);
+        persistAndConfirm(appendQuestion, append, renamed);
         AgentTaskSnapshot appended = lookup.definition(id.value);
         assertEquals(102, appended.definition.steps.size());
         var newStep = appended.definition.steps.get(101);
@@ -298,18 +273,17 @@ public class AssistantPromptTest {
         assertEquals(xp, rewards.xp());
     }
 
-    private void persistAndConfirm(String question, JSONObject reply, AgentTaskSnapshot before,
-                                   RoomTransactionRunner transactions, ApplyAgentTaskChangeSet apply) {
+    private void persistAndConfirm(String question, JSONObject reply, AgentTaskSnapshot before) {
         var codec = new AgentJsonCodec();
         var turn = codec.response(reply.toString());
         assertNotNull(turn.proposal);
         assertEquals(before.fingerprint, turn.proposal.operations.get(0).expectedFingerprint);
         String id = turn.proposal.id;
         String payload = codec.proposal(turn.proposal);
-        var store = new RoomAgentConversationStore(database, transactions);
+        var store = new RoomAgentConversationStore(database, app.transactions);
         store.appendMessage(id + "-question", "user", question, 1);
         assertNotNull(store.appendReply(id + "-question", id + "-reply", turn.message, id, payload, 2));
-        var reloaded = new RoomAgentConversationStore(database, transactions);
+        var reloaded = new RoomAgentConversationStore(database, app.transactions);
         var pending = reloaded.pendingProposal();
         assertNotNull(pending);
         assertEquals(id, pending.id);
@@ -318,14 +292,14 @@ public class AssistantPromptTest {
 
         reloaded.transact(() -> {
             assertEquals(AgentTaskChangeResult.Status.APPLIED,
-                    apply.execute(codec.proposal(pending.payloadJson)).status);
+                    app.catalog.applyAgentTaskChangeSet.execute(codec.proposal(pending.payloadJson)).status);
             assertTrue(reloaded.resolve(id, "APPLIED", 3));
             return null;
         });
         assertNull(reloaded.pendingProposal());
         assertEquals("APPLIED", reloaded.proposal(id).status);
         assertEquals(AgentTaskChangeResult.Status.APPLIED,
-                apply.execute(codec.proposal(pending.payloadJson)).status);
+                app.catalog.applyAgentTaskChangeSet.execute(codec.proposal(pending.payloadJson)).status);
     }
 
     private static List<String> stepTitles(int count) {
@@ -335,16 +309,7 @@ public class AssistantPromptTest {
     }
 
     private AgentTaskSnapshot createRoutine(List<String> titles) {
-        var transactions = new RoomTransactionRunner(database);
-        var clock = new de.thonktank.autosecretary.Clock() {
-            @Override public LocalDate today() { return DATE; }
-            @Override public java.time.LocalTime time() { return java.time.LocalTime.NOON; }
-        };
-        var ids = new java.util.concurrent.atomic.AtomicInteger();
-        var writer = new TaskDefinitions(tasks,
-                new RoomStepTemplateRepository(database), new RoomOccurrenceRepository(database),
-                transactions, clock, () -> "routine-" + ids.incrementAndGet());
-        TaskId id = writer.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+        TaskId id = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, titles));
         AgentTaskSnapshot snapshot = lookup.definition(id.value);
         assertNotNull(snapshot);

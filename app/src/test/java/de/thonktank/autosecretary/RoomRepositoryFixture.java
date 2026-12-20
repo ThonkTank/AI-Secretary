@@ -1,11 +1,5 @@
 package de.thonktank.autosecretary;
 
-import de.thonktank.autosecretary.domain.usecase.IdGenerator;
-import de.thonktank.autosecretary.domain.usecase.TaskDefinitions;
-import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
-import de.thonktank.autosecretary.domain.usecase.LoadGraphFlowSheets;
-import de.thonktank.autosecretary.domain.usecase.LoadTodayQueue;
-import de.thonktank.autosecretary.data.local.RoomTodayQueueReader;
 import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -19,11 +13,6 @@ import de.thonktank.autosecretary.data.local.RewardBookingEntity;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
-import de.thonktank.autosecretary.domain.usecase.FlowProgression;
-import de.thonktank.autosecretary.domain.usecase.RewardAccounting;
-import de.thonktank.autosecretary.domain.usecase.StepExecutionService;
-import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.data.local.RoomCatalogRepository;
 import de.thonktank.autosecretary.data.local.RoomFlowOfferRepository;
 import de.thonktank.autosecretary.data.local.RoomCapacityCatalog;
@@ -44,7 +33,7 @@ import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import java.time.LocalDate;
 import java.util.List;
 
-/** Composes the real Room adapters for cross-slice integration tests. */
+/** Seeds and inspects stored state independently of the application commands under test. */
 final class RoomRepositoryFixture {
     final RoomCatalogRepository catalog;
     final ExecutionStepRepository steps;
@@ -62,10 +51,8 @@ final class RoomRepositoryFixture {
     private final StepTemplateDao templates;
     private final OccurrenceDao history;
     private final RewardDao bookings;
-    private final RoomTodayQueueReader queue;
 
     RoomRepositoryFixture(AppDatabase database) {
-        queue = new RoomTodayQueueReader(database);
         templates = database.stepTemplates();
         history = database.occurrences();
         bookings = database.rewards();
@@ -126,25 +113,5 @@ final class RoomRepositoryFixture {
 
     List<Occurrence> occurrences(TaskId task) {
         return history.occurrencesForTask(task.value).stream().map(new TaskEntityMapper()::toDomain).toList();
-    }
-
-    TaskDefinitions definitions(Clock clock, IdGenerator ids) {
-        return new TaskDefinitions(catalog, stepTemplates, today, transactions, clock, ids);
-    }
-
-    TodayExecution execution(Clock clock) {
-        return execution(clock, ComboPolicySource.defaults());
-    }
-
-    TodayExecution execution(Clock clock, ComboPolicySource policies) {
-        return new TodayExecution(catalog, steps, today, placements, transactions, clock,
-                new RewardAccounting(catalog, rewards, policies), FlowProgression.NONE, StepExecutionService.RestPause.NONE);
-    }
-
-    LoadDashboard dashboard() {
-        var graph = new LoadGraphFlowSheets(
-                steps, rewards, flows, capacities, graphRuns);
-        return new LoadDashboard(catalog, steps, today, rewards, placements,
-                transactions, graph, new LoadTodayQueue(queue, placements, graph));
     }
 }

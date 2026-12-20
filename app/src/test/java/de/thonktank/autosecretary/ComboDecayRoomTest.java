@@ -8,7 +8,6 @@ import androidx.test.core.app.ApplicationProvider;
 
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
-import de.thonktank.autosecretary.domain.usecase.ApplyComboDecay;
 
 import org.junit.After;
 import org.junit.Before;
@@ -115,16 +114,16 @@ public final class ComboDecayRoomTest {
         }
         repository.today.insertComboObligations(obligations);
         date = today.plusDays(7);
-        var missed = new ApplyComboDecay(repository.rewards, repository.transactions, clock,
-                () -> new ComboPolicy(2, 0, ComboDecayTrigger.MISSED_OCCURRENCE));
+        var missed = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
+                () -> new ComboPolicy(2, 0, ComboDecayTrigger.MISSED_OCCURRENCE)).today.applyComboDecay;
         comboReadBinds.clear();
         comboWrites = 0;
         assertTrue(missed.execute());
         assertEquals(0, comboReadBinds.size());
         assertEquals(0, comboWrites);
         assertEquals(List.of(6), decayReadBinds); // day 1 and days 4–5
-        var next = new ApplyComboDecay(repository.rewards, repository.transactions, clock,
-                () -> new ComboPolicy(2, 1, ComboDecayTrigger.NEXT_SCHEDULED_OCCURRENCE));
+        var next = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
+                () -> new ComboPolicy(2, 1, ComboDecayTrigger.NEXT_SCHEDULED_OCCURRENCE)).today.applyComboDecay;
         assertTrue(next.execute());
         assertFalse(next.execute());
         assertEquals(1, comboWrites);

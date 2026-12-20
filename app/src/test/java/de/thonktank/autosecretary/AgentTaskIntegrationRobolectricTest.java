@@ -265,12 +265,11 @@ public final class AgentTaskIntegrationRobolectricTest {
     }
 
     @Test public void readsTheCatalogOnceForMaximumBatchAndSkipsItForCreates() {
-        RoomRepositoryFixture repository = new RoomRepositoryFixture(database);
         AtomicInteger reads = new AtomicInteger();
         LoadAgentTaskCatalog countedCatalog = new LoadAgentTaskCatalog(ids -> {
             assertTrue(database.inTransaction());
             reads.incrementAndGet();
-            return new de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog(repository.catalog, repository.stepTemplates, repository.transactions).forIds(ids);
+            return app.catalog.loadTaskCatalog.forIds(ids);
         });
         ApplyAgentTaskChangeSet apply = new ApplyAgentTaskChangeSet(app.catalog.definitions, countedCatalog,
                 new de.thonktank.autosecretary.data.local.RoomTaskWriteReceipts(database.catalog()));

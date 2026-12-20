@@ -31,6 +31,7 @@ import org.robolectric.annotation.Config;
 public final class GraphFlowRuntimePersistenceTest {
     private AppDatabase database;
     private RoomRepositoryFixture repository;
+    private ApplicationUseCaseComposition app;
     private FlowGraphDefinitionRepository definitions;
     private FlowGraphRunRepository runs;
     private GraphFlowRuntime runtime;
@@ -52,12 +53,9 @@ public final class GraphFlowRuntimePersistenceTest {
             @Override public LocalDate today() { return DATE; }
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
-        var writer = repository.definitions(clock, ids);
-        save = new SaveFlowGraph(repository.catalog, repository.stepTemplates, repository.capacities, definitions,
-                writer, ids);
-        runtime = new GraphFlowRuntime(repository.catalog, repository.steps, repository.today, repository.flows,
-                repository.capacities, definitions, runs, repository.transactions, clock, () -> now, ids,
-                new RewardAccounting(repository.catalog, repository.rewards, ComboPolicySource.defaults()));
+        app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
+        save = app.flows.saveGraph;
+        runtime = app.flows.runtime;
     }
 
     @After public void close() { database.close(); }
@@ -92,8 +90,7 @@ public final class GraphFlowRuntimePersistenceTest {
         String runId = runtime.start(candidate(task, "Start"), null).runId;
         var offer = repository.today.openOccurrences().get(0);
         var step = repository.steps.occurrenceSteps(offer.id).get(0);
-        var first = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
-        first.today.steps.recordRepetitionResult(step.id, 8);
+        app.today.steps.recordRepetitionResult(step.id, 8);
         var last = new ApplicationUseCaseComposition(database, new MidnightClock(DATE),
                 () -> now, ids, ComboPolicySource.defaults());
         assertEquals(StepExecutionResult.Status.COMPLETED,
@@ -123,7 +120,6 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @Test public void planningAndDashboardReadOnlyFlowRoots() {
-        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         List<TaskId> tasks = new ArrayList<>();
         for (int i = 0; i < 12; i++)
             tasks.add(save.execute(FlowEditorDraft.empty().rename("Ablauf " + i)
@@ -169,7 +165,6 @@ public final class GraphFlowRuntimePersistenceTest {
         var db = database.getOpenHelper().getWritableDatabase();
         db.execSQL("UPDATE tasks SET nextDueOn=?, cadenceAnchorOn=? WHERE id=?",
                 new Object[]{first.toString(), first.toString(), task.value});
-        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         int before = nextId.get();
         var reads = readsDuring(() -> assertTrue(app.today.materializeDue.execute()));
         assertEquals(2, nextId.get() - before);
@@ -188,7 +183,6 @@ public final class GraphFlowRuntimePersistenceTest {
         var db = database.getOpenHelper().getWritableDatabase();
         db.execSQL("UPDATE tasks SET cadenceAnchorOn=NULL WHERE id=?", new Object[]{task.value});
         db.execSQL("UPDATE task_steps SET intervalDays=2 WHERE taskId=? AND position=1", new Object[]{task.value});
-        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         var error = assertThrows(IllegalStateException.class, app.today.materializeDue::execute);
         assertTrue(error.getMessage().contains("cadence anchor"));
         assertTrue(repository.flows.flowCandidates(task).isEmpty());
@@ -216,7 +210,6 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(252, graph.nodes.size());
         assertEquals(graph.graph.roots(), repository.catalog.planningTemplatesFor(List.of(task)).stream()
                 .map(row -> row.id).toList());
-        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         assertTrue(app.today.materializeDue.execute());
         assertEquals(1, repository.flows.flowCandidates(task).size());
         candidate(task, "Folge");
@@ -225,7 +218,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(root, entry.get(0).candidateTemplate.id);
         assertEquals(300, entry.get(0).waitAfter.proposedDelayMillis());
         assertFlowAgenda();
-        trace.run(() -> repository.dashboard().focus(DATE));
+        trace.run(() -> app.today.loadDashboard.focus(DATE));
         var reads = trace.reads();
         var roots = reads.stream().filter(q -> q.sql().contains("flow_step_waits")).toList();
         var demands = reads.stream().filter(q -> q.sql().contains("step_resource_leases")).toList();
@@ -327,7 +320,7 @@ public final class GraphFlowRuntimePersistenceTest {
         var duplicate = database.steps().occurrenceStep(offer.id);
         duplicate.id = "duplicate";
         database.steps().insertOccurrenceSteps(List.of(duplicate));
-        assertThrows(IllegalStateException.class, () -> repository.dashboard().agenda(DATE));
+        assertThrows(IllegalStateException.class, () -> app.today.loadDashboard.agenda(DATE));
         assertThrows(IllegalStateException.class, runtime::activateReady);
         assertEquals(FlowGraphRun.State.AVAILABLE, step(id, "Ende").state);
     }
@@ -415,6 +408,32 @@ public final class GraphFlowRuntimePersistenceTest {
             assertEquals(1, readsDuring(() -> assertNull(runs.findByStepId("missing"))).size());
             assertReadBudget(readsDuring(() -> assertTrue(runs.reorder(id, record.queueOrder + 1, now))), 0, 1);
         });
+    }
+
+    @Test public void todayToggleSettlesTheFlowOnceEvenWhenRetriedWithFreshUseCases() {
+        TaskId task = save.execute(FlowEditorDraft.empty().rename("Zwei Schritte")
+                .appendStep("Start", FlowDelayPolicy.fixed(0))
+                .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
+        String runId = runtime.start(candidate(task, "Start"), null).runId;
+        String action = step(runId, "Ende").id;
+        OccurrenceStep offer = repository.steps.openFlowOffers(List.of(action)).get(action);
+
+        app.today.steps.toggleStep(offer.id);
+        assertTrue(run(runId).collected);
+        var payment = repository.rewards.findRewardBooking(run(runId).collectionKey());
+        assertNotNull(payment);
+        assertTrue(payment.xpDelta > 0);
+        assertEquals(payment.xpDelta, repository.rewards.xp());
+
+        var fresh = new ApplicationUseCaseComposition(database, clock, () -> now, ids,
+                ComboPolicySource.defaults());
+        fresh.today.occurrences.undoOccurrence(offer.occurrenceId);
+        fresh.today.steps.toggleStep(offer.id);
+        assertEquals(GraphFlowRuntime.Status.UNCHANGED, fresh.flows.runtime.complete(action, null).status);
+        assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(offer.occurrenceId).state);
+        assertTrue(repository.steps.findOccurrenceStep(offer.id).done);
+        assertTrue(run(runId).collected);
+        assertEquals(payment.xpDelta, repository.rewards.xp());
     }
 
     @Test public void startAndFinalActionUseTheirOwnSnapshotAndReturnTheCommittedBooking() {
@@ -515,8 +534,7 @@ public final class GraphFlowRuntimePersistenceTest {
     @Test public void savingAFlowOnlyReadsUsedOrEditedCapacitiesAndNewNames() {
         for (int i = 0; i < 50; i++)
             repository.putCapacityResource(new CapacityResource("unused-" + i, "Frei " + i, 1));
-        var setup = new LoadFlowGraph(repository.catalog, repository.stepTemplates, repository.capacities,
-                definitions, repository.transactions);
+        var setup = app.flows.loadGraph;
         var draft = FlowEditorDraft.from(setup.execute(null)).rename("Start")
                 .addStep("Schritt", FlowDelayPolicy.fixed(0));
         var unrelated = readsDuring(() -> save.execute(draft.edit(), "first"));
@@ -552,8 +570,7 @@ public final class GraphFlowRuntimePersistenceTest {
         var reads = readsDuring(() -> save.execute(edit, "create"));
         assertEquals(1, reads.stream().filter(q -> q.contains("FROM capacity_resources")).count());
         TaskId task = save.execute(edit, "create");
-        var loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.stepTemplates,
-                repository.capacities, definitions, repository.transactions).execute(task));
+        var loaded = FlowEditorDraft.from(app.flows.loadGraph.execute(task));
         String resource = loaded.capacities.resources.stream().filter(r -> r.name.equals("Plätze"))
                 .findFirst().orElseThrow().persistedId;
         String start = candidate(task, "Start");
@@ -622,7 +639,7 @@ public final class GraphFlowRuntimePersistenceTest {
             var dashboard = projection();
             assertTrue(dashboard.flowRuns.isEmpty());
             assertTrue(dashboard.flowTaskSheets.isEmpty());
-            assertTrue(repository.dashboard().agenda(DATE).items.isEmpty());
+            assertTrue(app.today.loadDashboard.agenda(DATE).items.isEmpty());
         });
         assertEquals(2, reads.stream().filter(sql -> sql.contains("SUM(units)")).count());
         assertFalse(reads.stream().anyMatch(sql -> sql.contains("flow_run_edges") || sql.contains("sourceTemplateId")));
@@ -720,7 +737,6 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @Test public void deferringAnActiveFlowOfferReadsItsIdentityWithoutLoadingStepResultsOrRewards() {
-        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         TaskId task = app.flows.saveGraph.execute(FlowEditorDraft.empty().rename("Zwei Schritte")
                 .appendStep("Start", FlowDelayPolicy.fixed(0))
                 .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
@@ -792,8 +808,7 @@ public final class GraphFlowRuntimePersistenceTest {
             FlowTileGraph graph = draft.graph.place(keys.get(3), keys.get(1), FlowTileGraph.Placement.RIGHT, false);
             if (narrow) graph = graph.after(keys.get(2), List.of(keys.get(1)));
             TaskId task = save.execute(draft.withGraph(graph).edit());
-            FlowEditorDraft loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.stepTemplates,
-                    repository.capacities, definitions, repository.transactions).execute(task));
+            FlowEditorDraft loaded = FlowEditorDraft.from(app.flows.loadGraph.execute(task));
             String d = loaded.steps.stream().filter(s -> s.text.equals("D")).findFirst().orElseThrow().id;
             assertEquals(narrow ? 1 : 2, loaded.graph.predecessors(d).size());
             String id = runtime.start(candidate(task, "A"), null).runId;
@@ -842,7 +857,6 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @Test public void postponingOneReadyRunKeepsItsSiblingCollectable() {
-        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Wäsche")
                 .addStep("Start", FlowDelayPolicy.fixed(100)).edit());
         String first = runtime.start(candidate(task, "Start"), null).runId;
@@ -888,8 +902,7 @@ public final class GraphFlowRuntimePersistenceTest {
     @Test public void olderRenameRetainsRuntimeChoiceAndExplicitConfigurationChangesResetIt() {
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Original")
                 .appendStep("Start", FlowDelayPolicy.rememberLast(60_000L)).edit());
-        LoadFlowGraph reader = new LoadFlowGraph(repository.catalog, repository.stepTemplates, repository.capacities,
-                definitions, repository.transactions);
+        LoadFlowGraph reader = app.flows.loadGraph;
         FlowEditorDraft oldEditor = FlowEditorDraft.from(reader.execute(task));
         String stepId = oldEditor.steps.get(0).id;
         assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(candidate(task, "Start"), 120_000L).status);
@@ -1158,8 +1171,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 .addStep("Zuerst", FlowDelayPolicy.fixed(0)).addStep("Später", FlowDelayPolicy.fixed(0)).edit());
         String first = candidate(task, "Zuerst");
         String second = candidate(task, "Später");
-        FlowEditorDraft loaded = FlowEditorDraft.from(new LoadFlowGraph(repository.catalog, repository.stepTemplates,
-                repository.capacities, definitions, repository.transactions).execute(task));
+        FlowEditorDraft loaded = FlowEditorDraft.from(app.flows.loadGraph.execute(task));
         List<String> keys = loaded.graph.stepIds;
         save.execute(loaded.withGraph(loaded.graph.join(List.of(keys.get(0)), keys.get(1)))
                 .editStep(keys.get(0), "Zuerst", FlowDelayPolicy.rememberLast(100)).edit());
@@ -1336,7 +1348,6 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @Test public void correctedSetsPreviewMatchesActualCompletionWithFrozenPlan() {
-        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         TaskId task = training();
         String runId = runtime.start(candidate(task, "Start"), null).runId;
         String action = step(runId, "Sätze").id;
@@ -1363,7 +1374,6 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @Test public void overTargetPreviewReplacesLegacyStepAndSubtractsPaidPrincipalBeforeApplyingTaskCombo() {
-        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         TaskId task = training();
         String runId = runtime.start(candidate(task, "Start"), null).runId;
         String action = step(runId, "Sätze").id;
@@ -1390,7 +1400,6 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @Test public void idleMonitorOnlyChecksForActiveRuns() {
-        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         TaskId pending = save.execute(FlowEditorDraft.empty().rename("Kandidat")
                 .appendStep("Start", FlowDelayPolicy.fixed(60_000L)).edit());
         candidate(pending, "Start");
@@ -1401,7 +1410,6 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @Test public void monitorReadsOnlyRunningTasksAndTheirResourcesDespitePendingStarts() {
-        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         TaskId pending = save.execute(FlowEditorDraft.empty().rename("Kandidat")
                 .appendStep("Start", FlowDelayPolicy.fixed(60_000L)).edit());
         candidate(pending, "Start");
@@ -1488,7 +1496,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertEquals(1, rows.size());
         assertEquals(action, rows.get(0).stepId);
         assertFlowAgenda();
-        var reader = repository.dashboard();
+        var reader = app.today.loadDashboard;
         var queries = readsDuring(() -> {
             assertEquals(StepAmount.setsReps(2, 10), reader.focus(DATE).first.steps.get(0).amount);
             assertEquals("Start: Sätze", reader.agenda(DATE).items.get(0).steps.get(0).title);
@@ -1512,7 +1520,7 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     private void assertFlowAgenda() {
-        var reader = repository.dashboard();
+        var reader = app.today.loadDashboard;
         var dashboard = reader.execute(DATE);
         var expected = AgendaReference.all(dashboard, DATE).items;
         var actual = reader.agenda(DATE).items;
@@ -1541,7 +1549,6 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @Test public void focusLoadsOnlyVisibleRuntimeOffersButKeepsOtherRunsDeadline() {
-        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Parallel")
                 .appendStep("Start", FlowDelayPolicy.fixed(0))
                 .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
@@ -1574,7 +1581,6 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @Test public void parallelFinalOffersShareOneBalanceReadAndMonitorLoadsNoRewards() {
-        var app = new ApplicationUseCaseComposition(database, clock, () -> now, ids, ComboPolicySource.defaults());
         TaskId task = save.execute(FlowEditorDraft.empty().rename("Parallel")
                 .appendStep("Start", FlowDelayPolicy.fixed(0))
                 .appendStep("Ende", FlowDelayPolicy.fixed(0)).edit());
@@ -1624,8 +1630,6 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @Test public void failedFinalSetPreservesProgressLedgerAndCapacityAcrossRetry() {
-        ApplicationUseCaseComposition app = new ApplicationUseCaseComposition(database, clock,
-                () -> now, ids, ComboPolicySource.defaults());
         TaskId task = training();
         String runId = app.flows.runtime.start(candidate(task, "Start"), null).runId;
         Occurrence occurrence = repository.today.openOccurrences().get(0);
@@ -1670,8 +1674,6 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     @Test public void productionCompositionMaterializesOneStepFlowsWithoutOrdinaryOrGhostSheets() {
-        ApplicationUseCaseComposition app = new ApplicationUseCaseComposition(database, clock, () -> now, ids,
-                ComboPolicySource.defaults());
         TaskId task = app.flows.saveGraph.execute(FlowEditorDraft.empty().rename("Ein Schritt")
                 .addStep("Los", FlowDelayPolicy.fixed(100)).edit());
         assertEquals(TaskKind.FLOW, repository.catalog.findTask(task).kind);
@@ -1706,7 +1708,7 @@ public final class GraphFlowRuntimePersistenceTest {
     }
 
     private Dashboard projection() {
-        return repository.dashboard().execute(DATE);
+        return app.today.loadDashboard.execute(DATE);
     }
 
     private String candidate(TaskId task, String title) {

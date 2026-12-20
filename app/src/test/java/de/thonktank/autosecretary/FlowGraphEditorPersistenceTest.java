@@ -7,6 +7,7 @@ import androidx.room.Room;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 import androidx.test.core.app.ApplicationProvider;
 import de.thonktank.autosecretary.data.local.*;
+import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
 import de.thonktank.autosecretary.domain.usecase.*;
@@ -28,7 +29,7 @@ public final class FlowGraphEditorPersistenceTest {
     private FlowGraphDefinitionRepository graphs;
     private SaveFlowGraph save;
     private LoadFlowGraph load;
-    private TaskDefinitions definitions;
+    private Clock clock;
     private int nextId;
     private final IdGenerator ids = () -> "editor-id-" + ++nextId;
     private static final LocalDate DATE = LocalDate.of(2026, 9, 11);
@@ -39,13 +40,13 @@ public final class FlowGraphEditorPersistenceTest {
         sql = database.getOpenHelper().getWritableDatabase();
         repository = new RoomRepositoryFixture(database);
         graphs = repository.graphDefinitions;
-        Clock clock = new Clock() {
+        clock = new Clock() {
             @Override public LocalDate today() { return DATE; }
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
-        definitions = repository.definitions(clock, ids);
-        save = saver();
-        load = new LoadFlowGraph(repository.catalog, repository.stepTemplates, repository.capacities, graphs, repository.transactions);
+        var app = composition();
+        save = app.flows.saveGraph;
+        load = app.flows.loadGraph;
     }
 
     @After public void tearDown() { database.close(); }
@@ -409,18 +410,19 @@ public final class FlowGraphEditorPersistenceTest {
     @Test public void recoveringTheSameSaveAttemptDoesNotCreateAnotherTaskOrResurrectADeletedOne() {
         FlowGraphEdit input = withRack(twoSteps()).edit();
         TaskId first = save.execute(input, "one-save-attempt");
-        TaskId recovered = saver().execute(input, "one-save-attempt");
+        TaskId recovered = composition().flows.saveGraph.execute(input, "one-save-attempt");
         assertEquals(first, recovered);
         assertEquals(1, repository.catalog.allTasks().size());
         assertEquals(1, repository.capacities.capacityResources().size());
         repository.catalog.deleteTask(first);
-        assertEquals(first, saver().execute(input, "one-save-attempt"));
+        assertEquals(first, composition().flows.saveGraph.execute(input, "one-save-attempt"));
         assertTrue(repository.catalog.allTasks().isEmpty());
     }
 
-    private SaveFlowGraph saver() {
-        return new SaveFlowGraph(repository.catalog, repository.stepTemplates, repository.capacities, graphs, definitions, ids);
+    private ApplicationUseCaseComposition composition() {
+        return new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
     }
+
     private FlowEditorDraft twoSteps() {
         FlowEditorDraft draft = FlowEditorDraft.empty().rename("Ablauf").addStep("Start", FlowDelayPolicy.fixed(1000))
                 .addStep("Ende", FlowDelayPolicy.fixed(0));
