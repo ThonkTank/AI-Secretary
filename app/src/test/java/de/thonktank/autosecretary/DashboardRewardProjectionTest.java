@@ -74,11 +74,11 @@ public final class DashboardRewardProjectionTest {
         DashboardTask sameOccurrenceDifferentObject = new DashboardTask(task, occurrence,
                 java.util.Arrays.asList(done, open), earned.display(), 0);
 
-        TodayUiModel model = DashboardTexts.projection(new ResourceNames()).map(
+        TodayUiModel model = DashboardTexts.projection(new ResourceNames()).mapOverview(
                 new Dashboard(0, List.of(item, sameOccurrenceDifferentObject), combos, List.of(), List.of(),
                         List.of(), Set.of(), List.of(), List.of(), List.of(completed)), TODAY);
 
-        FocusTaskUiModel focus = model.focus;
+        FocusTaskUiModel focus = model.select(model.openTasks.get(0).key()).focus;
         assertEquals(15, focus.reward.baseXp);
         assertEquals(23, focus.reward.resultXp);
         assertEquals(1.5d, focus.reward.multiplier, 0d);
@@ -88,7 +88,7 @@ public final class DashboardRewardProjectionTest {
         assertEquals(23, model.completedToday.get(0).awardedXp);
         assertEquals("completed", model.completedToday.get(0).occurrenceId);
         org.junit.Assert.assertFalse(model.completedToday.get(0).undoAvailable);
-        assertEquals(0, model.timeline.size());
+        assertEquals(1, model.openTasks.size());
     }
 
     @Test public void overviewFormatsEachStepOnceForItsRowAndDetail() {

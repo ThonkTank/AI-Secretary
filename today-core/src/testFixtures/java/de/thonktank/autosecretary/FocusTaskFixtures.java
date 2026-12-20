@@ -1,5 +1,8 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.domain.model.XpProgress;
+import de.thonktank.autosecretary.presentation.today.TodayUiModel;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -32,14 +35,25 @@ final class FocusTaskFixtures {
 
     static StepBuilder step(String id, String title) { return new StepBuilder(id, title); }
 
-    static TimelineTaskUiModel timeline(FocusTaskUiModel source, String softTime, long order) {
+    static TodayUiModel.OpenTask open(FocusTaskUiModel task) {
+        return new TodayUiModel.OpenTask(timeline(task, ""), task);
+    }
+
+    /** Exercise the isolated detail when only All has a selectable execution. */
+    static TodayUiModel focused(FocusTaskUiModel task) {
+        var item = open(task);
+        return TodayUiModel.overview(new XpProgress(0), List.of(), List.of(),
+                List.of(), List.of(), List.of(item)).select(item.key(), true);
+    }
+
+    static TimelineTaskUiModel timeline(FocusTaskUiModel source, String softTime) {
         List<TimelineStepUiModel> steps = new ArrayList<>();
         for (FocusStepUiModel step : source.steps)
             steps.add(TimelineStepUiModel.completion(step.isDone()));
         TaskActionTarget target = source.actionTarget;
-        return TimelineTaskUiModel.of(target, target.taskId, target.title,
+        return TimelineTaskUiModel.of(target,
                 target.slot, softTime == null ? "" : softTime, steps,
-                target.terminalCondition, source.overdue, order, source.reward);
+                source.overdue, source.reward);
     }
 
     static final class Builder {

@@ -1,6 +1,5 @@
 package de.thonktank.autosecretary.presentation.today;
 
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -11,11 +10,11 @@ import java.util.Map;
 import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.domain.model.FlowRunSummary;
 
-/** Today projection with an optional expanded task in the open timeline. */
+/** One day of executions and calendar events. Expanding a task leaves both lists intact. */
 public final class TodayUiModel {
     public final XpProgress xpProgress;
     public final FocusTaskUiModel focus;
-    public final List<TimelineItemUiModel> timeline;
+    public final List<CalendarEventSnapshot> calendar;
     public final List<CompletedTaskUiModel> completedToday;
     public final List<FlowRunSummary> flowRuns;
     public final List<OpenTask> openTasks;
@@ -46,6 +45,8 @@ public final class TodayUiModel {
 
         public OpenTask(TimelineTaskUiModel row, FocusTaskUiModel detail,
                         java.time.LocalDate scheduledOn, boolean tomorrow, boolean hasDeferredSteps) {
+            if (!row.actionTarget.item.key().equals(detail.actionTarget.item.key()))
+                throw new IllegalArgumentException("List row and detail must identify the same execution");
             this.hasDeferredSteps = hasDeferredSteps;
             this.scheduledOn = scheduledOn;
             this.tomorrow = tomorrow;
@@ -54,39 +55,21 @@ public final class TodayUiModel {
         }
     }
 
-    public TodayUiModel(XpProgress xpProgress, FocusTaskUiModel focus,
-                        List<TimelineItemUiModel> timeline,
-                        List<CompletedTaskUiModel> completedToday) {
-        this(xpProgress, focus, timeline, completedToday, Collections.emptyList());
-    }
-
-    public TodayUiModel(XpProgress xpProgress, FocusTaskUiModel focus,
-                        List<TimelineItemUiModel> timeline,
-                        List<CompletedTaskUiModel> completedToday,
-                        List<FlowRunSummary> flowRuns) {
-        this(xpProgress, focus, timeline, completedToday, flowRuns,
-                Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
-    }
-
-    /** The ordered executions are the sole source of timeline rows in a selectable overview. */
     public static TodayUiModel overview(XpProgress xp, List<CompletedTaskUiModel> completed,
                                         List<FlowRunSummary> runs, List<OpenTask> open,
                                         List<TimelineTaskUiModel> hidden, List<OpenTask> other) {
-        List<TimelineItemUiModel> timeline = new ArrayList<>(open.size());
-        for (var task : open) timeline.add(TimelineItemUiModel.task(task.row));
-        return new TodayUiModel(xp, null, timeline, completed, runs, open, hidden, other);
+        return new TodayUiModel(xp, completed, runs, open, hidden, other);
     }
 
-    private TodayUiModel(XpProgress xpProgress, FocusTaskUiModel focus,
-                         List<TimelineItemUiModel> timeline, List<CompletedTaskUiModel> completedToday,
+    private TodayUiModel(XpProgress xpProgress, List<CompletedTaskUiModel> completedToday,
                          List<FlowRunSummary> flowRuns, List<OpenTask> openTasks,
                          List<TimelineTaskUiModel> hiddenTasks, List<OpenTask> otherTasks) {
+        focus = null;
+        calendar = Collections.emptyList();
         this.otherTasks = Collections.unmodifiableList(new ArrayList<>(otherTasks));
-        if (xpProgress == null || timeline == null || completedToday == null || flowRuns == null)
+        if (xpProgress == null || completedToday == null || flowRuns == null)
             throw new IllegalArgumentException("Today projection is required");
         this.xpProgress = xpProgress;
-        this.focus = focus;
-        this.timeline = Collections.unmodifiableList(new ArrayList<>(timeline));
         this.completedToday = Collections.unmodifiableList(new ArrayList<>(completedToday));
         this.flowRuns = Collections.unmodifiableList(new ArrayList<>(flowRuns));
         this.openTasks = Collections.unmodifiableList(new ArrayList<>(openTasks));
@@ -108,9 +91,9 @@ public final class TodayUiModel {
     }
 
     /** Selection and calendar updates share the immutable execution snapshot. */
-    private TodayUiModel(TodayUiModel source, FocusTaskUiModel focus, List<TimelineItemUiModel> timeline) {
+    private TodayUiModel(TodayUiModel source, FocusTaskUiModel focus, List<CalendarEventSnapshot> calendar) {
         this.focus = focus;
-        this.timeline = timeline;
+        this.calendar = calendar;
         xpProgress = source.xpProgress;
         completedToday = source.completedToday;
         flowRuns = source.flowRuns;
@@ -122,18 +105,10 @@ public final class TodayUiModel {
     }
 
     public TodayUiModel withCalendar(List<CalendarEventSnapshot> events) {
-        List<TimelineItemUiModel> scheduled = new ArrayList<>();
-        for (CalendarEventSnapshot event : events) scheduled.add(TimelineItemUiModel.event(event));
-        scheduled.sort(Comparator.comparingInt(item -> item.minute));
-        List<TimelineItemUiModel> values = new ArrayList<>();
-        int nextEvent = 0;
-        for (TimelineItemUiModel task : timeline) if (task.task != null) {
-            while (nextEvent < scheduled.size() && scheduled.get(nextEvent).minute <= task.minute)
-                values.add(scheduled.get(nextEvent++));
-            values.add(task);
-        }
-        values.addAll(scheduled.subList(nextEvent, scheduled.size()));
-        return new TodayUiModel(this, focus, Collections.unmodifiableList(values));
+        if (events.isEmpty() && calendar.isEmpty()) return this;
+        var scheduled = new ArrayList<>(events);
+        scheduled.sort(Comparator.comparingInt(event -> event.minuteOfDay));
+        return new TodayUiModel(this, focus, Collections.unmodifiableList(scheduled));
     }
 
     public TodayUiModel select(String selectedKey) {
@@ -146,15 +121,11 @@ public final class TodayUiModel {
     }
 
     TodayUiModel withUpdatedFocus(FocusTaskUiModel updatedFocus) {
-        return new TodayUiModel(this, updatedFocus, timeline);
-    }
-
-    public static TodayUiModel compose(TodayUiModel today, List<CalendarEventSnapshot> events) {
-        return today.withCalendar(events);
+        return new TodayUiModel(this, updatedFocus, calendar);
     }
 
     public static TodayUiModel empty() {
-        return new TodayUiModel(new XpProgress(0), null, Collections.emptyList(),
-                Collections.emptyList());
+        return overview(new XpProgress(0), Collections.emptyList(), Collections.emptyList(),
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
     }
 }

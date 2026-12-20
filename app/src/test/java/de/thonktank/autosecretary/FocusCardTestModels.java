@@ -1,9 +1,7 @@
 package de.thonktank.autosecretary;
 
-import java.util.Collections;
 
 import de.thonktank.autosecretary.data.preferences.FocusStepLimit;
-import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
@@ -27,8 +25,7 @@ final class FocusCardTestModels {
     static FocusCardUiModel of(FocusTaskUiModel task, DayPalette palette,
                                FocusStepLimit limit, RepetitionInputState input,
                                TimerManager.Snapshot timers) {
-        TodayUiModel today = new TodayUiModel(new XpProgress(0), task,
-                Collections.emptyList(), Collections.emptyList());
+        TodayUiModel today = FocusTaskFixtures.focused(task);
         return of(TodayFeatureState.idle(today), palette, limit, input, timers);
     }
 

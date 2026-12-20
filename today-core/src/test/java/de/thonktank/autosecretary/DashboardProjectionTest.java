@@ -2,7 +2,9 @@ package de.thonktank.autosecretary;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.time.LocalDate;
@@ -24,7 +26,12 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
+import de.thonktank.autosecretary.presentation.today.CalendarEventSnapshot;
 import de.thonktank.autosecretary.presentation.today.DashboardProjection;
+import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 
 public final class DashboardProjectionTest {
     private static final LocalDate DATE = LocalDate.of(2026, 12, 16);
@@ -48,7 +55,7 @@ public final class DashboardProjectionTest {
         assertEquals(2, overview.openTasks.size());
         var first = overview.openTasks.get(0);
         assertEquals("moved", first.row.itemId);
-        assertSame(first.row, overview.timeline.get(0).task);
+        assertNull(overview.focus);
         assertSame(first.row.actionTarget, first.detail.actionTarget);
         assertSame(first.row.reward, first.detail.reward);
         assertEquals(TaskSlot.EVENING, first.row.slot);
@@ -58,9 +65,43 @@ public final class DashboardProjectionTest {
         assertEquals(1, overview.hiddenTasks.size());
         assertEquals(TaskSlot.MIDDAY, overview.hiddenTasks.get(0).slot);
         assertEquals("hidden", overview.otherTasks.get(0).row.itemId);
-        var focused = projection.map(dashboard, DATE);
+        var focused = overview.select(first.key());
+        assertSame(overview.openTasks, focused.openTasks);
         assertEquals("moved", focused.focus.itemId());
-        assertEquals("base", focused.timeline.get(0).task.itemId);
+        assertEquals("base", focused.openTasks.get(1).row.itemId);
+    }
+
+    @Test public void calendarRespectsManualOrderAndOnlyInvalidatesTheUnfilteredDay() {
+        var moved = new TodayPlacement(OCCURRENCE, "late", DATE, TaskSlot.EVENING, 0);
+        var dashboard = new Dashboard(0, List.of(task("early", 0), task("late", 1)),
+                Map.of(), List.of(), List.of(), List.of(moved));
+        var day = projection.mapOverview(dashboard, DATE);
+        var tie = DATE.atTime(18, 0).atZone(java.time.ZoneOffset.UTC);
+        var first = new CalendarEventSnapshot("18:00", "A", tie);
+        var second = new CalendarEventSnapshot("18:00", "B", tie);
+        var last = new CalendarEventSnapshot("18:01", "C", tie.plusMinutes(1));
+        var agenda = day.withCalendar(List.of(last, first, second));
+        var catalog = TaskListCatalog.empty();
+        var list = new TaskListProjection(agenda, catalog, false, false);
+        assertEquals(2, list.taskCount);
+        assertEquals(5, list.rows.size());
+        assertSame(first, ((TaskListProjection.Calendar) list.rows.get(0)).event);
+        assertSame(second, ((TaskListProjection.Calendar) list.rows.get(1)).event);
+        assertEquals("late", ((TaskListProjection.Execution) list.rows.get(2)).task.row.itemId);
+        assertEquals("early", ((TaskListProjection.Execution) list.rows.get(3)).task.row.itemId);
+        assertSame(last, ((TaskListProjection.Calendar) list.rows.get(4)).event);
+        assertThrows(UnsupportedOperationException.class, list.rows::clear);
+        assertFalse(list.matches(day, catalog, false, false));
+        assertTrue(list.matches(agenda.select(day.openTasks.get(1).key()), catalog, false, false));
+        var all = new TaskListProjection(agenda, catalog, true, false);
+        assertEquals(2, all.rows.size());
+        assertTrue(all.matches(day, catalog, true, false));
+        assertEquals(2, TaskListProjection.rows(agenda, catalog, false, true).size());
+        var filtered = new TaskListCatalog(catalog.source, TaskListFilter.defaults().withQuery("other"));
+        assertTrue(TaskListProjection.rows(agenda, filtered, false, false).isEmpty());
+        assertFalse(all.matches(projection.mapOverview(dashboard, DATE), catalog, true, false));
+        assertThrows(IllegalArgumentException.class, () -> new TodayUiModel.OpenTask(
+                day.openTasks.get(0).row, day.openTasks.get(1).detail));
     }
 
     @Test public void nextDayReleasesBothPlacementAndResumptionWithoutMovingTheDeadline() {

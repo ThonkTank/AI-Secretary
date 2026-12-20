@@ -909,7 +909,7 @@ public final class StepQuickEditRobolectricTest {
                 new CalendarInvalidationSource(calendar), new PreferenceInvalidationSource(preferences),
                 TestClockSignals.utc(clock, observer -> () -> { }), Runnable::run);
         AndroidUiTextProvider texts = new AndroidUiTextProvider(context);
-        DashboardPresenter presenter = new DashboardPresenter(clock, cases.today.loadDashboard,
+        DashboardPresenter presenter = new DashboardPresenter(cases.today.loadDashboard,
                 DashboardTexts.projection(texts), cases.currentDay(() -> { }));
         model = new TodayViewModel(cases.today, cases.catalog, presenter, calendar, preferences, clock,
                 logger, texts, invalidations, handle, worker, Runnable::run);

@@ -133,7 +133,7 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
         }
     }
     val today = TodayViewModel(cases.today, cases.catalog,
-        DashboardPresenter(clock, cases.today.loadDashboard, DashboardTexts.projection(texts), currentDay), calendar, preferences, clock, logger, texts,
+        DashboardPresenter(cases.today.loadDashboard, DashboardTexts.projection(texts), currentDay), calendar, preferences, clock, logger, texts,
         invalidations, timers, navigator, SavedStateHandle(), todayWorker, mainExecutor)
     val management = TaskManagementViewModel(cases.catalog.loadTaskCatalog, cases.catalog.definitions,
         cases.catalog.moveScheduleEntry, cases.catalog.transferTaskSteps,

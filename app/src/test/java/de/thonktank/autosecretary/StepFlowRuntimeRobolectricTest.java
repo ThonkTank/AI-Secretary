@@ -75,13 +75,13 @@ public final class StepFlowRuntimeRobolectricTest {
 
     @Test public void foregroundAndWidgetExposeAppOwnedDurationAction() {
         Dashboard dashboard = useCases.today.loadDashboard.execute(TODAY);
-        TodayUiModel today = mapper().map(dashboard, TODAY);
-        assertEquals("Wäsche waschen", today.focus.title());
-        assertEquals("Buntwäsche", today.focus.steps.get(0).title);
+        var detail = mapper().mapOverview(dashboard, TODAY).openTasks.get(0).detail;
+        assertEquals("Wäsche waschen", detail.title());
+        assertEquals("Buntwäsche", detail.steps.get(0).title);
         assertEquals(StepExecutionUiAction.Kind.START_FLOW_CANDIDATE_WITH_DELAY,
-                today.focus.steps.get(0).activeAction.kind);
-        assertEquals(TWO_HOURS, today.focus.steps.get(0).activeAction.proposedDelayMillis);
-        assertFalse(today.focus.allowBulkComplete);
+                detail.steps.get(0).activeAction.kind);
+        assertEquals(TWO_HOURS, detail.steps.get(0).activeAction.proposedDelayMillis);
+        assertFalse(detail.allowBulkComplete);
         WidgetDashboardUiModel widget = new WidgetDashboardMapper(texts()).map(useCases.today.loadDashboard.focus(TODAY));
         assertTrue(widget.focus.requiresApp);
         assertTrue(widget.focus.steps.get(0).requiresApp);
@@ -156,8 +156,8 @@ public final class StepFlowRuntimeRobolectricTest {
                 new Object[]{previous.flowExecutionSequence, active.id});
         moments.advance(TWO_HOURS);
         assertTrue(useCases.flows.activateReadyFlows.execute());
-        TodayUiModel dashboard = mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY);
-        assertEquals("Buntwäsche: Aufhängen", dashboard.focus.steps.get(0).title);
+        TodayUiModel dashboard = overview();
+        assertEquals("Buntwäsche: Aufhängen", dashboard.openTasks.get(0).detail.steps.get(0).title);
         List<Occurrence> after = repository.occurrences(task.id);
         assertEquals(2, after.size());
         Occurrence retained = after.stream().filter(value -> value.id.equals(previous.id)).findFirst().orElseThrow();
@@ -175,21 +175,19 @@ public final class StepFlowRuntimeRobolectricTest {
         FlowGraphRun run = start("colors", TWO_HOURS);
         moments.advance(TWO_HOURS);
         useCases.flows.activateReadyFlows.execute();
-        TodayUiModel hanging = mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY);
-        assertEquals("Buntwäsche: Aufhängen", hanging.focus.steps.get(0).title);
-        assertEquals(1, hanging.focus.steps.size());
+        TodayUiModel hanging = overview();
+        assertEquals("Buntwäsche: Aufhängen", hanging.openTasks.get(0).detail.steps.get(0).title);
+        assertEquals(1, hanging.openTasks.get(0).detail.steps.size());
         useCases.flows.runtime.complete(openStep(run).id, ONE_DAY);
         assertEquals(3, useCases.today.loadDashboard.execute(TODAY)
                 .flowTaskSheets.get(0).entries.size());
         moments.advance(ONE_DAY);
         useCases.flows.activateReadyFlows.execute();
         run = run(run.id);
-        assertEquals("Buntwäsche: Abhängen", mapper().map(
-                useCases.today.loadDashboard.execute(TODAY), TODAY).focus.steps.get(0).title);
+        assertEquals("Buntwäsche: Abhängen", overview().openTasks.get(0).detail.steps.get(0).title);
         useCases.flows.runtime.complete(openStep(run).id, null);
         run = run(run.id);
-        assertEquals("Buntwäsche: Wegräumen", mapper().map(
-                useCases.today.loadDashboard.execute(TODAY), TODAY).focus.steps.get(0).title);
+        assertEquals("Buntwäsche: Wegräumen", overview().openTasks.get(0).detail.steps.get(0).title);
         useCases.flows.runtime.complete(openStep(run).id, null);
         assertTrue(run(run.id).collected);
         assertEquals(3, useCases.today.loadDashboard.execute(TODAY)
@@ -222,8 +220,8 @@ public final class StepFlowRuntimeRobolectricTest {
         assertTrue(useCases.today.moveItem.execute(
                 de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.FLOW_TASK_SHEET,
                 sheetId, de.thonktank.autosecretary.domain.usecase.MoveTodayItem.Action.LATER));
-        TodayUiModel mapped = mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY);
-        assertEquals("Abwasch", mapped.focus.title());
+        TodayUiModel mapped = overview();
+        assertEquals("Abwasch", mapped.openTasks.get(0).detail.title());
         assertEquals(4, repository.flows.flowCandidates(task.id).size());
         assertTrue(activeRuns().isEmpty());
         assertTrue(consumingResources().isEmpty());
@@ -239,14 +237,14 @@ public final class StepFlowRuntimeRobolectricTest {
                 de.thonktank.autosecretary.domain.usecase.MoveTodayItem.Action.FIRST);
         useCases.today.moveItem.execute(TodayPlacement.Kind.OCCURRENCE, normal,
                 de.thonktank.autosecretary.domain.usecase.MoveTodayItem.Action.LATER);
-        assertEquals(sheet, mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY).focus.itemId());
+        assertEquals(sheet, overview().openTasks.get(0).detail.itemId());
         useCases.today.moveItem.execute(TodayPlacement.Kind.OCCURRENCE, normal,
                 de.thonktank.autosecretary.domain.usecase.MoveTodayItem.Action.LATER);
-        assertEquals(TaskSlot.MIDDAY, mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY)
-                .timeline.get(0).task.slot);
+        assertEquals(TaskSlot.MIDDAY, overview()
+                .openTasks.get(1).row.slot);
         useCases.today.moveItem.execute(TodayPlacement.Kind.OCCURRENCE, normal,
                 de.thonktank.autosecretary.domain.usecase.MoveTodayItem.Action.FIRST);
-        assertEquals(normal, mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY).focus.itemId());
+        assertEquals(normal, overview().openTasks.get(0).detail.itemId());
         assertEquals(4, repository.flows.flowCandidates(task.id).size());
         assertTrue(activeRuns().isEmpty());
         assertTrue(consumingResources().isEmpty());
@@ -286,7 +284,7 @@ public final class StepFlowRuntimeRobolectricTest {
         assertEquals(2, saved.get(pk).position);
         assertTrue(move.drop(pk, sk, false));
         data = useCases.today.loadDashboard.execute(TODAY);
-        assertEquals(partial.id, mapper().map(data, TODAY).focus.itemId());
+        assertEquals(partial.id, mapper().mapOverview(data, TODAY).openTasks.get(0).detail.itemId());
         assertEquals(partial.id, new WidgetDashboardMapper((id, args) -> "text").map(useCases.today.loadDashboard.focus(TODAY)).focus.itemId);
         var agenda = useCases.today.loadDashboard.agenda(TODAY);
         assertEquals(List.of(pk, sk), agenda.items.stream().map(item -> item.key).toList());
@@ -362,6 +360,10 @@ public final class StepFlowRuntimeRobolectricTest {
     private List<FlowGraphRun.Lease> consumingResources() {
         return activeRuns().stream().flatMap(record -> record.run.leases.stream())
                 .filter(lease -> lease.state.consumesCapacity()).toList();
+    }
+
+    private TodayUiModel overview() {
+        return mapper().mapOverview(useCases.today.loadDashboard.execute(TODAY), TODAY);
     }
 
     private DashboardProjection mapper() { return DashboardTexts.projection(texts()); }

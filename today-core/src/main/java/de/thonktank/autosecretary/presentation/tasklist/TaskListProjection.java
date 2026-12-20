@@ -2,7 +2,7 @@ package de.thonktank.autosecretary.presentation.tasklist;
 
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskPriority;
-import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
+import de.thonktank.autosecretary.presentation.today.CalendarEventSnapshot;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,7 +14,8 @@ import java.util.Set;
 
 /** One ordered snapshot for list rendering and drag. Selection only changes the expanded detail. */
 public final class TaskListProjection {
-    private final List<TimelineItemUiModel> timeline;
+    private final List<TodayUiModel.OpenTask> executions;
+    private final List<CalendarEventSnapshot> calendar;
     private final TaskListCatalog catalog;
     private final boolean all;
     private final boolean priority;
@@ -22,7 +23,8 @@ public final class TaskListProjection {
     public final int taskCount;
 
     public TaskListProjection(TodayUiModel day, TaskListCatalog catalog, boolean all, boolean priority) {
-        this.timeline = day.timeline;
+        executions = day.openTasks;
+        calendar = day.calendar;
         this.catalog = catalog;
         this.all = all;
         this.priority = priority;
@@ -31,44 +33,57 @@ public final class TaskListProjection {
     }
 
     public boolean matches(TodayUiModel day, TaskListCatalog catalog, boolean all, boolean priority) {
-        return timeline == day.timeline && this.catalog == catalog && this.all == all && this.priority == priority;
+        return executions == day.openTasks && this.catalog == catalog && this.all == all && this.priority == priority
+                && (!showsCalendar(catalog, all, priority) || calendar == day.calendar);
     }
 
-    public static final class Row {
-        private final TimelineItemUiModel entry;
-        private final TaskListCatalog.Placement definition;
-        private final Task orderingTask;
+    private static boolean showsCalendar(TaskListCatalog catalog, boolean all, boolean priority) {
+        return !all && !priority && (catalog == null || !catalog.filtered);
+    }
+
+    public abstract static class Row {
         public final String key;
-        public final TodayUiModel.OpenTask execution;
+        private final Task orderingTask;
+
+        private Row(String key, Task orderingTask) {
+            this.key = key;
+            this.orderingTask = orderingTask;
+        }
+
+        public Task orderingTask() { return orderingTask; }
+        private TaskPriority priority() { return orderingTask == null ? TaskPriority.NORMAL : orderingTask.priority; }
+        private long catalogOrder() { return orderingTask == null ? Long.MAX_VALUE : orderingTask.catalogOrder; }
+    }
+
+    public static final class Execution extends Row {
+        public final TodayUiModel.OpenTask task;
         public final boolean inToday;
         public final boolean multiple;
 
-        private Row(TimelineItemUiModel entry, TaskListCatalog.Placement definition, Task orderingTask,
-                    TodayUiModel.OpenTask execution, boolean inToday, boolean multiple) {
-            this.orderingTask = orderingTask;
-            this.entry = entry;
-            this.definition = definition;
-            this.execution = execution;
+        private Execution(TodayUiModel.OpenTask task, Task orderingTask, boolean inToday, boolean multiple) {
+            super(task.key(), orderingTask);
+            this.task = task;
             this.inToday = inToday;
             this.multiple = multiple;
-            key = entry == null ? "template:" + definition.cardKey
-                    : entry.task == null ? null : entry.task.actionTarget.item.key();
         }
+    }
 
-        private static Row calendar(TimelineItemUiModel item) {
-            return new Row(item, null, null, null, false, false);
+    public static final class Template extends Row {
+        public final TaskListCatalog.Placement definition;
+
+        private Template(TaskListCatalog.Placement definition) {
+            super("template:" + definition.cardKey, definition.task);
+            this.definition = definition;
         }
+    }
 
-        private static Row template(TaskListCatalog.Placement item) {
-            return new Row(null, item, item.task, null, false, false);
+    public static final class Calendar extends Row {
+        public final CalendarEventSnapshot event;
+
+        private Calendar(CalendarEventSnapshot event) {
+            super(null, null);
+            this.event = event;
         }
-
-        public TimelineItemUiModel entry() { return entry; }
-        public TaskListCatalog.Placement definition() { return definition; }
-        public Task orderingTask() { return orderingTask; }
-
-        private TaskPriority priority() { return orderingTask == null ? TaskPriority.NORMAL : orderingTask.priority; }
-        private long catalogOrder() { return orderingTask == null ? Long.MAX_VALUE : orderingTask.catalogOrder; }
     }
 
     public static List<Row> rows(TodayUiModel today, TaskListCatalog catalog, boolean all, boolean priority) {
@@ -85,19 +100,21 @@ public final class TaskListProjection {
 
         Set<TaskListCatalog.Placement> represented = new HashSet<>();
         List<Row> rows = new ArrayList<>();
-        for (var item : today.timeline) {
-            if (item.task == null) {
-                if (!all && !catalog.filtered && !priority) rows.add(Row.calendar(item));
-                continue;
-            }
-            var execution = today.execution(item.task.actionTarget.item.key(), all);
-            var entry = execution != null && execution.row != item.task ? TimelineItemUiModel.task(execution.row) : item;
-            add(rows, represented, catalog, entry, execution, true, counts.getOrDefault(entry.task.taskId, 0) > 1);
+        List<CalendarEventSnapshot> events = showsCalendar(catalog, all, priority)
+                ? today.calendar : Collections.emptyList();
+        int next = 0;
+        for (var item : today.openTasks) {
+            // Preserve manual order. Events precede the first matching or later slot, including ties.
+            while (next < events.size() && events.get(next).minuteOfDay <= item.row.slot.anchorMinute)
+                rows.add(new Calendar(events.get(next++)));
+            var task = all ? today.execution(item.key(), true) : item;
+            add(rows, represented, catalog, task, true, counts.get(task.row.taskId) > 1);
         }
+        while (next < events.size()) rows.add(new Calendar(events.get(next++)));
         for (var task : extra)
-            add(rows, represented, catalog, TimelineItemUiModel.task(task.row), task, false, counts.get(task.row.taskId) > 1);
+            add(rows, represented, catalog, task, false, counts.get(task.row.taskId) > 1);
         if (all) for (var item : catalog.placements) {
-            if (!represented.contains(item)) rows.add(Row.template(item));
+            if (!represented.contains(item)) rows.add(new Template(item));
         }
         if (priority) rows.sort(Comparator.comparing(Row::priority).thenComparingLong(Row::catalogOrder)
                 .thenComparing(row -> row.orderingTask == null ? "" : row.orderingTask.id.value));
@@ -105,11 +122,11 @@ public final class TaskListProjection {
     }
 
     private static void add(List<Row> rows, Set<TaskListCatalog.Placement> represented, TaskListCatalog catalog,
-                            TimelineItemUiModel entry, TodayUiModel.OpenTask execution, boolean inToday, boolean multiple) {
-        var target = entry.task.actionTarget;
+                            TodayUiModel.OpenTask execution, boolean inToday, boolean multiple) {
+        var target = execution.row.actionTarget;
         var definition = catalog.definition(target);
         if (definition != null) represented.add(definition);
         if (catalog.includes(definition))
-            rows.add(new Row(entry, definition, catalog.orderingTask(target.taskId), execution, inToday, multiple));
+            rows.add(new Execution(execution, catalog.orderingTask(target.taskId), inToday, multiple));
     }
 }

@@ -24,8 +24,6 @@ import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.widget.ScrollView;
-import android.widget.EditText;
 import android.widget.TextView;
 
 import androidx.test.core.app.ApplicationProvider;
@@ -500,9 +498,7 @@ public final class FocusTaskViewTest {
                 .occurrence("today").recurrence(Recurrence.DAILY).steps(models).build();
         TodayActionRecorder events = new TodayActionRecorder();
         FocusTaskView view = new FocusTaskView(context);
-        TodayUiModel today = new TodayUiModel(
-                new de.thonktank.autosecretary.domain.model.XpProgress(0), task,
-                Collections.emptyList(), Collections.emptyList());
+        TodayUiModel today = FocusTaskFixtures.focused(task);
         bindFeature(view, TodayFeatureState.idle(today), FocusStepLimit.AUTO, events);
 
         View second = stepBody(view, context, "Zwei");
@@ -531,9 +527,7 @@ public final class FocusTaskViewTest {
                         FocusStepUiModel.of("a", "Eins", false),
                         FocusStepUiModel.of("b", "Zwei", false),
                         FocusStepUiModel.of("c", "Drei", false))).build();
-        TodayUiModel today = new TodayUiModel(
-                new de.thonktank.autosecretary.domain.model.XpProgress(0), task,
-                Collections.emptyList(), Collections.emptyList());
+        TodayUiModel today = FocusTaskFixtures.focused(task);
         TodayReducer reducer = new TodayReducer();
         TodayFeatureState[] state = {TodayFeatureState.idle(today)};
         TodayActionRecorder events = new TodayActionRecorder();
@@ -569,8 +563,7 @@ public final class FocusTaskViewTest {
         FocusTaskUiModel task = FocusTaskFixtures.task("routine", "Routine")
                 .occurrence("today").recurrence(Recurrence.DAILY).steps(models).build();
         TodayActionRecorder events = new TodayActionRecorder();
-        TodayUiModel today = new TodayUiModel(new de.thonktank.autosecretary.domain.model.XpProgress(0),
-                task, Collections.emptyList(), Collections.emptyList());
+        TodayUiModel today = FocusTaskFixtures.focused(task);
         TodayReducer reducer = new TodayReducer();
         final TodayFeatureState[] state = {TodayFeatureState.idle(today)};
         de.thonktank.autosecretary.presentation.today.TodayActionSink sink = action -> {

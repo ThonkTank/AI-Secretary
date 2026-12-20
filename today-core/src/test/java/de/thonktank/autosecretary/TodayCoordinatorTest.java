@@ -6,12 +6,10 @@ import static org.junit.Assert.assertNull;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 import org.junit.Test;
 
-import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.TodayReducer.ReorderWrite;
@@ -56,7 +54,6 @@ public final class TodayCoordinatorTest {
                         FocusTaskFixtures.simpleStep("a", "A", false),
                         FocusTaskFixtures.simpleStep("b", "B", false),
                         FocusTaskFixtures.simpleStep("c", "C", false))).build();
-        return new TodayUiModel(new XpProgress(0), focus, Collections.emptyList(),
-                Collections.emptyList());
+        return FocusTaskFixtures.focused(focus);
     }
 }

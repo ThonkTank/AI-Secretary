@@ -89,10 +89,18 @@ folgen in ihrer bisherigen Reihenfolge. Nur Einträge der Tagesfolge lassen sich
 Tagesreihenfolge verschieben. Für die Datumsangabe zählt jede Ausführung vor dem
 Filtern einmal, auch wenn sie zwei Fassungen hat.
 
-Die Listenprojektion verbindet Zeile, Blatt, Platzierung und Verschieberecht.
-Ein Wechsel der Auswahl behält Tagesfolge, Kalender, Listenzeilen und Positionsindex
-bei. Der View bindet die sichtbaren Zeilen und die geöffnete Karte erneut. Neue
-Tagesdaten, Kalender, Katalogfilter, Umfang oder Sortierung ersetzen die Projektion.
+[DashboardProjection](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/today/DashboardProjection.java)
+liefert die geordnete Liste aus Kopfzeile und Detail je Ausführung. Eine Auswahl
+klappt das Detail an seiner Position auf. Die eigenständige Hülle `FocusTaskView`
+dient nur noch als Testaufbau für Komponenten und Bildvergleiche.
+
+`TaskListProjection` erzeugt die Zeilen für Darstellung und Gesten. Ausführungen
+tragen ihr Verschieberecht, Vorlagen ihre Katalogplatzierung. Kalendertermine
+erscheinen nur in der ungefilterten Tagesreihenfolge von „Heute“, jeweils vor
+dem ersten passenden oder späteren Tagesabschnitt. Die manuelle Reihenfolge
+bleibt dabei erhalten. Eine neue Auswahl behält Zeilen und Positionsindex bei.
+Kalenderänderungen ersetzen die Zeilen nur dort, wo Termine sichtbar sind.
+[Kalender und manuelle Reihenfolge](../../today-core/src/test/java/de/thonktank/autosecretary/DashboardProjectionTest.java) ·
 [Auswahl bei 1.200 Einträgen](../../app/src/test/java/de/thonktank/autosecretary/DashboardCharacterizationTest.java)
 und [Scrollanker und Positionsindex](../../app/src/test/java/de/thonktank/autosecretary/ui/today/ViewportColumnTest.java)
 
