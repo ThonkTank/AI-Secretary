@@ -1,8 +1,8 @@
 # ADR-038: Früher Diagnose-Bootstrap und sichere Android-Einstiege
 
-- Status: angenommen mit P3 der Recovery-Remediation-Roadmap; Freigabenachweise im Ausführungsprotokoll
+- Status: angenommen mit P3 der Recovery-Remediation-Roadmap
 - Datum: 2026-09-12
-- Bezug: [Roadmap P3](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/recovery-remediation-roadmap.md), [Ausführung](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/recovery-remediation-execution.md)
+- Bezug: [Roadmap P3](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/recovery-remediation-roadmap.md)
 
 ## Entscheidung
 
@@ -105,6 +105,5 @@ Die verbindlichen signierten Quellen stehen im [Releasevertrag](../releasing.md)
 
 Ein generischer Prozessabsturz gilt niemals als erlaubte Kompatibilitätsablehnung. Identitätsprüfungen
 kontrollieren jedes deklarierte Runner-/Zielpaar: vier Komponenten beim isolierten Helper, zwei
-beim Produktionshelper. Tatsächlich bestandene lokale, native, PR-, Main-, Release- und Pixel-
-Nachweise werden getrennt im Ausführungsprotokoll geführt. Ohne verfügbares Pixel bleibt dessen
-lesende Diagnose und sichtbare Abnahme ausdrücklich offen.
+beim Produktionshelper. Die lesende Diagnose und die Sichtprüfung am Pixel erfordern ein
+physisches Gerät. Ohne diese Prüfung bleibt die Geräteabnahme offen.

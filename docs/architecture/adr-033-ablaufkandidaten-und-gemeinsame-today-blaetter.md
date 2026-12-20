@@ -22,11 +22,6 @@ Die Today-Punkte für Trainingssätze wiederholen ihren vollständig sichtbaren 
 Zustand zusätzlich mit „Satz x von y“ und „x/y erledigt“. Diese Texte gehören nicht zum
 freigegebenen visuellen Vertrag.
 
-Der vollständige Ziel- und Phasenvertrag steht in der
-[Ablaufkandidaten-/Today-Blatt-Roadmap](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/flow-task-sheet-roadmap.md). Diese ADR trifft die
-fachlichen und technischen Entscheidungen, ohne die Roadmap oder ihr getrenntes
-[Ausführungsprotokoll](https://github.com/ThonkTank/AI-Secretary/blob/7a677c7ee729de8b889d517699f1681bafc06604/docs/architecture/flow-task-sheet-execution.md) zu ersetzen.
-
 ## Entscheidung
 
 ### Fälligkeit ist ein Kandidat, kein Run
