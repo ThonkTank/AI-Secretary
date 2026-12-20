@@ -30,7 +30,10 @@ import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.CatalogReader;
+import de.thonktank.autosecretary.domain.repository.CompletionCatalog;
+import de.thonktank.autosecretary.domain.repository.DefinitionCatalog;
+import de.thonktank.autosecretary.domain.repository.PlanningCatalog;
 import de.thonktank.autosecretary.domain.repository.FlowOfferRepository;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
@@ -68,8 +71,8 @@ import java.lang.reflect.Proxy;
  * Cross-use-case execution store for completion acceptance tests. Management use cases use
  * focused schedule/step doubles and cannot reach this aggregate by accident.
  */
-public final class InMemoryExecutionRepository implements OccurrenceRepository, RewardRepository, ComboDecayRepository {
-    public final CatalogRepository catalog = adapter(CatalogRepository.class);
+public final class InMemoryExecutionRepository implements OccurrenceRepository, RewardRepository, ComboDecayRepository,
+        CatalogReader, CompletionCatalog, DefinitionCatalog, PlanningCatalog {
     public final ExecutionStepRepository steps = adapter(ExecutionStepRepository.class);
     public final StepTemplateRepository stepTemplates = adapter(StepTemplateRepository.class);
     public final OccurrenceRepository today = this;
@@ -93,7 +96,7 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
     public Set<String> hiddenToday(LocalDate day) { return java.util.Collections.emptySet(); }
 
     public TaskDefinitions definitions(Clock clock, IdGenerator ids) {
-        return new TaskDefinitions(catalog, stepTemplates, today, transactions, clock, ids);
+        return new TaskDefinitions(this, stepTemplates, today, transactions, clock, ids);
     }
 
     public TodayExecution execution(Clock clock) {
@@ -101,14 +104,14 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
     }
 
     public TodayExecution execution(Clock clock, ComboPolicySource policies) {
-        return new TodayExecution(catalog, steps, today, placements, transactions, clock,
-                new RewardAccounting(catalog, rewards, policies), FlowProgression.NONE, StepExecutionService.RestPause.NONE);
+        return new TodayExecution(this, steps, today, placements, transactions, clock,
+                new RewardAccounting(this, rewards, policies), FlowProgression.NONE, StepExecutionService.RestPause.NONE);
     }
 
     public LoadDashboard dashboard() {
         LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, rewards, flows, ids -> List.of(),
                 adapter(FlowGraphRunRepository.class));
-        return new LoadDashboard(catalog, steps, today, rewards, placements, transactions, graph,
+        return new LoadDashboard(this, steps, today, rewards, placements, transactions, graph,
                 new LoadTodayQueue(adapter(TodayQueueReader.class), placements, graph));
     }
 
@@ -165,7 +168,24 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
         if (tasks.putIfAbsent(task.id, task) != null)
             throw new IllegalStateException("Duplicate task ID: " + task.id.value);
     }
-    public synchronized void updateTask(Task task) { tasks.put(task.id, task); }
+    public synchronized void updateNote(TaskId id, String note) {
+        Task t = tasks.get(id);
+        updateDetails(t, t.calendar, t.estimatedMinutes, t.deadlineOn, note);
+    }
+    public synchronized void updateEstimate(TaskId id, Integer minutes) {
+        Task t = tasks.get(id);
+        updateDetails(t, t.calendar, minutes, t.deadlineOn, t.note);
+    }
+    public synchronized void updateCalendar(TaskCalendar calendar, LocalDate deadline) {
+        Task t = tasks.get(calendar.id);
+        updateDetails(t, calendar, t.estimatedMinutes, deadline, t.note);
+    }
+    private void updateDetails(Task t, TaskCalendar calendar, Integer minutes, LocalDate deadline, String note) {
+        updateTask(new Task(calendar, t.title, t.ongoing, t.conditionText, t.conditionDone, t.archived,
+                t.lastScheduledOn, t.lastCompletedOn, t.catalogOrder, t.hasCompletedOccurrence,
+                minutes, deadline, note, t.priority));
+    }
+    private void updateTask(Task task) { tasks.put(task.id, task); }
     public synchronized void updatePlanningProgress(TaskCalendar planned) {
         updateTask(tasks.get(planned.id).withPlanningProgress(planned));
     }
@@ -305,8 +325,13 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
                 .thenComparingInt(value -> value.position));
         return result;
     }
-    public synchronized void putScheduleEntries(List<TaskScheduleEntry> values) {
-        for (TaskScheduleEntry value : values) schedule.put(value.id, value);
+    public synchronized void insertScheduleEntries(List<TaskScheduleEntry> values) {
+        for (TaskScheduleEntry value : values) {
+            if (schedule.containsKey(value.id) || schedule.values().stream().anyMatch(
+                    existing -> existing.taskId.equals(value.taskId) && existing.slot == value.slot))
+                throw new IllegalStateException("Duplicate placement: " + value.id);
+            schedule.put(value.id, value);
+        }
     }
     public synchronized void deleteScheduleEntry(String id) { schedule.remove(id); }
     public synchronized long maxScheduleOrder(TaskSlot slot) {

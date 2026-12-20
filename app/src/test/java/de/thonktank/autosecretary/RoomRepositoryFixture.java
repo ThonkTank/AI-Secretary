@@ -35,7 +35,6 @@ import de.thonktank.autosecretary.data.local.RoomRewardRepository;
 import de.thonktank.autosecretary.data.local.RoomTodayPlacementRepository;
 import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
 import de.thonktank.autosecretary.domain.repository.CapacityCatalog;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.FlowOfferRepository;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
@@ -47,7 +46,7 @@ import java.util.List;
 
 /** Composes the real Room adapters for cross-slice integration tests. */
 final class RoomRepositoryFixture {
-    final CatalogRepository catalog;
+    final RoomCatalogRepository catalog;
     final ExecutionStepRepository steps;
     final StepTemplateRepository stepTemplates;
     final RoomStepTransferRepository transfers;

@@ -329,9 +329,12 @@ public final class FlowGraphEditorPersistenceTest {
         TaskDefinition bound = new TaskDefinition(old.title, 17, TaskSlot.MORNING, Recurrence.INTERVAL,
                 7, 0, TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES, null, null, 1, null,
                 "Notiz außerhalb des Schrittdialogs", MissedOccurrenceMode.ACCUMULATE, Collections.emptyList());
-        Task exhausted = old.editDefinition(bound, 456).afterPlanning(DATE.plusDays(10), 1);
-        repository.catalog.updateTask(exhausted);
-        repository.catalog.putScheduleEntries(Collections.singletonList(new TaskScheduleEntry("extra", id, TaskSlot.EVENING, 901)));
+        var exhausted = old.calendar.edit(bound, old.calendar.nextDueOn).afterPlanning(DATE.plusDays(10), 1);
+        repository.catalog.updateCalendar(exhausted, bound.deadlineOn);
+        repository.catalog.updateEstimate(id, bound.estimatedMinutes);
+        repository.catalog.updateNote(id, bound.note);
+        repository.catalog.updateCatalogOrder(id, 456);
+        repository.catalog.insertScheduleEntries(Collections.singletonList(new TaskScheduleEntry("extra", id, TaskSlot.EVENING, 901)));
         List<TaskScheduleEntry> placements = repository.catalog.scheduleEntries(id);
         database.getOpenHelper().getWritableDatabase().execSQL(
                 "CREATE TRIGGER protect_calendar BEFORE UPDATE OF nextDueOn, remainingCount, cadenceAnchorOn, "
@@ -344,7 +347,7 @@ public final class FlowGraphEditorPersistenceTest {
         assertEquals(7, changed.calendar.intervalDays);
         assertEquals(DATE.plusDays(10), changed.calendar.nextDueOn);
         assertEquals(17, changed.estimatedMinutes.intValue());
-        assertEquals(exhausted.note, changed.note);
+        assertEquals(bound.note, changed.note);
         assertEquals(MissedOccurrenceMode.ACCUMULATE, changed.calendar.missedOccurrenceMode);
         List<TaskScheduleEntry> kept = repository.catalog.scheduleEntries(id);
         assertEquals(placements.size(), kept.size());

@@ -1228,12 +1228,9 @@ public final class TodayActionIntegrationRobolectricTest {
 
     @Test public void conditionUndoRetainsTaskWideConflictGuard() {
         TaskId task = add("Vorhaben", TaskSlot.MORNING);
-        Task created = repository.catalog.findTask(task);
-        // Restore a legacy ongoing task; current task creation has no condition editor.
-        repository.catalog.updateTask(Task.restore(task, created.title, Recurrence.ONCE, 1, 0,
-                true, "Bedingung erfüllt", false, false, day, null, null, day,
-                created.catalogOrder, false, null, TaskBoundKind.FOREVER, null, null, null,
-                null, ""));
+        // Restore a legacy ongoing task. The current editor cannot change these fields.
+        database.getOpenHelper().getWritableDatabase().execSQL(
+                "UPDATE tasks SET ongoing=1, conditionText='Bedingung erfüllt' WHERE id=?", new Object[]{task.value});
         assertNull(repository.today.openOccurrence(task));
         RewardReceipt closed = useCases.today.occurrences.closeCondition(task);
         assertTrue(closed.xp > 0);

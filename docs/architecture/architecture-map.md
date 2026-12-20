@@ -282,12 +282,22 @@ Auch eine heute nicht fällige Aufgabe zählt für den Rang im Abschnitt. Room b
 aktiven IDs in SQLite. Titel, Notizen und Abschlussdaten bleiben bei diesen Abfragen in
 der Datenbank. Die Datenmenge wächst mit den aktiven Kalendern und Platzierungen.
 
+Der [Room-Adapter](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomCatalogRepository.java)
+implementiert getrennte Katalogzugriffe. Der jeweilige Konstruktor legt die Rechte fest.
+`TaskReader` liest gezielt einzelne Aufgaben, Gruppen von IDs und die Platzierungen
+einer Aufgabe. `CatalogReader` ergänzt Bestandsabfragen für Verwaltung und Tagesansicht.
+`CompletionCatalog` schreibt den Abschlussstand, `PlanningCatalog` den Planungsfortschritt.
+`DefinitionCatalog` verwaltet Definitionen und fügt Platzierungen hinzu oder entfernt sie.
+`ScheduleCatalog` verschiebt bestehende Platzierungen. Alle verwenden dieselbe Room-Transaktion
+des jeweiligen Auftrags.
+
 | Auftrag | Änderungen an der Aufgabenzeile |
 | --- | --- |
 | Planung | Nächster Termin und Restkontingent. Beim Archivieren einer verbrauchten Einzelaufgabe nur Archivstatus und nächster Termin. |
 | Abschluss, Bedingung und Rückgängig | Archivstatus, Bedingungsstatus und Abschlusshistorie. Der Kalender bleibt erhalten. |
 | Priorität, Katalogreihenfolge oder Ablaufname | Jeweils nur das betroffene Feld. Zum Ordnen liest Room ID, Priorität und Rang aller Aufgaben, einschließlich archivierter Einträge. |
-| Definition bearbeiten | Der Editor oder bestätigte Assistent speichert die mit dem aktuellen Stand zusammengeführte Aufgabe. |
+| Definition bearbeiten | Titel, Notiz und geschätzte Dauer jeweils nur bei Änderung. Rhythmus, Grenzen, Restkontingent, nächster Termin, Frist und Übertragsmodus bilden eine gemeinsame Kalenderänderung. Das Bezugsdatum bleibt erhalten. |
+| Nur Schritte oder Zeitplatzierungen ändern, unveränderten Entwurf bestätigen | Kein Update der Aufgabenzeile. Die Speicherquittung gehört zur selben Transaktion wie die Änderung. |
 
 Die [Room-Tests](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 prüfen den Rang mit 1.001 aktiven Aufgaben. SQLite-Trigger erkennen auch Schreibzugriffe,
@@ -625,7 +635,13 @@ Fingerabdrücke vor dem ersten Schreiben und verwendet die geprüften Einträge 
 [TaskDefinitions](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/TaskDefinitions.java)
 bindet den Planungstag beim Eintritt in die Schreibtransaktion. Einzeländerungen und
 bestätigte Vorschläge verwenden dieselben Operationen für Anlegen, Ändern und Löschen.
-Der Ablaufeditor nutzt die gemeinsame Anlage und speichert den Graphen im selben Commit.
+Der Ablaufeditor nutzt die gemeinsame Anlage und Umbenennung und speichert den Graphen im selben Commit.
+Der Editor vergleicht den zusammengeführten Entwurf mit dem aktuellen Stand, der Assistent
+seine bestätigte Änderung mit der geprüften Fassung. Schlägt die Quittung fehl, rollt Room
+auch alle Teiländerungen zurück. Eine Wiederholung mit bereits gespeicherter Quittung
+lässt spätere Änderungen unangetastet.
+[Schreibumfang und Wiederholung](../../app/src/test/java/de/thonktank/autosecretary/TaskEditorSaveBoundaryRobolectricTest.java)
+
 Beim Verlängern ausgeschöpfter Reihen mit gleichem Rhythmus liest Room die letzten echten
 Planungstermine gemeinsam je Aufgabe. Vor dem Löschen erfasst Room die zugehörigen Timer
 in einer Abfrage. Erst der äußere Commit gibt die Änderungen an den Timerdienst weiter.
@@ -638,7 +654,11 @@ liest die Ränge erneut.
 [Bestätigung und Wiederholung mit 100 Aufgaben](../../app/src/test/java/de/thonktank/autosecretary/AgentTaskIntegrationRobolectricTest.java)
 
 [MoveScheduleEntry](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/schedule/MoveScheduleEntry.java)
-verschiebt eine Platzierung und gleicht die offenen Ausführungen in derselben Transaktion ab.
+ändert Tagesabschnitt und Rang über die bestehende Platzierungs- und Aufgaben-ID und gleicht
+die offenen Ausführungen in derselben Transaktion ab. Eine neue Platzierung mit belegter ID
+oder belegtem Abschnitt derselben Aufgabe bricht die Transaktion ab.
+[Identität und Rollback](../../app/src/test/java/de/thonktank/autosecretary/TaskManagementFeatureRobolectricTest.java)
+
 Beim Abschnittswechsel folgt die älteste offene Ausführung der Aufgabe außer Ablaufschritten.
 Eine belegte Zielzeit am selben Plandatum verhindert den Wechsel auch bei einem bereits
 abgeschlossenen Vorkommen. Der ursprüngliche Planungsschlüssel bleibt erhalten.

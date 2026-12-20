@@ -171,7 +171,7 @@ public final class GraphFlowRuntimePersistenceTest {
                 first, TaskSlot.MORNING, 1, now);
         assertTrue(repository.flows.insertFlowCandidate(started));
         assertEquals(GraphFlowRuntime.Status.CHANGED, runtime.start(started.id, null).status);
-        repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry("evening", task, TaskSlot.EVENING, 1)));
+        repository.catalog.insertScheduleEntries(List.of(new TaskScheduleEntry("evening", task, TaskSlot.EVENING, 1)));
         var db = database.getOpenHelper().getWritableDatabase();
         db.execSQL("UPDATE tasks SET nextDueOn=?, cadenceAnchorOn=? WHERE id=?",
                 new Object[]{first.toString(), first.toString(), task.value});

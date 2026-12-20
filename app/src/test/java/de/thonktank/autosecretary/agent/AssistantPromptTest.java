@@ -93,7 +93,7 @@ public class AssistantPromptTest {
         TaskId key = TaskId.of(id);
         var def = TaskDefinition.basic(title, TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of());
         tasks.insertTask(Task.create(key, def, DATE, order));
-        tasks.putScheduleEntries(List.of(new TaskScheduleEntry("s-" + id, key, TaskSlot.MORNING, order)));
+        tasks.insertScheduleEntries(List.of(new TaskScheduleEntry("s-" + id, key, TaskSlot.MORNING, order)));
     }
 
     private static AgentConversationStore.Message msg(String role, String text) {

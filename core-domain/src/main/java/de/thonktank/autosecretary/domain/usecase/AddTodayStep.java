@@ -1,7 +1,7 @@
 package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.*;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.TaskReader;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
 import de.thonktank.autosecretary.domain.repository.TaskWriteReceipts;
@@ -27,7 +27,7 @@ public final class AddTodayStep {
         }
     }
 
-    private final CatalogRepository catalog;
+    private final TaskReader catalog;
     private final StepTemplateRepository templates;
     private final ExecutionStepRepository steps;
     private final OccurrenceReader today;
@@ -36,7 +36,7 @@ public final class AddTodayStep {
     private final StepSnapshotFactory snapshots;
     private final TaskWriteReceipts receipts;
 
-    public AddTodayStep(CatalogRepository catalog, StepTemplateRepository templates, ExecutionStepRepository steps,
+    public AddTodayStep(TaskReader catalog, StepTemplateRepository templates, ExecutionStepRepository steps,
                         OccurrenceReader today, TransactionRunner transactions, IdGenerator ids,
                         TaskWriteReceipts receipts) {
         this.catalog = catalog;

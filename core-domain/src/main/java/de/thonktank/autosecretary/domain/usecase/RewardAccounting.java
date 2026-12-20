@@ -10,7 +10,7 @@ import de.thonktank.autosecretary.domain.model.RewardSettlement;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.TaskReader;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.RewardRepository;
 import de.thonktank.autosecretary.domain.repository.RewardReader;
@@ -34,10 +34,10 @@ public final class RewardAccounting {
     enum Harvest { STANDARD, PARTIAL, CONDITION, FLOW }
 
     private final RewardRepository rewards;
-    private final CatalogRepository catalog;
+    private final TaskReader catalog;
     private final RewardCalculator calculator;
 
-    public RewardAccounting(CatalogRepository catalog, RewardRepository rewards, ComboPolicySource policies) {
+    public RewardAccounting(TaskReader catalog, RewardRepository rewards, ComboPolicySource policies) {
         this.catalog = catalog;
         this.rewards = rewards;
         calculator = new RewardCalculator(policies);

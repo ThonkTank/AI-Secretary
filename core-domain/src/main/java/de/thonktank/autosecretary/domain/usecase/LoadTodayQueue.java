@@ -32,7 +32,7 @@ public final class LoadTodayQueue {
         return flows.actions(day, reader);
     }
 
-    AgendaSelection agenda(LocalDate day, CatalogRepository catalog, ExecutionStepReader steps) {
+    AgendaSelection agenda(LocalDate day, TaskReader catalog, ExecutionStepReader steps) {
         var graph = actions(day);
         return new AgendaSelection(day, catalog, steps, graph, select(day, graph));
     }
