@@ -34,37 +34,21 @@ public final class RepetitionInputReducer {
     }
 
     public Result reduce(RepetitionInputState current, FocusStepListUiModel focus,
-                         TodayAction action) {
+                         TodayAction.Repetition action) {
         if (current == null || focus == null || action == null)
             throw new IllegalArgumentException("Reducer state, focus and event are required");
-        String stepId = stepId(action);
         FocusStepUiModel active = activeRepetitionStep(focus);
-        if (stepId == null || active == null || !active.id.equals(stepId))
+        if (active == null || !active.id.equals(action.stepId()))
             return new Result(current.reconcile(focus), null);
-        if (action.kind == TodayAction.Kind.ADJUST_REPETITION) {
-            return new Result(current.adjust(active, action.value), null);
-        }
-        if (action.kind == TodayAction.Kind.EDIT_REPETITION) {
-            return new Result(current.edit(active, action.value), null);
-        }
-        if (action.kind == TodayAction.Kind.SUBMIT_REPETITION || action.kind == TodayAction.Kind.SUBMIT_NEXT_REPETITION) {
+        if (action instanceof TodayAction.AdjustRepetition adjust)
+            return new Result(current.adjust(active, adjust.delta()), null);
+        if (action instanceof TodayAction.EditRepetition edit)
+            return new Result(current.edit(active, edit.index()), null);
+        if (action instanceof TodayAction.Submission)
             return new Result(RepetitionInputState.idle(), new Submission(active.id,
-                    current.valueFor(active), action.kind == TodayAction.Kind.SUBMIT_NEXT_REPETITION
+                    current.valueFor(active), action instanceof TodayAction.SubmitNextRepetition
                     ? -1 : current.editingIndexFor(active)));
-        }
-        return new Result(current, null);
-    }
-
-    @Nullable private static String stepId(TodayAction action) {
-        switch (action.kind) {
-            case ADJUST_REPETITION:
-            case EDIT_REPETITION:
-            case SUBMIT_REPETITION:
-            case SUBMIT_NEXT_REPETITION:
-                return action.id;
-            default:
-                return null;
-        }
+        throw new AssertionError(action.getClass());
     }
 
     @Nullable private static FocusStepUiModel activeRepetitionStep(FocusStepListUiModel focus) {

@@ -31,7 +31,7 @@ public final class TaskListDrop {
             catalog.emit(new TaskManagementAction.ReorderPriority(
                     source.orderingTask().id, target.orderingTask().id, after));
         } else {
-            today.emit(TodayAction.reorderTask(((TaskListProjection.Execution) source).task.row.actionTarget,
+            today.emit(new TodayAction.ReorderTask(((TaskListProjection.Execution) source).task.row.actionTarget.item,
                     ((TaskListProjection.Execution) target).task.row.actionTarget.item, after));
         }
     }

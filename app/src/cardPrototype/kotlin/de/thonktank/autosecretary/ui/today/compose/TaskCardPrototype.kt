@@ -98,17 +98,17 @@ fun TaskCardPrototype(
     require(detail == null || detail.task.itemId() == row.itemId)
     val right = when {
         row.terminalCondition -> PrototypeSwipeAction(stringResource(R.string.condition_met)) {
-            actions.emit(TodayAction.requestClose(row.taskId, row.title))
+            actions.emit(TodayAction.RequestClose(row.taskId, row.title))
         }
         row.steps.all { it.done } -> PrototypeSwipeAction(stringResource(R.string.action_complete)) {
-            actions.emit(TodayAction.collectReady(row.itemId))
+            actions.emit(TodayAction.CollectReady(row.itemId))
         }
         else -> PrototypeSwipeAction(stringResource(R.string.today_end_day)) {
-            actions.emit(TodayAction.requestEndDay(row.actionTarget))
+            actions.emit(TodayAction.RequestEndDay(row.actionTarget))
         }
     }
     val left = PrototypeSwipeAction(stringResource(R.string.swipe_tomorrow)) {
-        actions.emit(TodayAction.tomorrow(row.actionTarget, null))
+        actions.emit(TodayAction.Tomorrow(row.actionTarget.item, null))
     }
     key(row.actionTarget.item.key()) {
         PrototypeSwipeSurface(row.actionTarget.item.key(), palette, right, left,
@@ -162,7 +162,7 @@ private fun ComposeGrainScope.TaskHeader(
             end = if (expanded) 8.dp else 12.dp, top = if (expanded) 6.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).heightIn(min = 48.dp)
-            .clickable(role = Role.Button) { actions.emit(TodayAction.selectTask(row.actionTarget)) }
+            .clickable(role = Role.Button) { actions.emit(TodayAction.SelectTask(row.actionTarget.item)) }
             .semantics {
                 contentDescription = headerDescription
                 customActions = listOf(
@@ -185,9 +185,9 @@ private fun ComposeGrainScope.TaskHeader(
         val canEnd = !row.terminalCondition && !ready
         val tap = {
             actions.emit(when {
-                row.terminalCondition -> TodayAction.requestClose(row.taskId, row.title)
-                !hasSteps || ready -> TodayAction.collectReady(row.itemId)
-                else -> TodayAction.endDayHint(row.itemId)
+                row.terminalCondition -> TodayAction.RequestClose(row.taskId, row.title)
+                !hasSteps || ready -> TodayAction.CollectReady(row.itemId)
+                else -> TodayAction.EndDayHint(row.itemId)
             })
         }
         val description = if (!hasSteps) stringResource(R.string.content_complete_task, row.title, row.reward.resultXp)
@@ -201,7 +201,7 @@ private fun ComposeGrainScope.TaskHeader(
             .then(anchorModifier("task:vessel", detail?.grainLevel ?: row.reward.comboStage))
             .combinedClickable(role = Role.Button, onClick = tap,
                 onLongClickLabel = if (canEnd) endLabel else null,
-                onLongClick = if (canEnd) ({ actions.emit(TodayAction.requestEndDay(row.actionTarget)) }) else null)
+                onLongClick = if (canEnd) ({ actions.emit(TodayAction.RequestEndDay(row.actionTarget)) }) else null)
             .semantics { contentDescription = description }.testTag("prototype:vessel")) {
             AndroidView(factory = { XpVesselView(it) },
                 modifier = if (expanded) Modifier.size(48.dp) else Modifier.widthIn(min = 48.dp).height(48.dp),
@@ -222,7 +222,7 @@ private fun ComposeGrainScope.TaskHeader(
         if (expanded) {
             val label = stringResource(R.string.content_task_menu)
             Box(Modifier.size(48.dp).clickable(role = Role.Button) {
-                actions.emit(TodayAction.openTaskMenu(row.actionTarget))
+                actions.emit(TodayAction.OpenTaskMenu(row.actionTarget))
             }.semantics { contentDescription = label }.testTag("prototype:task-menu"),
                 contentAlignment = Alignment.Center) {
                 CardText("task:menu", "⋮", palette.ink2, 21, palette, font = AlegreyaBold)
@@ -287,17 +287,17 @@ private fun ComposeGrainScope.TaskSteps(
                 if (detail.task.steps.isNotEmpty() && detail.task.remainingSteps > 0 && detail.task.allowBulkComplete) {
                     PrototypeButton("task:complete-rest", stringResource(R.string.action_complete_rest), palette,
                         primary = true, rewardKey = RewardAnchorKey(RewardAnchorKey.Kind.REST, itemId),
-                        registry = registry, onClick = { actions.emit(TodayAction.completeRemaining(itemId)) })
+                        registry = registry, onClick = { actions.emit(TodayAction.CompleteRemaining(itemId)) })
                 }
                 if (detail.task.allowDefer)
                     PrototypeButton("task:later", stringResource(R.string.journal_later), palette,
-                        onClick = { actions.emit(TodayAction.defer(detail.task.actionTarget)) })
+                        onClick = { actions.emit(TodayAction.Defer(detail.task.actionTarget.item)) })
             }
         }
     }
     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 9.dp), horizontalArrangement = Arrangement.End) {
         PrototypeButton("task:add-step", stringResource(R.string.today_add_step), palette,
-            onClick = { actions.emit(TodayAction.createStep(itemId)) })
+            onClick = { actions.emit(TodayAction.CreateStep(itemId)) })
     }
 }
 

@@ -164,7 +164,7 @@ public final class PresentationStateRobolectricTest {
         String stepId = orphanNoteStep();
         SavedStateHandle handle = new SavedStateHandle();
         viewModel = newViewModel(handle, new DirectExecutor());
-        viewModel.dispatch(TodayAction.editStep(stepId));
+        viewModel.dispatch(new TodayAction.EditStep(stepId));
         ShadowLooper.idleMainLooper();
         assertEquals("40 kg", noteDraft().text);
         viewModel.changeStepNote("42 kg\nSitz 7");
@@ -180,7 +180,7 @@ public final class PresentationStateRobolectricTest {
     @Test public void quickNoteSaveUpdatesTheTemplateAndEmptyTextClearsIt() {
         String stepId = noteStep();
         viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor());
-        viewModel.dispatch(TodayAction.editStep(stepId));
+        viewModel.dispatch(new TodayAction.EditStep(stepId));
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
         viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.note("42 kg")); viewModel.saveStepDialog();
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
@@ -188,7 +188,7 @@ public final class PresentationStateRobolectricTest {
         assertEquals("42 kg", tasks.today.editStepNote.load(stepId).note);
         String templateId = repository.steps.findOccurrenceStep(stepId).sourceTemplateId;
         assertEquals("42 kg", repository.findTemplate(templateId).note);
-        viewModel.dispatch(TodayAction.editStep(stepId));
+        viewModel.dispatch(new TodayAction.EditStep(stepId));
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
         viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.note("")); viewModel.saveStepDialog();
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
@@ -227,19 +227,19 @@ public final class PresentationStateRobolectricTest {
         String id = noteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
-        viewModel.dispatch(TodayAction.editStep(id));
-        viewModel.dispatch(TodayAction.editStep("missing"));
+        viewModel.dispatch(new TodayAction.EditStep(id));
+        viewModel.dispatch(new TodayAction.EditStep("missing"));
         worker.runAll();
         ShadowLooper.idleMainLooper();
         assertEquals(id, stepDraft().id);
         assertNull(value().firstRequest());
 
         viewModel.cancelStepDialog();
-        viewModel.dispatch(TodayAction.editStep("missing"));
+        viewModel.dispatch(new TodayAction.EditStep("missing"));
         worker.runAll(); // An error is now waiting for delivery on the main thread.
         viewModel.cancelStepDialog();
-        viewModel.dispatch(TodayAction.editStep(id));
-        viewModel.dispatch(TodayAction.editStep("also missing"));
+        viewModel.dispatch(new TodayAction.EditStep(id));
+        viewModel.dispatch(new TodayAction.EditStep("also missing"));
         worker.runAll();
         ShadowLooper.idleMainLooper();
         assertEquals(id, stepDraft().id);
@@ -251,10 +251,10 @@ public final class PresentationStateRobolectricTest {
         String id = orphanNoteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
-        viewModel.dispatch(TodayAction.editStep(id));
+        viewModel.dispatch(new TodayAction.EditStep(id));
         worker.runAll(); // Main-thread delivery is still queued.
         viewModel.setStepDialogsAvailable(false);
-        viewModel.dispatch(TodayAction.editStep("missing"));
+        viewModel.dispatch(new TodayAction.EditStep("missing"));
         viewModel.setStepDialogsAvailable(true);
         ShadowLooper.idleMainLooper();
         worker.runAll();
@@ -262,7 +262,7 @@ public final class PresentationStateRobolectricTest {
         assertNull(value().stepDialog);
         assertNull(value().firstRequest());
 
-        viewModel.dispatch(TodayAction.editStep(id));
+        viewModel.dispatch(new TodayAction.EditStep(id));
         worker.runAll();
         ShadowLooper.idleMainLooper();
         viewModel.changeStepNote("Ungespeichert");
@@ -276,7 +276,7 @@ public final class PresentationStateRobolectricTest {
         SavedStateHandle handle = new SavedStateHandle();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(handle, worker);
-        viewModel.dispatch(TodayAction.editStep(id));
+        viewModel.dispatch(new TodayAction.EditStep(id));
         worker.runAll();
         ShadowLooper.idleMainLooper();
         viewModel.changeStepNote("42 kg");
@@ -303,7 +303,7 @@ public final class PresentationStateRobolectricTest {
         String id = noteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
-        viewModel.dispatch(TodayAction.editStep(id));
+        viewModel.dispatch(new TodayAction.EditStep(id));
         worker.runAll();
         ShadowLooper.idleMainLooper();
         viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.title("Entwurf"));
@@ -369,7 +369,7 @@ public final class PresentationStateRobolectricTest {
         String id = orphanNoteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
-        viewModel.dispatch(TodayAction.editStep(id));
+        viewModel.dispatch(new TodayAction.EditStep(id));
         worker.runAll();
 
         viewModel.cancelStepDialog();
@@ -396,7 +396,7 @@ public final class PresentationStateRobolectricTest {
 
     private void postStepOpenFromWorker(String id) throws Exception {
         java.util.concurrent.FutureTask<Void> dispatch = new java.util.concurrent.FutureTask<>(
-                () -> viewModel.dispatch(TodayAction.editStep(id)), null);
+                () -> viewModel.dispatch(new TodayAction.EditStep(id)), null);
         new Thread(dispatch).start();
         dispatch.get(5, TimeUnit.SECONDS);
     }
@@ -1037,17 +1037,17 @@ public final class PresentationStateRobolectricTest {
                                 StepAmount.setsReps(3, 12), "")));
         tasks.catalog.definitions.create(definition);
         refreshDatabase();
-        viewModel.dispatch(TodayAction.selectTask(value().today().openTasks.get(0).row.actionTarget));
+        viewModel.dispatch(new TodayAction.SelectTask(value().today().openTasks.get(0).row.actionTarget.item));
         String stepId = value().today().focus.steps.get(0).id;
 
-        viewModel.dispatch(TodayAction.adjustRepetition(stepId, 1));
-        viewModel.dispatch(TodayAction.adjustRepetition(stepId, 1));
+        viewModel.dispatch(new TodayAction.AdjustRepetition(stepId, 1));
+        viewModel.dispatch(new TodayAction.AdjustRepetition(stepId, 1));
 
         assertEquals(14, value().repetitionInput.value);
         assertTrue(repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions()
                 .isEmpty());
 
-        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+        viewModel.dispatch(new TodayAction.SubmitRepetition(stepId));
 
         assertNull(value().repetitionInput.stepId);
         assertEquals(Collections.singletonList(14),
@@ -1068,13 +1068,13 @@ public final class PresentationStateRobolectricTest {
         UiCommand advanceFirst = new UiCommand(UiCommand.Kind.ADVANCE_TODAY_STEP, first);
         UiCommand toggleSecond = new UiCommand(UiCommand.Kind.TOGGLE_STEP, second);
 
-        viewModel.dispatch(TodayAction.toggleStep(first));
+        viewModel.dispatch(new TodayAction.ToggleStep(first));
         int pending = worker.pendingCount();
         assertEquals(1, pending);
-        viewModel.dispatch(TodayAction.toggleStep(first));
+        viewModel.dispatch(new TodayAction.ToggleStep(first));
         assertEquals(pending, worker.pendingCount());
-        viewModel.dispatch(TodayAction.advanceStep(first));
-        viewModel.dispatch(TodayAction.toggleStep(second));
+        viewModel.dispatch(new TodayAction.AdvanceStep(first));
+        viewModel.dispatch(new TodayAction.ToggleStep(second));
 
         assertEquals(Set.of(toggleFirst, advanceFirst, toggleSecond), value().runningActions);
         assertEquals(3, worker.pendingCount());
@@ -1110,26 +1110,26 @@ public final class PresentationStateRobolectricTest {
         String second = steps.get(1).id;
         String generic = context.getString(R.string.error_change_save);
 
-        viewModel.dispatch(TodayAction.removeTodayStep("missing-step"));
+        viewModel.dispatch(new TodayAction.RemoveTodayStep("missing-step"));
         acknowledgeTodayCommandError(context.getString(R.string.error_step_remove));
 
         nextRewardFailure = new IllegalArgumentException("Invalid reward input");
-        viewModel.dispatch(TodayAction.toggleStep(first));
+        viewModel.dispatch(new TodayAction.ToggleStep(first));
         assertNull(nextRewardFailure);
         acknowledgeTodayCommandError("Invalid reward input");
 
         nextRewardFailure = new IllegalArgumentException(" ");
-        viewModel.dispatch(TodayAction.toggleStep(first));
+        viewModel.dispatch(new TodayAction.ToggleStep(first));
         assertNull(nextRewardFailure);
         acknowledgeTodayCommandError(generic);
 
         nextRewardFailure = new IllegalStateException("Internal reward failure");
-        viewModel.dispatch(TodayAction.toggleStep(first));
+        viewModel.dispatch(new TodayAction.ToggleStep(first));
         assertNull(nextRewardFailure);
         acknowledgeTodayCommandError(generic);
 
         nextRewardFailure = new IllegalArgumentException("Advance must not expose this detail");
-        viewModel.dispatch(TodayAction.advanceStep(second));
+        viewModel.dispatch(new TodayAction.AdvanceStep(second));
         assertNull(nextRewardFailure);
         acknowledgeTodayCommandError(generic);
 
@@ -1137,8 +1137,8 @@ public final class PresentationStateRobolectricTest {
         assertFalse(repository.steps.findOccurrenceStep(second).done);
         assertTrue(repository.rewards.rewardBookings(occurrence).isEmpty());
 
-        viewModel.dispatch(TodayAction.toggleStep(first));
-        viewModel.dispatch(TodayAction.advanceStep(second));
+        viewModel.dispatch(new TodayAction.ToggleStep(first));
+        viewModel.dispatch(new TodayAction.AdvanceStep(second));
 
         assertTrue(repository.steps.findOccurrenceStep(first).done);
         assertTrue(repository.steps.findOccurrenceStep(second).done);
@@ -1158,7 +1158,7 @@ public final class PresentationStateRobolectricTest {
         TodayRequest error = value().firstRequest();
         assertEquals(TodayRequest.Kind.ERROR, error.kind);
         assertEquals(message, error.message);
-        viewModel.dispatch(TodayAction.acknowledgeRequest(error.id));
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest(error.id));
         assertTrue(value().requests.isEmpty());
     }
 
@@ -1169,8 +1169,8 @@ public final class PresentationStateRobolectricTest {
                 TodayItemTarget.occurrence("menu-occurrence"),
                 "Menüaufgabe", TaskSlot.MIDDAY, false, false);
 
-        viewModel.dispatch(TodayAction.openTaskMenu(target));
-        viewModel.dispatch(TodayAction.openTaskMenu(target));
+        viewModel.dispatch(new TodayAction.OpenTaskMenu(target));
+        viewModel.dispatch(new TodayAction.OpenTaskMenu(target));
 
         assertEquals(1, value().requests.size());
         TodayRequest menu = value().firstRequest();
@@ -1182,20 +1182,20 @@ public final class PresentationStateRobolectricTest {
         assertEquals(menu.id, value().firstRequest().id);
 
         assertEquals(menu.id, "today-request-" + handle.get("today_request_sequence"));
-        viewModel.dispatch(TodayAction.requestDeleteTask(menu.id));
+        viewModel.dispatch(new TodayAction.RequestDeleteTask(menu.id));
 
         assertEquals(1, value().requests.size());
         TodayRequest confirmation = value().firstRequest();
         assertEquals(TodayRequest.Kind.CONFIRM_DELETE, confirmation.kind);
         assertFalse(menu.id.equals(confirmation.id));
         assertNull(value().request(menu.id));
-        viewModel.dispatch(TodayAction.acknowledgeRequest(menu.id));
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest(menu.id));
         assertEquals(confirmation.id, value().firstRequest().id);
         viewModel.onCleared();
         viewModel = newViewModel(handle, new DirectExecutor());
         assertEquals(confirmation.id, value().firstRequest().id);
 
-        viewModel.dispatch(TodayAction.acknowledgeRequest(confirmation.id));
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest(confirmation.id));
 
         assertNull(value().firstRequest());
     }
@@ -1278,7 +1278,7 @@ public final class PresentationStateRobolectricTest {
                 de.thonktank.autosecretary.testing.StepTestFixtures.definition(null, 1, "B", 0, StepAmount.none(), ""),
                 de.thonktank.autosecretary.testing.StepTestFixtures.definition(null, 2, "C", 0, StepAmount.none(), ""))));
         refreshDatabase();
-        viewModel.dispatch(TodayAction.selectTask(value().today().openTasks.get(0).row.actionTarget));
+        viewModel.dispatch(new TodayAction.SelectTask(value().today().openTasks.get(0).row.actionTarget.item));
         List<de.thonktank.autosecretary.presentation.today.FocusStepUiModel> steps =
                 value().today().focus.steps;
         String first = steps.get(0).id;
@@ -1290,9 +1290,9 @@ public final class PresentationStateRobolectricTest {
         databaseQueries.clear();
         calendarLoads.set(0);
 
-        viewModel.dispatch(TodayAction.beginReorder(first, canonical));
-        viewModel.dispatch(TodayAction.previewReorder(first, preview));
-        viewModel.dispatch(TodayAction.dropReorder(first, null));
+        viewModel.dispatch(new TodayAction.BeginReorder(first, canonical));
+        viewModel.dispatch(new TodayAction.PreviewReorder(first, preview));
+        viewModel.dispatch(new TodayAction.DropReorder(first, null));
 
         assertEquals(0, calendarLoads.get());
         assertEquals(first, value().today().focus.steps.get(2).id);
@@ -1313,11 +1313,11 @@ public final class PresentationStateRobolectricTest {
         editorViewModel.dispatch(TaskEditorAction.openNew());
         preferences.setFocusStepLimit(FocusStepLimit.THREE);
         EditorUiState editorBefore = editorValue();
-        viewModel.dispatch(TodayAction.selectTask(value().today().openTasks.get(0).row.actionTarget));
+        viewModel.dispatch(new TodayAction.SelectTask(value().today().openTasks.get(0).row.actionTarget.item));
         String occurrenceId = value().today().focus.itemId();
         calendarLoads.set(0);
 
-        viewModel.dispatch(TodayAction.completeOccurrence(occurrenceId));
+        viewModel.dispatch(new TodayAction.CompleteOccurrence(occurrenceId));
 
         assertEquals(0, calendarLoads.get());
         assertSame(editorBefore, editorValue());
@@ -1326,13 +1326,13 @@ public final class PresentationStateRobolectricTest {
                 .anyMatch(done -> done.occurrenceId.equals(occurrenceId)));
         RewardEffect reward = value().rewards.first();
         assertNotNull(reward);
-        viewModel.dispatch(TodayAction.openTaskMenu(TaskActionTarget.of(
+        viewModel.dispatch(new TodayAction.OpenTaskMenu(TaskActionTarget.of(
                 "parallel-task", TodayItemTarget.occurrence("parallel-occurrence"), "Parallel",
                 TaskSlot.MIDDAY, false, false)));
         TodayUiModel afterCompletion = value().today();
         String requestId = value().firstRequest().id;
 
-        viewModel.dispatch(TodayAction.acknowledgeReward(reward.id));
+        viewModel.dispatch(new TodayAction.AcknowledgeReward(reward.id));
 
         assertNull(value().rewards.first());
         assertSame(afterCompletion, value().today());
@@ -1528,9 +1528,10 @@ public final class PresentationStateRobolectricTest {
         TaskListDrop.commit(source, target, true, false, day::add, priority::add);
         TaskListDrop.commit(source, target, false, true, day::add, priority::add);
         assertEquals(1, day.size());
-        assertEquals(firstKey, day.get(0).id);
-        assertEquals(secondKey, day.get(0).relatedId);
-        assertEquals(1, day.get(0).value);
+        var drop = (TodayAction.ReorderTask) day.get(0);
+        assertEquals(firstKey, drop.source().key());
+        assertEquals(secondKey, drop.anchor().key());
+        assertTrue(drop.after());
         assertEquals(1, priority.size());
         var move = (TaskManagementAction.ReorderPriority) priority.get(0);
         assertEquals(first, move.source);

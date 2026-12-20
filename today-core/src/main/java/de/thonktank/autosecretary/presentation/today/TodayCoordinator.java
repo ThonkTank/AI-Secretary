@@ -22,26 +22,18 @@ public final class TodayCoordinator {
 
     public synchronized TodayFeatureState state() { return state; }
 
-    public synchronized void applyStepAction(TodayAction action) {
+    public synchronized void applyStepAction(TodayAction.StepInteraction action) {
         if (action == null) throw new IllegalArgumentException("Today action is required");
-        switch (action.kind) {
-            case SELECT_STEP:
-                apply(reducer.select(state, action.id));
-                return;
-            case BEGIN_REORDER:
-                apply(reducer.begin(state, action.id, action.order));
-                return;
-            case PREVIEW_REORDER:
-                apply(reducer.preview(state, action.id, action.order));
-                return;
-            case CANCEL_REORDER:
-                apply(reducer.cancel(state, action.id));
-                return;
-            case DROP_REORDER:
-                apply(reducer.drop(state, action.id, action.relatedId, nextCommandId()));
-                return;
-        }
-        throw new AssertionError("Expected a step selection or reorder action, got " + action.kind);
+        String stepId = action.stepId();
+        if (action instanceof TodayAction.SelectStep) apply(reducer.select(state, stepId));
+        else if (action instanceof TodayAction.BeginReorder begin)
+            apply(reducer.begin(state, stepId, begin.canonicalOrder()));
+        else if (action instanceof TodayAction.PreviewReorder preview)
+            apply(reducer.preview(state, stepId, preview.previewOrder()));
+        else if (action instanceof TodayAction.CancelReorder) apply(reducer.cancel(state, stepId));
+        else if (action instanceof TodayAction.DropReorder drop)
+            apply(reducer.drop(state, stepId, drop.beforeStepId(), nextCommandId()));
+        else throw new AssertionError(action.getClass());
     }
 
     public synchronized void rebind(TodayUiModel today) {

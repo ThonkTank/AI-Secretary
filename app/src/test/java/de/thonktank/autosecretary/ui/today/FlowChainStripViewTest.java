@@ -34,8 +34,7 @@ public final class FlowChainStripViewTest {
             ViewGroup content = (ViewGroup) strip.getChildAt(0);
             assertFalse(content.getChildAt(1).isLongClickable());
             content.getChildAt(1).performClick();
-            assertEquals(1, actions.size()); assertEquals(TodayAction.Kind.COLLECT_FLOW, actions.get(0).kind);
-            assertEquals("second", actions.get(0).id);
+            assertEquals(1, actions.size()); assertEquals(new TodayAction.CollectFlow("second"), actions.get(0));
         } finally { controller.pause().stop().destroy(); }
     }
 
@@ -61,10 +60,10 @@ public final class FlowChainStripViewTest {
             fixture.now += 5_000; // Dialog-open time must not shorten the selected duration.
             confirmMinutes(7);
             assertEquals(1, fixture.actions.size());
-            TodayAction action = fixture.actions.get(0);
-            assertEquals(wait.runId, action.id); assertEquals(wait.waitId, action.relatedId);
-            assertEquals(fixture.now + 420_000, action.longValue);
-            assertEquals(Long.valueOf(action.longValue), fixture.deadlines().get(wait.runId + "/" + wait.waitId));
+            var action = (TodayAction.AdjustFlowWait) fixture.actions.get(0);
+            assertEquals(wait.runId, action.runId()); assertEquals(wait.waitId, action.waitId());
+            assertEquals(fixture.now + 420_000, action.readyAtEpochMillis());
+            assertEquals(Long.valueOf(action.readyAtEpochMillis()), fixture.deadlines().get(wait.runId + "/" + wait.waitId));
             assertEquals(0, fixture.xp());
         });
     }

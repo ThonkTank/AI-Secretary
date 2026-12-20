@@ -90,10 +90,10 @@ public final class GymRoutineAcceptanceRobolectricTest {
         FocusTaskView view = new FocusTaskView(context);
         var execution = repository.execution(clock);
         TodayActionSink actions = action -> {
-            if (action.kind == TodayAction.Kind.SUBMIT_REPETITION) {
-                execution.steps.recordRepetitionResult(action.id, 12);
-            } else if (action.kind == TodayAction.Kind.COMPLETE_REMAINING) {
-                execution.occurrences.completeRemainingSteps(action.id);
+            if (action instanceof TodayAction.SubmitRepetition submit) {
+                execution.steps.recordRepetitionResult(submit.stepId(), 12);
+            } else if (action instanceof TodayAction.CompleteRemaining complete) {
+                execution.occurrences.completeRemainingSteps(complete.occurrenceId());
             }
         };
         view.bind(FocusCardTestModels.of(focus,

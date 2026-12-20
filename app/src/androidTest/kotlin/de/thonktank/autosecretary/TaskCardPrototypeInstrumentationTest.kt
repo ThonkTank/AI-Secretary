@@ -54,8 +54,8 @@ class TaskCardPrototypeInstrumentationTest {
         clickTag("prototype:task-header")
         await { state().today().focus != null }
         assertEquals(before, TaskCardComparisonActivity.fingerprint(state()))
-        assertEquals(listOf(TodayAction.Kind.SELECT_TASK, TodayAction.Kind.SELECT_TASK),
-            records().drop(mark).map { it.kind })
+        assertEquals(listOf(TodayAction.SelectTask::class, TodayAction.SelectTask::class),
+            records().drop(mark).map { it::class })
 
         // Preserve the API37 canary's distinct canceled-edit contract.
         val first = state().today().focus!!.steps.first()
@@ -68,7 +68,7 @@ class TaskCardPrototypeInstrumentationTest {
         clickTag("step-editor:cancel")
         await { state().stepDialog == null }
         assertEquals(before, TaskCardComparisonActivity.fingerprint(state()))
-        assertEquals(1, records().drop(editMark).count { it.kind == TodayAction.Kind.EDIT_STEP })
+        assertEquals(1, records().drop(editMark).count { it is TodayAction.EditStep })
     }
 
     @Test fun accessibilityReorderCommitsExactlyOneMoveThroughToday() {
@@ -86,13 +86,9 @@ class TaskCardPrototypeInstrumentationTest {
         await(10_000) {
             state().feature.reorder.phase == TodayFeatureState.Reorder.Phase.IDLE && order() == expected
         }
-        val changes = records().drop(mark).filter { it.kind in reorderKinds }
-        assertEquals(listOf(TodayAction.Kind.BEGIN_REORDER, TodayAction.Kind.PREVIEW_REORDER,
-            TodayAction.Kind.DROP_REORDER), changes.map { it.kind })
-        assertEquals(before, changes[0].order)
-        assertEquals(expected, changes[1].order)
-        assertEquals(moving, changes[2].id)
-        assertEquals(null, changes[2].relatedId)
+        val changes = records().drop(mark).filterIsInstance<TodayAction.Reorder>()
+        assertEquals(listOf(TodayAction.BeginReorder(moving, before),
+            TodayAction.PreviewReorder(moving, expected), TodayAction.DropReorder(moving, null)), changes)
         findTag(tag)
         assertFalse(ui.actionLabels(tag).contains(label))
     }
@@ -107,22 +103,22 @@ class TaskCardPrototypeInstrumentationTest {
 
         await { state().feature.reorder.phase == TodayFeatureState.Reorder.Phase.IDLE }
         assertEquals(before, order())
-        var changes = records().drop(mark).filter { it.kind in reorderKinds }
-        assertEquals(1, changes.count { it.kind == TodayAction.Kind.BEGIN_REORDER })
-        assertTrue(changes.any { it.kind == TodayAction.Kind.PREVIEW_REORDER })
-        assertEquals(1, changes.count { it.kind == TodayAction.Kind.CANCEL_REORDER })
-        assertEquals(0, changes.count { it.kind == TodayAction.Kind.DROP_REORDER })
+        var changes = records().drop(mark).filterIsInstance<TodayAction.Reorder>()
+        assertEquals(1, changes.count { it is TodayAction.BeginReorder })
+        assertTrue(changes.any { it is TodayAction.PreviewReorder })
+        assertEquals(1, changes.count { it is TodayAction.CancelReorder })
+        assertEquals(0, changes.count { it is TodayAction.DropReorder })
 
         mark = records().size
         dragToNextRow(moving, target, cancelDrag = false)
         await(10_000) { state().feature.reorder.phase == TodayFeatureState.Reorder.Phase.IDLE }
-        changes = records().drop(mark).filter { it.kind in reorderKinds }
-        val finalPreview = changes.last { it.kind == TodayAction.Kind.PREVIEW_REORDER }.order
-        assertEquals(1, changes.count { it.kind == TodayAction.Kind.DROP_REORDER })
-        assertEquals(0, changes.count { it.kind == TodayAction.Kind.CANCEL_REORDER })
+        changes = records().drop(mark).filterIsInstance<TodayAction.Reorder>()
+        val finalPreview = changes.filterIsInstance<TodayAction.PreviewReorder>().last().previewOrder
+        assertEquals(1, changes.count { it is TodayAction.DropReorder })
+        assertEquals(0, changes.count { it is TodayAction.CancelReorder })
         assertEquals(finalPreview, order())
         assertTrue("Dragging $moving downward must move it after $target; previews=" +
-            changes.filter { it.kind == TodayAction.Kind.PREVIEW_REORDER }.map { it.order },
+            changes.filterIsInstance<TodayAction.PreviewReorder>().map { it.previewOrder },
             order().indexOf(moving) > before.indexOf(moving))
     }
 
@@ -139,21 +135,21 @@ class TaskCardPrototypeInstrumentationTest {
             state().stepDialog == null && steps().any { it.id == step.id && it.title == "Liegestütze angepasst" }
         }
         assertEquals(beforeCount, steps().size)
-        assertEquals(1, records().count { it.kind == TodayAction.Kind.EDIT_STEP && it.id == step.noteTargetId })
+        assertEquals(1, records().count { it is TodayAction.EditStep && it.stepId == step.noteTargetId })
 
         clickTag("prototype:step:${step.id}:menu")
         clickText(R.string.action_remove_step)
         findTag("prototype:remove-confirmation")
         clickText(R.string.today_cancel)
         assertTrue(steps().any { it.id == step.id })
-        assertEquals(0, records().count { it.kind == TodayAction.Kind.REMOVE_TODAY_STEP })
+        assertEquals(0, records().count { it is TodayAction.RemoveTodayStep })
 
         clickTag("prototype:step:${step.id}:menu")
         clickText(R.string.action_remove_step)
         clickText(R.string.today_remove_step_confirm)
         await(10_000) { steps().none { it.id == step.id } }
         assertEquals(beforeCount - 1, steps().size)
-        assertEquals(1, records().count { it.kind == TodayAction.Kind.REMOVE_TODAY_STEP && it.id == step.id })
+        assertEquals(1, records().count { it is TodayAction.RemoveTodayStep && it.stepId == step.id })
     }
 
     @Test fun addStepOnlyCommitsAfterTheSharedDraftIsValidAndSaved() {
@@ -195,7 +191,7 @@ class TaskCardPrototypeInstrumentationTest {
             clickTag("step-editor:save")
             await(10_000) { state().stepDialog == null && steps().size == beforeCount + 1 }
             assertEquals(1, steps().count { it.title == "Mobilität" })
-            assertEquals(1, records().count { it.kind == TodayAction.Kind.CREATE_STEP })
+            assertEquals(1, records().count { it is TodayAction.CreateStep })
         } finally {
             try {
                 device.executeShellCommand(if (keyboardSetting == "null")
@@ -220,7 +216,7 @@ class TaskCardPrototypeInstrumentationTest {
         val mark = records().size
         clickTag("prototype:step:${rowing.id}:plus")
         await { state().repetitionInput.valueFor(step("Rudern")) == before + 1 }
-        assertEquals(1, records().drop(mark).count { it.kind == TodayAction.Kind.ADJUST_REPETITION })
+        assertEquals(1, records().drop(mark).count { it is TodayAction.AdjustRepetition })
 
         clickTag("prototype:step:${rowing.id}:menu")
         clickText(R.string.content_edit_set, 1)
@@ -232,12 +228,12 @@ class TaskCardPrototypeInstrumentationTest {
         clickTag("prototype:step:${rowing.id}:reward")
         await(10_000) { step("Rudern").repetitionProgress!!.repetitions.first() == value + 1 }
         assertEquals(setCount, step("Rudern").repetitionProgress!!.repetitions.size)
-        assertEquals(1, records().count { it.kind == TodayAction.Kind.SUBMIT_REPETITION })
+        assertEquals(1, records().count { it is TodayAction.SubmitRepetition })
 
         // A right swipe records the next set even when an existing set was selected before it.
         swipeTitle("prototype:step:${rowing.id}:title", cancel = false)
         await(10_000) { step("Rudern").repetitionProgress!!.repetitions.size == setCount + 1 }
-        assertEquals(1, records().count { it.kind == TodayAction.Kind.SUBMIT_NEXT_REPETITION })
+        assertEquals(1, records().count { it is TodayAction.SubmitNextRepetition })
         dismissTimerNotice()
         assertFalse(findTag("prototype:step:${rowing.id}:reward").isEnabled)
     }
@@ -256,9 +252,10 @@ class TaskCardPrototypeInstrumentationTest {
         clickTag("prototype:step:${duration.id}:timer-reset")
         await { state().timers.forStep(duration.id) == null }
         assertEquals(before, TaskCardComparisonActivity.fingerprint(state()))
-        assertEquals(listOf(TodayAction.Kind.PAUSE_TIMER, TodayAction.Kind.RESUME_TIMER, TodayAction.Kind.RESET_TIMER),
-            records().filter { it.id == timerId }.map { it.kind })
-        assertEquals(1, records().count { it.kind == TodayAction.Kind.START_DURATION_TIMER && it.id == duration.id })
+        assertEquals(listOf(TodayAction.PauseTimer(timerId), TodayAction.ResumeTimer(timerId),
+            TodayAction.ResetTimer(timerId)), records().filterIsInstance<TodayAction.Timer>()
+                .filter { it.timerId() == timerId })
+        assertEquals(1, records().count { it is TodayAction.StartDurationTimer && it.stepId == duration.id })
     }
 
     @Test fun swipeRemovalOnlyAnimatesAfterTheRealStepCommit() {
@@ -275,7 +272,7 @@ class TaskCardPrototypeInstrumentationTest {
         swipeTitle(titleTag, cancel = false)
         await(10_000) { steps().single { it.id == target.id }.done }
         ui.gone(By.res("prototype:step:${target.id}"))
-        assertEquals(1, records().count { it.kind == TodayAction.Kind.ADVANCE_STEP && it.id == target.id })
+        assertEquals(1, records().count { it is TodayAction.AdvanceStep && it.stepId == target.id })
         if (ValueAnimator.areAnimatorsEnabled()) {
             await(5_000) { PresentationTrace.describe().contains("prototype-removal/exit-end") }
             val trace = PresentationTrace.describe()
@@ -349,6 +346,4 @@ class TaskCardPrototypeInstrumentationTest {
     private fun steps(): List<FocusStepUiModel> = state().today().openTasks.single().detail.steps
     private fun step(title: String) = steps().single { it.title == title }
     private fun order(): List<String> = state().feature.reorder.canonicalOrder
-    private val reorderKinds = setOf(TodayAction.Kind.BEGIN_REORDER, TodayAction.Kind.PREVIEW_REORDER,
-        TodayAction.Kind.CANCEL_REORDER, TodayAction.Kind.DROP_REORDER)
 }

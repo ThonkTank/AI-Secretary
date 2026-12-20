@@ -1,345 +1,220 @@
 package de.thonktank.autosecretary.presentation.today;
 
-
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Closed, identity-only boundary for every interaction on the Today screen. */
-public final class TodayAction {
-    public enum Kind {
-        COMPLETE_OCCURRENCE,
-        REQUEST_CLOSE,
-        COMPLETE_REMAINING,
-        HARVEST,
-        COLLECT_READY, REQUEST_END_DAY, CONFIRM_END_DAY, END_DAY_HINT,
-        DEFER, TOMORROW, REORDER_TASK,
-        START_FLOW_CANDIDATE,
-        START_FLOW_CANDIDATE_WITH_DELAY,
-        COMPLETE_FLOW_STEP, COMPLETE_FLOW_STEP_WITH_DELAY, COLLECT_FLOW, ADJUST_FLOW_WAIT,
-        TOGGLE_STEP,
-        TOGGLE_STEP_WITH_DELAY,
-        FINISH_STEP,
-        ADVANCE_STEP,
-        UNDO_OCCURRENCE,
-        ADJUST_REPETITION,
-        EDIT_REPETITION,
-        EDIT_STEP,
-        SUBMIT_REPETITION, SUBMIT_NEXT_REPETITION,
-        START_DURATION_TIMER,
-        PAUSE_TIMER,
-        RESUME_TIMER,
-        RESET_TIMER,
-        OBSERVE_TIMER,
-        ADD_TASK,
-        SELECT_TASK, SHOW_OVERVIEW,
-        HIDE_TASK, RESTORE_TASK,
-        CREATE_STEP, REMOVE_TODAY_STEP,
-        OPEN_TASK_MENU,
-        EDIT_TASK,
-        REQUEST_DELETE_TASK,
-        CONFIRM_DELETE_TASK,
-        CONFIRM_CLOSE_TASK,
-        ACKNOWLEDGE_REQUEST,
-        ACKNOWLEDGE_REWARD,
-        SELECT_STEP,
-        BEGIN_REORDER,
-        PREVIEW_REORDER,
-        CANCEL_REORDER,
-        DROP_REORDER
+/** Immutable inputs shared by the task list, card and dialogs. No view or mutable draft crosses this boundary. */
+public sealed interface TodayAction {
+    sealed interface ListAction extends TodayAction {}
+    record AddTask() implements ListAction {}
+    record ShowOverview() implements ListAction {}
+    record SelectTask(TodayItemTarget item) implements ListAction {
+        public SelectTask { requireItem(item); }
+    }
+    record HideTask(TodayItemTarget item) implements ListAction {
+        public HideTask { requireItem(item); }
+    }
+    record RestoreTask(TodayItemTarget item) implements ListAction {
+        public RestoreTask { requireItem(item); }
+    }
+    record Defer(TodayItemTarget item) implements ListAction {
+        public Defer { requireItem(item); }
+    }
+    record Tomorrow(TodayItemTarget item, String stepId) implements ListAction {
+        public Tomorrow {
+            requireItem(item);
+            stepId = emptyToNull(stepId);
+        }
+    }
+    record ReorderTask(TodayItemTarget source, TodayItemTarget anchor, boolean after) implements ListAction {
+        public ReorderTask {
+            requireItem(source);
+            requireItem(anchor);
+        }
     }
 
-    public final Kind kind;
-    public final String id;
-    public final String relatedId;
-    public final String text;
-    public final int value;
-    public final long longValue;
-    public final List<String> order;
-    public final TaskActionTarget target;
-
-    private TodayAction(Kind kind, String id, String relatedId,
-                        String text, int value, List<String> order,
-                        TaskActionTarget target) {
-        this(kind, id, relatedId, text, value, 0L, order, target);
+    sealed interface Dialog extends TodayAction {}
+    record OpenTaskMenu(TaskActionTarget target) implements Dialog {
+        public OpenTaskMenu { requireTarget(target); }
+    }
+    record RequestClose(String taskId, String title) implements Dialog {
+        public RequestClose {
+            requireId(taskId);
+            if (title == null) title = "";
+        }
+    }
+    record RequestEndDay(TaskActionTarget target) implements Dialog {
+        public RequestEndDay { requireTarget(target); }
+    }
+    record EndDayHint(String occurrenceId) implements Dialog {
+        public EndDayHint { requireId(occurrenceId); }
+    }
+    record EditTask(String requestId) implements Dialog {
+        public EditTask { requireId(requestId); }
+    }
+    record RequestDeleteTask(String requestId) implements Dialog {
+        public RequestDeleteTask { requireId(requestId); }
+    }
+    record ConfirmDeleteTask(String requestId) implements Dialog {
+        public ConfirmDeleteTask { requireId(requestId); }
+    }
+    record ConfirmCloseTask(String requestId) implements Dialog {
+        public ConfirmCloseTask { requireId(requestId); }
+    }
+    record ConfirmEndDay(String requestId) implements Dialog {
+        public ConfirmEndDay { requireId(requestId); }
+    }
+    record AcknowledgeRequest(String requestId) implements Dialog {
+        public AcknowledgeRequest { requireId(requestId); }
     }
 
-
-
-    private TodayAction(Kind kind, String id, String relatedId,
-                        String text, int value, long longValue, List<String> order,
-                        TaskActionTarget target) {
-        if (kind == null) throw new IllegalArgumentException("Today action kind is required");
-        this.kind = kind;
-        this.id = id == null ? "" : id;
-        this.relatedId = emptyToNull(relatedId);
-        this.text = text;
-        this.value = value;
-        this.longValue = longValue;
-        this.order = Collections.unmodifiableList(new ArrayList<>(order));
-        this.target = target;
+    record AcknowledgeReward(String rewardId) implements TodayAction {
+        public AcknowledgeReward { requireId(rewardId); }
     }
 
-    public static TodayAction completeOccurrence(String occurrenceId) {
-        return identified(Kind.COMPLETE_OCCURRENCE, occurrenceId);
+    sealed interface Occurrence extends TodayAction { String occurrenceId(); }
+    record CompleteOccurrence(String occurrenceId) implements Occurrence {
+        public CompleteOccurrence { requireId(occurrenceId); }
+    }
+    record CompleteRemaining(String occurrenceId) implements Occurrence {
+        public CompleteRemaining { requireId(occurrenceId); }
+    }
+    record Harvest(String occurrenceId) implements Occurrence {
+        public Harvest { requireId(occurrenceId); }
+    }
+    record CollectReady(String occurrenceId) implements Occurrence {
+        public CollectReady { requireId(occurrenceId); }
+    }
+    record UndoOccurrence(String occurrenceId) implements Occurrence {
+        public UndoOccurrence { requireId(occurrenceId); }
     }
 
-    public static TodayAction requestClose(String taskId, String title) {
-        return new TodayAction(Kind.REQUEST_CLOSE, requiredId(taskId), null,
-                title == null ? "" : title, 0, Collections.emptyList(), null);
+    sealed interface Step extends TodayAction {}
+    record CreateStep(String occurrenceId) implements Step {
+        public CreateStep { requireId(occurrenceId); }
+    }
+    record RemoveTodayStep(String stepId) implements Step {
+        public RemoveTodayStep { requireId(stepId); }
+    }
+    record EditStep(String stepId) implements Step {
+        public EditStep { requireId(stepId); }
+    }
+    record FinishStep(String stepId) implements Step {
+        public FinishStep { requireId(stepId); }
+    }
+    record AdvanceStep(String stepId) implements Step {
+        public AdvanceStep { requireId(stepId); }
     }
 
-    public static TodayAction completeRemaining(String occurrenceId) {
-        return identified(Kind.COMPLETE_REMAINING, occurrenceId);
+    // Only an explicit choice overrides the proposed delay. Zero is a valid choice.
+    record ToggleStep(String stepId, Long delayMillis) implements Step {
+        public ToggleStep(String stepId) { this(stepId, null); }
+        public ToggleStep { requireId(stepId); requireDelay(delayMillis); }
     }
 
-    public static TodayAction harvest(String occurrenceId) {
-        return identified(Kind.HARVEST, occurrenceId);
+    sealed interface Flow extends TodayAction {}
+    record StartFlowCandidate(String candidateId, Long delayMillis) implements Flow {
+        public StartFlowCandidate(String candidateId) { this(candidateId, null); }
+        public StartFlowCandidate { requireId(candidateId); requireDelay(delayMillis); }
+    }
+    record CompleteFlowStep(String runtimeStepId, Long delayMillis) implements Flow {
+        public CompleteFlowStep(String runtimeStepId) { this(runtimeStepId, null); }
+        public CompleteFlowStep { requireId(runtimeStepId); requireDelay(delayMillis); }
+    }
+    record CollectFlow(String runId) implements Flow {
+        public CollectFlow { requireId(runId); }
+    }
+    record AdjustFlowWait(String runId, String waitId, long readyAtEpochMillis) implements Flow {
+        public AdjustFlowWait {
+            requireId(runId);
+            requireId(waitId);
+            if (readyAtEpochMillis < 0) throw new IllegalArgumentException("Ready time must not be negative");
+        }
     }
 
-    public static TodayAction collectReady(String occurrenceId) {
-        return identified(Kind.COLLECT_READY, occurrenceId);
+    sealed interface Repetition extends TodayAction { String stepId(); }
+    record AdjustRepetition(String stepId, int delta) implements Repetition {
+        public AdjustRepetition {
+            requireId(stepId);
+            if (delta == 0) throw new IllegalArgumentException("Adjustment must not be zero");
+        }
+    }
+    record EditRepetition(String stepId, int index) implements Repetition {
+        public EditRepetition {
+            requireId(stepId);
+            if (index < 0) throw new IllegalArgumentException("Saved result index is required");
+        }
+    }
+    sealed interface Submission extends Repetition {}
+    record SubmitRepetition(String stepId) implements Submission {
+        public SubmitRepetition { requireId(stepId); }
+    }
+    record SubmitNextRepetition(String stepId) implements Submission {
+        public SubmitNextRepetition { requireId(stepId); }
     }
 
-    public static TodayAction requestEndDay(TaskActionTarget target) {
-        return taskTarget(Kind.REQUEST_END_DAY, target);
+    record StartDurationTimer(String stepId, String title, int seconds) implements TodayAction {
+        public StartDurationTimer {
+            requireId(stepId);
+            if (title == null) title = "";
+            if (seconds < 1) throw new IllegalArgumentException("Timer duration is required");
+        }
+    }
+    sealed interface Timer extends TodayAction { String timerId(); }
+    record PauseTimer(String timerId) implements Timer {
+        public PauseTimer { requireId(timerId); }
+    }
+    record ResumeTimer(String timerId) implements Timer {
+        public ResumeTimer { requireId(timerId); }
+    }
+    record ResetTimer(String timerId) implements Timer {
+        public ResetTimer { requireId(timerId); }
+    }
+    record ObserveTimer(String timerId) implements Timer {
+        public ObserveTimer { requireId(timerId); }
     }
 
-    public static TodayAction confirmEndDay(String requestId) {
-        return identified(Kind.CONFIRM_END_DAY, requestId);
+    sealed interface StepInteraction extends TodayAction { String stepId(); }
+    record SelectStep(String stepId) implements StepInteraction {
+        public SelectStep { requireId(stepId); }
+    }
+    sealed interface Reorder extends StepInteraction {}
+    record BeginReorder(String stepId, List<String> canonicalOrder) implements Reorder {
+        public BeginReorder { requireId(stepId); canonicalOrder = snapshot(canonicalOrder); }
+    }
+    record PreviewReorder(String stepId, List<String> previewOrder) implements Reorder {
+        public PreviewReorder { requireId(stepId); previewOrder = snapshot(previewOrder); }
+    }
+    record CancelReorder(String stepId) implements Reorder {
+        public CancelReorder { requireId(stepId); }
+    }
+    record DropReorder(String stepId, String beforeStepId) implements Reorder {
+        public DropReorder { requireId(stepId); beforeStepId = emptyToNull(beforeStepId); }
     }
 
-    public static TodayAction endDayHint(String occurrenceId) {
-        return identified(Kind.END_DAY_HINT, occurrenceId);
-    }
-
-    public static TodayAction selectTask(TaskActionTarget target) {
-        return taskTarget(Kind.SELECT_TASK, target);
-    }
-
-    public static TodayAction showOverview() {
-        return new TodayAction(Kind.SHOW_OVERVIEW, null, null, null, 0,
-                Collections.emptyList(), null);
-    }
-
-    public static TodayAction hideTask(TaskActionTarget target) {
-        return taskTarget(Kind.HIDE_TASK, target);
-    }
-
-    public static TodayAction restoreTask(TaskActionTarget target) {
-        return taskTarget(Kind.RESTORE_TASK, target);
-    }
-
-    private static TodayAction taskTarget(Kind kind, TaskActionTarget target) {
-        if (target == null) throw new IllegalArgumentException("Today target is required");
-        return new TodayAction(kind, target.item.id, null, null, 0,
-                Collections.emptyList(), target);
-    }
-
-    public static TodayAction createStep(String occurrenceId) {
-        return identified(Kind.CREATE_STEP, occurrenceId);
-    }
-
-    public static TodayAction removeTodayStep(String stepId) {
-        return identified(Kind.REMOVE_TODAY_STEP, stepId);
-    }
-
-    public static TodayAction reorderTask(TaskActionTarget source, TodayItemTarget anchor, boolean after) {
-        return new TodayAction(Kind.REORDER_TASK, source.item.key(), anchor.key(), null,
-                after ? 1 : 0, Collections.emptyList(), source);
-    }
-
-    public static TodayAction tomorrow(TaskActionTarget target, String stepId) {
-        if (target == null) throw new IllegalArgumentException("Execution is required");
-        return new TodayAction(Kind.TOMORROW, target.item.id, stepId, null, 0,
-                Collections.emptyList(), target);
-    }
-
-    public static TodayAction defer(TaskActionTarget target) {
-        if (target == null) throw new IllegalArgumentException("Defer target is required");
-        return new TodayAction(Kind.DEFER, target.item.id, null, null, 0,
-                Collections.emptyList(), target);
-    }
-
-    public static TodayAction startFlowCandidate(String candidateId) {
-        return identified(Kind.START_FLOW_CANDIDATE, candidateId);
-    }
-
-    public static TodayAction startFlowCandidate(String candidateId, long delayMillis) {
-        if (delayMillis < 0L) throw new IllegalArgumentException("Delay must not be negative");
-        return new TodayAction(Kind.START_FLOW_CANDIDATE_WITH_DELAY, requiredId(candidateId),
-                null, null, 0, delayMillis, Collections.emptyList(), null);
-    }
-
-    public static TodayAction toggleStep(String stepId) {
-        return identified(Kind.TOGGLE_STEP, stepId);
-    }
-
-    public static TodayAction completeFlowStep(String runtimeStepId) {
-        return identified(Kind.COMPLETE_FLOW_STEP, runtimeStepId);
-    }
-
-    public static TodayAction completeFlowStep(String runtimeStepId, long delayMillis) {
-        if (delayMillis < 0) throw new IllegalArgumentException("Delay must not be negative");
-        return new TodayAction(Kind.COMPLETE_FLOW_STEP_WITH_DELAY, requiredId(runtimeStepId), null,
-                null, 0, delayMillis, Collections.emptyList(), null);
-    }
-
-    public static TodayAction collectFlow(String runId) { return identified(Kind.COLLECT_FLOW, runId); }
-
-    public static TodayAction adjustFlowWait(String runId, String waitId, long readyAt) {
-        if (readyAt < 0) throw new IllegalArgumentException("Ready time must not be negative");
-        return new TodayAction(Kind.ADJUST_FLOW_WAIT, requiredId(runId), requiredId(waitId),
-                null, 0, readyAt, Collections.emptyList(), null);
-    }
-
-    public static TodayAction toggleStep(String stepId, long chosenDelayMillis) {
-        if (chosenDelayMillis < 0L)
-            throw new IllegalArgumentException("Delay must not be negative");
-        return new TodayAction(Kind.TOGGLE_STEP_WITH_DELAY, requiredId(stepId), null,
-                null, 0, chosenDelayMillis, Collections.emptyList(), null);
-    }
-
-    public static TodayAction editStep(String stepId) {
-        return identified(Kind.EDIT_STEP, stepId);
-    }
-
-    public static TodayAction finishStep(String stepId) {
-        return identified(Kind.FINISH_STEP, stepId);
-    }
-
-    public static TodayAction advanceStep(String stepId) {
-        return identified(Kind.ADVANCE_STEP, stepId);
-    }
-
-    public static TodayAction undoOccurrence(String occurrenceId) {
-        return identified(Kind.UNDO_OCCURRENCE, occurrenceId);
-    }
-
-    public static TodayAction adjustRepetition(String stepId, int delta) {
-        if (delta == 0) throw new IllegalArgumentException("Adjustment must not be zero");
-        return new TodayAction(Kind.ADJUST_REPETITION, requiredId(stepId), null,
-                null, delta, Collections.emptyList(), null);
-    }
-
-    public static TodayAction editRepetition(String stepId, int index) {
-        if (index < 0) throw new IllegalArgumentException("Saved result index is required");
-        return new TodayAction(Kind.EDIT_REPETITION, requiredId(stepId), null,
-                null, index, Collections.emptyList(), null);
-    }
-
-
-
-
-
-
-
-
-
-    public static TodayAction submitNextRepetition(String stepId) {
-        return identified(Kind.SUBMIT_NEXT_REPETITION, stepId);
-    }
-
-    public static TodayAction submitRepetition(String stepId) {
-        return identified(Kind.SUBMIT_REPETITION, stepId);
-    }
-
-    public static TodayAction startDurationTimer(String stepId, String title, int seconds) {
-        if (seconds < 1) throw new IllegalArgumentException("Timer duration is required");
-        return new TodayAction(Kind.START_DURATION_TIMER, requiredId(stepId), null,
-                title == null ? "" : title, seconds, Collections.emptyList(), null);
-    }
-
-    public static TodayAction pauseTimer(String timerId) {
-        return identified(Kind.PAUSE_TIMER, timerId);
-    }
-
-    public static TodayAction resumeTimer(String timerId) {
-        return identified(Kind.RESUME_TIMER, timerId);
-    }
-
-    public static TodayAction resetTimer(String timerId) {
-        return identified(Kind.RESET_TIMER, timerId);
-    }
-
-    public static TodayAction observeTimer(String timerId) {
-        return identified(Kind.OBSERVE_TIMER, timerId);
-    }
-
-    public static TodayAction addTask() {
-        return new TodayAction(Kind.ADD_TASK, "", null, null, 0,
-                Collections.emptyList(), null);
-    }
-
-    public static TodayAction openTaskMenu(TaskActionTarget target) {
-        if (target == null) throw new IllegalArgumentException("Task menu target is required");
-        return new TodayAction(Kind.OPEN_TASK_MENU, target.taskId, null, null, 0,
-                Collections.emptyList(), target);
-    }
-
-    public static TodayAction editTask(String requestId) {
-        return identified(Kind.EDIT_TASK, requestId);
-    }
-
-    public static TodayAction requestDeleteTask(String requestId) {
-        return identified(Kind.REQUEST_DELETE_TASK, requestId);
-    }
-
-    public static TodayAction confirmDeleteTask(String requestId) {
-        return identified(Kind.CONFIRM_DELETE_TASK, requestId);
-    }
-
-    public static TodayAction confirmCloseTask(String requestId) {
-        return identified(Kind.CONFIRM_CLOSE_TASK, requestId);
-    }
-
-    public static TodayAction acknowledgeRequest(String requestId) {
-        return identified(Kind.ACKNOWLEDGE_REQUEST, requestId);
-    }
-
-    public static TodayAction acknowledgeReward(String rewardId) {
-        return identified(Kind.ACKNOWLEDGE_REWARD, rewardId);
-    }
-
-    public static TodayAction selectStep(String stepId) {
-        return identified(Kind.SELECT_STEP, stepId);
-    }
-
-    public static TodayAction beginReorder(String stepId, List<String> canonicalOrder) {
-        return ordered(Kind.BEGIN_REORDER, stepId, null, canonicalOrder);
-    }
-
-    public static TodayAction previewReorder(String stepId, List<String> previewOrder) {
-        return ordered(Kind.PREVIEW_REORDER, stepId, null, previewOrder);
-    }
-
-    public static TodayAction cancelReorder(String stepId) {
-        return identified(Kind.CANCEL_REORDER, stepId);
-    }
-
-    public static TodayAction dropReorder(String stepId, String beforeStepId) {
-        return new TodayAction(Kind.DROP_REORDER, requiredId(stepId), beforeStepId,
-                null, 0, Collections.emptyList(), null);
-    }
-
-    private static TodayAction identified(Kind kind, String id) {
-        return new TodayAction(kind, requiredId(id), null, null, 0,
-                Collections.emptyList(), null);
-    }
-
-    private static TodayAction ordered(Kind kind, String id, String relatedId,
-                                       List<String> order) {
+    private static List<String> snapshot(List<String> order) {
         if (order == null) throw new IllegalArgumentException("Step order is required");
-        List<String> copy = new ArrayList<>();
-        for (String stepId : order) copy.add(requiredId(stepId));
-        return new TodayAction(kind, requiredId(id), relatedId, null, 0, copy, null);
+        var copy = new ArrayList<>(order);
+        copy.forEach(TodayAction::requireId);
+        return Collections.unmodifiableList(copy);
     }
 
-    private static String requiredId(String value) {
+    private static void requireDelay(Long delayMillis) {
+        if (delayMillis != null && delayMillis < 0) throw new IllegalArgumentException("Delay must not be negative");
+    }
+
+    private static void requireItem(TodayItemTarget item) {
+        if (item == null) throw new IllegalArgumentException("Today item is required");
+    }
+
+    private static void requireTarget(TaskActionTarget target) {
+        if (target == null) throw new IllegalArgumentException("Today target is required");
+    }
+
+    private static void requireId(String value) {
         if (value == null || value.trim().isEmpty())
             throw new IllegalArgumentException("Today action identity is required");
-        return value;
     }
 
     private static String emptyToNull(String value) {

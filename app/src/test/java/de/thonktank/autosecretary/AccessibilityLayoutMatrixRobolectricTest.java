@@ -117,8 +117,7 @@ public final class AccessibilityLayoutMatrixRobolectricTest {
         assertTrue(dot.onKeyUp(KeyEvent.KEYCODE_ENTER,
                 new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)));
         assertEquals("set-step", events.lastToday(
-                de.thonktank.autosecretary.presentation.today.TodayAction.Kind
-                        .SUBMIT_REPETITION).id);
+                de.thonktank.autosecretary.presentation.today.TodayAction.SubmitRepetition.class).stepId());
 
         AccessibilityNodeInfo progressInfo = dots.createAccessibilityNodeInfo();
         assertEquals(android.widget.ProgressBar.class.getName(), progressInfo.getClassName());

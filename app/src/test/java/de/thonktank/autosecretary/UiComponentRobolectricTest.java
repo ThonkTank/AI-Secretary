@@ -542,8 +542,8 @@ public final class UiComponentRobolectricTest {
             }
             ShadowLooper.idleMainLooper();
             assertEquals(1, actions.size());
-            assertEquals(TodayAction.Kind.REQUEST_END_DAY, actions.get(0).kind);
-            assertEquals(task.itemId(), actions.get(0).target.item.id);
+            assertEquals(TodayAction.RequestEndDay.class, actions.get(0).getClass());
+            assertEquals(task.itemId(), ((TodayAction.RequestEndDay) actions.get(0)).target().item.id);
         }
     }
 
@@ -670,7 +670,7 @@ public final class UiComponentRobolectricTest {
         DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO);
         TodayActionSink events = event -> {
             RepetitionInputReducer.Result result = reducer.reduce(
-                    input.get(), feature.focus, event);
+                    input.get(), feature.focus, (TodayAction.Repetition) event);
             input.set(result.state);
             if (result.submission != null) submitted.set(result.submission);
         };
