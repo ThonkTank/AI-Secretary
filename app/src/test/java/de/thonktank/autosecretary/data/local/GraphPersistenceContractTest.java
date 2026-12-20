@@ -77,12 +77,70 @@ public final class GraphPersistenceContractTest {
             for (int i = 0; i <= RoomIdQueries.LIMIT; i++) expected.add("batch-" + i);
             expected.remove("batch-9");
             assertEquals(new ArrayList<>(expected), selected.stream().skip(1).map(row -> row.run.id).toList());
-            for (var row : selected) {
-                var run = row.run;
+            var summaries = repository().visibleRuns();
+            assertEquals(selected.size(), summaries.size());
+            for (int i = 0; i < selected.size(); i++) {
+                var run = selected.get(i).run;
+                assertMatchesRun(run, summaries.get(i));
                 assertEquals(3, run.steps.size());
                 assertEquals(2, run.graph.links.size());
                 assertEquals(run.id + "-lease", run.leases.get(0).id);
             }
+        });
+    }
+
+    private static void assertMatchesRun(FlowGraphRun run, FlowRunSummary summary) {
+        assertEquals(run.id, summary.id);
+        assertEquals(run.taskId, summary.taskId);
+        assertEquals(run.steps.get(run.startStepId).source.title, summary.seedTitle);
+        assertEquals(run.graph.stepIds, summary.steps.stream().map(s -> s.id).toList());
+        assertEquals(run.availableSteps().stream().map(s -> s.id).toList(),
+                summary.available.stream().map(s -> s.id).toList());
+        assertEquals(run.collectionAvailable(), summary.collectionAvailable);
+        assertEquals(run.uncollectedTau(), summary.uncollectedTau);
+        assertEquals(run.nextReadyAt(), summary.readyAtEpochMillis);
+        for (var step : summary.steps) {
+            var frozen = run.steps.get(step.id);
+            assertEquals(frozen.source.title, step.title);
+            assertEquals(frozen.source.id, step.sourceTemplateId);
+            assertEquals(frozen.source.waitAfter, step.waitAfter);
+            assertEquals(frozen.state, step.state);
+            assertEquals(frozen.earnedTau, step.earnedTau);
+            assertEquals(frozen.waitId(), step.waitId);
+            assertEquals(frozen.actionAtEpochMillis, step.actionAtEpochMillis);
+            assertEquals(frozen.readyAtEpochMillis, step.readyAtEpochMillis);
+            assertEquals(run.canAdjustWait(step.id), step.canAdjustWait);
+        }
+        assertEquals(run.leases.size(), summary.resources.size());
+        for (int i = 0; i < run.leases.size(); i++) {
+            var lease = run.leases.get(i);
+            var claim = summary.resources.get(i);
+            assertEquals(lease.resourceId, claim.id);
+            assertEquals(lease.state, claim.state);
+            assertEquals(lease.units, claim.units);
+        }
+    }
+
+    @Test public void displayKeepsElapsedWaitOnlyUntilASuccessorActsAndExcludesHiddenRuns() {
+        run("running", FlowGraphRun.State.AVAILABLE, 2, FlowResourceState.ACTIVE, 0);
+        run("unstarted", FlowGraphRun.State.AVAILABLE, 0, FlowResourceState.RESERVED, 0);
+        run("cancelled", FlowGraphRun.State.AVAILABLE, 1, FlowResourceState.RELEASED, 0);
+        run("collected", FlowGraphRun.State.DONE, 2, FlowResourceState.RELEASED, 0);
+        inTransaction(() -> {
+            db.execSQL("UPDATE flow_run_steps SET earnedTau=8 WHERE id='running-s1'");
+            db.execSQL("UPDATE step_flow_runs SET alreadyPaidTau=5 WHERE id='running'");
+            var visible = repository().visibleRuns();
+            assertEquals(1, visible.size());
+            var summary = visible.get(0);
+            assertMatchesRun(repository().find("running").run, summary);
+            assertEquals(3L, summary.uncollectedTau);
+            assertFalse(summary.steps.get(0).canAdjustWait);
+            assertTrue(summary.steps.get(1).canAdjustWait);
+            db.execSQL("UPDATE tasks SET archived=1 WHERE id='task'");
+            assertTrue(repository().visibleRuns().isEmpty());
+            db.execSQL("UPDATE tasks SET archived=0, conditionDone=1 WHERE id='task'");
+            assertTrue(repository().visibleRuns().isEmpty());
+            assertEquals(Map.of("rack", 2L), repository().activeUnitsFor(Set.of("rack")));
         });
     }
 
@@ -350,6 +408,7 @@ public final class GraphPersistenceContractTest {
             db.execSQL("DELETE FROM capacity_resources WHERE id='rack'");
             assertEquals(Map.of("rack", 2L), repository().consumingUnitsFor(Set.of("rack")));
             assertEquals(FlowResourceState.ACTIVE, repository().find("active").run.leases.get(0).state);
+            assertEquals("Entfernte Kapazität", repository().visibleRuns().get(0).resources.get(0).name);
             // Preview follows active() even if an old terminal run retained a claim.
             db.execSQL("UPDATE step_flow_runs SET cancelled=1 WHERE id='reserved'");
             assertEquals(Map.of("rack", 1L), repository().activeUnitsFor(ids));
@@ -466,6 +525,8 @@ public final class GraphPersistenceContractTest {
         assertThrows(IllegalStateException.class, () -> repository.findByStepId("missing"));
         assertThrows(IllegalStateException.class, () -> repository.findBySourceKey("missing"));
         assertThrows(IllegalStateException.class, repository::active);
+        assertThrows(IllegalStateException.class, repository::visibleRuns);
+        assertThrows(IllegalStateException.class, () -> repository.activeUnitsFor(Set.of("rack")));
         assertThrows(IllegalStateException.class, () -> repository.active(TaskId.of("task")));
         assertThrows(IllegalStateException.class, repository::nextReadyAtEpochMillis);
         assertThrows(IllegalStateException.class, () -> repository.consumingUnitsFor(Set.of("rack")));

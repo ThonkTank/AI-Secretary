@@ -44,7 +44,7 @@ public final class FlowChainProjectionTest {
                 new FlowGraphRun.Step("a", wait, FlowGraphRun.State.WAITING_TIME, 1000L, 2000L, 1000L, 10),
                 new FlowGraphRun.Step("b", action, FlowGraphRun.State.AVAILABLE, null, null, null, 0));
         FlowGraphRun run = new FlowGraphRun("parallel", base.taskId, "s", graph, steps, List.of(), 0, false);
-        FlowRunSummary summary = new FlowRunSummary(new FlowGraphRunRecord(run, "parallel", java.time.LocalDate.of(2026, 9, 14),
+        FlowRunSummary summary = FlowChainFixtures.summary(new FlowGraphRunRecord(run, "parallel", java.time.LocalDate.of(2026, 9, 14),
                 TaskSlot.MORNING, 0, 0, 0, 0), "Wäsche", List.of());
         FlowChainUiModel model = new FlowChainUiModel(summary, Map.of(), new RewardTextFormatter(Locale.GERMANY));
         assertEquals(FlowChainUiModel.Mode.TAU, model.mode);

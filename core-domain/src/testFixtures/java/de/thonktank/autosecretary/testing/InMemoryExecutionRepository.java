@@ -49,7 +49,7 @@ import de.thonktank.autosecretary.domain.today.TodayStepOrder;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
-import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
+import de.thonktank.autosecretary.domain.repository.FlowRunReader;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
 import de.thonktank.autosecretary.domain.usecase.LoadTodayQueue;
 import de.thonktank.autosecretary.domain.repository.TodayQueueReader;
@@ -110,7 +110,7 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
 
     public LoadDashboard dashboard() {
         LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, rewards, flows, ids -> List.of(),
-                adapter(FlowGraphRunRepository.class));
+                adapter(FlowRunReader.class));
         return new LoadDashboard(this, steps, today, rewards, placements, transactions, graph,
                 new LoadTodayQueue(adapter(TodayQueueReader.class), placements, graph));
     }

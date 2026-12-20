@@ -75,6 +75,29 @@ final class FlowRunMapper {
     private static Long widen(Integer n) { return n == null ? null : n.longValue(); }
     private static Integer exact(Long n) { return n == null ? null : Math.toIntExact(n); }
 
+    static final class Display {
+        private final List<FlowRunSummary.Step> steps = new ArrayList<>();
+        private final List<FlowRunSummary.Resource> resources = new ArrayList<>();
+
+        void add(FlowRunDao.StepStatus row) {
+            var delay = new FlowDelayPolicy(FlowDelayPolicy.Mode.valueOf(row.delayMode),
+                    row.defaultDelayMillis, row.lastUsedDelayMillis);
+            steps.add(new FlowRunSummary.Step(row.id, row.sourceTemplateId, row.text,
+                    FlowGraphRun.State.valueOf(row.state), row.actionAtEpochMillis, row.readyAtEpochMillis,
+                    row.earnedTau, delay, row.chosenDelayMillis, row.successorStarted));
+        }
+
+        void add(FlowRunDao.ResourceStatus row) {
+            resources.add(new FlowRunSummary.Resource(row.resourceId, row.name, row.units,
+                    FlowResourceState.valueOf(row.state)));
+        }
+
+        FlowRunSummary assemble(FlowRunDao.Header row) {
+            return new FlowRunSummary(row.id, TaskId.of(row.taskId), TaskSlot.fromStorage(row.slot),
+                    row.taskTitle, row.seedTitle, row.queueOrder, row.alreadyPaidTau, steps, resources);
+        }
+    }
+
     static final class Snapshot {
         private final List<String> ids = new ArrayList<>();
         private final List<FlowGraphRun.Step> steps = new ArrayList<>();

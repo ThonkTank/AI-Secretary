@@ -57,7 +57,7 @@ final class RoomRepositoryFixture {
     final CapacityCatalog capacities;
     final TransactionRunner transactions;
     final de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository graphDefinitions;
-    final de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository graphRuns;
+    final de.thonktank.autosecretary.data.local.RoomFlowGraphRunRepository graphRuns;
 
     private final StepTemplateDao templates;
     private final OccurrenceDao history;

@@ -382,7 +382,7 @@ public final class UseCaseRobolectricTest {
         }
     }
 
-    @Test public void dashboardReadsActiveGraphSnapshotsInBulk() {
+    @Test public void dashboardReadsVisibleRunSummariesInBulk() {
         ApplicationUseCaseComposition app = new ApplicationUseCaseComposition(database, clock, () -> 1000L,
                 ids, ComboPolicySource.defaults());
         TaskId task = app.flows.saveGraph.execute(FlowEditorDraft.empty().rename("Ablauf")
@@ -399,8 +399,8 @@ public final class UseCaseRobolectricTest {
             }
             queries.clear();
             Dashboard dashboard = app.today.loadDashboard.execute(TODAY);
-            long snapshots = queries.stream().filter(sql -> sql.contains(" FROM step_flow_runs")
-                    || sql.startsWith("SELECT * FROM flow_run_steps")
+            long runReads = queries.stream().filter(sql -> sql.contains(" FROM step_flow_runs")
+                    || sql.contains(" FROM flow_run_steps")
                     || sql.contains(" FROM flow_run_edges") || sql.contains(" FROM flow_run_resources")).count();
             assertEquals(count == 0 ? 0 : 1,
                     queries.stream().filter(sql -> sql.startsWith("SELECT s.* FROM occurrence_steps s")).count());
@@ -417,9 +417,9 @@ public final class UseCaseRobolectricTest {
                 assertTrue(entries.stream().allMatch(entry -> entry.kind == FlowTaskSheet.Entry.Kind.RUN_STEP));
                 assertEquals(count, entries.stream().map(entry -> entry.targetId).distinct().count());
             }
-            int budget = count == 0 ? 1 : 4;
-            assertTrue(count + " active runs used " + snapshots + " snapshot SELECTs",
-                    snapshots >= 1 && snapshots <= budget);
+            assertEquals(count == 0 ? 1 : 3, runReads);
+            assertFalse(queries.stream().anyMatch(sql -> sql.startsWith("SELECT * FROM flow_run_")
+                    || sql.contains("sourceLeaseId")));
         }
     }
 

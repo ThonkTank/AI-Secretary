@@ -61,9 +61,9 @@ public interface TodayPlacementDao {
     // not imply collection: a run can also be waiting exclusively for capacity.
     @Query("SELECT r.taskId,r.slot,r.id AS runId,seed.text AS seedTitle,"
             + "s.id AS stepId,s.text AS stepTitle,s.readyAtEpochMillis AS readyAt "
-            + "FROM step_flow_runs r JOIN flow_run_steps seed ON seed.id=r.startStepId "
+            + FlowRunDao.STARTED
             + "LEFT JOIN flow_run_steps s ON s.runId=r.id AND s.state IN ('AVAILABLE','WAITING_TIME') "
-            + "WHERE r.collected=0 AND r.cancelled=0 AND seed.actionAtEpochMillis IS NOT NULL "
+            + "WHERE " + FlowRunDao.VISIBLE
             + "AND (s.id IS NOT NULL OR NOT EXISTS "
             + "(SELECT 1 FROM flow_run_steps u WHERE u.runId=r.id AND u.state!='DONE')) "
             + "ORDER BY r.queueOrder,r.createdAtEpochMillis,r.id,s.position")
