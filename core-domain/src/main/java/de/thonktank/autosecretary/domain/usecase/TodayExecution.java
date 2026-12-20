@@ -19,10 +19,10 @@ public final class TodayExecution {
                           StepExecutionService.RestPause restPause) {
         CompletionStateMachine states = new CompletionStateMachine();
         var commands = new DatedCommands(transactions, clock);
-        this.steps = new StepExecutionService(catalog, steps, today, commands,
-                rewards, states, flows, restPause);
         occurrences = new OccurrenceCompletionService(catalog, steps, today, placements,
                 commands, rewards, states, flows);
+        this.steps = new StepExecutionService(occurrences, steps, today, commands,
+                rewards, states, flows, restPause);
         settlePreviousPartialOccurrences = new SettlePreviousPartialOccurrences(catalog, steps, today,
                 rewards.balances(), transactions, commands, occurrences);
     }

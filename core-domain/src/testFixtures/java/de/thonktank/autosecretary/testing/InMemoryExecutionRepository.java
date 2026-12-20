@@ -19,7 +19,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.OpenWork;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
-import de.thonktank.autosecretary.domain.model.RewardPosting;
+import de.thonktank.autosecretary.domain.model.RewardSettlement;
 import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskCalendar;
@@ -555,10 +555,20 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
         return new ArrayList<>(combos.values());
     }
 
-    public synchronized void postReward(RewardPosting posting) {
-        putCombo(posting.combo);
-        if (posting.totalXp != null) setXp(posting.totalXp);
-        insertRewardBooking(posting.booking);
+    @Override public synchronized void updateCombo(ComboProgress combo) {
+        var previous = combos.get(combo.ownerId);
+        if (previous == null || !previous.taskId.equals(combo.taskId) || previous.kind != combo.kind)
+            throw new IllegalStateException("Combo account disappeared or changed");
+        putCombo(combo);
+    }
+
+    @Override public synchronized void settle(RewardSettlement settlement) {
+        for (var account : settlement.opened)
+            if (combos.putIfAbsent(account.ownerId, account) != null)
+                throw new IllegalStateException("Combo account already exists");
+        settlement.updated.forEach(this::updateCombo);
+        if (settlement.totalXp != null) setXp(settlement.totalXp);
+        settlement.bookings.forEach(this::insertRewardBooking);
     }
 
     private void insertRewardBooking(RewardBooking booking) {

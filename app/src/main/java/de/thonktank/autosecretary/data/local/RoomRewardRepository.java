@@ -11,7 +11,7 @@ import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
-import de.thonktank.autosecretary.domain.model.RewardPosting;
+import de.thonktank.autosecretary.domain.model.RewardSettlement;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.repository.ComboDecayRepository;
@@ -56,11 +56,26 @@ public final class RoomRewardRepository implements RewardRepository, StepRewardT
         StatsEntity value = dao.stats();
         return value == null ? 0 : value.xp;
     }
-    @Override public void postReward(RewardPosting posting) {
+    @Override public void settle(RewardSettlement settlement) {
         requireTransaction();
-        putCombo(posting.combo);
-        if (posting.totalXp != null) dao.putStats(new StatsEntity(posting.totalXp));
-        dao.insertRewardBooking(RewardBookingEntity.fromDomain(posting.booking));
+        if (!settlement.opened.isEmpty()) {
+            List<ComboEntity> accounts = new ArrayList<>(settlement.opened.size());
+            for (var account : settlement.opened) accounts.add(entity(account));
+            dao.insertCombos(accounts);
+        }
+        for (var account : settlement.updated) updateCombo(account);
+        if (settlement.totalXp != null) dao.putStats(new StatsEntity(settlement.totalXp));
+        if (!settlement.bookings.isEmpty()) {
+            List<RewardBookingEntity> entries = new ArrayList<>(settlement.bookings.size());
+            for (var booking : settlement.bookings) entries.add(RewardBookingEntity.fromDomain(booking));
+            dao.insertRewardBookings(entries);
+        }
+    }
+
+    @Override public void updateCombo(ComboProgress value) {
+        requireTransaction();
+        if (dao.updateCombo(value.ownerId, value.taskId.value, value.kind.name(), value.points, settledDay(value)) != 1)
+            throw new IllegalStateException("Combo account disappeared or changed");
     }
 
     private void requireTransaction() {
@@ -70,11 +85,19 @@ public final class RoomRewardRepository implements RewardRepository, StepRewardT
         ComboEntity value = dao.combo(ownerId);
         return value == null ? null : combo(value);
     }
-    @Override public void putCombo(ComboProgress value) {
-        dao.putCombo(new ComboEntity(value.ownerId, value.taskId.value, value.kind.name(),
-                value.points, value.settledThroughOn == null ? ""
-                : value.settledThroughOn.toString()));
+    @androidx.annotation.VisibleForTesting
+    public void putCombo(ComboProgress value) {
+        dao.putCombo(entity(value));
     }
+
+    private static ComboEntity entity(ComboProgress value) {
+        return new ComboEntity(value.ownerId, value.taskId.value, value.kind.name(), value.points, settledDay(value));
+    }
+
+    private static String settledDay(ComboProgress value) {
+        return value.settledThroughOn == null ? "" : value.settledThroughOn.toString();
+    }
+
     @Override public List<ComboProgress> combosFor(List<String> owners) {
         List<ComboProgress> result = new ArrayList<>();
         for (ComboEntity value : idQueries.byId(owners, dao::combosFor)) result.add(combo(value));

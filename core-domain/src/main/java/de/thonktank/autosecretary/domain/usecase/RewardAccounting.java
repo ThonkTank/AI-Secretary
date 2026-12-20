@@ -6,9 +6,10 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.RewardPolicy;
-import de.thonktank.autosecretary.domain.model.RewardPosting;
+import de.thonktank.autosecretary.domain.model.RewardSettlement;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
 import de.thonktank.autosecretary.domain.model.Task;
+import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.RewardRepository;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -45,13 +47,14 @@ public final class RewardAccounting {
 
     RewardReceipt recordStep(Occurrence occurrence, OccurrenceStep step, String transactionId,
                              LocalDate day, ResultAction action) {
-        Batch batch = batch();
-        StepAward award = batch.award(occurrence, step, transactionId, rewards::stepBalance, day);
-        // Confirming zero completes attendance. Correcting a result back to zero withdraws it.
-        if (award.positive || (action == ResultAction.CONFIRM && step.done))
-            batch.obligations.resolve(step.comboOwnerId, catalog.findTask(occurrence.taskId), occurrence, day);
-        else batch.obligations.reopen(step.comboOwnerId, occurrence, day);
-        return award.receipt;
+        return inBatch(batch -> {
+            StepAward award = batch.award(occurrence, step, transactionId, rewards::stepBalance, day);
+            // Confirming zero completes attendance. Correcting a result back to zero withdraws it.
+            if (award.positive || (action == ResultAction.CONFIRM && step.done))
+                batch.obligations.resolve(step.comboOwnerId, catalog.findTask(occurrence.taskId), occurrence, day);
+            else batch.obligations.reopen(step.comboOwnerId, occurrence, day);
+            return award.receipt;
+        });
     }
 
     private static final class StepAward {
@@ -64,29 +67,33 @@ public final class RewardAccounting {
         }
     }
 
-    RewardReceipt reverse(Occurrence occurrence, RewardBooking original, LocalDate day) {
-        ComboProgress.Kind kind = original.target == RewardBooking.Target.HEAD
-                ? ComboProgress.Kind.TASK : ComboProgress.Kind.STEP;
-        ComboProgress current = account(original.ownerId, occurrence, kind);
-        Batch batch = batch();
-        RewardReceipt receipt = batch.post(original.reverse(newId(), newId(), day),
-                current.undo(original.comboPointDelta, day));
-        batch.obligations.reopen(original.ownerId, occurrence, day);
-        return receipt;
+    /** All exits, including vessel-only completions and zero awards, settle through this boundary. */
+    <T> T inBatch(Function<Batch, T> operation) {
+        Batch batch = new Batch();
+        T result = operation.apply(batch);
+        if (!batch.changes.isEmpty())
+            rewards.settle(new RewardSettlement(batch.entries, batch.originals, batch.changes, rewards::xp));
+        return result;
     }
-
-    private ComboProgress account(String owner, Occurrence occurrence, ComboProgress.Kind kind) {
-        ComboProgress current = rewards.combo(owner);
-        return current != null ? current : ComboProgress.fresh(owner, occurrence.taskId, kind);
-    }
-
-    Batch batch() { return new Batch(); }
 
     /** Local to one writer. Each award sees all earlier postings, including shared step accounts. */
     final class Batch {
-        private final Map<String, ComboProgress> accounts = new HashMap<>();
-        private Integer totalXp;
+        private final Map<String, ComboProgress> originals = new HashMap<>();
+        private final Map<String, ComboProgress> changes = new LinkedHashMap<>();
+        private final List<RewardBooking> entries = new ArrayList<>();
         private final ComboObligationResolver obligations = new ComboObligationResolver(rewards);
+
+        private Batch() { }
+
+        RewardReceipt reverse(Occurrence occurrence, RewardBooking original, LocalDate day) {
+            ComboProgress.Kind kind = original.target == RewardBooking.Target.HEAD
+                    ? ComboProgress.Kind.TASK : ComboProgress.Kind.STEP;
+            ComboProgress current = account(original.ownerId, occurrence.taskId, kind);
+            RewardReceipt receipt = post(original.reverse(newId(), newId(), day),
+                    current.undo(original.comboPointDelta, day));
+            obligations.reopen(original.ownerId, occurrence, day);
+            return receipt;
+        }
 
         void resolveTask(Task task, Occurrence occurrence, LocalDate day) {
             obligations.resolve(ComboProgress.taskOwner(task.id), task, occurrence, day);
@@ -112,29 +119,29 @@ public final class RewardAccounting {
         private void load(Collection<String> owners) {
             List<String> missing = new ArrayList<>();
             for (String owner : owners) {
-                if (accounts.containsKey(owner)) continue;
+                if (originals.containsKey(owner)) continue;
                 // A missing account must still be distinguishable from an owner we never requested.
-                accounts.put(owner, null);
+                originals.put(owner, null);
                 missing.add(owner);
             }
             if (!missing.isEmpty())
-                for (var combo : rewards.combosFor(missing)) accounts.put(combo.ownerId, combo);
+                for (var combo : rewards.combosFor(missing)) originals.put(combo.ownerId, combo);
         }
 
-        private ComboProgress stored(String owner) {
-            return accounts.containsKey(owner) ? accounts.get(owner) : rewards.combo(owner);
-        }
-
-        private void establish(ComboProgress combo) {
-            rewards.putCombo(combo);
-            accounts.put(combo.ownerId, combo);
+        private ComboProgress account(String owner, TaskId task, ComboProgress.Kind kind) {
+            if (changes.containsKey(owner)) return changes.get(owner);
+            if (!originals.containsKey(owner)) originals.put(owner, rewards.combo(owner));
+            var stored = originals.get(owner);
+            if (stored != null) return stored;
+            // Even a confirmed zero establishes the account without an artificial ledger entry.
+            var fresh = ComboProgress.fresh(owner, task, kind);
+            changes.put(owner, fresh);
+            return fresh;
         }
 
         private RewardReceipt post(RewardBooking booking, ComboProgress combo) {
-            var posting = new RewardPosting(booking, combo, () -> totalXp == null ? rewards.xp() : totalXp);
-            rewards.postReward(posting);
-            accounts.put(combo.ownerId, combo);
-            if (posting.totalXp != null) totalXp = posting.totalXp;
+            entries.add(booking);
+            changes.put(combo.ownerId, combo);
             return RewardReceipt.of(booking);
         }
 
@@ -158,9 +165,7 @@ public final class RewardAccounting {
         private StepAward award(Occurrence occurrence, OccurrenceStep step, String transactionId,
                                 Function<OccurrenceStep, RewardLedger.StepBalance> balances,
                                 LocalDate day) {
-            ComboProgress stored = stored(step.comboOwnerId);
-            ComboProgress combo = stored == null
-                    ? ComboProgress.fresh(step.comboOwnerId, occurrence.taskId, ComboProgress.Kind.STEP) : stored;
+            var combo = account(step.comboOwnerId, occurrence.taskId, ComboProgress.Kind.STEP);
             var calculated = calculator.step(combo);
             if (step.repetitionProgress == null) {
                 var change = combo.change(calculated.requestedComboDelta, day);
@@ -180,8 +185,6 @@ public final class RewardAccounting {
                         reward.deltaXp, reward.plannedXp, change);
                 return new StepAward(receipt, reward.totalXp > 0);
             }
-            // A recorded zero still establishes the step account.
-            if (stored == null) establish(combo);
             return new StepAward(RewardReceipt.none(), reward.totalXp > 0);
         }
 
@@ -195,16 +198,12 @@ public final class RewardAccounting {
         RewardReceipt harvest(Task task, Occurrence occurrence, boolean routine, int collected,
                               String transactionId, LocalDate day, Harvest mode) {
             String owner = ComboProgress.taskOwner(task.id);
-            ComboProgress stored = stored(owner);
-            ComboProgress combo = stored == null ? ComboProgress.fresh(owner, task.id, ComboProgress.Kind.TASK) : stored;
+            var combo = account(owner, task.id, ComboProgress.Kind.TASK);
             // Explicit condition closure historically awards the default combo gain.
             RewardCalculator policy = mode == Harvest.CONDITION ? new RewardCalculator() : calculator;
             var reward = policy.harvest(task, occurrence, routine, collected, combo, day);
             var change = combo.change(reward.requestedComboDelta, day);
-            if (reward.xp == 0 && change.appliedDelta == 0) {
-                if (stored == null) establish(combo);
-                return RewardReceipt.none();
-            }
+            if (reward.xp == 0 && change.appliedDelta == 0) return RewardReceipt.none();
             boolean partial = mode == Harvest.PARTIAL;
             // The graph's stable collection key is also its booking identity on replay.
             String id = mode == Harvest.FLOW ? transactionId : newId();

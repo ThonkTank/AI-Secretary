@@ -1063,6 +1063,44 @@ public final class UseCaseRobolectricTest {
         assertEquals(0, repository.rewards.xp());
     }
 
+    @Test public void rolloverPostsEveryBookingButOnlyFinalAccountBalances() {
+        var task = repository.definitions(clock, ids).create(TaskDefinition.basic(
+                "Training", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        var owner = ComboProgress.taskOwner(task);
+        repository.rewards.putCombo(new ComboProgress(owner, task, ComboProgress.Kind.TASK, 3, TODAY.minusDays(50)));
+        for (int day = 1; day <= 40; day++) addPastResult(task, day, 5);
+        var db = database.getOpenHelper().getWritableDatabase();
+        db.execSQL("CREATE TEMP TRIGGER no_replacement BEFORE INSERT ON combo_progress "
+                + "WHEN EXISTS(SELECT 1 FROM combo_progress WHERE ownerId=NEW.ownerId) "
+                + "BEGIN SELECT RAISE(ABORT,'account replacement'); END");
+        db.execSQL("CREATE TEMP TRIGGER no_transfer BEFORE UPDATE OF ownerId, taskId, kind ON combo_progress "
+                + "BEGIN SELECT RAISE(ABORT,'account transfer'); END");
+        db.execSQL("CREATE TEMP TABLE writes (account TEXT)");
+        for (String action : List.of("INSERT", "UPDATE")) {
+            db.execSQL("CREATE TEMP TRIGGER combo_" + action + " AFTER " + action + " ON combo_progress "
+                    + "BEGIN INSERT INTO writes VALUES(NEW.ownerId); END");
+            db.execSQL("CREATE TEMP TRIGGER xp_" + action + " AFTER " + action + " ON stats "
+                    + "BEGIN INSERT INTO writes VALUES('xp'); END");
+        }
+        var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+        assertTrue(settlement.execute());
+        assertFalse(settlement.execute());
+        try (var rows = db.query("SELECT COUNT(*), COUNT(DISTINCT transactionId), "
+                + "SUM(CASE WHEN target='HEAD' THEN xpDelta ELSE 0 END) FROM reward_bookings")) {
+            assertTrue(rows.moveToFirst());
+            assertEquals(80, rows.getInt(0));
+            assertEquals(80, rows.getInt(1));
+            assertEquals(repository.rewards.xp(), rows.getInt(2));
+        }
+        assertEquals(83, repository.rewards.combo(owner).points);
+        assertEquals(80, repository.rewards.combo("step:shared").points);
+        try (var rows = db.query("SELECT COUNT(*), COUNT(DISTINCT account) FROM writes")) {
+            assertTrue(rows.moveToFirst());
+            assertEquals(3, rows.getInt(0));
+            assertEquals(3, rows.getInt(1));
+        }
+    }
+
     @Test public void rolloverReadsSharedAccountsAndFinalScheduleOnceAcrossPositiveExecutions() {
         var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
         List<Integer> reads = new ArrayList<>();

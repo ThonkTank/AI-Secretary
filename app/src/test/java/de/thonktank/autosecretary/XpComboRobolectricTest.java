@@ -28,7 +28,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.RewardReceipt;
-import de.thonktank.autosecretary.domain.model.RewardPosting;
+import de.thonktank.autosecretary.domain.model.RewardSettlement;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
@@ -297,11 +297,12 @@ public final class XpComboRobolectricTest {
         var original = commands.occurrences.completeOccurrence(occurrence.id).bookings.get(0);
         var combo = repository.rewards.combo(original.ownerId);
         int xp = repository.rewards.xp();
-        var duplicate = new RewardPosting(original, combo.change(2, today).progress, repository.rewards::xp);
-        assertThrows(IllegalStateException.class, () -> repository.rewards.postReward(duplicate));
+        var duplicate = new RewardSettlement(List.of(original), java.util.Map.of(combo.ownerId, combo),
+                java.util.Map.of(combo.ownerId, combo.change(2, today).progress), repository.rewards::xp);
+        assertThrows(IllegalStateException.class, () -> repository.rewards.settle(duplicate));
         assertThrows(IllegalStateException.class, () -> repository.rewards.recordDecay(original.ownerId, today, null));
         assertThrows(android.database.sqlite.SQLiteConstraintException.class, () ->
-                database.runInTransaction(() -> repository.rewards.postReward(duplicate)));
+                database.runInTransaction(() -> repository.rewards.settle(duplicate)));
         assertEquals(xp, repository.rewards.xp());
         assertEquals(combo.points, repository.rewards.combo(original.ownerId).points);
         assertEquals(1, repository.rewards.rewardBookings(occurrence.id).size());
