@@ -41,11 +41,16 @@ Aktivierung und das erneute Laden im Vordergrund bleiben erhalten.
 
 ## Prüfnachweise
 
+Die folgenden Testpfade beschreiben die fachlichen Gegenfälle des nativen Blatts.
+Die aktuelle Geräte-/Host-Prüfauswahl steht im [Releasevertrag](../releasing.md#automatischer-ablauf)
+und in [ADR-042](adr-042-persoenliches-android-zielprofil.md). Die damaligen API-26/35-Läufe
+sind historische Nachweise, keine aktuelle zusätzliche Prüfmatrix.
+
 - `FlowChainProjectionTest`: Beträge, Kombo, Zeitbasis, größte Einheit und Kreisanteil.
 - `FlowDeadlineSchedulerTest`: verborgenes Blatt, Deadline-Ersetzung, Hintergrund,
   Wiederaufnahme und keine Wiederholungsschleife bei einer veralteten Projektion.
 - `GraphFlowRuntimePersistenceTest.nativeProjectionPreservesStepComboAndMovesCollectionToHeader`:
-  echte SQLite-Projektion und unveränderte, einmalige Auszahlung auf API 26/35.
+  echte SQLite-Projektion und unveränderte, einmalige Auszahlung.
 - `FlowChainStripViewTest`: gleichnamige Läufe, richtige Sammel-ID und Dialogabbruch.
 - `GraphFlowSheetGoldenRobolectricTest`: 320 dp, große Schrift, 412 dp/dunkel,
   Einsammeln ohne Schrittzeilen und Kapazitätswarten.
@@ -71,10 +76,9 @@ Die Remediation-Prüfung erweitert `FlowChainStripViewTest` um tatsächliche
 SQLite-Wartezeitänderungen: Bestätigungszeitpunkt, Mehrfachauswahl in gleichnamigen
 Ketten, beide Abbruchwege und Bearbeiten bei Einsammelbereitschaft. Der native
 `readyFlowLongPressAndAccessibleWaitEditNeverCollect` prüft echten Langdruck sowie
-die benannte Accessibility-Aktion bei weiterhin aktiver Pulsanimation. Ergebnisse
-und Phasenstatus werden in `flow-remediation-execution.md` getrennt geführt.
+die benannte Accessibility-Aktion bei weiterhin aktiver Pulsanimation. Die damaligen Ergebnisse und Phasenstände sind im [historischen Remediation-Protokoll](https://github.com/ThonkTank/AI-Secretary/blob/183aced428c517b5c2427e3037331bafc644d794/docs/architecture/flow-remediation-execution.md) erhalten; die Datei wurde mit [#445](https://github.com/ThonkTank/AI-Secretary/pull/445) aus dem laufenden Leitfaden entfernt.
 
-`FlowDeadlineIntegrationTest` verbindet auf API 26/35 die kontrollierte Zeit mit
+`FlowDeadlineIntegrationTest` verbindet die kontrollierte Zeit mit
 dem produktiven Scheduler, ClockInvalidationSource, TodayViewModel,
 DashboardPresenter, SQLite und dem gemessenen nativen Renderer. Die Aktivierung
 wird nicht aus dem Test aufgerufen. Verlängern, Verkürzen, Hintergrund/Resume und
@@ -95,7 +99,7 @@ Rückrufe und Animationen gelöst. Erneutes Einhängen startet einen weiterhin b
 Puls ohne erneute Datenbindung; reduzierte Bewegung unterdrückt ihn weiterhin.
 Die endliche Füllanimation bleibt davon unabhängig.
 
-`XpVesselLifecycleTest` prüft auf API 26/35 Sichtbarkeit, Scroll-Clipping,
+`XpVesselLifecycleTest` prüft Sichtbarkeit, Scroll-Clipping,
 Fensterwechsel, Wiederanbindung, Animationsframes, Countdown und Füllanimation.
 Native Tests prüfen zusätzlich Scrollen ohne Einsammeln, den anschließenden Tap
 auf die richtige Kette und den tatsächlichen Hintergrund/Vordergrund-Wechsel
