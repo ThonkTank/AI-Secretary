@@ -45,9 +45,7 @@ public final class DashboardProjection {
         ProjectionIndex index = new ProjectionIndex(dashboard, today, texts);
         List<CompletedTaskUiModel> completed = new ArrayList<>();
         List<TodayUiModel.OpenTask> choices = new ArrayList<>();
-        Set<String> visible = new HashSet<>();
         for (TodayQueue.Entry item : index.queue.visible()) {
-            if (!visible.add(item.key())) continue;
             if (item.sheet == null) {
                 choices.add(openTask(item.task, item.slot, today, dashboard, index, false, false));
             } else {
@@ -66,27 +64,19 @@ public final class DashboardProjection {
                     : CompletedTaskUiModel.of(item.occurrence.id, item.task.title, item.awardedXp, item.undoAvailable));
         }
         List<TodayUiModel.OpenTask> other = new ArrayList<>();
-        Set<String> postponed = new HashSet<>();
-        for (var placement : dashboard.todayPlacements)
-            if (placement.displayOn.isAfter(today)) postponed.add(placement.key());
-        Set<String> withHeldSteps = new HashSet<>();
-        for (var row : dashboard.resumptions) if (row.isHeldOn(today)) {
-            String key = row.ownerKey();
-            if (row.isWholeExecution() || !visible.contains(key)) postponed.add(key);
-            if (row.isDeferredStepOn(today)) withHeldSteps.add(key);
-        }
+        var queue = index.queue;
         List<DashboardTask> executions = new ArrayList<>(dashboard.tasks);
         executions.addAll(dashboard.additionalExecutions);
         for (DashboardTask task : executions) {
             String key = itemTarget(task).key();
-            if (visible.contains(key) && !withHeldSteps.contains(key)) continue;
+            if (!queue.needsFullRow(key)) continue;
             other.add(openTask(task, task.displaySlot, today, dashboard, index,
-                    postponed.contains(key), withHeldSteps.contains(key)));
+                    queue.postponed(key), queue.holds(key).hasDeferredSteps()));
         }
         for (var sheet : dashboard.flowTaskSheets) {
             String key = TodayItemTarget.flowTaskSheet(sheet.placement.id).key();
-            if (visible.contains(key) && !withHeldSteps.contains(key)) continue;
-            other.add(openFlow(sheet, sheet.placement.slot, dashboard, index, postponed.contains(key)));
+            if (!queue.needsFullRow(key)) continue;
+            other.add(openFlow(sheet, sheet.placement.slot, dashboard, index, queue.postponed(key)));
         }
         return TodayUiModel.overview(new XpProgress(dashboard.xp), completed, dashboard.flowRuns, choices, hidden, other);
     }
@@ -211,8 +201,8 @@ public final class DashboardProjection {
         final RewardTextFormatter rewards = new RewardTextFormatter(Locale.GERMANY);
 
         ProjectionIndex(Dashboard dashboard, LocalDate today, Labels texts) {
-            steps = new DashboardSteps(dashboard, today, texts);
             queue = new TodayQueue(dashboard, today);
+            steps = new DashboardSteps(dashboard, queue, texts);
         }
     }
 }

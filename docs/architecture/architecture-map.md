@@ -228,7 +228,18 @@ entscheiden Sortierwert und Java-ID-Reihenfolge. Beide Wege verwenden
 `TodayQueue` für Platzierungen und Sichtbarkeit. Wird die erste Ausführung
 ausgeblendet, rückt am selben Tag kein späterer Rückstand nach.
 [Vergleich mit der vollständigen Liste](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
-Bei einer Zurückstellung einzelner Schritte braucht die Auswahl die offenen Schritt-IDs.
+
+[DayResumptions](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/today/DayResumptions.java)
+wertet die gespeicherten Zurückstellungen je Lesestand oder Abschluss einmal für den
+jeweiligen Tag aus. Art und ID trennen Vorkommen und Ablaufblätter. Am Rückkehrtag
+ist ein verschobener Schritt wieder verfügbar. Übersprungene Schritte bleiben
+ausgeblendet, verhindern aber allein keine Ernte. Der Abschluss liest dafür nur die
+Schrittmarkierungen des betroffenen Vorkommens. Die Planung berücksichtigt weiterhin
+auch zurückgekehrte Markierungen.
+
+Die Tagesfolge liest offene Schritt-IDs nur für ausgewählte Vorkommen mit aktiven
+Schrittmarkierungen. Ausgeblendete und als Ganzes zurückgestellte Vorkommen sowie
+weitere Rückstände derselben Platzierung brauchen diese Abfrage nicht.
 Für normale Schritte gilt dabei wie beim Zurückstellen selbst `ExecutionStepDao.IS_OPEN`.
 Ein vollständig erfasster Satzplan zählt auch bei einem alten offenen Flag als erledigt.
 

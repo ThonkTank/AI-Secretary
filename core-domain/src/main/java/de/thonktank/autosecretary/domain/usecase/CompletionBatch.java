@@ -9,13 +9,13 @@ import de.thonktank.autosecretary.domain.repository.CompletionCatalog;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
 import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
+import de.thonktank.autosecretary.domain.today.DayResumptions.Holds;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Supplier;
 
 /** A single command or day settlement. Post in execution order, project once from final rows. */
@@ -38,14 +38,15 @@ final class CompletionBatch {
     enum CompletionInput { FILL_PLANNED, POSITIVE_ACTUALS }
 
     CompletionSnapshot.Result completeSteps(CompletionSnapshot.Before before, CompletionInput input,
-                                             Set<String> held, Supplier<String> transactionIds) {
+                                             Holds holds, Supplier<String> transactionIds) {
         Occurrence occurrence = before.occurrence;
         if (occurrence.kind == OccurrenceKind.FLOW_STEP)
             throw new IllegalArgumentException("Graph steps require their runtime transition");
         List<OccurrenceStep> after = new ArrayList<>(before.steps.size());
         List<OccurrenceStep> completed = new ArrayList<>();
         for (OccurrenceStep step : before.steps) {
-            if (step.done || held.contains(step.id)
+            if (step.done || holds.deferred(step.id)
+                    || (input == CompletionInput.FILL_PLANNED && holds.skipped(step.id))
                     || (input == CompletionInput.POSITIVE_ACTUALS && !step.hasPositivePartialResult())
                     || (step.repetitionProgress == null && before.ledger.hasActiveStep(step.id))) {
                 after.add(step);
