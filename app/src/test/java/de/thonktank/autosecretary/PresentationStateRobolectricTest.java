@@ -761,8 +761,7 @@ public final class PresentationStateRobolectricTest {
     @Test public void savingDeletedTaskKeepsDraftAndExplainsTheMissingTask() {
         var definition = TaskDefinition.basic("Alt", TaskSlot.MORNING, Recurrence.ONCE, 1, 0,
                 Collections.emptyList());
-        TaskId id = repository.definitions(clock, () -> "stale-task")
-                .create(definition);
+        TaskId id = tasks.catalog.definitions.create(definition);
         editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
         editorInput(TaskEditorAction.title("Neuer Titel"));

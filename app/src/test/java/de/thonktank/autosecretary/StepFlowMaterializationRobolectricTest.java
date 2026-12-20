@@ -9,6 +9,7 @@ import android.content.Context;
 import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
 
+import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.StepActivationKind;
 import de.thonktank.autosecretary.domain.model.StepAmount;
@@ -40,8 +41,8 @@ public final class StepFlowMaterializationRobolectricTest {
 
     private AppDatabase database;
     private RoomRepositoryFixture repository;
+    private ApplicationUseCaseComposition app;
     private SequenceIds ids;
-    private Clock clock;
 
     @Before public void setUp() {
         Context context = ApplicationProvider.getApplicationContext();
@@ -49,22 +50,20 @@ public final class StepFlowMaterializationRobolectricTest {
                 .allowMainThreadQueries().build();
         repository = new RoomRepositoryFixture(database);
         ids = new SequenceIds();
-        clock = new Clock() {
+        Clock clock = new Clock() {
             @Override public LocalDate today() { return TODAY; }
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
+        app = new ApplicationUseCaseComposition(database, clock, () -> 1_777_000L, ids, ComboPolicySource.defaults());
     }
 
     @After public void tearDown() { database.close(); }
 
     @Test public void fourDueSeedsBecomeIdempotentCandidatesWithoutRuntimeSnapshots() {
-        repository.definitions(clock, ids).create(laundryTask());
+        app.catalog.definitions.create(laundryTask());
         Task task = repository.catalog.allTasks().get(0);
-        var app = new ApplicationUseCaseComposition(database, clock, ids,
-                de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());
         app.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 2));
-        MaterializeDueOccurrences materialize = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock,
-                () -> 1_777_000L, ids);
+        MaterializeDueOccurrences materialize = app.today.materializeDue;
 
         assertTrue(materialize.execute());
         assertFalse(materialize.execute());
@@ -84,14 +83,12 @@ public final class StepFlowMaterializationRobolectricTest {
             @Override public LocalDate today() { return TODAY.minusDays(2); }
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
-        repository.definitions(startedEarlier, ids).create(laundryTask());
+        new ApplicationUseCaseComposition(database, startedEarlier, ids, ComboPolicySource.defaults())
+                .catalog.definitions.create(laundryTask());
         Task task = repository.catalog.allTasks().get(0);
-        var app = new ApplicationUseCaseComposition(database, clock, ids,
-                de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());
         app.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 2));
 
-        MaterializeDueOccurrences materialize = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock,
-                () -> 1_777_000L, ids);
+        MaterializeDueOccurrences materialize = app.today.materializeDue;
 
         assertTrue(materialize.execute());
         assertEquals(4, repository.flows.flowCandidates(task.id).size());

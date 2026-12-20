@@ -9,6 +9,7 @@ import androidx.room.Room;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 import androidx.test.core.app.ApplicationProvider;
 
+import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.model.Occurrence;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
@@ -16,8 +17,6 @@ import de.thonktank.autosecretary.data.local.StepDetailsUpdate;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
-import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
-import de.thonktank.autosecretary.domain.usecase.MoveTodayStep;
 
 import org.junit.After;
 import org.junit.Before;
@@ -50,10 +49,11 @@ public final class TodayStepOrderRoomTest {
     @Test public void roomWritesOnlyChangedPositionsAndNeverTemplatesOrRepetitions() {
         MutableClock clock = new MutableClock();
         de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        repository.definitions(clock, ids).create(TaskDefinition.basic(
+        var app = new ApplicationUseCaseComposition(database, clock, ids, ComboPolicySource.defaults());
+        app.catalog.definitions.create(TaskDefinition.basic(
                 "Routine", TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 Arrays.asList("A", "B", "C", "D", "E")));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        app.today.materializeDue.execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         java.util.List<OccurrenceStep> steps = repository.steps.occurrenceSteps(occurrence.id);
         repository.steps.updateExecutionProgress(steps.get(1), steps.get(1).complete());
@@ -66,7 +66,7 @@ public final class TodayStepOrderRoomTest {
 
         SupportSQLiteDatabase sql = database.getOpenHelper().getWritableDatabase();
         installAudit(sql);
-        TodayStepMoveResult result = new MoveTodayStep(repository.steps, repository.today, repository.transactions).execute(
+        TodayStepMoveResult result = app.today.moveTodayStep.execute(
                 steps.get(4).id, steps.get(0).id);
 
         assertEquals(TodayStepMoveResult.Status.MOVED, result.status);
@@ -78,7 +78,7 @@ public final class TodayStepOrderRoomTest {
                 .repetitionProgress.repetitions());
         assertEquals(5, repository.stepTemplates.templates(occurrence.taskId).size());
 
-        TodayStepMoveResult noChange = new MoveTodayStep(repository.steps, repository.today, repository.transactions).execute(
+        TodayStepMoveResult noChange = app.today.moveTodayStep.execute(
                 steps.get(4).id, steps.get(0).id);
         assertEquals(TodayStepMoveResult.Status.NO_CHANGE, noChange.status);
         assertEquals(3, auditCount(sql, "occurrence_steps"));

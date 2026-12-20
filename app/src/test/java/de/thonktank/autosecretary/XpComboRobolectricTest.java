@@ -34,13 +34,11 @@ import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.model.ScheduleEntryId;
-import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveRequest;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.StepAmount;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
-import de.thonktank.autosecretary.domain.usecase.TodayUseCases;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.usecase.SettlePreviousPartialOccurrences;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
@@ -88,7 +86,6 @@ public final class XpComboRobolectricTest {
     private final LocalDate today = LocalDate.of(2026, 8, 18);
     private AppDatabase database;
     private RoomRepositoryFixture repository;
-    private TodayUseCases commands;
     private ApplicationUseCaseComposition app;
     private MutableClock clock;
     private int id;
@@ -103,7 +100,6 @@ public final class XpComboRobolectricTest {
         clock = new MutableClock(today);
         app = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
                 ComboPolicySource.defaults());
-        commands = app.today;
     }
 
     @After public void tearDown() { database.close(); }
@@ -111,24 +107,24 @@ public final class XpComboRobolectricTest {
     @Test public void movingThenDeferringKeepsBothScheduledSlotsBoundToTheRetainedExecution() {
         var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         var original = repository.today.openOccurrence(task);
         var step = repository.steps.occurrenceSteps(original.id).get(0);
         var entry = repository.catalog.scheduleEntries(task).get(0);
-        new MoveScheduleEntry(repository.catalog, repository.today, repository.transactions)
+        app.catalog.moveScheduleEntry
                 .execute(new ScheduleMoveRequest(ScheduleEntryId.of(entry.id), TaskSlot.MIDDAY, java.util.Optional.empty()));
-        assertTrue(commands.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, original.id, ""));
+        assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.OCCURRENCE, original.id, ""));
         clock.date = today.plusDays(1);
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         assertEquals(original.id, repository.today.openOccurrence(task, TaskSlot.MIDDAY).id);
         assertEquals(4, repository.rewards.openComboObligations().size());
-        commands.occurrences.completeOccurrence(original.id);
+        app.today.occurrences.completeOccurrence(original.id);
         assertTrue(repository.rewards.openComboObligations().isEmpty());
-        commands.occurrences.undoOccurrence(original.id);
-        commands.steps.toggleStep(step.id);
+        app.today.occurrences.undoOccurrence(original.id);
+        app.today.steps.toggleStep(step.id);
         assertEquals(4, repository.rewards.openComboObligations().size());
-        commands.occurrences.completeOccurrence(original.id);
-        assertFalse(commands.applyComboDecay.execute(clock.date.plusDays(1)));
+        app.today.occurrences.completeOccurrence(original.id);
+        assertFalse(app.today.applyComboDecay.execute(clock.date.plusDays(1)));
     }
 
     @Test public void repeatedPositiveResultsNeverSettleAnotherAccumulatedDate() {
@@ -137,9 +133,9 @@ public final class XpComboRobolectricTest {
         var step = repository.steps.occurrenceSteps(first.id).get(0);
         var owner = step.comboOwnerId;
         assertEquals(2, repository.openComboObligations(owner, first.slot).size());
-        commands.steps.recordRepetitionResult(step.id, 5);
-        commands.steps.correctRepetitionResult(step.id, 0, 4);
-        commands.steps.recordRepetitionResult(step.id, 5);
+        app.today.steps.recordRepetitionResult(step.id, 5);
+        app.today.steps.correctRepetitionResult(step.id, 0, 4);
+        app.today.steps.recordRepetitionResult(step.id, 5);
         assertEquals(1, repository.resolvedComboObligations(owner, first.slot, first.id, clock.date).size());
         var remaining = new RoomRepositoryFixture(database).openComboObligations(owner, first.slot);
         assertEquals(1, remaining.size());
@@ -149,15 +145,15 @@ public final class XpComboRobolectricTest {
     @Test public void carriedAccumulatedStepKeepsItsOwnDateAcrossRepeatedAttendance() {
         var task = accumulatedTraining();
         var first = repository.today.openOccurrence(task, TaskSlot.MORNING);
-        commands.occurrences.endForToday(first.id, clock.date);
+        app.today.occurrences.endForToday(first.id, clock.date);
         clock.date = clock.date.plusDays(1);
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         var carry = repository.today.openOccurrence(task, TaskSlot.MORNING);
         assertNotEquals(first.id, carry.id);
         assertEquals(first.scheduledOn, carry.scheduledOn);
         var step = repository.steps.occurrenceSteps(carry.id).get(0);
-        commands.steps.recordRepetitionResult(step.id, 5);
-        commands.steps.recordRepetitionResult(step.id, 5);
+        app.today.steps.recordRepetitionResult(step.id, 5);
+        app.today.steps.recordRepetitionResult(step.id, 5);
         var remaining = repository.openComboObligations(step.comboOwnerId, first.slot);
         assertEquals(2, remaining.size());
         assertTrue(remaining.stream().allMatch(row -> row.scheduledOn.isAfter(first.scheduledOn)));
@@ -179,16 +175,16 @@ public final class XpComboRobolectricTest {
         var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
         clock.date = today.plusDays(999);
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(task);
         var step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         assertEquals(1000, repository.openComboObligations(step.comboOwnerId, occurrence.slot).size());
-        trace.run(() -> commands.steps.toggleStep(step.id));
+        trace.run(() -> app.today.steps.toggleStep(step.id));
         assertEquals(1, obligationWrites().size());
         assertTrue(obligationReads().isEmpty());
         assertEquals(1000, repository.resolvedComboObligations(step.comboOwnerId,
                 occurrence.slot, occurrence.id, clock.date).size());
-        trace.run(() -> commands.steps.toggleStep(step.id));
+        trace.run(() -> app.today.steps.toggleStep(step.id));
         assertEquals(1, obligationWrites().size());
         assertTrue(obligationReads().isEmpty());
         assertEquals(1000, repository.openComboObligations(step.comboOwnerId, occurrence.slot).size());
@@ -197,9 +193,9 @@ public final class XpComboRobolectricTest {
     @Test public void longCarryChainResolvesAndReopensOnlyItsOriginalDate() {
         var task = accumulatedTraining();
         var first = repository.today.openOccurrence(task, TaskSlot.MORNING);
-        commands.occurrences.endForToday(first.id, clock.date);
+        app.today.occurrences.endForToday(first.id, clock.date);
         clock.date = clock.date.plusDays(1);
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         var carry = repository.today.openOccurrence(task, first.slot);
         var step = repository.steps.occurrenceSteps(carry.id).get(0);
         var sql = database.getOpenHelper().getWritableDatabase();
@@ -209,10 +205,10 @@ public final class XpComboRobolectricTest {
                 + "SELECT 'prior-'||n,taskId,scheduledOn,state,sortOrder,completedOn,slot,kind,"
                 + "'carry:'||CASE WHEN n=1 THEN id ELSE 'prior-'||(n-1) END FROM occurrences,seq WHERE id=?",
                 new Object[]{first.id});
-        trace.run(() -> commands.steps.recordRepetitionResult(step.id, 5));
+        trace.run(() -> app.today.steps.recordRepetitionResult(step.id, 5));
         assertSingleTransition();
         assertEquals(1, repository.resolvedComboObligations(step.comboOwnerId, first.slot, first.id, clock.date).size());
-        trace.run(() -> commands.steps.correctRepetitionResult(step.id, 0, 0));
+        trace.run(() -> app.today.steps.correctRepetitionResult(step.id, 0, 0));
         assertSingleTransition();
         assertEquals(3, repository.openComboObligations(step.comboOwnerId, first.slot).size());
     }
@@ -251,19 +247,19 @@ public final class XpComboRobolectricTest {
     @Test public void failedAttendanceRollsBackStepAccountAndBookingTogetherAndCanRetry() {
         var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(task);
         var step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         var sql = database.getOpenHelper().getWritableDatabase();
         sql.execSQL("CREATE TEMP TRIGGER reject_attendance BEFORE UPDATE ON combo_obligations "
                 + "BEGIN SELECT RAISE(ABORT, 'reject attendance'); END");
-        assertThrows(android.database.sqlite.SQLiteException.class, () -> commands.steps.toggleStep(step.id));
+        assertThrows(android.database.sqlite.SQLiteException.class, () -> app.today.steps.toggleStep(step.id));
         sql.execSQL("DROP TRIGGER reject_attendance");
         assertFalse(repository.steps.findOccurrenceStep(step.id).done);
         assertNull(repository.rewards.combo(step.comboOwnerId));
         assertTrue(repository.rewards.rewardBookings(occurrence.id).isEmpty());
         assertEquals(1, repository.openComboObligations(step.comboOwnerId, occurrence.slot).size());
-        commands.steps.toggleStep(step.id);
+        app.today.steps.toggleStep(step.id);
         assertEquals(1, repository.rewards.rewardBookings(occurrence.id).size());
         assertTrue(repository.openComboObligations(step.comboOwnerId, occurrence.slot).isEmpty());
     }
@@ -275,16 +271,16 @@ public final class XpComboRobolectricTest {
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", MissedOccurrenceMode.ACCUMULATE, List.of(step)));
         clock.date = today.plusDays(1);
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         return task;
     }
 
     @Test public void rewardProjectionsRequireATransactionAndRollbackWithTheLedgerInsert() {
         var task = app.catalog.definitions.create(TaskDefinition.basic("Termin", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of()));
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(task);
-        var original = commands.occurrences.completeOccurrence(occurrence.id).bookings.get(0);
+        var original = app.today.occurrences.completeOccurrence(occurrence.id).bookings.get(0);
         var combo = repository.rewards.combo(original.ownerId);
         int xp = repository.rewards.xp();
         var duplicate = new RewardSettlement(List.of(original), java.util.Map.of(combo.ownerId, combo),
@@ -302,12 +298,12 @@ public final class XpComboRobolectricTest {
     @Test public void overflowRollsBackTheEntireCompletionAndRetryCreditsOnlyOnce() {
         var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(task);
         var step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         database.rewards().putStats(new de.thonktank.autosecretary.data.local.StatsEntity(Integer.MAX_VALUE - 9));
 
-        assertThrows(ArithmeticException.class, () -> commands.occurrences.completeOccurrence(occurrence.id));
+        assertThrows(ArithmeticException.class, () -> app.today.occurrences.completeOccurrence(occurrence.id));
         var after = new RoomRepositoryFixture(database);
         assertEquals(Integer.MAX_VALUE - 9, after.rewards.xp());
         assertEquals(OccurrenceState.OPEN, after.today.findOccurrence(occurrence.id).state);
@@ -318,19 +314,19 @@ public final class XpComboRobolectricTest {
         assertEquals(2, after.rewards.openComboObligations().size());
 
         database.rewards().putStats(new de.thonktank.autosecretary.data.local.StatsEntity(Integer.MAX_VALUE - 10));
-        assertEquals(10, commands.occurrences.completeOccurrence(occurrence.id).xp);
-        assertTrue(commands.occurrences.completeOccurrence(occurrence.id).bookings.isEmpty());
+        assertEquals(10, app.today.occurrences.completeOccurrence(occurrence.id).xp);
+        assertTrue(app.today.occurrences.completeOccurrence(occurrence.id).bookings.isEmpty());
         assertEquals(Integer.MAX_VALUE, after.rewards.xp());
-        assertEquals(-10, commands.occurrences.undoOccurrence(occurrence.id).xp);
+        assertEquals(-10, app.today.occurrences.undoOccurrence(occurrence.id).xp);
         assertEquals(Integer.MAX_VALUE - 10, after.rewards.xp());
     }
 
     @Test public void firstEarningWritesOnlyTheFinalComboForEachBooking() {
         var task = app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(task);
-        var receipt = trace.measure(() -> commands.occurrences.completeOccurrence(occurrence.id));
+        var receipt = trace.measure(() -> app.today.occurrences.completeOccurrence(occurrence.id));
         assertEquals(2, receipt.bookings.size());
         assertEquals(2, trace.writesTo("combo_progress").size());
         assertTrue(trace.writesTo("combo_progress").stream().allMatch(q -> q.sql().startsWith("INSERT")));
@@ -350,29 +346,28 @@ public final class XpComboRobolectricTest {
                 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", definitions);
         var taskId = app.catalog.definitions.create(task);
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         var occurrence = repository.today.openOccurrence(taskId);
         var steps = repository.steps.occurrenceSteps(occurrence.id);
-        commands.steps.toggleStep(steps.get(0).id);
-        commands.steps.toggleStep(steps.get(0).id);
-        commands.steps.recordRepetitionResult(steps.get(1).id, 3);
+        app.today.steps.toggleStep(steps.get(0).id);
+        app.today.steps.toggleStep(steps.get(0).id);
+        app.today.steps.recordRepetitionResult(steps.get(1).id, 3);
 
-        var receipt = trace.measure(() -> commands.occurrences.completeOccurrence(occurrence.id));
+        var receipt = trace.measure(() -> app.today.occurrences.completeOccurrence(occurrence.id));
         assertEquals(1, trace.readSql().stream().filter(sql -> sql.contains("FROM reward_bookings")).count());
         assertEquals(41, receipt.bookings.size());
         assertEquals(398, receipt.xp);
         assertEquals(1, receipt.bookings.stream().map(row -> row.transactionId).distinct().count());
         assertEquals(8, vesselXp(occurrence.id, steps.get(1).id));
         assertEquals(10, vesselXp(occurrence.id, steps.get(0).id));
-        assertTrue(commands.occurrences.completeOccurrence(occurrence.id).bookings.isEmpty());
+        assertTrue(app.today.occurrences.completeOccurrence(occurrence.id).bookings.isEmpty());
     }
 
     @Test public void stepAndRoutineUseTheirOwnFactorsAndTodayUndoIsExact() {
-        de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        repository.definitions(clock, ids).create(
+        app.catalog.definitions.create(
                 TaskDefinition.basic("Routine", TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, Collections.singletonList("Schritt")));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        app.today.materializeDue.execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         repository.rewards.putCombo(new ComboProgress(step.comboOwnerId, occurrence.taskId,
@@ -380,7 +375,7 @@ public final class XpComboRobolectricTest {
         repository.rewards.putCombo(new ComboProgress(ComboProgress.taskOwner(occurrence.taskId),
                 occurrence.taskId, ComboProgress.Kind.TASK, 3, today));
 
-        RewardReceipt stepReceipt = commands.steps.toggleStep(step.id);
+        RewardReceipt stepReceipt = app.today.steps.toggleStep(step.id);
         assertEquals(2, stepReceipt.comboPointDelta);
         assertFalse(stepReceipt.transactionId.isEmpty());
         assertEquals(1, stepReceipt.bookings.size());
@@ -388,14 +383,14 @@ public final class XpComboRobolectricTest {
         assertEquals(25, repository.rewards.rewardBookings(occurrence.id).stream()
                 .filter(value -> step.id.equals(value.occurrenceStepId))
                 .mapToInt(value -> value.xpDelta).sum());
-        RewardReceipt harvest = commands.occurrences.harvestOccurrence(occurrence.id);
+        RewardReceipt harvest = app.today.occurrences.harvestOccurrence(occurrence.id);
         assertEquals(2, harvest.comboPointDelta);
         assertEquals(50, harvest.xp);
         assertEquals(50, repository.rewards.xp());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
         assertEquals(today.plusDays(1), repository.catalog.findTask(occurrence.taskId).calendar.nextDueOn);
 
-        RewardReceipt undo = commands.occurrences.undoOccurrence(occurrence.id);
+        RewardReceipt undo = app.today.occurrences.undoOccurrence(occurrence.id);
         assertEquals(-2, undo.comboPointDelta);
         assertEquals(-50, undo.xp);
         assertEquals(RewardBooking.Kind.REVERSAL, undo.bookings.get(0).kind);
@@ -405,9 +400,9 @@ public final class XpComboRobolectricTest {
         assertEquals(today.plusDays(1), repository.catalog.findTask(occurrence.taskId).calendar.nextDueOn);
         assertTrue(repository.steps.findOccurrenceStep(step.id).done);
         int afterOccurrenceUndo = repository.rewards.rewardBookings(occurrence.id).size();
-        assertEquals(0, commands.occurrences.undoOccurrence(occurrence.id).xp);
+        assertEquals(0, app.today.occurrences.undoOccurrence(occurrence.id).xp);
         assertEquals(afterOccurrenceUndo, repository.rewards.rewardBookings(occurrence.id).size());
-        RewardReceipt stepUndo = commands.steps.toggleStep(step.id);
+        RewardReceipt stepUndo = app.today.steps.toggleStep(step.id);
         assertEquals(-2, stepUndo.comboPointDelta);
         assertEquals(-25, stepUndo.xp);
         assertEquals(false, repository.steps.findOccurrenceStep(step.id).done);
@@ -417,13 +412,13 @@ public final class XpComboRobolectricTest {
                 stepReceipt.bookings.get(0).reverse("duplicate-reversal", "duplicate-transaction",
                         today)));
 
-        RewardReceipt recompleted = commands.steps.toggleStep(step.id);
+        RewardReceipt recompleted = app.today.steps.toggleStep(step.id);
         assertEquals(25, recompleted.xp);
         assertNotEquals(stepReceipt.transactionId, recompleted.transactionId);
         assertEquals(25, new RoomRepositoryFixture(database).rewards.rewardBookings(occurrence.id).stream()
                 .filter(value -> value.target == RewardBooking.Target.VESSEL)
                 .mapToInt(value -> value.xpDelta).sum());
-        assertEquals(25, repository.dashboard()
+        assertEquals(25, app.today.loadDashboard
                 .execute(today).tasks.get(0).earnedXp(step.id));
     }
 
@@ -436,16 +431,15 @@ public final class XpComboRobolectricTest {
         repository = new RoomRepositoryFixture(database);
         app = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
                 ComboPolicySource.defaults());
-        commands = app.today;
         app.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Arrays.asList("Altbestand", "Neu")));
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         var steps = repository.steps.occurrenceSteps(occurrence.id);
         var first = steps.get(0);
         var second = steps.get(1);
-        assertEquals(10, commands.steps.toggleStep(first.id).xp);
-        assertEquals(10, commands.steps.toggleStep(second.id).xp);
+        assertEquals(10, app.today.steps.toggleStep(first.id).xp);
+        assertEquals(10, app.today.steps.toggleStep(second.id).xp);
         // Model the supported legacy case with a missing original, not a new user action.
         repository.insertBookingRow(new RewardBooking("legacy-counter", "legacy-tx",
                 occurrence.id, first.id, first.comboOwnerId, RewardBooking.Kind.REVERSAL,
@@ -460,23 +454,22 @@ public final class XpComboRobolectricTest {
                 .mapToInt(booking -> booking.xpDelta).sum());
 
         var mapper = DashboardTexts.projection((key, args) -> "Test");
-        var before = mapper.mapOverview(repository.dashboard().execute(today), today)
+        var before = mapper.mapOverview(app.today.loadDashboard.execute(today), today)
                 .openTasks.stream().filter(row -> occurrence.id.equals(row.row.itemId))
                 .findFirst().orElseThrow();
-        assertEquals(8, commands.occurrences.collectReadyOccurrence(occurrence.id).xp);
+        assertEquals(8, app.today.occurrences.collectReadyOccurrence(occurrence.id).xp);
         assertEquals(8, repository.rewards.xp());
-        assertEquals(-8, commands.occurrences.undoOccurrence(occurrence.id).xp);
+        assertEquals(-8, app.today.occurrences.undoOccurrence(occurrence.id).xp);
         assertEquals(0, repository.rewards.xp());
         database.close();
         database = Room.databaseBuilder(context, AppDatabase.class, name).allowMainThreadQueries().build();
         repository = new RoomRepositoryFixture(database);
         app = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id,
                 ComboPolicySource.defaults());
-        commands = app.today;
-        var reloaded = mapper.mapOverview(repository.dashboard().execute(today), today).openTasks.stream()
+        var reloaded = mapper.mapOverview(app.today.loadDashboard.execute(today), today).openTasks.stream()
                 .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
-        assertEquals(8, commands.occurrences.collectReadyOccurrence(occurrence.id).xp);
-        assertEquals(0, commands.occurrences.collectReadyOccurrence(occurrence.id).xp);
+        assertEquals(8, app.today.occurrences.collectReadyOccurrence(occurrence.id).xp);
+        assertEquals(0, app.today.occurrences.collectReadyOccurrence(occurrence.id).xp);
         assertEquals(8, repository.rewards.xp());
         assertTrue(repository.rewards.rewardBookings(occurrence.id).stream()
                 .map(booking -> booking.id).collect(java.util.stream.Collectors.toSet()).containsAll(evidence));
@@ -488,34 +481,32 @@ public final class XpComboRobolectricTest {
     }
 
     @Test public void restCompletionOnlyFillsBeforeSeparateHarvest() {
-        de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        repository.definitions(clock, ids).create(
+        app.catalog.definitions.create(
                 TaskDefinition.basic("Routine", TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, Arrays.asList("Eins", "Zwei")));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        app.today.materializeDue.execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
 
-        RewardReceipt fill = commands.occurrences.completeRemainingSteps(occurrence.id);
+        RewardReceipt fill = app.today.occurrences.completeRemainingSteps(occurrence.id);
 
         assertEquals(20, fill.xp);
         assertEquals(0, repository.rewards.xp());
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
         for (OccurrenceStep step : repository.steps.occurrenceSteps(occurrence.id)) assertTrue(step.done);
 
-        commands.occurrences.harvestOccurrence(occurrence.id);
+        app.today.occurrences.harvestOccurrence(occurrence.id);
         assertEquals(20, repository.rewards.xp());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
     }
 
     @Test public void widgetStyleCompletionFillsAndHarvestsAtomically() {
-        de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        repository.definitions(clock, ids).create(
+        app.catalog.definitions.create(
                 TaskDefinition.basic("Routine", TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, Arrays.asList("Eins", "Zwei")));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        app.today.materializeDue.execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
 
-        RewardReceipt receipt = commands.occurrences.completeOccurrence(occurrence.id);
+        RewardReceipt receipt = app.today.occurrences.completeOccurrence(occurrence.id);
 
         assertEquals(20, repository.rewards.xp());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
@@ -525,18 +516,17 @@ public final class XpComboRobolectricTest {
     }
 
     @Test public void lateCompletionKeepsXpPolicyAndEarnsTheSameComboGain() {
-        de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
         clock.date = today.minusDays(6);
-        repository.definitions(clock, ids).create(
+        app.catalog.definitions.create(
                 TaskDefinition.basic("Verspätet", TaskSlot.MORNING, Recurrence.ONCE,
                         1, 0, Collections.emptyList()));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        app.today.materializeDue.execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         clock.date = today;
         repository.rewards.putCombo(new ComboProgress(ComboProgress.taskOwner(occurrence.taskId),
                 occurrence.taskId, ComboProgress.Kind.TASK, 5, clock.date));
 
-        RewardReceipt receipt = commands.occurrences.completeOccurrence(occurrence.id);
+        RewardReceipt receipt = app.today.occurrences.completeOccurrence(occurrence.id);
 
         assertEquals(60, receipt.xp);
         assertEquals(2, receipt.comboPointDelta);
@@ -544,17 +534,16 @@ public final class XpComboRobolectricTest {
     }
 
     @Test public void lateRoutineStepEarnsTheSameComboGain() {
-        de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
         clock.date = today.minusDays(1);
-        repository.definitions(clock, ids).create(
+        app.catalog.definitions.create(
                 TaskDefinition.basic("Routine", TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, Collections.singletonList("Schritt")));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        app.today.materializeDue.execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         clock.date = today;
 
-        RewardReceipt receipt = commands.steps.toggleStep(step.id);
+        RewardReceipt receipt = app.today.steps.toggleStep(step.id);
 
         assertEquals(10, receipt.xp);
         assertEquals(2, receipt.comboPointDelta);
@@ -562,14 +551,13 @@ public final class XpComboRobolectricTest {
     }
 
     @Test public void onTimeSingleTaskUsesOneFactorAndConfiguredDefaultGain() {
-        de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        repository.definitions(clock, ids).create(
+        app.catalog.definitions.create(
                 TaskDefinition.basic("Heute", TaskSlot.MORNING, Recurrence.ONCE,
                         1, 0, Collections.emptyList()));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        app.today.materializeDue.execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
 
-        RewardReceipt receipt = commands.occurrences.completeOccurrence(occurrence.id);
+        RewardReceipt receipt = app.today.occurrences.completeOccurrence(occurrence.id);
 
         assertEquals(10, receipt.xp);
         assertEquals(2, receipt.comboPointDelta);
@@ -577,15 +565,14 @@ public final class XpComboRobolectricTest {
     }
 
     @Test public void repetitionXpTracksActualRatioAndCorrectionsAgainstFrozenPlan() {
-        de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        createQuantitativeTask(ids, StepAmount.repetitions(10));
+        createQuantitativeTask(StepAmount.repetitions(10));
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         assertQuantitativeBookings(occurrence, step);
     }
 
     @Test public void oldResolvedObligationsDoNotEnterCompletionCorrectionUndoOrDecay() {
-        createQuantitativeTask(() -> "id-" + ++id, StepAmount.repetitions(10));
+        createQuantitativeTask(StepAmount.repetitions(10));
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         var sql = database.getOpenHelper().getWritableDatabase();
@@ -599,8 +586,8 @@ public final class XpComboRobolectricTest {
         assertFalse(plans.isEmpty());
         clock.date = today.plusDays(1);
         trace.run(() -> {
-            assertTrue(commands.applyComboDecay.execute());
-            assertFalse(commands.applyComboDecay.execute());
+            assertTrue(app.today.applyComboDecay.execute());
+            assertFalse(app.today.applyComboDecay.execute());
         });
         assertFalse(obligationReads().isEmpty());
         plans.addAll(obligationReads());
@@ -624,36 +611,35 @@ public final class XpComboRobolectricTest {
 
     private void assertQuantitativeBookings(Occurrence occurrence, OccurrenceStep step) {
 
-        assertEquals(5, commands.steps.recordRepetitionResult(step.id, 5).xp);
+        assertEquals(5, app.today.steps.recordRepetitionResult(step.id, 5).xp);
         assertEquals(2, repository.rewards.combo(step.comboOwnerId).points);
         assertEquals(10, repository.rewards.rewardBookings(occurrence.id).get(0).plannedXp.intValue());
 
-        assertEquals(10, commands.steps.correctRepetitionResult(step.id, 0, 15).xp);
+        assertEquals(10, app.today.steps.correctRepetitionResult(step.id, 0, 15).xp);
         assertEquals(15, vesselXp(occurrence.id, step.id));
         assertTrue(repository.rewards.rewardBookings(occurrence.id).stream()
                 .anyMatch(value -> value.kind == RewardBooking.Kind.STEP_ADJUSTMENT));
 
-        assertEquals(-15, commands.steps.correctRepetitionResult(step.id, 0, 0).xp);
+        assertEquals(-15, app.today.steps.correctRepetitionResult(step.id, 0, 0).xp);
         assertEquals(0, vesselXp(occurrence.id, step.id));
         assertEquals(0, repository.rewards.combo(step.comboOwnerId).points);
     }
 
     @Test public void setXpUsesSumOfActualsAndMayExceedFullPlan() {
-        de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        createQuantitativeTask(ids, StepAmount.setsReps(3, 10));
+        createQuantitativeTask(StepAmount.setsReps(3, 10));
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
 
-        assertEquals(2, commands.steps.recordRepetitionResult(step.id, 5).xp);
-        assertEquals(3, commands.steps.recordRepetitionResult(step.id, 10).xp);
-        assertEquals(7, commands.steps.recordRepetitionResult(step.id, 20).xp);
+        assertEquals(2, app.today.steps.recordRepetitionResult(step.id, 5).xp);
+        assertEquals(3, app.today.steps.recordRepetitionResult(step.id, 10).xp);
+        assertEquals(7, app.today.steps.recordRepetitionResult(step.id, 20).xp);
         assertEquals(12, vesselXp(occurrence.id, step.id));
         assertTrue(repository.steps.findOccurrenceStep(step.id).done);
         de.thonktank.autosecretary.presentation.today.FocusTaskUiModel focus =
                 de.thonktank.autosecretary.presentation.DashboardTexts.projection(
                         new de.thonktank.autosecretary.presentation.AndroidUiTextProvider(
                                 ApplicationProvider.getApplicationContext()))
-                        .mapOverview(repository.dashboard()
+                        .mapOverview(app.today.loadDashboard
                                 .execute(today), today).openTasks.get(0).detail;
         assertEquals(12, focus.reward.resultXp);
         assertEquals(12, focus.vessel.earnedXp);
@@ -661,15 +647,14 @@ public final class XpComboRobolectricTest {
     }
 
     @Test public void correctionKeepsTheComboPolicyOfTheFirstPositiveBooking() {
-        de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
         // Two sets with the same total plan keep the occurrence open after a zero correction.
-        createQuantitativeTask(ids, StepAmount.setsReps(2, 5));
+        createQuantitativeTask(StepAmount.setsReps(2, 5));
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         ComboPolicy[] selected = {new ComboPolicy(0, 1,
                 ComboDecayTrigger.DAILY_OVERDUE)};
         ComboPolicySource source = () -> selected[0];
-        var execution = repository.execution(clock, source);
+        var execution = new ApplicationUseCaseComposition(database, clock, () -> "id-" + ++id, source).today;
 
         assertEquals(5, execution.steps.recordRepetitionResult(step.id, 5).xp);
         selected[0] = new ComboPolicy(4, 1, ComboDecayTrigger.DAILY_OVERDUE);
@@ -696,12 +681,11 @@ public final class XpComboRobolectricTest {
     }
 
     @Test public void explicitZeroCompletesWithoutXpButResolvesTheScheduledObligation() {
-        de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        createQuantitativeTask(ids, StepAmount.repetitions(10));
+        createQuantitativeTask(StepAmount.repetitions(10));
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
 
-        assertEquals(0, commands.steps.recordRepetitionResult(step.id, 0).xp);
+        assertEquals(0, app.today.steps.recordRepetitionResult(step.id, 0).xp);
         assertTrue(repository.steps.findOccurrenceStep(step.id).done);
         assertEquals(OccurrenceState.COMPLETED,
                 repository.today.findOccurrence(occurrence.id).state);
@@ -715,53 +699,51 @@ public final class XpComboRobolectricTest {
         OccurrenceStep restored = new RoomRepositoryFixture(database).steps.findOccurrenceStep(step.id);
         assertTrue(restored.done);
         assertEquals(Collections.singletonList(0), restored.repetitionProgress.repetitions());
-        assertEquals(0, commands.steps.recordRepetitionResult(step.id, 1).xp);
-        assertEquals(0, commands.steps.toggleStep(step.id).xp);
+        assertEquals(0, app.today.steps.recordRepetitionResult(step.id, 1).xp);
+        assertEquals(0, app.today.steps.toggleStep(step.id).xp);
         assertTrue(repository.steps.findOccurrenceStep(step.id).done);
         assertTrue(repository.rewards.rewardBookings(occurrence.id).isEmpty());
     }
 
     @Test public void finishForTodayPreservesPartialActualsAndRestFillsOnlyMissingSlots() {
-        de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
-        createQuantitativeTask(ids, StepAmount.setsReps(3, 10));
+        createQuantitativeTask(StepAmount.setsReps(3, 10));
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
-        commands.steps.recordRepetitionResult(step.id, 5);
+        app.today.steps.recordRepetitionResult(step.id, 5);
 
-        commands.steps.finishStepForToday(step.id);
+        app.today.steps.finishStepForToday(step.id);
         OccurrenceStep early = repository.steps.findOccurrenceStep(step.id);
         assertTrue(early.done);
         assertEquals(Collections.singletonList(5),
                 early.repetitionProgress.repetitions());
 
-        commands.steps.correctRepetitionResult(step.id, 0, 6);
+        app.today.steps.correctRepetitionResult(step.id, 0, 6);
         assertEquals(2, vesselXp(occurrence.id, step.id));
 
         // A fresh occurrence proves that "Rest erledigen" retains real input and fills the rest.
-        commands.occurrences.harvestOccurrence(occurrence.id);
+        app.today.occurrences.harvestOccurrence(occurrence.id);
         clock.date = today.plusDays(1);
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        app.today.materializeDue.execute();
         Occurrence next = repository.today.openOccurrences().stream()
                 .filter(value -> value.scheduledOn.equals(clock.date)).findFirst().get();
         OccurrenceStep nextStep = repository.steps.occurrenceSteps(next.id).get(0);
-        commands.steps.recordRepetitionResult(nextStep.id, 5);
-        commands.occurrences.completeRemainingSteps(next.id);
+        app.today.steps.recordRepetitionResult(nextStep.id, 5);
+        app.today.occurrences.completeRemainingSteps(next.id);
         assertEquals(Arrays.asList(5, 10, 10), repository.steps.findOccurrenceStep(nextStep.id)
                 .repetitionProgress.repetitions());
         assertEquals(13, vesselXp(next.id, nextStep.id));
     }
 
     @Test public void nextDayAutoHarvestsPositivePartialWorkExactlyOnce() {
-        de.thonktank.autosecretary.domain.usecase.IdGenerator ids = () -> "id-" + ++id;
         clock.date = today.minusDays(1);
-        createQuantitativeTask(ids, StepAmount.setsReps(3, 10));
+        createQuantitativeTask(StepAmount.setsReps(3, 10));
         Occurrence occurrence = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
-        commands.steps.recordRepetitionResult(step.id, 5);
+        app.today.steps.recordRepetitionResult(step.id, 5);
         assertEquals(0, repository.rewards.xp());
 
         clock.date = today;
-        SettlePreviousPartialOccurrences settle = commands.settlePreviousPartialOccurrences;
+        SettlePreviousPartialOccurrences settle = app.today.settlePreviousPartialOccurrences;
         assertTrue(settle.execute());
         assertEquals(2, repository.rewards.xp());
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
@@ -805,12 +787,11 @@ public final class XpComboRobolectricTest {
                 new AndroidTimerClock(context), Runnable::run, new AndroidAppLogger());
         app = new ApplicationUseCaseComposition(database, clock, new SystemMomentSource(),
                 () -> "id-" + ++id, ComboPolicySource.defaults(), timers, () -> 3600);
-        commands = app.today;
         clock.date = today.minusDays(1);
-        createQuantitativeTask(() -> "id-" + ++id, StepAmount.setsReps(3, 10));
+        createQuantitativeTask(StepAmount.setsReps(3, 10));
         Occurrence source = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(source.id).get(0);
-        commands.steps.recordRepetitionResult(step.id, 5);
+        app.today.steps.recordRepetitionResult(step.id, 5);
         assertTrue(vesselXp(source.id, step.id) > 0);
         TimerSession previousTimer = timers.snapshot().forStep(step.id);
         assertNotNull(previousTimer);
@@ -819,7 +800,7 @@ public final class XpComboRobolectricTest {
         assertNotNull(database.timers().find(previousTimer.id));
         TaskId other = app.catalog.definitions.create(TaskDefinition.basic("Widget-Ziel",
                 TaskSlot.EVENING, Recurrence.ONCE, 1, 0, List.of()));
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         String widgetId = repository.today.openOccurrence(other, TaskSlot.EVENING).id;
 
         CountDownLatch todayWaiting = new CountDownLatch(1);
@@ -842,18 +823,12 @@ public final class XpComboRobolectricTest {
                 app.transactions.trackExecution(owner, ownerId);
             }
         };
-        var materialization = new MaterializeDueOccurrences(repository.catalog,
-                new de.thonktank.autosecretary.data.local.RoomExecutionStepRepository(database, app.transactions),
-                repository.today, repository.placements, repository.flows, boundary,
-                clock, () -> "id-" + ++id);
-        var preparation = new CurrentDayPreparation(clock, commands.loadDashboard, materialization,
-                commands.settlePreviousPartialOccurrences, commands.applyComboDecay,
-                app.flows.activateReadyFlows, () -> {
-                    assertNull(database.timers().find(previousTimer.id));
-                    assertFalse(hasAlarm(alarms, previousAlarm));
-                    wakeups.incrementAndGet();
-                });
-        var presenter = new DashboardPresenter(commands.loadDashboard,
+        var preparation = preparationAt(boundary, () -> {
+            assertNull(database.timers().find(previousTimer.id));
+            assertFalse(hasAlarm(alarms, previousAlarm));
+            wakeups.incrementAndGet();
+        });
+        var presenter = new DashboardPresenter(app.today.loadDashboard,
                 DashboardTexts.projection(new AndroidUiTextProvider(context)), preparation);
         var assistant = new BundledAssistant(context,
                 new RoomAssistantTaskLookup(database.catalog(), app.catalog.loadAgentTaskCatalog));
@@ -862,7 +837,7 @@ public final class XpComboRobolectricTest {
             var todayRead = workers.submit(presenter::prepareDate);
             awaitRolloverBarrier(todayWaiting);
             clock.date = today;
-            var widget = workers.submit(() -> new TaskActionHandler(commands, preparation::prepare)
+            var widget = workers.submit(() -> new TaskActionHandler(app.today, preparation::prepare)
                     .handle(new Intent(TaskActionReceiver.COMPLETE)
                             .putExtra(TaskActionReceiver.EXTRA_OCCURRENCE_ID, widgetId)));
             awaitRolloverBarrier(widgetWaiting);
@@ -892,7 +867,7 @@ public final class XpComboRobolectricTest {
             PendingIntent currentAlarm = timerAlarm(context, currentTimer);
             assertTrue(hasAlarm(alarms, currentAlarm));
 
-            var queue = AssistantDay.from(AgendaReference.all(commands.loadDashboard.execute(today), today), null);
+            var queue = AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(today), today), null);
             assertFalse(queue.items.isEmpty());
             StringBuilder expected = new StringBuilder("Heute ist noch offen:");
             for (var item : queue.items) {
@@ -919,7 +894,7 @@ public final class XpComboRobolectricTest {
     @Test public void widgetProgressAtRolloverWriterEntryMatchesWidgetFirst() throws Exception {
         BinarySource first = binaryRolloverSource();
         CurrentDayPreparation firstPreparation = app.currentDay(() -> { });
-        new TaskActionHandler(commands, firstPreparation::prepare).handle(toggle(first));
+        new TaskActionHandler(app.today, firstPreparation::prepare).handle(toggle(first));
         BinaryOutcome expected = binaryOutcome(first);
         assertEquals(OccurrenceState.HARVESTED_WITH_MISSED_STEPS, expected.state());
         assertTrue(expected.done());
@@ -947,18 +922,12 @@ public final class XpComboRobolectricTest {
                 app.transactions.trackExecution(owner, ownerId);
             }
         };
-        var materialization = new MaterializeDueOccurrences(repository.catalog,
-                new de.thonktank.autosecretary.data.local.RoomExecutionStepRepository(database, app.transactions),
-                repository.today, repository.placements, repository.flows, boundary,
-                clock, () -> "id-" + ++id);
-        var preparation = new CurrentDayPreparation(clock, commands.loadDashboard, materialization,
-                commands.settlePreviousPartialOccurrences, commands.applyComboDecay,
-                app.flows.activateReadyFlows, () -> { });
+        var preparation = preparationAt(boundary, () -> { });
         var workers = Executors.newFixedThreadPool(2);
         try {
             var todayRead = workers.submit(preparation::prepareDate);
             awaitRolloverBarrier(preparing);
-            var widget = workers.submit(() -> new TaskActionHandler(commands, () -> {
+            var widget = workers.submit(() -> new TaskActionHandler(app.today, () -> {
                 booked.countDown();
                 awaitRolloverBarrier(refreshWidget);
                 preparation.prepare();
@@ -994,7 +963,7 @@ public final class XpComboRobolectricTest {
         assertEquals(0, closed.vessel());
         assertEquals(0, closed.head());
         List<String> bookings = allBookingIds();
-        new TaskActionHandler(commands, todayFirst::prepare).handle(toggle(stale));
+        new TaskActionHandler(app.today, todayFirst::prepare).handle(toggle(stale));
         assertEquals(closed, binaryOutcome(stale));
         assertEquals(bookings, allBookingIds());
     }
@@ -1003,7 +972,7 @@ public final class XpComboRobolectricTest {
         clock.date = today.minusDays(1);
         TaskId task = app.catalog.definitions.create(TaskDefinition.basic("Binär",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Erster", "Zweiter")));
-        commands.materializeDue.execute();
+        app.today.materializeDue.execute();
         Occurrence source = repository.today.openOccurrence(task);
         List<OccurrenceStep> originalSteps = repository.steps.occurrenceSteps(source.id);
         clock.date = today;
@@ -1048,12 +1017,11 @@ public final class XpComboRobolectricTest {
             if (failPlanning.get()) throw new IllegalStateException("planned materialization failure");
             return "id-" + ++id;
         }, ComboPolicySource.defaults(), timers, () -> 3600);
-        commands = app.today;
         clock.date = today.minusDays(1);
-        createQuantitativeTask(() -> "id-" + ++id, StepAmount.setsReps(3, 10));
+        createQuantitativeTask(StepAmount.setsReps(3, 10));
         Occurrence source = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(source.id).get(0);
-        commands.steps.recordRepetitionResult(step.id, 5);
+        app.today.steps.recordRepetitionResult(step.id, 5);
         TimerSession timer = timers.snapshot().forStep(step.id);
         assertNotNull(timer);
         PendingIntent alarm = timerAlarm(context, timer);
@@ -1110,6 +1078,17 @@ public final class XpComboRobolectricTest {
         }
     }
 
+    /** Only the planning transaction is intercepted. Settlement and timer tracking share the app writer. */
+    private CurrentDayPreparation preparationAt(TransactionRunner boundary, Runnable reschedule) {
+        var planning = new MaterializeDueOccurrences(repository.catalog,
+                new de.thonktank.autosecretary.data.local.RoomExecutionStepRepository(database, app.transactions),
+                repository.today, repository.placements, repository.flows, boundary,
+                clock, () -> "id-" + ++id);
+        return new CurrentDayPreparation(clock, app.today.loadDashboard, planning,
+                app.today.settlePreviousPartialOccurrences, app.today.applyComboDecay,
+                app.flows.activateReadyFlows, reschedule);
+    }
+
     private void resetRolloverFixture() {
         database.close();
         id = 0;
@@ -1118,11 +1097,11 @@ public final class XpComboRobolectricTest {
 
     private RolloverSnapshot exerciseRollover(boolean counterexample, boolean widget) {
         clock.date = today.minusDays(1);
-        createQuantitativeTask(() -> "id-" + ++id, StepAmount.setsReps(3, 10));
+        createQuantitativeTask(StepAmount.setsReps(3, 10));
         Occurrence source = repository.today.openOccurrences().get(0);
         OccurrenceStep step = repository.steps.occurrenceSteps(source.id).get(0);
         assertEquals(OccurrenceState.OPEN, source.state);
-        commands.steps.recordRepetitionResult(step.id, 5);
+        app.today.steps.recordRepetitionResult(step.id, 5);
         assertEquals(0, repository.rewards.xp());
         assertTrue(vesselXp(source.id, step.id) > 0);
 
@@ -1130,11 +1109,11 @@ public final class XpComboRobolectricTest {
         if (widget) {
             TaskId other = app.catalog.definitions.create(TaskDefinition.basic("Widget-Ziel",
                     TaskSlot.EVENING, Recurrence.ONCE, 1, 0, List.of()));
-            commands.materializeDue.execute();
+            app.today.materializeDue.execute();
             widgetId = repository.today.openOccurrence(other, TaskSlot.EVENING).id;
         }
 
-        MaterializeDueOccurrences materialization = commands.materializeDue;
+        CurrentDayPreparation preparation;
         if (!widget && counterexample) {
             // Move the day at entry to the shared settlement/materialization writer.
             TransactionRunner boundary = new TransactionRunner() {
@@ -1153,27 +1132,23 @@ public final class XpComboRobolectricTest {
                     app.transactions.trackExecution(owner, ownerId);
                 }
             };
-            materialization = new MaterializeDueOccurrences(repository.catalog,
-                    new de.thonktank.autosecretary.data.local.RoomExecutionStepRepository(database, app.transactions),
-                    repository.today, repository.placements, repository.flows, boundary,
-                    clock, () -> "id-" + ++id);
+            preparation = preparationAt(boundary, () -> { });
         } else {
             clock.date = today;
+            preparation = app.currentDay(() -> { });
         }
 
-        DashboardPresenter presenter = new DashboardPresenter(commands.loadDashboard,
+        DashboardPresenter presenter = new DashboardPresenter(app.today.loadDashboard,
                 DashboardTexts.projection(new AndroidUiTextProvider(ApplicationProvider.getApplicationContext())),
-                new CurrentDayPreparation(clock, commands.loadDashboard, materialization,
-                        commands.settlePreviousPartialOccurrences, commands.applyComboDecay,
-                        app.flows.activateReadyFlows, () -> { }));
+                preparation);
         if (widget) {
             if (counterexample) {
-                new TaskActionHandler(commands, presenter::prepare).handle(new Intent()
+                new TaskActionHandler(app.today, presenter::prepare).handle(new Intent()
                         .setAction(TaskActionReceiver.COMPLETE)
                         .putExtra(TaskActionReceiver.EXTRA_OCCURRENCE_ID, widgetId));
             } else {
                 // Reference: same user action, then the regular stable-day preparation.
-                commands.occurrences.completeOccurrence(widgetId);
+                app.today.occurrences.completeOccurrence(widgetId);
             }
             assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(widgetId).state);
             if (counterexample) assertHarvestedReference(rolloverSnapshot(source, step));
@@ -1232,14 +1207,13 @@ public final class XpComboRobolectricTest {
                                     List<String> bookings, List<String> combos,
                                     List<String> openObligations) {}
 
-    private void createQuantitativeTask(
-            de.thonktank.autosecretary.domain.usecase.IdGenerator ids, StepAmount amount) {
+    private void createQuantitativeTask(StepAmount amount) {
         TaskStepDefinition step = de.thonktank.autosecretary.testing.StepTestFixtures.definition(null, 0, "Menge", 0, amount, "");
         TaskDefinition task = new TaskDefinition("Quantitativ", 10, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", Collections.singletonList(step));
-        repository.definitions(clock, ids).create(task);
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        app.catalog.definitions.create(task);
+        app.today.materializeDue.execute();
     }
 
     private int vesselXp(String occurrenceId, String stepId) {

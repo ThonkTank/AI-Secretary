@@ -748,8 +748,8 @@ public final class CurrentUpgradeSmokeRoomTest {
                 var repository = new RoomRepositoryFixture(reopened);
                 var taskId = de.thonktank.autosecretary.domain.model.TaskId.of(task);
                 assertEquals(expectedTarget, rows(sql, targetRows));
-                var move = new de.thonktank.autosecretary.domain.steps.TransferTaskSteps(
-                        repository.catalog::findTask, repository.transfers, repository.rewards, repository.transactions);
+                var move = new ApplicationUseCaseComposition(reopened, clock,
+                        () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults()).catalog.transferTaskSteps;
                 var result = move.execute(new de.thonktank.autosecretary.domain.steps.StepMoveRequest(
                         de.thonktank.autosecretary.domain.model.TaskStepId.of("template-c"), taskId,
                         java.util.Optional.of(de.thonktank.autosecretary.domain.model.TaskStepId.of("template-a"))));
