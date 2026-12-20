@@ -116,7 +116,7 @@ public final class TodayInteractionInstrumentationTest {
 
         scenario.beginReorder();
 
-        assertTrue(scenario.harness.has(TodayAction.Kind.BEGIN_REORDER));
+        assertTrue(scenario.harness.has(TodayAction.BeginReorder.class));
     }
 
     @Test public void dragPreviewsAndDropPersistsReorder() {
@@ -126,12 +126,12 @@ public final class TodayInteractionInstrumentationTest {
         logPhase("move-to-row");
         scenario.gesture.moveTo(scenario.rowTarget);
         awaitCondition("Drag did not preview the reordered steps",
-                () -> scenario.harness.has(TodayAction.Kind.PREVIEW_REORDER));
+                () -> scenario.harness.has(TodayAction.PreviewReorder.class));
 
         logPhase("drop");
         scenario.gesture.up();
         awaitCondition("Drop did not persist the reordered steps",
-                () -> scenario.harness.has(TodayAction.Kind.DROP_REORDER)
+                () -> scenario.harness.has(TodayAction.DropReorder.class)
                         && !scenario.harness.writes.isEmpty());
 
         assertEquals(1, scenario.harness.writes.size());
@@ -163,9 +163,9 @@ public final class TodayInteractionInstrumentationTest {
                     R.id.action_today_step_front, null));
         });
         awaitCondition("Accessibility reorder did not persist",
-                () -> harness.has(TodayAction.Kind.BEGIN_REORDER)
-                        && harness.has(TodayAction.Kind.PREVIEW_REORDER)
-                        && harness.has(TodayAction.Kind.DROP_REORDER)
+                () -> harness.has(TodayAction.BeginReorder.class)
+                        && harness.has(TodayAction.PreviewReorder.class)
+                        && harness.has(TodayAction.DropReorder.class)
                         && !harness.writes.isEmpty());
 
         assertEquals(1, harness.writes.size());
@@ -179,7 +179,7 @@ public final class TodayInteractionInstrumentationTest {
 
         logPhase("begin-reorder-before-recreation");
         instrumentation.runOnMainSync(() -> harness.coordinator.applyStepAction(
-                TodayAction.beginReorder("a", Arrays.asList("a", "b", "c"))));
+                new TodayAction.BeginReorder("a", Arrays.asList("a", "b", "c"))));
         assertEquals(TodayFeatureState.Reorder.Phase.DRAGGING,
                 harness.state.get().reorder.phase);
 
@@ -252,7 +252,7 @@ public final class TodayInteractionInstrumentationTest {
                             de.thonktank.autosecretary.presentation.today.FlowChainUiModel.Mode.READY, 4_000_000)),
                     DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT), action -> {
                         recorded.add(action);
-                        PresentationTrace.emit("flow-test", "action", action.kind.name());
+                        PresentationTrace.emit("flow-test", "action", action.getClass().getSimpleName());
                     });
             android.widget.FrameLayout root = new android.widget.FrameLayout(activity);
             android.widget.FrameLayout.LayoutParams params = new android.widget.FrameLayout.LayoutParams(
@@ -299,8 +299,7 @@ public final class TodayInteractionInstrumentationTest {
         logPhase("flow-collect");
         currentGesture.tap(new int[]{target.centerX(), target.centerY()});
         awaitCondition("Tapping the last container must collect", () -> !recorded.isEmpty());
-        assertEquals(1, recorded.size()); assertEquals(TodayAction.Kind.COLLECT_FLOW, recorded.get(0).kind);
-        assertEquals("third", recorded.get(0).id);
+        assertEquals(1, recorded.size()); assertEquals("third", ((TodayAction.CollectFlow) recorded.get(0)).runId);
     }
 
 
@@ -382,11 +381,11 @@ public final class TodayInteractionInstrumentationTest {
                 .equalsIgnoreCase(String.valueOf(node.getText()))).performAction(
                 android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK));
         awaitCondition("Accessible confirmation must emit one wait change", () -> recorded.size() == 1);
-        assertEquals(TodayAction.Kind.ADJUST_FLOW_WAIT, recorded.get(0).kind);
-        assertEquals("ready", recorded.get(0).id);
-        assertEquals(de.thonktank.autosecretary.FlowChainFixtures.editableReadyChain("ready")
-                .editableWaits.get(0).waitId, recorded.get(0).relatedId);
-        assertEquals(1_180_000L, recorded.get(0).longValue);
+        var wait = de.thonktank.autosecretary.FlowChainFixtures.editableReadyChain("ready").editableWaits.get(0);
+        var change = (TodayAction.AdjustFlowWait) recorded.get(0);
+        assertEquals("ready", change.runId);
+        assertEquals(wait.waitId, change.waitId);
+        assertEquals(1_180_000L, change.readyAtEpochMillis);
     }
 
     private android.view.accessibility.AccessibilityNodeInfo accessibleAfter(Runnable action,
@@ -520,7 +519,7 @@ public final class TodayInteractionInstrumentationTest {
             gesture.down(start);
             gesture.holdForLongPress();
             awaitCondition("Long press did not start step reordering",
-                    () -> harness.has(TodayAction.Kind.BEGIN_REORDER)
+                    () -> harness.has(TodayAction.BeginReorder.class)
                             && harness.state.get().reorder.phase
                             == TodayFeatureState.Reorder.Phase.DRAGGING);
         }
@@ -548,7 +547,7 @@ public final class TodayInteractionInstrumentationTest {
             scrollHost = new RecordingScrollHost(activity.getWindow().getDecorView());
             list = new FocusStepListLayout(activity, action -> {
                 actions.add(action);
-                coordinator.applyStepAction(action);
+                coordinator.applyStepAction((TodayAction.StepInteraction) action);
                 render();
             }, scrollHost);
         }
@@ -569,14 +568,14 @@ public final class TodayInteractionInstrumentationTest {
             return result;
         }
 
-        boolean has(TodayAction.Kind kind) {
-            for (TodayAction action : actions) if (action.kind == kind) return true;
+        boolean has(Class<? extends TodayAction> type) {
+            for (TodayAction action : actions) if (type.isInstance(action)) return true;
             return false;
         }
 
         String describe() {
             List<String> actionKinds = new ArrayList<>();
-            for (TodayAction action : actions) actionKinds.add(action.kind.name());
+            for (TodayAction action : actions) actionKinds.add(action.getClass().getSimpleName());
             TodayFeatureState value = state.get();
             return "actions=" + actionKinds + " reorderWrites=" + writes
                     + " reorderPhase=" + value.reorder.phase

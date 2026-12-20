@@ -177,8 +177,7 @@ public final class DashboardCharacterizationTest {
         assertTrue(undo.performClick());
         assertEquals(DashboardFixtures.completedTodayTask().occurrenceId,
                 recorded.lastToday(
-                        de.thonktank.autosecretary.presentation.today.TodayAction.Kind
-                                .UNDO_OCCURRENCE).id);
+                        de.thonktank.autosecretary.presentation.today.TodayAction.UndoOccurrence.class).occurrenceId);
     }
 
     @Test public void tenTimerTicksUpdateTheOpenStepWithoutRebuildingTheLargeList() {
@@ -234,7 +233,7 @@ public final class DashboardCharacterizationTest {
                     View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
             assertEquals(1, menus.size());
             assertTrue(menus.get(0).performClick());
-            var menuAction = recorded.lastToday(TodayAction.Kind.OPEN_TASK_MENU);
+            var menuAction = recorded.lastToday(TodayAction.OpenTaskMenu.class);
             org.junit.Assert.assertNotNull(menuAction);
             assertEquals(focus.actionTarget.item.key(), menuAction.target.item.key());
             var closed = day.today().select(null);

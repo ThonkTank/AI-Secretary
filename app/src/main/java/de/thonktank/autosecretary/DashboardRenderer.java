@@ -242,7 +242,7 @@ public final class DashboardRenderer {
 
     public boolean handleTodayBack() {
         if (mounted == null || !mounted.isTaskList() || selectedKey == null) return false;
-        todayActions.emit(TodayAction.showOverview());
+        todayActions.emit(new TodayAction.ShowOverview());
         return true;
     }
 

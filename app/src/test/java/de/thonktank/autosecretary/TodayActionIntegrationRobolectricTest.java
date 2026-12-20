@@ -107,7 +107,7 @@ public final class TodayActionIntegrationRobolectricTest {
         mount(timers);
         title("Erster");
         var firstRun = repository.today.openOccurrence(first);
-        var action = TodayAction.completeRemaining(firstRun.id);
+        var action = new TodayAction.CompleteRemaining(firstRun.id);
         String firstStep = repository.steps.occurrenceSteps(firstRun.id).get(0).id;
         String secondStep = repository.steps.occurrenceSteps(repository.today.openOccurrence(second).id).get(0).id;
         timers.start(firstStep, "Erster", TimerSession.Kind.DURATION, 60);
@@ -148,8 +148,8 @@ public final class TodayActionIntegrationRobolectricTest {
         title("Training");
         String stepId = repository.steps.occurrenceSteps(repository.today.openOccurrence(task).id).get(0).id;
 
-        viewModel.dispatch(TodayAction.adjustRepetition(stepId, 1));
-        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+        viewModel.dispatch(new TodayAction.AdjustRepetition(stepId, 1));
+        viewModel.dispatch(new TodayAction.SubmitRepetition(stepId));
 
         TimerSession rest = timers.snapshot().forStep(stepId);
         assertNotNull(rest);
@@ -165,14 +165,14 @@ public final class TodayActionIntegrationRobolectricTest {
             timers.reset(rest.id);
             ShadowLooper.idleMainLooper();
             database.getInvalidationTracker().refreshVersionsSync();
-            viewModel.dispatch(TodayAction.editRepetition(stepId, 0));
-            viewModel.dispatch(TodayAction.adjustRepetition(stepId, 1));
-            viewModel.dispatch(TodayAction.submitRepetition(stepId));
+            viewModel.dispatch(new TodayAction.EditRepetition(stepId, 0));
+            viewModel.dispatch(new TodayAction.AdjustRepetition(stepId, 1));
+            viewModel.dispatch(new TodayAction.SubmitRepetition(stepId));
             assertEquals(List.of(14),
                     repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
             assertNull(timers.snapshot().forStep(stepId));
 
-            viewModel.dispatch(TodayAction.advanceStep(stepId));
+            viewModel.dispatch(new TodayAction.AdvanceStep(stepId));
             assertEquals(List.of(14, 12),
                     repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
             assertNull(timers.snapshot().forStep(stepId));
@@ -190,8 +190,8 @@ public final class TodayActionIntegrationRobolectricTest {
         List<String> scheduled = new ArrayList<>();
         TimerManager timers = queuedRestManager(timerQueue::addLast, scheduled);
         String stepId = mountRestTraining(timers);
-        viewModel.dispatch(TodayAction.adjustRepetition(stepId, 1));
-        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+        viewModel.dispatch(new TodayAction.AdjustRepetition(stepId, 1));
+        viewModel.dispatch(new TodayAction.SubmitRepetition(stepId));
         assertEquals(List.of(13),
                 repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
         assertTrue(viewModel.state().getValue().runningActions.isEmpty());
@@ -233,7 +233,7 @@ public final class TodayActionIntegrationRobolectricTest {
         Deque<Runnable> abandonedQueue = new ArrayDeque<>();
         List<String> oldAlarms = new ArrayList<>();
         String stepId = mountRestTraining(queuedRestManager(abandonedQueue::addLast, oldAlarms));
-        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+        viewModel.dispatch(new TodayAction.SubmitRepetition(stepId));
         assertEquals(List.of(12),
                 repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
         assertTrue(viewModel.state().getValue().runningActions.isEmpty());
@@ -281,7 +281,7 @@ public final class TodayActionIntegrationRobolectricTest {
         TimerManager timers = queuedRestManager(timerQueue::addLast, scheduler);
         String stepId = mountRestTraining(timers);
         target[0] = stepId;
-        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+        viewModel.dispatch(new TodayAction.SubmitRepetition(stepId));
 
         assertEquals(1, capabilityFailureLogs);
         assertTrue(viewModel.state().getValue().runningActions.isEmpty());
@@ -440,7 +440,7 @@ public final class TodayActionIntegrationRobolectricTest {
         };
         TimerManager timers = queuedRestManager(timerQueue::addLast, scheduler);
         String stepId = mountRestTraining(timers);
-        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+        viewModel.dispatch(new TodayAction.SubmitRepetition(stepId));
         assertEquals(List.of(12),
                 repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions());
         assertTrue(viewModel.state().getValue().runningActions.isEmpty());
@@ -743,7 +743,7 @@ public final class TodayActionIntegrationRobolectricTest {
 
         title("Wäsche");
         assertOrder("Aufgabe", "Wäsche");
-        viewModel.dispatch(TodayAction.showOverview());
+        viewModel.dispatch(new TodayAction.ShowOverview());
         render();
         hide("Wäsche");
         assertOrder("Aufgabe");
@@ -819,10 +819,10 @@ public final class TodayActionIntegrationRobolectricTest {
         List<String> canonical = steps.stream().map(step -> step.id)
                 .collect(java.util.stream.Collectors.toList());
         String moving = steps.get(2).id;
-        viewModel.dispatch(TodayAction.beginReorder(moving, canonical));
-        viewModel.dispatch(TodayAction.previewReorder(moving,
+        viewModel.dispatch(new TodayAction.BeginReorder(moving, canonical));
+        viewModel.dispatch(new TodayAction.PreviewReorder(moving,
                 Arrays.asList(moving, steps.get(0).id, steps.get(1).id)));
-        viewModel.dispatch(TodayAction.dropReorder(moving, steps.get(0).id));
+        viewModel.dispatch(new TodayAction.DropReorder(moving, steps.get(0).id));
         render();
         reopen();
         assertEquals(Arrays.asList("Dritter", "Erster", "Zweiter"),
@@ -844,7 +844,7 @@ public final class TodayActionIntegrationRobolectricTest {
         var rows = repository.steps.occurrenceSteps(occurrence);
         String removed = rows.get(0).id;
         String retained = rows.get(1).id;
-        viewModel.dispatch(TodayAction.removeTodayStep(removed));
+        viewModel.dispatch(new TodayAction.RemoveTodayStep(removed));
         render();
         reopen();
         assertNull(repository.steps.findOccurrenceStep(removed));
@@ -891,10 +891,10 @@ public final class TodayActionIntegrationRobolectricTest {
         var removed = rows.get(removedIndex);
         String moving = rows.get(2).id;
         List<String> reordered = List.of(moving, rows.get(0).id, rows.get(1).id);
-        viewModel.dispatch(TodayAction.beginReorder(moving,
+        viewModel.dispatch(new TodayAction.BeginReorder(moving,
                 rows.stream().map(row -> row.id).collect(java.util.stream.Collectors.toList())));
-        viewModel.dispatch(TodayAction.previewReorder(moving, reordered));
-        viewModel.dispatch(TodayAction.dropReorder(moving, rows.get(0).id));
+        viewModel.dispatch(new TodayAction.PreviewReorder(moving, reordered));
+        viewModel.dispatch(new TodayAction.DropReorder(moving, rows.get(0).id));
         render();
         assertEquals(reordered, repository.steps.occurrenceSteps(target.id).stream()
                 .map(row -> row.id).collect(java.util.stream.Collectors.toList()));
@@ -1030,7 +1030,7 @@ public final class TodayActionIntegrationRobolectricTest {
         title("Routine");
         String occurrence = viewModel.state().getValue().today().focus.itemId();
         String id = repository.steps.occurrenceSteps(occurrence).get(0).id;
-        viewModel.dispatch(TodayAction.toggleStep(id));
+        viewModel.dispatch(new TodayAction.ToggleStep(id));
         render();
         var before = repository.steps.findOccurrenceStep(id);
         assertTrue(before.done);
@@ -1084,7 +1084,7 @@ public final class TodayActionIntegrationRobolectricTest {
         var history = viewModel.state().getValue().today().completedToday.stream()
                 .filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
         assertTrue(history.undoAvailable);
-        viewModel.dispatch(TodayAction.undoOccurrence(history.occurrenceId));
+        viewModel.dispatch(new TodayAction.UndoOccurrence(history.occurrenceId));
         render();
 
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(target.id).state);
@@ -1149,7 +1149,7 @@ public final class TodayActionIntegrationRobolectricTest {
         var history = viewModel.state().getValue().today().completedToday.stream()
                 .filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
         assertTrue(history.undoAvailable);
-        viewModel.dispatch(TodayAction.undoOccurrence(history.occurrenceId));
+        viewModel.dispatch(new TodayAction.UndoOccurrence(history.occurrenceId));
         render();
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(target.id).state);
         assertEquals(List.of(0), repository.steps.findOccurrenceStep(step).repetitionProgress.repetitions());
@@ -1184,7 +1184,7 @@ public final class TodayActionIntegrationRobolectricTest {
         var conflictTarget = viewModel.state().getValue().today().openTasks.stream()
                 .filter(row -> row.row.actionTarget.item.id.equals(conflict.id))
                 .findFirst().orElseThrow().row.actionTarget;
-        viewModel.dispatch(TodayAction.hideTask(conflictTarget));
+        viewModel.dispatch(new TodayAction.HideTask(conflictTarget.item));
         render();
         assertFalse(viewModel.state().getValue().today().completedToday.stream()
                 .filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow().undoAvailable);
@@ -1193,7 +1193,7 @@ public final class TodayActionIntegrationRobolectricTest {
         int points = repository.rewards.combo(owner).points;
         var obligations = repository.resolvedComboObligations(owner, target.slot, target.id, day);
         // A stale caller can still issue the command; the transaction must not write.
-        viewModel.dispatch(TodayAction.undoOccurrence(target.id));
+        viewModel.dispatch(new TodayAction.UndoOccurrence(target.id));
         render();
         assertEquals(before, domainSnapshot());
         assertEquals(points, repository.rewards.combo(owner).points);
@@ -1287,17 +1287,17 @@ public final class TodayActionIntegrationRobolectricTest {
         TaskId id = add("Anrufen", TaskSlot.MORNING);
         mount();
         var target = viewModel.state().getValue().today().openTasks.get(0).row.actionTarget;
-        viewModel.dispatch(TodayAction.requestEndDay(target));
+        viewModel.dispatch(new TodayAction.RequestEndDay(target));
         TodayRequest request = viewModel.state().getValue().firstRequest();
         assertEquals(TodayRequest.Kind.CONFIRM_END_DAY, request.kind);
-        viewModel.dispatch(TodayAction.acknowledgeRequest(request.id));
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest(request.id));
         render();
         assertOrder("Anrufen");
 
-        viewModel.dispatch(TodayAction.requestEndDay(target));
+        viewModel.dispatch(new TodayAction.RequestEndDay(target));
         request = viewModel.state().getValue().firstRequest();
-        viewModel.dispatch(TodayAction.confirmEndDay(request.id));
-        viewModel.dispatch(TodayAction.confirmEndDay(request.id));
+        viewModel.dispatch(new TodayAction.ConfirmEndDay(request.id));
+        viewModel.dispatch(new TodayAction.ConfirmEndDay(request.id));
         render();
         assertOrder();
         var completed = viewModel.state().getValue().today().completedToday.get(0);
@@ -1308,7 +1308,7 @@ public final class TodayActionIntegrationRobolectricTest {
         var history = viewModel.state().getValue().today().completedToday.get(0);
         assertTrue(history.endedForToday);
         assertTrue(history.undoAvailable);
-        viewModel.dispatch(TodayAction.undoOccurrence(history.occurrenceId));
+        viewModel.dispatch(new TodayAction.UndoOccurrence(history.occurrenceId));
         render();
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(history.occurrenceId).state);
         assertTrue(repository.rewards.rewardBookings(history.occurrenceId).isEmpty());
@@ -1335,7 +1335,7 @@ public final class TodayActionIntegrationRobolectricTest {
                 .filter(row -> row.occurrenceId.equals(target.id)).findFirst().orElseThrow();
         assertTrue(history.endedForToday);
         assertTrue(history.undoAvailable);
-        viewModel.dispatch(TodayAction.undoOccurrence(history.occurrenceId));
+        viewModel.dispatch(new TodayAction.UndoOccurrence(history.occurrenceId));
         render();
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(target.id).state);
         assertEquals(target.id, repository.today.openOccurrence(task, TaskSlot.MORNING).id);
@@ -1363,8 +1363,8 @@ public final class TodayActionIntegrationRobolectricTest {
         var current = repository.steps.occurrenceSteps(target.item.id);
         useCases.today.steps.toggleStep(current.get(0).id);
 
-        viewModel.dispatch(TodayAction.requestEndDay(target));
-        viewModel.dispatch(TodayAction.confirmEndDay(viewModel.state().getValue().firstRequest().id));
+        viewModel.dispatch(new TodayAction.RequestEndDay(target));
+        viewModel.dispatch(new TodayAction.ConfirmEndDay(viewModel.state().getValue().firstRequest().id));
         render();
         assertOrder();
         day = day.plusDays(1);
@@ -1382,15 +1382,15 @@ public final class TodayActionIntegrationRobolectricTest {
     @Test public void closeConfirmationForwardsTheSelectedTaskAndAcknowledgesOnlyItsRequest() {
         TaskId task = add("Tagesabschluss", TaskSlot.EVENING);
         mount();
-        viewModel.dispatch(TodayAction.requestClose(task.value, "Tagesabschluss"));
+        viewModel.dispatch(new TodayAction.RequestClose(task.value, "Tagesabschluss"));
         TodayRequest request = viewModel.state().getValue().firstRequest();
         assertNotNull(request);
         assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, request.kind);
         assertEquals(task.value, request.taskId);
         assertEquals("Tagesabschluss", request.title);
-        viewModel.dispatch(TodayAction.acknowledgeRequest("other-request"));
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest("other-request"));
         assertEquals(request.id, viewModel.state().getValue().firstRequest().id);
-        viewModel.dispatch(TodayAction.acknowledgeRequest(request.id));
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest(request.id));
         assertNull(viewModel.state().getValue().firstRequest());
     }
 
@@ -1465,7 +1465,7 @@ public final class TodayActionIntegrationRobolectricTest {
     }
     private void title(String title) {
         if (viewModel.state().getValue().today().focus != null) {
-            viewModel.dispatch(TodayAction.showOverview());
+            viewModel.dispatch(new TodayAction.ShowOverview());
             render();
         }
         String label = context.getString(R.string.today_open_task, title);
@@ -1483,7 +1483,7 @@ public final class TodayActionIntegrationRobolectricTest {
         // Seed an item hidden by the previous UI so restoration stays covered.
         var target = viewModel.state().getValue().today().openTasks.stream()
                 .filter(item -> item.row.title.equals(title)).findFirst().orElseThrow();
-        viewModel.dispatch(TodayAction.hideTask(target.row.actionTarget));
+        viewModel.dispatch(new TodayAction.HideTask(target.row.actionTarget.item));
         render();
     }
     private void restore(String title) {

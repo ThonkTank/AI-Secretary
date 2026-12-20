@@ -7,9 +7,9 @@ import de.thonktank.autosecretary.presentation.today.FocusStepRowUiModel;
 import de.thonktank.autosecretary.presentation.today.RepetitionProgressUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
+import de.thonktank.autosecretary.presentation.today.TodayCoordinator;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState;
-import de.thonktank.autosecretary.presentation.today.TodayReducer;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 
 import static org.junit.Assert.assertEquals;
@@ -133,9 +133,9 @@ public final class FocusTaskViewTest {
         assertNotNull(later);
         assertEquals(View.VISIBLE, later.getVisibility());
         assertTrue(later.performClick());
-        TodayAction action = events.lastToday(TodayAction.Kind.DEFER);
+        var action = events.lastToday(TodayAction.Defer.class);
         assertNotNull(action);
-        assertEquals("laundry-today", action.id);
+        assertEquals("laundry-today", action.item.id);
     }
 
     @Test public void stepRowOwnsRenderingAnchorAndIdBasedActions() {
@@ -160,9 +160,9 @@ public final class FocusTaskViewTest {
         assertTrue(row.grainOcclusions().size() >= 4);
         View plus = row.findViewById(R.id.rep_stepper_increment);
         assertTrue(plus.performClick());
-        TodayAction adjustment = events.lastToday(TodayAction.Kind.ADJUST_REPETITION);
-        assertEquals("step-1", adjustment.id);
-        assertEquals(1, adjustment.value);
+        var adjustment = events.lastToday(TodayAction.AdjustRepetition.class);
+        assertEquals("step-1", adjustment.stepId);
+        assertEquals(1, adjustment.delta);
     }
 
     @Test public void setDotsCarryVisibleProgressWithoutRedundantText() {
@@ -220,7 +220,7 @@ public final class FocusTaskViewTest {
         assertEquals("Für heute abschließen", popup.getMenu().findItem(1).getTitle().toString());
         assertTrue(((ShadowPopupMenu) Shadow.extract(popup)).getOnMenuItemClickListener()
                 .onMenuItemClick(popup.getMenu().findItem(1)));
-        assertEquals("step-1", events.lastToday(TodayAction.Kind.FINISH_STEP).id);
+        assertEquals("step-1", events.lastToday(TodayAction.FinishStep.class).stepId);
     }
 
     @Test public void ordinaryStepMenuEditsOrConfirmsRemovalWithoutCompletingTheStep() {
@@ -238,19 +238,19 @@ public final class FocusTaskViewTest {
             assertEquals("Schritt entfernen", popup.getMenu().findItem(2).getTitle().toString());
             var listener = ((ShadowPopupMenu) Shadow.extract(popup)).getOnMenuItemClickListener();
             listener.onMenuItemClick(popup.getMenu().findItem(2));
-            assertNull(events.lastToday(TodayAction.Kind.REMOVE_TODAY_STEP));
+            assertNull(events.lastToday(TodayAction.RemoveTodayStep.class));
             android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
             assertNotNull(dialog);
             dialog.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
-            assertNull(events.lastToday(TodayAction.Kind.REMOVE_TODAY_STEP));
+            assertNull(events.lastToday(TodayAction.RemoveTodayStep.class));
             listener.onMenuItemClick(popup.getMenu().findItem(2));
             dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
             dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
             org.robolectric.shadows.ShadowLooper.shadowMainLooper().idle();
-            assertEquals("plain", events.lastToday(TodayAction.Kind.REMOVE_TODAY_STEP).id);
+            assertEquals("plain", events.lastToday(TodayAction.RemoveTodayStep.class).stepId);
             listener.onMenuItemClick(popup.getMenu().findItem(3));
-            assertEquals("plain", events.lastToday(TodayAction.Kind.EDIT_STEP).id);
-            assertNull(events.lastToday(TodayAction.Kind.TOGGLE_STEP));
+            assertEquals("plain", events.lastToday(TodayAction.EditStep.class).stepId);
+            assertNull(events.lastToday(TodayAction.ToggleStep.class));
         }
     }
 
@@ -270,7 +270,7 @@ public final class FocusTaskViewTest {
         assertEquals(View.VISIBLE, ((View) controlsParent(row)).getVisibility());
         assertEquals(View.GONE, row.findViewById(R.id.set_bars).getVisibility());
         row.rewardAnchor().performClick();
-        assertEquals("reps", events.lastToday(TodayAction.Kind.SUBMIT_REPETITION).id);
+        assertEquals("reps", events.lastToday(TodayAction.SubmitRepetition.class).stepId);
 
         FocusStepUiModel duration = FocusTaskFixtures.step("duration", "Planke")
                 .amount("45 Sek.").note("ruhig atmen").build();
@@ -279,7 +279,7 @@ public final class FocusTaskViewTest {
 
         assertEquals(View.GONE, ((View) controlsParent(row)).getVisibility());
         row.rewardAnchor().performClick();
-        assertEquals("duration", events.lastToday(TodayAction.Kind.TOGGLE_STEP).id);
+        assertEquals("duration", events.lastToday(TodayAction.ToggleStep.class).stepId);
     }
 
     @Test public void durationStartsExplicitlyAndRunningRestCanBeSkipped() {
@@ -294,9 +294,9 @@ public final class FocusTaskViewTest {
                 TimerManager.Snapshot.empty(), events);
         assertTrue(visibleTexts(row).contains("10:00"));
         assertTrue(firstText(row, "Start").performClick());
-        TodayAction start = events.lastToday(TodayAction.Kind.START_DURATION_TIMER);
-        assertEquals("duration", start.id);
-        assertEquals(600, start.value);
+        var start = events.lastToday(TodayAction.StartDurationTimer.class);
+        assertEquals("duration", start.stepId);
+        assertEquals(600, start.seconds);
 
         FocusStepUiModel sets = FocusTaskFixtures.step("sets", "Liegestütze")
                 .amount("3 × 12").repetition(RepetitionProgressUiModel.sets(
@@ -311,7 +311,7 @@ public final class FocusTaskViewTest {
         assertFalse(row.rewardAnchor().isClickable());
         assertTrue(visibleTexts(row).contains("1:00"));
         assertTrue(firstText(row, "Pause überspringen").performClick());
-        assertEquals("rest:sets", events.lastToday(TodayAction.Kind.RESET_TIMER).id);
+        assertEquals("rest:sets", events.lastToday(TodayAction.ResetTimer.class).timerId);
     }
 
     @Test public void sameStepRebindFullyClearsEveryOptionalRegionAndListener() {
@@ -445,7 +445,7 @@ public final class FocusTaskViewTest {
         info.recycle();
         assertTrue(row.rewardAnchor().performClick());
         assertEquals(View.GONE, ((View) controlsParent(row)).getVisibility());
-        assertEquals("future", events.lastToday(TodayAction.Kind.ADVANCE_STEP).id);
+        assertEquals("future", events.lastToday(TodayAction.AdvanceStep.class).stepId);
     }
 
     @Test public void configuredLimitCountsFollowingStepsAndReportsTheRest() {
@@ -527,30 +527,28 @@ public final class FocusTaskViewTest {
                         FocusStepUiModel.of("a", "Eins", false),
                         FocusStepUiModel.of("b", "Zwei", false),
                         FocusStepUiModel.of("c", "Drei", false))).build();
-        TodayUiModel today = FocusTaskFixtures.focused(task);
-        TodayReducer reducer = new TodayReducer();
-        TodayFeatureState[] state = {TodayFeatureState.idle(today)};
         TodayActionRecorder events = new TodayActionRecorder();
+        TodayUiModel today = FocusTaskFixtures.focused(task);
+        var coordinator = new TodayCoordinator(today, write -> org.junit.Assert.fail("Unexpected drop"), ignored -> { });
         TodayActionSink sink = action -> {
             events.emit(action);
-            if (action.kind == TodayAction.Kind.SELECT_STEP)
-                state[0] = reducer.select(state[0], action.id).state;
+            coordinator.applyStepAction((TodayAction.StepInteraction) action);
         };
         FocusTaskView view = new FocusTaskView(context);
-        bindFeature(view, state[0], FocusStepLimit.AUTO, sink);
+        bindFeature(view, coordinator.state(), FocusStepLimit.AUTO, sink);
 
         assertTrue(firstText(view, "Drei").performClick());
-        assertEquals(TodayAction.Kind.SELECT_STEP, events.todayActions().get(0).kind);
-        assertEquals("c", state[0].selectedStepId);
-        bindFeature(view, state[0], FocusStepLimit.AUTO, sink);
+        assertEquals(TodayAction.SelectStep.class, events.todayActions().get(0).getClass());
+        assertEquals("c", coordinator.state().selectedStepId);
+        bindFeature(view, coordinator.state(), FocusStepLimit.AUTO, sink);
         assertEquals(Arrays.asList("Drei", "Eins", "Zwei"), visibleStepTitles(view));
 
         View second = stepBody(view, context, "Zwei");
         int before = events.todayActions().size();
         assertTrue(second.performAccessibilityAction(R.id.action_today_step_select, null));
         assertEquals(before + 1, events.todayActions().size());
-        assertEquals(TodayAction.Kind.SELECT_STEP, events.todayActions().get(before).kind);
-        assertEquals("b", state[0].selectedStepId);
+        assertEquals(TodayAction.SelectStep.class, events.todayActions().get(before).getClass());
+        assertEquals("b", coordinator.state().selectedStepId);
     }
 
     @Test public void longPressAndPublicActionsShowPreviewAndCancel() {
@@ -564,39 +562,30 @@ public final class FocusTaskViewTest {
                 .occurrence("today").recurrence(Recurrence.DAILY).steps(models).build();
         TodayActionRecorder events = new TodayActionRecorder();
         TodayUiModel today = FocusTaskFixtures.focused(task);
-        TodayReducer reducer = new TodayReducer();
-        final TodayFeatureState[] state = {TodayFeatureState.idle(today)};
-        de.thonktank.autosecretary.presentation.today.TodayActionSink sink = action -> {
+        var coordinator = new TodayCoordinator(today, write -> org.junit.Assert.fail("Unexpected drop"), ignored -> { });
+        TodayActionSink sink = action -> {
             events.emit(action);
-            TodayReducer.Result result;
-            if (action.kind == TodayAction.Kind.BEGIN_REORDER)
-                result = reducer.begin(state[0], action.id, action.order);
-            else if (action.kind == TodayAction.Kind.PREVIEW_REORDER)
-                result = reducer.preview(state[0], action.id, action.order);
-            else if (action.kind == TodayAction.Kind.CANCEL_REORDER)
-                result = reducer.cancel(state[0], action.id);
-            else return;
-            state[0] = result.state;
+            coordinator.applyStepAction((TodayAction.StepInteraction) action);
         };
         FocusTaskView view = new FocusTaskView(context);
-        bindFeature(view, state[0], FocusStepLimit.ONE, sink);
+        bindFeature(view, coordinator.state(), FocusStepLimit.ONE, sink);
         // Robolectric does not establish a platform drag session, but the public long-click
         // still proves that the view emits Begin and compensating Cancel when start is refused.
         assertFalse(firstText(view, "Eins").performLongClick());
-        assertEquals(TodayAction.Kind.BEGIN_REORDER, events.todayActions().get(0).kind);
-        assertEquals(TodayAction.Kind.CANCEL_REORDER, events.todayActions().get(1).kind);
+        assertEquals(TodayAction.BeginReorder.class, events.todayActions().get(0).getClass());
+        assertEquals(TodayAction.CancelReorder.class, events.todayActions().get(1).getClass());
 
-        sink.emit(TodayAction.beginReorder("fourth",
+        sink.emit(new TodayAction.BeginReorder("fourth",
                 Arrays.asList("first", "second", "third", "fourth")));
 
-        sink.emit(TodayAction.previewReorder("fourth",
+        sink.emit(new TodayAction.PreviewReorder("fourth",
                 Arrays.asList("fourth", "first", "second", "third")));
-        bindFeature(view, state[0], FocusStepLimit.ONE, sink);
+        bindFeature(view, coordinator.state(), FocusStepLimit.ONE, sink);
         assertEquals(Arrays.asList("Vier", "Eins", "Zwei", "Drei"),
                 visibleStepTitles(view));
 
-        sink.emit(TodayAction.cancelReorder("fourth"));
-        bindFeature(view, state[0], FocusStepLimit.ONE, sink);
+        sink.emit(new TodayAction.CancelReorder("fourth"));
+        bindFeature(view, coordinator.state(), FocusStepLimit.ONE, sink);
         assertTrue(visibleStepTitles(view).containsAll(Arrays.asList("Eins", "Zwei")));
         assertFalse(visibleStepTitles(view).contains("Drei"));
 
@@ -676,15 +665,13 @@ public final class FocusTaskViewTest {
         int beforeCount = events.todayActions().size();
         assertTrue(body.performAccessibilityAction(actionId, null));
         assertEquals(beforeCount + 3, events.todayActions().size());
-        assertEquals(TodayAction.Kind.BEGIN_REORDER,
-                events.todayActions().get(beforeCount).kind);
-        assertEquals(TodayAction.Kind.PREVIEW_REORDER,
-                events.todayActions().get(beforeCount + 1).kind);
-        TodayAction move = events.todayActions().get(beforeCount + 2);
-        assertEquals(TodayAction.Kind.DROP_REORDER, move.kind);
-        assertEquals(stepId, move.id);
-        if (beforeStepId == null) assertNull(move.relatedId);
-        else assertEquals(beforeStepId, move.relatedId);
+        assertEquals(TodayAction.BeginReorder.class,
+                events.todayActions().get(beforeCount).getClass());
+        assertEquals(TodayAction.PreviewReorder.class,
+                events.todayActions().get(beforeCount + 1).getClass());
+        var move = (TodayAction.DropReorder) events.todayActions().get(beforeCount + 2);
+        assertEquals(stepId, move.stepId);
+        assertEquals(beforeStepId, move.beforeStepId);
     }
 
 

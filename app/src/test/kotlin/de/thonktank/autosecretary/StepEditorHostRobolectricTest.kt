@@ -114,7 +114,7 @@ class StepEditorHostRobolectricTest {
 
                 compose.runOnIdle { shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.OPTIONS)) }
                 assertAfterIdle("Note window must close outside Today") { !firstNote.isShowing }
-                compose.runOnIdle { viewModel.dispatch(TodayAction.requestClose("other", "Andere Aufgabe")) }
+                compose.runOnIdle { viewModel.dispatch(TodayAction.RequestClose("other", "Andere Aufgabe")) }
                 val outsideToday = confirmationWindow()
                 assertEquals("Entwurf", noteDraft().text)
                 compose.runOnIdle { outsideToday.getButton(AlertDialog.BUTTON_NEGATIVE).performClick() }
@@ -125,7 +125,7 @@ class StepEditorHostRobolectricTest {
                 compose.runOnIdle { shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.TODAY)) }
                 val returnedNote = stepEditorWindow()
                 assertEquals("Entwurf", noteDraft().text)
-                compose.runOnIdle { viewModel.dispatch(TodayAction.requestClose("task", "Aufgabe")) }
+                compose.runOnIdle { viewModel.dispatch(TodayAction.RequestClose("task", "Aufgabe")) }
                 compose.waitForIdle()
                 assertSame(returnedNote, ShadowDialog.getLatestDialog())
                 assertTrue(returnedNote.isShowing)
@@ -150,8 +150,8 @@ class StepEditorHostRobolectricTest {
             Robolectric.buildActivity(MainActivity::class.java).use { host ->
                 mountTodayHost(host)
                 compose.runOnIdle {
-                    viewModel.dispatch(TodayAction.editStep(id))
-                    viewModel.dispatch(TodayAction.requestClose("task", "Aufgabe"))
+                    viewModel.dispatch(TodayAction.EditStep(id))
+                    viewModel.dispatch(TodayAction.RequestClose("task", "Aufgabe"))
                 }
                 val original = confirmationWindow()
                 assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, state().firstRequest()?.kind)

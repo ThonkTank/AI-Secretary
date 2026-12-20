@@ -415,7 +415,7 @@ public class MainActivity extends ComponentActivity {
         handledRewardEffectId = effect.id;
         rewardAnimator.play(effect, shellState.palette, systemTopInset, () -> {
             handledRewardEffectId = null;
-            todayViewModel.dispatch(TodayAction.acknowledgeReward(effect.id));
+            todayViewModel.dispatch(new TodayAction.AcknowledgeReward(effect.id));
         });
     }
 
@@ -433,7 +433,7 @@ public class MainActivity extends ComponentActivity {
         getIntent().removeExtra(CONFIRM_TASK);
         getIntent().removeExtra(CONFIRM_TASK_TITLE);
         if (confirmTask != null)
-            todayViewModel.dispatch(TodayAction.requestClose(confirmTask,
+            todayViewModel.dispatch(new TodayAction.RequestClose(confirmTask,
                     confirmTitle == null ? getString(R.string.this_project) : confirmTitle));
         boolean openEditor = getIntent().getBooleanExtra(OPEN_EDITOR, false);
         getIntent().removeExtra(OPEN_EDITOR);

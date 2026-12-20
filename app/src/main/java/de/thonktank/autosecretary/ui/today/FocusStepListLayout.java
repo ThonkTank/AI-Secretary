@@ -139,7 +139,7 @@ public final class FocusStepListLayout extends ViewGroup {
             final int renderedIndex = index;
             row.bindInteractions(projected.id(), projected.step.title,
                     projected.mode == FocusStepRowMode.COMPACT
-                            ? view -> emit(TodayAction.selectStep(projected.id())) : null,
+                            ? view -> emit(new TodayAction.SelectStep(projected.id())) : null,
                     reorderable ? view -> beginReorder(boundRow, projected.id()) : null,
                     reorderable && index > 0,
                     reorderable && index < reorderIds.size() - 1,
@@ -314,10 +314,10 @@ public final class FocusStepListLayout extends ViewGroup {
 
     private boolean beginReorder(FocusStepRowView row, String stepId) {
         if (reorderIds.size() < 2) return false;
-        emit(TodayAction.beginReorder(stepId, reorderIds));
+        emit(new TodayAction.BeginReorder(stepId, reorderIds));
         ClipData data = ClipData.newPlainText("today-step", stepId);
         boolean started = row.startDragAndDrop(data, new View.DragShadowBuilder(row), stepId, 0);
-        if (!started) emit(TodayAction.cancelReorder(stepId));
+        if (!started) emit(new TodayAction.CancelReorder(stepId));
         return started;
     }
 
@@ -330,13 +330,13 @@ public final class FocusStepListLayout extends ViewGroup {
             return true;
         }
         if (event.getAction() == DragEvent.ACTION_DROP) {
-            emit(TodayAction.dropReorder(stepId, beforeStepId(stepId)));
+            emit(new TodayAction.DropReorder(stepId, beforeStepId(stepId)));
             if (autoScroller != null) autoScroller.stop();
             return true;
         }
         if (event.getAction() == DragEvent.ACTION_DRAG_ENDED) {
             if (autoScroller != null) autoScroller.stop();
-            if (!event.getResult()) emit(TodayAction.cancelReorder(stepId));
+            if (!event.getResult()) emit(new TodayAction.CancelReorder(stepId));
             return true;
         }
         return true;
@@ -344,7 +344,7 @@ public final class FocusStepListLayout extends ViewGroup {
 
     private void emitPreview(String stepId, int target) {
         List<String> preview = movedOrder(reorderIds, stepId, target);
-        if (!preview.equals(reorderIds)) emit(TodayAction.previewReorder(stepId, preview));
+        if (!preview.equals(reorderIds)) emit(new TodayAction.PreviewReorder(stepId, preview));
     }
 
     private int targetIndex(float y) {
@@ -363,7 +363,7 @@ public final class FocusStepListLayout extends ViewGroup {
 
     private boolean accessibilityMove(String stepId, int index, int actionId) {
         if (actionId == R.id.action_today_step_select) {
-            emit(TodayAction.selectStep(stepId));
+            emit(new TodayAction.SelectStep(stepId));
             announceForAccessibility(getContext().getString(R.string.a11y_today_step_selected));
             return true;
         }
@@ -376,18 +376,18 @@ public final class FocusStepListLayout extends ViewGroup {
             target = reorderIds.size() - 1;
         else return false;
         List<String> preview = movedOrder(reorderIds, stepId, target);
-        emit(TodayAction.beginReorder(stepId, reorderIds));
-        emit(TodayAction.previewReorder(stepId, preview));
+        emit(new TodayAction.BeginReorder(stepId, reorderIds));
+        emit(new TodayAction.PreviewReorder(stepId, preview));
         int movedIndex = preview.indexOf(stepId);
         String before = movedIndex + 1 < preview.size() ? preview.get(movedIndex + 1) : null;
-        emit(TodayAction.dropReorder(stepId, before));
+        emit(new TodayAction.DropReorder(stepId, before));
         announceForAccessibility(getContext().getString(R.string.a11y_today_step_moved));
         return true;
     }
 
-    private void emit(TodayAction action) {
+    private void emit(TodayAction.StepInteraction action) {
         if (PresentationTrace.enabled())
-            PresentationTrace.emit("today-steps", "action", action.kind.name());
+            PresentationTrace.emit("today-steps", "action", action.getClass().getSimpleName());
         actions.emit(action);
     }
 
