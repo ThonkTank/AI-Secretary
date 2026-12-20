@@ -195,7 +195,33 @@ Das Schemaexport-Verzeichnis beginnt bei Schema 36. Eine neue Schemaänderung be
 expliziten, datenerhaltenden Room-Migrationspfad ab dieser Basis. Die Release-Basis bleibt
 unabhängig vom jüngsten Release festgebunden. Eine Anhebung erfordert eine bewusste Änderung
 an `release/release.properties` und `release/upgrade-baseline.json` mit den nachgeprüften
-Identitäten. Die fachlichen Quell-Fixtures liegen unter `release/current-smoke`.
+Identitäten.
+
+### Datenerhalt bei einem Schemawechsel
+
+Das [Upgrade-Szenario](../release/current-smoke/scenario.json) beschreibt den Ausgangsbestand
+und die unabhängig festgelegten Sollwerte nach dem Neustart. Der
+[Generator](../scripts/release/upgrade_scenario.py) passt nur den Ausgangsbestand an das
+Quellschema an. Schema 36 nutzt eigene Buchungszuordnungen, 36 und 37 enthalten Lücken
+in der Schrittreihenfolge und bis einschließlich 38 fehlt die Boot-ID. Die Quellen eines
+Paketierungsversuchs teilen sich denselben UTC-Planungstag.
+
+Bei einer neuen Room-Version den Schemaexport ergänzen, die Migration in
+[DatabaseFactory](../app/src/main/java/de/thonktank/autosecretary/data/local/DatabaseFactory.java)
+registrieren und das Szenario auf den neuen Stand bringen. Im Generator die unterstützten
+Quellschemata erweitern und die bisherigen physischen Zeilen erhalten. Ein unbekanntes
+Schema oder ein abweichender Zielstand bricht die Vorbereitung ab.
+
+Die Python-Tests prüfen die Ausgangszeilen gegen die exportierten SQLite-Tabellen.
+Gradle erzeugt aus demselben Szenario die Eingaben für den
+[Room-Test](../app/src/test/java/de/thonktank/autosecretary/CurrentUpgradeSmokeRoomTest.java).
+Er öffnet jede ältere Datenbank über die Migrationskette der App und prüft beim Start,
+nach erneutem Öffnen und am Folgetag die gespeicherten Daten und fälligen Aktionen.
+
+```bash
+python3 -m unittest discover -s scripts/release -p 'test_current_upgrade_smoke.py'
+./gradlew :app:testInstrumentationUnitTest --tests '*CurrentUpgradeSmokeRoomTest'
+```
 
 ## Releasewerkzeug lokal prüfen
 

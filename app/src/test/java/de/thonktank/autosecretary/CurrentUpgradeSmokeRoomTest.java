@@ -3,14 +3,12 @@ package de.thonktank.autosecretary;
 import static org.junit.Assert.*;
 
 import android.content.Context;
-import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 import androidx.sqlite.db.SupportSQLiteOpenHelper;
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory;
+import de.thonktank.autosecretary.data.local.DatabaseFactory;
 import de.thonktank.autosecretary.data.local.RewardLedgerMigration;
-import de.thonktank.autosecretary.data.local.StepPositionMigration;
-import de.thonktank.autosecretary.data.local.TimerBootMigration;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
@@ -45,26 +43,42 @@ import org.robolectric.annotation.Config;
 @Config(sdk = {26, 35})
 public final class CurrentUpgradeSmokeRoomTest {
     @Test public void seededCurrentStateSurvivesMaterializationProjectionAndReopening() throws Exception {
-        verifyOn(LocalDate.of(2026, 9, 12));
+        verifyOn(DatabaseContract.VERSION, LocalDate.of(2026, 9, 12));
     }
 
     @Test public void calendarBindingAlsoPreservesStateOnALaterDay() throws Exception {
-        verifyOn(LocalDate.of(2031, 6, 18));
+        verifyOn(DatabaseContract.VERSION, LocalDate.of(2031, 6, 18));
     }
 
-    private void verifyOn(LocalDate day) throws Exception {
+    @Test public void everyOlderSchemaSurvivesProductionStartupAndNextDay() throws Exception {
+        for (int version = 36; version < DatabaseContract.VERSION; version++) {
+            try {
+                verifyOn(version, LocalDate.of(2026, 9, 12));
+            } catch (AssertionError | Exception error) {
+                throw new AssertionError("Upgrade from schema " + version, error);
+            }
+        }
+    }
+
+    private void verifyOn(int version, LocalDate day) throws Exception {
         Context context = ApplicationProvider.getApplicationContext();
         String name = "current-smoke-" + java.util.UUID.randomUUID();
-        JSONObject fixture = readFixture(DatabaseContract.VERSION, day);
+        JSONObject fixture = readFixture(version, day);
+        assertEquals(version, fixture.getInt("databaseVersion"));
         try {
+            if (version < DatabaseContract.VERSION) {
+                try (var old = source(context, name, version, fixture)) {
+                    assertEquals(version, old.getWritableDatabase().getVersion());
+                }
+            }
             for (int pass = 0; pass < 3; pass++) {
-                AppDatabase database = Room.databaseBuilder(context, AppDatabase.class, name)
+                AppDatabase database = DatabaseFactory.builder(context, name)
                         .allowMainThreadQueries().setQueryExecutor(Runnable::run)
                         .setTransactionExecutor(Runnable::run).build();
                 try {
                     var sql = database.getOpenHelper().getWritableDatabase();
-                    assertEquals(fixture.getInt("databaseVersion"), sql.getVersion());
-                    if (pass == 0) {
+                    assertEquals(DatabaseContract.VERSION, sql.getVersion());
+                    if (pass == 0 && version == DatabaseContract.VERSION) {
                         database.runInTransaction(() -> seedFixture(sql, fixture));
                     }
                     LocalDate currentDay = pass < 2 ? day : day.plusDays(1);
@@ -498,9 +512,8 @@ public final class CurrentUpgradeSmokeRoomTest {
                     throw new IllegalStateException(marker);
                 }
             };
-            AppDatabase failing = Room.databaseBuilder(context, AppDatabase.class, name)
-                    .addMigrations(failingMigration, StepPositionMigration.FROM_37_TO_38,
-                        TimerBootMigration.FROM_38_TO_39).allowMainThreadQueries().build();
+            AppDatabase failing = DatabaseFactory.builder(context, name)
+                    .addMigrations(failingMigration).allowMainThreadQueries().build();
             try {
                 failing.getOpenHelper().getWritableDatabase();
                 fail("Room upgrade unexpectedly committed");
@@ -855,9 +868,7 @@ public final class CurrentUpgradeSmokeRoomTest {
     }
 
     private static AppDatabase openMigrated(Context context, String name) {
-        return Room.databaseBuilder(context, AppDatabase.class, name)
-                .addMigrations(RewardLedgerMigration.FROM_36_TO_37, StepPositionMigration.FROM_37_TO_38,
-                        TimerBootMigration.FROM_38_TO_39)
+        return DatabaseFactory.builder(context, name)
                 .allowMainThreadQueries().build();
     }
 
@@ -907,11 +918,8 @@ public final class CurrentUpgradeSmokeRoomTest {
     }
 
     private static JSONObject readFixture(int version, LocalDate day) throws Exception {
-        return new JSONObject(Files.readString(Path.of("../release/current-smoke/schema-" + version + ".json"))
-                .replace("${TODAY}", day.toString())
-                .replace("${TOMORROW}", day.plusDays(1).toString())
-                .replace("\"${TODAY_0800_UTC_MILLIS}\"", Long.toString(morning(day)))
-                .replace("\"${TOMORROW_0800_UTC_MILLIS}\"", Long.toString(morning(day.plusDays(1)))));
+        return new JSONObject(Files.readString(Path.of(System.getProperty("upgrade.scenarios"))))
+                .getJSONObject(day.toString()).getJSONObject(Integer.toString(version));
     }
 
     private static void seedFixture(SupportSQLiteDatabase sql, JSONObject fixture) {
@@ -931,10 +939,6 @@ public final class CurrentUpgradeSmokeRoomTest {
                 }
             }
         } catch (Exception error) { throw new AssertionError(error); }
-    }
-
-    private static long morning(LocalDate day) {
-        return day.atTime(8, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
     }
 
     private static List<String> keys(JSONObject value) {

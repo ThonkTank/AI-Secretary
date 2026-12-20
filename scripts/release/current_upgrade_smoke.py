@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import base64
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -16,6 +16,7 @@ from release_tool import ReleaseContractError, file_sha256, latest_production_so
 from room_schema import database_version, latest_export, local_schema_version
 from upgrade_fixture_tool import (UpgradeFixtureError,
                                   read_json, write_json, validate_current_smoke, verify_source)
+from upgrade_scenario import render
 
 
 def select_source(plan: dict, releases: list[dict]) -> dict:
@@ -31,27 +32,17 @@ def select_source(plan: dict, releases: list[dict]) -> dict:
 
 
 def fixture(plan: dict, release: dict, tag_ref: dict, metadata_path: Path, apk_path: Path,
-            source_version: int, target_version: int, template: dict,
+            source_version: int, target_version: int, scenario: dict, day: date,
             fixture_id: str = "current-production") -> dict:
-    if template.get("databaseVersion") != source_version:
-        raise UpgradeFixtureError(f"No current smoke template for source schema {source_version}")
+    if scenario.get("databaseVersion") != target_version:
+        raise UpgradeFixtureError(f"Upgrade scenario does not match target schema {target_version}")
     metadata = read_json(metadata_path)
     for field in ("packageName", "apkAsset", "signerSha256"):
         if metadata.get(field) != plan[field]:
             raise UpgradeFixtureError(f"Current source {field} is incompatible")
     if metadata["versionCode"] >= plan["versionCode"]:
         raise UpgradeFixtureError("Current smoke requires a higher application version")
-    day = datetime.now(timezone.utc).date()
-    tomorrow = day + timedelta(days=1)
-    morning = datetime.combine(day, time(8), timezone.utc)
-
-    rendered = bind_calendar_day(template, {
-        "${TODAY}": day.isoformat(), "${TOMORROW}": tomorrow.isoformat(),
-        "${TODAY_0800_UTC_MILLIS}": int(morning.timestamp() * 1000),
-        "${TOMORROW_0800_UTC_MILLIS}": int((morning + timedelta(days=1)).timestamp() * 1000),
-    })
-    seed = rendered["seed"]
-    expected = rendered["expectedTarget"]
+    rendered = render(scenario, source_version, day)
     result = {
         "contractVersion": 2, "kind": "current-smoke", "id": fixture_id,
         "source": {
@@ -64,20 +55,11 @@ def fixture(plan: dict, release: dict, tag_ref: dict, metadata_path: Path, apk_p
             "signerSha256": plan["signerSha256"],
         },
         "targetDatabaseVersion": target_version,
-        "seed": seed, "expectedTarget": expected,
+        "seed": rendered["seed"], "expectedTarget": rendered["expectedTarget"],
     }
     validate_current_smoke(result)
     verify_source(result, release, tag_ref, metadata_path, apk_path)
     return result
-
-
-def bind_calendar_day(value: object, markers: dict) -> object:
-    """Resolve the template's exact day marker without changing historical dates."""
-    if isinstance(value, dict):
-        return {key: bind_calendar_day(item, markers) for key, item in value.items()}
-    if isinstance(value, list):
-        return [bind_calendar_day(item, markers) for item in value]
-    return markers.get(value, value) if isinstance(value, str) else value
 
 
 def gh_json(endpoint: str) -> dict:
@@ -97,6 +79,9 @@ def published_schema(repository: str, commit: str) -> tuple[Path, dict]:
     return path, json.loads(base64.b64decode(encoded["content"]))
 
 
+from upgrade_scenario import render
+
+
 def select_sources(plan: dict, releases: list[dict], baseline: dict) -> dict[str, dict]:
     current = select_source(plan, releases)
     if baseline["tag"] != plan["upgradeFromTag"]:
@@ -111,7 +96,7 @@ def select_sources(plan: dict, releases: list[dict], baseline: dict) -> dict[str
 
 
 def prepare_source(plan: dict, release: dict, fixture_id: str, target_version: int,
-                   templates: Path, output: Path, baseline: dict) -> None:
+                   scenario: dict, day: date, output: Path, baseline: dict) -> None:
     repository = plan["repository"]
     source = output / fixture_id
     source.mkdir()
@@ -120,11 +105,10 @@ def prepare_source(plan: dict, release: dict, fixture_id: str, target_version: i
     tag_ref = gh_json(f"repos/{repository}/git/ref/tags/{tag}")
     path, schema = published_schema(repository, commit)
     version = database_version(path, schema)
-    template = read_json(templates / f"schema-{version}.json")
     subprocess.run(["gh", "release", "download", tag, "--repo", repository, "--dir", str(source),
                     "--pattern", plan["apkAsset"], "--pattern", plan["metadataAsset"]], check=True)
     result = fixture(plan, release, tag_ref, source / plan["metadataAsset"],
-                     source / plan["apkAsset"], version, target_version, template, fixture_id)
+                     source / plan["apkAsset"], version, target_version, scenario, day, fixture_id)
     if tag == baseline["tag"] and any(result["source"][field] != value for field, value in baseline.items()):
         raise UpgradeFixtureError("Downloaded baseline differs from fixed release identity")
     write_json(source / "release.json", release)
@@ -140,9 +124,11 @@ def prepare(plan: dict, releases: list[dict], target_version: int, templates: Pa
     if set(baseline) != required:
         raise UpgradeFixtureError("Pinned release identity is incomplete")
     sources = select_sources(plan, releases, baseline)
+    scenario = read_json(templates / "scenario.json")
+    day = datetime.now(timezone.utc).date()
     output.mkdir(parents=True, exist_ok=False)
     for fixture_id, release in sources.items():
-        prepare_source(plan, release, fixture_id, target_version, templates, output, baseline)
+        prepare_source(plan, release, fixture_id, target_version, scenario, day, output, baseline)
     write_json(output / "sources.json", list(sources))
 
 

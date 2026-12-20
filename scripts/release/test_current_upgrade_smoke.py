@@ -1,5 +1,5 @@
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from unittest.mock import patch
 import base64
 import hashlib
@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from current_upgrade_smoke import fixture, published_schema, select_source, select_sources
+from current_upgrade_smoke import fixture, prepare, published_schema, select_source, select_sources
 from room_schema import database_version, latest_export, local_schema_version
 from upgrade_fixture_tool import (UpgradeFixtureError,
                                   validate_current_smoke, verify_source, verify_upgrade_evidence)
@@ -40,22 +40,20 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
             signerSha256=self.plan["signerSha256"], commitSha="b" * 40)))
         self.target_version = local_schema_version(ROOT / "app/schemas")
         self.source_version = json.loads((ROOT / "release/upgrade-baseline.json").read_text())["databaseVersion"]
-        self.template = json.loads(
-            (ROOT / f"release/current-smoke/schema-{self.source_version}.json").read_text())
+        self.scenario = json.loads(
+            (ROOT / "release/current-smoke/scenario.json").read_text())
 
     def build(self, **overrides):
         arguments = dict(plan=self.plan, release=self.release, tag_ref=self.tag,
                          metadata_path=self.metadata, apk_path=self.apk,
                          source_version=self.source_version,
-                         target_version=self.target_version, template=self.template)
+                         target_version=self.target_version, scenario=self.scenario, day=date(2026, 9, 12))
         arguments.update(overrides)
         return fixture(**arguments)
 
 
     def test_upgrade_evidence_binds_producer_probe_and_exact_fixture(self):
-        with patch("current_upgrade_smoke.datetime", wraps=datetime) as clock:
-            clock.now.return_value = datetime(2031, 6, 17, tzinfo=timezone.utc)
-            fixture_data = self.build()
+        fixture_data = self.build(day=date(2031, 6, 17))
         external = self.root / f"{fixture_data['id']}.json"
         original = json.dumps(fixture_data).encode()
         external.write_bytes(original)
@@ -91,9 +89,7 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
         with self.assertRaises(UpgradeFixtureError):
             verify_upgrade_evidence(valid, probe, external, **dict(context, run_attempt="2"))
 
-        with patch("current_upgrade_smoke.datetime", wraps=datetime) as clock:
-            clock.now.return_value = datetime(2031, 6, 18, tzinfo=timezone.utc)
-            different_day = json.dumps(self.build()).encode()
+        different_day = json.dumps(self.build(day=date(2031, 6, 18))).encode()
         self.assertNotEqual(original, different_day)
         external.write_bytes(different_day)
         with self.assertRaises(UpgradeFixtureError):
@@ -112,11 +108,9 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
             verify_upgrade_evidence(valid, probe, external, **context)
 
     def test_current_work_and_placement_share_the_bound_day_without_rewriting_history(self):
-        before = deepcopy(self.template)
+        before = deepcopy(self.scenario)
         for day in ("2026-09-12", "2031-06-18"):
-            with patch("current_upgrade_smoke.datetime", wraps=datetime) as clock:
-                clock.now.return_value = datetime.fromisoformat(day).replace(tzinfo=timezone.utc)
-                result = self.build()
+            result = self.build(day=date.fromisoformat(day))
             seeded = {(entry["table"], row["id"]): row
                       for entry in result["seed"] for row in entry["rows"] if "id" in row}
             expected = {(entry["table"], entry["where"]["id"]): entry["values"]
@@ -128,18 +122,53 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
                 self.assertEqual("COMPLETED", rows["occurrences", "current-smoke-history"]["state"])
                 self.assertEqual("COLLAPSE", rows["tasks", "current-smoke-task"]["missedOccurrenceMode"])
             self.assertNotIn("${TODAY}", json.dumps(result))
-        self.assertEqual(before, self.template)
+        self.assertEqual(before, self.scenario)
 
     def test_current_smoke_keeps_its_explicit_contract_across_a_schema_upgrade(self):
         result = self.build()
         self.assertEqual(self.source_version, result["source"]["databaseVersion"])
         self.assertEqual(self.target_version, result["targetDatabaseVersion"])
         validate_current_smoke(result)
-        newer = self.build(target_version=self.source_version + 1)
-        self.assertEqual(self.source_version + 1, newer["targetDatabaseVersion"])
+        with self.assertRaises(UpgradeFixtureError):
+            self.build(target_version=self.target_version + 1)
         result["kind"] = "historical"
         with self.assertRaises(UpgradeFixtureError):
             validate_current_smoke(result)
+
+    def test_package_binds_both_sources_to_one_scenario_day(self):
+        plan = dict(self.plan, upgradeFromTag=self.release["tag_name"], versionCode=1017401)
+        latest = dict(self.release, tag_name="forest-offline-1017301", target_commitish="d" * 40)
+        baseline = {key: value for key, value in self.build()["source"].items()
+                    if key in {"tag", "commitSha", "databaseVersion", "versionCode", "versionName",
+                               "apkSha256", "metadataSha256"}}
+        output = self.root / "package"
+        def download(command, check):
+            directory = Path(command[command.index("--dir") + 1])
+            (directory / self.apk.name).write_bytes(self.apk.read_bytes())
+            metadata = json.loads(self.metadata.read_text())
+            if latest["tag_name"] in command:
+                metadata.update(versionCode=1017301, versionName="0.2.173", commitSha="d" * 40)
+            (directory / self.metadata.name).write_text(json.dumps(metadata))
+
+        tags = [self.tag, dict(ref="refs/tags/" + latest["tag_name"], object=dict(type="commit", sha="d" * 40))]
+        schemas = [(Path(f"{v}.json"), {"formatVersion": 1, "database": {"version": v}})
+                   for v in (self.source_version, self.target_version)]
+        with (patch("current_upgrade_smoke.gh_json", side_effect=tags),
+              patch("current_upgrade_smoke.published_schema", side_effect=schemas),
+              patch("current_upgrade_smoke.subprocess.run", side_effect=download),
+              patch("current_upgrade_smoke.datetime") as clock):
+            clock.now.side_effect = [datetime(2031, 6, 17, 23, 59, tzinfo=timezone.utc),
+                                     datetime(2031, 6, 18, tzinfo=timezone.utc)]
+            prepare(plan, [self.release, latest], self.target_version,
+                    ROOT / "release/current-smoke", output, baseline)
+        sources = json.loads((output / "sources.json").read_text())
+        self.assertEqual(["baseline-production", "current-production"], sources)
+        first, second = [json.loads((output / "assets" / f"{name}.json").read_text()) for name in sources]
+        self.assertEqual(self.source_version, first["source"]["databaseVersion"])
+        self.assertEqual(self.target_version, second["source"]["databaseVersion"])
+        self.assertNotEqual(first["seed"], second["seed"])
+        self.assertEqual(self.build(day=date(2031, 6, 17))["expectedTarget"], first["expectedTarget"])
+        self.assertEqual(first["expectedTarget"], second["expectedTarget"])
 
     def test_baseline_is_mandatory_and_deduplicated_only_when_also_latest(self):
         pin = {"tag": self.release["tag_name"], "commitSha": self.release["target_commitish"]}
@@ -169,8 +198,8 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
 
     def test_source_metadata_format_is_not_used_as_database_version(self):
         self.assertEqual(1, json.loads(self.metadata.read_text())["schemaVersion"])
-        with self.assertRaises(UpgradeFixtureError):
-            self.build(source_version=self.source_version + 1)
+        with self.assertRaises(ValueError):
+            self.build(source_version=1)
         with self.assertRaises(UpgradeFixtureError):
             self.build(target_version=self.source_version - 1)
 
@@ -221,11 +250,29 @@ class CurrentUpgradeSmokeTest(unittest.TestCase):
                 verify_source(result, self.release, self.tag, self.metadata, self.apk)
             path.write_bytes(original)
 
+    def test_all_physical_sources_share_an_independent_target(self):
+        before = deepcopy(self.scenario)
+        expected = self.build(source_version=self.target_version)["expectedTarget"]
+        for version in range(self.source_version, self.target_version + 1):
+            with self.subTest(version=version):
+                fixture = self.build(source_version=version)
+                self.assertEqual(expected, fixture["expectedTarget"])
+                rows = {entry["table"]: entry["rows"] for entry in fixture["seed"]}
+                self.assertEqual(version == 36, "reward_assignments" in rows)
+                if version == 36:
+                    self.assertEqual({"diagnostic-booking", "upgrade-transferred-original"},
+                                     {row["bookingId"] for row in rows["reward_assignments"]})
+                for timer in rows["timer_sessions"]:
+                    self.assertEqual(version >= 39, "bootCount" in timer)
+                rows["tasks"][0]["title"] = "corrupted"
+                self.assertEqual(expected, fixture["expectedTarget"])
+        self.assertEqual(before, self.scenario)
+
     def test_current_fixture_is_valid_in_real_sqlite_and_preserves_all_seed_values(self):
         for version in range(self.source_version, self.target_version + 1):
             with self.subTest(source_version=version):
-                template = json.loads((ROOT / f"release/current-smoke/schema-{version}.json").read_text())
-                self.verify_seed_and_target_contract(version, self.build(source_version=version, template=template))
+                result = self.build(source_version=version)
+                self.verify_seed_and_target_contract(version, result)
 
     def verify_seed_and_target_contract(self, version, result):
         def exported_schema(number):

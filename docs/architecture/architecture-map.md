@@ -677,7 +677,9 @@ Update des effektiven Ankers aller Schrittbuchungen; eine frühere Quelllöschun
 nicht mehr. Einzel-, Sammel- und Flow-Abfragen verwenden denselben indizierten Anker. Die
 Invalidierung folgt der Buchungstabelle, nicht einer separaten Zuordnungstabelle. Der
 [Room-Upgrade-Test](../../app/src/test/java/de/thonktank/autosecretary/CurrentUpgradeSmokeRoomTest.java)
-prüft Altzuordnung, Löschgrenzen, Wiederöffnung und Ernte/Undo auch bei fehlenden historischen
+öffnet alle unterstützten Quellschemata über die produktive Migrationskette. Er nutzt
+[dasselbe Szenario wie die signierten Upgrades](../releasing.md#datenerhalt-bei-einem-schemawechsel)
+und prüft zusätzlich Altzuordnung, Löschgrenzen und Ernte/Undo auch bei fehlenden historischen
 Originalen. Die [Ablaufkandidaten und gemeinsamen Today-Blätter](adr-033-ablaufkandidaten-und-gemeinsame-today-blaetter.md)
 trennen fällige Kandidaten vom nutzergestarteten Lauf. [ADR-036](adr-036-kachel-editor-und-parallele-ablaeufe.md)
 beschreibt Kachelgraph und parallele Ausführung.
