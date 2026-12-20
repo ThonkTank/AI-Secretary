@@ -115,10 +115,17 @@ und Filter und Sortierung aus dem bisherigen Verwaltungsstand. Der Schlüssel
 der umbenannten Verwaltung bleibt erhalten, damit ausstehende Bestätigungen und ihre
 Anfragennummer wiedergefunden werden. [Prozesswiederherstellung](../../app/src/test/java/de/thonktank/autosecretary/UiComponentRobolectricTest.java)
 
-Beim Wiederherstellen gleichen Heute, Verwaltung, Editor und Optionen ihre Anfragenummern
-mit den noch offenen Anfragen ab. `RequestSequence` sichert eine höhere Nummer sofort im
-`SavedStateHandle`. Damit kann eine alte Bestätigung auch nach Quittierung und erneutem
-Prozessstart keine neue Anfrage mit derselben Nummer treffen.
+Heute, Verwaltung, Aufgabeneditor und Optionen halten ihre offenen Dialoge und Systemanfragen
+jeweils im Bildschirmzustand. [PendingRequests](../../app/src/main/java/de/thonktank/autosecretary/presentation/PendingRequests.java)
+behält ihre Reihenfolge. Eine Bestätigung ersetzt ihr Menü am selben Platz. Gleiche Arbeit
+wird beim Einreihen zusammengefasst, die Quittung gilt nur für die konkrete ID. Was als
+gleiche Arbeit zählt und welche Antwort eine Aktion auslösen darf, entscheidet der jeweilige Screen.
+
+[SavedRequests](../../app/src/main/java/de/thonktank/autosecretary/presentation/SavedRequests.java)
+schreibt die Liste nur bei Änderungen ins `SavedStateHandle`. Die Adapter behalten die bisherigen
+Schlüssel, ID-Präfixe und Nutzdaten. Beim Wiederherstellen wird eine höhere offene Nummer
+sofort gesichert. Auch nach Quittierung und erneutem Prozessstart kann eine verspätete
+Antwort dadurch keine neue Anfrage mit derselben Nummer treffen.
 [Wiederherstellungsfälle](../../app/src/test/java/de/thonktank/autosecretary/PresentationStateRobolectricTest.java)
 
 ## Today-Datenfluss

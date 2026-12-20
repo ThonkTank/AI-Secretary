@@ -19,7 +19,6 @@ import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.data.preferences.DisplayPreferences;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
-import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 import de.thonktank.autosecretary.presentation.observable.OptionsInvalidationRouting;
@@ -39,7 +38,6 @@ import de.thonktank.autosecretary.update.presentation.UpdateUiState;
 
 import java.time.LocalTime;
 import java.util.Collections;
-import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -51,8 +49,6 @@ import kotlinx.coroutines.flow.StateFlowKt;
 
 /** Sole state and action owner for options, permission and updater presentation. */
 public final class OptionsViewModel extends ViewModel {
-    private static final String SAVED_REQUESTS = "options_requests";
-    private static final String SAVED_REQUEST_SEQUENCE = "options_request_sequence";
 
     private final UiPreferences preferences;
     private volatile CalendarResult publishedCalendar;
@@ -65,19 +61,16 @@ public final class OptionsViewModel extends ViewModel {
     private final UpdateClock updateClock;
     private final boolean automaticChecks;
     private final Runnable calendarInvalidated;
-    private final SavedStateHandle savedState;
     private final ExecutorService worker;
     private final UpdateExecutor updateWorker;
     private final LatestReadPipeline<PresentationInvalidation, Appearance> appearanceReads;
     private final LatestReadPipeline<PresentationInvalidation, CalendarResult> calendarReads;
-    private final OptionsRequestSavedStateAdapter requestState =
-            new OptionsRequestSavedStateAdapter();
+    private final OptionsRequestSavedStateAdapter requestState;
     private final MutableStateFlow<OptionsScreenState> state;
     private final Object lock = new Object();
     private final Object actionLock = new Object();
     private OptionsScreenState current;
     private VerifiedUpdate verified;
-    private long requestSequence;
     private long workflowGeneration;
     private boolean cleared;
 
@@ -100,17 +93,14 @@ public final class OptionsViewModel extends ViewModel {
         this.updateClock = required(updateClock);
         this.automaticChecks = automaticChecks;
         this.calendarInvalidated = required(calendarInvalidated);
-        this.savedState = required(savedState);
         this.worker = required(worker);
         this.updateWorker = required(updateWorker);
 
         DisplayPreferences display = preferences.displayPreferences();
-        List<OptionsRequest> restored = requestState.decode(savedState.get(SAVED_REQUESTS));
-        Long sequence = savedState.get(SAVED_REQUEST_SEQUENCE);
-        requestSequence = sequence == null ? 0L : sequence;
+        requestState = new OptionsRequestSavedStateAdapter(required(savedState));
+        var restored = requestState.restore();
         UpdateUiState update = UpdateUiState.idle();
         for (OptionsRequest request : restored) {
-            requestSequence = Math.max(requestSequence, sequenceOf(request.id));
             if (request.kind == OptionsRequest.Kind.INSTALL_UPDATE) {
                 verified = request.verified;
                 update = UpdateUiState.ready(request.update);
@@ -120,7 +110,6 @@ public final class OptionsViewModel extends ViewModel {
                 update = UpdateUiState.error(request.errorKind, request.message);
             }
         }
-        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         current = new OptionsScreenState(palette(display, clock.time()), display.themeMode,
                 display.focusStepLimit, display.restTimerDefaultSeconds, display.comboPolicy,
                 CalendarPermissionStatus.UNKNOWN,
@@ -304,8 +293,7 @@ public final class OptionsViewModel extends ViewModel {
             if (request == null || request.kind != OptionsRequest.Kind.UPDATE_AVAILABLE
                     || request.update == null || expected == null
                     || request.update.versionCode != expected.versionCode) return null;
-            publish(current.acknowledge(requestId));
-            persistRequests();
+            publish(current.withRequests(current.requests.acknowledge(requestId)));
             return request.update;
         }
     }
@@ -315,8 +303,7 @@ public final class OptionsViewModel extends ViewModel {
             OptionsRequest request = current.request(requestId);
             if (request == null || request.kind != OptionsRequest.Kind.INSTALL_UPDATE
                     || request.verified == null) return null;
-            publish(current.acknowledge(requestId));
-            persistRequests();
+            publish(current.withRequests(current.requests.acknowledge(requestId)));
             return request.verified;
         }
     }
@@ -389,34 +376,21 @@ public final class OptionsViewModel extends ViewModel {
     }
 
     private void enqueueLocked(OptionsRequest request) {
-        OptionsScreenState next = current.enqueue(request);
-        if (next == current) return;
-        publish(next);
-        persistRequests();
+        publish(current.withRequests(current.requests.enqueue(request)));
     }
 
     private void acknowledge(String requestId) {
-        synchronized (lock) {
-            OptionsScreenState next = current.acknowledge(requestId);
-            if (next == current) return;
-            publish(next);
-            persistRequests();
-        }
+        synchronized (lock) { publish(current.withRequests(current.requests.acknowledge(requestId))); }
     }
 
     private String nextRequestId() {
         synchronized (lock) {
-            requestSequence++;
-            savedState.set(SAVED_REQUEST_SEQUENCE, requestSequence);
-            return "options:" + requestSequence;
+            return requestState.nextId();
         }
     }
 
-    private void persistRequests() {
-        savedState.set(SAVED_REQUESTS, requestState.encode(current.requests));
-    }
-
     private void publish(OptionsScreenState value) {
+        if (current.requests != value.requests) requestState.save(value.requests);
         current = value;
         state.setValue(value);
     }
@@ -432,10 +406,6 @@ public final class OptionsViewModel extends ViewModel {
 
     private static DayPalette palette(DisplayPreferences preferences, LocalTime time) {
         return DayPalette.at(time, DayPalette.Mode.valueOf(preferences.themeMode.name()));
-    }
-
-    private static long sequenceOf(String id) {
-        return RequestSequence.number("options:", id);
     }
 
     @Override protected void onCleared() {

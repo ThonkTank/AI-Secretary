@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.presentation.management;
 
+import de.thonktank.autosecretary.presentation.PendingRequests;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
 
@@ -25,7 +26,6 @@ import de.thonktank.autosecretary.domain.steps.TransferTaskSteps;
 import de.thonktank.autosecretary.domain.steps.StepMoveRequest;
 import de.thonktank.autosecretary.domain.steps.StepTransferResult;
 import de.thonktank.autosecretary.domain.steps.StepSwapRequest;
-import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidation;
@@ -34,7 +34,6 @@ import de.thonktank.autosecretary.presentation.navigation.AppDestination;
 import de.thonktank.autosecretary.presentation.navigation.AppNavigator;
 
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executor;
@@ -53,8 +52,6 @@ public final class TaskManagementViewModel extends ViewModel {
     private final TaskListStateOwner taskList;
 
     private static final String SAVED_PRESENTATION = "all_tasks_filter";
-    private static final String SAVED_REQUESTS = "all_tasks_requests";
-    private static final String SAVED_REQUEST_SEQUENCE = "all_tasks_request_sequence";
 
     private final TaskDefinitions definitions;
     private final MoveScheduleEntry moveSchedule;
@@ -65,14 +62,12 @@ public final class TaskManagementViewModel extends ViewModel {
     private final ExecutorService worker;
     private final LatestReadPipeline<PresentationInvalidation, TaskCatalog> reads;
     private final TaskManagementSavedStateAdapter savedStateAdapter = new TaskManagementSavedStateAdapter();
-    private final TaskManagementRequestSavedStateAdapter requestStateAdapter =
-            new TaskManagementRequestSavedStateAdapter();
+    private final TaskManagementRequestSavedStateAdapter requestState;
     private final MutableStateFlow<TaskManagementScreenState> state;
     private final Set<UiCommand> running = new LinkedHashSet<>();
     private final Object lock = new Object();
     private final Object actionLock = new Object();
     private TaskManagementScreenState current;
-    private long requestSequence;
 
     public TaskManagementViewModel(TaskCatalogQuery catalog, TaskDefinitions definitions, MoveScheduleEntry moveSchedule,
                       TransferTaskSteps transferSteps,
@@ -90,15 +85,10 @@ public final class TaskManagementViewModel extends ViewModel {
         this.worker = worker;
         TaskManagementPresentationState presentation = savedStateAdapter.decode(
                 savedState.get(SAVED_PRESENTATION), taskList.legacyWeekday());
-        List<TaskManagementRequest> requests = requestStateAdapter.decode(
-                savedState.get(SAVED_REQUESTS));
-        Long restoredSequence = savedState.get(SAVED_REQUEST_SEQUENCE);
-        requestSequence = restoredSequence == null ? 0L : restoredSequence;
-        for (TaskManagementRequest request : requests)
-            requestSequence = Math.max(requestSequence, sequenceOf(request.id));
+        requestState = new TaskManagementRequestSavedStateAdapter(savedState);
+        var requests = requestState.restore();
         current = new TaskManagementScreenState(TaskManagementUiState.from(null, presentation), requests);
         state = StateFlowKt.MutableStateFlow(current);
-        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         taskList.bindControls(presentation.filter, presentation.priorityOrder,
                 presentation.mode == TaskManagementUiState.Mode.SORT,
                 (filter, order) -> updatePresentation(p -> p.withFilter(filter).withPriorityOrder(order)));
@@ -269,9 +259,7 @@ public final class TaskManagementViewModel extends ViewModel {
 
     private String nextRequestId() {
         synchronized (lock) {
-            requestSequence++;
-            savedState.set(SAVED_REQUEST_SEQUENCE, requestSequence);
-            return "all-tasks:" + requestSequence;
+            return requestState.nextId();
         }
     }
 
@@ -280,45 +268,30 @@ public final class TaskManagementViewModel extends ViewModel {
     }
 
     private void enqueueRequest(TaskManagementRequest request) {
-        synchronized (lock) {
-            TaskManagementScreenState next = current.enqueue(request);
-            if (next == current) return;
-            current = next;
-            persistRequests();
-            state.setValue(current);
-        }
+        synchronized (lock) { publishRequests(current.requests.enqueue(request)); }
+    }
+
+    private void publishRequests(PendingRequests<TaskManagementRequest> requests) {
+        if (requests == current.requests) return;
+        requestState.save(requests);
+        current = current.withRequests(requests);
+        state.setValue(current);
     }
 
     private void acknowledgeRequest(String requestId) {
-        synchronized (lock) {
-            TaskManagementScreenState next = current.acknowledge(requestId);
-            if (next == current) return;
-            current = next;
-            persistRequests();
-            state.setValue(current);
-        }
+        synchronized (lock) { publishRequests(current.requests.acknowledge(requestId)); }
     }
 
     private void confirmDelete(String requestId) {
         TaskId taskId;
         synchronized (lock) {
-            TaskManagementRequest request = current.request(requestId);
+            TaskManagementRequest request = current.requests.find(requestId);
             if (request == null || request.kind != TaskManagementRequest.Kind.CONFIRM_DELETE
                     || request.taskId == null) return;
             taskId = request.taskId;
-            current = current.acknowledge(requestId);
-            persistRequests();
-            state.setValue(current);
+            publishRequests(current.requests.acknowledge(requestId));
         }
         delete(taskId);
-    }
-
-    private void persistRequests() {
-        savedState.set(SAVED_REQUESTS, requestStateAdapter.encode(current.requests));
-    }
-
-    private static long sequenceOf(String id) {
-        return RequestSequence.number("all-tasks:", id);
     }
 
     @Override public void onCleared() {

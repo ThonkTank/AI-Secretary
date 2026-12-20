@@ -35,7 +35,6 @@ import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
 import de.thonktank.autosecretary.domain.usecase.FlowUseCases;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.DashboardPresenter;
-import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
 import de.thonktank.autosecretary.presentation.navigation.AppNavigator;
@@ -50,7 +49,6 @@ import de.thonktank.autosecretary.timer.TimerSession;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executor;
@@ -62,8 +60,6 @@ import kotlinx.coroutines.flow.StateFlow;
 import kotlinx.coroutines.flow.StateFlowKt;
 
 public final class TodayViewModel extends ViewModel {
-    private static final String SAVED_REQUESTS = "today_requests";
-    private static final String SAVED_REQUEST_SEQUENCE = "today_request_sequence";
     private static final String SAVED_TIMER_PERMISSION_WARNED = "today_timer_permission_warned";
     private final TodayUseCases today;
     @Nullable private final FlowUseCases flows;
@@ -81,8 +77,7 @@ public final class TodayViewModel extends ViewModel {
     private final LatestReadPipeline<PresentationInvalidation, FocusStepLimit> appearanceReads;
     private final RewardEffectQueue rewardQueue = new RewardEffectQueue();
     private final RepetitionInputReducer repetitionInputReducer = new RepetitionInputReducer();
-    private final TodayRequestSavedStateAdapter requestState =
-            new TodayRequestSavedStateAdapter();
+    private final TodayRequestSavedStateAdapter requestState;
     private final MutableStateFlow<TodayScreenState> state;
     private final Object stateLock = new Object();
     private final Object actionLock = new Object();
@@ -94,7 +89,6 @@ public final class TodayViewModel extends ViewModel {
     private TodayScreenState current;
     private LocalDate loadedDate;
     public final TaskListStateOwner taskList;
-    private long requestSequence;
 
     public TodayViewModel(AppContainer container, AppNavigator navigator,
                    SavedStateHandle savedState, ExecutorService worker) {
@@ -153,11 +147,8 @@ public final class TodayViewModel extends ViewModel {
         this.worker = worker;
         this.timers = timers;
         DisplayPreferences display = preferences.displayPreferences();
-        List<TodayRequest> restored = requestState.decode(savedState.get(SAVED_REQUESTS));
-        Long sequence = savedState.get(SAVED_REQUEST_SEQUENCE);
-        requestSequence = sequence == null ? 0L : sequence;
-        for (TodayRequest request : restored)
-            requestSequence = Math.max(requestSequence, sequenceOf(request.id));
+        requestState = new TodayRequestSavedStateAdapter(savedState);
+        var restored = requestState.restore();
         Boolean warned = savedState.get(SAVED_TIMER_PERMISSION_WARNED);
         timerPermissionWarningShown = Boolean.TRUE.equals(warned);
         TodayUiModel initial = TodayUiModel.empty();
@@ -170,7 +161,6 @@ public final class TodayViewModel extends ViewModel {
                 (kind, message) -> enqueue(TodayRequest.feedback(nextRequestId(), kind, message)));
         current = current.withStepDialog(stepDialogs.draft());
         state = StateFlowKt.MutableStateFlow(current);
-        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         todayCoordinator = new TodayCoordinator(initial,
                 this::persistTodayReorder, this::publishTodayFeatureState);
         taskList = new TaskListStateOwner(savedState, todayCoordinator::rebind);
@@ -325,20 +315,20 @@ public final class TodayViewModel extends ViewModel {
     @MainThread public void saveStepDialog() { stepDialogs.save(); }
 
     private void enqueue(TodayRequest request) {
-        synchronized (stateLock) { publish(current.enqueue(request)); }
+        synchronized (stateLock) { publish(current.withRequests(current.requests.enqueue(request))); }
     }
 
     @Nullable private TodayRequest consume(String id, TodayRequest.Kind kind) {
         synchronized (stateLock) {
             TodayRequest request = current.request(id);
             if (request == null || request.kind != kind) return null;
-            publish(current.acknowledge(id));
+            publish(current.withRequests(current.requests.acknowledge(id)));
             return request;
         }
     }
 
     private void acknowledgeRequest(String id) {
-        synchronized (stateLock) { publish(current.acknowledge(id)); }
+        synchronized (stateLock) { publish(current.withRequests(current.requests.acknowledge(id))); }
     }
 
     private void replaceTaskRequest(String id, TodayRequest.Kind currentKind,
@@ -348,20 +338,14 @@ public final class TodayViewModel extends ViewModel {
             if (request == null || request.kind != currentKind) return;
             TodayRequest confirmation = TodayRequest.task(nextRequestId(),
                     nextKind, request.target);
-            publish(current.replace(id, confirmation));
+            publish(current.withRequests(current.requests.replace(id, confirmation)));
         }
     }
 
     private String nextRequestId() {
         synchronized (stateLock) {
-            requestSequence++;
-            savedState.set(SAVED_REQUEST_SEQUENCE, requestSequence);
-            return "today-request-" + requestSequence;
+            return requestState.nextId();
         }
-    }
-
-    private static long sequenceOf(String id) {
-        return RequestSequence.number("today-request-", id);
     }
 
     private void reduceRepetitionInput(TodayAction.Repetition action) {
@@ -610,7 +594,8 @@ public final class TodayViewModel extends ViewModel {
             actions.remove(key);
             TodayRequest request = TodayRequest.feedback(nextRequestId(),
                     TodayRequest.Kind.ERROR, feedback);
-            publish(current.withRunningActions(actions).withLoading(false).enqueue(request));
+            publish(current.withRunningActions(actions).withLoading(false)
+                    .withRequests(current.requests.enqueue(request)));
         }
     }
 
@@ -619,7 +604,7 @@ public final class TodayViewModel extends ViewModel {
         synchronized (stateLock) {
             TodayRequest request = TodayRequest.feedback(nextRequestId(),
                     TodayRequest.Kind.ERROR, texts.text(R.string.error_dashboard_load));
-            publish(current.withLoading(false).enqueue(request));
+            publish(current.withLoading(false).withRequests(current.requests.enqueue(request)));
         }
     }
 
@@ -697,8 +682,8 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private void publish(TodayScreenState value) {
+        if (value.requests != current.requests) requestState.save(value.requests);
         current = value;
-        savedState.set(SAVED_REQUESTS, requestState.encode(value.requests));
         state.setValue(value);
     }
 }
