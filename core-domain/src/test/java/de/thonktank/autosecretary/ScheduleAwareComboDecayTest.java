@@ -225,7 +225,7 @@ public final class ScheduleAwareComboDecayTest {
         final MutableClock clock = new MutableClock(MONDAY);
         final IncrementingIds ids = new IncrementingIds();
         final MaterializeDueOccurrences materialize =
-                new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids);
+                new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids);
         final ApplyComboDecay decay;
 
         Fixture(ComboPolicy policy) {

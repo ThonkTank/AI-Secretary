@@ -212,7 +212,7 @@ public final class TaskEditorFeatureRobolectricTest {
                 null, TaskBoundKind.FOREVER, null, null, null, null, ""));
         repository.stepTemplates.insertTemplates(Collections.singletonList(de.thonktank.autosecretary.testing.StepTestFixtures.template(
                 "interval", id, 0, "Intervall", 0, 2, StepAmount.none(), "")));
-        repository.catalog.putScheduleEntries(Collections.singletonList(new TaskScheduleEntry(
+        repository.catalog.insertScheduleEntries(Collections.singletonList(new TaskScheduleEntry(
                 "schedule", id, TaskSlot.MORNING, 1_024L)));
 
         IllegalStateException failure = assertThrows(IllegalStateException.class,

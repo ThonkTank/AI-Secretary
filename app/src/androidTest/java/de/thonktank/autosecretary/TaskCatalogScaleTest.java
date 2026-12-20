@@ -43,7 +43,7 @@ public final class TaskCatalogScaleTest {
                             false, null, "FOREVER", null, null, null, null, ""));
                     db.stepTemplates().insertTemplates(Collections.singletonList(
                             new TaskStepEntity("step-" + i, id, 0, id)));
-                    db.catalog().putScheduleEntries(Arrays.asList(
+                    db.catalog().insertScheduleEntries(Arrays.asList(
                             new TaskScheduleEntity("evening-" + i, id, "EVENING", i),
                             new TaskScheduleEntity("morning-" + i, id, "MORNING", i)));
                 }

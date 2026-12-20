@@ -5,7 +5,7 @@ import de.thonktank.autosecretary.domain.model.FlowGraphRunRecord;
 import de.thonktank.autosecretary.domain.model.FlowRunSummary;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.TaskReader;
 import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
 import de.thonktank.autosecretary.domain.repository.CapacityReader;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
@@ -20,11 +20,11 @@ import java.util.Set;
 /** Monitor snapshot in queue order. Proposed starts and today's placements belong to the sheets. */
 public final class LoadFlowRuns {
     private final FlowGraphRunRepository runs;
-    private final CatalogRepository catalog;
+    private final TaskReader catalog;
     private final CapacityReader capacities;
     private final TransactionRunner transactions;
 
-    public LoadFlowRuns(FlowGraphRunRepository runs, CatalogRepository catalog,
+    public LoadFlowRuns(FlowGraphRunRepository runs, TaskReader catalog,
                         CapacityReader capacities, TransactionRunner transactions) {
         this.runs = runs;
         this.catalog = catalog;

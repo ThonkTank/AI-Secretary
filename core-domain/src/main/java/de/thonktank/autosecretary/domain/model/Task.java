@@ -93,17 +93,6 @@ public final class Task {
                 estimatedMinutes, deadlineOn, note, priority);
     }
 
-    public Task editDefinition(TaskDefinition definition, long newCatalogOrder) {
-        return editDefinition(definition, newCatalogOrder, calendar.nextDueOn);
-    }
-
-    public Task editDefinition(TaskDefinition definition, long newCatalogOrder, LocalDate nextDueOn) {
-        var edited = TaskCalendar.from(id, kind, definition, nextDueOn, calendar.cadenceAnchorOn);
-        return new Task(edited, definition.title, ongoing, conditionText, conditionDone, archived,
-                lastScheduledOn, lastCompletedOn, newCatalogOrder, hasCompletedOccurrence,
-                definition.estimatedMinutes, definition.deadlineOn, definition.note, priority);
-    }
-
     public Task withCatalogOrder(long newCatalogOrder) { return edit(title, newCatalogOrder); }
 
     public Task withKind(TaskKind value) {

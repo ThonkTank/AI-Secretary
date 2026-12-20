@@ -72,7 +72,7 @@ public final class TaskWritePathTest {
         repository.catalog.insertTask(Task.restore(id, "Alt", Recurrence.DAILY, 1, 0,
                 true, "Abnahme erfolgt", false, false, day, null, null, day, 1024L,
                 false, null, TaskBoundKind.FOREVER, null, null, null, null, ""));
-        repository.catalog.putScheduleEntries(List.of(new TaskScheduleEntry("morning", id, TaskSlot.MORNING, 1024)));
+        repository.catalog.insertScheduleEntries(List.of(new TaskScheduleEntry("morning", id, TaskSlot.MORNING, 1024)));
         TaskDefinition opened = app.catalog.loadAgentTaskCatalog.execute(List.of(id)).get(0).definition;
         app.catalog.saveTaskConfiguration.updateOnce("editor", id, opened, definition("Editor"));
         assertEquals("Abnahme erfolgt", app.catalog.loadTaskCatalog.find(id).task.conditionText);

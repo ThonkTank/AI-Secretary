@@ -1,7 +1,7 @@
 package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.Clock;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.CompletionCatalog;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
@@ -13,7 +13,7 @@ public final class TodayExecution {
     public final OccurrenceCompletionService occurrences;
     public final SettlePreviousPartialOccurrences settlePreviousPartialOccurrences;
 
-    public TodayExecution(CatalogRepository catalog, ExecutionStepRepository steps, OccurrenceRepository today,
+    public TodayExecution(CompletionCatalog catalog, ExecutionStepRepository steps, OccurrenceRepository today,
                           TodayPlacementRepository placements, TransactionRunner transactions,
                           Clock clock, RewardAccounting rewards, FlowProgression flows,
                           StepExecutionService.RestPause restPause) {

@@ -62,12 +62,7 @@ public final class TaskDefinitionMerge {
             case MISSED_OCCURRENCES -> left.missedOccurrenceMode == right.missedOccurrenceMode;
             case STEPS -> left.steps.equals(right.steps);
             case SCHEDULE -> left.primarySlot() == right.primarySlot()
-                    && left.recurrence == right.recurrence && left.intervalDays == right.intervalDays
-                    && left.weekdayMask == right.weekdayMask && left.timeOfDayMask == right.timeOfDayMask
-                    && left.boundKind == right.boundKind && Objects.equals(left.boundUntilOn, right.boundUntilOn)
-                    && Objects.equals(left.boundWeeks, right.boundWeeks)
-                    && (ignoreCount || Objects.equals(left.remainingCount, right.remainingCount))
-                    && Objects.equals(left.deadlineOn, right.deadlineOn);
+                    && left.timeOfDayMask == right.timeOfDayMask && left.sameTiming(right, ignoreCount);
         };
     }
 

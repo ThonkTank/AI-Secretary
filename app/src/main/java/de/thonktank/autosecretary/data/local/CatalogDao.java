@@ -2,9 +2,7 @@ package de.thonktank.autosecretary.data.local;
 
 import androidx.room.Dao;
 import androidx.room.Insert;
-import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
-import androidx.room.Update;
 
 import java.util.List;
 
@@ -21,7 +19,15 @@ public interface CatalogDao {
     List<TaskStepEntity> planningTemplatesFor(List<String> taskIds);
 
     @Insert void insertTask(TaskEntity task);
-    @Update void updateTask(TaskEntity task);
+    @Query("UPDATE tasks SET note=:note WHERE id=:id")
+    void updateNote(String id, String note);
+    @Query("UPDATE tasks SET estimatedMinutes=:minutes WHERE id=:id")
+    void updateEstimate(String id, Integer minutes);
+    @Query("UPDATE tasks SET recurrence=:recurrence, intervalDays=:interval, weekdayMask=:weekdays, "
+            + "nextDueOn=:next, boundKind=:bound, boundUntilOn=:until, boundWeeks=:weeks, "
+            + "remainingCount=:remaining, deadlineOn=:deadline, missedOccurrenceMode=:missed WHERE id=:id")
+    void updateCalendar(String id, String recurrence, int interval, int weekdays, String next,
+                        String bound, String until, Integer weeks, Integer remaining, String deadline, String missed);
     @Query("UPDATE tasks SET conditionDone=:conditionDone, archived=:archived, lastScheduledOn=:scheduled, "
             + "lastCompletedOn=:completed, hasCompletedOccurrence=:hasCompleted WHERE id=:id")
     void updateCompletion(String id, boolean conditionDone, boolean archived, String scheduled,
@@ -86,8 +92,9 @@ public interface CatalogDao {
     List<TaskEntity> tasksFor(List<String> ids);
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1") TaskEntity task(String id);
     @Query("DELETE FROM tasks WHERE id = :id") void deleteTask(String id);
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    void putScheduleEntries(List<TaskScheduleEntity> entries);
+    @Insert void insertScheduleEntries(List<TaskScheduleEntity> entries);
+    @Query("UPDATE task_schedule_entries SET slot=:slot, displayOrder=:rank WHERE id=:id AND taskId=:task")
+    int moveScheduleEntry(String id, String task, String slot, long rank);
     @Query("DELETE FROM task_schedule_entries WHERE id = :id")
     void deleteScheduleEntry(String id);
     @Query("SELECT COALESCE(MAX(displayOrder), 0) FROM task_schedule_entries WHERE slot = :slot")

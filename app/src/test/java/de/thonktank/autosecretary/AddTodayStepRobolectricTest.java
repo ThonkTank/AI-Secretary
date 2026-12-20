@@ -147,7 +147,7 @@ public final class AddTodayStepRobolectricTest {
         Task current = repository.catalog.findTask(task);
         TaskDefinition once = TaskDefinition.basic(current.title, TaskSlot.MORNING,
                 Recurrence.ONCE, 1, 0, List.of("Bestehend"));
-        repository.catalog.updateTask(current.editDefinition(once, current.catalogOrder));
+        repository.catalog.updateCalendar(current.calendar.edit(once, current.calendar.nextDueOn), null);
         assertTrue(cases.today.addTodayStep.loadIfAvailable(occurrenceId).once);
 
         assertTrue(cases.today.addTodayStep.executeOnce("once", occurrenceId,
@@ -203,13 +203,13 @@ public final class AddTodayStepRobolectricTest {
             assertNotNull(cases.today.addTodayStep.loadIfAvailable(occurrenceId));
             Task task = repository.catalog.findTask(taskId);
             if (change.equals("archive")) {
-                repository.catalog.updateTask(task.withOccurrenceState(true,
+                repository.catalog.updateCompletion(task.withOccurrenceState(true,
                         task.lastScheduledOn, task.lastCompletedOn, task.hasCompletedOccurrence));
             } else if (change.equals("condition")) {
                 db.getOpenHelper().getWritableDatabase().execSQL(
                         "UPDATE tasks SET conditionDone=1 WHERE id=?", new Object[]{taskId.value});
             } else {
-                repository.catalog.updateTask(task.withKind(TaskKind.FLOW));
+                db.flowDefinitions().markFlow(taskId.value);
             }
             assertUnavailable(change, occurrenceId);
         }

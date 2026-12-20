@@ -7,14 +7,14 @@ import java.util.*;
 
 /** One save boundary for the dedicated editor. Never edits or cancels an existing execution. */
 public final class SaveFlowGraph {
-    private final CatalogRepository tasks;
+    private final TaskReader tasks;
     private final StepTemplateRepository steps;
     private final CapacityCatalog resources;
     private final FlowGraphDefinitionRepository graphs;
     private final TaskDefinitions taskWriter;
     private final IdGenerator ids;
 
-    public SaveFlowGraph(CatalogRepository tasks, StepTemplateRepository steps, CapacityCatalog resources,
+    public SaveFlowGraph(TaskReader tasks, StepTemplateRepository steps, CapacityCatalog resources,
                         FlowGraphDefinitionRepository graphs,
                         TaskDefinitions taskWriter, IdGenerator ids) {
         this.tasks = tasks; this.steps = steps; this.resources = resources; this.graphs = graphs;
@@ -73,7 +73,7 @@ public final class SaveFlowGraph {
                     null, null, null, null, "", definitions), day);
         } else {
             taskId = oldTask.id;
-            if (!oldTask.title.equals(edit.name)) tasks.renameTask(taskId, edit.name);
+            taskWriter.renameInsideTransaction(oldTask, edit.name);
             definitions = TaskTemplates.edit(steps, taskId, existing, definitions, ids);
         }
         var resolved = FlowCapacityEdit.save(edit, resources, ids);

@@ -9,7 +9,11 @@ import de.thonktank.autosecretary.domain.model.TaskOrdering;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.CatalogReader;
+import de.thonktank.autosecretary.domain.repository.CompletionCatalog;
+import de.thonktank.autosecretary.domain.repository.DefinitionCatalog;
+import de.thonktank.autosecretary.domain.repository.PlanningCatalog;
+import de.thonktank.autosecretary.domain.repository.ScheduleCatalog;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -17,7 +21,8 @@ import java.util.Comparator;
 import java.util.List;
 
 /** Room adapter for tasks, catalog reads and schedules. */
-public final class RoomCatalogRepository implements CatalogRepository {
+public final class RoomCatalogRepository implements CatalogReader, DefinitionCatalog, PlanningCatalog,
+        CompletionCatalog, ScheduleCatalog {
     private final CatalogDao dao;
     private final RoomIdQueries idQueries;
     private final TaskEntityMapper mapper = new TaskEntityMapper();
@@ -28,7 +33,16 @@ public final class RoomCatalogRepository implements CatalogRepository {
     }
 
     @Override public void insertTask(Task task) { dao.insertTask(mapper.toEntity(task)); }
-    @Override public void updateTask(Task task) { dao.updateTask(mapper.toEntity(task)); }
+
+    @Override public void updateNote(TaskId id, String note) { dao.updateNote(id.value, note); }
+    @Override public void updateEstimate(TaskId id, Integer minutes) { dao.updateEstimate(id.value, minutes); }
+    @Override public void updateCalendar(TaskCalendar calendar, LocalDate deadline) {
+        dao.updateCalendar(calendar.id.value, calendar.recurrence.storageCode(), calendar.intervalDays,
+                calendar.weekdayMask, TaskEntityMapper.nextDueText(calendar.nextDueOn),
+                calendar.boundKind.storageCode(), TaskEntityMapper.nullableText(calendar.boundUntilOn),
+                calendar.boundWeeks, calendar.remainingCount, TaskEntityMapper.nullableText(deadline),
+                calendar.missedOccurrenceMode.name());
+    }
 
     @Override public void updateCompletion(Task task) {
         dao.updateCompletion(task.id.value, task.conditionDone, task.archived,
@@ -92,10 +106,16 @@ public final class RoomCatalogRepository implements CatalogRepository {
     }
     @Override public void deleteTask(TaskId id) { dao.deleteTask(id.value); }
 
-    @Override public void putScheduleEntries(List<TaskScheduleEntry> entries) {
+    @Override public void insertScheduleEntries(List<TaskScheduleEntry> entries) {
         List<TaskScheduleEntity> values = new ArrayList<>();
         for (TaskScheduleEntry entry : entries) values.add(mapper.toEntity(entry));
-        if (!values.isEmpty()) dao.putScheduleEntries(values);
+        if (!values.isEmpty()) dao.insertScheduleEntries(values);
+    }
+
+    @Override public void moveScheduleEntries(List<TaskScheduleEntry> entries) {
+        for (var entry : entries)
+            if (dao.moveScheduleEntry(entry.id, entry.taskId.value, entry.slot.storageCode, entry.displayOrder) != 1)
+                throw new IllegalStateException("Missing schedule placement: " + entry.id);
     }
 
     @Override public void deleteScheduleEntry(String id) { dao.deleteScheduleEntry(id); }

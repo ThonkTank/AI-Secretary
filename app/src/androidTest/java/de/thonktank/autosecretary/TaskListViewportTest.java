@@ -90,7 +90,7 @@ public final class TaskListViewportTest {
                 app.database.catalog().insertTask(new TaskEntity(id, activeToday ? target : title,
                         "DAILY", 1, 0, false, "", false, false, activeToday ? due : future,
                         null, null, null, i, false, null, "FOREVER", null, null, null, null, ""));
-                app.database.catalog().putScheduleEntries(Collections.singletonList(
+                app.database.catalog().insertScheduleEntries(Collections.singletonList(
                         new TaskScheduleEntity("am-" + id, id, "MORNING", i)));
                 app.database.stepTemplates().insertTemplates(Collections.singletonList(
                         new TaskStepEntity("step-" + id, id, 0, "Messschritt")));

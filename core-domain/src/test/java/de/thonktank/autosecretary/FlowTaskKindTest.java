@@ -20,9 +20,12 @@ public final class FlowTaskKindTest {
 
     @Test public void flowIdentitySurvivesEveryMetadataCopyWithoutDependingOnStepCount() {
         Task task = Task.create(TaskId.of("flow"), definition("Ablauf"), DATE, 10).withKind(TaskKind.FLOW);
+        var edited = task.calendar.edit(definition("Bearbeitet"), DATE.plusDays(1));
+        assertEquals(TaskKind.FLOW, edited.kind);
+        assertEquals(task.id, edited.id);
+        assertEquals(DATE, edited.cadenceAnchorOn);
+        assertEquals(DATE.plusDays(1), edited.nextDueOn);
         for (Task changed : Arrays.asList(task.edit("Neu", 20), task.withCatalogOrder(30),
-                task.editDefinition(definition("Bearbeitet"), 40),
-                task.editDefinition(definition("Bearbeitet"), 40, DATE.plusDays(1)),
                 task.afterPlanning(DATE.plusDays(2), 1),
                 task.withOccurrenceState(true, DATE, DATE, true),
                 task.closeCondition(DATE), task.reopenCondition())) {

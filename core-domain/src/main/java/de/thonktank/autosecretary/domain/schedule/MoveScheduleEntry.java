@@ -6,7 +6,7 @@ import de.thonktank.autosecretary.domain.model.TaskSchedule;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.ScheduleCatalog;
 import de.thonktank.autosecretary.domain.repository.ScheduleExecutions;
 
 import java.util.ArrayList;
@@ -15,11 +15,11 @@ import java.util.Map;
 
 /** Moves existing placements and reconciles their open executions. */
 public final class MoveScheduleEntry {
-    private final CatalogRepository catalog;
+    private final ScheduleCatalog catalog;
     private final ScheduleExecutions executions;
     private final TransactionRunner transactions;
 
-    public MoveScheduleEntry(CatalogRepository catalog, ScheduleExecutions executions,
+    public MoveScheduleEntry(ScheduleCatalog catalog, ScheduleExecutions executions,
                              TransactionRunner transactions) {
         this.catalog = catalog;
         this.executions = executions;
@@ -61,7 +61,7 @@ public final class MoveScheduleEntry {
 
         TaskSchedule.Mutation mutation = schedule.move(moving.id, targetSlot, beforeId);
         if (!mutation.found) return ScheduleMoveResult.NOT_FOUND;
-        if (!mutation.writes.isEmpty()) catalog.putScheduleEntries(mutation.writes);
+        if (!mutation.writes.isEmpty()) catalog.moveScheduleEntries(mutation.writes);
         if (open != null)
             executions.moveOpenOccurrence(open.id, targetSlot, mutation.schedule.ranks(targetSlot).get(moving.taskId));
         reconcileOpenOrders(mutation.schedule, mutation.sourceSlot, mutation.targetSlot);

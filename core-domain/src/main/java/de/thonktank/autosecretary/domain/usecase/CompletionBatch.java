@@ -5,7 +5,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceKind;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
+import de.thonktank.autosecretary.domain.repository.CompletionCatalog;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
 import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
@@ -77,7 +77,7 @@ final class CompletionBatch {
         if (occurrence.kind != OccurrenceKind.FLOW_STEP) affected.put(task.id, task);
     }
 
-    void projectSchedules(CatalogRepository catalog) {
+    void projectSchedules(CompletionCatalog catalog) {
         if (affected.isEmpty()) return;
         var inputs = today.scheduleInputs(new ArrayList<>(affected.keySet()));
         var schedules = new ScheduleProjector();

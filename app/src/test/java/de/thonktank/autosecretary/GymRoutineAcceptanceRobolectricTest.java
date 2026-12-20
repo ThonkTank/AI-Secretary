@@ -72,7 +72,7 @@ public final class GymRoutineAcceptanceRobolectricTest {
                 null, null, null, null, "", steps);
 
         repository.definitions(clock, ids).create(gym);
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         TodayUiModel dashboard = DashboardTexts.projection(new AndroidUiTextProvider(context)).map(
                 repository.dashboard().execute(TODAY), TODAY);
         FocusTaskUiModel focus = dashboard.focus;
@@ -153,7 +153,7 @@ public final class GymRoutineAcceptanceRobolectricTest {
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", definitions);
         repository.definitions(clock, ids).create(gym);
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
+        new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, ids).execute();
         List<de.thonktank.autosecretary.domain.model.OccurrenceStep> materialized =
                 repository.occurrenceSteps(repository.openOccurrences().get(0).id);
