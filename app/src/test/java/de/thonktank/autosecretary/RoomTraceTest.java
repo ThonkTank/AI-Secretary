@@ -86,4 +86,30 @@ public final class RoomTraceTest {
         assertEquals(6, trace.writesTo("tasks").size());
         assertEquals(List.of("with t as (select 1) select * from t"), trace.readSql());
     }
+
+    @Test public void sqlClassificationUsesOuterVerbAndActualQuotedTarget() {
+        var trace = RoomTrace.allThreads();
+        var reads = List.of(
+                "WITH c AS (SELECT 'UPDATE tasks') SELECT * FROM tasks",
+                "WITH c AS (SELECT 1 /* DELETE FROM tasks */) SELECT * FROM tasks",
+                "WITH c(x) AS (SELECT 1), b(y) AS (SELECT x FROM c) SELECT * FROM b",
+                "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c WHERE x<3) SELECT * FROM c",
+                "WITH c AS (SELECT 'a)'') UPDATE fake') SELECT * FROM c",
+                "WITH c AS (SELECT 1) VALUES (1)");
+        var writes = List.of(
+                "UPDATE \"tasks\" SET note='x'",
+                "INSERT OR REPLACE INTO [tasks] VALUES (1,'x')",
+                "DELETE FROM main.tasks WHERE id=1",
+                "WITH c AS (SELECT 'UPDATE tasks_backup') UPDATE tasks SET note='x'",
+                "/* hello */ UPDATE /* inside */ tasks SET note='x'",
+                "UPDATE OR ABORT tasks SET note='x'",
+                "WITH c AS (SELECT 1) INSERT INTO \"main\".\"tasks\" SELECT 2,'a' FROM c",
+                "WITH c AS (SELECT 1) DELETE FROM tasks WHERE id=2");
+        reads.forEach(sql -> trace.onQuery(sql, List.of()));
+        writes.forEach(sql -> trace.onQuery(sql, List.of()));
+        trace.onQuery("UPDATE tasks_backup SET note='tasks'", List.of());
+        assertEquals(reads, trace.readSql());
+        assertEquals(writes, trace.writesTo("tasks").stream().map(RoomTrace.Statement::sql).toList());
+        assertEquals(1, trace.writesTo("tasks_backup").size());
+    }
 }

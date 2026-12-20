@@ -6,7 +6,9 @@ import androidx.sqlite.db.SimpleSQLiteQuery;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Attach with Runnable::run so the callback sees the caller and the original bindings. */
@@ -68,9 +70,9 @@ public final class RoomTrace implements RoomDatabase.QueryCallback {
     }
 
     public record Statement(String sql, List<?> args) {
-        // Room emits SELECT or WITH for reads. SQLite fixture CTEs also seed rows via INSERT ... SELECT.
-        private static final Pattern WRITE = Pattern.compile(
-                "(?i)\\b(?:(?:INSERT(?:\\s+OR\\s+\\w+)?|REPLACE)\\s+INTO|UPDATE(?:\\s+OR\\s+\\w+)?|DELETE\\s+FROM)\\s+`?(\\w+)");
+        // Only the statement prefix is relevant. Quoted tokens and comments must not supply a verb.
+        private static final Pattern TOKEN = Pattern.compile(
+                "(?s)--[^\\r\\n]*|/\\*.*?\\*/|'(?:''|[^'])*'|\"(?:\"\"|[^\"])*\"|`(?:``|[^`])*`|\\[[^]]*\\]|[\\p{L}\\p{N}_$]+|[^\\s]");
 
         public Statement {
             sql = sql.trim();
@@ -78,17 +80,68 @@ public final class RoomTrace implements RoomDatabase.QueryCallback {
             args = Collections.unmodifiableList(new ArrayList<>(args));
         }
 
-        public boolean isRead() {
-            if (sql.contains("room_table_modification_log")) return false;
-            return sql.regionMatches(true, 0, "SELECT", 0, 6)
-                    || (sql.regionMatches(true, 0, "WITH", 0, 4) && writeTarget() == null);
+        private static String nextToken(Matcher tokens) {
+            while (tokens.find()) {
+                String token = tokens.group();
+                if (!token.startsWith("--") && !token.startsWith("/*")) return token;
+            }
+            return "";
         }
 
-        // Match the DAO and fixture forms above, including a write following the final CTE.
+        /** Find the outer command, not the contents of a CTE, literal or comment. */
+        private static String operation(Matcher tokens) {
+            String verb = nextToken(tokens).toUpperCase(Locale.ROOT);
+            if (!verb.equals("WITH")) return verb;
+            int depth = 0;
+            boolean body = false;
+            for (String token; !(token = nextToken(tokens)).isEmpty();) {
+                if (token.equals("(")) depth++;
+                else if (token.equals(")")) { if (--depth == 0) body = true; }
+                else if (depth == 0) {
+                    if (token.equals(",")) body = false;
+                    else if (body) {
+                        verb = token.toUpperCase(Locale.ROOT);
+                        if (switch (verb) {
+                            case "SELECT", "VALUES", "INSERT", "REPLACE", "UPDATE", "DELETE" -> true;
+                            default -> false;
+                        }) return verb;
+                    }
+                }
+            }
+            return "";
+        }
+
+        public boolean isRead() {
+            if (sql.contains("room_table_modification_log")) return false;
+            String verb = operation(TOKEN.matcher(sql));
+            return verb.equals("SELECT") || verb.equals("VALUES");
+        }
+
         private String writeTarget() {
-            var match = WRITE.matcher(sql);
-            boolean found = sql.regionMatches(true, 0, "WITH", 0, 4) ? match.find() : match.lookingAt();
-            return found ? match.group(1) : null;
+            var tokens = TOKEN.matcher(sql);
+            String verb = operation(tokens);
+            if (!switch (verb) {
+                case "INSERT", "REPLACE", "UPDATE", "DELETE" -> true;
+                default -> false;
+            }) return null;
+            String table = nextToken(tokens);
+            if (table.equalsIgnoreCase("OR")) {
+                nextToken(tokens);
+                table = nextToken(tokens);
+            }
+            if (!verb.equals("UPDATE")) {
+                if (!table.equalsIgnoreCase(verb.equals("DELETE") ? "FROM" : "INTO")) return null;
+                table = nextToken(tokens);
+            }
+            if (nextToken(tokens).equals(".")) table = nextToken(tokens);
+            if (table.isEmpty()) return null;
+            char quote = table.charAt(0);
+            if (quote == '[') return table.substring(1, table.length() - 1);
+            if (quote == '"' || quote == '`' || quote == '\'') {
+                String mark = String.valueOf(quote);
+                return table.substring(1, table.length() - 1).replace(mark + mark, mark);
+            }
+            return table;
         }
 
         public int bindCount() { return args.size(); }
