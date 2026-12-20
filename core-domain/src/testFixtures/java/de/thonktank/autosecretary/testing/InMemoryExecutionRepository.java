@@ -72,8 +72,8 @@ import java.lang.reflect.Proxy;
  * focused schedule/step doubles and cannot reach this aggregate by accident.
  */
 public final class InMemoryExecutionRepository implements OccurrenceRepository, RewardRepository, ComboDecayRepository,
-        CatalogReader, CompletionCatalog, DefinitionCatalog, PlanningCatalog {
-    public final ExecutionStepRepository steps = adapter(ExecutionStepRepository.class);
+        CatalogReader, CompletionCatalog, DefinitionCatalog, PlanningCatalog, ExecutionStepRepository {
+    public final ExecutionStepRepository steps = this;
     public final StepTemplateRepository stepTemplates = adapter(StepTemplateRepository.class);
     public final OccurrenceRepository today = this;
     public final RewardRepository rewards = this;
@@ -484,7 +484,12 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
                 result.add(value);
         return result;
     }
-    public synchronized void insertOccurrenceSteps(List<OccurrenceStep> values) {
+
+    // This fixture has no running graphs.
+    @Override public Set<String> openFlowOfferIds(List<String> runtimeStepIds) { return Set.of(); }
+    @Override public Map<String, OccurrenceStep> openFlowOffers(List<String> runtimeStepIds) { return Map.of(); }
+
+    @Override public synchronized void insertOccurrenceSteps(List<OccurrenceStep> values) {
         Set<String> ids = new HashSet<>();
         for (OccurrenceStep value : values) {
             if (occurrenceSteps.containsKey(value.id) || !ids.add(value.id))
@@ -530,8 +535,9 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
     public synchronized OccurrenceStep findOccurrenceStep(String id) {
         return occurrenceSteps.get(id);
     }
-    public synchronized void updateExecutionProgress(OccurrenceStep before, OccurrenceStep step) {
-        occurrenceSteps.put(step.id, step);
+    @Override public synchronized void updateExecutionProgress(List<OccurrenceStep.ProgressChange> changes) {
+        for (var change : changes)
+            occurrenceSteps.put(change.stepId, change.applyTo(occurrenceSteps.get(change.stepId)));
     }
     public synchronized int nextTemplatePosition(TaskId id) {
         return templates(id).stream().mapToInt(row -> row.position).max().orElse(-1) + 1;

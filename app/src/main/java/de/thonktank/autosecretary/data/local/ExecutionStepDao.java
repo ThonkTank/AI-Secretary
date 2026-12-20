@@ -78,8 +78,8 @@ public interface ExecutionStepDao {
     List<OccurrenceStepEntity> occurrenceStepsFor(List<String> occurrenceIds);
     @Query("SELECT * FROM occurrence_steps WHERE id = :id LIMIT 1")
     OccurrenceStepEntity occurrenceStep(String id);
-    @Query("UPDATE occurrence_steps SET done=:done WHERE id=:stepId")
-    void updateExecutionProgress(String stepId, boolean done);
+    @Query("UPDATE occurrence_steps SET done=:done WHERE id IN (:stepIds) AND done!=:done")
+    void setDone(List<String> stepIds, boolean done);
 
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM occurrence_steps WHERE occurrenceId=:occurrenceId")
     int nextExecutionPosition(String occurrenceId);
@@ -104,6 +104,6 @@ public interface ExecutionStepDao {
     @Query("SELECT * FROM repetition_results WHERE stepId IN (:stepIds) "
             + "ORDER BY stepId, slotIndex")
     List<RepetitionResultEntity> repetitionResultsFor(List<String> stepIds);
-    @Query("DELETE FROM repetition_results WHERE stepId = :stepId AND slotIndex >= :fromIndex")
-    void deleteRepetitionResultsFrom(String stepId, int fromIndex);
+    @Query("DELETE FROM repetition_results WHERE stepId IN (:stepIds) AND slotIndex >= :fromIndex")
+    void deleteRepetitionResultsFrom(List<String> stepIds, int fromIndex);
 }

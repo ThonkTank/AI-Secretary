@@ -281,7 +281,7 @@ public final class TodayPlacementRoomTest {
         var pending = de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(
                 "open", row.id, 1, "Übrig", false);
         repository.steps.insertOccurrenceSteps(List.of(completed, pending));
-        database.steps().updateExecutionProgress(completed.id, false);
+        database.steps().setDone(List.of(completed.id), false);
         var move = mover();
         var kind = TodayPlacement.Kind.OCCURRENCE;
         assertTrue(move.tomorrow(kind, row.id, pending.id));

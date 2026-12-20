@@ -162,6 +162,32 @@ public final class OccurrenceStep {
                 originOccurrenceId, carryForwardReason, flowRunStepId);
     }
 
+    /** Only the completion flag and confirmed prefix can cross the progress write boundary. */
+    public static final class ProgressChange {
+        public final String stepId;
+        public final boolean done;
+        public final List<SetResult> results;
+        private final List<SetResult> previous;
+
+        public ProgressChange(OccurrenceStep before, OccurrenceStep after) {
+            if (!before.id.equals(after.id) || !before.occurrenceId.equals(after.occurrenceId))
+                throw new IllegalArgumentException("Progress cannot change execution identity");
+            stepId = after.id;
+            done = after.done;
+            results = after.results();
+            previous = before.results();
+        }
+
+        public boolean changed(int index) {
+            return index >= previous.size() || !previous.get(index).equals(results.get(index));
+        }
+
+        public OccurrenceStep applyTo(OccurrenceStep stored) {
+            if (!stepId.equals(stored.id)) throw new IllegalArgumentException("Wrong step");
+            return stored.copy(done, results);
+        }
+    }
+
     private List<SetResult> results() {
         return repetitionProgress == null ? Collections.emptyList()
                 : repetitionProgress.results;

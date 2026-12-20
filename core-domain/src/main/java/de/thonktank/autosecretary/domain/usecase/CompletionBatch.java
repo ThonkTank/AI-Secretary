@@ -23,6 +23,7 @@ final class CompletionBatch {
     private final OccurrenceRepository today;
     private final ExecutionStepRepository steps;
     private final CompletionStateMachine states;
+    private final List<OccurrenceStep.ProgressChange> progress = new ArrayList<>();
     private final Map<TaskId, Task> affected = new LinkedHashMap<>();
     final RewardAccounting.Batch accounts;
 
@@ -52,7 +53,7 @@ final class CompletionBatch {
             }
             OccurrenceStep next = input == CompletionInput.FILL_PLANNED && step.repetitionProgress != null
                     ? step.fillPlannedResults() : states.completeStep(occurrence, step);
-            steps.updateExecutionProgress(step, next);
+            progress.add(new OccurrenceStep.ProgressChange(step, next));
             completed.add(next);
             after.add(next);
         }
@@ -77,7 +78,9 @@ final class CompletionBatch {
         if (occurrence.kind != OccurrenceKind.FLOW_STEP) affected.put(task.id, task);
     }
 
-    void projectSchedules(CompletionCatalog catalog) {
+    void finish(CompletionCatalog catalog) {
+        // Harvest uses the final snapshot. Only the outer command needs to persist the steps.
+        if (!progress.isEmpty()) steps.updateExecutionProgress(progress);
         if (affected.isEmpty()) return;
         var inputs = today.scheduleInputs(new ArrayList<>(affected.keySet()));
         var schedules = new ScheduleProjector();
