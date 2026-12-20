@@ -151,7 +151,7 @@ public final class TodayViewModel extends ViewModel {
         var restored = requestState.restore();
         Boolean warned = savedState.get(SAVED_TIMER_PERMISSION_WARNED);
         timerPermissionWarningShown = Boolean.TRUE.equals(warned);
-        TodayUiModel initial = TodayUiModel.empty();
+        TodayUiModel initial = TodayUiModel.empty().select(null, TaskListStateOwner.restoredScope(savedState));
         current = new TodayScreenState(TodayFeatureState.idle(initial), true,
                 Collections.emptySet(), RepetitionInputState.idle(), display.focusStepLimit,
                 timers == null ? TimerManager.Snapshot.empty() : timers.snapshot(),
@@ -202,7 +202,8 @@ public final class TodayViewModel extends ViewModel {
 
     private void updateList(TodayAction.ListAction action) {
         if (action instanceof TodayAction.AddTask) navigator.navigate(AppDestination.newTask());
-        else if (action instanceof TodayAction.ShowOverview) taskList.select(null);
+        else if (action instanceof TodayAction.ShowOverview) taskList.collapse();
+        else if (action instanceof TodayAction.ChooseScope choice) taskList.chooseScope(choice.scope);
         else if (action instanceof TodayAction.SelectTask select) taskList.toggle(select.item.key());
         else if (action instanceof TodayAction.HideTask hide)
             moveTodayItem(hide.item, MoveTodayItem.Action.HIDE);
@@ -613,7 +614,7 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private void publishTodayFeatureState(TodayFeatureState feature) {
-        synchronized (stateLock) { publish(current.withFeature(feature)); }
+        synchronized (stateLock) { publish(current.withFeature(feature, current.loading && loadedDate == null)); }
     }
 
     private void publishAppearance(FocusStepLimit focusStepLimit) {
@@ -658,17 +659,12 @@ public final class TodayViewModel extends ViewModel {
     public static final class Factory implements ViewModelProvider.Factory {
         private final AppContainer container;
         private final AppNavigator navigator;
-        private final Supplier<ExecutorService> workers;
+        private final boolean legacyAll;
 
-        public Factory(AppContainer container, AppNavigator navigator) {
-            this(container, navigator, Executors::newSingleThreadExecutor);
-        }
-
-        Factory(AppContainer container, AppNavigator navigator,
-                Supplier<ExecutorService> workers) {
+        public Factory(AppContainer container, AppNavigator navigator, boolean legacyAll) {
             this.container = container;
             this.navigator = navigator;
-            this.workers = workers;
+            this.legacyAll = legacyAll;
         }
 
         @NonNull @Override @SuppressWarnings("unchecked")
@@ -676,8 +672,9 @@ public final class TodayViewModel extends ViewModel {
                                               @NonNull CreationExtras extras) {
             if (!modelClass.isAssignableFrom(TodayViewModel.class))
                 throw new IllegalArgumentException("Unsupported ViewModel " + modelClass);
-            return (T) new TodayViewModel(container, navigator,
-                    SavedStateHandleSupport.createSavedStateHandle(extras), workers.get());
+            var saved = SavedStateHandleSupport.createSavedStateHandle(extras);
+            TaskListStateOwner.restoreLegacyScope(saved, legacyAll);
+            return (T) new TodayViewModel(container, navigator, saved, Executors.newSingleThreadExecutor());
         }
     }
 

@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import static org.junit.Assert.*;
 
 import java.time.LocalDate;
@@ -176,8 +177,8 @@ public final class DashboardRewardProjectionTest {
 
         String key = day.openTasks.get(0).key();
         var catalog = TaskListCatalog.empty();
-        var todayHeader = TaskListProjection.header(day, catalog, false, key);
-        var allHeader = TaskListProjection.header(day, catalog, true, key);
+        var todayHeader = TaskListProjection.header(day, catalog, key);
+        var allHeader = TaskListProjection.header(day.select(null, TaskListScope.ALL), catalog, key);
         assertSame(visible.get(0).activeAction, todayHeader.singleFlowAction);
         assertEquals("Jetzt", todayHeader.singleFlowAction.stepId);
         assertNull(allHeader.singleFlowAction);

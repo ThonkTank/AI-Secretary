@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.presentation.management;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
@@ -128,11 +129,11 @@ public final class TaskManagementUiStateTest {
                 List.of(execution), List.of(), List.of()).withCalendar(List.of(event));
 
         for (TaskManagementUiState state : List.of(sorted, sorted.withMode(TaskManagementUiState.Mode.LIST))) {
-            var todayRows = TaskListProjection.rows(today, state.listCatalog, false, false);
+            var todayRows = TaskListProjection.rows(today, state.listCatalog, false);
             assertEquals(2, todayRows.size());
             assertTrue(todayRows.stream().anyMatch(row -> row instanceof TaskListProjection.Execution e && e.task == execution));
             assertTrue(todayRows.stream().anyMatch(row -> row instanceof TaskListProjection.Calendar c && c.event == event));
-            var allRows = TaskListProjection.rows(today, state.listCatalog, true, false);
+            var allRows = TaskListProjection.rows(today.select(null, TaskListScope.ALL), state.listCatalog, false);
             assertEquals(3, allRows.size());
             assertTrue(allRows.stream().anyMatch(row -> row instanceof TaskListProjection.Execution e && e.task == execution));
             assertEquals(2, allRows.stream().filter(row -> row instanceof TaskListProjection.Template t
@@ -220,7 +221,7 @@ public final class TaskManagementUiStateTest {
         var refreshed = filtered.withCatalog(new TaskCatalog(List.of()));
         assertTrue(refreshed.tasks.isEmpty());
         assertTrue(refreshed.schedule.isEmpty());
-        assertTrue(TaskListProjection.rows(TodayUiModel.empty(), refreshed.listCatalog, true, true).isEmpty());
+        assertTrue(TaskListProjection.rows(TodayUiModel.empty().select(null, TaskListScope.ALL), refreshed.listCatalog, true).isEmpty());
         assertEquals(2, filtered.tasks.size());
     }
 
@@ -230,12 +231,12 @@ public final class TaskManagementUiStateTest {
                 "Gym", TaskSlot.MIDDAY, true, false);
         var today = TodayUiModel.overview(new XpProgress(0), List.of(), List.of(),
                 List.of(execution(target)), List.of(), List.of());
-        var rows = TaskListProjection.rows(today, state.listCatalog, false, true);
+        var rows = TaskListProjection.rows(today, state.listCatalog, true);
         assertSame(state.tasks.get(0).task, rows.get(0).orderingTask());
         assertTrue(rows.get(0) instanceof TaskListProjection.Execution);
         var filtered = state.withQuery("Gym");
-        assertTrue(TaskListProjection.rows(today, filtered.listCatalog, false, true).isEmpty());
-        assertEquals(2, TaskListProjection.rows(today, filtered.listCatalog, true, true).size());
+        assertTrue(TaskListProjection.rows(today, filtered.listCatalog, true).isEmpty());
+        assertEquals(2, TaskListProjection.rows(today.select(null, TaskListScope.ALL), filtered.listCatalog, true).size());
     }
 
     private static TaskCatalog catalog() {

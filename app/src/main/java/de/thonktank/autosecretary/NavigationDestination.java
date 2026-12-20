@@ -1,11 +1,10 @@
 package de.thonktank.autosecretary;
 
 public enum NavigationDestination {
-    TODAY,
-    ALL_TASKS,
+    TASK_LIST,
     ASSISTANT,
     OPTIONS,
     MANAGEMENT;
 
-    public boolean isTaskList() { return this == TODAY || this == ALL_TASKS; }
+    public boolean isTaskList() { return this == TASK_LIST; }
 }

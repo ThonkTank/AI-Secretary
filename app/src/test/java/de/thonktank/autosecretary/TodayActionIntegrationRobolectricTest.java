@@ -1460,7 +1460,7 @@ public final class TodayActionIntegrationRobolectricTest {
         database.getInvalidationTracker().refreshVersionsSync();
         assertFalse(viewModel.state().getValue().loading);
         assertTrue(viewModel.state().getValue().requests.toString(), viewModel.state().getValue().requests.isEmpty());
-        renderer.render(new AppShellScreenState(NavigationDestination.TODAY,
+        renderer.render(new AppShellScreenState(NavigationDestination.TASK_LIST,
                 DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT)), viewModel.state().getValue(), null, null);
     }
     private void title(String title) {

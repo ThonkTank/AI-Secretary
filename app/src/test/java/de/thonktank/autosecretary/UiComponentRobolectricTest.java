@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
 
 import de.thonktank.autosecretary.ui.today.*;
@@ -85,6 +86,32 @@ public final class UiComponentRobolectricTest {
         }
     }
 
+    @Test public void newScopeSurvivesLegacyShellReplay() {
+        var checkpoint = new android.os.Bundle();
+        try (var old = Robolectric.buildActivity(androidx.activity.ComponentActivity.class).setup()) {
+            var shell = new ViewModelProvider(old.get()).get("androidx.lifecycle.ViewModelProvider.DefaultKey:"
+                    + "de.thonktank.autosecretary.presentation.shell.AppShellViewModel", LegacyModel.class);
+            shell.saved.set("shell_navigation", "ALL_TASKS");
+            old.pause().saveInstanceState(checkpoint).stop();
+        }
+        var updated = new android.os.Bundle();
+        try (var restored = Robolectric.buildActivity(MainActivity.class)) {
+            var activity = restored.create(checkpoint).start().restoreInstanceState(checkpoint).resume().get();
+            var provider = new ViewModelProvider(activity);
+            var shell = provider.get(de.thonktank.autosecretary.presentation.shell.AppShellViewModel.class);
+            var today = provider.get(de.thonktank.autosecretary.presentation.today.TodayViewModel.class);
+            assertEquals(NavigationDestination.TASK_LIST, shell.state().getValue().navigation);
+            assertEquals(TaskListScope.ALL, today.state().getValue().today().scope);
+            today.dispatch(new TodayAction.ChooseScope(TaskListScope.TODAY));
+            restored.pause().saveInstanceState(updated).stop();
+        }
+        try (var reopened = Robolectric.buildActivity(MainActivity.class)) {
+            var activity = reopened.create(updated).start().restoreInstanceState(updated).resume().get();
+            var today = new ViewModelProvider(activity).get(de.thonktank.autosecretary.presentation.today.TodayViewModel.class);
+            assertEquals(TaskListScope.TODAY, today.state().getValue().today().scope);
+        }
+    }
+
     /** A pre-rename activity checkpoint uses AndroidX's original default ViewModel keys. */
     @Test public void processRestoreImportsLegacyListScopeFiltersAndPendingManagementConfirmation() {
         var checkpoint = new android.os.Bundle();
@@ -117,10 +144,10 @@ public final class UiComponentRobolectricTest {
         try (var restored = Robolectric.buildActivity(MainActivity.class)) {
             var activity = restored.create(checkpoint).start().restoreInstanceState(checkpoint).resume().get();
             var provider = new ViewModelProvider(activity);
-            var list = provider.get(de.thonktank.autosecretary.presentation.today.TodayViewModel.class).taskList;
+            var today = provider.get(de.thonktank.autosecretary.presentation.today.TodayViewModel.class);
             var management = provider.get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class);
             var state = management.state().getValue();
-            assertEquals(NavigationDestination.ALL_TASKS, list.destination());
+            assertEquals(TaskListScope.ALL, today.state().getValue().today().scope);
             assertEquals("Gym", state.content.query);
             assertEquals(TaskListFilter.Status.ALL, state.content.status);
             assertEquals(Boolean.FALSE, state.content.presentation.priorityOrder);
@@ -129,17 +156,17 @@ public final class UiComponentRobolectricTest {
             management.dispatch(TaskManagementAction.acknowledgeRequest("all-tasks:42"));
             management.dispatch(TaskManagementAction.deleteRequested(TaskId.of("next"), "Nächste"));
             assertEquals("all-tasks:43", management.state().getValue().requests.get(0).id);
-            list.setControls(state.content.filter.withQuery("Routine"), true);
+            today.taskList.setControls(state.content.filter.withQuery("Routine"), true);
             restored.pause().saveInstanceState(currentCheckpoint).stop();
         }
         try (var reopened = Robolectric.buildActivity(MainActivity.class)) {
             var activity = reopened.create(currentCheckpoint).start().restoreInstanceState(currentCheckpoint)
                     .resume().get();
             var provider = new ViewModelProvider(activity);
-            var list = provider.get(de.thonktank.autosecretary.presentation.today.TodayViewModel.class).taskList;
+            var today = provider.get(de.thonktank.autosecretary.presentation.today.TodayViewModel.class);
             var state = provider.get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class)
                     .state().getValue();
-            assertEquals(NavigationDestination.ALL_TASKS, list.destination());
+            assertEquals(TaskListScope.ALL, today.state().getValue().today().scope);
             assertEquals("Routine", state.content.query);
             assertEquals(TaskListFilter.Status.ALL, state.content.status);
             assertEquals(Boolean.TRUE, state.content.presentation.priorityOrder);
@@ -328,13 +355,13 @@ public final class UiComponentRobolectricTest {
         DayPalette morning = DayPalette.at(LocalTime.of(8, 0), DayPalette.Mode.AUTO);
         de.thonktank.autosecretary.presentation.today.TodayScreenState first = state();
 
-        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, morning),
+        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TASK_LIST, morning),
                 first, TaskManagementUiState.empty(), options(morning));
         View focus = content.findViewById(R.id.dashboard_focus);
         focus.setFocusableInTouchMode(true);
         focus.requestFocus();
 
-        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY,
+        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TASK_LIST,
                         DayPalette.at(LocalTime.of(8, 1), DayPalette.Mode.AUTO)),
                 state(), TaskManagementUiState.empty(), options(morning));
 
@@ -442,8 +469,8 @@ public final class UiComponentRobolectricTest {
                 order.set(priority);
             });
             activity.setContentView(controls);
-            controls.bind(false, null, TaskListFilter.defaults(),
-                    DayPalette.at(java.time.LocalTime.NOON, DayPalette.Mode.AUTO), all::set, () -> {});
+            controls.bind(TaskListScope.TODAY, null, TaskListFilter.defaults(),
+                    DayPalette.at(java.time.LocalTime.NOON, DayPalette.Mode.AUTO), scope -> all.set(scope == TaskListScope.ALL), () -> {});
             controls.findViewById(R.id.task_list_filter).performClick();
             AlertDialog draft = ShadowAlertDialog.getLatestAlertDialog();
             draft.<android.widget.EditText>findViewById(R.id.task_filter_query).setText("Gym");
@@ -488,7 +515,7 @@ public final class UiComponentRobolectricTest {
             down.recycle();
             up.recycle();
             ShadowLooper.idleMainLooper();
-            assertEquals(NavigationDestination.TODAY, clicked.get());
+            assertEquals(NavigationDestination.TASK_LIST, clicked.get());
         }
     }
 

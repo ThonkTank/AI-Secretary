@@ -108,6 +108,7 @@ public final class TaskListViewportTest {
             });
         });
         assertTrue("Katalog geladen", ready.await(45, TimeUnit.SECONDS));
+        View originalTimeline = activity.findViewById(R.id.dashboard_timeline);
         var drawn = new CountDownLatch(1);
         var mounted = new AtomicInteger();
         var viewportDp = new AtomicInteger();
@@ -137,6 +138,8 @@ public final class TaskListViewportTest {
         start.set(SystemClock.elapsedRealtime());
         device.click(tab.centerX(), tab.centerY());
         assertTrue("Erster bedienbarer Listenframe", drawn.await(90, TimeUnit.SECONDS));
+        assertNotNull(originalTimeline);
+        assertSame(originalTimeline, activity.findViewById(R.id.dashboard_timeline));
         android.util.Log.i("TaskListViewport", "rows=" + SIZE + " mounted=" + mounted.get()
                 + " firstFrameMs=" + elapsed.get());
         assertTrue("mounted rows: " + mounted, mounted.get() <= 4 * (viewportDp.get() / 48 + 1));

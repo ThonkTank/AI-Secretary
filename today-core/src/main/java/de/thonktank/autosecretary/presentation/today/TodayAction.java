@@ -8,6 +8,10 @@ import java.util.List;
 public sealed interface TodayAction {
     sealed interface ListAction extends TodayAction {}
     final class AddTask implements ListAction {}
+    final class ChooseScope implements ListAction {
+        public final TaskListScope scope;
+        public ChooseScope(TaskListScope scope) { this.scope = java.util.Objects.requireNonNull(scope); }
+    }
     final class ShowOverview implements ListAction {}
     abstract sealed class ItemAction implements ListAction {
         public final TodayItemTarget item;

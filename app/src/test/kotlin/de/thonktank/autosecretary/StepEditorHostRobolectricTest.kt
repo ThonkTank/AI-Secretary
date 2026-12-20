@@ -122,7 +122,7 @@ class StepEditorHostRobolectricTest {
                     !outsideToday.isShowing && state().firstRequest() == null
                 }
 
-                compose.runOnIdle { shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.TODAY)) }
+                compose.runOnIdle { shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.TASK_LIST)) }
                 val returnedNote = stepEditorWindow()
                 assertEquals("Entwurf", noteDraft().text)
                 compose.runOnIdle { viewModel.dispatch(TodayAction.RequestClose("task", "Aufgabe")) }

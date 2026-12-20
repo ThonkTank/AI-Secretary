@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 
@@ -41,7 +42,7 @@ final class FocusTaskFixtures {
     static TodayUiModel focused(FocusTaskUiModel task) {
         var item = open(task);
         return TodayUiModel.overview(new XpProgress(0), List.of(), List.of(),
-                List.of(), List.of(), List.of(item)).select(item.key(), true);
+                List.of(), List.of(), List.of(item)).select(item.key(), TaskListScope.ALL);
     }
 
     static final class Builder {

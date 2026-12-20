@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.today.CalendarEventSnapshot;
 
@@ -165,7 +166,7 @@ public final class DashboardCharacterizationTest {
                 List.of(FocusTaskFixtures.open(DashboardFixtures.recurringTask()),
                         FocusTaskFixtures.open(DashboardFixtures.ongoingTask())), List.of(), List.of());
         DayPalette palette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.AUTO);
-        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette),
+        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TASK_LIST, palette),
                 TodayScreenStateFixtures.today(dashboardState.withCalendar(events)),
                 TaskManagementUiState.empty(), options(palette));
 
@@ -200,6 +201,46 @@ public final class DashboardCharacterizationTest {
                         de.thonktank.autosecretary.presentation.today.TodayAction.UndoOccurrence.class).occurrenceId);
     }
 
+    @Test public void changingScopeRetainsTimelineAndUpdatesSelectionMenuAndHistoryTogether() {
+        Context context = ApplicationProvider.getApplicationContext();
+        var scroll = new ScrollView(context);
+        var content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(content);
+        var recorded = new TodayActionRecorder();
+        var renderer = new DashboardRenderer(context, scroll, content, recorded, action -> {},
+                "test", new RewardAnchorRegistry(), action -> {}, (filter, order) -> {});
+        var palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);
+        var shell = TodayScreenStateFixtures.shell(NavigationDestination.TASK_LIST, palette);
+        var open = new TodayUiModel.OpenTask(FocusTaskFixtures.task("task", "Routine").occurrence("id").build());
+        var full = new TodayUiModel.OpenTask(FocusTaskFixtures.task("task", "Routine").occurrence("id")
+                .steps(List.of(FocusTaskFixtures.simpleStep("held", "Morgen", false))).build());
+        var day = TodayUiModel.overview(new XpProgress(0), List.of(DashboardFixtures.completedTodayTask()),
+                List.of(), List.of(open), List.of(), List.of(full)).select(open.key());
+        var catalog = TaskManagementUiState.empty();
+        renderer.render(shell, TodayScreenStateFixtures.today(day), catalog, options(palette));
+        View timeline = content.findViewById(R.id.dashboard_timeline);
+        View all = content.findViewById(R.id.navigation_all_tasks);
+        View history = content.findViewById(R.id.dashboard_completed_today_toggle);
+        assertTrue(history.performClick());
+        assertTrue(history.isSelected());
+        assertEquals(R.string.action_complete, renderer.taskHeader(open.key()).right.label());
+        assertTrue(all.performClick());
+        var scope = recorded.lastToday(TodayAction.ChooseScope.class).scope;
+        assertEquals(TaskListScope.ALL, scope);
+        var selected = day.select(open.key(), scope);
+        renderer.render(shell, TodayScreenStateFixtures.today(selected), catalog, options(palette));
+        assertSame(timeline, content.findViewById(R.id.dashboard_timeline));
+        assertTrue(all.isSelected());
+        assertFalse(history.isSelected());
+        assertSame(full.detail, selected.focus);
+        assertEquals(R.string.today_end_day, renderer.taskHeader(open.key()).right.label());
+        renderer.render(shell, TodayScreenStateFixtures.today(day), catalog, options(palette));
+        assertSame(timeline, content.findViewById(R.id.dashboard_timeline));
+        assertFalse(all.isSelected());
+        assertEquals(R.string.action_complete, renderer.taskHeader(open.key()).right.label());
+    }
+
     @Test public void tenTimerTicksUpdateTheOpenStepWithoutRebuildingTheLargeList() {
         var context = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup().get();
         ScrollView scroll = new ScrollView(context);
@@ -219,7 +260,7 @@ public final class DashboardCharacterizationTest {
         var day = TodayScreenStateFixtures.today(TodayUiModel.overview(new XpProgress(0),
                 List.of(), List.of(), entries, List.of(), List.of()).select(focus.actionTarget.item.key()));
         var palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);
-        var shell = TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette);
+        var shell = TodayScreenStateFixtures.shell(NavigationDestination.TASK_LIST, palette);
         var catalog = TaskManagementUiState.empty();
         var timer = new TimerSession("timer", "step-2", "Anziehen", TimerSession.Kind.DURATION,
                 TimerSession.State.RUNNING, 60, 60000, 60000, 60000, 1, false, 7);
@@ -292,7 +333,7 @@ public final class DashboardCharacterizationTest {
                 List.of(), List.of(), List.of(), List.of());
         DayPalette palette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.AUTO);
 
-        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette),
+        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TASK_LIST, palette),
                 TodayScreenStateFixtures.today(today.withCalendar(Collections.emptyList())),
                 TaskManagementUiState.empty(), options(palette));
 

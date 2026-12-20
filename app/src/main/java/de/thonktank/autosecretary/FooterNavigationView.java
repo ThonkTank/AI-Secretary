@@ -24,7 +24,7 @@ public final class FooterNavigationView extends LinearLayout {
         setGravity(Gravity.CENTER);
         setBottomInset(0);
 
-        addTab(NavigationDestination.TODAY, R.id.navigation_today, R.string.task_list_name, R.drawable.nav_tasks, navigate);
+        addTab(NavigationDestination.TASK_LIST, R.id.navigation_today, R.string.task_list_name, R.drawable.nav_tasks, navigate);
         addTab(NavigationDestination.ASSISTANT, R.id.navigation_assistant, R.string.nav_assistant, R.drawable.nav_chat, navigate);
         addTab(NavigationDestination.OPTIONS, R.id.navigation_options, R.string.nav_options, R.drawable.nav_options, navigate);
     }
@@ -83,8 +83,8 @@ public final class FooterNavigationView extends LinearLayout {
         setBackgroundColor(palette.leaf1);
         dividerColor = palette.leaf1Edge;
         indicatorColor = ColorUtils.blendARGB(palette.leaf1, palette.ink2, .12f);
-        NavigationDestination active = selected.isTaskList() || selected == NavigationDestination.MANAGEMENT
-                ? NavigationDestination.TODAY : selected;
+        NavigationDestination active = selected == NavigationDestination.MANAGEMENT
+                ? NavigationDestination.TASK_LIST : selected;
         for (int index = 0; index < getChildCount(); index++) {
             TextView tab = (TextView) getChildAt(index);
             boolean current = tab.getTag() == active;

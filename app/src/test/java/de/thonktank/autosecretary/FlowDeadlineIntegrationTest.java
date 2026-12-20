@@ -167,7 +167,7 @@ public final class FlowDeadlineIntegrationTest {
         ShadowLooper.idleMainLooper();
         assertFalse(model.state().getValue().loading);
         assertTrue(model.state().getValue().requests.toString(), model.state().getValue().requests.isEmpty());
-        renderer.render(new AppShellScreenState(NavigationDestination.TODAY,
+        renderer.render(new AppShellScreenState(NavigationDestination.TASK_LIST,
                 DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT)), model.state().getValue(), null, null);
         scroll.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY));

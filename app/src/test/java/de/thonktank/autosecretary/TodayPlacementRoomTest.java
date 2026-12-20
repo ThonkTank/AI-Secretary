@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import static org.junit.Assert.*;
 import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
@@ -666,7 +667,7 @@ public final class TodayPlacementRoomTest {
                 var overview = new TodayOverviewView(host.get(), actions, new RewardAnchorRegistry());
                 host.get().setContentView(overview);
                 overview.bind(overviewModel, DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO),
-                        TaskListCatalog.empty(), false, false, action -> {});
+                        TaskListCatalog.empty(), false, action -> {});
                 org.robolectric.shadows.ShadowLooper.idleMainLooper();
                 var header = firstView(overview, SwipeHeader.class);
                 assertNotNull(header);
@@ -690,8 +691,8 @@ public final class TodayPlacementRoomTest {
             var actions = new TodayActionRecorder();
             var overview = new TodayOverviewView(host.get(), actions, new RewardAnchorRegistry());
             host.get().setContentView(overview);
-            overview.bind(model, DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO),
-                    TaskListCatalog.empty(), all, false, action -> {});
+            overview.bind(model.select(null, all ? TaskListScope.ALL : TaskListScope.TODAY),
+                    DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO), TaskListCatalog.empty(), false, action -> {});
             org.robolectric.shadows.ShadowLooper.idleMainLooper();
             var vessel = firstView(overview, XpVesselView.class);
             var header = firstView(overview, SwipeHeader.class);

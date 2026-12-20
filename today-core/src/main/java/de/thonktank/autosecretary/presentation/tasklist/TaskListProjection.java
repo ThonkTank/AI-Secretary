@@ -3,6 +3,7 @@ package de.thonktank.autosecretary.presentation.tasklist;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskPriority;
 import de.thonktank.autosecretary.presentation.today.CalendarEventSnapshot;
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import java.util.ArrayList;
@@ -18,36 +19,37 @@ public final class TaskListProjection {
     private final List<TodayUiModel.OpenTask> executions;
     private final List<CalendarEventSnapshot> calendar;
     private final TaskListCatalog catalog;
-    private final boolean all;
+    private final TaskListScope scope;
     private final boolean priority;
     public final List<Row> rows;
     public final int taskCount;
 
-    public TaskListProjection(TodayUiModel day, TaskListCatalog catalog, boolean all, boolean priority) {
+    public TaskListProjection(TodayUiModel day, TaskListCatalog catalog, boolean priority) {
         executions = day.openTasks;
         calendar = day.calendar;
         this.catalog = catalog;
-        this.all = all;
+        scope = day.scope;
         this.priority = priority;
-        rows = rows(day, catalog, all, priority);
+        rows = rows(day, catalog, priority);
         taskCount = (int) rows.stream().filter(row -> row.key != null).count();
     }
 
     /** Resolve menu actions against the filtered list even when the row is outside the viewport. */
-    public static TimelineTaskUiModel header(TodayUiModel day, TaskListCatalog catalog, boolean all, String key) {
-        var task = day.execution(key, all);
+    public static TimelineTaskUiModel header(TodayUiModel day, TaskListCatalog catalog, String key) {
+        var task = day.execution(key, day.scope);
         if (task == null || (catalog != null && !catalog.includes(catalog.definition(task.row.actionTarget))))
             return null;
         return task.row;
     }
 
-    public boolean matches(TodayUiModel day, TaskListCatalog catalog, boolean all, boolean priority) {
-        return executions == day.openTasks && this.catalog == catalog && this.all == all && this.priority == priority
-                && (!showsCalendar(catalog, all, priority) || calendar == day.calendar);
+    public boolean matches(TodayUiModel day, TaskListCatalog catalog, boolean priority) {
+        return executions == day.openTasks && this.catalog == catalog && scope == day.scope
+                && this.priority == priority
+                && (!showsCalendar(catalog, scope, priority) || calendar == day.calendar);
     }
 
-    private static boolean showsCalendar(TaskListCatalog catalog, boolean all, boolean priority) {
-        return !all && !priority && (catalog == null || !catalog.filtered);
+    private static boolean showsCalendar(TaskListCatalog catalog, TaskListScope scope, boolean priority) {
+        return scope == TaskListScope.TODAY && !priority && (catalog == null || !catalog.filtered);
     }
 
     public abstract static class Row {
@@ -95,28 +97,29 @@ public final class TaskListProjection {
         }
     }
 
-    public static List<Row> rows(TodayUiModel today, TaskListCatalog catalog, boolean all, boolean priority) {
+    public static List<Row> rows(TodayUiModel today, TaskListCatalog catalog, boolean priority) {
+        boolean all = today.scope == TaskListScope.ALL;
         if (catalog == null) catalog = TaskListCatalog.empty();
         // Qualify repeated executions before filtering. A full version of a Today row counts only once.
         var counts = new HashMap<String, Integer>();
         for (var task : today.openTasks) counts.merge(task.row.taskId, 1, Integer::sum);
         var extra = new ArrayList<TodayUiModel.OpenTask>();
         if (all) for (var task : today.otherTasks) {
-            if (today.execution(task.key(), false) != null) continue;
+            if (today.execution(task.key(), TaskListScope.TODAY) != null) continue;
             extra.add(task);
             counts.merge(task.row.taskId, 1, Integer::sum);
         }
 
         Set<TaskListCatalog.Placement> represented = new HashSet<>();
         List<Row> rows = new ArrayList<>();
-        List<CalendarEventSnapshot> events = showsCalendar(catalog, all, priority)
+        List<CalendarEventSnapshot> events = showsCalendar(catalog, today.scope, priority)
                 ? today.calendar : Collections.emptyList();
         int next = 0;
         for (var item : today.openTasks) {
             // Preserve manual order. Events precede the first matching or later slot, including ties.
             while (next < events.size() && events.get(next).minuteOfDay <= item.row.slot.anchorMinute)
                 rows.add(new Calendar(events.get(next++)));
-            var task = all ? today.execution(item.key(), true) : item;
+            var task = all ? today.execution(item.key(), today.scope) : item;
             add(rows, represented, catalog, task, true, counts.get(task.row.taskId) > 1);
         }
         while (next < events.size()) rows.add(new Calendar(events.get(next++)));

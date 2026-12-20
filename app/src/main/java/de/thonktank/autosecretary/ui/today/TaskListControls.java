@@ -17,7 +17,7 @@ import de.thonktank.autosecretary.*;
 import de.thonktank.autosecretary.presentation.management.*;
 import java.util.function.Consumer;
 import java.util.function.BiConsumer;
-import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner;
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 
 public final class TaskListControls extends LinearLayout {
     private final UiStyle style;
@@ -59,9 +59,10 @@ public final class TaskListControls extends LinearLayout {
         return button;
     }
 
-    public void bind(boolean all, Boolean orderOverride, TaskListFilter state, DayPalette palette,
-                     Consumer<Boolean> selectScope, Runnable openManagement) {
-        boolean priority = TaskListStateOwner.priorityFor(all, orderOverride);
+    public void bind(TaskListScope scope, Boolean orderOverride, TaskListFilter state, DayPalette palette,
+                     Consumer<TaskListScope> selectScope, Runnable openManagement) {
+        boolean priority = scope.priorityFor(orderOverride);
+        boolean all = scope == TaskListScope.ALL;
         setGravity(Gravity.BOTTOM);
         filter.setBackground(new android.graphics.drawable.InsetDrawable(style.pill(getContext().getColor(R.color.journal_canopy_surface), 12), 0, style.dp(5), 0, style.dp(5)));
         for (TextView tab : new TextView[]{today, allTasks}) {
@@ -76,7 +77,7 @@ public final class TaskListControls extends LinearLayout {
             tab.setOnClickListener(v -> {
                 if (!targetAll && state.status != TaskListFilter.Status.ACTIVE)
                     apply.accept(state.withStatus(TaskListFilter.Status.ACTIVE), orderOverride);
-                if (!active) selectScope.accept(targetAll);
+                if (!active) selectScope.accept(targetAll ? TaskListScope.ALL : TaskListScope.TODAY);
             });
         }
         filter.setPadding(style.dp(12), 0, style.dp(12), 0);
@@ -84,12 +85,13 @@ public final class TaskListControls extends LinearLayout {
         filter.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(getContext().getColor(R.color.journal_canopy_ink)));
         boolean filtered = state.active() || priority != all;
         filter.setText(filtered ? R.string.journal_filter_active : R.string.task_list_filter);
-        filter.setOnClickListener(v -> showFilter(all, orderOverride, state, palette, selectScope, openManagement));
+        filter.setOnClickListener(v -> showFilter(scope, orderOverride, state, palette, selectScope, openManagement));
     }
 
-    private void showFilter(boolean all, Boolean orderOverride, TaskListFilter state, DayPalette palette,
-                            Consumer<Boolean> selectScope, Runnable openManagement) {
-        boolean priority = TaskListStateOwner.priorityFor(all, orderOverride);
+    private void showFilter(TaskListScope scope, Boolean orderOverride, TaskListFilter state, DayPalette palette,
+                            Consumer<TaskListScope> selectScope, Runnable openManagement) {
+        boolean priority = scope.priorityFor(orderOverride);
+        boolean all = scope == TaskListScope.ALL;
         Context theme = new ContextThemeWrapper(getContext(), android.graphics.Color.luminance(palette.leaf1) < .25
                 ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
         LinearLayout form = new LinearLayout(theme);
@@ -118,7 +120,7 @@ public final class TaskListControls extends LinearLayout {
                 .setNeutralButton(R.string.all_filter_reset, (d, w) -> apply.accept(TaskListFilter.defaults(), null))
                 .setPositiveButton(R.string.step_apply, (d, w) -> {
                     var selected = TaskListFilter.Status.values()[status.getSelectedItemPosition()];
-                    if (!all && selected != TaskListFilter.Status.ACTIVE) selectScope.accept(true);
+                    if (!all && selected != TaskListFilter.Status.ACTIVE) selectScope.accept(TaskListScope.ALL);
                     var next = state.withStatus(selected).withQuery(search.getText().toString());
                     boolean byPriority = order.getSelectedItemPosition() == 1;
                     Boolean nextOrder = byPriority == priority ? orderOverride : Boolean.valueOf(byPriority);

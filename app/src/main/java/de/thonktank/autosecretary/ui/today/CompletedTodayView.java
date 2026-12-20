@@ -47,6 +47,8 @@ public final class CompletedTodayView extends LinearLayout {
         addView(rows, new LayoutParams(-1, -2));
     }
 
+    public void collapse() { expanded = false; }
+
     public void bind(List<CompletedTaskUiModel> completed, DayPalette palette) {
         this.palette = palette;
         setVisibility(completed.isEmpty() ? GONE : VISIBLE);
