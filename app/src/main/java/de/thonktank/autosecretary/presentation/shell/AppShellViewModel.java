@@ -47,14 +47,9 @@ public final class AppShellViewModel extends ViewModel {
         current = new AppShellScreenState(restoredNavigation(savedState.get(SAVED_NAVIGATION)),
                 initial.getPalette(), initial.getEpochMillis());
         state = StateFlowKt.MutableStateFlow(current);
-        if (collectionExecutor == null) {
-            appearanceReads = LatestReadPipeline.reading(appearance.getEvents(), worker,
-                    appearance::read, this::publishAppearance, this::appearanceReadFailed);
-        } else {
-            appearanceReads = LatestReadPipeline.reading(appearance.getEvents(), worker,
-                    collectionExecutor, appearance::read, this::publishAppearance,
-                    this::appearanceReadFailed);
-        }
+        appearanceReads = LatestReadPipeline.reading(appearance.getEvents(), worker,
+                collectionExecutor, appearance::read, this::publishAppearance,
+                this::appearanceReadFailed);
     }
 
     public StateFlow<AppShellScreenState> state() { return state; }

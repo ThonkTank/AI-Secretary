@@ -102,16 +102,10 @@ public final class TaskManagementViewModel extends ViewModel {
         taskList.bindControls(presentation.filter, presentation.priorityOrder,
                 presentation.mode == TaskManagementUiState.Mode.SORT,
                 (filter, order) -> updatePresentation(p -> p.withFilter(filter).withPriorityOrder(order)));
-        if (collectionExecutor == null)
-            reads = LatestReadPipeline.reading(invalidations.getCatalogChanges(), worker,
-                    ignored -> catalog.execute(), this::publishCatalog,
-                    ignored -> enqueueMessage(TaskManagementRequest.Kind.ERROR,
-                            texts.text(R.string.error_catalog_load)));
-        else
-            reads = LatestReadPipeline.reading(invalidations.getCatalogChanges(), worker,
-                    collectionExecutor, ignored -> catalog.execute(), this::publishCatalog,
-                    ignored -> enqueueMessage(TaskManagementRequest.Kind.ERROR,
-                            texts.text(R.string.error_catalog_load)));
+        reads = LatestReadPipeline.reading(invalidations.getCatalogChanges(), worker,
+                collectionExecutor, ignored -> catalog.execute(), this::publishCatalog,
+                ignored -> enqueueMessage(TaskManagementRequest.Kind.ERROR,
+                        texts.text(R.string.error_catalog_load)));
     }
 
     public StateFlow<TaskManagementScreenState> state() { return state; }

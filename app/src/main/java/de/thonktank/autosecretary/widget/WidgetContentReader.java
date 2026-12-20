@@ -3,7 +3,6 @@ package de.thonktank.autosecretary.widget;
 import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.domain.today.TodayAgenda;
-import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationCause;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -28,10 +27,9 @@ final class WidgetContentReader {
         this.mapper = mapper;
     }
 
-    void prepare(PresentationInvalidationCause cause, LocalDate day, long nowMillis) {
+    void prepare(boolean refreshDashboard, LocalDate day, long nowMillis) {
         boolean newDay = !day.equals(preparedDay);
-        boolean initial = cause == PresentationInvalidationCause.INITIAL;
-        if (newDay || initial || cause == PresentationInvalidationCause.DATABASE
+        if (newDay || refreshDashboard
                 || (nextDeadline != null && nowMillis >= nextDeadline)) {
             currentDashboard = null;
             preparedDay = null;

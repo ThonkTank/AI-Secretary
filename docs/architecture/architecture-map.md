@@ -437,6 +437,19 @@ dem ViewModel einen Schreibauftrag mit Command-ID, Schritt-ID und Zielposition.
 die Eingaben an das ViewModel und rendert den Screen State. Die Projektionen für Fokus,
 Tagesfolge und Historie liegen im [Today-Kern](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/today).
 Der Widgetpfad verwendet seine [eigene Projektion](../../app/src/main/java/de/thonktank/autosecretary/widget).
+
+Heute und Widget sammeln nach der Verteilung der Änderungsmeldungen jeweils einen
+offenen [Aktualisierungsauftrag](../../app/src/main/kotlin/de/thonktank/autosecretary/presentation/observable/DayRefresh.kt).
+Er enthält die Uhrdaten des jüngsten Impulses und behält jeden noch ausstehenden
+Ladebedarf für Aufgaben und Kalender. So bleibt eine Datenbankänderung auch dann
+wirksam, wenn gleich danach das Widget seine Größe ändert. Eine einzelne
+Datenbankänderung lässt den gültigen Kalender in Heute bestehen.
+
+Wenn die Vorbereitung beginnt, übernimmt sie den Auftrag. Spätere Änderungen
+bilden den nächsten Auftrag. Die laufende Vorbereitung darf abschließen, ein
+überholter Lesevorgang darf abbrechen. Fachbefehle und Widget-Quittungen
+bleiben einzeln erhalten. [Test mit überlappenden Änderungen](../../app/src/test/kotlin/de/thonktank/autosecretary/presentation/observable/DayRefreshTest.kt)
+
 Die Uhr liefert aus einem Zeitpunkt der gemeinsamen `MomentSource` auch das lokale Datum
 und die Uhrzeit. `PresentationInvalidationSource` ergänzt fehlende Uhrdaten vor der
 Widget-Vorbereitung einmal je Impuls. Vorbereitung, Palette und alle Widgetgrößen

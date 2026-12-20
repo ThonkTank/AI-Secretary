@@ -3,7 +3,7 @@ package de.thonktank.autosecretary.presentation.today
 import de.thonktank.autosecretary.calendar.CalendarResult
 import de.thonktank.autosecretary.data.observable.ClockInvalidationReason
 import de.thonktank.autosecretary.data.observable.ClockSnapshot
-import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline
+import de.thonktank.autosecretary.presentation.observable.DayRefresh
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidation
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationCause
 import java.time.LocalDate
@@ -48,8 +48,8 @@ class TodayContentReaderTest {
             TodayUiModel.empty()
         }, { CalendarResult.Success(emptyList()) }, { true })
         val worker = Executors.newSingleThreadExecutor()
-        val pipeline = LatestReadPipeline.prepared(
-            inputs.receiveAsFlow(), worker, reader::prepare, { reader.read() },
+        val pipeline = DayRefresh.observe(
+            inputs.receiveAsFlow(), DayRefresh::today, worker, null, reader::prepare, { reader.read() },
             { reader.published(it); outputs.trySend(it) },
             { outputs.close(it) },
         )
@@ -96,7 +96,7 @@ class TodayContentReaderTest {
                         CalendarResult.Success(listOf(CalendarEventSnapshot("", calendarReads.toString(), null)))
                     }, { true })
                     fun prepare(reason: PresentationInvalidationCause) =
-                        reader.prepare(PresentationInvalidation(reason, emptySet()))
+                        reader.prepare(DayRefresh.today(PresentationInvalidation(reason, emptySet())))
                     if (previouslyPrepared) {
                         prepare(PresentationInvalidationCause.INITIAL)
                         reader.published(reader.read())
@@ -147,8 +147,8 @@ class TodayContentReaderTest {
             CalendarResult.Success(listOf(CalendarEventSnapshot("", read.toString(), null)))
         }, { true })
         val worker = Executors.newSingleThreadExecutor()
-        val pipeline = LatestReadPipeline.prepared(
-            inputs.receiveAsFlow(), worker, reader::prepare, { reader.read() },
+        val pipeline = DayRefresh.observe(
+            inputs.receiveAsFlow(), DayRefresh::today, worker, null, reader::prepare, { reader.read() },
             { reader.published(it); outputs.trySend(it) },
             { outputs.close(it) },
         )
