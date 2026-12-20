@@ -65,11 +65,43 @@ public final class DashboardProjectionTest {
         assertEquals("EVENING", first.row.softTime);
         assertEquals(1, overview.hiddenTasks.size());
         assertEquals(TaskSlot.MIDDAY, overview.hiddenTasks.get(0).slot);
-        assertEquals("hidden", overview.otherTasks.get(0).row.itemId);
+        assertEquals("hidden", overview.execution(hidden.key(), TaskListScope.ALL).row.itemId);
         var focused = overview.select(first.key());
         assertSame(overview.openTasks, focused.openTasks);
         assertEquals("moved", focused.focus.itemId());
         assertEquals("base", focused.openTasks.get(1).row.itemId);
+    }
+
+    @Test public void allKeepsManualOrderAndAppendsHiddenThenAccumulatedExecutionsOnlyOnce() {
+        var routine = task("routine", 0);
+        var extra = new DashboardTask(routine.task, new Occurrence("extra", routine.task.id, DATE,
+                TaskSlot.MORNING, OccurrenceState.OPEN, 3, null), List.of());
+        var moved = new TodayPlacement(OCCURRENCE, "moved", DATE, TaskSlot.EVENING, 0);
+        var hidden = TodayPlacement.key(OCCURRENCE, "hidden");
+        var dashboard = new Dashboard(0, List.of(routine, task("hidden", 1), task("moved", 2)),
+                Map.of(), List.of(), List.of(), List.of(moved), Set.of(hidden),
+                List.of(extra), List.of(), List.of());
+        var day = projection.mapOverview(dashboard, DATE);
+        var todayRows = TaskListProjection.rows(day, null, false);
+        assertEquals(2, todayRows.size());
+        assertFalse(((TaskListProjection.Execution) todayRows.get(1)).multiple);
+
+        var all = day.select(hidden, TaskListScope.ALL);
+        assertEquals(List.of("moved", "routine", "hidden", "extra"),
+                all.executions.stream().map(task -> task.row.itemId).toList());
+        assertSame(all.executions.get(2).detail, all.focus);
+        assertNull(all.select(hidden, TaskListScope.TODAY).focus);
+        assertSame(all.executions, all.select(null).executions);
+        assertThrows(UnsupportedOperationException.class, all.executions::clear);
+        var rows = TaskListProjection.rows(all, null, false);
+        assertEquals(4, rows.size());
+        for (int i = 0; i < rows.size(); i++) {
+            var row = (TaskListProjection.Execution) rows.get(i);
+            assertEquals(i < 2, row.inToday);
+            assertEquals(i == 1 || i == 3, row.multiple);
+            assertSame(all.executions.get(i), row.task);
+            assertSame(row.task.row, TaskListProjection.header(all, null, row.key));
+        }
     }
 
     @Test public void calendarRespectsManualOrderAndOnlyInvalidatesTheUnfilteredDay() {
@@ -112,15 +144,16 @@ public final class DashboardProjectionTest {
                 List.of(), List.of(), List.of(placement), Set.of(), List.of(), List.of(held), List.of());
         var before = projection.mapOverview(dashboard, DATE);
         assertTrue(before.openTasks.isEmpty());
-        assertEquals(2, before.otherTasks.size());
-        for (var entry : before.otherTasks) {
+        var all = before.select(null, TaskListScope.ALL);
+        assertEquals(2, all.executions.size());
+        for (var entry : all.executions) {
             assertTrue(entry.tomorrow);
             assertFalse(entry.row.overdue);
             assertFalse(entry.detail.overdue);
         }
         var after = projection.mapOverview(dashboard, DATE.plusDays(1));
         assertEquals(2, after.openTasks.size());
-        assertTrue(after.otherTasks.isEmpty());
+        assertSame(after.openTasks, after.select(null, TaskListScope.ALL).executions);
         assertEquals("placed", after.openTasks.get(0).row.itemId);
         for (var entry : after.openTasks) {
             assertTrue(entry.row.overdue);

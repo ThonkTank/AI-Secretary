@@ -91,15 +91,19 @@ einer Karte und ein Wechsel der Listenreihenfolge behalten sie bei. Der Wochenta
 schränkt ausschließlich die Sortieransicht der Verwaltung ein.
 [Auswahl und Wiederverwendung](../../today-core/src/test/java/de/thonktank/autosecretary/presentation/management/TaskManagementUiStateTest.java)
 
-[TodayUiModel](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/today/TodayUiModel.java)
-ordnet jeder Ausführung über Art und ID ihr Blatt zu. Bei teilweise zurückgestellten
-Schritten ersetzt „Alle“ die Tagesfassung an derselben Position. Weitere Ausführungen
-folgen in ihrer bisherigen Reihenfolge. Nur Einträge der Tagesfolge lassen sich in der
-Tagesreihenfolge verschieben. Für die Datumsangabe zählt jede Ausführung vor dem
-Filtern einmal, auch wenn sie zwei Fassungen hat.
+[TaskExecutions](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/today/TaskExecutions.java)
+ordnet jeder Ausführung über Art und ID einmal pro Tagesstand ihre Position zu.
+„Alle“ ersetzt teilweise zurückgestellte Einträge an derselben Position und hängt
+weitere Ausführungen in ihrer bisherigen Reihenfolge an. Nur Einträge der Tagesfolge
+lassen sich in der Tagesreihenfolge verschieben. Für die Datumsangabe zählt jede
+Ausführung je Umfang vor dem Filtern einmal. Liste, Menü und Blattauswahl verwenden
+dieselbe Fassung, auch nach einem Wechsel von Suche oder Sortierung.
+[Reihenfolge und Auswahl](../../today-core/src/test/java/de/thonktank/autosecretary/DashboardProjectionTest.java)
 
 [DashboardProjection](../../today-core/src/main/java/de/thonktank/autosecretary/presentation/today/DashboardProjection.java)
-liefert die geordnete Liste aus Kopfzeile und Detail je Ausführung. Eine Auswahl
+liefert Kopfzeile und Detail je Ausführung. Bei teilweise zurückgestellten Schritten
+entstehen beide Fassungen gemeinsam. Nur beim Ergänzen dieser einen Ausführung
+braucht die Projektion einen Index der bereits formatierten Schritte. Eine Auswahl
 klappt das Detail an seiner Position auf. Die eigenständige Hülle `FocusTaskView`
 dient nur noch als Testaufbau für Komponenten und Bildvergleiche.
 

@@ -136,7 +136,7 @@ public final class DashboardCharacterizationTest {
                 System.currentTimeMillis() + 60_000L);
         TodayUiModel base = DashboardFixtures.fullDashboard();
         TodayUiModel withFlow = TodayUiModel.overview(base.xpProgress, base.completedToday,
-                List.of(flow), base.openTasks, base.hiddenTasks, base.otherTasks);
+                List.of(flow), base.openTasks, base.hiddenTasks, List.of());
         DayPalette palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT);
 
         renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.MANAGEMENT, palette),

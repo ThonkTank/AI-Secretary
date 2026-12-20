@@ -1,7 +1,6 @@
 package de.thonktank.autosecretary.presentation.today;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -23,8 +22,6 @@ import de.thonktank.autosecretary.domain.today.TodayQueue;
 final class DashboardSteps {
     private final Dashboard dashboard;
     private final DashboardProjection.Labels texts;
-    private final Map<String, FocusStepUiModel> normalSteps = new HashMap<>();
-    private final Map<String, Map<String, FocusStepUiModel>> flowSteps = new HashMap<>();
     private final TodayQueue queue;
 
     DashboardSteps(Dashboard dashboard, TodayQueue queue, DashboardProjection.Labels texts) {
@@ -33,13 +30,14 @@ final class DashboardSteps {
         this.texts = texts;
     }
 
-    List<FocusStepUiModel> forTask(DashboardTask item) {
+    List<FocusStepUiModel> forTask(DashboardTask item, Map<String, FocusStepUiModel> shared) {
         List<FocusStepUiModel> steps = new ArrayList<>();
         if (item.steps.isEmpty()) return steps;
         var holds = queue.holds(TodayPlacement.key(TodayPlacement.Kind.OCCURRENCE, item.occurrence.id));
         for (OccurrenceStep step : item.steps) {
             if (holds.skipped(step.id)) continue;
-            steps.add(normalSteps.computeIfAbsent(step.id, id -> stepModel(item, step, holds)));
+            var existing = shared.get(step.id);
+            steps.add(existing != null ? existing : stepModel(item, step, holds));
         }
         return steps;
     }
@@ -73,13 +71,13 @@ final class DashboardSteps {
         return amount.isEmpty() ? label : label + " · " + amount;
     }
 
-    List<FocusStepUiModel> forFlow(FlowTaskSheet sheet) {
+    List<FocusStepUiModel> forFlow(FlowTaskSheet sheet, Map<String, FocusStepUiModel> shared) {
         List<FocusStepUiModel> result = new ArrayList<>();
         var holds = queue.holds(TodayPlacement.key(TodayPlacement.Kind.FLOW_TASK_SHEET, sheet.placement.id));
-        var cache = flowSteps.computeIfAbsent(sheet.placement.id, id -> new HashMap<>());
         for (FlowTaskSheet.Entry entry : sheet.entries) {
             if (entry.kind == FlowTaskSheet.Entry.Kind.COLLECTION && sheet.entries.size() == 1) continue;
-            result.add(cache.computeIfAbsent(entry.targetId, id -> flowStep(sheet, entry, holds)));
+            var existing = shared.get(entry.targetId);
+            result.add(existing != null ? existing : flowStep(sheet, entry, holds));
         }
         return result;
     }

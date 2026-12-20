@@ -585,8 +585,7 @@ public final class TodayPlacementRoomTest {
             var before = mapper.mapOverview(app.today.loadDashboard.execute(date), date);
             var visible = before.openTasks.stream()
                     .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
-            var full = before.otherTasks.stream()
-                    .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
+            var full = before.execution(visible.key(), TaskListScope.ALL);
             int base = repository.rewards.rewardBookings(occurrence.id).stream()
                     .filter(booking -> booking.target == RewardBooking.Target.VESSEL)
                     .mapToInt(booking -> booking.xpDelta).sum();
@@ -603,8 +602,7 @@ public final class TodayPlacementRoomTest {
             assertFalse(after.openTasks.stream().anyMatch(row -> occurrence.id.equals(row.row.itemId)));
             assertTrue(after.openTasks.isEmpty());
             assertNull(after.select(visible.key()).focus);
-            var all = after.otherTasks.stream()
-                    .filter(row -> occurrence.id.equals(row.row.itemId)).findFirst().orElseThrow();
+            var all = after.execution(visible.key(), TaskListScope.ALL);
             int afterBase = repository.rewards.rewardBookings(occurrence.id).stream()
                     .filter(booking -> booking.target == RewardBooking.Target.VESSEL)
                     .mapToInt(booking -> booking.xpDelta).sum();
@@ -1261,7 +1259,7 @@ public final class TodayPlacementRoomTest {
             var overview = appMapper.mapOverview(dashboard, date);
             assertTrue(overview.openTasks.isEmpty());
             assertNull(widgetMapper.map(app.today.loadDashboard.focus(date)).focus);
-            var later = overview.otherTasks.get(0);
+            var later = overview.select(null, TaskListScope.ALL).executions.get(0);
             assertEquals(occurrence.id, later.row.actionTarget.item.id);
             assertTrue(later.tomorrow);
             assertTrue(later.hasDeferredSteps);
