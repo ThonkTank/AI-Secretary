@@ -6,10 +6,10 @@ import de.thonktank.autosecretary.domain.repository.StepEditRepository;
 
 /** Resolves editor identities and checks execution progress inside the edit transaction. */
 public final class RoomStepEditRepository implements StepEditRepository {
-    private final StepDao dao;
+    private final StepEditDao dao;
     private final TaskEntityMapper mapper = new TaskEntityMapper();
 
-    public RoomStepEditRepository(AppDatabase db) { dao = db.steps(); }
+    public RoomStepEditRepository(AppDatabase db) { dao = db.stepEdits(); }
 
     @Override public StepEditTarget findTarget(String id) {
         var row = dao.editTarget(id);
@@ -43,7 +43,7 @@ public final class RoomStepEditRepository implements StepEditRepository {
         return row == null ? null : note(id, row);
     }
 
-    private static StepNote note(String id, StepDao.EditRow row) {
+    private static StepNote note(String id, StepEditDao.EditRow row) {
         return new StepNote(id, row.selectedText, row.selectedNote);
     }
 

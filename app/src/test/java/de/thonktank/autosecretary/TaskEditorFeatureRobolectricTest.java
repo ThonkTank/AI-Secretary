@@ -65,7 +65,7 @@ public final class TaskEditorFeatureRobolectricTest {
         var definitions = repository.definitions(clock, ids);
         TaskId id = definitions.create(TaskDefinition.basic("Liste", TaskSlot.MORNING, Recurrence.DAILY,
                 1, 0, List.of("Bleibt", "Alt", "Entfällt")));
-        var before = repository.steps.templates(id);
+        var before = repository.stepTemplates.templates(id);
         var sql = database.getOpenHelper().getWritableDatabase();
         sql.execSQL("CREATE TEMP TRIGGER unchanged BEFORE UPDATE ON task_steps WHEN OLD.position=0 "
                 + "BEGIN SELECT RAISE(ABORT, 'unexpected template write'); END");
@@ -74,7 +74,7 @@ public final class TaskEditorFeatureRobolectricTest {
         var added = before.get(2).definition().withIdentity(null, 2);
         definitions.update(id, definition("Liste", Recurrence.DAILY, 0, TaskBoundKind.FOREVER, null,
                         List.of(before.get(0).definition(), changed, added)));
-        var after = repository.steps.templates(id);
+        var after = repository.stepTemplates.templates(id);
         assertEquals(3, after.size());
         assertEquals(before.get(0).definition(), after.get(0).definition());
         assertEquals(changed, after.get(1).definition());
@@ -104,11 +104,11 @@ public final class TaskEditorFeatureRobolectricTest {
         materialize.execute();
         assertEquals(morning.id, repository.findOccurrence(repository.catalog.allTasks().get(0).id,
                 TODAY, TaskSlot.MORNING).id);
-        assertEquals(1, database.today().occurrencesByState("OPEN").size());
+        assertEquals(1, database.occurrences().occurrencesByState("OPEN").size());
         assertEquals(1, repository.today.completedOccurrences(TODAY).size());
         complete.completeOccurrence(firstRound.get(1).id);
         assertEquals(2, repository.dashboard().execute(TODAY).tasks.size());
-        assertEquals(25, repository.today.xp());
+        assertEquals(25, repository.rewards.xp());
         assertEquals(TODAY.plusDays(1), repository.catalog.allTasks().get(0).calendar.nextDueOn);
     }
 
@@ -120,7 +120,7 @@ public final class TaskEditorFeatureRobolectricTest {
         var definitions = repository.definitions(clock, ids);
         definitions.create(definition);
         Task task = repository.catalog.allTasks().get(0);
-        String stableId = repository.steps.templates(task.id).get(0).id;
+        String stableId = repository.stepTemplates.templates(task.id).get(0).id;
         new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
         Occurrence occurrence = repository.today.openOccurrences().get(0);
 
@@ -130,7 +130,7 @@ public final class TaskEditorFeatureRobolectricTest {
                 definition("Training neu", Recurrence.DAILY, 0, TaskBoundKind.FOREVER,
                         null, Collections.singletonList(edited)));
 
-        TaskStepTemplate template = repository.steps.templates(task.id).get(0);
+        TaskStepTemplate template = repository.stepTemplates.templates(task.id).get(0);
         OccurrenceStep snapshot = repository.steps.occurrenceSteps(occurrence.id).get(0);
         assertEquals(stableId, template.id);
         assertEquals(stableId, snapshot.sourceTemplateId);
@@ -182,7 +182,7 @@ public final class TaskEditorFeatureRobolectricTest {
         database.getOpenHelper().getWritableDatabase().execSQL(
                 "DELETE FROM occurrences WHERE taskId='" + task.id.value + "'");
 
-        List<TaskStepTemplate> templates = repository.steps.templates(task.id);
+        List<TaskStepTemplate> templates = repository.stepTemplates.templates(task.id);
         TaskDefinition edited = definition("Pflege bearbeitet", Recurrence.DAILY, 0,
                 TaskBoundKind.FOREVER, null, Arrays.asList(
                 de.thonktank.autosecretary.testing.StepTestFixtures.definition(templates.get(0).id, 0, "Immer", 0,
@@ -207,7 +207,7 @@ public final class TaskEditorFeatureRobolectricTest {
         repository.catalog.insertTask(Task.restore(id, "Beschädigt", Recurrence.DAILY, 1, 0,
                 false, "", false, false, TODAY, null, null, null, 1_024L, false,
                 null, TaskBoundKind.FOREVER, null, null, null, null, ""));
-        repository.steps.insertTemplates(Collections.singletonList(de.thonktank.autosecretary.testing.StepTestFixtures.template(
+        repository.stepTemplates.insertTemplates(Collections.singletonList(de.thonktank.autosecretary.testing.StepTestFixtures.template(
                 "interval", id, 0, "Intervall", 0, 2, StepAmount.none(), "")));
         repository.catalog.putScheduleEntries(Collections.singletonList(new TaskScheduleEntry(
                 "schedule", id, TaskSlot.MORNING, 1_024L)));
@@ -268,7 +268,7 @@ public final class TaskEditorFeatureRobolectricTest {
                 () -> execution.steps.correctRepetitionResult(step.id, 0, 1_000));
         assertEquals(3, execution.steps.recordRepetitionResult(step.id, 12).xp);
         assertTrue(repository.steps.findOccurrenceStep(step.id).done);
-        assertEquals(2, repository.today.combo(step.comboOwnerId).points);
+        assertEquals(2, repository.rewards.combo(step.comboOwnerId).points);
 
         assertEquals(2, execution.steps.correctRepetitionResult(step.id, 0, 9).xp);
         OccurrenceStep editedDone = repository.steps.findOccurrenceStep(step.id);
@@ -278,7 +278,7 @@ public final class TaskEditorFeatureRobolectricTest {
         assertEquals(9, vesselXp(occurrence.id));
 
         assertTrue(repository.steps.findOccurrenceStep(step.id).done);
-        assertEquals(2, repository.today.combo(step.comboOwnerId).points);
+        assertEquals(2, repository.rewards.combo(step.comboOwnerId).points);
     }
 
     @Test public void detailedSetResultsReloadAndCorrectAsOneValue() {
@@ -308,7 +308,7 @@ public final class TaskEditorFeatureRobolectricTest {
     }
 
     private int vesselXp(String occurrenceId) {
-        return repository.today.rewardBookings(occurrenceId).stream()
+        return repository.rewards.rewardBookings(occurrenceId).stream()
                 .filter(value -> value.target
                         == de.thonktank.autosecretary.domain.model.RewardBooking.Target.VESSEL)
                 .mapToInt(value -> value.xpDelta).sum();

@@ -73,9 +73,9 @@ public final class StepFlowMaterializationRobolectricTest {
         assertTrue(repository.transactions.inTransaction(repository.graphRuns::active).isEmpty());
         assertTrue(repository.today.openOccurrences().isEmpty());
         assertTrue(repository.transactions.inTransaction(repository.graphRuns::active).isEmpty());
-        assertEquals(4, repository.steps.templates(task.id).stream()
+        assertEquals(4, repository.stepTemplates.templates(task.id).stream()
                 .filter(value -> value.activationKind == StepActivationKind.SCHEDULED).count());
-        assertEquals(3, repository.steps.templates(task.id).stream()
+        assertEquals(3, repository.stepTemplates.templates(task.id).stream()
                 .filter(value -> value.activationKind == StepActivationKind.FOLLOW_UP).count());
     }
 

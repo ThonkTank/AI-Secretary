@@ -75,5 +75,15 @@ public final class FlowGraphDefinition {
             this.units = units;
             this.releaseAfterWait = releaseAfterWait;
         }
+
+        @Override public boolean equals(Object other) {
+            return other instanceof Lease lease && id.equals(lease.id) && resourceId.equals(lease.resourceId)
+                    && acquireStepId.equals(lease.acquireStepId) && releaseStepId.equals(lease.releaseStepId)
+                    && units == lease.units && releaseAfterWait == lease.releaseAfterWait;
+        }
+
+        @Override public int hashCode() {
+            return Objects.hash(id, resourceId, acquireStepId, releaseStepId, units, releaseAfterWait);
+        }
     }
 }

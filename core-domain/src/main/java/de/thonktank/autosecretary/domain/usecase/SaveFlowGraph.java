@@ -8,13 +8,13 @@ import java.util.*;
 /** One save boundary for the dedicated editor. Never edits or cancels an existing execution. */
 public final class SaveFlowGraph {
     private final CatalogRepository tasks;
-    private final StepRepository steps;
-    private final FlowRepository resources;
+    private final StepTemplateRepository steps;
+    private final CapacityCatalog resources;
     private final FlowGraphDefinitionRepository graphs;
     private final TaskDefinitions taskWriter;
     private final IdGenerator ids;
 
-    public SaveFlowGraph(CatalogRepository tasks, StepRepository steps, FlowRepository resources,
+    public SaveFlowGraph(CatalogRepository tasks, StepTemplateRepository steps, CapacityCatalog resources,
                         FlowGraphDefinitionRepository graphs,
                         TaskDefinitions taskWriter, IdGenerator ids) {
         this.tasks = tasks; this.steps = steps; this.resources = resources; this.graphs = graphs;
@@ -73,12 +73,10 @@ public final class SaveFlowGraph {
                     null, null, null, null, "", definitions), day);
         } else {
             taskId = oldTask.id;
-            tasks.renameTask(taskId, TaskTitle.requireValid(edit.name));
+            if (!oldTask.title.equals(edit.name)) tasks.renameTask(taskId, edit.name);
             definitions = TaskTemplates.edit(steps, taskId, existing, definitions, ids);
         }
-        Set<String> usedResources = new HashSet<>();
-        for (FlowGraphEdit.Binding binding : edit.bindings) usedResources.add(binding.lease.resourceKey);
-        Map<String, CapacityResource> resolved = persistResources(edit.resources, usedResources);
+        var resolved = FlowCapacityEdit.save(edit, resources, ids);
         Map<String, String> stepIds = new LinkedHashMap<>();
         List<FlowGraphDefinition.Node> nodes = new ArrayList<>();
         for (int i = 0; i < definitions.size(); i++) {
@@ -112,51 +110,8 @@ public final class SaveFlowGraph {
             leases.add(new FlowGraphDefinition.Lease(lease.persistedId == null ? ids.nextId() : lease.persistedId,
                     resource.id, acquireId, stepIds.get(lease.releaseStepId), lease.units, binding.releaseAfterWait));
         }
-        graphs.replace(new FlowGraphDefinition(taskId, new FlowTileGraph(new ArrayList<>(stepIds.values()), links), nodes, leases));
+        var graph = new FlowTileGraph(new ArrayList<>(stepIds.values()), links);
+        graphs.save(previous, new FlowGraphDefinition(taskId, graph, nodes, leases));
         return taskId;
-    }
-
-    private Map<String, CapacityResource> persistResources(List<FlowGraphEdit.Resource> drafts, Set<String> used) {
-        if (drafts.isEmpty()) return Collections.emptyMap();
-        Map<String, CapacityResource> existing = new LinkedHashMap<>();
-        for (CapacityResource resource : resources.capacityResources()) existing.put(resource.id, resource);
-        Map<String, CapacityResource> before = new LinkedHashMap<>(existing);
-        Map<String, CapacityResource> resolved = new HashMap<>();
-        List<CapacityResource> writes = new ArrayList<>();
-        for (FlowGraphEdit.Resource draft : drafts) {
-            String id = draft.persistedId == null ? ids.nextId() : draft.persistedId;
-            if (draft.persistedId != null && !existing.containsKey(id)) {
-                if (!draft.changed && !used.contains(draft.key)) continue;
-                throw new FlowGraphEditProblem("resource", draft.key, "Kapazität existiert nicht mehr: " + draft.name);
-            }
-            if (draft.persistedId == null || draft.changed) {
-                CapacityResource changed = new CapacityResource(id, draft.name, draft.capacity);
-                existing.put(id, changed); writes.add(changed);
-            }
-            resolved.put(draft.key, existing.get(id));
-        }
-        Set<String> names = new HashSet<>();
-        for (CapacityResource resource : existing.values()) if (!names.add(resource.normalizedName)) {
-            String key = null;
-            for (FlowGraphEdit.Resource draft : drafts)
-                if ((draft.changed || draft.persistedId == null)
-                        && CapacityResource.normalizeName(draft.name).equals(resource.normalizedName)) key = draft.key;
-            throw new FlowGraphEditProblem("resource", key, "Kapazitätsname existiert bereits: " + resource.name);
-        }
-        // SQLite checks the shared unique-name index per row. Release changed names inside
-        // this same transaction before writing final names, so exchanging two names works too.
-        Set<String> occupied = new HashSet<>(names);
-        for (CapacityResource resource : before.values()) occupied.add(resource.normalizedName);
-        for (CapacityResource changed : writes) {
-            CapacityResource old = before.get(changed.id);
-            if (old != null && !old.normalizedName.equals(changed.normalizedName)) {
-                String temporary;
-                do { temporary = "flow-edit-" + UUID.randomUUID(); }
-                while (!occupied.add(CapacityResource.normalizeName(temporary)));
-                resources.putCapacityResource(new CapacityResource(old.id, temporary, old.capacity));
-            }
-        }
-        for (CapacityResource changed : writes) resources.putCapacityResource(changed);
-        return resolved;
     }
 }

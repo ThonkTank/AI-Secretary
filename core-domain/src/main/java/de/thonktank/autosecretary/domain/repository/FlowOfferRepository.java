@@ -1,6 +1,5 @@
 package de.thonktank.autosecretary.domain.repository;
 
-import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.FlowCandidate;
 import de.thonktank.autosecretary.domain.model.FlowStart;
 import de.thonktank.autosecretary.domain.model.FlowTaskSheetPlacement;
@@ -10,12 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Flow definitions, runs, transitions and capacity resources. */
-public interface FlowRepository {
-    List<CapacityResource> capacityResources();
-    List<CapacityResource> capacityResourcesFor(List<String> ids);
-    void putCapacityResource(CapacityResource resource);
-    void deleteCapacityResource(String id);
+/** Pending starts and task sheet placements. */
+public interface FlowOfferRepository {
     /** At most one pending candidate per task, seed step and slot. An existing offer wins. */
     boolean insertFlowCandidate(FlowCandidate candidate);
     FlowCandidate findFlowCandidate(String id);

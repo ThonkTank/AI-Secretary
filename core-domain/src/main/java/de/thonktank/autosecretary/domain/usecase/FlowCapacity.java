@@ -4,9 +4,8 @@ import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.FlowGraphRun;
 import de.thonktank.autosecretary.domain.model.FlowGraphRunRecord;
 import de.thonktank.autosecretary.domain.repository.FlowGraphRunRepository;
-import de.thonktank.autosecretary.domain.repository.FlowRepository;
+import de.thonktank.autosecretary.domain.repository.CapacityReader;
 
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,12 +37,12 @@ final class FlowCapacity {
         return new FlowGraphExecution.Capacity(capacity.totals, capacity.used);
     }
 
-    static FlowCapacity load(FlowRepository flows, FlowGraphRunRepository runs,
+    static FlowCapacity load(CapacityReader capacities, FlowGraphRunRepository runs,
                              Collection<FlowGraphRun> affected) {
         Set<String> ids = new HashSet<>();
         for (var run : affected)
             for (var lease : run.leases) ids.add(lease.resourceId);
-        FlowCapacity capacity = new FlowCapacity(flows.capacityResourcesFor(new ArrayList<>(ids)));
+        FlowCapacity capacity = new FlowCapacity(capacities.capacityResourcesFor(ids));
         if (!ids.isEmpty()) capacity.used.putAll(runs.consumingUnitsFor(ids));
         return capacity;
     }

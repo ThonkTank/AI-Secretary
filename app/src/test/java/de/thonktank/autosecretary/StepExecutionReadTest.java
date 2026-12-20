@@ -54,7 +54,7 @@ public final class StepExecutionReadTest {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, args) -> {
-                    if (sql.startsWith("SELECT") && (sql.contains("reward_bookings")
+                    if (sql.startsWith("SELECT") && (sql.contains("reward_bookings") || sql.contains("task_steps")
                             || sql.contains("occurrence_steps") || sql.contains("repetition_results")))
                         reads.add(new SimpleSQLiteQuery("EXPLAIN QUERY PLAN " + sql, args.toArray()));
                 }, Runnable::run).build();
@@ -81,6 +81,25 @@ public final class StepExecutionReadTest {
 
     @After public void tearDown() { database.close(); }
 
+    @Test public void appendReadsOnlyIndependentPositionMaximaAndReplaySkipsBoth() {
+        var db = database.getOpenHelper().getWritableDatabase();
+        commands.steps.recordRepetitionResult(sets.id, 4);
+        db.execSQL("UPDATE task_steps SET position=12 WHERE id=?", new Object[]{plain.sourceTemplateId});
+        db.execSQL("UPDATE occurrence_steps SET position=7 WHERE id=?", new Object[]{sets.id});
+        var input = StepTestFixtures.definition(null, 0, "Neu", 0, StepAmount.none(), "");
+        reads.clear();
+        assertTrue(commands.addTodayStep.executeOnce("append", occurrence.id, input));
+        var measured = reads.stream().map(SimpleSQLiteQuery::getSql).toList();
+        assertEquals(2, measured.size());
+        assertTrue(measured.toString(), measured.stream().allMatch(sql -> sql.contains("MAX(position)")));
+        assertEquals(13, repository.stepTemplates.templates(occurrence.taskId).get(3).position);
+        assertEquals(8, repository.steps.occurrenceSteps(occurrence.id).get(3).position);
+
+        reads.clear();
+        assertTrue(commands.addTodayStep.executeOnce("append", occurrence.id, input));
+        assertTrue(reads.isEmpty());
+    }
+
     @Test public void editorChecksProgressAndTimersWithIndexedExistenceInOneReadEvenForOrphans() {
         var db = database.getOpenHelper().getWritableDatabase();
         // A non-contiguous result still protects a prescription, even if restoration ignores it.
@@ -100,7 +119,7 @@ public final class StepExecutionReadTest {
         reads.clear();
         assertEquals(RemoveTodayStep.Result.PROTECTED, commands.removeTodayStep.execute(sets.id));
         assertEquals(1, reads.size());
-        database.steps().deleteTemplate(sets.sourceTemplateId);
+        database.stepTemplates().deleteTemplate(sets.sourceTemplateId);
         reads.clear();
         assertTrue(commands.editStep.open(sets.id) instanceof StepNote);
         assertEquals(1, reads.size());
@@ -145,8 +164,8 @@ public final class StepExecutionReadTest {
                 RewardBooking.Kind.REVERSAL, RewardBooking.Target.VESSEL, -2, -1, day, "gone", 8));
         repository.insertBookingRow(new RewardBooking("head", "partial", occurrence.id, null, "task",
                 RewardBooking.Kind.PARTIAL_HARVEST, RewardBooking.Target.HEAD, 10, 1, day, null, 5));
-        assertNull(repository.today.activeStepOriginal(sets));
-        assertEquals(-2, repository.today.vesselXp(occurrence.id));
+        assertNull(repository.rewards.activeStepOriginal(sets));
+        assertEquals(-2, repository.rewards.vesselXp(occurrence.id));
         assertMatchesLedger(sets);
         var retained = new RewardBooking("retained", "tx", occurrence.id, sets.id, sets.comboOwnerId,
                 RewardBooking.Kind.STEP_ADJUSTMENT, RewardBooking.Target.VESSEL, 6, 1, day.plusDays(1), null, 12);
@@ -154,16 +173,16 @@ public final class StepExecutionReadTest {
         repository.insertBookingRow(new RewardBooking("elsewhere", "tx", other.id, sets.id, sets.comboOwnerId,
                 RewardBooking.Kind.REVERSAL, RewardBooking.Target.VESSEL, -6, -1, day.plusDays(2), retained.id, 17));
         assertMatchesLedger(sets);
-        assertEquals(retained.id, repository.today.activeStepOriginal(sets).id);
-        assertEquals(Integer.valueOf(12), repository.today.stepBalance(sets).plannedXp);
+        assertEquals(retained.id, repository.rewards.activeStepOriginal(sets).id);
+        assertEquals(Integer.valueOf(12), repository.rewards.stepBalance(sets).plannedXp);
         assertMatchesLedger(plain);
     }
 
     @Test public void completionAndHarvestReadOneGroupForTwoThousandCorrectionsAndUndoOnlyItsOriginal() {
         seedCorrections();
         reads.clear();
-        assertEquals(1, database.today().completionLedgers(List.of(occurrence.id)).size());
-        assertEquals(2000L, database.today().harvestBalance(occurrence.id).vessel);
+        assertEquals(1, database.rewards().completionLedgers(List.of(occurrence.id)).size());
+        assertEquals(2000L, database.rewards().harvestBalance(occurrence.id).vessel);
         assertEquals(2, reads.size());
         for (var query : List.copyOf(reads)) {
             var plan = new ArrayList<String>();
@@ -206,7 +225,7 @@ public final class StepExecutionReadTest {
             repository.insertBookingRow(step);
             if (i == 2) repository.insertBookingRow(step.reverse("cancel", "undo", day.plusDays(i)));
         }
-        var ledger = repository.today.completionLedger(occurrence.id);
+        var ledger = repository.rewards.completionLedger(occurrence.id);
         assertEquals("c", ledger.balance.activeCompletionId);
         assertFalse(ledger.hasActiveStepBookingOn(day));
         assertTrue(ledger.hasActiveStepBookingOn(day.plusDays(1)));
@@ -243,9 +262,9 @@ public final class StepExecutionReadTest {
         assertTrue(plan.toString(), plan.stream().anyMatch(line -> line.contains("index_reward_bookings_effectiveOccurrenceId")));
         assertTrue(plan.toString(), plan.stream().anyMatch(line -> line.contains("index_reward_bookings_occurrenceStepId")));
         assertFalse(plan.toString(), plan.stream().anyMatch(line -> line.contains("SCAN b") || line.contains("SCAN p")));
-        assertEquals(1, database.today().displayRewards(List.of(occurrence.id)).size());
+        assertEquals(1, database.rewards().displayRewards(List.of(occurrence.id)).size());
         reads.clear();
-        assertEquals(1, database.today().stepPreviews(List.of(reps.id)).size());
+        assertEquals(1, database.rewards().stepPreviews(List.of(reps.id)).size());
         plan.clear();
         try (var rows = db.query(reads.get(0))) {
             while (rows.moveToNext()) plan.add(rows.getString(3));
@@ -269,7 +288,7 @@ public final class StepExecutionReadTest {
         assertEquals(Integer.MAX_VALUE - 6, card.remainingVesselXp);
         assertEquals(14, card.plannedXp(plain.id, 42));
         assertEquals(42, card.plannedXp(sets.id, 42));
-        assertEquals(10, repository.today.stepPreviews(List.of(plain.id)).get(plain.id).balance.plannedXp.intValue());
+        assertEquals(10, repository.rewards.stepPreviews(List.of(plain.id)).get(plain.id).balance.plannedXp.intValue());
         assertMatchesLedger(plain);
     }
 
@@ -279,21 +298,21 @@ public final class StepExecutionReadTest {
         for (int i = 0; i < 1000; i++) ids.add("absent-" + i);
         ids.addAll(List.of(occurrence.id, plain.id, occurrence.id, plain.id));
         reads.clear();
-        assertTrue(repository.today.completionLedgers(List.of()).isEmpty());
-        assertTrue(repository.today.displayRewards(List.of()).isEmpty());
-        assertTrue(repository.today.stepPreviews(List.of()).isEmpty());
+        assertTrue(repository.rewards.completionLedgers(List.of()).isEmpty());
+        assertTrue(repository.rewards.displayRewards(List.of()).isEmpty());
+        assertTrue(repository.rewards.stepPreviews(List.of()).isEmpty());
         assertTrue(reads.isEmpty());
-        assertEquals(10, repository.today.displayRewards(ids).get(occurrence.id).earnedXp(plain.id));
-        assertTrue(repository.today.stepPreviews(ids).get(plain.id).hasActiveOriginal);
-        assertEquals(10, repository.today.completionLedgers(ids).get(occurrence.id).balance.harvestBasisXp());
+        assertEquals(10, repository.rewards.displayRewards(ids).get(occurrence.id).earnedXp(plain.id));
+        assertTrue(repository.rewards.stepPreviews(ids).get(plain.id).hasActiveOriginal);
+        assertEquals(10, repository.rewards.completionLedgers(ids).get(occurrence.id).balance.harvestBasisXp());
         assertEquals(6, reads.size());
         assertTrue(reads.stream().allMatch(q -> q.getArgCount() <= 999));
     }
 
     private void assertMatchesLedger(OccurrenceStep step) {
-        var ledger = new ReferenceLedger(repository.today.rewardBookings(step.occurrenceId));
-        var completion = repository.today.completionLedger(step.occurrenceId);
-        for (var balance : List.of(completion.balance, repository.today.harvestBalance(step.occurrenceId))) {
+        var ledger = new ReferenceLedger(repository.rewards.rewardBookings(step.occurrenceId));
+        var completion = repository.rewards.completionLedger(step.occurrenceId);
+        for (var balance : List.of(completion.balance, repository.rewards.harvestBalance(step.occurrenceId))) {
             assertEquals(ledger.netVesselXp(), balance.netVesselXp());
             assertEquals(ledger.remainingVesselXp(), balance.harvestBasisXp());
             var original = ledger.activeCompletionOriginal();
@@ -312,17 +331,17 @@ public final class StepExecutionReadTest {
         assertEquals(ledger.remainingVesselXp(), card.remainingVesselXp);
         assertEquals(Math.max(0, ledger.stepVesselXp(step.id)), card.earnedXp(step.id));
         assertEquals(ledger.display().plannedXp(step.id, 42), card.plannedXp(step.id, 42));
-        var preview = repository.today.stepPreviews(List.of(step.id)).getOrDefault(step.id, RewardLedger.StepPreview.EMPTY);
+        var preview = repository.rewards.stepPreviews(List.of(step.id)).getOrDefault(step.id, RewardLedger.StepPreview.EMPTY);
         assertEquals(ledger.activeStepOriginal(step.id) != null, preview.hasActiveOriginal);
         assertEquals(ledger.stepVesselXp(step.id), preview.balance.xp);
         assertEquals(ledger.stepVesselCombo(step.id), preview.balance.combo);
         assertEquals(ledger.stepVesselPlan(step.id), preview.balance.plannedXp);
-        var actual = repository.today.stepBalance(step);
+        var actual = repository.rewards.stepBalance(step);
         assertEquals(ledger.stepVesselXp(step.id), actual.xp);
         assertEquals(ledger.stepVesselCombo(step.id), actual.combo);
         assertEquals(ledger.stepVesselPlan(step.id), actual.plannedXp);
         var original = ledger.activeStepOriginal(step.id);
-        var selected = repository.today.activeStepOriginal(step);
+        var selected = repository.rewards.activeStepOriginal(step);
         assertEquals(original == null ? null : original.id, selected == null ? null : selected.id);
     }
 
@@ -338,7 +357,7 @@ public final class StepExecutionReadTest {
         commands.steps.recordRepetitionResult(sets.id, 0);
         assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
         assertFalse(repository.steps.hasOpenSteps(occurrence.id));
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
     }
 
     @Test public void moveAndPlannedAdvanceReadOnlyPositionsOutsideTheChosenStep() {

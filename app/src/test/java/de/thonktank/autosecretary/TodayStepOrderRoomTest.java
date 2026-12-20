@@ -59,7 +59,7 @@ public final class TodayStepOrderRoomTest {
         repository.steps.updateExecutionProgress(steps.get(1), steps.get(1).complete());
         repository.steps.updateExecutionProgress(steps.get(3), steps.get(3).complete());
         OccurrenceStep first = steps.get(0);
-        database.steps().updateOccurrenceDetails(new StepDetailsUpdate(first.id, first.text, first.note,
+        database.stepEdits().updateOccurrenceDetails(new StepDetailsUpdate(first.id, first.text, first.note,
                 "SETS_REPS", 2, 12, null, "INHERIT", null));
         var quantitative = repository.steps.findOccurrenceStep(first.id);
         repository.steps.updateExecutionProgress(quantitative, quantitative.recordRepetitionResult(9));
@@ -76,7 +76,7 @@ public final class TodayStepOrderRoomTest {
         assertEquals(0, auditCount(sql, "repetition_results"));
         assertEquals(Collections.singletonList(9), repository.steps.findOccurrenceStep(steps.get(0).id)
                 .repetitionProgress.repetitions());
-        assertEquals(5, repository.steps.templates(occurrence.taskId).size());
+        assertEquals(5, repository.stepTemplates.templates(occurrence.taskId).size());
 
         TodayStepMoveResult noChange = new MoveTodayStep(repository.steps, repository.today, repository.transactions).execute(
                 steps.get(4).id, steps.get(0).id);

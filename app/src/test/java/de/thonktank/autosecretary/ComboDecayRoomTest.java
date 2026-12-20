@@ -44,7 +44,7 @@ public final class ComboDecayRoomTest {
         database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, args) -> {
-                    if (sql.startsWith("INSERT") && sql.contains("combo_progress")) comboWrites++;
+                    if (sql.startsWith("UPDATE combo_progress")) comboWrites++;
                     if (!sql.startsWith("SELECT") && !sql.startsWith("WITH")) return;
                     if (sql.contains("FROM combo_progress")) comboReadBinds.add(args.size());
                     if (sql.contains("combo_decay_events")) decayReadBinds.add(args.size());
@@ -73,8 +73,8 @@ public final class ComboDecayRoomTest {
                 String owner = ComboProgress.stepOwner("step-" + i);
                 obligations.add(ComboObligation.open(owner, task, ComboProgress.Kind.STEP,
                         TaskSlot.MORNING, today, occurrence.id));
-                if (i % 3 == 0) repository.today.recordDecay(owner, today.plusDays(1), null);
-                if (i % 3 != 2) repository.today.putCombo(
+                if (i % 3 == 0) repository.rewards.recordDecay(owner, today.plusDays(1), null);
+                if (i % 3 != 2) repository.rewards.putCombo(
                         new ComboProgress(owner, task, ComboProgress.Kind.STEP, 3, today));
             }
             repository.today.insertComboObligations(obligations);
@@ -87,11 +87,11 @@ public final class ComboDecayRoomTest {
         assertEquals(List.of(999, 999, 999, 606), decayReadBinds);
         assertEquals(List.of(801), comboReadBinds);
         assertEquals(400, comboWrites);
-        assertEquals(400, repository.today.rewardBookings(occurrence.id).size());
-        assertEquals(3, repository.today.combo("step:step-0").points);
-        assertEquals(2, repository.today.combo("step:step-1").points);
-        assertNull(repository.today.combo("step:step-2"));
-        assertNotNull(repository.today.comboDecayEvent("step:step-1199", date));
+        assertEquals(400, repository.rewards.rewardBookings(occurrence.id).size());
+        assertEquals(3, repository.rewards.combo("step:step-0").points);
+        assertEquals(2, repository.rewards.combo("step:step-1").points);
+        assertNull(repository.rewards.combo("step:step-2"));
+        assertNotNull(repository.rewards.comboDecayEvent("step:step-1199", date));
 
         decayReadBinds.clear();
         comboReadBinds.clear();
@@ -106,7 +106,7 @@ public final class ComboDecayRoomTest {
         var occurrence = schedule();
         var task = occurrence.taskId;
         String owner = ComboProgress.taskOwner(task);
-        repository.today.putCombo(new ComboProgress(owner, task, ComboProgress.Kind.TASK, 5, today));
+        repository.rewards.putCombo(new ComboProgress(owner, task, ComboProgress.Kind.TASK, 5, today));
         var obligations = new ArrayList<ComboObligation>();
         for (int day : List.of(0, 3, 4, 7, 10)) {
             for (TaskSlot slot : List.of(TaskSlot.MORNING, TaskSlot.EVENING))
@@ -115,7 +115,7 @@ public final class ComboDecayRoomTest {
         }
         repository.today.insertComboObligations(obligations);
         date = today.plusDays(7);
-        var missed = new ApplyComboDecay(repository.today, repository.transactions, clock,
+        var missed = new ApplyComboDecay(repository.rewards, repository.transactions, clock,
                 () -> new ComboPolicy(2, 0, ComboDecayTrigger.MISSED_OCCURRENCE));
         comboReadBinds.clear();
         comboWrites = 0;
@@ -123,24 +123,24 @@ public final class ComboDecayRoomTest {
         assertEquals(0, comboReadBinds.size());
         assertEquals(0, comboWrites);
         assertEquals(List.of(6), decayReadBinds); // day 1 and days 4–5
-        var next = new ApplyComboDecay(repository.today, repository.transactions, clock,
+        var next = new ApplyComboDecay(repository.rewards, repository.transactions, clock,
                 () -> new ComboPolicy(2, 1, ComboDecayTrigger.NEXT_SCHEDULED_OCCURRENCE));
         assertTrue(next.execute());
         assertFalse(next.execute());
         assertEquals(1, comboWrites);
-        assertEquals(3, repository.today.combo(owner).points);
+        assertEquals(3, repository.rewards.combo(owner).points);
         assertEquals(List.of(today.plusDays(3), today.plusDays(7)),
-                repository.today.rewardBookings(occurrence.id).stream().map(row -> row.bookedOn).toList());
+                repository.rewards.rewardBookings(occurrence.id).stream().map(row -> row.bookedOn).toList());
         for (int day = 0; day <= 11; day++)
             assertEquals("day " + day, List.of(1, 3, 4, 5, 7).contains(day),
-                    repository.today.comboDecayEvent(owner, today.plusDays(day)) != null);
+                    repository.rewards.comboDecayEvent(owner, today.plusDays(day)) != null);
     }
 
     @Test public void decayChecksALongPeriodOnceAndFillsOnlyMissingDays() {
         var occurrence = schedule();
         var task = occurrence.taskId;
         String owner = ComboProgress.taskOwner(task);
-        repository.today.putCombo(new ComboProgress(owner, task, ComboProgress.Kind.TASK, 1, today));
+        repository.rewards.putCombo(new ComboProgress(owner, task, ComboProgress.Kind.TASK, 1, today));
         var sql = database.getOpenHelper().getWritableDatabase();
         // Days 2 and 999 are settled for another owner only. Zero-point events also count.
         sql.execSQL("WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<1001) "
@@ -154,15 +154,15 @@ public final class ComboDecayRoomTest {
         assertTrue(app.today.applyComboDecay.execute());
         assertEquals(List.of(3), decayReadBinds);
         assertEquals(1, comboReadBinds.size());
-        var progress = repository.today.combo(owner);
+        var progress = repository.rewards.combo(owner);
         assertEquals(0, progress.points);
         assertEquals(today.plusDays(999), progress.settledThroughOn);
-        var bookings = repository.today.rewardBookings(occurrence.id);
+        var bookings = repository.rewards.rewardBookings(occurrence.id);
         assertEquals(1, bookings.size());
         assertEquals(today.plusDays(2), bookings.get(0).bookedOn);
         assertEquals(-1, bookings.get(0).comboPointDelta);
-        assertEquals(bookings.get(0).id, repository.today.comboDecayEvent(owner, today.plusDays(2)).bookingId);
-        assertNull(repository.today.comboDecayEvent(owner, today.plusDays(999)).bookingId);
+        assertEquals(bookings.get(0).id, repository.rewards.comboDecayEvent(owner, today.plusDays(2)).bookingId);
+        assertNull(repository.rewards.comboDecayEvent(owner, today.plusDays(999)).bookingId);
 
         decayReadBinds.clear();
         comboReadBinds.clear();
@@ -175,22 +175,22 @@ public final class ComboDecayRoomTest {
         var occurrence = schedule();
         var task = occurrence.taskId;
         String owner = ComboProgress.taskOwner(task);
-        repository.today.putCombo(new ComboProgress(owner, task, ComboProgress.Kind.TASK, 3, today));
+        repository.rewards.putCombo(new ComboProgress(owner, task, ComboProgress.Kind.TASK, 3, today));
         date = today.plusDays(2);
         var sql = database.getOpenHelper().getWritableDatabase();
-        sql.execSQL("CREATE TEMP TRIGGER reject_decay BEFORE INSERT ON combo_progress "
+        sql.execSQL("CREATE TEMP TRIGGER reject_decay BEFORE UPDATE ON combo_progress "
                 + "BEGIN SELECT RAISE(ABORT, 'reject decay'); END");
         assertThrows(android.database.sqlite.SQLiteException.class, () -> app.today.applyComboDecay.execute());
         sql.execSQL("DROP TRIGGER reject_decay");
 
-        assertEquals(3, repository.today.combo(owner).points);
-        assertNull(repository.today.comboDecayEvent(owner, today.plusDays(1)));
-        assertNull(repository.today.comboDecayEvent(owner, today.plusDays(2)));
-        assertTrue(repository.today.rewardBookings(occurrence.id).isEmpty());
+        assertEquals(3, repository.rewards.combo(owner).points);
+        assertNull(repository.rewards.comboDecayEvent(owner, today.plusDays(1)));
+        assertNull(repository.rewards.comboDecayEvent(owner, today.plusDays(2)));
+        assertTrue(repository.rewards.rewardBookings(occurrence.id).isEmpty());
 
         assertTrue(app.today.applyComboDecay.execute());
-        assertEquals(1, repository.today.combo(owner).points);
-        assertEquals(2, repository.today.rewardBookings(occurrence.id).size());
+        assertEquals(1, repository.rewards.combo(owner).points);
+        assertEquals(2, repository.rewards.rewardBookings(occurrence.id).size());
         assertFalse(app.today.applyComboDecay.execute());
     }
 
@@ -211,12 +211,12 @@ public final class ComboDecayRoomTest {
                 "WITH RECURSIVE seq(n) AS (VALUES(2) UNION ALL SELECT n+1 FROM seq WHERE n<1999) "
                 + "INSERT INTO combo_decay_events(ownerId,eventOn) SELECT ?,date(?, '+'||n||' days') FROM seq",
                 new Object[]{owner, today.toString()});
-        repository.today.putCombo(new ComboProgress(owner, task, ComboProgress.Kind.TASK, 5, today));
+        repository.rewards.putCombo(new ComboProgress(owner, task, ComboProgress.Kind.TASK, 5, today));
         assertTrue(app.today.applyComboDecay.execute());
         assertEquals(List.of(today.plusDays(1), date),
-                repository.today.rewardBookings(morning.id).stream().map(row -> row.bookedOn).toList());
-        assertTrue(repository.today.rewardBookings("evening").isEmpty());
-        assertEquals(3, repository.today.combo(owner).points);
+                repository.rewards.rewardBookings(morning.id).stream().map(row -> row.bookedOn).toList());
+        assertTrue(repository.rewards.rewardBookings("evening").isEmpty());
+        assertEquals(3, repository.rewards.combo(owner).points);
 
         reads.clear();
         assertFalse(app.today.applyComboDecay.execute());

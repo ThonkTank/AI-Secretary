@@ -38,14 +38,14 @@ public final class FlowGraphEditorPersistenceTest {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries().build();
         sql = database.getOpenHelper().getWritableDatabase();
         repository = new RoomRepositoryFixture(database);
-        graphs = new SqlFlowGraphDefinitionRepository(() -> sql, repository.steps);
+        graphs = repository.graphDefinitions;
         Clock clock = new Clock() {
             @Override public LocalDate today() { return DATE; }
             @Override public LocalTime time() { return LocalTime.NOON; }
         };
         definitions = repository.definitions(clock, ids);
-        save = saver(graphs);
-        load = new LoadFlowGraph(repository.catalog, repository.steps, repository.flows, graphs, repository.transactions);
+        save = saver();
+        load = new LoadFlowGraph(repository.catalog, repository.stepTemplates, repository.capacities, graphs, repository.transactions);
     }
 
     @After public void tearDown() { database.close(); }
@@ -66,14 +66,99 @@ public final class FlowGraphEditorPersistenceTest {
         assertEquals(StepActivationKind.FOLLOW_UP, saved.steps.get(2).activationKind);
     }
 
-    @Test public void renamingAFlowLeavesEveryStepTemplateUntouched() {
-        TaskId id = save.execute(twoSteps().edit());
+    @Test public void renamingAFlowLeavesTemplatesWaitsEdgesAndLeasesUntouched() {
+        TaskId id = save.execute(withRack(twoSteps()).edit());
         FlowEditorDraft draft = FlowEditorDraft.from(load.execute(id));
-        sql.execSQL("CREATE TEMP TRIGGER unchanged BEFORE UPDATE ON task_steps "
-                + "BEGIN SELECT RAISE(ABORT, 'unexpected template write'); END");
+        trackDefinitionWrites();
         save.execute(draft.rename("Neuer Name").edit());
+        assertEquals("tasks UPDATE", writes());
         assertEquals("Neuer Name", load.execute(id).task.title);
         assertEquals(draft.graph.stepIds, FlowEditorDraft.from(load.execute(id)).graph.stepIds);
+    }
+
+    @Test public void aWaitEditInALargeGraphWritesOneRowAndPreservesTheLatestRuntimeChoice() {
+        var seed = twoSteps().edit().steps.get(0);
+        List<TaskStepDefinition> steps = new ArrayList<>();
+        Map<String, FlowDelayPolicy> waits = new LinkedHashMap<>();
+        List<FlowTileGraph.Link> links = new ArrayList<>();
+        for (int i = 0; i < 1001; i++) {
+            steps.add(seed.withIdentity(null, i));
+            waits.put("s" + i, FlowDelayPolicy.rememberLast(100));
+            if (i > 0) links.add(new FlowTileGraph.Link("s" + (i - 1), "s" + i));
+        }
+        var graph = new FlowTileGraph(new ArrayList<>(waits.keySet()), links);
+        TaskId id = save.execute(new FlowGraphEdit(null, "Lang", graph, steps, waits, List.of(), List.of()));
+        var draft = FlowEditorDraft.from(load.execute(id));
+        String first = draft.steps.get(0).id, last = draft.steps.get(1000).id;
+        repository.transactions.inTransaction(() -> {
+            graphs.rememberDelay(id, first, 100, 500L);
+            graphs.rememberDelay(id, last, 100, 400L);
+            return null;
+        });
+        trackDefinitionWrites();
+        var input = draft.editStep(last, draft.step(last).text, FlowDelayPolicy.rememberLast(200)).edit();
+        save.execute(input);
+        assertEquals("flow_step_waits UPDATE", writes());
+        var saved = load.execute(id).definition;
+        assertEquals(500, saved.nodes.get(first).waitAfter.proposedDelayMillis());
+        assertEquals(FlowDelayPolicy.rememberLast(200), saved.nodes.get(last).waitAfter);
+        sql.execSQL("DELETE FROM writes");
+        save.execute(input);
+        assertEquals("", writes());
+    }
+
+    @Test public void changingOneEdgeAndOneLeaseKeepsTheirNeighboursAndSupportsRemoval() {
+        var original = withRack(twoSteps()).appendStep("Dritter", FlowDelayPolicy.fixed(0));
+        TaskId id = save.execute(original.edit());
+        var draft = FlowEditorDraft.from(load.execute(id));
+        var keys = draft.graph.stepIds;
+        var lease = draft.capacities.leases.get(0);
+        var fork = new FlowTileGraph(keys, List.of(draft.graph.links.get(0),
+                new FlowTileGraph.Link(keys.get(0), keys.get(2))));
+        var changed = draft.capacities.updateLease(lease.key, lease.resourceKey, keys.get(0), keys.get(2), 2);
+        trackDefinitionWrites();
+        save.execute(draft.withGraph(fork).withCapacities(changed).edit());
+        assertEquals("step_resource_leases UPDATE,step_transitions DELETE,step_transitions INSERT", writes());
+        var saved = load.execute(id).definition;
+        assertEquals(new HashSet<>(fork.links), new HashSet<>(saved.graph.links));
+        assertEquals(List.of(new FlowGraphDefinition.Lease(lease.persistedId, lease.resourceKey,
+                keys.get(0), keys.get(2), 2, false)), saved.leases);
+        sql.execSQL("DELETE FROM writes");
+        save.execute(draft.withGraph(fork).withCapacities(FlowEditorCapacities.empty()).edit());
+        assertEquals("step_resource_leases DELETE", writes());
+        assertTrue(load.execute(id).definition.leases.isEmpty());
+    }
+
+    @Test public void retargetingALeaseSurvivesDeletionOfItsFormerEndpoint() {
+        TaskId id = save.execute(withRack(twoSteps()).edit());
+        var draft = FlowEditorDraft.from(load.execute(id));
+        String keep = draft.steps.get(0).id;
+        var lease = draft.capacities.leases.get(0);
+        var changed = draft.capacities.updateLease(lease.key, lease.resourceKey, keep, keep, 1);
+        var reduced = new FlowEditorDraft(id.value, draft.name, List.of(draft.steps.get(0)),
+                draft.graph.remove(draft.steps.get(1).id), Collections.singletonMap(keep, draft.waits.get(keep)),
+                changed, draft.releaseAfterWait, draft.nextIdentity);
+        save.execute(reduced.edit());
+        var saved = load.execute(id).definition;
+        assertEquals(List.of(keep), saved.graph.stepIds);
+        assertTrue(saved.graph.links.isEmpty());
+        assertEquals("1", scalar("SELECT COUNT(*) FROM flow_step_waits"));
+        assertEquals(List.of(new FlowGraphDefinition.Lease(lease.persistedId, lease.resourceKey,
+                keep, keep, 1, false)), saved.leases);
+    }
+
+    private void trackDefinitionWrites() {
+        sql.execSQL("CREATE TEMP TABLE writes (change TEXT)");
+        for (String table : List.of("tasks", "task_steps", "flow_step_waits", "step_transitions",
+                "step_resource_leases", "capacity_resources")) {
+            for (String action : List.of("INSERT", "UPDATE", "DELETE"))
+                sql.execSQL("CREATE TEMP TRIGGER track_" + table + action + " AFTER " + action + " ON " + table
+                        + " BEGIN INSERT INTO writes VALUES ('" + table + " " + action + "'); END");
+        }
+    }
+
+    private String writes() {
+        return scalar("SELECT COALESCE(group_concat(change),'') FROM (SELECT change FROM writes ORDER BY change)");
     }
 
     @Test public void aSingleStepPersistsAsAFlowIncludingCadenceWaitAndCapacity() {
@@ -84,7 +169,6 @@ public final class FlowGraphEditorPersistenceTest {
         capacities = capacities.addLease(capacities.resources.get(0).key, step, step, 1);
         draft = draft.withCapacities(capacities).releaseAfter(capacities.leases.get(0).key, true);
         TaskId id = save.execute(draft.edit());
-        assertTrue(repository.transactions.inTransaction(() -> graphs.isFlowTask(id)));
         assertEquals(TaskKind.FLOW, load.execute(id).task.kind);
         FlowEditorDraft restored = FlowEditorDraft.from(load.execute(id));
         assertEquals("Ein Ablauf", restored.name);
@@ -135,7 +219,7 @@ public final class FlowGraphEditorPersistenceTest {
     }
 
     @Test public void globalCapacityNameCollisionRollsBackTheNewTaskAndAllItsSteps() {
-        repository.flows.putCapacityResource(new CapacityResource("existing", "Waschmaschine", 1));
+        repository.putCapacityResource(new CapacityResource("existing", "Waschmaschine", 1));
         FlowEditorDraft draft = twoSteps();
         draft = draft.withCapacities(draft.capacities.addResource("  WASCHMASCHINE  ", 2));
         FlowGraphEdit input = draft.edit();
@@ -143,7 +227,7 @@ public final class FlowGraphEditorPersistenceTest {
         assertTrue(repository.catalog.allTasks().isEmpty());
         assertEquals("0", scalar("SELECT COUNT(*) FROM task_steps"));
         assertEquals("0", scalar("SELECT COUNT(*) FROM task_schedule_entries"));
-        assertEquals(1, repository.flows.capacityResources().size());
+        assertEquals(1, repository.capacities.capacityResources().size());
         assertEquals(1, repository.findCapacityResource("existing").capacity);
     }
 
@@ -152,30 +236,27 @@ public final class FlowGraphEditorPersistenceTest {
         FlowEditorDraft before = FlowEditorDraft.from(load.execute(id));
         String resource = before.capacities.resources.get(0).key;
         FlowEditorDraft edit = before.rename("Muss zurückrollen").withCapacities(before.capacities.updateResource(resource, "Neu", 2));
-        FlowGraphDefinitionRepository failing = new FlowGraphDefinitionRepository() {
-            @Override public FlowGraphDefinition loadDefinition(TaskId id, List<TaskStepTemplate> templates) {
-                return graphs.loadDefinition(id, templates);
-            }
-            @Override public boolean isFlowTask(TaskId taskId) { return graphs.isFlowTask(taskId); }
-            @Override public FlowGraphDefinition find(TaskId taskId) { return graphs.find(taskId); }
-            @Override public void rememberDelay(TaskId taskId, String stepId, long expected, Long chosen) {
-                graphs.rememberDelay(taskId, stepId, expected, chosen);
-            }
-            @Override public void replace(FlowGraphDefinition definition) { graphs.replace(definition); throw new IllegalStateException("Save failed"); }
-            @Override public TaskId findSaveResult(String key) { return graphs.findSaveResult(key); }
-            @Override public void recordSaveResult(String key, TaskId taskId) { graphs.recordSaveResult(key, taskId); }
-        };
-        assertThrows(IllegalStateException.class, () -> saver(failing).execute(edit.edit()));
+        edit = edit.editStep(before.steps.get(0).id, "Neu", FlowDelayPolicy.fixed(9000));
+        sql.execSQL("CREATE TEMP TRIGGER fail_save BEFORE INSERT ON flow_editor_saves "
+                + "BEGIN SELECT RAISE(ABORT, 'Save failed'); END");
+        var input = edit.edit();
+        assertThrows(android.database.sqlite.SQLiteConstraintException.class, () -> save.execute(input, "retry"));
+        assertEquals("0", scalar("SELECT COUNT(*) FROM flow_editor_saves WHERE requestKey='retry'"));
         FlowEditorDraft after = FlowEditorDraft.from(load.execute(id));
         assertEquals(before.name, after.name);
+        assertEquals(before.waits, after.waits);
+        assertEquals("Start", after.steps.get(0).text);
         assertEquals(before.graph.links, after.graph.links);
         assertEquals("Ständer", after.capacities.resources.get(0).name);
         assertEquals(3, after.capacities.resources.get(0).capacity);
+        sql.execSQL("DROP TRIGGER fail_save");
+        assertEquals(id, save.execute(input, "retry"));
+        assertEquals(9000L, load.execute(id).definition.nodes.get(before.steps.get(0).id).waitAfter.defaultDelayMillis);
     }
 
     @Test public void exchangingCapacityNamesIsAtomicAndKeepsTheirIdentitiesAndAmounts() {
-        repository.flows.putCapacityResource(new CapacityResource("one", "Maschine", 1));
-        repository.flows.putCapacityResource(new CapacityResource("two", "Ständer", 3));
+        repository.putCapacityResource(new CapacityResource("one", "Maschine", 1));
+        repository.putCapacityResource(new CapacityResource("two", "Ständer", 3));
         FlowEditorDraft draft = FlowEditorDraft.from(load.execute(null)).rename("Tausch")
                 .addStep("Schritt", FlowDelayPolicy.fixed(0));
         String first = draft.capacities.resources.stream().filter(r -> "one".equals(r.persistedId)).findFirst().get().key;
@@ -183,19 +264,60 @@ public final class FlowGraphEditorPersistenceTest {
         // A temporary distinct editor name permits an intentional exchange without duplicate draft names.
         FlowEditorCapacities edited = draft.capacities.updateResource(first, "Zwischenname", 1)
                 .updateResource(second, "Maschine", 3).updateResource(first, "Ständer", 1);
-        save.execute(draft.withCapacities(edited).edit());
+        var input = draft.withCapacities(edited).edit();
+        sql.execSQL("CREATE TEMP TRIGGER fail_swap BEFORE UPDATE OF name ON capacity_resources "
+                + "WHEN NEW.id='two' BEGIN SELECT RAISE(ABORT, 'Swap failed'); END");
+        assertThrows(android.database.sqlite.SQLiteConstraintException.class, () -> save.execute(input, "swap"));
+        assertEquals(Map.of("maschine", "one", "ständer", "two"),
+                repository.capacities.nameOwners(Set.of("maschine", "ständer")));
+        assertTrue(repository.catalog.allTasks().isEmpty());
+        sql.execSQL("DROP TRIGGER fail_swap");
+        save.execute(input, "swap");
         assertEquals("Ständer", repository.findCapacityResource("one").name);
         assertEquals(1, repository.findCapacityResource("one").capacity);
         assertEquals("Maschine", repository.findCapacityResource("two").name);
         assertEquals(3, repository.findCapacityResource("two").capacity);
-        assertEquals(2, repository.flows.capacityResources().size());
+        assertEquals(2, repository.capacities.capacityResources().size());
+    }
+
+    @Test public void capacityNamesAndIdsAreCheckedAcrossTheSqliteBindingLimit() {
+        var draft = twoSteps();
+        var rows = new ArrayList<FlowGraphEdit.Resource>();
+        for (int i = 0; i < 1001; i++)
+            rows.add(new FlowGraphEdit.Resource("key-" + i, null, "Platz " + i, 1, true));
+        var input = draft.withCapacities(new FlowEditorCapacities(rows, List.of(), 1, 1)).edit();
+        repository.putCapacityResource(new CapacityResource("other", "ＰLATZ 999", 1));
+        var conflict = assertThrows(FlowGraphEditProblem.class, () -> save.execute(input, "create"));
+        assertEquals("key-999", conflict.key);
+        assertEquals("1", scalar("SELECT COUNT(*) FROM capacity_resources"));
+        sql.execSQL("DELETE FROM capacity_resources WHERE id='other'");
+        TaskId task = save.execute(input, "create");
+        var loaded = FlowEditorDraft.from(load.execute(task));
+        List<FlowGraphEdit.Resource> renamed = new ArrayList<>();
+        for (var resource : loaded.capacities.resources)
+            renamed.add(new FlowGraphEdit.Resource(resource.key, resource.persistedId, "Neu " + resource.name, 2, true));
+        save.execute(loaded.withCapacities(new FlowEditorCapacities(renamed, List.of(), 1, 1)).edit());
+        assertEquals("1001", scalar("SELECT COUNT(*) FROM capacity_resources WHERE capacity=2 AND name LIKE 'Neu %'"));
+    }
+
+    @Test public void ordinaryRenameWritesOnlyOnceAndRetryWritesNothing() {
+        TaskId task = save.execute(withRack(twoSteps()).edit());
+        var draft = FlowEditorDraft.from(load.execute(task));
+        var resource = draft.capacities.resources.get(0);
+        var edit = draft.withCapacities(draft.capacities.updateResource(resource.key, "Neu", 3)).edit();
+        trackDefinitionWrites();
+        save.execute(edit);
+        assertEquals("capacity_resources UPDATE", writes());
+        sql.execSQL("DELETE FROM writes");
+        save.execute(edit);
+        assertEquals("", writes());
     }
 
     @Test public void aDeletedUnusedCapacityDoesNotBlockSavingAnUnrelatedFlow() {
-        repository.flows.putCapacityResource(new CapacityResource("unused", "Werkzeug", 1));
+        repository.putCapacityResource(new CapacityResource("unused", "Werkzeug", 1));
         TaskId taskId = save.execute(twoSteps().edit());
         FlowEditorDraft editing = FlowEditorDraft.from(load.execute(taskId));
-        repository.flows.deleteCapacityResource("unused");
+        sql.execSQL("DELETE FROM capacity_resources WHERE id='unused'");
         save.execute(editing.rename("Neuer Name").edit());
         assertEquals("Neuer Name", repository.catalog.findTask(taskId).title);
         assertNull(repository.findCapacityResource("unused"));
@@ -236,12 +358,12 @@ public final class FlowGraphEditorPersistenceTest {
     @Test public void livePrescriptionAndUntouchedCapacityAreNotOverwrittenByAnOlderEditor() {
         TaskId id = save.execute(withRack(twoSteps()).edit());
         FlowEditorDraft editing = FlowEditorDraft.from(load.execute(id));
-        TaskStepTemplate old = repository.steps.templates(id).get(0);
+        TaskStepTemplate old = repository.stepTemplates.templates(id).get(0);
         StepPrescription changed = new StepPrescription(StepAmount.setsReps(3, 8), RestTimerPolicy.inherit());
-        repository.steps.updateTemplates(Collections.singletonList(new TaskStepTemplate(old.id, id, old.position,
+        repository.stepTemplates.updateTemplates(Collections.singletonList(new TaskStepTemplate(old.id, id, old.position,
                 old.text, old.weekdayMask, old.intervalDays, changed, "Neue Notiz", old.activationKind)));
         String resourceId = editing.capacities.resources.get(0).persistedId;
-        repository.flows.putCapacityResource(new CapacityResource(resourceId, "Live-Name", 2));
+        repository.putCapacityResource(new CapacityResource(resourceId, "Live-Name", 2));
         save.execute(editing.rename("Editorname").edit());
         LoadFlowGraph.Setup loaded = load.execute(id);
         assertEquals(changed, loaded.steps.get(0).prescription);
@@ -275,26 +397,26 @@ public final class FlowGraphEditorPersistenceTest {
     @Test public void deletedOrForeignPersistedStepIsRejectedWithoutRecreatingIt() {
         TaskId id = save.execute(twoSteps().edit());
         FlowEditorDraft editing = FlowEditorDraft.from(load.execute(id));
-        repository.steps.deleteTemplates(List.of(editing.steps.get(0).id));
+        repository.stepTemplates.deleteTemplates(List.of(editing.steps.get(0).id));
         assertThrows(IllegalArgumentException.class, () -> save.execute(editing.rename("Nicht speichern").edit()));
         assertEquals("Ablauf", repository.catalog.findTask(id).title);
-        assertEquals(1, repository.steps.templates(id).size());
+        assertEquals(1, repository.stepTemplates.templates(id).size());
     }
 
     @Test public void recoveringTheSameSaveAttemptDoesNotCreateAnotherTaskOrResurrectADeletedOne() {
         FlowGraphEdit input = withRack(twoSteps()).edit();
         TaskId first = save.execute(input, "one-save-attempt");
-        TaskId recovered = saver(graphs).execute(input, "one-save-attempt");
+        TaskId recovered = saver().execute(input, "one-save-attempt");
         assertEquals(first, recovered);
         assertEquals(1, repository.catalog.allTasks().size());
-        assertEquals(1, repository.flows.capacityResources().size());
+        assertEquals(1, repository.capacities.capacityResources().size());
         repository.catalog.deleteTask(first);
-        assertEquals(first, saver(graphs).execute(input, "one-save-attempt"));
+        assertEquals(first, saver().execute(input, "one-save-attempt"));
         assertTrue(repository.catalog.allTasks().isEmpty());
     }
 
-    private SaveFlowGraph saver(FlowGraphDefinitionRepository store) {
-        return new SaveFlowGraph(repository.catalog, repository.steps, repository.flows, store, definitions, ids);
+    private SaveFlowGraph saver() {
+        return new SaveFlowGraph(repository.catalog, repository.stepTemplates, repository.capacities, graphs, definitions, ids);
     }
     private FlowEditorDraft twoSteps() {
         FlowEditorDraft draft = FlowEditorDraft.empty().rename("Ablauf").addStep("Start", FlowDelayPolicy.fixed(1000))

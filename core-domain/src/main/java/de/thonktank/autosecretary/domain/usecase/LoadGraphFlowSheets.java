@@ -8,15 +8,17 @@ import java.util.function.Function;
 
 /** A read-only, transactionally consistent projection of the single graph execution model. */
 public final class LoadGraphFlowSheets {
-    private final StepRepository steps;
-    private final DashboardReader today;
-    private final FlowRepository flows;
+    private final ExecutionStepReader steps;
+    private final RewardReader rewards;
+    private final FlowOfferRepository flows;
+    private final CapacityReader capacities;
     private final FlowGraphRunRepository runs;
 
-    public LoadGraphFlowSheets(StepRepository steps, DashboardReader today, FlowRepository flows,
+    public LoadGraphFlowSheets(ExecutionStepReader steps, RewardReader rewards, FlowOfferRepository flows, CapacityReader capacities,
                                FlowGraphRunRepository runs) {
         this.steps = steps;
-        this.today = today;
+        this.rewards = rewards;
+        this.capacities = capacities;
         this.flows = flows;
         this.runs = runs;
     }
@@ -125,7 +127,7 @@ public final class LoadGraphFlowSheets {
 
         var starts = flows.startsFor(seeds);
         for (var start : starts.values()) resourceIds.addAll(start.demand.units().keySet());
-        for (var resource : flows.capacityResourcesFor(new ArrayList<>(resourceIds)))
+        for (var resource : capacities.capacityResourcesFor(resourceIds))
             plan.resources.put(resource.id, resource);
         if (starts.isEmpty()) return plan;
         var capacity = occupancy.apply(plan.resources.values());
@@ -153,8 +155,8 @@ public final class LoadGraphFlowSheets {
             }
         }
         Map<String, RewardLedger.StepPreview> previews = finalSteps.isEmpty()
-                ? Collections.emptyMap() : today.stepPreviews(finalSteps);
-        Map<String, Long> balances = owners.isEmpty() ? Collections.emptyMap() : today.vesselXpForFlowSteps(owners);
+                ? Collections.emptyMap() : rewards.stepPreviews(finalSteps);
+        Map<String, Long> balances = owners.isEmpty() ? Collections.emptyMap() : rewards.vesselXpForFlowSteps(owners);
         return new Estimates(combos, balances, previews);
     }
 

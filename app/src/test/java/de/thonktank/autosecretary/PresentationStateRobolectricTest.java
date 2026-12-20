@@ -192,12 +192,12 @@ public final class PresentationStateRobolectricTest {
         assertNull(value().stepDialog);
         assertEquals("42 kg", tasks.today.editStepNote.load(stepId).note);
         String templateId = repository.steps.findOccurrenceStep(stepId).sourceTemplateId;
-        assertEquals("42 kg", repository.steps.findTemplate(templateId).note);
+        assertEquals("42 kg", repository.findTemplate(templateId).note);
         viewModel.dispatch(TodayAction.editStep(stepId));
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
         viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.note("")); viewModel.saveStepDialog();
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
-        assertEquals("", repository.steps.findTemplate(templateId).note);
+        assertEquals("", repository.findTemplate(templateId).note);
     }
 
     @Test public void quickNoteFailureRetainsDraftAndAllowsRetryAfterRestoration() {
@@ -312,7 +312,7 @@ public final class PresentationStateRobolectricTest {
         worker.runAll();
         ShadowLooper.idleMainLooper();
         viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.title("Entwurf"));
-        database.steps().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
+        database.stepTemplates().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
         viewModel.saveStepDialog();
         StepEditDraft saving = stepDraft();
         assertTrue(saving.saving);
@@ -418,7 +418,7 @@ public final class PresentationStateRobolectricTest {
 
     private String orphanNoteStep() {
         String id = noteStep();
-        database.steps().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
+        database.stepTemplates().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
         return id;
     }
 
@@ -466,7 +466,7 @@ public final class PresentationStateRobolectricTest {
                 4, 0, true, "Fertig", false, false, clock.today(), null, null,
                 clock.today(), 1_024L, false, null, TaskBoundKind.FOREVER, null, null,
                 null, null, ""));
-        repository.steps.insertTemplates(java.util.Arrays.asList(
+        repository.stepTemplates.insertTemplates(java.util.Arrays.asList(
                 de.thonktank.autosecretary.testing.StepTestFixtures.template(
                         "ongoing-a", migratedId, 0, "A"),
                 de.thonktank.autosecretary.testing.StepTestFixtures.template(
@@ -658,8 +658,8 @@ public final class PresentationStateRobolectricTest {
         assertSame(withoutB, editorValue());
         input.accept(TaskEditorAction.save());
 
-        assertEquals(List.of(a, c), repository.steps.templates(taskId).stream().map(step -> step.id).toList());
-        assertEquals(List.of("A", "C"), repository.steps.templates(taskId).stream().map(step -> step.text).toList());
+        assertEquals(List.of(a, c), repository.stepTemplates.templates(taskId).stream().map(step -> step.id).toList());
+        assertEquals(List.of("A", "C"), repository.stepTemplates.templates(taskId).stream().map(step -> step.text).toList());
     }
 
     @Test public void conflictChoicesFromOneRenderedCallbackAccumulateBeforeSave() {
@@ -734,7 +734,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void newTaskEditorOpensWithoutLoadingTheFlowCapacityCatalog() {
-        repository.flows.putCapacityResource(new de.thonktank.autosecretary.domain.model.CapacityResource(
+        repository.putCapacityResource(new de.thonktank.autosecretary.domain.model.CapacityResource(
                 "shared-rack", "Wäscheständer", 2));
         ManualExecutor worker = new ManualExecutor();
         editorViewModel = newEditorViewModel(new SavedStateHandle(), worker);
@@ -1104,7 +1104,7 @@ public final class PresentationStateRobolectricTest {
         assertEquals(2, value().rewards.pending.size());
         assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, second),
                 value().rewards.pending.get(1).source);
-        assertEquals(2, repository.today.rewardBookings(occurrence).size());
+        assertEquals(2, repository.rewards.rewardBookings(occurrence).size());
     }
 
     @Test public void todayCommandFailuresRetainTheirFeedbackPolicyAndAllowRetry() {
@@ -1142,7 +1142,7 @@ public final class PresentationStateRobolectricTest {
 
         assertFalse(repository.steps.findOccurrenceStep(first).done);
         assertFalse(repository.steps.findOccurrenceStep(second).done);
-        assertTrue(repository.today.rewardBookings(occurrence).isEmpty());
+        assertTrue(repository.rewards.rewardBookings(occurrence).isEmpty());
 
         viewModel.dispatch(TodayAction.toggleStep(first));
         viewModel.dispatch(TodayAction.advanceStep(second));
@@ -1152,7 +1152,7 @@ public final class PresentationStateRobolectricTest {
         assertTrue(value().runningActions.isEmpty());
         assertTrue(value().requests.isEmpty());
         assertEquals(2, value().rewards.pending.size());
-        assertEquals(2, repository.today.rewardBookings(occurrence).size());
+        assertEquals(2, repository.rewards.rewardBookings(occurrence).size());
         assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, second),
                 value().rewards.pending.get(1).source);
     }
@@ -1260,7 +1260,7 @@ public final class PresentationStateRobolectricTest {
         TaskManagementViewModel management = newTaskManagementViewModel(new SavedStateHandle());
         try {
             databaseQueries.clear();
-            database.today().putStats(new de.thonktank.autosecretary.data.local.StatsEntity(20));
+            database.rewards().putStats(new de.thonktank.autosecretary.data.local.StatsEntity(20));
             refreshDatabase();
             assertFalse(databaseQueries.stream().anyMatch(sql -> sql.trim().equalsIgnoreCase("select * from tasks")));
 

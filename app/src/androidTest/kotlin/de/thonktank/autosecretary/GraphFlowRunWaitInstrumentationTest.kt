@@ -155,7 +155,7 @@ class GraphFlowRunWaitInstrumentationTest {
         run.resources.filter { it.state.consumesCapacity() }.map { it.name to it.units }
 
     private fun readWait(database: AppDatabase, id: String): StoredStep {
-        val step = requireNotNull(database.steps().graphStep(id))
+        val step = requireNotNull(database.stepEdits().graphStep(id))
         return StoredStep(step.id, step.runId, step.state, step.readyAtEpochMillis, step.actionAtEpochMillis,
             step.chosenDelayMillis, step.earnedTau)
     }

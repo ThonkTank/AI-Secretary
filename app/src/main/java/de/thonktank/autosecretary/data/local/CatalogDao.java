@@ -14,6 +14,12 @@ public interface CatalogDao {
     String createdTaskIds(String scope, String requestId);
     @Insert void insertReceipt(TaskWriteReceiptEntity receipt);
 
+    // A missing anchor must still fail planning even if only a descendant has an interval.
+    @Query("SELECT s.* FROM task_steps s JOIN tasks t ON t.id=s.taskId WHERE s.taskId IN (:taskIds) "
+            + "AND (t.taskKind!='FLOW' OR (s.intervalDays>0 AND COALESCE(t.cadenceAnchorOn,'')='') "
+            + "OR " + FlowOfferDao.ROOT + ") ORDER BY s.taskId, s.position")
+    List<TaskStepEntity> planningTemplatesFor(List<String> taskIds);
+
     @Insert void insertTask(TaskEntity task);
     @Update void updateTask(TaskEntity task);
     @Query("UPDATE tasks SET conditionDone=:conditionDone, archived=:archived, lastScheduledOn=:scheduled, "

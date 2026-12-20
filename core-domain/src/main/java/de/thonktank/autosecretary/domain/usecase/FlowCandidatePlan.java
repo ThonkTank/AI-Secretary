@@ -2,7 +2,7 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.MomentSource;
 import de.thonktank.autosecretary.domain.model.*;
-import de.thonktank.autosecretary.domain.repository.FlowRepository;
+import de.thonktank.autosecretary.domain.repository.FlowOfferRepository;
 
 import java.time.LocalDate;
 import java.util.*;
@@ -11,7 +11,7 @@ import java.util.*;
 final class FlowCandidatePlan {
     private final Map<TaskId, List<Start>> starts = new HashMap<>();
 
-    FlowCandidatePlan(List<DueDatePlanner.Plan> plans, FlowRepository flows) {
+    FlowCandidatePlan(List<DueDatePlanner.Plan> plans, FlowOfferRepository flows) {
         var pending = new ArrayList<Start>();
         Map<TaskSlot, Set<String>> selected = new EnumMap<>(TaskSlot.class);
         for (DueDatePlanner.Plan plan : plans) {
@@ -29,7 +29,7 @@ final class FlowCandidatePlan {
         if (!pending.isEmpty()) resolve(pending, selected, flows);
     }
 
-    private void resolve(List<Start> pending, Map<TaskSlot, Set<String>> selected, FlowRepository flows) {
+    private void resolve(List<Start> pending, Map<TaskSlot, Set<String>> selected, FlowOfferRepository flows) {
         List<String> keys = new ArrayList<>(pending.size());
         for (var start : pending) keys.add(start.key);
         Set<String> existing = flows.existingFlowSources(keys);
@@ -39,7 +39,7 @@ final class FlowCandidatePlan {
         pending.clear();
     }
 
-    boolean insert(TaskId id, TaskSchedule schedule, LocalDate day, FlowRepository flows,
+    boolean insert(TaskId id, TaskSchedule schedule, LocalDate day, FlowOfferRepository flows,
                    IdGenerator ids, MomentSource moments) {
         Set<TaskSlot> placed = EnumSet.noneOf(TaskSlot.class);
         for (Start start : starts.getOrDefault(id, Collections.emptyList())) {

@@ -160,15 +160,15 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
         val source = CardPrototypeFixtures.definition(scenario)
         val task = cases.catalog.definitions.create(source)
         val levels = intArrayOf(2, 8, 4, 3, 8, 3, 3, 2)
-        database.today().putCombo(ComboEntity(ComboProgress.taskOwner(task), task.value, "TASK",
+        database.rewards().putCombo(ComboEntity(ComboProgress.taskOwner(task), task.value, "TASK",
             105, clock.today().toString()))
-        database.steps().templates(task.value).forEachIndexed { index, step ->
+        database.stepTemplates().templates(task.value).forEachIndexed { index, step ->
             val level = levels[index % levels.size]
-            database.today().putCombo(ComboEntity(ComboProgress.stepOwner(step.id), task.value, "STEP",
+            database.rewards().putCombo(ComboEntity(ComboProgress.stepOwner(step.id), task.value, "STEP",
                 level * (level + 1) / 2, clock.today().toString()))
         }
         cases.today.materializeDue.execute()
-        val occurrence = requireNotNull(database.today().openForTask(task.value, "OPEN"))
+        val occurrence = requireNotNull(database.occurrences().openForTask(task.value, "OPEN"))
         val first = database.steps().occurrenceSteps(occurrence.id).first()
         if (scenario == "routine") cases.today.steps.toggleStep(first.id)
         else repeat(if (scenario == "stress") 8 else 1) {

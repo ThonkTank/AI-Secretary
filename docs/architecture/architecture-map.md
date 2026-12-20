@@ -115,6 +115,20 @@ Prozessstart keine neue Anfrage mit derselben Nummer treffen.
 
 ## Today-Datenfluss
 
+Die [Verdrahtung](../../app/src/main/java/de/thonktank/autosecretary/ApplicationUseCaseComposition.java)
+trennt die Schreibrechte innerhalb derselben Room-Datenbank. Ein Abschluss oder Undo
+verwendet für Ausführung, Konten und Buchungen weiterhin eine gemeinsame Transaktion.
+Ein Fehler beim letzten Schreibzugriff rollt auch die vorherigen Änderungen zurück.
+[Überlauf und erneuter Abschluss](../../app/src/test/java/de/thonktank/autosecretary/XpComboRobolectricTest.java)
+
+| Auftrag | Fachlicher Zugriff |
+| --- | --- |
+| Aufgabe bearbeiten, Schritt ergänzen oder umsortieren | `OccurrenceReader` liest den letzten geplanten Termin oder die betroffene Ausführung. |
+| Tag planen und Ausführung fortschreiben | [OccurrenceRepository](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/repository/OccurrenceRepository.java) legt auch die ursprünglichen Terminverpflichtungen an. |
+| Abschluss, Korrektur und Undo | `RewardAccounting` bucht über [RewardRepository](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/repository/RewardRepository.java) und löst die zugehörigen Termine auf oder öffnet sie wieder. Aufrufer lesen Salden über `RewardReader`. |
+| Komboverfall | `ComboDecayRepository` gleicht offene Termine und Tagesbelege ab und speichert Abzüge und Kontostände. |
+| Schritt übertragen | [StepRewardTransfer](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/repository/StepRewardTransfer.java) darf nur die Kontozuordnung und die wirksame Ausführung der Schrittbuchungen ändern. |
+
 `CurrentDayPreparation` besitzt app-weit die Reihenfolge Vortagsabrechnung → Materialisierung →
 Komboverfall → Flow-Aktivierung → Wakeup. Vortagsabrechnung (einschließlich Kandidatenauswahl)
 und irreversible Materialisierung verwenden dieselbe Room-Schreibtransaktion; Fortschritt kann
@@ -150,7 +164,7 @@ Buchung verwendet die bereits fortgeschriebenen XP und Kombopunkte. Die einzelne
 Buchungen und ihre Kennungen bleiben erhalten.
 
 Für Tageswechsel, Abschluss, Ablauf und Undo schreibt
-[Room](../../app/src/main/java/de/thonktank/autosecretary/data/local/TodayDao.java)
+[Room](../../app/src/main/java/de/thonktank/autosecretary/data/local/OccurrenceDao.java)
 am Vorkommen nur Zustand und Abschlussdatum. Der Abschluss einer Bedingung darf zusätzlich
 Art und Herkunftsschlüssel auf die Bedingung umstellen. Undo öffnet dieselbe Ausführung
 mit dieser Identität wieder. Platzierung und Rang bleiben bei beiden Vorgängen erhalten.
@@ -183,7 +197,7 @@ entscheiden Sortierwert und Java-ID-Reihenfolge. Beide Wege verwenden
 ausgeblendet, rückt am selben Tag kein späterer Rückstand nach.
 [Vergleich mit der vollständigen Liste](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
 Bei einer Zurückstellung einzelner Schritte braucht die Auswahl die offenen Schritt-IDs.
-Für normale Schritte gilt dabei wie beim Zurückstellen selbst `StepDao.IS_OPEN`.
+Für normale Schritte gilt dabei wie beim Zurückstellen selbst `ExecutionStepDao.IS_OPEN`.
 Ein vollständig erfasster Satzplan zählt auch bei einem alten offenen Flag als erledigt.
 
 Die Karten und die Tagesfolge verwenden dieselbe Art und ID (`TodayPlacement.key`).
@@ -230,7 +244,8 @@ Ein übertragener Schritt kann ein Konto einer anderen Aufgabe verwenden.
 Für Ablaufblätter kommen Platzierungen der beteiligten Aufgaben und Ressourcen
 der sichtbaren Läufe und angefragten Startdefinitionen hinzu.
 `LoadGraphFlowSheets` lädt die offenen Angebote über die Zuordnung zum eingefrorenen Lauf.
-Beide lesen über `DashboardReader` in derselben Transaktion. Für gewöhnliche Karten liefert
+`LoadDashboard` liest die Ausführungen über `OccurrenceReader`. Beide Projektionen
+lesen die Buchungssalden über `RewardReader` in derselben Transaktion. Für gewöhnliche Karten liefert
 Room pro wirksamer Ausführung und Schritt eine Saldozeile. Buchungen ohne Schritt bilden
 eine eigene Gruppe. Der letzte gesetzte Planwert folgt Buchungstag und ID, auch bei einer
 Gegenbuchung. `RewardLedger.Display` zieht die Teilernte vom gesamten Gefäß ab, bevor es
@@ -312,6 +327,17 @@ Eine verschobene Kachel mit neuer Vorgängerkante scheidet als Start aus.
 Editor und tatsächlicher Start lesen weiterhin die vollständige Definition in ihrer
 jeweiligen Transaktion. Erst der Start friert den Graphen ein und reserviert Ressourcen.
 [Startauswahl und Abfragen](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
+
+[RoomFlowGraphRunRepository](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomFlowGraphRunRepository.java)
+verwendet für eingefrorene Läufe den [FlowRunDao](../../app/src/main/java/de/thonktank/autosecretary/data/local/FlowRunDao.java)
+in der Transaktion des Aufrufers. Lauf-ID, Quellschlüssel und Laufschritt führen direkt
+zum Laufkopf. Die Reihenfolge der Köpfe bestimmt die Reihenfolge der fertigen Graphen.
+Der Start speichert Schritte und Kanten gruppiert und übernimmt Name und Grenze jeder
+Ressource beim Reservieren. Spätere Übergänge prüfen den erwarteten Vorzustand der
+geänderten Schritte, Bindungen und des Laufkopfs. Ein Konflikt bricht die gemeinsame
+Transaktion mit Angeboten und Buchung ab. Das Umsortieren ändert nur Rang und Zeitstempel
+eines aktiven Laufs und lädt keinen Graphen.
+[Speichervertrag und Rollback](../../app/src/test/java/de/thonktank/autosecretary/data/local/GraphPersistenceContractTest.java)
 
 Beim Start übergibt Room den gerade eingefrorenen Lauf an `GraphFlowRuntime`.
 Bei einer Folgeaktion liest der Dienst den Lauf über die Lauf-Schritt-ID. Beide Wege
@@ -461,11 +487,17 @@ der Vortagsabrechnung.
 verbucht einfache Schritte, Mengenergebnisse, Ernten und Gegenbuchungen für diese Dienste und
 den Ablaufgraphen. Der Graph bestimmt weiterhin den Sammelzeitpunkt und den wiederholbaren
 Buchungsschlüssel. `RewardLedger` ermittelt die Restbasis nach Abzug aller Teilernten.
-`RewardPosting` verbindet die Buchung mit dem resultierenden Kombostand. Nur die Gutschrift
-oder Gegenbuchung am Kopf verändert die Gesamt-XP. Room schreibt diese Werte ausschließlich
-in der laufenden Fachtransaktion. Ein Überlauf beim Ernten oder ein Fehler am letzten
-Ledger-Eintrag rollt auch die Schrittänderungen zurück. Die Anzeige begrenzt zu große
-Altwerte auf den darstellbaren Bereich.
+[RewardSettlement](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/model/RewardSettlement.java)
+bewahrt alle Einzelbuchungen in Reihenfolge. Nur Kopfbuchungen und ihre Gegenbuchungen
+verändern die Gesamt-XP. Jede Änderung prüft Überlauf und Untergrenze einzeln.
+Room schreibt je Abrechnung den Endstand jedes betroffenen Kontos und die Gesamt-XP
+höchstens einmal. Ein bestätigtes Nullergebnis kann ein neues Konto ohne Buchung anlegen.
+Bei bestehenden Konten ändern Abschluss und Verfall nur Punkte und Abrechnungsdatum.
+Die Aufgabenzuordnung gehört dem Schritttransfer. Der
+[Room-Test mit 40 Ausführungen](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
+prüft 80 getrennte Buchungen und drei Schreibvorgänge für die beiden gemeinsamen Konten
+und die Gesamt-XP. Alle Änderungen teilen die laufende Fachtransaktion. Ein Fehler am
+letzten Eintrag rollt auch Schrittänderungen und Terminauflösungen zurück.
 
 [ApplyComboDecay](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/ApplyComboDecay.java)
 wählt die Buchungsquelle aus den offenen Verpflichtungen des jeweils ältesten
@@ -509,13 +541,20 @@ bleiben in [#504](https://github.com/ThonkTank/AI-Secretary/issues/504) offen.
 Regeln für Mengen, XP und Tageswechsel fest. [ADR-010](adr-010-reward-ledger-und-gegenbuchungen.md)
 trennt die unveränderliche Buchungsherkunft vom wirksamen Lebensdaueranker in `reward_bookings`.
 
+[StepTransferRepository](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/repository/StepTransferRepository.java)
+beschränkt Vorlagenänderungen auf Aufgabe, Position und Rhythmus. Bei einer einmaligen
+Zielaufgabe entfällt der Rhythmus. Text, Notiz, Mengen, Pausen und Aktivierungsart bleiben
+beim Transfer in der Datenbank. Die Ausführung kann nur Vorkommen und Position wechseln.
 Beim Verschieben und Tauschen von Schritten liest `TransferTaskSteps` die offenen Ausführungen
-beider Aufgaben über `StepDao.openStepOrders` in einer Abfrage. Auch ein leeres Ziel zählt.
+beider Aufgaben über `StepTransferDao.openStepOrders` in einer Abfrage. Auch ein leeres Ziel zählt.
 `StepTransferPlan` prüft die Positionen, wählt je Tageszeit das älteste offene Ziel und
 berechnet die endgültige Reihenfolge. Beim Tausch steht jeder Gegenschritt nur einmal zur
 Verfügung. Ausführungen ohne Zuordnung behalten beim Aufgabenwechsel ihre Reihenfolge.
+Für das bestehende Schrittkonto ändert [Room](../../app/src/main/java/de/thonktank/autosecretary/data/local/RewardDao.java)
+direkt die Aufgaben-ID, sofern sie abweicht. Punkte, Abrechnungsdatum und Buchungsherkunft
+bleiben erhalten. Ein fehlendes Konto bleibt auch nach dem Transfer unangelegt.
 Die [Verwaltungstests](../../app/src/test/java/de/thonktank/autosecretary/TaskManagementFeatureRobolectricTest.java)
-prüfen Rückstände und den Abbruch während der Buchungszuordnung. Die Bündelung mehrerer
+prüfen diese Schreibgrenze, Rückstände und den Abbruch während der Buchungszuordnung. Die Bündelung mehrerer
 Rückstandstermine im ältesten Ziel beim Verschieben ist heutiges Verhalten, kein beschlossenes
 Soll: Die Paarungsregel und der Mehrfachtermin-Gegenfall bleiben in
 [#519](https://github.com/ThonkTank/AI-Secretary/issues/519) offen.
@@ -598,13 +637,43 @@ Platzierung erhalten einzeln die nachfolgenden Ränge in Reihenfolge von altem R
 Plandatum und ID. Auch eine wiederholte Verschiebung gleicht veraltete Ränge ab.
 [Rückstände, Schreibgrenzen und Rollback](../../app/src/test/java/de/thonktank/autosecretary/TaskManagementFeatureRobolectricTest.java)
 
+Katalog und Graph lesen Vorlagen über `StepTemplateReader`. Die Tagesplanung erhält
+die benötigten Vorlagen über `PlanningCatalog`. Der Tagesblick liest gespeicherte
+Ausführungen über `ExecutionStepReader`. Nur `ExecutionStepRepository` schreibt
+den Fortschritt und die zugehörigen Satzergebnisse. Die Vorlagen bleiben davon
+unabhängig. Beim Hinzufügen und Entfernen in Heute koordiniert der jeweilige
+Anwendungsfall beide Speicher in derselben Transaktion.
+
 `TaskTemplates` gleicht die Schrittvorlagen für Aufgaben und Abläufe nach ID und
 vollständigem Schrittwert einschließlich Position ab. Neue Vorlagen werden eingefügt,
 geänderte aktualisiert und entfernte in Gruppen von bis zu 999 IDs gelöscht. Alle
-Gruppen gehören zur selben Transaktion. Der Ablaufeditor bindet Kanten, Wartezeiten
-und Kapazitäten an die endgültigen IDs. Bestehende Ausführungen behalten ihre Schritte.
+Gruppen gehören zur selben Transaktion. Bestehende Ausführungen behalten ihre Schritte.
+
+`SaveFlowGraph` liest vor der Vorlagenänderung die aktuelle Ablaufdefinition. Der
+[Room-Adapter](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomFlowGraphDefinitionRepository.java)
+vergleicht sie mit dem Entwurf nach Vergabe der endgültigen IDs. Er ordnet Wartezeiten
+über die Schritt-ID zu, Kanten über das gerichtete Schrittpaar und Kapazitätszuordnungen
+über ihre eigene ID. Beim Löschen einer Vorlage entfernt SQLite auch ihre abhängigen
+Zeilen. Eine auf andere Schritte umgelegte Zuordnung erhält in diesem Fall ihre
+bisherige ID zurück. Eine reine Umbenennung schreibt nur Titel und Quittung.
 [Rollback und Wiederholung](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 und [Graphbearbeitung](../../app/src/test/java/de/thonktank/autosecretary/FlowGraphEditorPersistenceTest.java)
+
+Der Ablaufeditor lädt beim Öffnen alle gemeinsamen Kapazitäten zur Auswahl.
+Beim Speichern liest [FlowCapacityEdit](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/FlowCapacityEdit.java)
+nur die verwendeten oder bearbeiteten IDs und prüft neu beanspruchte Namen am
+aktuellen Bestand. Unveränderte Zuordnungen verwenden das aktuelle Limit.
+Für den Entwurf bleibt ein Durchlauf über die mitgegebenen Ressourcen nötig.
+Der [Room-Katalog](../../app/src/main/java/de/thonktank/autosecretary/data/local/RoomCapacityCatalog.java)
+schreibt nur neue und geänderte Kapazitäten. Übernimmt eine andere Kapazität
+denselben Namen, gibt er den eindeutigen Namensschlüssel innerhalb der Transaktion
+vorübergehend frei. Auch bei einem Tausch bleiben die IDs und Bindungen erhalten.
+Bei einem Fehler werden Graph, Katalog und Speicherquittung zusammen zurückgerollt.
+
+Startangebote und Blattpositionen gehören zum `FlowOfferRepository`.
+Laufzeit, Tagesansicht und Monitor erhalten über `CapacityReader` ausschließlich
+Lesezugriff auf die angefragten Kapazitäten. Die Belegung stammt aus den
+eingefrorenen Läufen. [Abfrageumfang und aktuelle Limits](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)
 
 Der normale Aufgabeneditor speichert den beim Öffnen gelesenen Ausgangsstand zusammen mit dem
 Entwurf in seiner privaten Sitzungsdatei. Beim Speichern vergleicht `SaveTaskConfiguration`
@@ -630,10 +699,12 @@ zur aktiven Sitzung gehören. Das Verlassen von Heute verwirft einen ausstehende
 Ein bereits offener Entwurf bleibt für die Rückkehr erhalten. Der [TodayDialogHost](../../app/src/main/java/de/thonktank/autosecretary/ui/today/TodayDialogHost.java) bindet den gemeinsamen Compose-Dialog an den aktuellen Entwurf und zeigt danach die nächste bestätigbare Anfrage. `StepEditDraft` liefert das vollständige Formular, `StepNoteDraft` dasselbe Notizfeld ohne erforderliche Vorlagendaten. Speichern und Abbrechen verwenden jeweils einen Einstieg. [Dialogbesitzer](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayStepDialogs.java) · [Screen State](../../app/src/main/java/de/thonktank/autosecretary/presentation/today/TodayScreenState.java) · [Activity](../../app/src/main/java/de/thonktank/autosecretary/MainActivity.java)
 
 `StepCreateDraft` ergänzt die vollständigen Eingaben um eine feste Zielausführung und
-Auftrags-ID. „+ Schritt“ öffnet diesen Entwurf über denselben Host; die Kartensteuerung
-verwaltet kein eigenes Eingabefenster. `AddTodayStep.executeOnce` schreibt Vorlage,
-ausgewählten Snapshot und Wiederholungsbeleg gemeinsam. Der Wizard verwendet dieselben
-Felder innerhalb seines atomar gespeicherten Aufgabenentwurfs.
+Auftrags-ID. „+ Schritt“ öffnet diesen Entwurf über denselben Host. `AddTodayStep.executeOnce` schreibt Vorlage,
+ausgewählten Snapshot und Wiederholungsbeleg gemeinsam. Die nächste Position folgt
+jeweils auf die höchste Position der eigenen Gruppe. Auch bei Lücken und abweichender
+Reihenfolge genügen [zwei Maxima ohne Satzergebnisse](../../app/src/test/java/de/thonktank/autosecretary/StepExecutionReadTest.java).
+Bei vorhandenem Beleg entfallen beide Abfragen. Der Wizard verwendet dieselben Felder
+innerhalb seines atomar gespeicherten Aufgabenentwurfs.
 
 Beide Editoren verwenden dieselben `EditorStepChange`-Feldaktionen. `TodayStepDialogs` prüft
 Dialog- und Schrittidentität und wendet sie auf seinen aktuellen Erstellungs- oder

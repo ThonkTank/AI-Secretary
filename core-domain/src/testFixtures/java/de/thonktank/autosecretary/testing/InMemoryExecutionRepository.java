@@ -19,7 +19,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.OpenWork;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
-import de.thonktank.autosecretary.domain.model.RewardPosting;
+import de.thonktank.autosecretary.domain.model.RewardSettlement;
 import de.thonktank.autosecretary.domain.model.SettlementCandidate;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskCalendar;
@@ -31,11 +31,14 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.FlowRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.FlowOfferRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
+import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
 import de.thonktank.autosecretary.domain.steps.OpenStepOrder;
 import de.thonktank.autosecretary.domain.steps.StepPositionCompaction;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
+import de.thonktank.autosecretary.domain.repository.RewardRepository;
+import de.thonktank.autosecretary.domain.repository.ComboDecayRepository;
 import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
@@ -65,12 +68,14 @@ import java.lang.reflect.Proxy;
  * Cross-use-case execution store for completion acceptance tests. Management use cases use
  * focused schedule/step doubles and cannot reach this aggregate by accident.
  */
-public final class InMemoryExecutionRepository {
+public final class InMemoryExecutionRepository implements OccurrenceRepository, RewardRepository, ComboDecayRepository {
     public final CatalogRepository catalog = adapter(CatalogRepository.class);
-    public final StepRepository steps = adapter(StepRepository.class);
-    public final TodayRepository today = adapter(TodayRepository.class);
+    public final ExecutionStepRepository steps = adapter(ExecutionStepRepository.class);
+    public final StepTemplateRepository stepTemplates = adapter(StepTemplateRepository.class);
+    public final OccurrenceRepository today = this;
+    public final RewardRepository rewards = this;
     public final TodayPlacementRepository placements = adapter(TodayPlacementRepository.class);
-    public final FlowRepository flows = adapter(FlowRepository.class);
+    public final FlowOfferRepository flows = adapter(FlowOfferRepository.class);
     public final TransactionRunner transactions = adapter(TransactionRunner.class);
     private Map<TaskId, Task> tasks = new LinkedHashMap<>();
     private Map<String, TaskStepTemplate> templates = new LinkedHashMap<>();
@@ -88,7 +93,7 @@ public final class InMemoryExecutionRepository {
     public Set<String> hiddenToday(LocalDate day) { return java.util.Collections.emptySet(); }
 
     public TaskDefinitions definitions(Clock clock, IdGenerator ids) {
-        return new TaskDefinitions(catalog, steps, today, transactions, clock, ids);
+        return new TaskDefinitions(catalog, stepTemplates, today, transactions, clock, ids);
     }
 
     public TodayExecution execution(Clock clock) {
@@ -97,13 +102,13 @@ public final class InMemoryExecutionRepository {
 
     public TodayExecution execution(Clock clock, ComboPolicySource policies) {
         return new TodayExecution(catalog, steps, today, placements, transactions, clock,
-                new RewardAccounting(catalog, today, policies), FlowProgression.NONE, StepExecutionService.RestPause.NONE);
+                new RewardAccounting(catalog, rewards, policies), FlowProgression.NONE, StepExecutionService.RestPause.NONE);
     }
 
     public LoadDashboard dashboard() {
-        LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, today, flows,
+        LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, rewards, flows, ids -> List.of(),
                 adapter(FlowGraphRunRepository.class));
-        return new LoadDashboard(catalog, steps, today, placements, transactions, graph,
+        return new LoadDashboard(catalog, steps, today, rewards, placements, transactions, graph,
                 new LoadTodayQueue(adapter(TodayQueueReader.class), placements, graph));
     }
 
@@ -284,9 +289,6 @@ public final class InMemoryExecutionRepository {
             if (value.taskId.equals(taskId)) result.add(value);
         result.sort(Comparator.comparingInt(value -> value.position));
         return result;
-    }
-    public synchronized TaskStepTemplate findTemplate(String id) {
-        return templates.get(id);
     }
     public synchronized List<TaskStepTemplate> allTemplates() {
         return templatesFor(new ArrayList<>(tasks.keySet()));
@@ -506,26 +508,11 @@ public final class InMemoryExecutionRepository {
     public synchronized void updateExecutionProgress(OccurrenceStep before, OccurrenceStep step) {
         occurrenceSteps.put(step.id, step);
     }
-    public synchronized List<OpenStepOrder> openStepOrders(TaskId source, TaskId target) {
-        List<OpenStepOrder> result = new ArrayList<>();
-        Map<String, Long> tieOrder = new LinkedHashMap<>();
-        for (String id : occurrenceSteps.keySet()) tieOrder.put(id, (long) tieOrder.size());
-        for (TaskId task : List.of(source, target)) {
-            for (Occurrence row : openOccurrences(task)) {
-                if (row.kind == OccurrenceKind.FLOW_STEP) continue;
-                List<OpenStepOrder.Entry> entries = new ArrayList<>();
-                for (OccurrenceStep step : occurrenceSteps(row.id))
-                    entries.add(new OpenStepOrder.Entry(step.id, step.sourceTemplateId, step.position, tieOrder.get(step.id)));
-                result.add(new OpenStepOrder(task, row.slot, row.id, entries));
-            }
-            if (source.equals(target)) break;
-        }
-        return result;
+    public synchronized int nextTemplatePosition(TaskId id) {
+        return templates(id).stream().mapToInt(row -> row.position).max().orElse(-1) + 1;
     }
-
-    public synchronized void relocateOccurrenceStep(String stepId, String occurrenceId, int position) {
-        OccurrenceStep step = occurrenceSteps.get(stepId);
-        if (step != null) occurrenceSteps.put(stepId, step.relocate(occurrenceId, position));
+    public synchronized int nextExecutionPosition(String id) {
+        return occurrenceSteps(id).stream().mapToInt(row -> row.position).max().orElse(-1) + 1;
     }
     public synchronized void deleteOccurrenceStep(String id) {
         occurrenceSteps.remove(id);
@@ -555,16 +542,6 @@ public final class InMemoryExecutionRepository {
             updates.add(new TodayStepPositionUpdate(rows.get(index).id, index));
         updateOccurrenceStepPositions(updates);
     }
-    public synchronized void assignRewardBookings(String occurrenceStepId,
-                                                             String occurrenceId) {
-        bookings.replaceAll((id, value) -> occurrenceStepId.equals(value.occurrenceStepId)
-                ? new RewardBooking(value.id, value.transactionId, value.originOccurrenceId, occurrenceId,
-                        value.occurrenceStepId, value.ownerId, value.kind, value.target,
-                        value.xpDelta, value.comboPointDelta, value.bookedOn, value.reversesBookingId,
-                        value.plannedXp)
-                : value);
-    }
-
     public synchronized int xp() { return xp; }
     public synchronized void setXp(int value) { xp = Math.max(0, value); }
     public synchronized ComboProgress combo(String ownerId) { return combos.get(ownerId); }
@@ -578,10 +555,20 @@ public final class InMemoryExecutionRepository {
         return new ArrayList<>(combos.values());
     }
 
-    public synchronized void postReward(RewardPosting posting) {
-        putCombo(posting.combo);
-        if (posting.totalXp != null) setXp(posting.totalXp);
-        insertRewardBooking(posting.booking);
+    @Override public synchronized void updateCombo(ComboProgress combo) {
+        var previous = combos.get(combo.ownerId);
+        if (previous == null || !previous.taskId.equals(combo.taskId) || previous.kind != combo.kind)
+            throw new IllegalStateException("Combo account disappeared or changed");
+        putCombo(combo);
+    }
+
+    @Override public synchronized void settle(RewardSettlement settlement) {
+        for (var account : settlement.opened)
+            if (combos.putIfAbsent(account.ownerId, account) != null)
+                throw new IllegalStateException("Combo account already exists");
+        settlement.updated.forEach(this::updateCombo);
+        if (settlement.totalXp != null) setXp(settlement.totalXp);
+        settlement.bookings.forEach(this::insertRewardBooking);
     }
 
     private void insertRewardBooking(RewardBooking booking) {

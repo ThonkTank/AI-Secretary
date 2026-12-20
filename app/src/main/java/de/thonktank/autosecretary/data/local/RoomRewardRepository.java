@@ -8,18 +8,15 @@ import de.thonktank.autosecretary.domain.model.ComboDecayPeriod;
 import de.thonktank.autosecretary.domain.model.ComboObligation;
 import de.thonktank.autosecretary.domain.model.ComboProgress;
 import de.thonktank.autosecretary.domain.model.Occurrence;
-import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
-import de.thonktank.autosecretary.domain.model.OpenWork;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
-import de.thonktank.autosecretary.domain.model.RewardPosting;
-import de.thonktank.autosecretary.domain.model.SettlementCandidate;
+import de.thonktank.autosecretary.domain.model.RewardSettlement;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
-import de.thonktank.autosecretary.domain.repository.ScheduleExecutions;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
-import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
+import de.thonktank.autosecretary.domain.repository.ComboDecayRepository;
+import de.thonktank.autosecretary.domain.repository.RewardRepository;
+import de.thonktank.autosecretary.domain.repository.StepRewardTransfer;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -29,145 +26,56 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Room adapter for occurrences, materialization, rewards, combos and obligations. */
-public final class RoomTodayRepository implements TodayRepository, ScheduleExecutions {
+/** Balances, bookings and resolution of attendance obligations. */
+public final class RoomRewardRepository implements RewardRepository, StepRewardTransfer, ComboDecayRepository {
     private static final List<String> ALL_SLOTS = java.util.Arrays.stream(TaskSlot.values())
             .map(slot -> slot.storageCode).collect(java.util.stream.Collectors.toList());
     private final AppDatabase database;
-    private final TodayDao dao;
+    private final RewardDao dao;
     private final RoomIdQueries idQueries;
     private final RoomIdQueries runOwnerQueries;
     private final TaskEntityMapper mapper = new TaskEntityMapper();
 
-    public RoomTodayRepository(AppDatabase database) {
+    public RoomRewardRepository(AppDatabase database) {
         this.database = database;
-        this.dao = database.today();
+        this.dao = database.rewards();
         idQueries = new RoomIdQueries(database);
         runOwnerQueries = new RoomIdQueries(database, RoomIdQueries.LIMIT / 2);
     }
 
-    @Override public Map<TaskId, LocalDate> lastPlannedOn(List<TaskId> taskIds) {
-        List<String> keys = new ArrayList<>();
-        for (TaskId id : taskIds) keys.add(id.value);
-        Map<TaskId, LocalDate> result = new HashMap<>();
-        for (var row : idQueries.byId(keys, dao::lastPlannedOn))
-            result.put(TaskId.of(row.taskId), LocalDate.parse(row.scheduledOn));
-        return result;
+    @Override public void moveStepAccount(String templateId, TaskId target) {
+        requireTransaction();
+        dao.moveStepAccount(ComboProgress.stepOwner(templateId), target.value);
     }
 
-    @Override public void insertOccurrences(List<Occurrence> values) {
-        List<OccurrenceEntity> rows = new ArrayList<>(values.size());
-        for (Occurrence value : values) rows.add(mapper.toEntity(value));
-        dao.insertOccurrences(rows);
-    }
-
-    @Override public void insertOccurrence(Occurrence value) {
-        dao.insertOccurrence(mapper.toEntity(value));
-    }
-    @Override public void updateOccurrenceState(Occurrence value) {
-        dao.updateOccurrenceState(value.id, value.state.storageCode(), TaskEntityMapper.nullableText(value.completedOn));
-    }
-    @Override public void harvestCondition(Occurrence value) {
-        dao.harvestCondition(value.id, value.state.storageCode(), value.completedOn.toString(), value.sourceKey);
-    }
-    @Override public Occurrence findOccurrence(String id) {
-        OccurrenceEntity value = dao.occurrence(id);
-        return value == null ? null : mapper.toDomain(value);
-    }
-    @Override public Occurrence openOccurrence(TaskId taskId, TaskSlot slot) {
-        OccurrenceEntity value = dao.openForTaskSlot(taskId.value, slot.storageCode,
-                OccurrenceState.OPEN.storageCode());
-        return value == null ? null : mapper.toDomain(value);
-    }
-    @Override public Occurrence openOccurrence(TaskId taskId) {
-        OccurrenceEntity value = dao.openForTask(taskId.value, OccurrenceState.OPEN.storageCode());
-        return value == null ? null : mapper.toDomain(value);
-    }
-    @Override public boolean hasOpenOccurrenceIncludingFlow(TaskId taskId, TaskSlot slot) {
-        return dao.hasOpenOccurrenceIncludingFlow(taskId.value, slot.storageCode);
-    }
-    @Override public List<SettlementCandidate> settlementCandidates(LocalDate day) {
-        List<SettlementCandidate> result = new ArrayList<>();
-        for (var row : dao.settlementCandidates(day.toString()))
-            result.add(new SettlementCandidate(mapper.toDomain(row.occurrence), row.preserved));
-        return result;
-    }
-    @Override public List<Occurrence> openOccurrences() {
-        return mapOccurrences(dao.occurrencesByState(OccurrenceState.OPEN.storageCode()));
-    }
-
-    @Override public MoveSource moveSource(TaskId task, TaskSlot from, TaskSlot to) {
-        var row = dao.moveSource(task.value, from.storageCode, to.storageCode);
-        return row == null ? null : new MoveSource(row.id, row.occupied);
-    }
-
-    @Override public List<Order> openOrders(TaskSlot slot) {
-        List<Order> result = new ArrayList<>();
-        for (var row : dao.openOrders(slot.storageCode))
-            result.add(new Order(TaskId.of(row.taskId), row.unplacedId, row.firstRank, row.lastRank));
-        return result;
-    }
-
-    @Override public void moveOpenOccurrence(String id, TaskSlot slot, int rank) {
-        dao.moveOpenOccurrence(id, slot.storageCode, rank);
-    }
-
-    @Override public void rankOpenTask(TaskId task, TaskSlot slot, int rank) {
-        dao.rankOpenTask(task.value, slot.storageCode, rank);
-    }
-
-    @Override public void rankOpenOccurrence(String id, int rank) {
-        dao.rankOpenOccurrence(id, rank);
-    }
-
-    @Override public OpenWork openWork() {
-        var open = new OpenWork();
-        for (var row : dao.openWork())
-            open.include(TaskId.of(row.taskId), TaskSlot.fromStorage(row.slot),
-                    LocalDate.parse(row.firstDate), row.lastOrder);
-        return open;
-    }
-    @Override public List<Occurrence> planningOccurrences(LocalDate day) {
-        return mapOccurrences(dao.planningOccurrences(day.toString()));
-    }
-    @Override public List<Occurrence> pendingAccumulatedCarries(LocalDate day) {
-        return mapOccurrences(dao.pendingAccumulatedCarries(day.toString()));
-    }
-    @Override public Occurrence earliestOpenOccurrence(TaskId taskId) {
-        OccurrenceEntity value = dao.earliestOccurrence(taskId.value,
-                OccurrenceState.OPEN.storageCode());
-        return value == null ? null : mapper.toDomain(value);
-    }
-    @Override public Map<TaskId, ScheduleProjector.Input> scheduleInputs(List<TaskId> taskIds) {
-        List<String> keys = new ArrayList<>();
-        for (TaskId id : taskIds) keys.add(id.value);
-        var states = harvestedStates();
-        var batches = new RoomIdQueries(database, RoomIdQueries.LIMIT - states.size());
-        Map<TaskId, ScheduleProjector.Input> result = new HashMap<>();
-        for (var row : batches.byId(keys, ids -> dao.scheduleInputs(ids, states)))
-            result.put(TaskId.of(row.taskId), new ScheduleProjector.Input(row.hasOpen,
-                    row.scheduledOn == null ? null : LocalDate.parse(row.scheduledOn),
-                    row.completedOn == null ? null : LocalDate.parse(row.completedOn)));
-        return result;
-    }
-
-    @Override public List<Occurrence> completedOccurrences(LocalDate date) {
-        List<String> states = harvestedStates();
-        states.add(OccurrenceState.ENDED_FOR_TODAY.storageCode());
-        return mapOccurrences(dao.completedOccurrences(states, date.toString()));
-    }
     @Override public void assignRewardBookings(String occurrenceStepId, String occurrenceId) {
+        requireTransaction();
         dao.assignRewardBookings(occurrenceStepId, occurrenceId);
     }
     @Override public int xp() {
         StatsEntity value = dao.stats();
         return value == null ? 0 : value.xp;
     }
-    @Override public void postReward(RewardPosting posting) {
+    @Override public void settle(RewardSettlement settlement) {
         requireTransaction();
-        putCombo(posting.combo);
-        if (posting.totalXp != null) dao.putStats(new StatsEntity(posting.totalXp));
-        dao.insertRewardBooking(RewardBookingEntity.fromDomain(posting.booking));
+        if (!settlement.opened.isEmpty()) {
+            List<ComboEntity> accounts = new ArrayList<>(settlement.opened.size());
+            for (var account : settlement.opened) accounts.add(entity(account));
+            dao.insertCombos(accounts);
+        }
+        for (var account : settlement.updated) updateCombo(account);
+        if (settlement.totalXp != null) dao.putStats(new StatsEntity(settlement.totalXp));
+        if (!settlement.bookings.isEmpty()) {
+            List<RewardBookingEntity> entries = new ArrayList<>(settlement.bookings.size());
+            for (var booking : settlement.bookings) entries.add(RewardBookingEntity.fromDomain(booking));
+            dao.insertRewardBookings(entries);
+        }
+    }
+
+    @Override public void updateCombo(ComboProgress value) {
+        requireTransaction();
+        if (dao.updateCombo(value.ownerId, value.taskId.value, value.kind.name(), value.points, settledDay(value)) != 1)
+            throw new IllegalStateException("Combo account disappeared or changed");
     }
 
     private void requireTransaction() {
@@ -177,11 +85,19 @@ public final class RoomTodayRepository implements TodayRepository, ScheduleExecu
         ComboEntity value = dao.combo(ownerId);
         return value == null ? null : combo(value);
     }
-    @Override public void putCombo(ComboProgress value) {
-        dao.putCombo(new ComboEntity(value.ownerId, value.taskId.value, value.kind.name(),
-                value.points, value.settledThroughOn == null ? ""
-                : value.settledThroughOn.toString()));
+    @androidx.annotation.VisibleForTesting
+    public void putCombo(ComboProgress value) {
+        dao.putCombo(entity(value));
     }
+
+    private static ComboEntity entity(ComboProgress value) {
+        return new ComboEntity(value.ownerId, value.taskId.value, value.kind.name(), value.points, settledDay(value));
+    }
+
+    private static String settledDay(ComboProgress value) {
+        return value.settledThroughOn == null ? "" : value.settledThroughOn.toString();
+    }
+
     @Override public List<ComboProgress> combosFor(List<String> owners) {
         List<ComboProgress> result = new ArrayList<>();
         for (ComboEntity value : idQueries.byId(owners, dao::combosFor)) result.add(combo(value));
@@ -189,13 +105,13 @@ public final class RoomTodayRepository implements TodayRepository, ScheduleExecu
     }
     @Override public Map<String, Long> vesselXpForFlowSteps(Map<String, String> ownersByRun) {
         Map<String, Long> totals = new HashMap<>();
-        for (TodayDao.FlowBalance row : runOwnerQueries.byId(new ArrayList<>(ownersByRun.keySet()),
+        for (RewardDao.FlowBalance row : runOwnerQueries.byId(new ArrayList<>(ownersByRun.keySet()),
                 ids -> flowBalances(ids, ownersByRun))) totals.put(row.runId, row.xp);
         return totals;
     }
 
     // Bind exact pairs. Independent IN lists would match other steps of the same runs.
-    private List<TodayDao.FlowBalance> flowBalances(List<String> runIds, Map<String, String> ownersByRun) {
+    private List<RewardDao.FlowBalance> flowBalances(List<String> runIds, Map<String, String> ownersByRun) {
         List<String> args = new ArrayList<>();
         for (String id : runIds) {
             args.add(id);
@@ -240,7 +156,7 @@ public final class RoomTodayRepository implements TodayRepository, ScheduleExecu
         final Map<String, Integer> earned = new HashMap<>();
         final Map<String, Integer> plans = new HashMap<>();
 
-        void add(TodayDao.DisplayRow row) {
+        void add(RewardDao.DisplayRow row) {
             vessel += row.vessel;
             head += row.head;
             collected += row.collected;
@@ -288,7 +204,7 @@ public final class RoomTodayRepository implements TodayRepository, ScheduleExecu
         final Map<String, RewardLedger.StepBalance> steps = new HashMap<>();
         final Map<String, LocalDate> activeDays = new HashMap<>();
 
-        void add(TodayDao.CompletionRow row) {
+        void add(RewardDao.CompletionRow row) {
             vessel += row.vessel;
             collected += row.collected;
             if (row.activeDay != null) activeDays.put(row.stepId, LocalDate.parse(row.activeDay));
@@ -360,16 +276,12 @@ public final class RoomTodayRepository implements TodayRepository, ScheduleExecu
         for (ComboObligationEntity value : rows) result.add(value.toDomain());
         return result;
     }
-    @Override public void insertComboObligations(List<ComboObligation> obligations) {
-        List<ComboObligationEntity> values = new ArrayList<>();
-        for (ComboObligation obligation : obligations) values.add(ComboObligationEntity.fromDomain(obligation));
-        if (!values.isEmpty()) dao.insertComboObligations(values);
-    }
     @Override public List<ComboDecayPeriod> pendingDecayPeriods(List<ComboDecayPeriod> candidates) {
         requireTransaction();
         return RoomDecayPeriods.pending(dao, candidates);
     }
-    @Override public ComboDecayEvent comboDecayEvent(String ownerId, LocalDate eventOn) {
+    @androidx.annotation.VisibleForTesting
+    public ComboDecayEvent comboDecayEvent(String ownerId, LocalDate eventOn) {
         ComboDecayEventEntity value = dao.comboDecayEvent(ownerId, eventOn.toString());
         return value == null ? null : new ComboDecayEvent(value.ownerId,
                 LocalDate.parse(value.eventOn), value.bookingId);
@@ -382,17 +294,6 @@ public final class RoomTodayRepository implements TodayRepository, ScheduleExecu
                 value.eventOn.toString(), value.bookingId));
     }
 
-    private static List<String> harvestedStates() {
-        List<String> result = new ArrayList<>();
-        result.add(OccurrenceState.COMPLETED.storageCode());
-        result.add(OccurrenceState.HARVESTED_WITH_MISSED_STEPS.storageCode());
-        return result;
-    }
-    private List<Occurrence> mapOccurrences(List<OccurrenceEntity> values) {
-        List<Occurrence> result = new ArrayList<>();
-        for (OccurrenceEntity value : values) result.add(mapper.toDomain(value));
-        return result;
-    }
     private static ComboProgress combo(ComboEntity value) {
         return new ComboProgress(value.ownerId, TaskId.of(value.taskId),
                 ComboProgress.Kind.valueOf(value.kind), Math.max(0, value.points),

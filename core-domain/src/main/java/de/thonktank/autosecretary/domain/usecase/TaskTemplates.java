@@ -3,7 +3,7 @@ package de.thonktank.autosecretary.domain.usecase;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -14,14 +14,14 @@ import java.util.Map;
 final class TaskTemplates {
     private TaskTemplates() {}
 
-    static void insert(StepRepository steps, TaskId owner, List<TaskStepDefinition> definitions, IdGenerator ids) {
+    static void insert(StepTemplateRepository steps, TaskId owner, List<TaskStepDefinition> definitions, IdGenerator ids) {
         List<TaskStepTemplate> additions = new ArrayList<>(definitions.size());
         for (var step : definitions) additions.add(template(owner, identify(step, ids)));
         if (!additions.isEmpty()) steps.insertTemplates(additions);
     }
 
     /** Returns the final identities in draft order for edges, waits and resource bindings. */
-    static List<TaskStepDefinition> edit(StepRepository steps, TaskId owner, List<TaskStepTemplate> existing,
+    static List<TaskStepDefinition> edit(StepTemplateRepository steps, TaskId owner, List<TaskStepTemplate> existing,
                                          List<TaskStepDefinition> draft, IdGenerator ids) {
         Map<String, TaskStepTemplate> remaining = new LinkedHashMap<>();
         for (var step : existing) remaining.put(step.id, step);

@@ -112,7 +112,7 @@ public final class TaskEditorWriteOwnershipTest {
         plan.execute();
         String occurrenceId = data.today.openOccurrence(id).id;
         TaskDefinition exhausted = read(id);
-        var inventory = new LoadTaskCatalog(data.catalog, data.steps, data.transactions).execute();
+        var inventory = new LoadTaskCatalog(data.catalog, data.stepTemplates, data.transactions).execute();
         assertEquals(Integer.valueOf(0), AgentTaskSnapshot.from(inventory).get(0).definition.remainingCount);
         assertThrows(IllegalArgumentException.class, () -> definitions.create(exhausted));
         assertThrows(IllegalArgumentException.class, () -> AgentTaskOperation.create(exhausted));
@@ -175,7 +175,7 @@ public final class TaskEditorWriteOwnershipTest {
     }
 
     private TaskDefinition read(TaskId id) {
-        return new LoadTaskCatalog(data.catalog, data.steps, data.transactions).find(id).definition();
+        return new LoadTaskCatalog(data.catalog, data.stepTemplates, data.transactions).find(id).definition();
     }
 
     private static TaskDefinition bounded(String title, int count) {
