@@ -69,6 +69,26 @@ public final class DashboardCharacterizationTest {
         assertTrue(DashboardFixtures.ongoingTask().terminalCondition());
     }
 
+    @Test public void headerKeepsStepFreeCompletionSeparateFromAFullVesselAndConditions() {
+        var simple = FocusTaskFixtures.open(DashboardFixtures.simpleTask()).row;
+        assertEquals(0, simple.total);
+        assertFalse(simple.vessel.ready);
+        assertTrue(simple.canEndDay());
+        assertEquals("occurrence-simple", ((TodayAction.CollectReady) simple.swipeRight(false)).occurrenceId);
+        assertEquals("occurrence-simple", ((TodayAction.CollectReady) simple.vesselTap()).occurrenceId);
+
+        var finished = FocusTaskFixtures.open(FocusTaskFixtures.task("done", "Erledigt")
+                .steps(List.of(FocusTaskFixtures.simpleStep("one", "Schritt", true))).build()).row;
+        assertTrue(finished.vessel.ready);
+        assertFalse(finished.canEndDay());
+        assertTrue(finished.swipeRight(true) instanceof TodayAction.CollectReady);
+
+        var condition = FocusTaskFixtures.open(DashboardFixtures.ongoingTask()).row;
+        assertFalse(condition.canEndDay());
+        assertEquals("ongoing", ((TodayAction.RequestClose) condition.swipeRight(false)).taskId);
+        assertEquals("ongoing", ((TodayAction.RequestClose) condition.vesselTap()).taskId);
+    }
+
     @Test public void taskManagementDestinationMountsComposeAndPublishesTypedActions() {
         Context context = ApplicationProvider.getApplicationContext();
         LinearLayout shell = new LinearLayout(context);
@@ -231,6 +251,16 @@ public final class DashboardCharacterizationTest {
             var menus = new ArrayList<View>();
             content.findViewsWithText(menus, context.getString(R.string.content_task_menu),
                     View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+            // The final row is outside the viewport. Menu actions still use its execution identity.
+            var last = entries.get(entries.size() - 1);
+            var gestures = renderer.taskHeader(last.key());
+            assertEquals(R.string.action_complete, gestures.right.label());
+            assertEquals(R.string.swipe_tomorrow, gestures.left.label());
+            gestures.right.perform().run();
+            assertEquals(last.detail.itemId(), recorded.lastToday(TodayAction.CollectReady.class).occurrenceId);
+            gestures.left.perform().run();
+            assertEquals(last.key(), recorded.lastToday(TodayAction.Tomorrow.class).item.key());
+            assertEquals(R.string.today_end_day, renderer.taskHeader(focus.actionTarget.item.key()).right.label());
             assertEquals(1, menus.size());
             assertTrue(menus.get(0).performClick());
             var menuAction = recorded.lastToday(TodayAction.OpenTaskMenu.class);

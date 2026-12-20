@@ -1,6 +1,6 @@
 package de.thonktank.autosecretary;
 
-import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.*;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -36,6 +36,11 @@ import de.thonktank.autosecretary.presentation.DashboardTexts;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
+import de.thonktank.autosecretary.presentation.today.TodayAction;
+import de.thonktank.autosecretary.presentation.today.StepExecutionUiAction;
+import de.thonktank.autosecretary.presentation.today.FlowChainUiModel;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.testing.StepTestFixtures;
 
 import org.junit.Test;
@@ -79,6 +84,14 @@ public final class DashboardRewardProjectionTest {
                         List.of(), Set.of(), List.of(), List.of(), List.of(completed)), TODAY);
 
         FocusTaskUiModel focus = model.select(model.openTasks.get(0).key()).focus;
+        var header = model.openTasks.get(0).row;
+        assertTrue(focus.harvestReady);
+        assertFalse(header.vessel.ready);
+        assertEquals(1, header.done);
+        assertEquals(2, header.total);
+        assertTrue(header.canEndDay());
+        assertSame(focus.actionTarget, ((TodayAction.RequestEndDay) header.swipeRight(false)).target);
+        assertEquals("today", ((TodayAction.EndDayHint) header.vesselTap()).occurrenceId);
         assertEquals(15, focus.reward.baseXp);
         assertEquals(23, focus.reward.resultXp);
         assertEquals(1.5d, focus.reward.multiplier, 0d);
@@ -87,7 +100,7 @@ public final class DashboardRewardProjectionTest {
         assertEquals(1, model.completedToday.size());
         assertEquals(23, model.completedToday.get(0).awardedXp);
         assertEquals("completed", model.completedToday.get(0).occurrenceId);
-        org.junit.Assert.assertFalse(model.completedToday.get(0).undoAvailable);
+        assertFalse(model.completedToday.get(0).undoAvailable);
         assertEquals(1, model.openTasks.size());
     }
 
@@ -123,14 +136,14 @@ public final class DashboardRewardProjectionTest {
         assertEquals(128, day.openTasks.size());
         for (var entry : day.openTasks) {
             assertEquals(7, entry.detail.steps.size());
-            assertEquals(7, entry.row.steps.size());
-            org.junit.Assert.assertSame(entry.row.actionTarget, entry.detail.actionTarget);
-            org.junit.Assert.assertSame(entry.row.reward, entry.detail.reward);
+            assertEquals(7, entry.row.total);
+            assertSame(entry.row.actionTarget, entry.detail.actionTarget);
+            assertSame(entry.row.reward, entry.detail.reward);
         }
         assertEquals(128, day.otherTasks.size());
         for (var entry : day.otherTasks) {
             assertEquals(8, entry.detail.steps.size());
-            assertEquals(8, entry.row.steps.size());
+            assertEquals(8, entry.row.total);
         }
         assertEquals(128 * 8, formatted.get());
     }
@@ -158,8 +171,38 @@ public final class DashboardRewardProjectionTest {
         var all = day.otherTasks.get(0).detail.steps;
         assertEquals(1, visible.size());
         assertEquals(2, all.size());
-        org.junit.Assert.assertSame(visible.get(0), all.get(0));
+        assertSame(visible.get(0), all.get(0));
         assertEquals("Morgen", all.get(1).title);
+
+        String key = day.openTasks.get(0).key();
+        var catalog = TaskListCatalog.empty();
+        var todayHeader = TaskListProjection.header(day, catalog, false, key);
+        var allHeader = TaskListProjection.header(day, catalog, true, key);
+        assertSame(visible.get(0).activeAction, todayHeader.singleFlowAction);
+        assertEquals("Jetzt", todayHeader.singleFlowAction.stepId);
+        assertNull(allHeader.singleFlowAction);
+        assertEquals(key, ((TodayAction.SelectTask) allHeader.swipeRight(false)).item.key());
+        assertNull(allHeader.swipeRight(true));
+    }
+
+    @Test public void soleCollectionIsOneHeaderActionWithoutAnExtraStep() {
+        var ready = FlowChainFixtures.run("finished", "Wäsche", FlowChainUiModel.Mode.READY, 4000);
+        var waiting = FlowChainFixtures.run("waiting", "Wäsche", FlowChainUiModel.Mode.COUNTDOWN, 4000);
+        Task task = Task.restore(ready.taskId, "Wäsche", Recurrence.DAILY, 1, 0,
+                false, "", false, false, TODAY, null, null, TODAY, 0, false,
+                null, TaskBoundKind.FOREVER, null, null, null, null, "");
+        var placement = new FlowTaskSheetPlacement("sheet", task.id, TaskSlot.MORNING, TODAY, 0);
+        var runs = List.of(waiting, ready);
+        var sheet = new FlowTaskSheet(placement, task, List.of(FlowTaskSheet.Entry.collection(ready)), runs);
+        var day = DashboardTexts.projection(new ResourceNames()).mapOverview(new Dashboard(0, List.of(),
+                Map.of(), runs, List.of(sheet), List.of()), TODAY);
+        var card = day.openTasks.get(0);
+        assertTrue(card.detail.steps.isEmpty());
+        assertEquals(1, card.row.total);
+        assertEquals(0, card.row.done);
+        assertEquals(StepExecutionUiAction.Kind.COLLECT_FLOW, card.row.singleFlowAction.kind);
+        assertEquals("finished", card.row.singleFlowAction.stepId);
+        assertEquals("sheet", ((TodayAction.SelectTask) card.row.vesselTap()).item.id);
     }
 
     private static final class ResourceNames implements UiTextProvider {

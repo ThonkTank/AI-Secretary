@@ -40,19 +40,19 @@ class CardPrototypeSessionRobolectricTest {
         val second = mount("routine")
         assertEquals(first.taskId, second.taskId)
         assertNull(first.today.state().value.today().focus)
-        assertEquals(1, task(first).row.steps.count { it.done })
-        assertEquals(1, task(second).row.steps.count { it.done })
+        assertEquals(1, task(first).row.done)
+        assertEquals(1, task(second).row.done)
 
         first.preferences.setFocusStepLimit(FocusStepLimit.FIVE)
         val action = TodayAction.ToggleStep(task(first).detail.steps.last().id)
         first.actions.emit(action)
         await("The genuine Today action must update its Room-backed projection") {
-            task(first).row.steps.last().done &&
+            task(first).detail.steps.last().done &&
                 first.today.state().value.focusStepLimit == FocusStepLimit.FIVE
         }
 
-        assertEquals(2, task(first).row.steps.count { it.done })
-        assertEquals(1, task(second).row.steps.count { it.done })
+        assertEquals(2, task(first).row.done)
+        assertEquals(1, task(second).row.done)
         assertEquals(FocusStepLimit.AUTO, second.preferences.focusStepLimit())
         assertEquals(listOf(action), first.records)
         assertTrue(second.records.isEmpty())

@@ -178,6 +178,9 @@ public final class StepFlowRuntimeRobolectricTest {
         TodayUiModel hanging = overview();
         assertEquals("Buntwäsche: Aufhängen", hanging.openTasks.get(0).detail.steps.get(0).title);
         assertEquals(1, hanging.openTasks.get(0).detail.steps.size());
+        var headerAction = hanging.openTasks.get(0).row.singleFlowAction;
+        assertSame(hanging.openTasks.get(0).detail.steps.get(0).activeAction, headerAction);
+        assertEquals(openStep(run).id, headerAction.stepId);
         useCases.flows.runtime.complete(openStep(run).id, ONE_DAY);
         assertEquals(3, useCases.today.loadDashboard.execute(TODAY)
                 .flowTaskSheets.get(0).entries.size());

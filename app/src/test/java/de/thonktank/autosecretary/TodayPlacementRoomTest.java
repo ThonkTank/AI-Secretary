@@ -659,7 +659,7 @@ public final class TodayPlacementRoomTest {
             assertEquals(basis, resumed.row.reward.baseXp);
             expectedReward = resumed.detail.reward.resultXp;
             assertEquals(expectedReward, resumed.row.reward.resultXp);
-            assertTrue(resumed.row.steps.stream().allMatch(step -> step.done));
+            assertEquals(resumed.row.total, resumed.row.done);
             try (var host = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup()) {
                 var actions = new TodayActionRecorder();
                 var overview = new TodayOverviewView(host.get(), actions, new RewardAnchorRegistry());

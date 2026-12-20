@@ -18,8 +18,6 @@ import de.thonktank.autosecretary.presentation.today.CompletedTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.StepExecutionUiAction;
 import de.thonktank.autosecretary.presentation.today.TaskActionTarget;
-import de.thonktank.autosecretary.presentation.today.TimelineStepUiModel;
-import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import de.thonktank.autosecretary.presentation.today.XpVesselUiModel;
 import de.thonktank.autosecretary.widget.WidgetDashboardUiModel;
@@ -93,9 +91,9 @@ public final class DebugPreviewFixtures {
             PreviewTask hidden = PreviewTask.named("plants", "Pflanzen gießen");
             return TodayUiModel.overview(new XpProgress(70), List.of(), List.of(),
                     List.of(gym, laundry, call, dinner).stream()
-                            .map(task -> new TodayUiModel.OpenTask(task.timeline(), task.focus(true)))
+                            .map(task -> new TodayUiModel.OpenTask(task.focus(true), task.slot, task.softTime, null, false, false))
                             .collect(java.util.stream.Collectors.toList()),
-                    List.of(hidden.timeline()), List.of());
+                    List.of(new TodayUiModel.HiddenTask(hidden.target().item, hidden.title, hidden.slot)), List.of());
         }
         PreviewTask morning = morning(false, "step".equals(state));
         PreviewTask after = PreviewTask.named("preview-after", "Abgabe Statistik-Übung")
@@ -112,7 +110,7 @@ public final class DebugPreviewFixtures {
             return TodayUiModel.overview(new XpProgress(120),
                     List.of(morning(true, true).completed()), List.of(),
                     List.of(after, laundry, hiddenOne, hiddenTwo).stream()
-                            .map(task -> new TodayUiModel.OpenTask(task.timeline(), task.focus(true)))
+                            .map(task -> new TodayUiModel.OpenTask(task.focus(true), task.slot, task.softTime, null, false, false))
                             .collect(java.util.stream.Collectors.toList()), List.of(), List.of());
         }
         if ("evening".equals(state)) {
@@ -142,14 +140,12 @@ public final class DebugPreviewFixtures {
             for (int n = 0; n < counts[index]; n++)
                 steps.add(step(id + "-" + n, index == 0 ? "Bettwäsche" : "Schritt " + (n + 1), false));
             RewardBreakdown reward = RewardBreakdown.fromStage(0, stages[index]);
-            var detail = FocusTaskUiModel.builder(target).steps(steps, steps.size()).grainLevel(stages[index])
-                    .reward(reward, XpVesselUiModel.of(reward, 0, steps.size(), false, REWARDS));
+            var detail = FocusTaskUiModel.builder(target).steps(steps).grainLevel(stages[index])
+                    .vessel(XpVesselUiModel.of(reward, 0, steps.size(), false, REWARDS));
             if (index == 0) detail.chains(List.of(FlowChainFixtures.chain(id, "Bettwäsche",
                     de.thonktank.autosecretary.presentation.today.FlowChainUiModel.Mode.TAU, 0)));
-            var row = TimelineTaskUiModel.of(target, slot, "",
-                    Collections.nCopies(steps.size(), TimelineStepUiModel.completion(false)),
-                    false, reward);
-            tasks.add(new TodayUiModel.OpenTask(row, detail.build(), java.time.LocalDate.of(2026, 11, 30), false));
+            tasks.add(new TodayUiModel.OpenTask(detail.build(), slot, "",
+                    java.time.LocalDate.of(2026, 11, 30), false, false));
         }
         return TodayUiModel.overview(new XpProgress(242948), List.of(), List.of(), tasks, List.of(), List.of());
     }
@@ -217,9 +213,8 @@ public final class DebugPreviewFixtures {
         for (PreviewTask example : examples) {
             if (example.done) completed.add(example.completed());
             else {
-                var row = example.timeline();
-                choices.add(new TodayUiModel.OpenTask(row,
-                        example == focusSource ? focus : example.focus(open > 1)));
+                choices.add(new TodayUiModel.OpenTask(example == focusSource ? focus : example.focus(open > 1),
+                        example.slot, example.softTime, null, false, false));
             }
         }
         var overview = TodayUiModel.overview(new XpProgress(xp), completed, List.of(), choices, List.of(), List.of());
@@ -287,19 +282,11 @@ public final class DebugPreviewFixtures {
             }
             RewardBreakdown reward = reward();
             return FocusTaskUiModel.builder(target()).nextAction("erledigen")
-                    .steps(explicit, remaining).ongoing(ongoing).overdue(overdue)
-                    .allowDefer(allowDefer).harvestReady(harvestReady)
+                    .steps(explicit).ongoing(ongoing).overdue(overdue)
+                    .allowDefer(allowDefer)
                     .grainLevel(comboStage)
-                    .reward(reward, XpVesselUiModel.of(reward, explicit.size() - remaining,
+                    .vessel(XpVesselUiModel.of(reward, explicit.size() - remaining,
                             explicit.size(), harvestReady, REWARDS)).build();
-        }
-
-        TimelineTaskUiModel timeline() {
-            List<TimelineStepUiModel> values = new ArrayList<>();
-            for (FocusStepUiModel step : steps)
-                values.add(TimelineStepUiModel.completion(step.isDone()));
-            return TimelineTaskUiModel.of(target(), slot,
-                    softTime, values, overdue, reward());
         }
 
         CompletedTaskUiModel completed() {

@@ -37,16 +37,14 @@ import de.thonktank.autosecretary.presentation.editor.TaskEditorRequestHost
 import de.thonktank.autosecretary.presentation.legacy.LifecycleFlowBinder
 import de.thonktank.autosecretary.presentation.management.TaskManagementRequestHost
 import de.thonktank.autosecretary.presentation.today.StepExecutionUiAction
-import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TodayAction
 import de.thonktank.autosecretary.presentation.today.TodayScreenState
 import de.thonktank.autosecretary.presentation.today.TodayUiModel
 import de.thonktank.autosecretary.ui.today.EdgeAutoScroller
 import de.thonktank.autosecretary.ui.today.FocusCardUiModel
+import de.thonktank.autosecretary.ui.today.TaskHeaderActions
 import de.thonktank.autosecretary.ui.today.HeaderView
-import de.thonktank.autosecretary.ui.today.PrototypeGraphicViews
-import de.thonktank.autosecretary.ui.today.SwipeHeader
 import de.thonktank.autosecretary.ui.today.TodayDetailControls
 import de.thonktank.autosecretary.ui.today.TodayDialogHost
 import de.thonktank.autosecretary.ui.today.TodayOverviewView
@@ -94,7 +92,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private data class Card(val row: TimelineTaskUiModel, val detail: FocusCardUiModel?,
-                            val headerDetail: FocusTaskUiModel, val fingerprint: String, val generation: Long)
+                            val fingerprint: String, val generation: Long)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -256,7 +254,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
                 host.setContent {
                     val value = card
                     TaskCardPrototype(value?.row, value?.detail, palette, session.actions,
-                        Modifier.fillMaxWidth(), scrollHost, anchors, headerDetail = value?.headerDetail)
+                        Modifier.fillMaxWidth(), scrollHost, anchors)
                     if (value != null) SideEffect { publishAfterDraw(value) }
                 }
                 surface.addView(host, FrameLayout.LayoutParams(-1, -2))
@@ -292,7 +290,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
         timerProbe.isEnabled = firstRest != null || duration != null
         timerProbe.contentDescription = "card-prototype-timer:" +
             (if (firstRest != null) "rest-blocked" else probe?.state?.name?.lowercase() ?: "idle")
-        val value = selected?.let { Card(it.row, detail, it.detail, fingerprint(state), ++generation) }
+        val value = selected?.let { Card(it.row, detail, fingerprint(state), ++generation) }
         card = value
         native?.let { view ->
             if (dashboard !== lastNativeDashboard) {
@@ -393,10 +391,9 @@ class TaskCardComparisonActivity : ComponentActivity() {
         graphicsTimeout = null
     }
 
-    private fun taskHeader(key: String): SwipeHeader? {
-        if (renderer == "native") return native?.header(key) as? SwipeHeader
-        val value = card ?: return null
-        return PrototypeGraphicViews.menuHeader(this, value.row, palette, session.actions)
+    private fun taskHeader(key: String): TaskHeaderActions? {
+        val value = card?.takeIf { it.row.actionTarget.item.key() == key } ?: return null
+        return TaskHeaderActions(this, value.row, value.detail != null, session.actions)
     }
 
     private fun advanceFirstStep() {

@@ -61,8 +61,8 @@ public final class GraphFlowSheetGoldenRobolectricTest {
             TaskActionTarget target = TaskActionTarget.of("laundry",
                     TodayItemTarget.flowTaskSheet("laundry"), "Wäsche",
                     TaskSlot.MORNING, true, false);
-            FocusTaskUiModel task = FocusTaskUiModel.builder(target).steps(rows, 2)
-                    .allowDefer(true).allowBulkComplete(false).reward(base.reward, base.vessel)
+            FocusTaskUiModel task = FocusTaskUiModel.builder(target).steps(rows)
+                    .allowDefer(true).allowBulkComplete(false).vessel(base.vessel)
                     .chains(List.of(FlowChainFixtures.chain("colors", "Buntwäsche", scenario == 2 ? FlowChainUiModel.Mode.READY : FlowChainUiModel.Mode.TAU, 4_000_000),
                             FlowChainFixtures.chain("white", "Weißwäsche", scenario == 2 ? FlowChainUiModel.Mode.RESOURCE : FlowChainUiModel.Mode.COUNTDOWN,
                                     now + 1_470_000))).build();
