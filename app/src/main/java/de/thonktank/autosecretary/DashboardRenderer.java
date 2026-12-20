@@ -290,7 +290,7 @@ public final class DashboardRenderer {
             overview.bind(dashboard, palette, catalog, all, priority, taskManagementActions);
             completedToday.bind(dashboard.completedToday, palette);
         }
-        if (selected != null && overview.header(key) == null && (!dashboard.openTasks.isEmpty() || !dashboard.otherTasks.isEmpty()))
+        if (selected != null && overview.header(key) == null)
             selected = null;
         if (listChanged) {
             if (selected == null) detailControls.hide();

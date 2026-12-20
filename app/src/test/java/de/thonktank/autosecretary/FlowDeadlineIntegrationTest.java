@@ -145,7 +145,7 @@ public final class FlowDeadlineIntegrationTest {
         invalidations = new PresentationInvalidationSource(new DatabaseInvalidationSource(database),
                 new CalendarInvalidationSource(calendar), new PreferenceInvalidationSource(preferences), signals, Runnable::run);
         AndroidUiTextProvider texts = new AndroidUiTextProvider(host.get());
-        DashboardPresenter presenter = new DashboardPresenter(clock, app.today.loadDashboard,
+        DashboardPresenter presenter = new DashboardPresenter(app.today.loadDashboard,
                 DashboardTexts.projection(texts), app.currentDay(() -> { }));
         FlowDeadlineScheduler deadlines = new FlowDeadlineScheduler(new Handler(Looper.getMainLooper()),
                 () -> now, () -> { wakes++; signals.materializeForeground(); });

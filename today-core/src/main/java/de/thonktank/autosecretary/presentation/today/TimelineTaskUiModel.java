@@ -18,42 +18,35 @@ public final class TimelineTaskUiModel {
     public final List<TimelineStepUiModel> steps;
     public final boolean terminalCondition;
     public final boolean overdue;
-    public final long displayOrder;
     public final int comboStage;
     public final RewardBreakdown reward;
 
     private TimelineTaskUiModel(TaskActionTarget actionTarget,
-                                String taskId, String title, TaskSlot slot,
+                                TaskSlot slot,
                                 String softTime, List<TimelineStepUiModel> steps,
-                                boolean terminalCondition, boolean overdue,
-                                long displayOrder, RewardBreakdown reward) {
-        if (actionTarget == null || taskId == null || taskId.isEmpty()
-                || title == null
-                || title.trim().isEmpty() || slot == null || softTime == null || steps == null)
+                                boolean overdue, RewardBreakdown reward) {
+        if (actionTarget == null || slot == null || softTime == null || steps == null)
             throw new IllegalArgumentException("Timeline task content is required");
         this.actionTarget = actionTarget;
-        this.taskId = taskId;
+        this.taskId = actionTarget.taskId;
         this.itemId = actionTarget.item.id;
-        this.title = title;
+        this.title = actionTarget.title;
         this.slot = slot;
         this.softTime = softTime;
         this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
-        this.terminalCondition = terminalCondition;
+        this.terminalCondition = actionTarget.terminalCondition;
         this.overdue = overdue;
-        this.displayOrder = displayOrder;
         if (reward == null) throw new IllegalArgumentException("Timeline reward is required");
         this.comboStage = reward.comboStage;
         this.reward = reward;
     }
 
     public static TimelineTaskUiModel of(TaskActionTarget actionTarget,
-                                         String taskId, String title,
                                          TaskSlot slot, String softTime,
                                          List<TimelineStepUiModel> steps,
-                                         boolean terminalCondition, boolean overdue,
-                                         long displayOrder, RewardBreakdown reward) {
-        return new TimelineTaskUiModel(actionTarget, taskId, title, slot, softTime, steps,
-                terminalCondition, overdue, displayOrder, reward);
+                                         boolean overdue, RewardBreakdown reward) {
+        return new TimelineTaskUiModel(actionTarget, slot, softTime, steps,
+                overdue, reward);
     }
 
 }

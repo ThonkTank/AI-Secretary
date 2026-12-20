@@ -38,9 +38,9 @@ public final class DebugPreviewFixtures {
                         step("preview-step-1", "Duschen", true),
                         step("preview-step-2", "Anziehen", false),
                         step("preview-step-3", "Frühstück", false)))
-                .combo(6).order(1_001_000L);
+                .combo(6);
         PreviewTask after = PreviewTask.named("preview-letter", "Brief beantworten")
-                .slot(TaskSlot.MIDDAY).softTime("um die Mittagszeit").order(2_001_000L);
+                .slot(TaskSlot.MIDDAY).softTime("um die Mittagszeit");
         return today(120, focus, after);
     }
 
@@ -73,8 +73,8 @@ public final class DebugPreviewFixtures {
                         step("dress", "Anziehen", false, RewardBreakdown.fromStage(20, 0), 4),
                         step("tablets", "Tabletten nehmen", false, RewardBreakdown.fromStage(10, 0), 2),
                         step("shower", "Duschen", true))),
-                PreviewTask.named("laundry", "Wäsche aufhängen").order(2000),
-                PreviewTask.named("call", "Praxis anrufen").order(3000));
+                PreviewTask.named("laundry", "Wäsche aufhängen"),
+                PreviewTask.named("call", "Praxis anrufen"));
         if ("grown-leaf".equals(state)) return today(120, morning(false, false).combo(16).steps(List.of(
                 step("wash", "Haare waschen", false, RewardBreakdown.fromStage(10, 9)),
                 step("dress", "Anziehen", false, RewardBreakdown.fromStage(10, 5)),
@@ -99,13 +99,13 @@ public final class DebugPreviewFixtures {
         }
         PreviewTask morning = morning(false, "step".equals(state));
         PreviewTask after = PreviewTask.named("preview-after", "Abgabe Statistik-Übung")
-                .softTime("voraussichtlich ab 10:15").order(2_000L);
+                .softTime("voraussichtlich ab 10:15");
         PreviewTask laundry = PreviewTask.named("preview-laundry", "Wäsche aufhängen")
-                .slot(TaskSlot.LATER).order(3_000L);
+                .slot(TaskSlot.LATER);
         PreviewTask hiddenOne = PreviewTask.named("preview-hidden-1", "Einkauf planen")
-                .slot(TaskSlot.LATER).order(4_000L);
+                .slot(TaskSlot.LATER);
         PreviewTask hiddenTwo = PreviewTask.named("preview-hidden-2", "Pflanzen gießen")
-                .slot(TaskSlot.LATER).order(5_000L);
+                .slot(TaskSlot.LATER);
         if ("empty".equals(state)) return TodayUiModel.empty();
         if ("later".equals(state)) return today(120, after, morning, laundry, hiddenOne, hiddenTwo);
         if ("complete".equals(state) || "harvested".equals(state)) {
@@ -119,7 +119,7 @@ public final class DebugPreviewFixtures {
             PreviewTask ongoing = PreviewTask.named("preview-ongoing", "Praktikum")
                     .slot(TaskSlot.LATER).softTime("fortlaufend, bis es angenommen ist")
                     .terminal(true).ongoing(true).combo(6)
-                    .reward(RewardBreakdown.fromStage(10, 0)).order(900L);
+                    .reward(RewardBreakdown.fromStage(10, 0));
             return today(150, ongoing, morning(true, true), laundry);
         }
         return today(120, morning, after, laundry, hiddenOne, hiddenTwo);
@@ -146,9 +146,9 @@ public final class DebugPreviewFixtures {
                     .reward(reward, XpVesselUiModel.of(reward, 0, steps.size(), false, REWARDS));
             if (index == 0) detail.chains(List.of(FlowChainFixtures.chain(id, "Bettwäsche",
                     de.thonktank.autosecretary.presentation.today.FlowChainUiModel.Mode.TAU, 0)));
-            var row = TimelineTaskUiModel.of(target, title, title, slot, "",
+            var row = TimelineTaskUiModel.of(target, slot, "",
                     Collections.nCopies(steps.size(), TimelineStepUiModel.completion(false)),
-                    false, false, index, reward);
+                    false, reward);
             tasks.add(new TodayUiModel.OpenTask(row, detail.build(), java.time.LocalDate.of(2026, 11, 30), false));
         }
         return TodayUiModel.overview(new XpProgress(242948), List.of(), List.of(), tasks, List.of(), List.of());
@@ -163,7 +163,7 @@ public final class DebugPreviewFixtures {
     private static PreviewTask morning(boolean done, boolean secondStepDone) {
         return PreviewTask.named("preview-morning", "Morgenroutine")
                 .softTime("etwa eine halbe Stunde")
-                .recurrence(Recurrence.DAILY).done(done).combo(6).order(1_000L)
+                .recurrence(Recurrence.DAILY).done(done).combo(6)
                 .steps(Arrays.asList(step("preview-step-1", "Duschen", true),
                         step("preview-step-2", "Haare waschen", secondStepDone || done),
                         step("preview-step-3", "Anziehen", done),
@@ -172,7 +172,7 @@ public final class DebugPreviewFixtures {
 
     private static PreviewTask vesselTask(int completed, boolean ready) {
         return PreviewTask.named("preview-vessel", "Morgenroutine")
-                .recurrence(Recurrence.DAILY).combo(5).harvestReady(ready).order(1_000L)
+                .recurrence(Recurrence.DAILY).combo(5).harvestReady(ready)
                 .steps(Arrays.asList(step("vessel-1", "Duschen", completed >= 1,
                                 RewardBreakdown.fromStage(10, 0), 2),
                         step("vessel-2", "Haare waschen", completed >= 2,
@@ -183,8 +183,7 @@ public final class DebugPreviewFixtures {
 
     private static PreviewTask threeDigitTask() {
         return PreviewTask.named("preview-three-digit", "Steuerunterlagen abgeben")
-                .overdue(true).combo(12).reward(RewardBreakdown.fromStage(25, 8))
-                .order(1_000L);
+                .overdue(true).combo(12).reward(RewardBreakdown.fromStage(25, 8));
     }
 
     private static FocusStepUiModel step(String id, String title, boolean done) {
@@ -241,7 +240,6 @@ public final class DebugPreviewFixtures {
         boolean harvestReady;
         int comboStage;
         RewardBreakdown explicitReward;
-        long order;
 
         private PreviewTask(String id, String title) { this.id = id; this.title = title; }
         static PreviewTask named(String id, String title) { return new PreviewTask(id, title); }
@@ -256,7 +254,6 @@ public final class DebugPreviewFixtures {
         PreviewTask harvestReady(boolean value) { harvestReady = value; return this; }
         PreviewTask combo(int value) { comboStage = value; return this; }
         PreviewTask reward(RewardBreakdown value) { explicitReward = value; return this; }
-        PreviewTask order(long value) { order = value; return this; }
 
         TaskActionTarget target() {
             return TaskActionTarget.of(id,
@@ -301,8 +298,8 @@ public final class DebugPreviewFixtures {
             List<TimelineStepUiModel> values = new ArrayList<>();
             for (FocusStepUiModel step : steps)
                 values.add(TimelineStepUiModel.completion(step.isDone()));
-            return TimelineTaskUiModel.of(target(), id, title, slot,
-                    softTime, values, terminal, overdue, order, reward());
+            return TimelineTaskUiModel.of(target(), slot,
+                    softTime, values, overdue, reward());
         }
 
         CompletedTaskUiModel completed() {

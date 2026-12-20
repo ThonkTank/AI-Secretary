@@ -11,7 +11,7 @@ import android.widget.FrameLayout;
 
 import de.thonktank.autosecretary.ui.leaf.LeafSurface;
 
-/** Composition shell for focus content, paper decoration and transition effects. */
+/** Standalone host for component, accessibility and golden tests of the shared FocusCardView. */
 public final class FocusTaskView extends FrameLayout {
     private final UiStyle style;
     private final FocusCardView card;

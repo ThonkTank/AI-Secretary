@@ -94,7 +94,7 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
                 new RewardAnchorRegistry(),
                 action -> { }, (filter, order) -> { });
         java.util.List<CalendarEventSnapshot> events = DebugPreviewFixtures.referenceCalendar(preview);
-        TodayUiModel today = TodayUiModel.compose(dashboard, events);
+        TodayUiModel today = dashboard.withCalendar(events);
         renderer.render(new AppShellScreenState(tab, palette),
                 new TodayScreenState(TodayFeatureState.idle(today), false,
                         Collections.emptySet(), RepetitionInputState.idle(),
