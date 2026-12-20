@@ -4,9 +4,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.XpProgress;
@@ -20,12 +18,13 @@ public final class TodayUiModel {
     public final List<CalendarEventSnapshot> calendar;
     public final List<CompletedTaskUiModel> completedToday;
     public final List<FlowRunSummary> flowRuns;
+    /** The day queue, independent of the selected scope. */
     public final List<OpenTask> openTasks;
-    public final List<OpenTask> otherTasks;
+    /** Ordered executions of the current scope before catalog filters. */
+    public final List<OpenTask> executions;
     public final List<HiddenTask> hiddenTasks;
 
-    private final Map<String, OpenTask> todayByKey;
-    private final Map<String, OpenTask> alternatives;
+    private final TaskExecutions tasks;
 
     public static final class HiddenTask {
         public final TodayItemTarget item;
@@ -75,28 +74,24 @@ public final class TodayUiModel {
         scope = TaskListScope.TODAY;
         focus = null;
         calendar = Collections.emptyList();
-        this.otherTasks = Collections.unmodifiableList(new ArrayList<>(otherTasks));
         if (xpProgress == null || completedToday == null || flowRuns == null)
             throw new IllegalArgumentException("Today projection is required");
         this.xpProgress = xpProgress;
         this.completedToday = Collections.unmodifiableList(new ArrayList<>(completedToday));
         this.flowRuns = Collections.unmodifiableList(new ArrayList<>(flowRuns));
-        this.openTasks = Collections.unmodifiableList(new ArrayList<>(openTasks));
+        tasks = new TaskExecutions(openTasks, otherTasks);
+        this.openTasks = tasks.today;
+        executions = tasks.today;
         this.hiddenTasks = Collections.unmodifiableList(new ArrayList<>(hiddenTasks));
-        todayByKey = index(this.openTasks);
-        alternatives = index(this.otherTasks);
     }
 
-    private static Map<String, OpenTask> index(List<OpenTask> tasks) {
-        Map<String, OpenTask> result = new HashMap<>();
-        for (var task : tasks) result.put(task.key(), task);
-        return result;
+    /** Count distinct executions before filtering, including other slots of the same task. */
+    public boolean multipleExecutions(String taskId) {
+        return tasks.multiple(taskId, scope);
     }
 
-    /** All replaces a partially deferred execution in place and also includes entirely held work. */
     public OpenTask execution(String key, TaskListScope scope) {
-        OpenTask full = scope == TaskListScope.ALL ? alternatives.get(key) : null;
-        return full != null ? full : todayByKey.get(key);
+        return tasks.find(key, scope);
     }
 
     /** Selection and calendar updates share the immutable execution snapshot. */
@@ -110,9 +105,8 @@ public final class TodayUiModel {
         flowRuns = source.flowRuns;
         openTasks = source.openTasks;
         hiddenTasks = source.hiddenTasks;
-        otherTasks = source.otherTasks;
-        todayByKey = source.todayByKey;
-        alternatives = source.alternatives;
+        tasks = source.tasks;
+        executions = scope == TaskListScope.ALL ? tasks.all : tasks.today;
     }
 
     public TodayUiModel withCalendar(List<CalendarEventSnapshot> events) {

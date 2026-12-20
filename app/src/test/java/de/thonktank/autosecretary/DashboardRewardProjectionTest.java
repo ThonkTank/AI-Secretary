@@ -141,8 +141,13 @@ public final class DashboardRewardProjectionTest {
             assertSame(entry.row.actionTarget, entry.detail.actionTarget);
             assertSame(entry.row.reward, entry.detail.reward);
         }
-        assertEquals(128, day.otherTasks.size());
-        for (var entry : day.otherTasks) {
+        var complete = day.select(null, TaskListScope.ALL).executions;
+        assertEquals(128, complete.size());
+        for (int i = 0; i < complete.size(); i++) {
+            var entry = complete.get(i);
+            var visible = day.openTasks.get(i);
+            assertEquals(visible.key(), entry.key());
+            assertSame(visible.detail.steps.get(0), entry.detail.steps.get(1));
             assertEquals(8, entry.detail.steps.size());
             assertEquals(8, entry.row.total);
         }
@@ -169,7 +174,7 @@ public final class DashboardRewardProjectionTest {
         var day = DashboardTexts.projection(new ResourceNames()).mapOverview(new Dashboard(0, List.of(),
                 Map.of(), List.of(), List.of(sheet), List.of(), Set.of(), List.of(), List.of(tomorrow), List.of()), TODAY);
         var visible = day.openTasks.get(0).detail.steps;
-        var all = day.otherTasks.get(0).detail.steps;
+        var all = day.execution(day.openTasks.get(0).key(), TaskListScope.ALL).detail.steps;
         assertEquals(1, visible.size());
         assertEquals(2, all.size());
         assertSame(visible.get(0), all.get(0));

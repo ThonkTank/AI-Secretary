@@ -9,7 +9,6 @@ import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -25,7 +24,7 @@ public final class TaskListProjection {
     public final int taskCount;
 
     public TaskListProjection(TodayUiModel day, TaskListCatalog catalog, boolean priority) {
-        executions = day.openTasks;
+        executions = day.executions;
         calendar = day.calendar;
         this.catalog = catalog;
         scope = day.scope;
@@ -43,7 +42,7 @@ public final class TaskListProjection {
     }
 
     public boolean matches(TodayUiModel day, TaskListCatalog catalog, boolean priority) {
-        return executions == day.openTasks && this.catalog == catalog && scope == day.scope
+        return executions == day.executions && this.catalog == catalog && scope == day.scope
                 && this.priority == priority
                 && (!showsCalendar(catalog, scope, priority) || calendar == day.calendar);
     }
@@ -100,45 +99,29 @@ public final class TaskListProjection {
     public static List<Row> rows(TodayUiModel today, TaskListCatalog catalog, boolean priority) {
         boolean all = today.scope == TaskListScope.ALL;
         if (catalog == null) catalog = TaskListCatalog.empty();
-        // Qualify repeated executions before filtering. A full version of a Today row counts only once.
-        var counts = new HashMap<String, Integer>();
-        for (var task : today.openTasks) counts.merge(task.row.taskId, 1, Integer::sum);
-        var extra = new ArrayList<TodayUiModel.OpenTask>();
-        if (all) for (var task : today.otherTasks) {
-            if (today.execution(task.key(), TaskListScope.TODAY) != null) continue;
-            extra.add(task);
-            counts.merge(task.row.taskId, 1, Integer::sum);
-        }
-
         Set<TaskListCatalog.Placement> represented = new HashSet<>();
         List<Row> rows = new ArrayList<>();
         List<CalendarEventSnapshot> events = showsCalendar(catalog, today.scope, priority)
                 ? today.calendar : Collections.emptyList();
         int next = 0;
-        for (var item : today.openTasks) {
+        for (var item : today.executions) {
             // Preserve manual order. Events precede the first matching or later slot, including ties.
             while (next < events.size() && events.get(next).minuteOfDay <= item.row.slot.anchorMinute)
                 rows.add(new Calendar(events.get(next++)));
-            var task = all ? today.execution(item.key(), today.scope) : item;
-            add(rows, represented, catalog, task, true, counts.get(task.row.taskId) > 1);
+            var target = item.row.actionTarget;
+            var definition = catalog.definition(target);
+            if (all && definition != null) represented.add(definition);
+            if (catalog.includes(definition))
+                rows.add(new Execution(item, catalog.orderingTask(target.taskId),
+                        !all || today.execution(item.key(), TaskListScope.TODAY) != null,
+                        today.multipleExecutions(target.taskId)));
         }
         while (next < events.size()) rows.add(new Calendar(events.get(next++)));
-        for (var task : extra)
-            add(rows, represented, catalog, task, false, counts.get(task.row.taskId) > 1);
         if (all) for (var item : catalog.placements) {
             if (!represented.contains(item)) rows.add(new Template(item));
         }
         if (priority) rows.sort(Comparator.comparing(Row::priority).thenComparingLong(Row::catalogOrder)
                 .thenComparing(row -> row.orderingTask == null ? "" : row.orderingTask.id.value));
         return Collections.unmodifiableList(rows);
-    }
-
-    private static void add(List<Row> rows, Set<TaskListCatalog.Placement> represented, TaskListCatalog catalog,
-                            TodayUiModel.OpenTask execution, boolean inToday, boolean multiple) {
-        var target = execution.row.actionTarget;
-        var definition = catalog.definition(target);
-        if (definition != null) represented.add(definition);
-        if (catalog.includes(definition))
-            rows.add(new Execution(execution, catalog.orderingTask(target.taskId), inToday, multiple));
     }
 }

@@ -2,10 +2,13 @@ package de.thonktank.autosecretary.presentation.today;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import de.thonktank.autosecretary.domain.model.ComboProgress;
@@ -23,7 +26,7 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 
-/** Computes Today and All from one domain snapshot. All caches are local to a single projection. */
+/** Computes Today and All from one domain snapshot. Only paired rows share projected steps. */
 public final class DashboardProjection {
     public interface Labels {
         String markDone();
@@ -45,13 +48,18 @@ public final class DashboardProjection {
         ProjectionIndex index = new ProjectionIndex(dashboard, today, texts);
         List<CompletedTaskUiModel> completed = new ArrayList<>();
         List<TodayUiModel.OpenTask> choices = new ArrayList<>();
-        for (TodayQueue.Entry item : index.queue.visible()) {
-            if (item.sheet == null) {
-                choices.add(openTask(item.task, item.slot, today, dashboard, index, false, false));
-            } else {
-                choices.add(openFlow(item.sheet, item.slot, dashboard, index, false));
+        List<TodayUiModel.OpenTask> other = new ArrayList<>();
+        for (var item : index.queue.visible()) {
+            var visible = open(item, index, TaskListScope.TODAY, Collections.emptyMap());
+            choices.add(visible);
+            if (index.queue.holds(item.key()).hasDeferredSteps()) {
+                Map<String, FocusStepUiModel> shared = new HashMap<>();
+                for (var step : visible.detail.steps) shared.put(step.id, step);
+                other.add(open(item.original(), index, TaskListScope.ALL, shared));
             }
         }
+        for (var item : index.queue.additional())
+            other.add(open(item, index, TaskListScope.ALL, Collections.emptyMap()));
         List<TodayUiModel.HiddenTask> hidden = new ArrayList<>();
         for (TodayQueue.Entry item : index.queue.hidden()) {
             var target = item.sheet == null ? itemTarget(item.task) : TodayItemTarget.flowTaskSheet(item.id);
@@ -63,45 +71,30 @@ public final class DashboardProjection {
                     ? CompletedTaskUiModel.endedForToday(item.occurrence.id, item.task.title, item.awardedXp, item.undoAvailable)
                     : CompletedTaskUiModel.of(item.occurrence.id, item.task.title, item.awardedXp, item.undoAvailable));
         }
-        List<TodayUiModel.OpenTask> other = new ArrayList<>();
-        var queue = index.queue;
-        List<DashboardTask> executions = new ArrayList<>(dashboard.tasks);
-        executions.addAll(dashboard.additionalExecutions);
-        for (DashboardTask task : executions) {
-            String key = itemTarget(task).key();
-            if (!queue.needsFullRow(key)) continue;
-            other.add(openTask(task, task.displaySlot, today, dashboard, index,
-                    queue.postponed(key), queue.holds(key).hasDeferredSteps()));
-        }
-        for (var sheet : dashboard.flowTaskSheets) {
-            String key = TodayItemTarget.flowTaskSheet(sheet.placement.id).key();
-            if (!queue.needsFullRow(key)) continue;
-            other.add(openFlow(sheet, sheet.placement.slot, dashboard, index, queue.postponed(key)));
-        }
         return TodayUiModel.overview(new XpProgress(dashboard.xp), completed, dashboard.flowRuns, choices, hidden, other);
     }
 
-    private TodayUiModel.OpenTask openFlow(FlowTaskSheet sheet, TaskSlot slot, Dashboard dashboard,
-                                           ProjectionIndex index, boolean postponed) {
-        var detail = focus(sheet, dashboard, index, actionTarget(sheet));
-        return new TodayUiModel.OpenTask(detail, slot, texts.softTime(slot, false),
-                sheet.placement.displayOn, postponed, false);
+    private TodayUiModel.OpenTask open(TodayQueue.Entry item, ProjectionIndex index,
+                                       TaskListScope scope, Map<String, FocusStepUiModel> shared) {
+        boolean postponed = index.queue.postponed(item);
+        if (item.sheet != null) {
+            var detail = focus(item.sheet, index, index.steps.forFlow(item.sheet, shared));
+            return new TodayUiModel.OpenTask(detail, item.slot, texts.softTime(item.slot, false),
+                    item.sheet.placement.displayOn, postponed, false);
+        }
+        boolean deferred = scope == TaskListScope.ALL && index.queue.holds(item.key()).hasDeferredSteps();
+        var task = item.task;
+        var detail = focus(task, index, index.steps.forTask(task, shared));
+        return new TodayUiModel.OpenTask(detail, item.slot, texts.softTime(item.slot, task.task.ongoing),
+                task.occurrence == null ? null : task.occurrence.scheduledOn, postponed, deferred);
     }
 
-    private TodayUiModel.OpenTask openTask(DashboardTask item, TaskSlot slot, LocalDate today, Dashboard dashboard,
-                                           ProjectionIndex index, boolean postponed, boolean deferred) {
-        var detail = focus(item, today, dashboard, index);
-        return new TodayUiModel.OpenTask(detail, slot, texts.softTime(slot, item.task.ongoing),
-                item.occurrence == null ? null : item.occurrence.scheduledOn, postponed, deferred);
-    }
-
-    private FocusTaskUiModel focus(DashboardTask item, LocalDate today, Dashboard dashboard, ProjectionIndex index) {
-        var steps = index.steps.forTask(item);
+    private FocusTaskUiModel focus(DashboardTask item, ProjectionIndex index, List<FocusStepUiModel> steps) {
         Task task = item.task;
         var target = TaskActionTarget.of(task.id.value, itemTarget(item), task.title,
                 item.displaySlot, task.calendar.recurrence != Recurrence.ONCE, !task.conditionText.isEmpty());
-        ComboProgress combo = dashboard.combos.get(ComboProgress.taskOwner(task.id));
-        long late = RewardPolicy.lateDays(task, item.occurrence, today);
+        ComboProgress combo = index.dashboard.combos.get(ComboProgress.taskOwner(task.id));
+        long late = RewardPolicy.lateDays(task, item.occurrence, index.today);
         boolean overdue = late > 0;
         var reward = item.routine ? RewardPolicy.routine(item.remainingVesselXp, combo)
                 : RewardPolicy.singleTask(late, combo);
@@ -137,9 +130,8 @@ public final class DashboardProjection {
                 .build();
     }
 
-    private FocusTaskUiModel focus(FlowTaskSheet sheet, Dashboard dashboard,
-                                   ProjectionIndex index, TaskActionTarget target) {
-        List<FocusStepUiModel> steps = index.steps.forFlow(sheet);
+    private FocusTaskUiModel focus(FlowTaskSheet sheet, ProjectionIndex index, List<FocusStepUiModel> steps) {
+        var target = actionTarget(sheet);
         String next = steps.isEmpty() ? texts.allDone() : steps.get(0).title;
         RewardBreakdown reward = RewardPolicy.routine(0, null);
         return FocusTaskUiModel.builder(target)
@@ -150,7 +142,7 @@ public final class DashboardProjection {
                 .placementLabel(placementLabel(target.item, index))
                 .allowDefer(true)
                 .allowBulkComplete(false)
-                .chains(flowChains(sheet, dashboard, index.rewards))
+                .chains(flowChains(sheet, index.dashboard, index.rewards))
                 .vessel(XpVesselUiModel.quantitative(reward, 0, steps.size(),
                         0, plannedXp(steps), false, index.rewards))
                 .build();
@@ -196,11 +188,15 @@ public final class DashboardProjection {
     }
 
     private static final class ProjectionIndex {
+        final Dashboard dashboard;
+        final LocalDate today;
         final DashboardSteps steps;
         final TodayQueue queue;
         final RewardTextFormatter rewards = new RewardTextFormatter(Locale.GERMANY);
 
         ProjectionIndex(Dashboard dashboard, LocalDate today, Labels texts) {
+            this.dashboard = dashboard;
+            this.today = today;
             queue = new TodayQueue(dashboard, today);
             steps = new DashboardSteps(dashboard, queue, texts);
         }

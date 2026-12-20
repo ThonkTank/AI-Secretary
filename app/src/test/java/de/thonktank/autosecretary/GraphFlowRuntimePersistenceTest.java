@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import static org.junit.Assert.*;
 import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
@@ -872,7 +873,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertTrue(app.today.moveItem.tomorrow(TodayPlacement.Kind.FLOW_TASK_SHEET, sheetId, second));
         var today = mapper.mapOverview(app.today.loadDashboard.execute(DATE), DATE);
         assertEquals(List.of(first), today.openTasks.get(0).detail.chains.stream().map(run -> run.runId).toList());
-        assertEquals(2, today.otherTasks.get(0).detail.steps.size());
+        assertEquals(2, today.execution(today.openTasks.get(0).key(), TaskListScope.ALL).detail.steps.size());
         assertTrue(runtime.collect(first).reward.xp > 0);
         assertTrue(mapper.mapOverview(app.today.loadDashboard.execute(DATE), DATE).openTasks.isEmpty());
         LocalDate tomorrow = DATE.plusDays(1);
