@@ -76,7 +76,7 @@ Die Remediation-Prüfung erweitert `FlowChainStripViewTest` um tatsächliche
 SQLite-Wartezeitänderungen: Bestätigungszeitpunkt, Mehrfachauswahl in gleichnamigen
 Ketten, beide Abbruchwege und Bearbeiten bei Einsammelbereitschaft. Der native
 `readyFlowLongPressAndAccessibleWaitEditNeverCollect` prüft echten Langdruck sowie
-die benannte Accessibility-Aktion bei weiterhin aktiver Pulsanimation. Die damaligen Ergebnisse und Phasenstände sind im [historischen Remediation-Protokoll](https://github.com/ThonkTank/AI-Secretary/blob/183aced428c517b5c2427e3037331bafc644d794/docs/architecture/flow-remediation-execution.md) erhalten; die Datei wurde mit [#445](https://github.com/ThonkTank/AI-Secretary/pull/445) aus dem laufenden Leitfaden entfernt.
+die benannte Accessibility-Aktion bei weiterhin aktiver Pulsanimation.
 
 `FlowDeadlineIntegrationTest` verbindet die kontrollierte Zeit mit
 dem produktiven Scheduler, ClockInvalidationSource, TodayViewModel,
