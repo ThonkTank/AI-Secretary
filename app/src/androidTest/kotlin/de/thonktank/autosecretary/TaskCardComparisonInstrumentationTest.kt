@@ -84,7 +84,7 @@ class TaskCardComparisonInstrumentationTest {
                 }
                 assertEquals(before, TaskCardComparisonActivity.fingerprint(activity.currentState()))
                 val reset = activity.session.records.drop(count).single()
-                assertEquals(TodayAction.ResetTimer(initialRest.id), reset)
+                assertEquals(initialRest.id, (reset as TodayAction.ResetTimer).timerId)
                 scenario.onActivity { it.findViewById<View>(R.id.card_prototype_advance).performClick() }
                 await(activity, "Exactly one additional set and its new rest reach the shared owner") {
                     val state = activity.currentState()

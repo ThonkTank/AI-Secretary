@@ -84,7 +84,7 @@ public final class GraphFlowSheetGoldenRobolectricTest {
             assertEquals(scenario == 2 ? 0 : 2, rendered.size());
             if (scenario != 2) {
                 assertTrue(rendered.get(1).rewardAnchor().performClick());
-                assertEquals("towels-store", events.lastToday(TodayAction.CompleteFlowStep.class).runtimeStepId());
+                assertEquals("towels-store", events.lastToday(TodayAction.CompleteFlowStep.class).runtimeStepId);
                 assertNull(events.lastToday(TodayAction.AdvanceStep.class));
             }
             Bitmap bitmap = Bitmap.createBitmap(width, 700, Bitmap.Config.ARGB_8888);

@@ -91,9 +91,9 @@ public final class GymRoutineAcceptanceRobolectricTest {
         var execution = repository.execution(clock);
         TodayActionSink actions = action -> {
             if (action instanceof TodayAction.SubmitRepetition submit) {
-                execution.steps.recordRepetitionResult(submit.stepId(), 12);
+                execution.steps.recordRepetitionResult(submit.stepId, 12);
             } else if (action instanceof TodayAction.CompleteRemaining complete) {
-                execution.occurrences.completeRemainingSteps(complete.occurrenceId());
+                execution.occurrences.completeRemainingSteps(complete.occurrenceId);
             }
         };
         view.bind(FocusCardTestModels.of(focus,

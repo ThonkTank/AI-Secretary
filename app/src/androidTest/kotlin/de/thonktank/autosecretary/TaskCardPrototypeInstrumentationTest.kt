@@ -87,8 +87,10 @@ class TaskCardPrototypeInstrumentationTest {
             state().feature.reorder.phase == TodayFeatureState.Reorder.Phase.IDLE && order() == expected
         }
         val changes = records().drop(mark).filterIsInstance<TodayAction.Reorder>()
-        assertEquals(listOf(TodayAction.BeginReorder(moving, before),
-            TodayAction.PreviewReorder(moving, expected), TodayAction.DropReorder(moving, null)), changes)
+        assertEquals(listOf(moving, moving, moving), changes.map { it.stepId })
+        assertEquals(before, (changes[0] as TodayAction.BeginReorder).canonicalOrder)
+        assertEquals(expected, (changes[1] as TodayAction.PreviewReorder).previewOrder)
+        assertEquals(null, (changes[2] as TodayAction.DropReorder).beforeStepId)
         findTag(tag)
         assertFalse(ui.actionLabels(tag).contains(label))
     }
@@ -252,9 +254,8 @@ class TaskCardPrototypeInstrumentationTest {
         clickTag("prototype:step:${duration.id}:timer-reset")
         await { state().timers.forStep(duration.id) == null }
         assertEquals(before, TaskCardComparisonActivity.fingerprint(state()))
-        assertEquals(listOf(TodayAction.PauseTimer(timerId), TodayAction.ResumeTimer(timerId),
-            TodayAction.ResetTimer(timerId)), records().filterIsInstance<TodayAction.Timer>()
-                .filter { it.timerId() == timerId })
+        assertEquals(listOf(TodayAction.PauseTimer::class, TodayAction.ResumeTimer::class, TodayAction.ResetTimer::class),
+            records().filterIsInstance<TodayAction.Timer>().filter { it.timerId == timerId }.map { it::class })
         assertEquals(1, records().count { it is TodayAction.StartDurationTimer && it.stepId == duration.id })
     }
 

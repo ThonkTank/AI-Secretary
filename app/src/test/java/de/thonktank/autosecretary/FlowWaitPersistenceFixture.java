@@ -64,7 +64,7 @@ public final class FlowWaitPersistenceFixture implements AutoCloseable {
         actions.add(action);
         if (!(action instanceof TodayAction.AdjustFlowWait wait))
             throw new AssertionError("Editing must not collect or emit another command: " + action.getClass());
-        if (!app.flows.runtime.adjustWait(wait.runId(), wait.waitId(), wait.readyAtEpochMillis()))
+        if (!app.flows.runtime.adjustWait(wait.runId, wait.waitId, wait.readyAtEpochMillis))
             throw new AssertionError("Expected a persisted wait change");
     }
 

@@ -543,7 +543,7 @@ public final class UiComponentRobolectricTest {
             ShadowLooper.idleMainLooper();
             assertEquals(1, actions.size());
             assertEquals(TodayAction.RequestEndDay.class, actions.get(0).getClass());
-            assertEquals(task.itemId(), ((TodayAction.RequestEndDay) actions.get(0)).target().item.id);
+            assertEquals(task.itemId(), ((TodayAction.RequestEndDay) actions.get(0)).target.item.id);
         }
     }
 

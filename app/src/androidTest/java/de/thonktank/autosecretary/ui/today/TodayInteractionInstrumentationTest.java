@@ -299,7 +299,7 @@ public final class TodayInteractionInstrumentationTest {
         logPhase("flow-collect");
         currentGesture.tap(new int[]{target.centerX(), target.centerY()});
         awaitCondition("Tapping the last container must collect", () -> !recorded.isEmpty());
-        assertEquals(1, recorded.size()); assertEquals(new TodayAction.CollectFlow("third"), recorded.get(0));
+        assertEquals(1, recorded.size()); assertEquals("third", ((TodayAction.CollectFlow) recorded.get(0)).runId);
     }
 
 
@@ -382,7 +382,10 @@ public final class TodayInteractionInstrumentationTest {
                 android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK));
         awaitCondition("Accessible confirmation must emit one wait change", () -> recorded.size() == 1);
         var wait = de.thonktank.autosecretary.FlowChainFixtures.editableReadyChain("ready").editableWaits.get(0);
-        assertEquals(new TodayAction.AdjustFlowWait("ready", wait.waitId, 1_180_000L), recorded.get(0));
+        var change = (TodayAction.AdjustFlowWait) recorded.get(0);
+        assertEquals("ready", change.runId);
+        assertEquals(wait.waitId, change.waitId);
+        assertEquals(1_180_000L, change.readyAtEpochMillis);
     }
 
     private android.view.accessibility.AccessibilityNodeInfo accessibleAfter(Runnable action,

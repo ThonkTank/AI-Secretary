@@ -776,8 +776,8 @@ public final class TaskWritePathTest {
         assertNull(visibleText(row, "0:00"));
         assertTrue(visibleText(row, context.getString(R.string.timer_skip_rest)).performClick());
         var skip = events.lastToday(TodayAction.ResetTimer.class);
-        assertEquals(rest.id, skip.timerId());
-        cold.reset(skip.timerId());
+        assertEquals(rest.id, skip.timerId);
+        cold.reset(skip.timerId);
         assertNull(store.find(rest.id));
         assertEquals(other, store.find(duration));
         assertEquals(List.of(rest.id), cancelled);
@@ -790,7 +790,7 @@ public final class TaskWritePathTest {
         assertTrue(row.rewardAnchor().isClickable());
         assertNull(visibleText(row, context.getString(R.string.timer_skip_rest)));
         assertTrue(visibleText(row, context.getString(R.string.timer_reset)).performClick());
-        assertEquals(duration, events.lastToday(TodayAction.ResetTimer.class).timerId());
+        assertEquals(duration, events.lastToday(TodayAction.ResetTimer.class).timerId);
     }
 
     private static android.view.View visibleText(android.view.View view, String text) {

@@ -671,7 +671,7 @@ public final class TodayPlacementRoomTest {
                 assertNotNull(header);
                 assertEquals(R.string.action_complete, header.right().label());
                 header.right().perform().run();
-                assertEquals(occurrence.id, actions.lastToday(TodayAction.CollectReady.class).occurrenceId());
+                assertEquals(occurrence.id, actions.lastToday(TodayAction.CollectReady.class).occurrenceId);
             }
         }
         var finalReward = app.today.occurrences.collectReadyOccurrence(occurrence.id);
@@ -697,9 +697,9 @@ public final class TodayPlacementRoomTest {
             assertNotNull(vessel);
             assertNotNull(header);
             assertTrue(vessel.performClick());
-            assertEquals(occurrenceId, actions.lastToday(TodayAction.EndDayHint.class).occurrenceId());
+            assertEquals(occurrenceId, actions.lastToday(TodayAction.EndDayHint.class).occurrenceId);
             assertTrue(vessel.performLongClick());
-            assertEquals(occurrenceId, actions.lastToday(TodayAction.RequestEndDay.class).target().item.id);
+            assertEquals(occurrenceId, actions.lastToday(TodayAction.RequestEndDay.class).target.item.id);
             assertEquals(R.string.today_end_day, header.right().label());
             header.right().perform().run(); // actual bound swipe command; touch delivery is covered by native tests
             assertTrue(vessel.performAccessibilityAction(
@@ -709,7 +709,7 @@ public final class TodayPlacementRoomTest {
                     actions.todayActions().stream().map(Object::getClass).collect(Collectors.toList()));
             for (var action : actions.todayActions())
                 if (action instanceof TodayAction.RequestEndDay end)
-                    assertEquals(occurrenceId, end.target().item.id);
+                    assertEquals(occurrenceId, end.target.item.id);
         }
     }
 

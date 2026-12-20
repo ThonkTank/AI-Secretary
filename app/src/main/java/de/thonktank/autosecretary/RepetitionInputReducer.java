@@ -38,12 +38,12 @@ public final class RepetitionInputReducer {
         if (current == null || focus == null || action == null)
             throw new IllegalArgumentException("Reducer state, focus and event are required");
         FocusStepUiModel active = activeRepetitionStep(focus);
-        if (active == null || !active.id.equals(action.stepId()))
+        if (active == null || !active.id.equals(action.stepId))
             return new Result(current.reconcile(focus), null);
         if (action instanceof TodayAction.AdjustRepetition adjust)
-            return new Result(current.adjust(active, adjust.delta()), null);
+            return new Result(current.adjust(active, adjust.delta), null);
         if (action instanceof TodayAction.EditRepetition edit)
-            return new Result(current.edit(active, edit.index()), null);
+            return new Result(current.edit(active, edit.index), null);
         if (action instanceof TodayAction.Submission)
             return new Result(RepetitionInputState.idle(), new Submission(active.id,
                     current.valueFor(active), action instanceof TodayAction.SubmitNextRepetition

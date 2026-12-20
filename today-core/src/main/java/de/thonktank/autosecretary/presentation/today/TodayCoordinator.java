@@ -24,15 +24,15 @@ public final class TodayCoordinator {
 
     public synchronized void applyStepAction(TodayAction.StepInteraction action) {
         if (action == null) throw new IllegalArgumentException("Today action is required");
-        String stepId = action.stepId();
+        String stepId = action.stepId;
         if (action instanceof TodayAction.SelectStep) apply(reducer.select(state, stepId));
         else if (action instanceof TodayAction.BeginReorder begin)
-            apply(reducer.begin(state, stepId, begin.canonicalOrder()));
+            apply(reducer.begin(state, stepId, begin.canonicalOrder));
         else if (action instanceof TodayAction.PreviewReorder preview)
-            apply(reducer.preview(state, stepId, preview.previewOrder()));
+            apply(reducer.preview(state, stepId, preview.previewOrder));
         else if (action instanceof TodayAction.CancelReorder) apply(reducer.cancel(state, stepId));
         else if (action instanceof TodayAction.DropReorder drop)
-            apply(reducer.drop(state, stepId, drop.beforeStepId(), nextCommandId()));
+            apply(reducer.drop(state, stepId, drop.beforeStepId, nextCommandId()));
         else throw new AssertionError(action.getClass());
     }
 

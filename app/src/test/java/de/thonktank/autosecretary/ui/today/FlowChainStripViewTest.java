@@ -34,7 +34,7 @@ public final class FlowChainStripViewTest {
             ViewGroup content = (ViewGroup) strip.getChildAt(0);
             assertFalse(content.getChildAt(1).isLongClickable());
             content.getChildAt(1).performClick();
-            assertEquals(1, actions.size()); assertEquals(new TodayAction.CollectFlow("second"), actions.get(0));
+            assertEquals(1, actions.size()); assertEquals("second", ((TodayAction.CollectFlow) actions.get(0)).runId);
         } finally { controller.pause().stop().destroy(); }
     }
 
@@ -61,9 +61,9 @@ public final class FlowChainStripViewTest {
             confirmMinutes(7);
             assertEquals(1, fixture.actions.size());
             var action = (TodayAction.AdjustFlowWait) fixture.actions.get(0);
-            assertEquals(wait.runId, action.runId()); assertEquals(wait.waitId, action.waitId());
-            assertEquals(fixture.now + 420_000, action.readyAtEpochMillis());
-            assertEquals(Long.valueOf(action.readyAtEpochMillis()), fixture.deadlines().get(wait.runId + "/" + wait.waitId));
+            assertEquals(wait.runId, action.runId); assertEquals(wait.waitId, action.waitId);
+            assertEquals(fixture.now + 420_000, action.readyAtEpochMillis);
+            assertEquals(Long.valueOf(action.readyAtEpochMillis), fixture.deadlines().get(wait.runId + "/" + wait.waitId));
             assertEquals(0, fixture.xp());
         });
     }

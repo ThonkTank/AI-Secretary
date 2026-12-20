@@ -7,190 +7,270 @@ import java.util.List;
 /** Immutable inputs shared by the task list, card and dialogs. No view or mutable draft crosses this boundary. */
 public sealed interface TodayAction {
     sealed interface ListAction extends TodayAction {}
-    record AddTask() implements ListAction {}
-    record ShowOverview() implements ListAction {}
-    record SelectTask(TodayItemTarget item) implements ListAction {
-        public SelectTask { requireItem(item); }
+    final class AddTask implements ListAction {}
+    final class ShowOverview implements ListAction {}
+    abstract sealed class ItemAction implements ListAction {
+        public final TodayItemTarget item;
+        private ItemAction(TodayItemTarget item) { this.item = requireItem(item); }
     }
-    record HideTask(TodayItemTarget item) implements ListAction {
-        public HideTask { requireItem(item); }
+    final class SelectTask extends ItemAction {
+        public SelectTask(TodayItemTarget item) { super(item); }
     }
-    record RestoreTask(TodayItemTarget item) implements ListAction {
-        public RestoreTask { requireItem(item); }
+    final class HideTask extends ItemAction {
+        public HideTask(TodayItemTarget item) { super(item); }
     }
-    record Defer(TodayItemTarget item) implements ListAction {
-        public Defer { requireItem(item); }
+    final class RestoreTask extends ItemAction {
+        public RestoreTask(TodayItemTarget item) { super(item); }
     }
-    record Tomorrow(TodayItemTarget item, String stepId) implements ListAction {
-        public Tomorrow {
-            requireItem(item);
-            stepId = emptyToNull(stepId);
+    final class Defer extends ItemAction {
+        public Defer(TodayItemTarget item) { super(item); }
+    }
+    final class Tomorrow extends ItemAction {
+        public final String stepId;
+        public Tomorrow(TodayItemTarget item, String stepId) {
+            super(item);
+            this.stepId = emptyToNull(stepId);
         }
     }
-    record ReorderTask(TodayItemTarget source, TodayItemTarget anchor, boolean after) implements ListAction {
-        public ReorderTask {
-            requireItem(source);
-            requireItem(anchor);
+    final class ReorderTask implements ListAction {
+        public final TodayItemTarget source;
+        public final TodayItemTarget anchor;
+        public final boolean after;
+        public ReorderTask(TodayItemTarget source, TodayItemTarget anchor, boolean after) {
+            this.source = requireItem(source);
+            this.anchor = requireItem(anchor);
+            this.after = after;
         }
     }
 
     sealed interface Dialog extends TodayAction {}
-    record OpenTaskMenu(TaskActionTarget target) implements Dialog {
-        public OpenTaskMenu { requireTarget(target); }
+    final class OpenTaskMenu implements Dialog {
+        public final TaskActionTarget target;
+        public OpenTaskMenu(TaskActionTarget target) { this.target = requireTarget(target); }
     }
-    record RequestClose(String taskId, String title) implements Dialog {
-        public RequestClose {
-            requireId(taskId);
-            if (title == null) title = "";
+    final class RequestClose implements Dialog {
+        public final String taskId;
+        public final String title;
+        public RequestClose(String taskId, String title) {
+            this.taskId = requireId(taskId);
+            this.title = title == null ? "" : title;
         }
     }
-    record RequestEndDay(TaskActionTarget target) implements Dialog {
-        public RequestEndDay { requireTarget(target); }
+    final class RequestEndDay implements Dialog {
+        public final TaskActionTarget target;
+        public RequestEndDay(TaskActionTarget target) { this.target = requireTarget(target); }
     }
-    record EndDayHint(String occurrenceId) implements Dialog {
-        public EndDayHint { requireId(occurrenceId); }
+    final class EndDayHint implements Dialog {
+        public final String occurrenceId;
+        public EndDayHint(String occurrenceId) { this.occurrenceId = requireId(occurrenceId); }
     }
-    record EditTask(String requestId) implements Dialog {
-        public EditTask { requireId(requestId); }
+    abstract sealed class RequestResponse implements Dialog {
+        public final String requestId;
+        private RequestResponse(String requestId) { this.requestId = requireId(requestId); }
     }
-    record RequestDeleteTask(String requestId) implements Dialog {
-        public RequestDeleteTask { requireId(requestId); }
+    final class EditTask extends RequestResponse {
+        public EditTask(String requestId) { super(requestId); }
     }
-    record ConfirmDeleteTask(String requestId) implements Dialog {
-        public ConfirmDeleteTask { requireId(requestId); }
+    final class RequestDeleteTask extends RequestResponse {
+        public RequestDeleteTask(String requestId) { super(requestId); }
     }
-    record ConfirmCloseTask(String requestId) implements Dialog {
-        public ConfirmCloseTask { requireId(requestId); }
+    final class ConfirmDeleteTask extends RequestResponse {
+        public ConfirmDeleteTask(String requestId) { super(requestId); }
     }
-    record ConfirmEndDay(String requestId) implements Dialog {
-        public ConfirmEndDay { requireId(requestId); }
+    final class ConfirmCloseTask extends RequestResponse {
+        public ConfirmCloseTask(String requestId) { super(requestId); }
     }
-    record AcknowledgeRequest(String requestId) implements Dialog {
-        public AcknowledgeRequest { requireId(requestId); }
+    final class ConfirmEndDay extends RequestResponse {
+        public ConfirmEndDay(String requestId) { super(requestId); }
+    }
+    final class AcknowledgeRequest extends RequestResponse {
+        public AcknowledgeRequest(String requestId) { super(requestId); }
     }
 
-    record AcknowledgeReward(String rewardId) implements TodayAction {
-        public AcknowledgeReward { requireId(rewardId); }
+    final class AcknowledgeReward implements TodayAction {
+        public final String rewardId;
+        public AcknowledgeReward(String rewardId) { this.rewardId = requireId(rewardId); }
     }
 
-    sealed interface Occurrence extends TodayAction { String occurrenceId(); }
-    record CompleteOccurrence(String occurrenceId) implements Occurrence {
-        public CompleteOccurrence { requireId(occurrenceId); }
+    abstract sealed class Occurrence implements TodayAction {
+        public final String occurrenceId;
+        private Occurrence(String occurrenceId) { this.occurrenceId = requireId(occurrenceId); }
     }
-    record CompleteRemaining(String occurrenceId) implements Occurrence {
-        public CompleteRemaining { requireId(occurrenceId); }
+    final class CompleteOccurrence extends Occurrence {
+        public CompleteOccurrence(String occurrenceId) { super(occurrenceId); }
     }
-    record Harvest(String occurrenceId) implements Occurrence {
-        public Harvest { requireId(occurrenceId); }
+    final class CompleteRemaining extends Occurrence {
+        public CompleteRemaining(String occurrenceId) { super(occurrenceId); }
     }
-    record CollectReady(String occurrenceId) implements Occurrence {
-        public CollectReady { requireId(occurrenceId); }
+    final class Harvest extends Occurrence {
+        public Harvest(String occurrenceId) { super(occurrenceId); }
     }
-    record UndoOccurrence(String occurrenceId) implements Occurrence {
-        public UndoOccurrence { requireId(occurrenceId); }
+    final class CollectReady extends Occurrence {
+        public CollectReady(String occurrenceId) { super(occurrenceId); }
+    }
+    final class UndoOccurrence extends Occurrence {
+        public UndoOccurrence(String occurrenceId) { super(occurrenceId); }
     }
 
     sealed interface Step extends TodayAction {}
-    record CreateStep(String occurrenceId) implements Step {
-        public CreateStep { requireId(occurrenceId); }
+    final class CreateStep implements Step {
+        public final String occurrenceId;
+        public CreateStep(String occurrenceId) { this.occurrenceId = requireId(occurrenceId); }
     }
-    record RemoveTodayStep(String stepId) implements Step {
-        public RemoveTodayStep { requireId(stepId); }
+    final class RemoveTodayStep implements Step {
+        public final String stepId;
+        public RemoveTodayStep(String stepId) { this.stepId = requireId(stepId); }
     }
-    record EditStep(String stepId) implements Step {
-        public EditStep { requireId(stepId); }
+    final class EditStep implements Step {
+        public final String stepId;
+        public EditStep(String stepId) { this.stepId = requireId(stepId); }
     }
-    record FinishStep(String stepId) implements Step {
-        public FinishStep { requireId(stepId); }
+    final class FinishStep implements Step {
+        public final String stepId;
+        public FinishStep(String stepId) { this.stepId = requireId(stepId); }
     }
-    record AdvanceStep(String stepId) implements Step {
-        public AdvanceStep { requireId(stepId); }
+    final class AdvanceStep implements Step {
+        public final String stepId;
+        public AdvanceStep(String stepId) { this.stepId = requireId(stepId); }
     }
 
     // Only an explicit choice overrides the proposed delay. Zero is a valid choice.
-    record ToggleStep(String stepId, Long delayMillis) implements Step {
+    final class ToggleStep implements Step {
+        public final String stepId;
+        public final Long delayMillis;
         public ToggleStep(String stepId) { this(stepId, null); }
-        public ToggleStep { requireId(stepId); requireDelay(delayMillis); }
+        public ToggleStep(String stepId, Long delayMillis) {
+            this.stepId = requireId(stepId);
+            this.delayMillis = requireDelay(delayMillis);
+        }
     }
 
     sealed interface Flow extends TodayAction {}
-    record StartFlowCandidate(String candidateId, Long delayMillis) implements Flow {
+    final class StartFlowCandidate implements Flow {
+        public final String candidateId;
+        public final Long delayMillis;
         public StartFlowCandidate(String candidateId) { this(candidateId, null); }
-        public StartFlowCandidate { requireId(candidateId); requireDelay(delayMillis); }
+        public StartFlowCandidate(String candidateId, Long delayMillis) {
+            this.candidateId = requireId(candidateId);
+            this.delayMillis = requireDelay(delayMillis);
+        }
     }
-    record CompleteFlowStep(String runtimeStepId, Long delayMillis) implements Flow {
+    final class CompleteFlowStep implements Flow {
+        public final String runtimeStepId;
+        public final Long delayMillis;
         public CompleteFlowStep(String runtimeStepId) { this(runtimeStepId, null); }
-        public CompleteFlowStep { requireId(runtimeStepId); requireDelay(delayMillis); }
+        public CompleteFlowStep(String runtimeStepId, Long delayMillis) {
+            this.runtimeStepId = requireId(runtimeStepId);
+            this.delayMillis = requireDelay(delayMillis);
+        }
     }
-    record CollectFlow(String runId) implements Flow {
-        public CollectFlow { requireId(runId); }
+    final class CollectFlow implements Flow {
+        public final String runId;
+        public CollectFlow(String runId) { this.runId = requireId(runId); }
     }
-    record AdjustFlowWait(String runId, String waitId, long readyAtEpochMillis) implements Flow {
-        public AdjustFlowWait {
-            requireId(runId);
-            requireId(waitId);
+    final class AdjustFlowWait implements Flow {
+        public final String runId;
+        public final String waitId;
+        public final long readyAtEpochMillis;
+        public AdjustFlowWait(String runId, String waitId, long readyAtEpochMillis) {
+            this.runId = requireId(runId);
+            this.waitId = requireId(waitId);
             if (readyAtEpochMillis < 0) throw new IllegalArgumentException("Ready time must not be negative");
+            this.readyAtEpochMillis = readyAtEpochMillis;
         }
     }
 
-    sealed interface Repetition extends TodayAction { String stepId(); }
-    record AdjustRepetition(String stepId, int delta) implements Repetition {
-        public AdjustRepetition {
-            requireId(stepId);
+    abstract sealed class Repetition implements TodayAction {
+        public final String stepId;
+        private Repetition(String stepId) { this.stepId = requireId(stepId); }
+    }
+    final class AdjustRepetition extends Repetition {
+        public final int delta;
+        public AdjustRepetition(String stepId, int delta) {
+            super(stepId);
             if (delta == 0) throw new IllegalArgumentException("Adjustment must not be zero");
+            this.delta = delta;
         }
     }
-    record EditRepetition(String stepId, int index) implements Repetition {
-        public EditRepetition {
-            requireId(stepId);
+    final class EditRepetition extends Repetition {
+        public final int index;
+        public EditRepetition(String stepId, int index) {
+            super(stepId);
             if (index < 0) throw new IllegalArgumentException("Saved result index is required");
+            this.index = index;
         }
     }
-    sealed interface Submission extends Repetition {}
-    record SubmitRepetition(String stepId) implements Submission {
-        public SubmitRepetition { requireId(stepId); }
+    abstract sealed class Submission extends Repetition {
+        private Submission(String stepId) { super(stepId); }
     }
-    record SubmitNextRepetition(String stepId) implements Submission {
-        public SubmitNextRepetition { requireId(stepId); }
+    final class SubmitRepetition extends Submission {
+        public SubmitRepetition(String stepId) { super(stepId); }
+    }
+    final class SubmitNextRepetition extends Submission {
+        public SubmitNextRepetition(String stepId) { super(stepId); }
     }
 
-    record StartDurationTimer(String stepId, String title, int seconds) implements TodayAction {
-        public StartDurationTimer {
-            requireId(stepId);
-            if (title == null) title = "";
+    final class StartDurationTimer implements TodayAction {
+        public final String stepId;
+        public final String title;
+        public final int seconds;
+        public StartDurationTimer(String stepId, String title, int seconds) {
+            this.stepId = requireId(stepId);
+            this.title = title == null ? "" : title;
             if (seconds < 1) throw new IllegalArgumentException("Timer duration is required");
+            this.seconds = seconds;
         }
     }
-    sealed interface Timer extends TodayAction { String timerId(); }
-    record PauseTimer(String timerId) implements Timer {
-        public PauseTimer { requireId(timerId); }
+    abstract sealed class Timer implements TodayAction {
+        public final String timerId;
+        private Timer(String timerId) { this.timerId = requireId(timerId); }
     }
-    record ResumeTimer(String timerId) implements Timer {
-        public ResumeTimer { requireId(timerId); }
+    final class PauseTimer extends Timer {
+        public PauseTimer(String timerId) { super(timerId); }
     }
-    record ResetTimer(String timerId) implements Timer {
-        public ResetTimer { requireId(timerId); }
+    final class ResumeTimer extends Timer {
+        public ResumeTimer(String timerId) { super(timerId); }
     }
-    record ObserveTimer(String timerId) implements Timer {
-        public ObserveTimer { requireId(timerId); }
+    final class ResetTimer extends Timer {
+        public ResetTimer(String timerId) { super(timerId); }
+    }
+    final class ObserveTimer extends Timer {
+        public ObserveTimer(String timerId) { super(timerId); }
     }
 
-    sealed interface StepInteraction extends TodayAction { String stepId(); }
-    record SelectStep(String stepId) implements StepInteraction {
-        public SelectStep { requireId(stepId); }
+    abstract sealed class StepInteraction implements TodayAction {
+        public final String stepId;
+        private StepInteraction(String stepId) { this.stepId = requireId(stepId); }
     }
-    sealed interface Reorder extends StepInteraction {}
-    record BeginReorder(String stepId, List<String> canonicalOrder) implements Reorder {
-        public BeginReorder { requireId(stepId); canonicalOrder = snapshot(canonicalOrder); }
+    final class SelectStep extends StepInteraction {
+        public SelectStep(String stepId) { super(stepId); }
     }
-    record PreviewReorder(String stepId, List<String> previewOrder) implements Reorder {
-        public PreviewReorder { requireId(stepId); previewOrder = snapshot(previewOrder); }
+    abstract sealed class Reorder extends StepInteraction {
+        private Reorder(String stepId) { super(stepId); }
     }
-    record CancelReorder(String stepId) implements Reorder {
-        public CancelReorder { requireId(stepId); }
+    final class BeginReorder extends Reorder {
+        public final List<String> canonicalOrder;
+        public BeginReorder(String stepId, List<String> canonicalOrder) {
+            super(stepId);
+            this.canonicalOrder = snapshot(canonicalOrder);
+        }
     }
-    record DropReorder(String stepId, String beforeStepId) implements Reorder {
-        public DropReorder { requireId(stepId); beforeStepId = emptyToNull(beforeStepId); }
+    final class PreviewReorder extends Reorder {
+        public final List<String> previewOrder;
+        public PreviewReorder(String stepId, List<String> previewOrder) {
+            super(stepId);
+            this.previewOrder = snapshot(previewOrder);
+        }
+    }
+    final class CancelReorder extends Reorder {
+        public CancelReorder(String stepId) { super(stepId); }
+    }
+    final class DropReorder extends Reorder {
+        public final String beforeStepId;
+        public DropReorder(String stepId, String beforeStepId) {
+            super(stepId);
+            this.beforeStepId = emptyToNull(beforeStepId);
+        }
     }
 
     private static List<String> snapshot(List<String> order) {
@@ -200,21 +280,25 @@ public sealed interface TodayAction {
         return Collections.unmodifiableList(copy);
     }
 
-    private static void requireDelay(Long delayMillis) {
+    private static Long requireDelay(Long delayMillis) {
         if (delayMillis != null && delayMillis < 0) throw new IllegalArgumentException("Delay must not be negative");
+        return delayMillis;
     }
 
-    private static void requireItem(TodayItemTarget item) {
+    private static TodayItemTarget requireItem(TodayItemTarget item) {
         if (item == null) throw new IllegalArgumentException("Today item is required");
+        return item;
     }
 
-    private static void requireTarget(TaskActionTarget target) {
+    private static TaskActionTarget requireTarget(TaskActionTarget target) {
         if (target == null) throw new IllegalArgumentException("Today target is required");
+        return target;
     }
 
-    private static void requireId(String value) {
+    private static String requireId(String value) {
         if (value == null || value.trim().isEmpty())
             throw new IllegalArgumentException("Today action identity is required");
+        return value;
     }
 
     private static String emptyToNull(String value) {

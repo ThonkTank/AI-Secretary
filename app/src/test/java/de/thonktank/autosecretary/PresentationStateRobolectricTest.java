@@ -1529,9 +1529,9 @@ public final class PresentationStateRobolectricTest {
         TaskListDrop.commit(source, target, false, true, day::add, priority::add);
         assertEquals(1, day.size());
         var drop = (TodayAction.ReorderTask) day.get(0);
-        assertEquals(firstKey, drop.source().key());
-        assertEquals(secondKey, drop.anchor().key());
-        assertTrue(drop.after());
+        assertEquals(firstKey, drop.source.key());
+        assertEquals(secondKey, drop.anchor.key());
+        assertTrue(drop.after);
         assertEquals(1, priority.size());
         var move = (TaskManagementAction.ReorderPriority) priority.get(0);
         assertEquals(first, move.source);

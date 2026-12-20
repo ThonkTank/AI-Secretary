@@ -14,12 +14,12 @@ import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
 
 public final class TodayActionTest {
     @Test public void choosingZeroDelayIsDifferentFromUsingTheDefault() {
-        assertNull(new TodayAction.ToggleStep("step").delayMillis());
-        assertNull(new TodayAction.StartFlowCandidate("candidate").delayMillis());
-        assertNull(new TodayAction.CompleteFlowStep("runtime").delayMillis());
-        assertEquals(Long.valueOf(0), new TodayAction.ToggleStep("step", 0L).delayMillis());
-        assertEquals(Long.valueOf(0), new TodayAction.StartFlowCandidate("candidate", 0L).delayMillis());
-        assertEquals(Long.valueOf(0), new TodayAction.CompleteFlowStep("runtime", 0L).delayMillis());
+        assertNull(new TodayAction.ToggleStep("step").delayMillis);
+        assertNull(new TodayAction.StartFlowCandidate("candidate").delayMillis);
+        assertNull(new TodayAction.CompleteFlowStep("runtime").delayMillis);
+        assertEquals(Long.valueOf(0), new TodayAction.ToggleStep("step", 0L).delayMillis);
+        assertEquals(Long.valueOf(0), new TodayAction.StartFlowCandidate("candidate", 0L).delayMillis);
+        assertEquals(Long.valueOf(0), new TodayAction.CompleteFlowStep("runtime", 0L).delayMillis);
         assertThrows(IllegalArgumentException.class, () -> new TodayAction.CompleteFlowStep("runtime", -1L));
     }
 
@@ -30,10 +30,10 @@ public final class TodayActionTest {
         var preview = new TodayAction.PreviewReorder("a", order);
         order.clear();
 
-        assertEquals(List.of("a", "b"), begin.canonicalOrder());
-        assertEquals(List.of("b", "a"), preview.previewOrder());
-        assertThrows(UnsupportedOperationException.class, () -> preview.previewOrder().clear());
-        assertNull(new TodayAction.DropReorder("a", "").beforeStepId());
+        assertEquals(List.of("a", "b"), begin.canonicalOrder);
+        assertEquals(List.of("b", "a"), preview.previewOrder);
+        assertThrows(UnsupportedOperationException.class, () -> preview.previewOrder.clear());
+        assertNull(new TodayAction.DropReorder("a", "").beforeStepId);
         assertThrows(IllegalArgumentException.class, () -> new TodayAction.BeginReorder("a", List.of(" ")));
     }
 
@@ -41,9 +41,9 @@ public final class TodayActionTest {
         var source = TodayItemTarget.occurrence("same");
         var anchor = TodayItemTarget.flowTaskSheet("same");
         var action = new TodayAction.ReorderTask(source, anchor, false);
-        assertNull(new TodayAction.Tomorrow(source, "").stepId());
-        assertEquals(source.key(), action.source().key());
-        assertEquals(anchor.key(), action.anchor().key());
+        assertNull(new TodayAction.Tomorrow(source, "").stepId);
+        assertEquals(source.key(), action.source.key());
+        assertEquals(anchor.key(), action.anchor.key());
     }
 
     @Test public void invalidInputIsRejectedBeforeDispatch() {
