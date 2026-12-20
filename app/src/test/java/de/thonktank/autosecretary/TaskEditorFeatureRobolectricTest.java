@@ -107,7 +107,10 @@ public final class TaskEditorFeatureRobolectricTest {
         assertEquals(1, database.occurrences().occurrencesByState("OPEN").size());
         assertEquals(1, repository.today.completedOccurrences(TODAY).size());
         complete.completeOccurrence(firstRound.get(1).id);
-        assertEquals(2, repository.dashboard().execute(TODAY).tasks.size());
+        var closed = repository.dashboard().execute(TODAY);
+        assertTrue(closed.tasks.isEmpty());
+        assertEquals(List.of(morning.id, firstRound.get(1).id),
+                closed.history.stream().map(row -> row.occurrence.id).toList());
         assertEquals(25, repository.rewards.xp());
         assertEquals(TODAY.plusDays(1), repository.catalog.allTasks().get(0).calendar.nextDueOn);
     }

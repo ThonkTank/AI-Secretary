@@ -97,6 +97,6 @@ public final class WidgetCalendarRecoveryTest {
                 null, TaskBoundKind.FOREVER, null, null, null, null, "");
         var occurrence = new Occurrence("today", task.id, DAY, TaskSlot.MORNING,
                 OccurrenceState.OPEN, 0, null);
-        return new Dashboard(0, List.of(new DashboardTask(task, occurrence, List.of(), false)));
+        return new Dashboard(0, List.of(new DashboardTask(task, occurrence, List.of())));
     }
 }

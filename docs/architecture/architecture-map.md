@@ -238,8 +238,10 @@ und [Ablauffristen](../../app/src/test/java/de/thonktank/autosecretary/StepFlowR
 `execute(day)` liest für „Heute“ und „Alle“ die Aufgaben der offenen und am angefragten Tag abgeschlossenen
 Ausführungen sowie aktive Abläufe, fortlaufende Bedingungen und am Tag archivierte
 Abschlüsse. Nur Karten ohne Ausführung brauchen die primäre Zeitplanplatzierung.
-Schritte und Satzergebnisse gewöhnlicher Ausführungen werden gebündelt geladen.
-Die Komboauswahl folgt den Konto-IDs der Aufgaben, Schritte und Ablauf-Snapshots.
+[DashboardSelection](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/usecase/DashboardSelection.java)
+trennt die offenen Karten und Rückstände von der Tageshistorie, bevor Details geladen werden.
+Nur offene Karten benötigen Schritte, Satzergebnisse, Gefäßsalden und Kombo-Konten.
+Die Komboauswahl folgt den Konto-IDs der offenen Aufgaben, Schritte und Ablauf-Snapshots.
 Ein übertragener Schritt kann ein Konto einer anderen Aufgabe verwenden.
 Für Ablaufblätter kommen Platzierungen der beteiligten Aufgaben und Ressourcen
 der sichtbaren Läufe und angefragten Startdefinitionen hinzu.
@@ -250,6 +252,19 @@ Room pro wirksamer Ausführung und Schritt eine Saldozeile. Buchungen ohne Schri
 eine eigene Gruppe. Der letzte gesetzte Planwert folgt Buchungstag und ID, auch bei einer
 Gegenbuchung. `RewardLedger.Display` zieht die Teilernte vom gesamten Gefäß ab, bevor es
 die Anzeige auf den Ganzzahlbereich begrenzt. Gefilterte Karten teilen diese Werte.
+
+Für die Historie summiert `RewardReader.historyXp` die signierten Kopfbuchungen je
+wirksamer Ausführung einschließlich Teilernte und Gegenbuchungen. Erst die fertige Summe
+wird für die Anzeige begrenzt. Room liest dafür die Buchungen der ausgewählten IDs
+in Gruppen von höchstens 999. Die Arbeit in SQLite wächst mit diesen Buchungen,
+die Zahl der zurückgegebenen Salden höchstens mit der Anzahl der Abschlüsse.
+[DashboardRow](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/model/DashboardRow.java)
+ordnet offene Karten und Historie nach denselben Kriterien. Ein archivierter Altbestand
+ohne Ausführung behält seine Platzierung und erzeugt keine sichtbare Undo-Aktion.
+Für reale Abschlüsse prüfen Anzeige und Schreibvorgang denselben Konfliktbereich
+über `UndoQueueConflict`. Der Schreibvorgang prüft den dann aktuellen Stand erneut.
+[Salden, Abfrageplan und 1.001 Abschlüsse](../../app/src/test/java/de/thonktank/autosecretary/StepExecutionReadTest.java)
+· [Rückgängig nach Wiederöffnung](../../app/src/test/java/de/thonktank/autosecretary/TodayActionIntegrationRobolectricTest.java)
 
 Nur unmittelbar abschließbare Ablaufangebote benötigen zusätzlich zum Saldo des Laufs
 den eigenen Schrittsaldo. Die Vorschau verwendet dafür ausschließlich Gefäßbuchungen

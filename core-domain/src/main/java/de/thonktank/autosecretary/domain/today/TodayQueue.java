@@ -19,7 +19,7 @@ public final class TodayQueue {
         holds = dashboard.resumptions;
         placements = placementsByKey(dashboard.todayPlacements);
         List<Entry> entries = new ArrayList<>();
-        for (DashboardTask task : dashboard.tasks) if (!task.done) entries.add(new Entry(task));
+        for (DashboardTask task : dashboard.tasks) entries.add(new Entry(task));
         for (FlowTaskSheet sheet : dashboard.flowTaskSheets) entries.add(new Entry(sheet));
         canonical = ordered(entries, placements, date, Entry::new);
     }

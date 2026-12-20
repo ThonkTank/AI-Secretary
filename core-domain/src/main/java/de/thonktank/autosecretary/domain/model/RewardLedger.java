@@ -82,14 +82,13 @@ public final class RewardLedger {
 
     /** Immutable card values. Preserve wide sums until the partial harvest has been deducted. */
     public static final class Display {
-        public static final Display EMPTY = new Display(0, 0, 0, Collections.emptyMap(), Collections.emptyMap());
-        final int awardedXp, collectedStepXp, remainingVesselXp;
+        public static final Display EMPTY = new Display(0, 0, Collections.emptyMap(), Collections.emptyMap());
+        final int collectedStepXp, remainingVesselXp;
         private final Map<String, Integer> earned;
         private final Map<String, Integer> plans;
 
-        public Display(long vessel, long head, long collected,
+        public Display(long vessel, long collected,
                        Map<String, Integer> earned, Map<String, Integer> plans) {
-            awardedXp = Math.max(0, bounded(head));
             collectedStepXp = bounded(collected);
             remainingVesselXp = bounded(new HarvestBalance(vessel, collected, null).remaining());
             this.earned = new HashMap<>(earned);

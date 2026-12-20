@@ -59,12 +59,15 @@ public final class LoadGraphFlowSheets {
 
         void addComboOwners(Set<String> comboOwners) {
             for (Running row : running) {
+                comboOwners.add(ComboProgress.taskOwner(row.task.id));
                 // The chain preview includes future steps of the frozen run.
                 for (var step : row.record.run.steps.values())
                     comboOwners.add(ComboProgress.stepOwner(step.source.id));
             }
-            for (Admitted row : plan.candidates)
+            for (Admitted row : plan.candidates) {
+                comboOwners.add(ComboProgress.taskOwner(row.task.id));
                 comboOwners.add(ComboProgress.stepOwner(row.start.template.id));
+            }
             for (OccurrenceStep offer : offers.values()) {
                 comboOwners.add(offer.comboOwnerId);
                 if (offer.sourceTemplateId != null)

@@ -66,11 +66,19 @@ public interface RewardDao {
             + "ORDER BY b.bookedOn DESC,b.id DESC LIMIT 1) AS plannedXp" + STEP_VESSEL)
     StepBalanceRow stepBalance(String occurrenceId, String stepId);
 
+    final class HistoryBalance {
+        public String occurrenceId;
+        public long xp;
+    }
+
+    @Query("SELECT effectiveOccurrenceId AS occurrenceId, SUM(xpDelta) AS xp FROM reward_bookings "
+            + "WHERE effectiveOccurrenceId IN (:ids) AND target='HEAD' GROUP BY effectiveOccurrenceId")
+    List<HistoryBalance> historyXp(List<String> ids);
+
     final class DisplayRow {
         public String occurrenceId;
         public String stepId;
         public long vessel;
-        public long head;
         public long collected;
         public Integer plannedXp;
     }
@@ -89,7 +97,6 @@ public interface RewardDao {
 
     @Query("SELECT b.effectiveOccurrenceId AS occurrenceId, b.occurrenceStepId AS stepId, "
             + HARVEST_TOTALS
-            + "SUM(CASE WHEN b.target='HEAD' THEN b.xpDelta ELSE 0 END) AS head, "
             + "CASE WHEN b.occurrenceStepId IS NULL THEN NULL WHEN COUNT(b.plannedXp)<=1 THEN MAX(b.plannedXp) "
             + "ELSE ("
             + LAST_PLAN + NEWEST + ") END AS plannedXp "

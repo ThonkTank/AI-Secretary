@@ -84,14 +84,11 @@ public final class DashboardProjection {
                         : timeline(item.sheet, item.slot));
             }
         }
-        for (DashboardTask item : dashboard.tasks) {
-            if (item.done) {
-                if (item.occurrence != null)
-                    completed.add(item.occurrence.state
-                            == OccurrenceState.ENDED_FOR_TODAY
-                            ? CompletedTaskUiModel.endedForToday(item.occurrence.id, item.task.title, item.awardedXp, item.undoAvailable)
-                            : CompletedTaskUiModel.of(item.occurrence.id, item.task.title, item.awardedXp, item.undoAvailable));
-            }
+        for (var item : dashboard.history) {
+            if (item.occurrence == null) continue;
+            completed.add(item.occurrence.state == OccurrenceState.ENDED_FOR_TODAY
+                    ? CompletedTaskUiModel.endedForToday(item.occurrence.id, item.task.title, item.awardedXp, item.undoAvailable)
+                    : CompletedTaskUiModel.of(item.occurrence.id, item.task.title, item.awardedXp, item.undoAvailable));
         }
         List<TodayUiModel.OpenTask> other = new ArrayList<>();
         if (overview) {
@@ -109,7 +106,6 @@ public final class DashboardProjection {
             List<DashboardTask> executions = new ArrayList<>(dashboard.tasks);
             executions.addAll(dashboard.additionalExecutions);
             for (DashboardTask task : executions) {
-                if (task.done) continue;
                 String key = itemTarget(task).key();
                 if (visible.contains(key) && !withHeldSteps.contains(key)) continue;
                 TaskRow row = new TaskRow(task, today, dashboard, index);
@@ -146,7 +142,7 @@ public final class DashboardProjection {
                     item.displaySlot, task.calendar.recurrence != Recurrence.ONCE, !task.conditionText.isEmpty());
             ComboProgress combo = dashboard.combos.get(ComboProgress.taskOwner(task.id));
             long late = RewardPolicy.lateDays(task, item.occurrence, today);
-            overdue = !item.done && late > 0;
+            overdue = late > 0;
             reward = item.routine ? RewardPolicy.routine(item.remainingVesselXp, combo)
                     : RewardPolicy.singleTask(late, combo);
         }

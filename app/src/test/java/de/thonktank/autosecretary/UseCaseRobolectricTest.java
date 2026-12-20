@@ -281,9 +281,10 @@ public final class UseCaseRobolectricTest {
 
         queries.clear();
         Dashboard now = repository.dashboard().execute(TODAY);
-        assertEquals(List.of(current, legacy), now.tasks.stream().map(row -> row.task.id).toList());
-        assertNull(now.tasks.get(1).occurrence);
-        assertEquals(TaskSlot.EVENING, now.tasks.get(1).displaySlot);
+        assertEquals(List.of(current), now.tasks.stream().map(row -> row.task.id).toList());
+        assertEquals(legacy, now.history.get(0).task.id);
+        assertNull(now.history.get(0).occurrence);
+        assertEquals(TaskSlot.EVENING, now.history.get(0).displaySlot);
         assertFalse(queries.contains("SELECT * FROM tasks"));
         assertTrue(queries.stream().filter(sql -> sql.contains("FROM task_schedule_entries"))
                 .allMatch(sql -> sql.contains("taskId IN")));
@@ -294,8 +295,8 @@ public final class UseCaseRobolectricTest {
         repository.catalog.updateTask(repository.catalog.findTask(old)
                 .afterPlanning(null, 0).withOccurrenceState(true, TODAY, TODAY, true));
         Dashboard past = repository.dashboard().execute(yesterday);
-        assertEquals("past", past.tasks.get(1).occurrence.id);
-        assertEquals(3, past.combos.get(ComboProgress.taskOwner(old)).points);
+        assertEquals("past", past.history.get(0).occurrence.id);
+        assertFalse(past.combos.containsKey(ComboProgress.taskOwner(old)));
         assertEquals(3, repository.catalog.allTasks().size());
     }
 
@@ -1273,7 +1274,7 @@ public final class UseCaseRobolectricTest {
         repository.today.insertOccurrence(Occurrence.flowStep("other", task, TODAY,
                 TaskSlot.EVENING, 3, "run", 2));
         var commands = repository.execution(clock).occurrences;
-        assertFalse(repository.dashboard().execute(TODAY).tasks.get(0).undoAvailable);
+        assertFalse(repository.dashboard().execute(TODAY).history.get(0).undoAvailable);
         queries.clear();
         commands.undoOccurrence(ended.id);
         assertTrue(queries.stream().anyMatch(sql -> sql.startsWith("SELECT EXISTS(SELECT 1 FROM occurrences")
@@ -1281,7 +1282,7 @@ public final class UseCaseRobolectricTest {
         assertEquals(OccurrenceState.ENDED_FOR_TODAY, repository.today.findOccurrence(ended.id).state);
 
         database.occurrences().deleteOccurrence("same");
-        assertTrue(repository.dashboard().execute(TODAY).tasks.get(0).undoAvailable);
+        assertTrue(repository.dashboard().execute(TODAY).history.get(0).undoAvailable);
         commands.undoOccurrence(ended.id);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(ended.id).state);
     }

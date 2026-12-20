@@ -14,7 +14,10 @@ public interface RewardReader {
     int xp();
     List<ComboProgress> combosFor(List<String> owners);
 
-    /** Signed totals and latest non-null display plans, keyed by effective occurrence. */
+    /** Signed HEAD balances of closed executions, including partial harvests and reversals. */
+    Map<String, Long> historyXp(List<String> occurrenceIds);
+
+    /** Signed vessel totals and latest non-null display plans, keyed by effective occurrence. */
     Map<String, RewardLedger.Display> displayRewards(List<String> occurrenceIds);
 
     /** Only the offer's own vessel postings at its current occurrence, keyed by execution step. */

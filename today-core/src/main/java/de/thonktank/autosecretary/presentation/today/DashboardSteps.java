@@ -42,7 +42,6 @@ final class DashboardSteps {
         List<FocusStepUiModel> steps = new ArrayList<>();
         for (OccurrenceStep step : item.steps) {
             if (skipped.contains(new StepKey(TodayPlacement.Kind.OCCURRENCE, step.occurrenceId, step.id))) continue;
-            if (item.done && !step.done) continue;
             // Hidden and partially deferred tasks also have a full row under "Alle".
             steps.add(normalSteps.computeIfAbsent(step.id, id -> stepModel(item, step)));
         }
@@ -50,7 +49,7 @@ final class DashboardSteps {
     }
 
     private FocusStepUiModel stepModel(DashboardTask item, OccurrenceStep step) {
-        boolean done = item.done || step.done;
+        boolean done = step.done;
         ComboProgress combo = dashboard.combos.get(step.comboOwnerId);
         RewardBreakdown reward = RewardPolicy.step(combo);
         RepetitionProgressUiModel repetition = repetition(step);
