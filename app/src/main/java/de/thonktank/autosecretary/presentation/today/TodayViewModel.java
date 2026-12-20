@@ -40,6 +40,7 @@ import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
 import de.thonktank.autosecretary.presentation.navigation.AppNavigator;
 import de.thonktank.autosecretary.presentation.observable.DashboardInvalidationRouting;
+import de.thonktank.autosecretary.presentation.observable.DayRefresh;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidation;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationSource;
@@ -76,7 +77,7 @@ public final class TodayViewModel extends ViewModel {
     private final AppNavigator navigator;
     private final SavedStateHandle savedState;
     private final ExecutorService worker;
-    private final LatestReadPipeline<PresentationInvalidation, TodayContentReader.Content> contentReads;
+    private final LatestReadPipeline<DayRefresh, TodayContentReader.Content> contentReads;
     private final LatestReadPipeline<PresentationInvalidation, FocusStepLimit> appearanceReads;
     private final RewardEffectQueue rewardQueue = new RewardEffectQueue();
     private final RepetitionInputReducer repetitionInputReducer = new RepetitionInputReducer();
@@ -176,21 +177,12 @@ public final class TodayViewModel extends ViewModel {
         if (timers != null) timers.addListener(timerListener);
         DashboardInvalidationRouting routing = new DashboardInvalidationRouting(
                 invalidations, this::loadedDashboardDate, contents::calendarExpired);
-        if (collectionExecutor == null) {
-            contentReads = LatestReadPipeline.prepared(routing.getContentChanges(), worker,
-                    contents::prepare, ignored -> contents.read(), this::publishContent,
-                    this::contentReadFailed);
-            appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
-                    this::loadAppearance, this::publishAppearance,
-                    this::appearanceReadFailed);
-        } else {
-            contentReads = LatestReadPipeline.prepared(routing.getContentChanges(), worker,
-                    collectionExecutor, contents::prepare, ignored -> contents.read(),
-                    this::publishContent, this::contentReadFailed);
-            appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
-                    collectionExecutor, this::loadAppearance, this::publishAppearance,
-                    this::appearanceReadFailed);
-        }
+        contentReads = DayRefresh.observe(routing.getContentChanges(), DayRefresh::today,
+                worker, collectionExecutor, contents::prepare, ignored -> contents.read(),
+                this::publishContent, this::contentReadFailed);
+        appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
+                collectionExecutor, this::loadAppearance, this::publishAppearance,
+                this::appearanceReadFailed);
         stepDialogs.reconcileRestoredDraft();
     }
 

@@ -12,6 +12,7 @@ import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
 import de.thonktank.autosecretary.infrastructure.AppLogger;
+import de.thonktank.autosecretary.presentation.observable.DayRefresh;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidation;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationSource;
@@ -22,7 +23,7 @@ import kotlinx.coroutines.flow.Flow;
 /** Owns the single observable read pipeline for every installed RemoteViews widget. */
 public final class WidgetUpdateCoordinator {
     interface LatestCycleLoader {
-        WidgetPresenter.CycleData load(PresentationInvalidation invalidation);
+        WidgetPresenter.CycleData load(DayRefresh refresh);
     }
     interface Projector {
         WidgetUiModel present(WidgetPresenter.CycleData data, WidgetSizeClassifier.Size size);
@@ -42,7 +43,7 @@ public final class WidgetUpdateCoordinator {
     private final Executor executor;
     private final AppLogger logger;
     private final WidgetSizeClassifier sizes;
-    private final Consumer<PresentationInvalidation> preparation;
+    private final Consumer<DayRefresh> preparation;
     private final LatestCycleLoader latestLoader;
     private final Projector projector;
     private final ViewsFactory viewsFactory;
@@ -52,7 +53,7 @@ public final class WidgetUpdateCoordinator {
     private Observation observation;
 
     WidgetUpdateCoordinator(Executor executor, AppLogger logger, WidgetSizeClassifier sizes,
-                            Consumer<PresentationInvalidation> preparation,
+                            Consumer<DayRefresh> preparation,
                             LatestCycleLoader latestLoader, Projector projector,
                             ViewsFactory viewsFactory, InstalledHost installedHost,
                             Invalidations invalidations) {
@@ -61,7 +62,7 @@ public final class WidgetUpdateCoordinator {
     }
 
     WidgetUpdateCoordinator(Executor executor, AppLogger logger, WidgetSizeClassifier sizes,
-                            Consumer<PresentationInvalidation> preparation,
+                            Consumer<DayRefresh> preparation,
                             LatestCycleLoader latestLoader, Projector projector,
                             ViewsFactory viewsFactory, InstalledHost installedHost,
                             Invalidations invalidations, Executor collectionExecutor) {
@@ -184,18 +185,15 @@ public final class WidgetUpdateCoordinator {
     /** collectLatest serializes cycles. A superseded read leaves its requests for its successor. */
     private final class Observation {
         final List<Runnable> pending = new ArrayList<>();
-        final LatestReadPipeline<PresentationInvalidation, WidgetPresenter.CycleData> reads;
+        final LatestReadPipeline<DayRefresh, WidgetPresenter.CycleData> reads;
         private int preparedCount;
 
         Observation() {
-            reads = collectionExecutor == null
-                    ? LatestReadPipeline.prepared(invalidations.changes(), executor,
-                            this::prepare, latestLoader::load, this::publish, this::readFailed)
-                    : LatestReadPipeline.prepared(invalidations.changes(), executor, collectionExecutor,
-                            this::prepare, latestLoader::load, this::publish, this::readFailed);
+            reads = DayRefresh.observe(invalidations.changes(), DayRefresh::widget, executor,
+                    collectionExecutor, this::prepare, latestLoader::load, this::publish, this::readFailed);
         }
 
-        private void prepare(PresentationInvalidation event) {
+        private void prepare(DayRefresh event) {
             synchronized (lifecycleLock) {
                 preparedCount = pending.size();
             }

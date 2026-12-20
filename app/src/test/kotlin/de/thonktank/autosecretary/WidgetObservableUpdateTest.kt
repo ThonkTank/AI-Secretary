@@ -6,6 +6,7 @@ import android.widget.RemoteViews
 import androidx.test.core.app.ApplicationProvider
 import de.thonktank.autosecretary.calendar.CalendarResult
 import de.thonktank.autosecretary.infrastructure.AppLogger
+import de.thonktank.autosecretary.presentation.observable.DayRefresh
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidation
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationCause
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationTarget
@@ -253,7 +254,7 @@ class WidgetObservableUpdateTest {
 
     @Test
     fun dayBoundarySnapshotReachesTheWidgetReadUnchanged() = runBlocking {
-        var received: PresentationInvalidation? = null
+        var received: DayRefresh? = null
         val fixture = Fixture(latestLoader = { invalidation ->
             received = invalidation
             data()
@@ -286,7 +287,7 @@ class WidgetObservableUpdateTest {
 
     private inner class Fixture(
         loader: () -> WidgetPresenter.CycleData = { data() },
-        latestLoader: ((PresentationInvalidation) -> WidgetPresenter.CycleData)? = null,
+        latestLoader: ((DayRefresh) -> WidgetPresenter.CycleData)? = null,
     ) {
         val executor = Executors.newSingleThreadExecutor()
         private val collectionExecutor = Executors.newSingleThreadExecutor()

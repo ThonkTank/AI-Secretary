@@ -129,20 +129,12 @@ public final class OptionsViewModel extends ViewModel {
 
         OptionsInvalidationRouting routing = new OptionsInvalidationRouting(invalidations,
                 () -> publishedCalendar != null && !calendar.isCurrent(publishedCalendar));
-        if (collectionExecutor == null) {
-            appearanceReads = LatestReadPipeline.reading(routing.getAppearanceChanges(), worker,
-                    this::loadAppearance, this::publishAppearance, this::appearanceReadFailed);
-            calendarReads = LatestReadPipeline.reading(routing.getCalendarChanges(), worker,
-                    ignored -> calendar.loadToday(), this::publishCalendar,
-                    this::calendarReadFailed);
-        } else {
-            appearanceReads = LatestReadPipeline.reading(routing.getAppearanceChanges(), worker,
-                    collectionExecutor, this::loadAppearance, this::publishAppearance,
-                    this::appearanceReadFailed);
-            calendarReads = LatestReadPipeline.reading(routing.getCalendarChanges(), worker,
-                    collectionExecutor, ignored -> calendar.loadToday(), this::publishCalendar,
-                    this::calendarReadFailed);
-        }
+        appearanceReads = LatestReadPipeline.reading(routing.getAppearanceChanges(), worker,
+                collectionExecutor, this::loadAppearance, this::publishAppearance,
+                this::appearanceReadFailed);
+        calendarReads = LatestReadPipeline.reading(routing.getCalendarChanges(), worker,
+                collectionExecutor, ignored -> calendar.loadToday(), this::publishCalendar,
+                this::calendarReadFailed);
     }
 
     public StateFlow<OptionsScreenState> state() { return state; }
