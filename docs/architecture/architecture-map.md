@@ -716,6 +716,21 @@ den Fortschritt und die zugehörigen Satzergebnisse. Die Vorlagen bleiben davon
 unabhängig. Beim Hinzufügen und Entfernen in Heute koordiniert der jeweilige
 Anwendungsfall beide Speicher in derselben Transaktion.
 
+`OccurrenceStep.ProgressChange` beschränkt Einzelaktionen und Sammelabschlüsse auf
+Erledigung und die lückenlose Folge bestätigter Sätze. `CompletionBatch` bewertet die
+Schritte in ihrer bisherigen Reihenfolge und übergibt die Änderungen einmal je Befehl
+oder Vortagsabrechnung. Die Ernte verwendet den berechneten Endstand. Direkte Aktionen
+schreiben vor der Prüfung weiterer offener Schritte und vor dem Graphübergang.
+
+Room gruppiert Statusänderungen nach Zielwert und bereinigt alte Ergebnisse hinter
+dem bestätigten Bereich je Präfixlänge. Nur geänderte oder neue Satzwerte werden
+eingetragen. Der Vergleich mit dem gespeicherten Status spart unveränderte Updates
+und repariert beim Schreiben ein altes offenes Kennzeichen bei vollständiger Satzfolge.
+`RoomIdQueries.write` teilt ID-Listen innerhalb derselben Transaktion auf und reserviert
+die übrigen Bindungen der jeweiligen SQL-Anweisung.
+[Abrechnung, Bindungsgrenzen und Rollback](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java) ·
+[Einzelkorrektur und Altbestand](../../app/src/test/java/de/thonktank/autosecretary/StepExecutionReadTest.java)
+
 `TaskTemplates` gleicht die Schrittvorlagen für Aufgaben und Abläufe nach ID und
 vollständigem Schrittwert einschließlich Position ab. Neue Vorlagen werden eingefügt,
 geänderte aktualisiert und entfernte in Gruppen von bis zu 999 IDs gelöscht. Alle

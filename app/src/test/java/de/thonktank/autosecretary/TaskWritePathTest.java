@@ -414,7 +414,7 @@ public final class TaskWritePathTest {
     @Test public void settlementReconcilesStaleTimerEvenWithoutBookingsOrSetResults() {
         String step = openStep();
         String timer = startTimer(step);
-        database.steps().updateExecutionProgress(step, true);
+        database.steps().setDone(List.of(step), true);
         day = day.plusDays(1);
 
         assertFalse(app.today.settlePreviousPartialOccurrences.execute());

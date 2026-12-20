@@ -57,7 +57,7 @@ public final class OccurrenceCompletionService {
         return rewards.inBatch(accounts -> {
             var writes = new CompletionBatch(today, steps, accounts, states);
             T result = operation.apply(writes);
-            writes.projectSchedules(catalog);
+            writes.finish(catalog);
             return result;
         });
     }

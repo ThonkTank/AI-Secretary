@@ -71,6 +71,8 @@ public final class UseCaseRobolectricTest {
 
     private volatile Runnable beforeTemplatesRead;
     private final List<String> queries = new CopyOnWriteArrayList<>();
+    private final List<Integer> progressBinds = new ArrayList<>();
+    private final List<Integer> trimBinds = new ArrayList<>();
     private final List<Integer> templateDeleteBinds = new ArrayList<>();
     private final List<Integer> obligationWriteBinds = new ArrayList<>();
     private final List<Object> resultStepIds = new ArrayList<>();
@@ -85,6 +87,8 @@ public final class UseCaseRobolectricTest {
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class)
                 .allowMainThreadQueries()
                 .setQueryCallback((sql, arguments) -> {
+                    if (sql.startsWith("UPDATE occurrence_steps SET done")) progressBinds.add(arguments.size());
+                    if (sql.startsWith("DELETE FROM repetition_results")) trimBinds.add(arguments.size());
                     if (sql.startsWith("DELETE FROM task_steps WHERE id IN")) templateDeleteBinds.add(arguments.size());
                     if (sql.startsWith("UPDATE combo_obligations")) obligationWriteBinds.add(arguments.size());
                     if (sql.startsWith("SELECT * FROM repetition_results WHERE stepId IN"))
@@ -683,7 +687,7 @@ public final class UseCaseRobolectricTest {
         String source = partialRoutine(1001);
         var task = repository.today.findOccurrence(source).taskId;
         var rows = database.steps().occurrenceSteps(source);
-        for (int i = 0; i < 999; i++) database.steps().updateExecutionProgress(rows.get(i).id, true);
+        for (int i = 0; i < 999; i++) database.steps().setDone(List.of(rows.get(i).id), true);
         // Full results override the stale open flag of a historical step.
         database.steps().putRepetitionResult(new RepetitionResultEntity(rows.get(999).id, 1, 0));
         resultStepIds.clear();
@@ -947,6 +951,58 @@ public final class UseCaseRobolectricTest {
         assertFalse(repository.catalog.findTask(ongoing.id).conditionDone);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(completion.id).state);
         assertEquals(0, repository.rewards.xp());
+    }
+
+    @Test public void lastTrimBatchFailureRollsBackFilledResultsFlagsAndHarvest() {
+        var occurrence = partialRoutine(999);
+        var db = database.getOpenHelper().getWritableDatabase();
+        // An old non-contiguous suffix on the final step must be removed even after filling slot 1.
+        var last = database.steps().occurrenceSteps(occurrence).get(998).id;
+        database.steps().putRepetitionResult(new RepetitionResultEntity(last, 7, 42));
+        db.execSQL("CREATE TRIGGER reject_tail BEFORE DELETE ON repetition_results "
+                + "WHEN OLD.slotIndex=7 BEGIN SELECT RAISE(ABORT,'last suffix'); END");
+        var commands = repository.execution(clock).occurrences;
+        org.junit.Assert.assertThrows(RuntimeException.class, () -> commands.completeOccurrence(occurrence));
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence).state);
+        assertEquals(0, repository.rewards.xp());
+        assertTrue(repository.rewards.rewardBookings(occurrence).isEmpty());
+        assertEquals(2, database.steps().repetitionResults(last).size());
+        for (var step : repository.steps.occurrenceSteps(occurrence)) {
+            assertFalse(step.done);
+            assertEquals(List.of(5), step.repetitionProgress.repetitions());
+        }
+
+        db.execSQL("DROP TRIGGER reject_tail");
+        progressBinds.clear();
+        trimBinds.clear();
+        assertEquals(1000, commands.completeOccurrence(occurrence).bookings.size());
+        assertEquals(List.of(999, 4), progressBinds);
+        assertEquals(List.of(999, 2), trimBinds);
+        assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence).state);
+        assertEquals(2, database.steps().repetitionResults(last).size());
+        for (var step : repository.steps.occurrenceSteps(occurrence)) {
+            assertTrue(step.done);
+            assertEquals(List.of(5, 10), step.repetitionProgress.repetitions());
+        }
+        assertTrue(commands.completeOccurrence(occurrence).bookings.isEmpty());
+    }
+
+    @Test public void settlementWritesProgressAcrossExecutionsInOneGroup() {
+        var task = repository.definitions(clock, ids).create(TaskDefinition.basic(
+                "Training", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
+        for (int day = 1; day <= 40; day++) addPastResult(task, day, 5);
+        var settlement = repository.execution(clock).settlePreviousPartialOccurrences;
+        assertTrue(settlement.execute());
+        assertEquals(1, progressBinds.size());
+        assertEquals(1, trimBinds.size());
+        for (int day = 1; day <= 40; day++) {
+            var step = repository.steps.findOccurrenceStep("step-" + day);
+            assertTrue(step.done);
+            assertEquals(List.of(5), step.repetitionProgress.repetitions());
+        }
+        assertFalse(settlement.execute());
+        assertEquals(1, progressBinds.size());
+        assertEquals(1, trimBinds.size());
     }
 
     @Test public void rolloverReadsOneExecutionRegardlessOfPartialStepCount() {

@@ -125,6 +125,23 @@ public final class StepExecutionReadTest {
         assertEquals(1, reads.size());
     }
 
+    @Test public void resultsOnlyChangeTheStoredFlagOnCompletionOrLegacyRepair() {
+        var db = database.getOpenHelper().getWritableDatabase();
+        db.execSQL("CREATE TRIGGER reject_same_flag BEFORE UPDATE OF done ON occurrence_steps "
+                + "WHEN OLD.done=NEW.done BEGIN SELECT RAISE(ABORT,'unchanged flag'); END");
+        commands.steps.recordRepetitionResult(sets.id, 4);
+        commands.steps.correctRepetitionResult(sets.id, 0, 3);
+        assertFalse(database.steps().occurrenceStep(sets.id).done);
+        commands.steps.recordRepetitionResult(sets.id, 5);
+        assertTrue(database.steps().occurrenceStep(sets.id).done);
+        commands.steps.correctRepetitionResult(sets.id, 1, 6);
+        db.execSQL("UPDATE occurrence_steps SET done=0 WHERE id=?", new Object[]{sets.id});
+        assertTrue(repository.steps.findOccurrenceStep(sets.id).done);
+        commands.steps.correctRepetitionResult(sets.id, 0, 7);
+        assertTrue(database.steps().occurrenceStep(sets.id).done);
+        assertEquals(List.of(7, 6), repository.steps.findOccurrenceStep(sets.id).repetitionProgress.repetitions());
+    }
+
     @Test public void singleCommandsReadOneStepAndUseItsIndexEvenWithLongSiblingHistory() {
         var db = database.getOpenHelper().getWritableDatabase();
         seedCorrections();

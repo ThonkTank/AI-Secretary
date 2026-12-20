@@ -42,11 +42,10 @@ public final class RoomExecutionStepRepository implements ExecutionStepRepositor
             if (!entities.isEmpty()) dao.insertOccurrenceSteps(entities);
             List<RepetitionResultEntity> results = new ArrayList<>();
             for (OccurrenceStep step : steps) {
-                List<Integer> values = step.repetitionProgress == null
-                        ? java.util.Collections.emptyList()
-                        : step.repetitionProgress.repetitions();
+                if (step.repetitionProgress == null) continue;
+                List<SetResult> values = step.repetitionProgress.results;
                 for (int index = 0; index < values.size(); index++)
-                    results.add(new RepetitionResultEntity(step.id, index, values.get(index)));
+                    results.add(entity(step.id, index, values.get(index)));
             }
             if (!results.isEmpty()) dao.putRepetitionResults(results);
             return null;
@@ -118,12 +117,24 @@ public final class RoomExecutionStepRepository implements ExecutionStepRepositor
         return entity == null ? null : mapper.toDomain(entity, results(id));
     }
 
-    @Override public void updateExecutionProgress(OccurrenceStep before, OccurrenceStep step) {
-        if (!before.id.equals(step.id) || !before.occurrenceId.equals(step.occurrenceId))
-            throw new IllegalArgumentException("Progress cannot change execution identity");
+    @Override public void updateExecutionProgress(List<OccurrenceStep.ProgressChange> changes) {
+        if (changes.isEmpty()) return;
+        Map<Boolean, List<String>> flags = new LinkedHashMap<>();
+        Map<Integer, List<String>> prefixes = new LinkedHashMap<>();
+        List<RepetitionResultEntity> results = new ArrayList<>();
+        for (var change : changes) {
+            flags.computeIfAbsent(change.done, ignored -> new ArrayList<>()).add(change.stepId);
+            prefixes.computeIfAbsent(change.results.size(), ignored -> new ArrayList<>()).add(change.stepId);
+            for (int i = 0; i < change.results.size(); i++)
+                if (change.changed(i)) results.add(entity(change.stepId, i, change.results.get(i)));
+        }
         transactions.inTransaction(() -> {
-            dao.updateExecutionProgress(step.id, step.done);
-            syncResults(before, step);
+            // Compare against storage, since a full prefix can mask a stale done flag on read.
+            flags.forEach((done, ids) -> RoomIdQueries.write(ids, 2, group -> dao.setDone(group, done)));
+            if (!results.isEmpty()) dao.putRepetitionResults(results);
+            // Also trim non-contiguous legacy suffixes ignored when restoring a step.
+            prefixes.forEach((size, ids) -> RoomIdQueries.write(ids, 1,
+                    group -> dao.deleteRepetitionResultsFrom(group, size)));
             return null;
         });
     }
@@ -173,20 +184,6 @@ public final class RoomExecutionStepRepository implements ExecutionStepRepositor
         if (row.slotIndex == values.size()) values.add(setResult(row));
         else android.util.Log.w("RoomExecutionStepRepository", "Ignoring non-contiguous result for "
                 + row.stepId + " at slot " + row.slotIndex);
-    }
-
-    private void syncResults(OccurrenceStep before, OccurrenceStep step) {
-        List<SetResult> stored = before.repetitionProgress == null
-                ? java.util.Collections.emptyList() : before.repetitionProgress.results;
-        List<SetResult> desired = step.repetitionProgress == null
-                ? java.util.Collections.emptyList() : step.repetitionProgress.results;
-        for (int index = 0; index < desired.size(); index++) {
-            SetResult value = desired.get(index);
-            if (index >= stored.size() || !value.equals(stored.get(index)))
-                dao.putRepetitionResult(entity(step.id, index, value));
-        }
-        // Also remove any non-contiguous suffix ignored when restoring the snapshot.
-        dao.deleteRepetitionResultsFrom(step.id, desired.size());
     }
 
     private static SetResult setResult(RepetitionResultEntity value) {

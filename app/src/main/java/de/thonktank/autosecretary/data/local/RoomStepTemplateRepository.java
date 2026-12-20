@@ -39,8 +39,7 @@ public final class RoomStepTemplateRepository implements StepTemplateRepository 
     }
 
     @Override public void deleteTemplates(List<String> ids) {
-        for (int i = 0; i < ids.size(); i += RoomIdQueries.LIMIT)
-            dao.deleteTemplates(ids.subList(i, Math.min(i + RoomIdQueries.LIMIT, ids.size())));
+        RoomIdQueries.write(ids, 0, dao::deleteTemplates);
     }
 
     @Override public List<TaskStepTemplate> templates(TaskId taskId) {

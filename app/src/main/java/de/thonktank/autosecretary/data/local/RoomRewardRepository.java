@@ -261,14 +261,13 @@ public final class RoomRewardRepository implements RewardRepository, StepRewardT
                                                      TaskSlot collapseSlot, LocalDate resolvedOn) {
         requireTransaction();
         // Reserve the day, execution and either all slots or the original slot.
-        int batch = RoomIdQueries.LIMIT - 2 - (collapseSlot == null ? ALL_SLOTS.size() : 1);
-        for (int start = 0; start < owners.size(); start += batch) {
-            var ids = owners.subList(start, Math.min(start + batch, owners.size()));
+        int reserved = 2 + (collapseSlot == null ? ALL_SLOTS.size() : 1);
+        RoomIdQueries.write(owners, reserved, ids -> {
             if (collapseSlot == null)
                 dao.resolveDirectObligations(ids, ALL_SLOTS, occurrenceId, resolvedOn.toString());
             else
                 dao.resolveCollapsedObligations(ids, occurrenceId, collapseSlot.storageCode, resolvedOn.toString());
-        }
+        });
     }
 
     @Override public void reopenObligations(String ownerId, String occurrenceId, LocalDate resolvedOn) {
