@@ -4,7 +4,7 @@ import android.os.Bundle;
 import androidx.annotation.Nullable;
 import androidx.lifecycle.SavedStateHandle;
 
-import de.thonktank.autosecretary.NavigationDestination;
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 
 import java.util.function.BiConsumer;
@@ -19,11 +19,9 @@ public final class TaskListStateOwner {
 
     private final SavedStateHandle saved;
     private final Consumer<TodayUiModel> publish;
-    private TodayUiModel overview = TodayUiModel.empty();
-    private boolean loaded;
-    private Boolean all;
+    private TodayUiModel overview;
+    private TaskListScope scope;
     private String selected;
-    private boolean awaitingRestoredScope;
     private TaskListFilter filter = TaskListFilter.defaults();
     private Boolean priorityOrder;
     private boolean activeOnly;
@@ -32,9 +30,17 @@ public final class TaskListStateOwner {
     public TaskListStateOwner(SavedStateHandle saved, Consumer<TodayUiModel> publish) {
         this.saved = saved;
         this.publish = publish;
-        all = saved.get(SCOPE);
+        scope = restoredScope(saved);
         selected = saved.get(SELECTED);
-        awaitingRestoredScope = all == null && selected != null;
+    }
+
+    /** Import the old shell choice before the first read can discard an All-only selection. */
+    public static void restoreLegacyScope(SavedStateHandle saved, boolean legacyAll) {
+        if (!saved.contains(SCOPE)) saved.set(SCOPE, legacyAll);
+    }
+
+    public static TaskListScope restoredScope(SavedStateHandle saved) {
+        return Boolean.TRUE.equals(saved.get(SCOPE)) ? TaskListScope.ALL : TaskListScope.TODAY;
     }
 
     /** Read before bindControls rewrites the old shared checkpoint. */
@@ -50,10 +56,6 @@ public final class TaskListStateOwner {
         controlsChanged = changed;
         setControls(own == null ? restored : TaskListSavedControls.filter(own),
                 own == null ? order : TaskListSavedControls.order(own));
-    }
-
-    public static boolean priorityFor(boolean all, @Nullable Boolean override) {
-        return override == null ? all : override;
     }
 
     /** Applying the filter sheet publishes the query, status and order together. */
@@ -74,56 +76,45 @@ public final class TaskListStateOwner {
             updateFilter(f -> f.withStatus(TaskListFilter.Status.ACTIVE));
     }
 
-    public synchronized void restoreScope(NavigationDestination legacy) {
-        if (all == null) showAll(legacy == NavigationDestination.ALL_TASKS);
-    }
-
-    public synchronized NavigationDestination destination() {
-        return Boolean.TRUE.equals(all) ? NavigationDestination.ALL_TASKS : NavigationDestination.TODAY;
-    }
-
-    public synchronized void showAll(boolean show) {
-        if (all != null && all == show) return;
-        rememberScope(show);
-        if (loaded) select(selected);
+    public synchronized void chooseScope(TaskListScope next) {
+        if (scope == next) return;
+        select(selected, next);
     }
 
     public synchronized void overviewChanged(TodayUiModel value) {
         overview = value;
-        loaded = true;
-        // An older saved execution may belong to All. Wait for the shell checkpoint.
-        if (awaitingRestoredScope && all == null) publish.accept(value);
-        else select(selected);
+        select(selected, scope);
     }
 
     public synchronized void toggle(String key) {
-        select(key.equals(selected) ? null : key);
+        select(key.equals(selected) ? null : key, scope);
     }
 
-    public synchronized void select(@Nullable String key) {
-        awaitingRestoredScope = false;
-        TodayUiModel model = overview.select(key, Boolean.TRUE.equals(all));
-        selected = model.focus == null ? null : key;
+    public synchronized void collapse() {
+        select(null, scope);
+    }
+
+    private void select(@Nullable String key, TaskListScope next) {
+        if (scope != next) {
+            scope = next;
+            saved.set(SCOPE, scope == TaskListScope.ALL);
+        }
+        // While loading, publish the controls but keep the pending key for the first real snapshot.
+        TodayUiModel model = (overview == null ? TodayUiModel.empty() : overview).select(key, scope);
+        selected = overview != null && model.focus == null ? null : key;
         saved.set(SELECTED, selected);
         publish.accept(model);
     }
 
-    @Nullable public synchronized NavigationDestination openExecution(String key, TaskListCatalog catalog) {
-        var execution = overview.execution(key, false);
-        boolean targetAll = execution == null;
-        if (targetAll) execution = overview.execution(key, true);
-        if (execution == null) return null;
+    public synchronized boolean openExecution(String key, TaskListCatalog catalog) {
+        if (overview == null) return false;
+        var execution = overview.execution(key, TaskListScope.TODAY);
+        var target = execution == null ? TaskListScope.ALL : TaskListScope.TODAY;
+        if (execution == null) execution = overview.execution(key, target);
+        if (execution == null) return false;
         if (catalog != null && !catalog.includes(catalog.definition(execution.row.actionTarget)))
             updateFilter(ignored -> TaskListFilter.defaults());
-        if (all == null || all != targetAll || !key.equals(selected)) {
-            rememberScope(targetAll);
-            select(key);
-        }
-        return destination();
-    }
-
-    private void rememberScope(boolean showAll) {
-        all = showAll;
-        saved.set(SCOPE, showAll);
+        if (scope != target || !key.equals(selected)) select(key, target);
+        return true;
     }
 }

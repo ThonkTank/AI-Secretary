@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.ui.today;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import android.content.Context;
 import android.view.ViewGroup;
 import androidx.core.view.ViewCompat;
@@ -101,14 +102,16 @@ public final class TodayOverviewView extends LinearLayout {
     }
 
     public void bind(TodayUiModel dashboard, DayPalette palette) {
-        bind(dashboard, palette, TaskListCatalog.empty(), false, false, action -> {});
+        bind(dashboard, palette, TaskListCatalog.empty(), dashboard.scope.priorityFor(null), action -> {});
     }
 
-    public void bind(TodayUiModel dashboard, DayPalette palette, TaskListCatalog catalog, boolean all,
+    public void bind(TodayUiModel dashboard, DayPalette palette, TaskListCatalog catalog,
                      boolean priority, TaskManagementActionSink catalogActions) {
         this.palette = palette;
-        if (projection == null || !projection.matches(dashboard, catalog, all, priority)) {
-            projection = new TaskListProjection(dashboard, catalog, all, priority);
+        boolean all = dashboard.scope == TaskListScope.ALL;
+        if (all) hiddenExpanded = false;
+        if (projection == null || !projection.matches(dashboard, catalog, priority)) {
+            projection = new TaskListProjection(dashboard, catalog, priority);
             if (PresentationTrace.enabled())
                 PresentationTrace.emit("task-list", "projected", "rows=" + projection.rows.size());
         }

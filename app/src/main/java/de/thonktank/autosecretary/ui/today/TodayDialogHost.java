@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.ui.today;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
@@ -126,7 +127,7 @@ public final class TodayDialogHost {
                                     new TodayAction.ConfirmCloseTask(request.id)))
                     .setOnCancelListener(dialog -> acknowledgeRequest(request.id)).show();
         } else if (request.kind == TodayRequest.Kind.CONFIRM_END_DAY) {
-            var execution = todayState.today().execution(request.target.item.key(), true);
+            var execution = todayState.today().execution(request.target.item.key(), TaskListScope.ALL);
             todayRequestWindow = new AlertDialog.Builder(activity).setTitle(R.string.today_end_day_question)
                     .setMessage(activity.getString(execution != null && execution.hasDeferredSteps
                             ? R.string.today_end_day_continue : R.string.today_end_day_message, request.title))

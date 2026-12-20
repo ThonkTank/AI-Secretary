@@ -15,6 +15,7 @@ import de.thonktank.autosecretary.domain.model.FlowRunSummary;
 /** One day of executions and calendar events. Expanding a task leaves both lists intact. */
 public final class TodayUiModel {
     public final XpProgress xpProgress;
+    public final TaskListScope scope;
     public final FocusTaskUiModel focus;
     public final List<CalendarEventSnapshot> calendar;
     public final List<CompletedTaskUiModel> completedToday;
@@ -71,6 +72,7 @@ public final class TodayUiModel {
     private TodayUiModel(XpProgress xpProgress, List<CompletedTaskUiModel> completedToday,
                          List<FlowRunSummary> flowRuns, List<OpenTask> openTasks,
                          List<HiddenTask> hiddenTasks, List<OpenTask> otherTasks) {
+        scope = TaskListScope.TODAY;
         focus = null;
         calendar = Collections.emptyList();
         this.otherTasks = Collections.unmodifiableList(new ArrayList<>(otherTasks));
@@ -92,13 +94,15 @@ public final class TodayUiModel {
     }
 
     /** All replaces a partially deferred execution in place and also includes entirely held work. */
-    public OpenTask execution(String key, boolean all) {
-        OpenTask full = all ? alternatives.get(key) : null;
+    public OpenTask execution(String key, TaskListScope scope) {
+        OpenTask full = scope == TaskListScope.ALL ? alternatives.get(key) : null;
         return full != null ? full : todayByKey.get(key);
     }
 
     /** Selection and calendar updates share the immutable execution snapshot. */
-    private TodayUiModel(TodayUiModel source, FocusTaskUiModel focus, List<CalendarEventSnapshot> calendar) {
+    private TodayUiModel(TodayUiModel source, TaskListScope scope, FocusTaskUiModel focus,
+                         List<CalendarEventSnapshot> calendar) {
+        this.scope = java.util.Objects.requireNonNull(scope);
         this.focus = focus;
         this.calendar = calendar;
         xpProgress = source.xpProgress;
@@ -115,20 +119,20 @@ public final class TodayUiModel {
         if (events.isEmpty() && calendar.isEmpty()) return this;
         var scheduled = new ArrayList<>(events);
         scheduled.sort(Comparator.comparingInt(event -> event.minuteOfDay));
-        return new TodayUiModel(this, focus, Collections.unmodifiableList(scheduled));
+        return new TodayUiModel(this, scope, focus, Collections.unmodifiableList(scheduled));
     }
 
     public TodayUiModel select(String selectedKey) {
-        return select(selectedKey, false);
+        return select(selectedKey, scope);
     }
 
-    public TodayUiModel select(String selectedKey, boolean all) {
-        OpenTask selected = execution(selectedKey, all);
-        return withUpdatedFocus(selected == null ? null : selected.detail);
+    public TodayUiModel select(String selectedKey, TaskListScope scope) {
+        OpenTask selected = execution(selectedKey, scope);
+        return new TodayUiModel(this, scope, selected == null ? null : selected.detail, calendar);
     }
 
     TodayUiModel withUpdatedFocus(FocusTaskUiModel updatedFocus) {
-        return new TodayUiModel(this, updatedFocus, calendar);
+        return new TodayUiModel(this, scope, updatedFocus, calendar);
     }
 
     public static TodayUiModel empty() {

@@ -62,7 +62,16 @@ Alarm lässt den Countdown im Vordergrund weiterlaufen.
 
 ## Wahl der Oberfläche
 
-Heute und Alle verwenden dieselbe Aufgabenliste. Fokusblatt und Liste nutzen Android-Views,
+Die Navigation öffnet die Aufgabenliste über ein einziges Ziel `TASK_LIST`.
+[TaskListStateOwner](../../app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListStateOwner.java)
+veröffentlicht den Umfang „Heute“ oder „Alle“ zusammen mit dem geöffneten Blatt in
+`TodayUiModel`. Zeilen, Menü und Gesten verwenden diesen Stand. Beim Wechsel bleibt
+die Liste eingebaut und stellt die Scrollposition des jeweiligen Umfangs wieder her.
+Ohne explizite Sortierung gilt in „Heute“ die Tagesfolge und in „Alle“ die Priorität.
+[Wechsel und Menü](../../app/src/test/java/de/thonktank/autosecretary/DashboardCharacterizationTest.java) ·
+[Großer Katalog und Chat](../../app/src/androidTest/java/de/thonktank/autosecretary/TaskListViewportTest.java)
+
+Fokusblatt und Liste nutzen Android-Views,
 Verwaltung und Editoren nutzen Compose, das Widget nutzt RemoteViews. Ein Wechsel der
 Darstellungstechnik braucht einen konkreten Anlass am betroffenen Bedienpfad. Der jeweilige
 Zustandsbesitzer liefert weiterhin Aktionen und Bildschirmzustand. Für Umbauten gelten die
@@ -126,8 +135,11 @@ Bedienungshilfen. Ein Suchtreffer behält seine Position unter allen Schritten
 der Vorlage. Beim Umsortieren einer Zeitplatzierung zählen die sichtbaren Nachbarn
 im selben Abschnitt. [Verschieberegeln](../../app/src/test/kotlin/de/thonktank/autosecretary/presentation/management/TaskManagementComposeDispatcherTest.kt)
 
-Beim Wiederherstellen eines älteren Prozesses liest die Liste den Umfang aus der Shell
-und Filter und Sortierung aus dem bisherigen Verwaltungsstand. Der Schlüssel
+Beim Wiederherstellen hat `task_list_scope_all` Vorrang. Fehlt der Schlüssel,
+übernimmt die Liste vor dem ersten Datenabruf die frühere Auswahl aus
+`shell_navigation` oder beim Start in einem anderen Bereich aus `shell_task_list`.
+Erst die geladenen Ausführungen entscheiden, ob das gespeicherte Blatt noch existiert.
+Filter und Sortierung lassen sich weiterhin aus dem alten Verwaltungsstand lesen. Der Schlüssel
 `today_selected_item` benennt weiterhin die geöffnete Ausführung. Der Android-Registry-Schlüssel
 der umbenannten Verwaltung bleibt erhalten, damit ausstehende Bestätigungen und ihre
 Anfragennummer wiedergefunden werden. [Prozesswiederherstellung](../../app/src/test/java/de/thonktank/autosecretary/UiComponentRobolectricTest.java)

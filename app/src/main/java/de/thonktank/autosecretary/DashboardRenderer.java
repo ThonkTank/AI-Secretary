@@ -3,7 +3,7 @@ package de.thonktank.autosecretary;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
-import de.thonktank.autosecretary.presentation.tasklist.TaskListStateOwner;
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import java.util.function.BiConsumer;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -61,8 +61,9 @@ public final class DashboardRenderer {
     private TaskListCatalog boundCatalog;
     private Boolean boundOrder;
     private DayPalette boundPalette;
-    private final java.util.EnumMap<NavigationDestination, TodayOverviewView.ScrollPosition> listPositions =
-            new java.util.EnumMap<>(NavigationDestination.class);
+    private final java.util.EnumMap<TaskListScope, TodayOverviewView.ScrollPosition> listPositions =
+            new java.util.EnumMap<>(TaskListScope.class);
+    private androidx.core.view.OneShotPreDrawListener pendingRestore;
     private CompletedTodayView completedToday;
     private TaskManagementComposeHostView taskManagement;
     private OptionsView options;
@@ -164,8 +165,7 @@ public final class DashboardRenderer {
     }
 
     private void mount(NavigationDestination destination) {
-        if (mounted != null && mounted.isTaskList())
-            listPositions.put(mounted, overview.scrollPosition(scroll));
+        savePosition();
         if (detailControls != null) detailControls.hide();
         selectedKey = null;
         boundDashboard = null;
@@ -200,11 +200,17 @@ public final class DashboardRenderer {
             if (options == null) options = new OptionsView(context, optionsActions);
             content.addView(options, new LinearLayout.LayoutParams(-1, -2));
         }
-        if (destination.isTaskList())
-            androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
-                if (mounted == destination) overview.restorePosition(scroll, listPositions.get(destination));
-            });
-        else if (destination != NavigationDestination.MANAGEMENT) scroll.scrollTo(0, 0);
+        if (!destination.isTaskList() && destination != NavigationDestination.MANAGEMENT) scroll.scrollTo(0, 0);
+    }
+
+    private void savePosition() {
+        if (pendingRestore != null) {
+            // A second switch before layout must not overwrite the undrawn scope's anchor.
+            pendingRestore.removeListener();
+            pendingRestore = null;
+        } else if (boundDashboard != null) {
+            listPositions.put(boundDashboard.scope, overview.scrollPosition(scroll));
+        }
     }
 
     public SecretaryComposeHostView assistant() {
@@ -231,8 +237,7 @@ public final class DashboardRenderer {
 
     public TaskHeaderActions taskHeader(String key) {
         if (boundDashboard == null) return null;
-        var row = TaskListProjection.header(boundDashboard, boundCatalog,
-                mounted == NavigationDestination.ALL_TASKS, key);
+        var row = TaskListProjection.header(boundDashboard, boundCatalog, key);
         return row == null ? null : new TaskHeaderActions(context, row, key.equals(selectedKey), todayActions);
     }
 
@@ -269,11 +274,20 @@ public final class DashboardRenderer {
 
     private void bindToday(TodayScreenState state, DayPalette palette, TaskListCatalog catalog, Boolean order) {
         TodayUiModel dashboard = state.today();
+        boolean switching = boundDashboard == null || boundDashboard.scope != dashboard.scope;
+        if (switching) {
+            savePosition();
+            completedToday.collapse();
+            pendingRestore = androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
+                pendingRestore = null;
+                overview.restorePosition(scroll, listPositions.get(dashboard.scope));
+            });
+        }
         FocusTaskUiModel selected = dashboard.focus;
         String key = selected == null ? null : selected.actionTarget.item.key();
         boolean changed = !java.util.Objects.equals(selectedKey, key);
         String anchorKey = key == null ? selectedKey : key;
-        View anchor = changed && anchorKey != null ? overview.header(anchorKey) : null;
+        View anchor = !switching && changed && anchorKey != null ? overview.header(anchorKey) : null;
         int before = anchor == null ? 0 : windowY(anchor);
         selectedKey = key;
         // Timer and input snapshots retain these immutable list inputs.
@@ -283,15 +297,14 @@ public final class DashboardRenderer {
             boundDashboard = dashboard;
             boundCatalog = catalog;
             boundPalette = palette;
-            boolean all = mounted == NavigationDestination.ALL_TASKS;
             boundOrder = order;
-            boolean priority = TaskListStateOwner.priorityFor(all, order);
+            boolean priority = dashboard.scope.priorityFor(order);
             listRule.setBackgroundColor(UiStyle.alpha(context.getColor(R.color.journal_canopy_edge), .60f));
-            listControls.bind(all, order, catalog.filter, palette,
-                    scope -> navigate.accept(scope ? NavigationDestination.ALL_TASKS : NavigationDestination.TODAY),
+            listControls.bind(dashboard.scope, order, catalog.filter, palette,
+                    scope -> todayActions.emit(new TodayAction.ChooseScope(scope)),
                     () -> navigate.accept(NavigationDestination.MANAGEMENT));
             rewardAnchors.clearDynamic();
-            overview.bind(dashboard, palette, catalog, all, priority, taskManagementActions);
+            overview.bind(dashboard, palette, catalog, priority, taskManagementActions);
             completedToday.bind(dashboard.completedToday, palette);
         }
         if (selected != null && overview.header(key) == null)
@@ -305,7 +318,8 @@ public final class DashboardRenderer {
         overview.bindDetails(key, model, detailControls, scrollHost);
         if (anchor != null && anchor.isShown())
             androidx.core.view.OneShotPreDrawListener.add(scroll, () -> {
-                if (java.util.Objects.equals(key, selectedKey) && anchor.isAttachedToWindow())
+                if (boundDashboard != null && boundDashboard.scope == dashboard.scope
+                        && java.util.Objects.equals(key, selectedKey) && anchor.isAttachedToWindow())
                     scroll.scrollBy(0, windowY(anchor) - before);
             });
     }

@@ -11,6 +11,7 @@ import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskPriority;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import de.thonktank.autosecretary.presentation.today.TodayUiModel;
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -48,8 +49,8 @@ public final class TaskListProjectionTest {
                         new TaskScheduleEntry("ne", normal.id, TaskSlot.EVENING, 1))),
                 new TaskCatalog.Item(high, List.of(), List.of(
                         new TaskScheduleEntry("hm", high.id, TaskSlot.MORNING, 2))))), TaskListFilter.defaults());
-        assertTrue(TaskListProjection.rows(TodayUiModel.empty(), catalog, false, false).isEmpty());
-        var all = TaskListProjection.rows(TodayUiModel.empty(), catalog, true, true);
+        assertTrue(TaskListProjection.rows(TodayUiModel.empty(), catalog, false).isEmpty());
+        var all = TaskListProjection.rows(TodayUiModel.empty().select(null, TaskListScope.ALL), catalog, true);
         assertEquals(3, all.size());
         assertEquals(high.id, ((TaskListProjection.Template) all.get(0)).definition.task.id);
         assertTrue(all.stream().allMatch(TaskListProjection.Template.class::isInstance));

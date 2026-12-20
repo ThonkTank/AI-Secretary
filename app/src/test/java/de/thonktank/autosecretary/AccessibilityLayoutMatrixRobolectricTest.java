@@ -135,7 +135,7 @@ public final class AccessibilityLayoutMatrixRobolectricTest {
         DashboardRenderer renderer = new DashboardRenderer(context, scroll, content,
                 action -> { }, action -> { }, "test", new RewardAnchorRegistry(),
                 action -> { }, (filter, order) -> { });
-        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TODAY, palette),
+        renderer.render(TodayScreenStateFixtures.shell(NavigationDestination.TASK_LIST, palette),
                 TodayScreenStateFixtures.today(DashboardFixtures.fullDashboard()),
                 TaskManagementUiState.empty(), options(palette));
         measure(scroll, dp(context, widthDp), dp(context, 8_000));

@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListDrop;
@@ -419,7 +420,7 @@ public final class PresentationStateRobolectricTest {
     @Test public void composerMergesCalendarAndTasksOutsideTheActivity() {
         TodayUiModel model = DashboardFixtures.fullDashboard().withCalendar(DashboardFixtures.calendarEvents());
 
-        var rows = TaskListProjection.rows(model, TaskListCatalog.empty(), false, false);
+        var rows = TaskListProjection.rows(model, TaskListCatalog.empty(), false);
         assertEquals(6, rows.size());
         assertEquals("Urlaub", ((TaskListProjection.Calendar) rows.get(0)).event.title);
         assertTrue(model.openTasks.stream().noneMatch(item -> model.completedToday.stream()
@@ -1463,7 +1464,7 @@ public final class PresentationStateRobolectricTest {
         management.onCleared();
     }
 
-    @Test public void restoredAllSelectionWaitsForScopeAndLoadedExecutionsInEitherOrder() {
+    @Test public void choosingScopeWhileLoadingPreservesPendingSelectionAndIgnoresOldNavigation() {
         var task = tasks.catalog.definitions.create(TaskDefinition.basic("Später", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
         tasks.today.materializeDue.execute();
@@ -1471,14 +1472,47 @@ public final class PresentationStateRobolectricTest {
         repository.placements.setTodayHidden(de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE,
                 id, TODAY, true);
         String key = "OCCURRENCE:" + id;
-        for (boolean scopeFirst : List.of(true, false)) {
+        var handle = new SavedStateHandle();
+        handle.set("today_selected_item", key);
+        handle.set("task_list_scope_all", false);
+        TaskListStateOwner.restoreLegacyScope(handle, true);
+        ManualExecutor worker = new ManualExecutor();
+        viewModel = newViewModel(handle, worker);
+        assertEquals(TaskListScope.TODAY, value().today().scope);
+        viewModel.dispatch(new TodayAction.ChooseScope(TaskListScope.ALL));
+        assertTrue(value().loading);
+        assertEquals(TaskListScope.ALL, value().today().scope);
+        assertEquals(key, handle.get("today_selected_item"));
+        worker.runAll();
+        assertFalse(value().loading);
+        assertEquals(key, value().today().focus.actionTarget.item.key());
+        viewModel.dispatch(new TodayAction.ChooseScope(TaskListScope.TODAY));
+        assertNull(value().today().focus);
+        assertNull(handle.get("today_selected_item"));
+        assertEquals(Boolean.FALSE, handle.get("task_list_scope_all"));
+    }
+
+    @Test public void restoredAllSelectionSurvivesImmediateAndDelayedReads() {
+        var task = tasks.catalog.definitions.create(TaskDefinition.basic("Später", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, Collections.emptyList()));
+        tasks.today.materializeDue.execute();
+        String id = repository.today.openOccurrence(task).id;
+        repository.placements.setTodayHidden(de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE,
+                id, TODAY, true);
+        String key = "OCCURRENCE:" + id;
+        for (boolean legacy : List.of(true, false)) {
             SavedStateHandle handle = new SavedStateHandle();
             handle.set("today_selected_item", key);
-            ManualExecutor worker = new ManualExecutor();
-            viewModel = newViewModel(handle, worker);
-            if (scopeFirst) viewModel.taskList.showAll(true);
-            worker.runAll();
-            if (!scopeFirst) viewModel.taskList.showAll(true);
+            if (!legacy) handle.set("task_list_scope_all", true);
+            TaskListStateOwner.restoreLegacyScope(handle, legacy);
+            if (legacy) {
+                ManualExecutor worker = new ManualExecutor();
+                viewModel = newViewModel(handle, worker);
+                assertEquals(TaskListScope.ALL, value().today().scope);
+                assertTrue(value().loading);
+                worker.runAll();
+            } else viewModel = newViewModel(handle);
+            assertEquals(TaskListScope.ALL, value().today().scope);
             assertEquals(key, handle.get("today_selected_item"));
             assertTrue(value().today().openTasks.isEmpty());
             assertEquals(key, value().today().focus.actionTarget.item.key());
@@ -1487,8 +1521,8 @@ public final class PresentationStateRobolectricTest {
         }
         SavedStateHandle missing = new SavedStateHandle();
         missing.set("today_selected_item", "OCCURRENCE:removed");
+        TaskListStateOwner.restoreLegacyScope(missing, true);
         viewModel = newViewModel(missing);
-        viewModel.taskList.showAll(true);
         assertNull(missing.get("today_selected_item"));
     }
 
@@ -1504,15 +1538,15 @@ public final class PresentationStateRobolectricTest {
                 List.of(), List.of(), List.of(open), List.of(), List.of(extra, replacement))
                 .withCalendar(DashboardFixtures.calendarEvents());
         var catalog = TaskListCatalog.empty();
-        var today = new TaskListProjection(overview, catalog, false, false);
-        var all = new TaskListProjection(overview, catalog, true, false);
+        var today = new TaskListProjection(overview, catalog, false);
+        var all = new TaskListProjection(overview.select(null, TaskListScope.ALL), catalog, false);
         var selected = overview.select(open.key());
         assertSame(overview.openTasks, selected.openTasks);
         assertSame(visible, selected.focus);
-        assertTrue(today.matches(selected, catalog, false, false));
-        assertFalse(today.matches(selected, catalog, true, false));
-        assertFalse(today.matches(selected, catalog, false, true));
-        assertFalse(today.matches(selected.withCalendar(List.of()), catalog, false, false));
+        assertTrue(today.matches(selected, catalog, false));
+        assertFalse(today.matches(selected.select(null, TaskListScope.ALL), catalog, false));
+        assertFalse(today.matches(selected, catalog, true));
+        assertFalse(today.matches(selected.withCalendar(List.of()), catalog, false));
         assertEquals(1, today.taskCount);
         var row = today.rows.stream().filter(TaskListProjection.Execution.class::isInstance)
                 .map(TaskListProjection.Execution.class::cast).findFirst().orElseThrow();
@@ -1521,10 +1555,10 @@ public final class PresentationStateRobolectricTest {
         assertNull(overview.select(extra.key()).focus);
         assertEquals(2, all.rows.size());
         assertSame(replacement, ((TaskListProjection.Execution) all.rows.get(0)).task);
-        assertSame(full, overview.select(open.key(), true).focus);
+        assertSame(full, overview.select(open.key(), TaskListScope.ALL).focus);
         assertTrue(TaskListDrop.movable(all.rows.get(0), false));
         assertSame(extra, ((TaskListProjection.Execution) all.rows.get(1)).task);
-        assertSame(later, overview.select(extra.key(), true).focus);
+        assertSame(later, overview.select(extra.key(), TaskListScope.ALL).focus);
         assertFalse(TaskListDrop.movable(all.rows.get(1), false));
         assertFalse(TaskListDrop.compatible(all.rows.get(0), all.rows.get(1), false));
         TaskListDrop.commit(all.rows.get(0), all.rows.get(1), false, false,
@@ -1544,7 +1578,7 @@ public final class PresentationStateRobolectricTest {
         viewModel = newViewModel(new SavedStateHandle());
         var catalog = TaskManagementUiState.from(tasks.catalog.loadTaskCatalog.execute(),
                 TaskManagementPresentationState.defaults());
-        var rows = TaskListProjection.rows(value().today(), catalog.listCatalog, false, false);
+        var rows = TaskListProjection.rows(value().today(), catalog.listCatalog, false);
         var source = rows.stream().filter(r -> firstKey.equals(r.key)).findFirst().orElseThrow();
         var target = rows.stream().filter(r -> secondKey.equals(r.key)).findFirst().orElseThrow();
         var day = new java.util.ArrayList<TodayAction>();
@@ -1580,21 +1614,20 @@ public final class PresentationStateRobolectricTest {
         TaskListStateOwner list = viewModel.taskList;
         TaskManagementViewModel management = newTaskManagementViewModel(new SavedStateHandle(), dest -> { }, list);
         try {
-            list.restoreScope(NavigationDestination.TODAY);
             list.setControls(TaskListFilter.defaults().withQuery("verborgen"), false);
             var catalog = management.state().getValue().content.listCatalog;
-            assertNull(list.openExecution("FLOW_TASK_SHEET:" + id, catalog));
+            assertFalse(list.openExecution("FLOW_TASK_SHEET:" + id, catalog));
             assertEquals("verborgen", management.state().getValue().content.query);
 
             String key = "OCCURRENCE:" + id;
-            assertEquals(NavigationDestination.ALL_TASKS, list.openExecution(key, catalog));
+            assertTrue(list.openExecution(key, catalog));
+            assertEquals(TaskListScope.ALL, value().today().scope);
             assertEquals(key, value().today().focus.actionTarget.item.key());
             assertEquals("", management.state().getValue().content.query);
             assertEquals(Boolean.FALSE, management.state().getValue().content.presentation.priorityOrder);
 
             list.setControls(TaskListFilter.defaults().withQuery("Später"), false);
-            assertEquals(NavigationDestination.ALL_TASKS,
-                    list.openExecution(key, management.state().getValue().content.listCatalog));
+            assertTrue(list.openExecution(key, management.state().getValue().content.listCatalog));
             assertEquals("Später", management.state().getValue().content.query);
             assertEquals(key, value().today().focus.actionTarget.item.key());
             assertEquals(Boolean.TRUE, handle.get("task_list_scope_all"));

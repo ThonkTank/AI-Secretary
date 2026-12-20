@@ -85,7 +85,7 @@ public final class HomescreenPreviewActivity extends ComponentActivity {
         screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         FooterNavigationView footer = new FooterNavigationView(this, ignored -> { });
         boolean chat = preview.startsWith("assistant");
-        NavigationDestination tab = chat ? NavigationDestination.ASSISTANT : NavigationDestination.TODAY;
+        NavigationDestination tab = chat ? NavigationDestination.ASSISTANT : NavigationDestination.TASK_LIST;
         header.setVisibility(chat ? View.GONE : View.VISIBLE);
         footer.bind(tab, palette);
         screen.addView(footer, new LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT));

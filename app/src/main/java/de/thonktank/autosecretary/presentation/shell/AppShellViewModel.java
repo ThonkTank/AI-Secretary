@@ -64,13 +64,11 @@ public final class AppShellViewModel extends ViewModel {
         return editorTarget.compareAndSet(destination, null);
     }
 
-    /** Legacy checkpoint used once when the execution list restores its own scope. */
-    public NavigationDestination restoredTaskListDestination() {
-        synchronized (lock) {
-            if (current.navigation.isTaskList()) return current.navigation;
-            return NavigationDestination.ALL_TASKS.name().equals(savedState.get("shell_task_list"))
-                    ? NavigationDestination.ALL_TASKS : NavigationDestination.TODAY;
-        }
+    /** Only consulted when the list has no checkpoint of its own yet. */
+    public boolean legacyAllTasks() {
+        String stored = savedState.get(SAVED_NAVIGATION);
+        return "ALL_TASKS".equals(stored) || (!restoredNavigation(stored).isTaskList()
+                && "ALL_TASKS".equals(savedState.get("shell_task_list")));
     }
 
     public void dispatch(AppShellAction action) {
@@ -105,11 +103,12 @@ public final class AppShellViewModel extends ViewModel {
     }
 
     private static NavigationDestination restoredNavigation(String stored) {
-        if (stored == null) return NavigationDestination.TODAY;
+        if (stored == null || "TODAY".equals(stored) || "ALL_TASKS".equals(stored))
+            return NavigationDestination.TASK_LIST;
         try {
             return NavigationDestination.valueOf(stored);
         } catch (IllegalArgumentException error) {
-            return NavigationDestination.TODAY;
+            return NavigationDestination.TASK_LIST;
         }
     }
 

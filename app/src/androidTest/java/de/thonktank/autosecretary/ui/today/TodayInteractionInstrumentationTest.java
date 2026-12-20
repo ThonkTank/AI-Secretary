@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.ui.today;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -538,7 +539,7 @@ public final class TodayInteractionInstrumentationTest {
             focus = focus();
             var execution = new TodayUiModel.OpenTask(focus);
             today = TodayUiModel.overview(new XpProgress(0), List.of(), List.of(),
-                    List.of(), List.of(), List.of(execution)).select(execution.key(), true);
+                    List.of(), List.of(), List.of(execution)).select(execution.key(), TaskListScope.ALL);
             coordinator = new TodayCoordinator(today, writes::add, state::set);
             state.set(coordinator.state());
             scrollHost = new RecordingScrollHost(activity.getWindow().getDecorView());
