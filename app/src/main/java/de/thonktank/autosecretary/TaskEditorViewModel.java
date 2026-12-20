@@ -2,6 +2,8 @@ package de.thonktank.autosecretary;
 
 import android.os.Bundle;
 
+import de.thonktank.autosecretary.presentation.PendingRequests;
+
 import androidx.annotation.NonNull;
 import androidx.lifecycle.SavedStateHandle;
 import androidx.lifecycle.SavedStateHandleSupport;
@@ -15,7 +17,6 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.usecase.CatalogUseCases;
 import de.thonktank.autosecretary.editor.TaskEditorStateReducer;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
-import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 
 import java.io.File;
@@ -23,7 +24,6 @@ import java.io.IOException;
 import java.time.LocalTime;
 import java.util.Collections;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -36,8 +36,6 @@ import kotlinx.coroutines.flow.StateFlowKt;
 /** Sole state owner and command boundary for the task editor. */
 public final class TaskEditorViewModel extends ViewModel {
     private static final String SAVED_EDITOR = "editor";
-    private static final String SAVED_REQUESTS = "editor_requests";
-    private static final String SAVED_REQUEST_SEQUENCE = "editor_request_sequence";
 
     private final CatalogUseCases catalog;
     private final CurrentDayPreparation currentDay;
@@ -46,14 +44,12 @@ public final class TaskEditorViewModel extends ViewModel {
     private final UiTextProvider texts;
     private final SavedStateHandle savedState;
     private final ExecutorService worker;
-    private final TaskEditorRequestSavedStateAdapter requestAdapter =
-            new TaskEditorRequestSavedStateAdapter();
+    private final TaskEditorRequestSavedStateAdapter requestState;
     private final MutableStateFlow<TaskEditorScreenState> state;
     private final Set<UiCommand> running = new LinkedHashSet<>();
     private final Object lock = new Object();
     private final Object actionLock = new Object();
     private TaskEditorScreenState current;
-    private long requestSequence;
     private long openGeneration;
     private final File sessionDirectory;
     private TaskEditorSessionStore session;
@@ -75,15 +71,11 @@ public final class TaskEditorViewModel extends ViewModel {
         this.savedState = savedState;
         this.worker = worker;
         reference = savedState.get(SAVED_EDITOR);
-        List<TaskEditorRequest> requests = requestAdapter.decode(savedState.get(SAVED_REQUESTS));
-        Long restoredSequence = savedState.get(SAVED_REQUEST_SEQUENCE);
-        requestSequence = restoredSequence == null ? 0L : restoredSequence;
-        for (TaskEditorRequest request : requests)
-            requestSequence = Math.max(requestSequence, sequenceOf(request.id));
+        requestState = new TaskEditorRequestSavedStateAdapter(savedState);
+        var requests = requestState.restore();
         boolean restoring = reference != null && !reference.isEmpty();
         current = new TaskEditorScreenState(restoring ? EditorUiState.loading(null) : EditorUiState.closed(), requests);
         state = StateFlowKt.MutableStateFlow(current);
-        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         savedState.setSavedStateProvider(SAVED_EDITOR, this::checkpointForHost);
         if (restoring) {
             Bundle previous = reference;
@@ -140,7 +132,7 @@ public final class TaskEditorViewModel extends ViewModel {
                 if (generation != openGeneration) return;
                 // Keep the original reference for another recovery attempt.
                 current = current.withContent(EditorUiState.closed(), openGeneration);
-                enqueueLocked(new TaskEditorRequest(nextRequestIdLocked(), texts.text(R.string.error_editor_session_restore)));
+                enqueueLocked(new TaskEditorRequest(requestState.nextId(), texts.text(R.string.error_editor_session_restore)));
                 state.setValue(current);
             }
         }
@@ -215,7 +207,7 @@ public final class TaskEditorViewModel extends ViewModel {
                         if (generation != openGeneration) return;
                         current = current.withContent(EditorUiState.closed(), openGeneration);
                         persistContent();
-                        enqueueLocked(new TaskEditorRequest(nextRequestIdLocked(), "Ablauf bearbeiten", taskId));
+                        enqueueLocked(new TaskEditorRequest(requestState.nextId(), "Ablauf bearbeiten", taskId));
                     }
                     return;
                 }
@@ -323,7 +315,7 @@ public final class TaskEditorViewModel extends ViewModel {
             if (generation != openGeneration) return;
             current = current.withContent(EditorUiState.closed(), openGeneration);
             persistContent();
-            enqueueLocked(new TaskEditorRequest(nextRequestIdLocked(), message));
+            enqueueLocked(new TaskEditorRequest(requestState.nextId(), message));
         }
     }
 
@@ -344,28 +336,19 @@ public final class TaskEditorViewModel extends ViewModel {
         }
     }
 
-    private void acknowledgeRequest(String requestId) {
-        synchronized (lock) {
-            TaskEditorScreenState next = current.acknowledge(requestId);
-            if (next == current) return;
-            current = next;
-            persistRequests();
-            state.setValue(current);
-        }
-    }
-
-    private void enqueueLocked(TaskEditorRequest request) {
-        TaskEditorScreenState next = current.enqueue(request);
-        if (next == current) return;
-        current = next;
-        persistRequests();
+    private void publishRequests(PendingRequests<TaskEditorRequest> requests) {
+        if (requests == current.requests) return;
+        requestState.save(requests);
+        current = current.withRequests(requests);
         state.setValue(current);
     }
 
-    private String nextRequestIdLocked() {
-        requestSequence++;
-        savedState.set(SAVED_REQUEST_SEQUENCE, requestSequence);
-        return "task-editor:" + requestSequence;
+    private void acknowledgeRequest(String requestId) {
+        synchronized (lock) { publishRequests(current.requests.acknowledge(requestId)); }
+    }
+
+    private void enqueueLocked(TaskEditorRequest request) {
+        publishRequests(current.requests.enqueue(request));
     }
 
     private TaskEditorSessionStore newSession() {
@@ -399,7 +382,7 @@ public final class TaskEditorViewModel extends ViewModel {
                     session.checkpoint();
                 } catch (IOException error) {
                     logger.error("TaskEditorViewModel", "Unable to checkpoint the draft", error);
-                    enqueueLocked(new TaskEditorRequest(nextRequestIdLocked(), texts.text(R.string.error_editor_session_write)));
+                    enqueueLocked(new TaskEditorRequest(requestState.nextId(), texts.text(R.string.error_editor_session_write)));
                 }
             }
             return reference == null ? new Bundle() : reference;
@@ -421,14 +404,6 @@ public final class TaskEditorViewModel extends ViewModel {
         } catch (IOException error) {
             logger.error("TaskEditorViewModel", "Unable to remove the finished draft", error);
         }
-    }
-
-    private void persistRequests() {
-        savedState.set(SAVED_REQUESTS, requestAdapter.encode(current.requests));
-    }
-
-    private static long sequenceOf(String id) {
-        return RequestSequence.number("task-editor:", id);
     }
 
     public static TaskSlot defaultSlot(LocalTime time) {

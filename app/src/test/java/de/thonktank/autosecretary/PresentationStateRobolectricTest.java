@@ -1162,6 +1162,36 @@ public final class PresentationStateRobolectricTest {
         assertTrue(value().requests.isEmpty());
     }
 
+    @Test public void todayOnlyRewritesPendingWorkWhenTheQueueChanges() {
+        SavedStateHandle handle = new SavedStateHandle();
+        viewModel = newViewModel(handle, new DirectExecutor());
+        var menu = new TodayAction.OpenTaskMenu(TaskActionTarget.of("task",
+                TodayItemTarget.occurrence("occ"), "Titel", TaskSlot.MORNING, false, false));
+        viewModel.dispatch(menu);
+        var original = value().requests;
+        Bundle saved = handle.get("today_requests");
+        assertNotNull(saved);
+
+        viewModel.dispatch(menu);
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest("obsolete"));
+        preferences.setFocusStepLimit(FocusStepLimit.THREE);
+        assertEquals(FocusStepLimit.THREE, value().focusStepLimit);
+        assertSame(original, value().requests);
+        assertSame(saved, handle.get("today_requests"));
+
+        viewModel.dispatch(new TodayAction.RequestClose("second", "Andere Aufgabe"));
+        viewModel.dispatch(new TodayAction.RequestDeleteTask(original.get(0).id));
+        assertEquals(TodayRequest.Kind.TASK_MENU, original.get(0).kind);
+        assertEquals(1, original.size());
+        var confirmation = value().firstRequest();
+        assertEquals(TodayRequest.Kind.CONFIRM_DELETE, confirmation.kind);
+        viewModel.onCleared();
+        viewModel = newViewModel(handle, new DirectExecutor());
+        assertEquals(confirmation.id, value().firstRequest().id);
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest(confirmation.id));
+        assertEquals("second", value().firstRequest().taskId);
+    }
+
     @Test public void todayMenuRequestRestoresAndTransitionsAtomically() {
         SavedStateHandle handle = new SavedStateHandle();
         viewModel = newViewModel(handle, new DirectExecutor());

@@ -2,6 +2,8 @@ package de.thonktank.autosecretary.presentation.options;
 
 import androidx.annotation.Nullable;
 
+import de.thonktank.autosecretary.presentation.PendingRequests;
+
 import de.thonktank.autosecretary.CalendarPermissionStatus;
 import de.thonktank.autosecretary.CalendarUiState;
 import de.thonktank.autosecretary.DayPalette;
@@ -10,8 +12,6 @@ import de.thonktank.autosecretary.data.preferences.UiThemeMode;
 import de.thonktank.autosecretary.update.presentation.UpdateUiState;
 import de.thonktank.autosecretary.domain.model.ComboPolicy;
 
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 /** Complete atomic render state for the options and updater screen. */
@@ -24,7 +24,7 @@ public final class OptionsScreenState {
     public final CalendarPermissionStatus calendarPermission;
     public final CalendarUiState calendar;
     public final UpdateUiState update;
-    public final List<OptionsRequest> requests;
+    public final PendingRequests<OptionsRequest> requests;
 
     public OptionsScreenState(DayPalette palette, UiThemeMode themeMode,
                               FocusStepLimit focusStepLimit, int restTimerDefaultSeconds,
@@ -54,7 +54,7 @@ public final class OptionsScreenState {
         this.calendarPermission = calendarPermission;
         this.calendar = calendar;
         this.update = update;
-        this.requests = Collections.unmodifiableList(new ArrayList<>(requests));
+        this.requests = PendingRequests.copyOf(requests);
     }
 
     public OptionsScreenState withAppearance(DayPalette palette, UiThemeMode theme,
@@ -75,25 +75,15 @@ public final class OptionsScreenState {
         return new OptionsScreenState(palette, themeMode, focusStepLimit,
                 restTimerDefaultSeconds, comboPolicy, calendarPermission, calendar, value, requests);
     }
-    public OptionsScreenState enqueue(OptionsRequest request) {
-        for (OptionsRequest pending : requests) if (pending.sameWorkAs(request)) return this;
-        ArrayList<OptionsRequest> next = new ArrayList<>(requests);
-        next.add(request);
-        return withRequests(next);
-    }
-    public OptionsScreenState acknowledge(String id) {
-        ArrayList<OptionsRequest> next = new ArrayList<>(requests.size());
-        for (OptionsRequest request : requests) if (!request.id.equals(id)) next.add(request);
-        return next.size() == requests.size() ? this : withRequests(next);
-    }
+
     @Nullable public OptionsRequest firstRequest() {
-        return requests.isEmpty() ? null : requests.get(0);
+        return requests.first();
     }
     @Nullable public OptionsRequest request(String id) {
-        for (OptionsRequest request : requests) if (request.id.equals(id)) return request;
-        return null;
+        return requests.find(id);
     }
-    private OptionsScreenState withRequests(List<OptionsRequest> value) {
+    OptionsScreenState withRequests(PendingRequests<OptionsRequest> value) {
+        if (requests == value) return this;
         return new OptionsScreenState(palette, themeMode, focusStepLimit,
                 restTimerDefaultSeconds, comboPolicy, calendarPermission, calendar, update, value);
     }

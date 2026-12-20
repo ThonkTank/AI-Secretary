@@ -1,6 +1,9 @@
 package de.thonktank.autosecretary.presentation.options;
 
 import android.os.Bundle;
+import androidx.lifecycle.SavedStateHandle;
+
+import de.thonktank.autosecretary.presentation.SavedRequests;
 
 import de.thonktank.autosecretary.update.application.VerifiedUpdate;
 import de.thonktank.autosecretary.update.domain.ReleaseMetadata;
@@ -8,14 +11,9 @@ import de.thonktank.autosecretary.update.domain.UpdateFailure;
 import de.thonktank.autosecretary.update.domain.UpdateInfo;
 
 import java.io.File;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 
 /** Explicit process-state boundary for options host work. */
-final class OptionsRequestSavedStateAdapter {
-    private static final String ITEMS = "items";
-    private static final String ID = "id";
+final class OptionsRequestSavedStateAdapter extends SavedRequests<OptionsRequest> {
     private static final String KIND = "kind";
     private static final String MESSAGE = "message";
     private static final String ERROR_KIND = "error_kind";
@@ -30,56 +28,35 @@ final class OptionsRequestSavedStateAdapter {
     private static final String APK_URL = "apk_url";
     private static final String VERIFIED_PATH = "verified_path";
 
-    Bundle encode(List<OptionsRequest> requests) {
-        Bundle result = new Bundle();
-        ArrayList<Bundle> items = new ArrayList<>(requests.size());
-        for (OptionsRequest request : requests) {
-            Bundle item = new Bundle();
-            item.putString(ID, request.id);
-            item.putString(KIND, request.kind.name());
-            item.putString(MESSAGE, request.message);
-            item.putString(ERROR_KIND, request.errorKind == null
-                    ? null : request.errorKind.name());
-            if (request.update != null) encodeUpdate(item, request.update);
-            if (request.verified != null)
-                item.putString(VERIFIED_PATH, request.verified.apk.getAbsolutePath());
-            items.add(item);
-        }
-        result.putParcelableArrayList(ITEMS, items);
-        return result;
+    OptionsRequestSavedStateAdapter(SavedStateHandle state) {
+        super(state, "options_requests", "options_request_sequence", "options:");
     }
 
-    @SuppressWarnings("deprecation")
-    List<OptionsRequest> decode(Bundle saved) {
-        if (saved == null) return Collections.emptyList();
-        ArrayList<Bundle> items = saved.getParcelableArrayList(ITEMS);
-        if (items == null || items.isEmpty()) return Collections.emptyList();
-        ArrayList<OptionsRequest> result = new ArrayList<>(items.size());
-        for (Bundle item : items) {
-            if (item == null) continue;
-            try {
-                String id = item.getString(ID);
-                OptionsRequest.Kind kind = OptionsRequest.Kind.valueOf(item.getString(KIND));
-                if (kind == OptionsRequest.Kind.REQUEST_CALENDAR_PERMISSION
-                        || kind == OptionsRequest.Kind.OPEN_APP_SETTINGS
-                        || kind == OptionsRequest.Kind.OPEN_FLOW_SETUP
-                        || kind == OptionsRequest.Kind.OPEN_FLOW_RUNS) {
-                    result.add(OptionsRequest.system(id, kind));
-                } else if (kind == OptionsRequest.Kind.UPDATE_AVAILABLE) {
-                    result.add(OptionsRequest.available(id, decodeUpdate(item)));
-                } else if (kind == OptionsRequest.Kind.INSTALL_UPDATE) {
-                    UpdateInfo update = decodeUpdate(item);
-                    result.add(OptionsRequest.install(id, VerifiedUpdate.fromVerifiedFile(
-                            update, new File(item.getString(VERIFIED_PATH)))));
-                } else if (kind == OptionsRequest.Kind.UPDATE_ERROR) {
-                    result.add(OptionsRequest.error(id, UpdateFailure.Kind.valueOf(
-                            item.getString(ERROR_KIND)), item.getString(MESSAGE)));
-                }
-            } catch (IllegalArgumentException | NullPointerException | UpdateFailure ignored) {
-                // Invalid or obsolete process state must not prevent options from opening.
-            }
+    @Override protected void write(Bundle item, OptionsRequest request) {
+        item.putString(KIND, request.kind.name());
+        item.putString(MESSAGE, request.message);
+        item.putString(ERROR_KIND, request.errorKind == null
+                ? null : request.errorKind.name());
+        if (request.update != null) encodeUpdate(item, request.update);
+        if (request.verified != null)
+            item.putString(VERIFIED_PATH, request.verified.apk.getAbsolutePath());
+    }
+
+    @Override protected OptionsRequest read(String id, Bundle item) {
+        OptionsRequest.Kind kind = OptionsRequest.Kind.valueOf(item.getString(KIND));
+        try {
+            return switch (kind) {
+                case REQUEST_CALENDAR_PERMISSION, OPEN_APP_SETTINGS, OPEN_FLOW_SETUP, OPEN_FLOW_RUNS ->
+                        OptionsRequest.system(id, kind);
+                case UPDATE_AVAILABLE -> OptionsRequest.available(id, decodeUpdate(item));
+                case INSTALL_UPDATE -> OptionsRequest.install(id, VerifiedUpdate.fromVerifiedFile(
+                        decodeUpdate(item), new File(item.getString(VERIFIED_PATH))));
+                case UPDATE_ERROR -> OptionsRequest.error(id, UpdateFailure.Kind.valueOf(
+                        item.getString(ERROR_KIND)), item.getString(MESSAGE));
+            };
+        } catch (UpdateFailure invalid) {
+            throw new IllegalArgumentException(invalid);
         }
-        return result;
     }
 
     private static void encodeUpdate(Bundle target, UpdateInfo update) {

@@ -2,6 +2,8 @@ package de.thonktank.autosecretary.presentation.options;
 
 import androidx.annotation.Nullable;
 
+import de.thonktank.autosecretary.presentation.HostRequest;
+
 import de.thonktank.autosecretary.update.application.VerifiedUpdate;
 import de.thonktank.autosecretary.update.domain.UpdateFailure;
 import de.thonktank.autosecretary.update.domain.UpdateInfo;
@@ -9,13 +11,12 @@ import de.thonktank.autosecretary.update.domain.UpdateInfo;
 import java.util.Objects;
 
 /** Confirmable Android host work carried by the options screen state. */
-public final class OptionsRequest {
+public final class OptionsRequest extends HostRequest<OptionsRequest> {
     public enum Kind {
         REQUEST_CALENDAR_PERMISSION, OPEN_APP_SETTINGS, UPDATE_AVAILABLE,
         INSTALL_UPDATE, UPDATE_ERROR, OPEN_FLOW_SETUP, OPEN_FLOW_RUNS
     }
 
-    public final String id;
     public final Kind kind;
     @Nullable public final UpdateInfo update;
     @Nullable public final VerifiedUpdate verified;
@@ -25,9 +26,9 @@ public final class OptionsRequest {
     OptionsRequest(String id, Kind kind, @Nullable UpdateInfo update,
                    @Nullable VerifiedUpdate verified, @Nullable String message,
                    @Nullable UpdateFailure.Kind errorKind) {
-        if (id == null || id.isEmpty() || kind == null)
+        super(id);
+        if (kind == null)
             throw new IllegalArgumentException("Request identity and kind are required");
-        this.id = id;
         this.kind = kind;
         this.update = update;
         this.verified = verified;
@@ -56,7 +57,7 @@ public final class OptionsRequest {
                 required(kind));
     }
 
-    boolean sameWorkAs(OptionsRequest other) {
+    @Override public boolean sameWorkAs(OptionsRequest other) {
         return other != null && kind == other.kind
                 && version(update) == version(other.update)
                 && Objects.equals(path(verified), path(other.verified))
