@@ -339,6 +339,18 @@ public final class TodayPlacementRoomTest {
         move(hidden, MoveTodayItem.Action.HIDE);
         var deferred = add("Morgen", TaskSlot.MORNING, date.minusDays(1100));
         assertTrue(mover().tomorrow(TodayPlacement.Kind.OCCURRENCE, deferred.id, null));
+        // None of these markers can affect the visible queue, even across the SQL batch limit.
+        var holds = new ArrayList<TaskResumption>();
+        var kind = TodayPlacement.Kind.OCCURRENCE;
+        for (int i = 0; i < 1000; i++)
+            holds.add(TaskResumption.deferUntil(kind, open.get(i).id, steps.get(i).id, date.plusDays(1)));
+        for (var row : List.of(hidden, deferred)) {
+            var step = de.thonktank.autosecretary.testing.StepTestFixtures.occurrence(
+                    "step-" + row.id, row.id, 0, "Satz", false);
+            repository.steps.insertOccurrenceSteps(List.of(step));
+            holds.add(TaskResumption.deferUntil(kind, row.id, step.id, date.plusDays(1)));
+        }
+        repository.placements.putResumptions(holds, date);
         var after = add("Danach", TaskSlot.EVENING, date);
         var history = add("Erledigt", TaskSlot.MIDDAY, date);
         repository.today.updateOccurrenceState(history.complete(date));
@@ -349,6 +361,7 @@ public final class TodayPlacementRoomTest {
         var expected = AgendaReference.all(full, date);
         var focus = measureAgenda(() -> reader.focus(date));
         assertEquals(List.of("work-1000"), stepOwners());
+        assertFalse(sqlLog().stream().anyMatch(sql -> sql.startsWith("select s.occurrenceid, s.id from occurrence_steps")));
         assertEquals(expected.items.get(0).key, focus.first.key);
         assertEquals("Danach", focus.afterTitle);
         assertEquals("step-1000", focus.first.steps.get(0).id);
@@ -357,6 +370,7 @@ public final class TodayPlacementRoomTest {
 
         var agenda = measureAgenda(() -> reader.agenda(date));
         assertEquals(List.of("work-1000", after.id), stepOwners());
+        assertFalse(sqlLog().stream().anyMatch(sql -> sql.startsWith("select s.occurrenceid, s.id from occurrence_steps")));
         assertEquals(expected.items.stream().map(row -> row.key).toList(),
                 agenda.items.stream().map(row -> row.key).toList());
         repository.today.updateOccurrenceState(open.get(1000).endForToday(date));
@@ -1164,7 +1178,7 @@ public final class TodayPlacementRoomTest {
             assertEquals(5, markers.size());
             assertEquals(4, markers.stream().filter(TaskResumption::isSkippedStep).count());
             assertTrue(markers.stream().anyMatch(row -> row.stepId().equals(steps.get(0).id)
-                    && row.isDeferredStepOn(date)));
+                    && row.resumeOn().equals(date.plusDays(1))));
             assertEquals(attempt == 0 ? 1 : 0, sqlLog().stream()
                     .filter(sql -> sql.startsWith("delete from task_resumptions")).count());
             if (attempt > 0) assertFalse(sqlLog().stream().anyMatch(sql ->

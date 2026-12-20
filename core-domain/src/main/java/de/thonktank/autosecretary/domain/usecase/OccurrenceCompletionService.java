@@ -10,23 +10,22 @@ import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
 import de.thonktank.autosecretary.domain.repository.CompletionCatalog;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
 import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
+import de.thonktank.autosecretary.domain.today.DayResumptions;
+import de.thonktank.autosecretary.domain.today.DayResumptions.Holds;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import de.thonktank.autosecretary.domain.usecase.CompletionBatch.CompletionInput;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
-import java.util.function.Predicate;
 
 /** Transactional orchestrator for completion, reward projection, undo and scheduling. */
 public final class OccurrenceCompletionService {
@@ -89,15 +88,14 @@ public final class OccurrenceCompletionService {
             Task task = catalog.findTask(occurrence.taskId);
             if (task == null && target == RewardReceipt.Target.HEAD) return RewardReceipt.none();
             String transactionId = newId();
-            var markers = placements.stepResumptions(occurrenceId);
-            var held = resumptionStepIds(markers, row -> row.isHeldOn(day));
+            var holds = stepHolds(occurrenceId, day);
             var before = snapshot(occurrence, task, day);
             return inBatch(writes -> {
-                var result = writes.completeSteps(before, CompletionInput.FILL_PLANNED, held, () -> transactionId);
+                var result = writes.completeSteps(before, CompletionInput.FILL_PLANNED, holds, () -> transactionId);
                 if (target == RewardReceipt.Target.VESSEL)
                     return RewardReceipt.of(transactionId, result.bookings, target);
                 List<RewardBooking> bookings = new ArrayList<>(result.bookings);
-                bookings.addAll(harvest(writes, result, transactionId, markers, HarvestMode.STANDARD).bookings);
+                bookings.addAll(harvest(writes, result, transactionId, holds, HarvestMode.STANDARD).bookings);
                 return RewardReceipt.of(transactionId, bookings, target);
             });
         });
@@ -120,13 +118,13 @@ public final class OccurrenceCompletionService {
             boolean changed = false;
             for (var before : candidates) {
                 var result = writes.completeSteps(before, CompletionInput.POSITIVE_ACTUALS,
-                        Collections.emptySet(), OccurrenceCompletionService::newId);
+                        Holds.NONE, OccurrenceCompletionService::newId);
                 changed |= !result.bookings.isEmpty();
                 if (result.balance.netVesselXp() == 0 && result.steps.stream().allMatch(step -> step.done)
                         && before.steps.stream().anyMatch(OccurrenceStep::hasPositivePartialResult))
                     writes.closeZero(before.occurrence, before.task, before.day);
                 if (result.balance.netVesselXp() > 0 && before.task != null)
-                    changed |= !harvest(writes, result, newId(), Collections.emptyList(),
+                    changed |= !harvest(writes, result, newId(), Holds.NONE,
                             HarvestMode.STANDARD).bookings.isEmpty();
             }
             return changed;
@@ -139,14 +137,14 @@ public final class OccurrenceCompletionService {
             Task task = occurrence == null ? null : catalog.findTask(occurrence.taskId);
             if (task == null || occurrence.state != OccurrenceState.OPEN) return RewardReceipt.none();
             return harvest(forHarvest(occurrence, task, day), newId(),
-                    placements.stepResumptions(occurrenceId), HarvestMode.STANDARD);
+                    stepHolds(occurrenceId, day), HarvestMode.STANDARD);
         });
     }
 
-    private static Set<String> resumptionStepIds(List<TaskResumption> markers, Predicate<TaskResumption> matches) {
-        Set<String> ids = new HashSet<>();
-        for (TaskResumption row : markers) if (matches.test(row)) ids.add(row.stepId());
-        return ids;
+    private Holds stepHolds(String occurrenceId, LocalDate day) {
+        var markers = placements.stepResumptions(occurrenceId);
+        if (markers.isEmpty()) return Holds.NONE;
+        return new DayResumptions(day, markers).forOwner(TodayPlacement.key(TodayPlacement.Kind.OCCURRENCE, occurrenceId));
     }
 
     public RewardReceipt collectReadyOccurrence(String occurrenceId) {
@@ -162,7 +160,7 @@ public final class OccurrenceCompletionService {
                 return RewardReceipt.none();
 
             return harvest(forHarvest(occurrence, task, day), newId(),
-                    placements.stepResumptions(occurrenceId), HarvestMode.READY_ONLY);
+                    stepHolds(occurrenceId, day), HarvestMode.READY_ONLY);
         });
     }
 
@@ -180,17 +178,15 @@ public final class OccurrenceCompletionService {
                 return RewardReceipt.none();
 
             String transactionId = newId();
-            var markers = placements.stepResumptions(occurrenceId);
-            Set<String> held = resumptionStepIds(markers, row -> row.isDeferredStepOn(day));
-            Set<String> skipped = resumptionStepIds(markers, TaskResumption::isSkippedStep);
+            var holds = stepHolds(occurrenceId, day);
             List<TaskResumption> newSkips = new ArrayList<>();
-            boolean continuing = current.stream().anyMatch(step -> !step.done && held.contains(step.id));
+            boolean continuing = current.stream().anyMatch(step -> !step.done && holds.deferred(step.id));
             var before = new CompletionSnapshot.Before(occurrence, task, day, current,
                     rewards.balances().completionLedger(occurrence.id));
             return inBatch(writes -> {
-                var result = writes.completeSteps(before, CompletionInput.POSITIVE_ACTUALS, held, () -> transactionId);
+                var result = writes.completeSteps(before, CompletionInput.POSITIVE_ACTUALS, holds, () -> transactionId);
                 if (continuing) for (OccurrenceStep step : result.steps) {
-                    if (!step.done && !held.contains(step.id) && !skipped.contains(step.id))
+                    if (!step.done && !holds.held(step.id))
                         newSkips.add(TaskResumption.skipOccurrenceStep(occurrenceId, step.id));
                 }
                 if (!newSkips.isEmpty()) placements.putResumptions(newSkips, day);
@@ -231,7 +227,7 @@ public final class OccurrenceCompletionService {
                         open.state, open.sortOrder, open.completedOn, OccurrenceKind.CONDITION);
             }
             RewardReceipt receipt = harvest(forHarvest(open, task, day), newId(),
-                    placements.stepResumptions(open.id), HarvestMode.CONDITION);
+                    stepHolds(open.id, day), HarvestMode.CONDITION);
             Task projected = catalog.findTask(task.id);
             catalog.updateCompletion(projected.closeCondition(day));
             return receipt;
@@ -241,12 +237,12 @@ public final class OccurrenceCompletionService {
     private enum HarvestMode { STANDARD, READY_ONLY, CONDITION }
 
     private RewardReceipt harvest(CompletionSnapshot.Result result, String transactionId,
-                                  List<TaskResumption> markers, HarvestMode mode) {
-        return inBatch(writes -> harvest(writes, result, transactionId, markers, mode));
+                                  Holds holds, HarvestMode mode) {
+        return inBatch(writes -> harvest(writes, result, transactionId, holds, mode));
     }
 
     private RewardReceipt harvest(CompletionBatch writes, CompletionSnapshot.Result result, String transactionId,
-                                  List<TaskResumption> markers, HarvestMode mode) {
+                                  Holds holds, HarvestMode mode) {
         var occurrence = result.occurrence;
         var task = result.task;
         var occurrenceSteps = result.steps;
@@ -254,20 +250,15 @@ public final class OccurrenceCompletionService {
         if (task == null || occurrence.state != OccurrenceState.OPEN) return RewardReceipt.none();
         if (result.balance.activeCompletionId != null || !flows.canHarvestOccurrence(occurrence))
             return RewardReceipt.none();
-        Set<String> deferred = resumptionStepIds(markers, row -> row.isDeferredStepOn(day));
-        if (occurrenceSteps.stream().anyMatch(step -> !step.done && deferred.contains(step.id)))
-            return RewardReceipt.none();
         int collected = result.balance.harvestBasisXp();
         boolean routine = !occurrenceSteps.isEmpty();
         boolean hasMissedSteps = false;
-        for (OccurrenceStep step : occurrenceSteps) if (!step.done) {
-            hasMissedSteps = true;
-            break;
-        }
-        if (hasMissedSteps && (mode == HarvestMode.READY_ONLY || collected <= 0)) {
-            Set<String> skipped = resumptionStepIds(markers, TaskResumption::isSkippedStep);
-            if (occurrenceSteps.stream().anyMatch(step -> !step.done && !skipped.contains(step.id)))
+        for (var step : occurrenceSteps) {
+            if (step.done) continue;
+            if (holds.deferred(step.id)) return RewardReceipt.none();
+            if ((mode == HarvestMode.READY_ONLY || collected <= 0) && !holds.skipped(step.id))
                 return RewardReceipt.none();
+            hasMissedSteps = true;
         }
         RewardReceipt receipt = writes.accounts.harvest(task, occurrence, routine, collected, transactionId, day,
                 mode == HarvestMode.CONDITION ? RewardAccounting.Harvest.CONDITION : RewardAccounting.Harvest.STANDARD);

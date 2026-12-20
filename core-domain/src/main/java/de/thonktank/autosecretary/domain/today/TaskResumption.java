@@ -49,8 +49,4 @@ public final class TaskResumption {
 
     /** Skipped steps remain held for the lifetime of the execution. */
     public boolean isHeldOn(LocalDate day) { return isSkippedStep() || resumeOn.isAfter(day); }
-
-    public boolean isDeferredStepOn(LocalDate day) {
-        return !isWholeExecution() && !isSkippedStep() && resumeOn.isAfter(day);
-    }
 }
