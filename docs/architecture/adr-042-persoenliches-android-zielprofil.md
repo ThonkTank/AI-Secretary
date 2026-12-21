@@ -35,8 +35,8 @@ JUnit-Deklarationen außerhalb der erkannten Quellformen scheitern am Abgleich;
 dies ist kein allgemeiner JUnit-Parser. Jeder Pflichtsoak-Versuch selektiert nur die
 Zielklasse und prüft separat deren vollständige Methodensollmenge. Bewusst partielle
 Direktaufrufe behalten ihre bisherige Semantik. Policy 4 ist nicht wiederverwendbar.
-Die einzige reguläre Negativselektion betrifft den bisherigen zweiphasigen
-UpgradePersistenceTest-Adapter; der signierte Upgrade-Runner bleibt separat.
+Der frühere zweiphasige JUnit-Upgradeadapter ist entfernt. Die reguläre Vollsuite
+benötigt keine Negativselektion; der signierte Upgrade-Runner bleibt separat.
 
 Die signierte Upgrade-Prüfung prüft weiterhin beide unterschiedlichen unterstützten
 Quellinstallationen, den exakten signierten Kandidaten, die gebündelte Inferenz, Diagnose,

@@ -333,8 +333,7 @@ class InstrumentationRunnerTest(unittest.TestCase):
             self.assertEqual(list(methods), proof["tests"])
             arguments = (report.parent.parent / "gradle-arguments.txt").read_text().splitlines()
             self.assertFalse(any("RunnerArguments.class=" in arg for arg in arguments))
-            self.assertIn("-Pandroid.testInstrumentationRunnerArguments.notClass="
-                          "de.thonktank.autosecretary.UpgradePersistenceTest", arguments)
+            self.assertFalse(any("RunnerArguments.notClass=" in arg for arg in arguments))
             for items in (cases[1:], cases + ['<testcase classname="example.Extra" name="extra"/>']):
                 result, _ = self._run_fixture(xml(items), "")
                 self.assertEqual(45, result.returncode, result.stdout + result.stderr)
