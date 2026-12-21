@@ -43,6 +43,29 @@ def decide(
     runs: Sequence[Mapping[str, object]],
     jobs_by_run: Mapping[int, Sequence[Mapping[str, object]]],
 ) -> ReuseDecision:
+    return _decide(
+        event_name=event_name, ref=ref, release_required=release_required,
+        profile=profile, policy_version=policy_version, soak_required=soak_required,
+        main_sha=main_sha, pulls_for_main=lambda: pulls,
+        trees_for_head=lambda head_sha: (main_tree, head_trees.get(head_sha)),
+        runs_for_head=lambda _head: runs, jobs_for_run=lambda run_id: jobs_by_run.get(run_id, ()),
+    )
+
+
+def _decide(
+    *, event_name: str, ref: str, release_required: bool, profile: str,
+    policy_version: str, soak_required: bool, main_sha: str,
+    pulls_for_main: Callable[[], Sequence[Mapping[str, object]]],
+    trees_for_head: Callable[[str], tuple[object, object]],
+    runs_for_head: Callable[[str], Sequence[Mapping[str, object]]],
+    jobs_for_run: Callable[[int], Sequence[Mapping[str, object]]],
+) -> ReuseDecision:
+    """Select authoritative evidence before requesting each dependent observation.
+
+    Stored observations and GitHub use this same sequence. In particular, jobs may
+    only be requested for the latest matching green run of the unique merged PR.
+    Unrelated historical jobs are neither dependencies nor fallback witnesses.
+    """
     if event_name != "push" or ref != "refs/heads/main":
         return ReuseDecision.denied("not_main_push")
     try:
@@ -55,7 +78,7 @@ def decide(
         return ReuseDecision.denied("invalid_profile_release")
     merged = [
         pull
-        for pull in pulls
+        for pull in pulls_for_main()
         if pull.get("merged_at")
         and pull.get("merge_commit_sha") == main_sha
         and _nested(pull, "base", "ref") == "main"
@@ -65,44 +88,47 @@ def decide(
         return ReuseDecision.denied("merged_pr_not_unique")
     pull = merged[0]
     head_sha = str(_nested(pull, "head", "sha"))
-    if not re.fullmatch(r"[0-9a-f]{40}", main_tree) or head_trees.get(head_sha) != main_tree:
+    main_tree, head_tree = trees_for_head(head_sha)
+    if (not isinstance(main_tree, str) or not re.fullmatch(r"[0-9a-f]{40}", main_tree)
+            or head_tree != main_tree):
         return ReuseDecision.denied("tree_mismatch")
     eligible = [
         run
-        for run in runs
+        for run in runs_for_head(head_sha)
         if run.get("event") == "pull_request"
         and run.get("head_sha") == head_sha
         and isinstance(run.get("id"), int)
     ]
-    eligible.sort(key=lambda run: (str(run.get("created_at", "")), int(run["id"])),
-                  reverse=True)
     # A later failed/incomplete run must not be hidden by an older green one.
-    for run in eligible[:1]:
-        if run.get("status") != "completed" or run.get("conclusion") != "success":
-            return ReuseDecision.denied("latest_pr_run_not_green")
-        run_id = int(run["id"])
-        jobs = jobs_by_run.get(run_id, ())
-        content_job = f"verification-content ({main_tree})"
-        expected = (*required_jobs(profile, soak_required=soak_required), content_job)
-        selected = {name: [job for job in jobs if job.get("name") == name]
-                    for name in expected}
-        witnesses = [job.get("name") for job in jobs
-                     if str(job.get("name", "")).startswith("verification-policy (")]
-        content_witnesses = [job.get("name") for job in jobs
-                             if str(job.get("name", "")).startswith("verification-content (")]
-        if (witnesses == [policy_job(profile, policy_version, soak_required=soak_required)]
-                and content_witnesses == [content_job]
-                and all(len(matches) == 1
-                        and matches[0].get("status") == "completed"
-                        and matches[0].get("conclusion") == "success"
-                        for matches in selected.values())):
-            return ReuseDecision(
-                True,
-                "identical_tree_and_green_pr",
-                int(pull["number"]),
-                head_sha,
-                run_id,
-            )
+    run = max(eligible, key=lambda value: (str(value.get("created_at", "")), int(value["id"])),
+              default=None)
+    if run is None:
+        return ReuseDecision.denied("selected_pr_evidence_missing")
+    if run.get("status") != "completed" or run.get("conclusion") != "success":
+        return ReuseDecision.denied("latest_pr_run_not_green")
+    run_id = int(run["id"])
+    jobs = jobs_for_run(run_id)
+    content_job = f"verification-content ({main_tree})"
+    expected = (*required_jobs(profile, soak_required=soak_required), content_job)
+    selected = {name: [job for job in jobs if job.get("name") == name]
+                for name in expected}
+    witnesses = [job.get("name") for job in jobs
+                 if str(job.get("name", "")).startswith("verification-policy (")]
+    content_witnesses = [job.get("name") for job in jobs
+                         if str(job.get("name", "")).startswith("verification-content (")]
+    if (witnesses == [policy_job(profile, policy_version, soak_required=soak_required)]
+            and content_witnesses == [content_job]
+            and all(len(matches) == 1
+                    and matches[0].get("status") == "completed"
+                    and matches[0].get("conclusion") == "success"
+                    for matches in selected.values())):
+        return ReuseDecision(
+            True,
+            "identical_tree_and_green_pr",
+            int(pull["number"]),
+            head_sha,
+            run_id,
+        )
     return ReuseDecision.denied("selected_pr_evidence_missing")
 
 
@@ -119,72 +145,40 @@ def live_decision(
     workflow: str,
     request: Callable[[str], object],
 ) -> ReuseDecision:
-    if event_name != "push" or ref != "refs/heads/main":
-        return ReuseDecision.denied("not_main_push")
-    try:
-        policy_job(profile, policy_version, soak_required=soak_required)
-    except ValueError:
-        return ReuseDecision.denied("unsupported_policy_or_profile")
-    try:
-        ChangeScope(profile, release_required, soak_required=soak_required)
-    except ValueError:
-        return ReuseDecision.denied("invalid_profile_release")
-    try:
-        main_commit = _mapping(request(f"repos/{repository}/git/commits/{main_sha}"))
+    def pulls_for_main() -> Sequence[Mapping[str, object]]:
         pulls = _sequence(request(f"repos/{repository}/commits/{main_sha}/pulls?per_page=100"))
         if len(pulls) >= 100:
             raise ValueError("Associated pull request evidence may be truncated")
-        merged = [
-            pull
-            for pull in pulls
-            if pull.get("merged_at")
-            and pull.get("merge_commit_sha") == main_sha
-            and _nested(pull, "base", "ref") == "main"
-        ]
-        head_trees: dict[str, str] = {}
-        runs: list[Mapping[str, object]] = []
-        jobs_by_run: dict[int, Sequence[Mapping[str, object]]] = {}
-        for pull in merged:
-            head_sha = _nested(pull, "head", "sha")
-            if not isinstance(head_sha, str) or not head_sha:
-                continue
-            head_commit = _mapping(request(
-                f"repos/{repository}/git/commits/{head_sha}"
-            ))
-            head_tree = _nested(head_commit, "tree", "sha")
-            if isinstance(head_tree, str):
-                head_trees[head_sha] = head_tree
-            payload = _mapping(request(
-                f"repos/{repository}/actions/workflows/{workflow}/runs"
-                f"?head_sha={head_sha}&event=pull_request&per_page=100"
-            ))
-            for run in _sequence(payload.get("workflow_runs", [])):
-                runs.append(run)
-                run_id = run.get("id")
-                if (run.get("status") == "completed"
-                        and run.get("conclusion") == "success"
-                        and isinstance(run_id, int)):
-                    jobs = _mapping(request(
-                        f"repos/{repository}/actions/runs/{run_id}/jobs?per_page=100"
-                    ))
-                    listed_jobs = _sequence(jobs.get("jobs", []))
-                    if jobs.get("total_count") != len(listed_jobs):
-                        raise ValueError("PR job evidence is truncated or lacks a count")
-                    jobs_by_run[run_id] = listed_jobs
-        main_tree = _nested(main_commit, "tree", "sha")
-        return decide(
-            event_name=event_name,
-            ref=ref,
-            release_required=release_required,
-            profile=profile,
-            policy_version=policy_version,
-            soak_required=soak_required,
-            main_sha=main_sha,
-            main_tree=main_tree if isinstance(main_tree, str) else "",
-            pulls=pulls,
-            head_trees=head_trees,
-            runs=runs,
-            jobs_by_run=jobs_by_run,
+        return pulls
+
+    def trees_for_head(head_sha: str) -> tuple[object, object]:
+        def tree(sha: str) -> object:
+            return _nested(_mapping(request(f"repos/{repository}/git/commits/{sha}")), "tree", "sha")
+        return tree(main_sha), tree(head_sha)
+
+    def runs_for_head(head_sha: str) -> Sequence[Mapping[str, object]]:
+        payload = _mapping(request(
+            f"repos/{repository}/actions/workflows/{workflow}/runs"
+            f"?head_sha={head_sha}&event=pull_request&per_page=100"
+        ))
+        runs = _sequence(payload.get("workflow_runs", []))
+        if payload.get("total_count") != len(runs):
+            raise ValueError("PR run evidence is truncated or lacks a count")
+        return runs
+
+    def jobs_for_run(run_id: int) -> Sequence[Mapping[str, object]]:
+        payload = _mapping(request(f"repos/{repository}/actions/runs/{run_id}/jobs?per_page=100"))
+        jobs = _sequence(payload.get("jobs", []))
+        if payload.get("total_count") != len(jobs):
+            raise ValueError("PR job evidence is truncated or lacks a count")
+        return jobs
+
+    try:
+        return _decide(
+            event_name=event_name, ref=ref, release_required=release_required,
+            profile=profile, policy_version=policy_version, soak_required=soak_required,
+            main_sha=main_sha, pulls_for_main=pulls_for_main, trees_for_head=trees_for_head,
+            runs_for_head=runs_for_head, jobs_for_run=jobs_for_run,
         )
     except (KeyError, TypeError, ValueError, json.JSONDecodeError,
             subprocess.SubprocessError, OSError):
