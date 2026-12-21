@@ -185,9 +185,20 @@ androidComponents {
 
 }
 
+val upgradeScenarios = layout.buildDirectory.file("generated/upgrade/scenarios.json")
+val prepareUpgradeScenarios = tasks.register<Exec>("prepareUpgradeScenarios") {
+    val script = rootProject.file("scripts/release/upgrade_scenario.py")
+    val scenario = rootProject.file("release/current-smoke/scenario.json")
+    inputs.files(script, scenario).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(upgradeScenarios)
+    commandLine("python3", script, scenario, upgradeScenarios.get().asFile)
+}
+
 val robolectricTempDir = layout.buildDirectory.dir("tmp/robolectric")
 tasks.withType<Test>().configureEach {
-    inputs.dir(rootProject.file("release/current-smoke"))
+    inputs.files(prepareUpgradeScenarios).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir("schemas").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("upgrade.scenarios", upgradeScenarios.get().asFile.absolutePath)
     doFirst { robolectricTempDir.get().asFile.mkdirs() }
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
     systemProperty("java.io.tmpdir", robolectricTempDir.get().asFile.absolutePath)
