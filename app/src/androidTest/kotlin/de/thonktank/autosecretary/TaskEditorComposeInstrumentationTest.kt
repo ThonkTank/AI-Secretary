@@ -225,8 +225,13 @@ class TaskEditorComposeInstrumentationTest {
         ui.find(By.res("task:title"))
         // On the 320 dp device the details span several screens. Scroll the actual sheet
         // even if UiAutomator fails to deliver a scroll-finished event for one page.
-        ui.scrollListTo("task-editor:sheet", By.text("Löschen"), maxPages = 8)
-        ui.click(By.text("Löschen"))
+        val delete = By.desc("Löschen")
+        ui.scrollListTo("task-editor:sheet", delete, maxPages = 8)
+        // The target first becomes visible mid-animation. Locate it again at rest,
+        // then send a single physical tap to the centre of the full control.
+        ui.device.waitForIdle()
+        ui.click(delete)
+        ui.await("delete confirmation") { it.state.feedback.prompt == EditorUiState.Prompt.DELETE }
         ui.find(By.res("task-editor:prompt"))
         ui.click(By.res("task-editor:prompt-confirm").enabled(true))
         ui.await("delete") {
