@@ -12,6 +12,7 @@ import de.thonktank.autosecretary.domain.usecase.LoadAgentTaskCatalog;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
@@ -53,20 +54,20 @@ public class AssistantPromptTest {
             ids.add(id);
         }
         String question = "Lösche " + title;
-        JSONObject delete = new JSONObject().put("löschen", title);
-        var result = new AgentJsonCodec().response(prompt(question).response(delete, "p").toString());
-        assertNull(result.proposal);
-        List<String> offered = result.message.lines().filter(line -> line.contains(" · #"))
-                .map(line -> line.substring(line.lastIndexOf('#') + 1)).toList();
-        assertTrue(offered.size() > 1 && offered.size() < ids.size());
-        for (String id : offered) assertTrue("Incomplete reference " + id, ids.contains(id));
+        var review = review(question, new JSONObject().put("löschen", title));
+        var row = review.getRows().get(0);
+        assertFalse(row.getSelected());
+        assertTrue(row.getNeedsTarget());
+        List<String> offered = row.getChoices();
+        assertTrue(offered.size() > 1);
+        for (String item : offered) assertTrue(ids.contains(item.substring(item.lastIndexOf('#') + 1)));
         assertTrue(loaded.isEmpty());
 
-        String last = offered.get(offered.size() - 1);
-        var followUp = new AssistantPrompt(List.of(msg("user", question), msg("assistant", result.message),
-                msg("user", "#" + last)), this::readDay, lookup);
-        var change = followUp.response(delete, "p").getJSONObject("proposal").getJSONArray("operations");
-        assertEquals(last, change.getJSONObject(0).getString("taskId"));
+        String choice = offered.get(offered.size() - 1);
+        String last = choice.substring(choice.lastIndexOf('#') + 1);
+        var chosen = interpreter().choose(review, 0, choice).getRows().get(0);
+        assertEquals(last, chosen.getTarget());
+        assertFalse(chosen.getSelected());
         assertEquals(List.of(TaskId.of(last)), loaded);
     }
 
@@ -95,28 +96,42 @@ public class AssistantPromptTest {
         return new AssistantPrompt(List.of(msg("user", question)), this::readDay, lookup);
     }
 
+    private FormInterpreter interpreter() {
+        return new FormInterpreter(lookup, DATE, TaskSlot.MORNING);
+    }
+
+    private AssistantReview review(String source, JSONObject... fields) {
+        return interpreter().interpret(source, null, new java.util.concurrent.atomic.AtomicBoolean(),
+                (done, total) -> {}, (prompt, grammar) -> new JSONArray(List.of(fields)).toString());
+    }
+
     private AssistantDay readDay() {
         dayReads++;
         return day;
     }
 
     @Test public void directCommandsSkipDayReadsAndBothTodayAnswerPathsReadOncePerTurn() throws Exception {
-        for (String command : List.of("Erstelle Blumen gießen", "Benenne A in B um", "Ergänze bei A Milch", "Lösche A")) {
-            AssistantPrompt direct = prompt(command);
-            assertNull(direct.todayOverviewIfRequested());
-            direct.text();
-        }
+        review("Erstelle Blumen gießen", new JSONObject().put("neu", "Blumen gießen"));
+        review("Benenne A in B um", new JSONObject().put("ändern", "A").put("Titel", "B"));
+        review("Ergänze bei A Milch", new JSONObject().put("ändern", "A"), new JSONObject().put("Schritt", "Milch"));
+        review("Lösche A", new JSONObject().put("löschen", "A"));
         assertEquals(0, dayReads);
         assertTrue(prompt("Was steht heute noch an?").todayOverviewIfRequested().getString("message").contains("Anziehen"));
         assertEquals(1, dayReads);
 
         AssistantPrompt free = prompt("Wobei kannst du mir helfen?");
         assertTrue(free.text().contains("Bewegen: Anziehen"));
-        assertTrue(free.response(new JSONObject().put("heute", true), "p").getString("message").contains("Anziehen"));
+        assertTrue(free.response(new JSONObject().put("heute", true)).getString("message").contains("Anziehen"));
         assertEquals(2, dayReads);
     }
 
-    @Test public void dayAndCreateSkipAllCatalogQueries() throws Exception {
+    @Test public void answerPathRejectsMutations() throws Exception {
+        var question = prompt("Kannst du mir helfen?");
+        assertThrows(IllegalArgumentException.class, () -> question.response(new JSONObject().put("löschen", "Sport")));
+        assertFalse(AssistantPrompt.GRAMMAR.contains("löschen"));
+    }
+
+    @Test public void daySkipsAllCatalogQueries() throws Exception {
         lookup = new AssistantTaskLookup() {
             @Override public List<Name> candidates(String question, String latest) {
                 throw new AssertionError("Unexpected catalog search");
@@ -129,24 +144,24 @@ public class AssistantPromptTest {
             }
         };
         assertTrue(prompt("Was steht heute noch an?").todayOverviewIfRequested().getString("message").contains("Anziehen"));
-        assertTrue(prompt("Erstelle eine Aufgabe Blumen gießen").grammar().contains("root ::= \"{\" create"));
+        assertTrue(AssistantPrompt.GRAMMAR.contains("today | answer"));
     }
 
     @Test public void clarificationLoadsOnlyChosenDuplicateAndKeepsOriginalCommand() throws Exception {
         task("a", "Einkauf", 1);
         task("b", "Einkauf", 2);
         String question = "Benenne Einkauf in Wochenendeinkauf um.";
-        JSONObject rename = new JSONObject().put("umbenennen", "Einkauf").put("neuerTitel", "Wochenende");
-        String choices = prompt(question).response(rename, "p").getString("message");
-        assertTrue(choices.contains("#a") && choices.contains("#b"));
+        var review = review(question, new JSONObject().put("ändern", "Einkauf").put("Titel", "Wochenendeinkauf"));
+        var choices = review.getRows().get(0).getChoices();
+        assertTrue(choices.stream().anyMatch(x -> x.endsWith("#a")));
         assertTrue(loaded.isEmpty());
-        var clarified = new AssistantPrompt(List.of(msg("user", question), msg("assistant", choices),
-                msg("user", "#b")), this::readDay, lookup);
-        assertTrue(clarified.text().contains(question));
-        var op = clarified.response(rename, "p").getJSONObject("proposal").getJSONArray("operations").getJSONObject(0);
-        assertEquals("b", op.getString("taskId"));
-        assertEquals("Wochenendeinkauf", op.getJSONObject("definition").getString("title"));
-        assertEquals(64, op.getString("expectedFingerprint").length());
+        String choice = choices.stream().filter(x -> x.endsWith("#b")).findFirst().orElseThrow();
+        var clarified = interpreter().choose(review, 0, choice);
+        assertEquals(question, clarified.getRows().get(0).getSource());
+        var op = clarified.changeSet(DATE).operations.get(0);
+        assertEquals("b", op.taskId.value);
+        assertEquals("Wochenendeinkauf", op.definition.title);
+        assertEquals(64, op.expectedFingerprint.length());
         assertEquals(List.of(TaskId.of("b")), loaded);
     }
 
@@ -178,7 +193,7 @@ public class AssistantPromptTest {
     }
 
     @Test public void createLimitsOnlyNormalizedNewSteps() throws Exception {
-        List<String> titles = stepTitles(100);
+        List<String> titles = new ArrayList<>(java.util.Collections.nCopies(100, "A"));
         titles.set(0, "  " + "a".repeat(240) + "  ");
         titles.add("   ");
         var accepted = createProposal(titles);
@@ -187,7 +202,7 @@ public class AssistantPromptTest {
         assertTrue(createProposal(List.of()).steps.isEmpty());
         assertTrue(createProposal(List.of("", "   ")).steps.isEmpty());
 
-        assertThrows(IllegalArgumentException.class, () -> createProposal(stepTitles(101)));
+        assertThrows(IllegalArgumentException.class, () -> createProposal(java.util.Collections.nCopies(101, "A")));
         assertThrows(IllegalArgumentException.class, () -> createProposal(List.of("a".repeat(241))));
     }
 
@@ -202,15 +217,16 @@ public class AssistantPromptTest {
     }
 
     private TaskDefinition createProposal(List<String> titles) throws Exception {
-        JSONObject reply = prompt("Erstelle Aufgabe Neu").response(new JSONObject()
-                .put("anlegen", "Neu").put("schritte", new org.json.JSONArray(titles)), "p");
-        return new AgentJsonCodec().response(reply.toString()).proposal.operations.get(0).definition;
+        List<JSONObject> fields = new ArrayList<>();
+        fields.add(new JSONObject().put("neu", "Neu").put("Rhythmus", "einmalig"));
+        for (String title : titles) fields.add(new JSONObject().put("Schritt", title));
+        return review("Neu einmalig " + String.join(" ", titles), fields.toArray(new JSONObject[0]))
+                .changeSet(DATE).operations.get(0).definition;
     }
 
     private TaskDefinition appendProposal(String title) throws Exception {
-        JSONObject reply = prompt("Ergänze bei Routine einen Schritt").response(new JSONObject()
-                .put("ergänzen", "Routine").put("schritt", title), "p");
-        return new AgentJsonCodec().response(reply.toString()).proposal.operations.get(0).definition;
+        return review("Ergänze bei Routine " + title, new JSONObject().put("ändern", "Routine"),
+                new JSONObject().put("Schritt", title)).changeSet(DATE).operations.get(0).definition;
     }
 
     @Test public void largeExistingTaskCanBeRenamedAndExtendedAfterProposalPersistence() throws Exception {
@@ -244,8 +260,7 @@ public class AssistantPromptTest {
 
         AgentTaskSnapshot before = lookup.definition(id.value);
         String renameQuestion = "Benenne Routine in Neue Routine um";
-        JSONObject rename = prompt(renameQuestion).response(new JSONObject()
-                .put("umbenennen", "Routine").put("neuerTitel", "Neue Routine"), "rename");
+        var rename = review(renameQuestion, new JSONObject().put("ändern", "Routine").put("Titel", "Neue Routine"));
         persistAndConfirm(renameQuestion, rename, before);
         AgentTaskSnapshot renamed = lookup.definition(id.value);
         assertEquals(AgentJsonCodec.definition(before.definition).put("title", "Neue Routine").toString(),
@@ -254,8 +269,8 @@ public class AssistantPromptTest {
         assertEquals(xp, rewards.xp());
 
         String appendQuestion = "Ergänze bei Neue Routine Wasser trinken";
-        JSONObject append = prompt(appendQuestion).response(new JSONObject()
-                .put("ergänzen", "Neue Routine").put("schritt", "Wasser trinken"), "append");
+        var append = review(appendQuestion, new JSONObject().put("ändern", "Neue Routine"),
+                new JSONObject().put("Schritt", "Wasser trinken"));
         persistAndConfirm(appendQuestion, append, renamed);
         AgentTaskSnapshot appended = lookup.definition(id.value);
         assertEquals(102, appended.definition.steps.size());
@@ -273,16 +288,14 @@ public class AssistantPromptTest {
         assertEquals(xp, rewards.xp());
     }
 
-    private void persistAndConfirm(String question, JSONObject reply, AgentTaskSnapshot before) {
-        var codec = new AgentJsonCodec();
-        var turn = codec.response(reply.toString());
-        assertNotNull(turn.proposal);
-        assertEquals(before.fingerprint, turn.proposal.operations.get(0).expectedFingerprint);
-        String id = turn.proposal.id;
-        String payload = codec.proposal(turn.proposal);
+    private void persistAndConfirm(String question, AssistantReview reply, AgentTaskSnapshot before) {
+        var proposal = reply.changeSet(DATE);
+        assertEquals(before.fingerprint, proposal.operations.get(0).expectedFingerprint);
+        String id = proposal.id;
+        String payload = ReviewCodec.encode(reply);
         var store = new RoomAgentConversationStore(database, app.transactions);
         store.appendMessage(id + "-question", "user", question, 1);
-        assertNotNull(store.appendReply(id + "-question", id + "-reply", turn.message, id, payload, 2));
+        assertNotNull(store.appendReply(id + "-question", id + "-reply", reply.message(), id, payload, 2));
         var reloaded = new RoomAgentConversationStore(database, app.transactions);
         var pending = reloaded.pendingProposal();
         assertNotNull(pending);
@@ -292,14 +305,14 @@ public class AssistantPromptTest {
 
         reloaded.transact(() -> {
             assertEquals(AgentTaskChangeResult.Status.APPLIED,
-                    app.catalog.applyAgentTaskChangeSet.execute(codec.proposal(pending.payloadJson)).status);
+                    app.catalog.applyAgentTaskChangeSet.execute(ReviewCodec.decode(pending.payloadJson).changeSet(DATE)).status);
             assertTrue(reloaded.resolve(id, "APPLIED", 3));
             return null;
         });
         assertNull(reloaded.pendingProposal());
         assertEquals("APPLIED", reloaded.proposal(id).status);
         assertEquals(AgentTaskChangeResult.Status.APPLIED,
-                app.catalog.applyAgentTaskChangeSet.execute(codec.proposal(pending.payloadJson)).status);
+                app.catalog.applyAgentTaskChangeSet.execute(ReviewCodec.decode(pending.payloadJson).changeSet(DATE)).status);
     }
 
     private static List<String> stepTitles(int count) {
@@ -319,11 +332,8 @@ public class AssistantPromptTest {
 
     private void assertRenamePreservesDefinition(List<String> titles) throws Exception {
         AgentTaskSnapshot before = createRoutine(titles);
-        JSONObject reply = prompt("Benenne Routine in Neue Routine um").response(
-                new JSONObject().put("umbenennen", "Routine").put("neuerTitel", "Neue Routine"), "p");
-        assertTrue(reply.has("proposal"));
-        var proposal = new AgentJsonCodec().response(reply.toString()).proposal;
-        assertNotNull(proposal);
+        var proposal = review("Benenne Routine in Neue Routine um",
+                new JSONObject().put("ändern", "Routine").put("Titel", "Neue Routine")).changeSet(DATE);
         var operation = proposal.operations.get(0);
         assertEquals(before.id, operation.taskId);
         assertEquals(before.fingerprint, operation.expectedFingerprint);
@@ -334,11 +344,8 @@ public class AssistantPromptTest {
 
     private void assertAppendPreservesDefinition(List<String> titles) throws Exception {
         AgentTaskSnapshot before = createRoutine(titles);
-        JSONObject reply = prompt("Ergänze bei Routine Wasser trinken").response(
-                new JSONObject().put("ergänzen", "Routine").put("schritt", "Wasser trinken"), "p");
-        assertTrue(reply.has("proposal"));
-        var proposal = new AgentJsonCodec().response(reply.toString()).proposal;
-        assertNotNull(proposal);
+        var proposal = review("Ergänze bei Routine Wasser trinken", new JSONObject().put("ändern", "Routine"),
+                new JSONObject().put("Schritt", "Wasser trinken")).changeSet(DATE);
         var operation = proposal.operations.get(0);
         assertEquals(before.id, operation.taskId);
         assertEquals(before.fingerprint, operation.expectedFingerprint);

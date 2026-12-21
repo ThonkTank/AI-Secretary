@@ -143,7 +143,7 @@ public final class GraphFlowRuntimePersistenceTest {
         TaskId archived = save.execute(FlowEditorDraft.empty().rename("Archiv")
                 .addStep("Start", FlowDelayPolicy.fixed(0)).edit());
         String archivedId = candidate(archived, "Start");
-        repository.catalog.archiveOnce(archived);
+        repository.catalog.archiveOnce(List.of(archived));
 
         assertEquals(List.of(waiting), repository.catalog.dashboardExtras(DATE).stream().map(t -> t.id).toList());
         assertEquals(List.of(next), repository.flows.dueCandidates(DATE).stream().map(c -> c.id).toList());

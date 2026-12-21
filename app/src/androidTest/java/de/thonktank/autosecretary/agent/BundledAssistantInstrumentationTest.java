@@ -22,11 +22,29 @@ public class BundledAssistantInstrumentationTest {
         assertNull(today.proposal);
         assertTrue(today.message, today.message.contains("Brot"));
         long start = SystemClock.elapsedRealtime();
-        AgentJsonCodec.Turn create = ask(assistant, day, "Lege eine Aufgabe Staubsaugen an.");
+        var question = new AgentConversationStore.Message("q", 1, "user", "Lege eine Aufgabe Staubsaugen an.", 0);
+        var readings = new java.util.ArrayList<Integer>();
+        AssistantReview create = assistant.review(java.util.List.of(question), null,
+                new java.util.concurrent.atomic.AtomicBoolean(), new AgentInference.Progress() {
+                    @Override public void accept(Integer done, Integer total) { }
+                    @Override public void onInput(int percent) { readings.add(percent); }
+                });
         android.util.Log.i("BundledAssistantTest", "First model proposal incl. extraction in ms: "
                 + (SystemClock.elapsedRealtime() - start));
-        assertNotNull(create.message, create.proposal);
-        assertEquals("Staubsaugen", create.proposal.operations.get(0).definition.title);
+        assertNotNull(create);
+        assertFalse(readings.isEmpty());
+        assertEquals(100, (int) readings.get(readings.size() - 1));
+        assertEquals(1, create.getRows().size());
+        var row = create.getRows().get(0);
+        assertEquals("Staubsaugen", row.getDraft().title);
+        assertNull(row.getDraft().estimatedMinutes);
+        assertFalse(row.getQuestions().isEmpty());
+        if ("50".equals(InstrumentationRegistry.getArguments().getString("assistantParity"))) {
+            AssistantDeviceParity.run(context);
+        }
+        if ("true".equals(InstrumentationRegistry.getArguments().getString("assistantEveryday"))) {
+            AssistantDeviceParity.everyday(context);
+        }
     }
 
     private static AgentJsonCodec.Turn ask(AgentInference assistant, AssistantDay day, String text)

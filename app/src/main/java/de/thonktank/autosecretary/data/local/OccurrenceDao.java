@@ -14,6 +14,8 @@ public interface OccurrenceDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE) void insertOccurrence(OccurrenceEntity value);
     @Query("UPDATE occurrences SET state=:state, completedOn=:day WHERE id=:id")
     void updateOccurrenceState(String id, String state, String day);
+    @Query("UPDATE occurrences SET state='MISSED', completedOn=NULL WHERE state='OPEN' AND id IN (:ids)")
+    int markMissed(List<String> ids);
     @Query("UPDATE occurrences SET state=:state, completedOn=:day, kind='CONDITION', sourceKey=:source "
             + "WHERE id=:id")
     void harvestCondition(String id, String state, String day, String source);

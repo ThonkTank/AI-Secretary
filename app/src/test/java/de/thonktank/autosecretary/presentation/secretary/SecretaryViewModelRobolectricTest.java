@@ -288,8 +288,11 @@ public final class SecretaryViewModelRobolectricTest {
                 throw new AssertionError("Unexpected fallback");
             }
             public LocalDate today() { return DATE; }
+            public AssistantReview checkDuplicates(AssistantReview review) {
+                return interpreter.duplicates(review);
+            }
             public AssistantReview review(List<AgentConversationStore.Message> history, AssistantReview previous,
-                    java.util.concurrent.atomic.AtomicBoolean cancelled, java.util.function.BiConsumer<Integer,Integer> progress) {
+                    java.util.concurrent.atomic.AtomicBoolean cancelled, AgentInference.Progress progress) {
                 return interpreter.interpret(history.get(history.size() - 1).body, previous, cancelled, progress,
                         (prompt, grammar) -> previous == null
                                 ? "[{\"neu\":\"Yoga\",\"Rhythmus\":\"täglich\"},{\"löschen\":\"Alt\"}]"
@@ -324,14 +327,24 @@ public final class SecretaryViewModelRobolectricTest {
         owner.editReview(new ReviewEdit(first.getId(), 1, 1, ReviewEdit.Toggle.INSTANCE));
         awaitIdle();
         assertEquals(2, owner.state().getValue().review.getRevision());
+        app.catalog.definitions.create(TaskDefinition.basic("Yoga", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of()));
         owner.decideReview(first.getId(), 2, true);
+        awaitIdle();
+        var collision = owner.state().getValue().review;
+        assertEquals(3, collision.getRevision());
+        assertTrue(collision.getRows().get(0).getNeedsDecision());
+        assertEquals("PENDING", conversation.proposal(first.getId()).status);
+        assertEquals(2, app.catalog.loadTaskCatalog.execute().items.size());
+        owner.editReview(new ReviewEdit(first.getId(), 3, 0, ReviewEdit.KeepBoth.INSTANCE));
+        awaitIdle();
+        owner.decideReview(first.getId(), 4, true);
         awaitIdle();
         assertNull(owner.state().getValue().review);
         assertEquals("APPLIED", conversation.proposal(first.getId()).status);
         var items = app.catalog.loadTaskCatalog.execute().items;
-        assertEquals(1, items.size());
-        assertEquals("Yoga", items.get(0).task.title);
-        assertEquals(TaskSlot.EVENING, items.get(0).primarySlot());
+        assertEquals(2, items.size());
+        assertTrue(items.stream().allMatch(item -> item.task.title.equals("Yoga")));
+        assertTrue(items.stream().anyMatch(item -> item.primarySlot() == TaskSlot.EVENING));
     }
 
     @Test public void failedDecisionRollsBackTaskAndRemainsRetryable() throws Exception {

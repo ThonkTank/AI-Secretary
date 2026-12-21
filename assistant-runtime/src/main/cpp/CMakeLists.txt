@@ -27,8 +27,8 @@ if(ANDROID)
     set(CMAKE_CXX_FLAGS_DEBUG "-O3")
 endif()
 FetchContent_Declare(llama
-    URL https://codeload.github.com/ggml-org/llama.cpp/tar.gz/a7a98e0fffed794396b3fbad4dcdbbc184963645
-    URL_HASH SHA256=4d78e6aa4a9124b58dff994416525294fbab2990fe905a640d4cbd26bf563a31)
+    URL https://codeload.github.com/ggml-org/llama.cpp/tar.gz/7b923e60af99239b876f33c192b736623ab573cf
+    URL_HASH SHA256=f9de435f3b356d0be32198a3db551c100dcf2f6a4c85afb9c0f69a986a422fc0)
 FetchContent_MakeAvailable(llama)
 add_library(autosecretary_assistant SHARED inference.cpp)
 target_compile_features(autosecretary_assistant PRIVATE cxx_std_17)

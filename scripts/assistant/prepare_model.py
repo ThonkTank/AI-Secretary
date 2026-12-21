@@ -7,10 +7,10 @@ import sys
 import tempfile
 from urllib.request import urlopen
 
-NAME = "Qwen3-0.6B-Q8_0.gguf"
-REVISION = "23749fefcc72300e3a2ad315e1317431b06b590a"
-SHA256 = "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"
-URL = f"https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/{REVISION}/{NAME}?download=true"
+NAME = "Qwen3.5-0.8B-Q6_K.gguf"
+REVISION = "6ab461498e2023f6e3c1baea90a8f0fe38ab64d0"
+SHA256 = "8408c5c222111cec253682b49eece2a02ed641ded68490001ec4ee160e71098e"
+URL = f"https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/{REVISION}/{NAME}?download=true"
 
 
 def digest(path):
@@ -34,6 +34,7 @@ def stage(cache, target):
         finally:
             partial.unlink(missing_ok=True)
     target.mkdir(parents=True, exist_ok=True)
+    (target / "Qwen3-0.6B-Q8_0.gguf").unlink(missing_ok=True)
     shutil.copyfile(model, target / NAME)
 
 

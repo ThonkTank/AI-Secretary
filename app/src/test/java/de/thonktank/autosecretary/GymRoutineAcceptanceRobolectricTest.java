@@ -20,6 +20,7 @@ import android.widget.TextView;
 
 import androidx.test.core.app.ApplicationProvider;
 
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -42,22 +43,20 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
-import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider;
 import de.thonktank.autosecretary.presentation.DashboardTexts;
-import de.thonktank.autosecretary.testing.InMemoryExecutionRepository;
 
 /** User-value acceptance test from an authored routine to the rendered focus card. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
 public final class GymRoutineAcceptanceRobolectricTest {
+    @Rule public final ExecutionDatabase db = new ExecutionDatabase();
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 19);
 
     @Test public void authoredGymDetailsSurviveMaterializationAndReachTheFocusCard() {
         Context context = ApplicationProvider.getApplicationContext();
-        InMemoryExecutionRepository repository = new InMemoryExecutionRepository();
         FixedClock clock = new FixedClock();
-        SequenceIds ids = new SequenceIds();
+        var app = db.app(clock, new SequenceIds());
         List<TaskStepDefinition> steps = Arrays.asList(
                 step(0, "Beinpresse", StepAmountKind.SETS_REPS,
                         3, 12, null, "23kg, Sitz 5"),
@@ -71,10 +70,10 @@ public final class GymRoutineAcceptanceRobolectricTest {
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", steps);
 
-        repository.definitions(clock, ids).create(gym);
-        new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids).execute();
+        app.catalog.definitions.create(gym);
+        app.today.materializeDue.execute();
         TodayUiModel dashboard = DashboardTexts.projection(new AndroidUiTextProvider(context)).mapOverview(
-                repository.dashboard().execute(TODAY), TODAY);
+                app.today.loadDashboard.execute(TODAY), TODAY);
         FocusTaskUiModel focus = dashboard.openTasks.get(0).detail;
         assertTrue("The materialized gym routine must be selectable today", focus != null);
         assertEquals(4, focus.steps.size());
@@ -88,7 +87,7 @@ public final class GymRoutineAcceptanceRobolectricTest {
         assertEquals("ruhig atmen", focus.steps.get(3).note);
 
         FocusTaskView view = new FocusTaskView(context);
-        var execution = repository.execution(clock);
+        var execution = app.today;
         TodayActionSink actions = action -> {
             if (action instanceof TodayAction.SubmitRepetition submit) {
                 execution.steps.recordRepetitionResult(submit.stepId, 12);
@@ -107,13 +106,13 @@ public final class GymRoutineAcceptanceRobolectricTest {
                         && value.contains("Satz 1 ist aktuell")));
 
         for (int set = 0; set < 3; set++) {
-            FocusTaskUiModel current = dashboard(repository, clock, context).openTasks.get(0).detail;
+            FocusTaskUiModel current = dashboard(app, clock, context).openTasks.get(0).detail;
             view.bind(FocusCardTestModels.of(current,
                     DayPalette.at(clock.time(), DayPalette.Mode.LIGHT)), false, actions);
             assertTrue(firstDew(view).performClick());
         }
 
-        FocusTaskUiModel advanced = dashboard(repository, clock, context).openTasks.get(0).detail;
+        FocusTaskUiModel advanced = dashboard(app, clock, context).openTasks.get(0).detail;
         assertTrue(advanced.steps.get(0).isDone());
         assertEquals("Liegestütze", advanced.nextAction);
         view.bind(FocusCardTestModels.of(advanced,
@@ -126,7 +125,7 @@ public final class GymRoutineAcceptanceRobolectricTest {
 
         TextView rest = firstText(view, "Rest erledigen");
         assertTrue(rest.performClick());
-        FocusTaskUiModel completed = dashboard(repository, clock, context).openTasks.get(0).detail;
+        FocusTaskUiModel completed = dashboard(app, clock, context).openTasks.get(0).detail;
         assertEquals(0, completed.remainingSteps);
         assertTrue(completed.steps.stream().allMatch(FocusStepUiModel::isDone));
         view.bind(FocusCardTestModels.of(completed,
@@ -137,9 +136,8 @@ public final class GymRoutineAcceptanceRobolectricTest {
 
     @Test public void romanChairIsCleanAfterEightDistinctMachineStepsComplete() {
         Context context = ApplicationProvider.getApplicationContext();
-        InMemoryExecutionRepository repository = new InMemoryExecutionRepository();
         FixedClock clock = new FixedClock();
-        SequenceIds ids = new SequenceIds();
+        var app = db.app(clock, new SequenceIds());
         List<TaskStepDefinition> definitions = new ArrayList<>();
         for (int index = 0; index < 8; index++)
             definitions.add(de.thonktank.autosecretary.testing.StepTestFixtures.definition(
@@ -152,20 +150,19 @@ public final class GymRoutineAcceptanceRobolectricTest {
         TaskDefinition gym = new TaskDefinition("Gym", null, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", definitions);
-        repository.definitions(clock, ids).create(gym);
-        new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements,
-                repository.flows, repository.transactions, clock, ids).execute();
+        app.catalog.definitions.create(gym);
+        app.today.materializeDue.execute();
         List<de.thonktank.autosecretary.domain.model.OccurrenceStep> materialized =
-                repository.occurrenceSteps(repository.openOccurrences().get(0).id);
+                db.repository.steps.occurrenceSteps(db.repository.today.openOccurrences().get(0).id);
         for (int index = 0; index < 8; index++) {
             assertEquals("machine-" + index, materialized.get(index).sourceTemplateId);
             assertEquals((20 + index) + " kg, Sitz " + index, materialized.get(index).note);
-            repository.execution(clock).steps.toggleStep(materialized.get(index).id);
+            app.today.steps.toggleStep(materialized.get(index).id);
         }
         assertEquals("roman-chair", materialized.get(8).sourceTemplateId);
         assertEquals("", materialized.get(8).note);
 
-        TodayUiModel dashboard = dashboard(repository, clock, context);
+        TodayUiModel dashboard = dashboard(app, clock, context);
         FocusStepUiModel roman = dashboard.openTasks.get(0).detail.steps.stream()
                 .filter(value -> value.id.equals(materialized.get(8).id))
                 .findFirst().orElseThrow();
@@ -180,10 +177,10 @@ public final class GymRoutineAcceptanceRobolectricTest {
             assertFalse(visible.contains((20 + index) + " kg, Sitz " + index));
     }
 
-    private static TodayUiModel dashboard(InMemoryExecutionRepository repository, Clock clock,
+    private static TodayUiModel dashboard(ApplicationUseCaseComposition app, Clock clock,
                                            Context context) {
         return DashboardTexts.projection(new AndroidUiTextProvider(context)).mapOverview(
-                repository.dashboard().execute(clock.today()), clock.today());
+                app.today.loadDashboard.execute(clock.today()), clock.today());
     }
 
     private static TaskStepDefinition step(int position, String title, StepAmountKind kind,

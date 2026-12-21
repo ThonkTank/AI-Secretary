@@ -10,7 +10,7 @@ final class OccurrenceRollover {
     final DueDatePlanner.Plan calendar;
     final List<Occurrence> pending;
     final Map<TaskSlot, Slot> slots = new EnumMap<>(TaskSlot.class);
-    boolean hasOpen;
+    final boolean hasAccumulatedWork;
     boolean endedToday;
 
     OccurrenceRollover(DueDatePlanner.Plan calendar, LocalDate day, OpenWork open, List<Occurrence> history,
@@ -18,7 +18,7 @@ final class OccurrenceRollover {
         this.calendar = calendar;
         this.pending = pending;
         boolean collapse = calendar.task.missedOccurrenceMode == MissedOccurrenceMode.COLLAPSE;
-        hasOpen = !collapse && open.contains(calendar.task.id);
+        hasAccumulatedWork = !collapse && open.contains(calendar.task.id);
         for (Occurrence row : history) {
             boolean ended = row.state == OccurrenceState.ENDED_FOR_TODAY && day.equals(row.completedOn);
             endedToday |= ended;
@@ -26,10 +26,7 @@ final class OccurrenceRollover {
                 slots.computeIfAbsent(row.slot, ignored -> new Slot()).include(row, ended);
             }
         }
-        for (Slot slot : slots.values()) {
-            slot.resolve(day, held);
-            hasOpen |= slot.retained != null;
-        }
+        for (Slot slot : slots.values()) slot.resolve(day, held);
     }
 
     void requestSteps(List<String> carry, List<String> append) {
