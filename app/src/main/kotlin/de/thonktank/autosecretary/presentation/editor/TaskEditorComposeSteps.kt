@@ -239,7 +239,6 @@ internal fun EditorStepFields(
         }
     }
     if (showQuestion) Question(R.string.editor_frage_schritt, palette)
-    if (batch) Label(R.string.sheet_batch, palette)
     EditorInput(
         value = step.text,
         onValueChange = { onChange(EditorStepChange.title(it)) },

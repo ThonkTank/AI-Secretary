@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -79,7 +80,10 @@ internal fun ColumnScope.TaskSheet(
                 Row(Modifier.fillMaxWidth().testTag("task-editor:details").clickable(role = Role.Button) {
                     if (details) summary() else onAction(TaskEditorAction.navigate(EditorUiState.Page.TITLE, true))
                 }.heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                    if (details) {
+                        EditorText(stringResource(R.string.field_title_label), Color.argb(palette.muted), 18,
+                            Modifier.weight(1f), italic = true)
+                    } else Column(Modifier.weight(1f)) {
                         EditorText(draft.title.ifBlank { stringResource(R.string.field_title_hint) },
                             Color.argb(palette.ink), 28, maxLines = 3)
                         val meta = buildList {
@@ -119,12 +123,24 @@ internal fun ColumnScope.TaskSheet(
                 }
                 @Composable
                 fun Fields(step: EditorStepState) {
-                    var top by remember { mutableStateOf<Float?>(null) }
-                    LaunchedEffect(step.id, top != null) {
-                        top?.let { scroll.scrollTo((scroll.value + it - drag.viewportTop).roundToInt()) }
+                    var target by remember(step.id) { mutableStateOf<Int?>(null) }
+                    target?.let { position ->
+                        LaunchedEffect(step.id) { scroll.scrollTo(position) }
                     }
-                    Column(Modifier.fillMaxWidth().onGloballyPositioned { top = it.positionInRoot().y }
+                    Column(Modifier.fillMaxWidth().onGloballyPositioned {
+                        // Capture once, before scrolling changes the form's position in the viewport.
+                        if (target == null) target = (scroll.value + it.positionInRoot().y - drag.viewportTop).roundToInt()
+                    }
                         .background(Color.argb(palette.leaf2), RoundedCornerShape(18.dp)).padding(12.dp)) {
+                        if (nav.addingSteps) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            EditorText(stringResource(R.string.sheet_batch), Color.argb(palette.muted), 16,
+                                Modifier.weight(1f), italic = true)
+                            if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) {
+                                EditorButton(stringResource(R.string.sheet_apply), palette,
+                                    { onAction(TaskEditorAction.applyStepDetail()) },
+                                    Modifier.testTag("sheet:add-names"))
+                            }
+                        }
                         EditorStepFields(step, !once, palette, layout, state.feedback.issues,
                             requestInitialFocus = nav.addingSteps, multilineNote = true,
                             showQuestion = false, batch = nav.addingSteps,
