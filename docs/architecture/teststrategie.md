@@ -30,7 +30,7 @@ ihren Dialog unverändert lassen.
 
 | Risiko | Ausführbarer Nachweis |
 | --- | --- |
-| Falsche Fachregel, Identität oder Buchung | JVM-Tests im verantwortlichen Kernmodul. Beim Korrigieren, Ernten und Undo zählen Ergebnisse und Ledgerbuchungen. |
+| Falsche Fachregel, Identität oder Berechnung | JVM-Tests im Kernmodul prüfen etwa Zustandsübergänge, Planungsregeln und Buchungssalden. |
 | Inkonsistente Daten oder Wachstum einer Abfrage | Room-Integration mit realen DAOs und Transaktionen. Tests variieren Datenmenge, prüfen gelesene Reihen, Rollback und das Wiederholen desselben Auftrags. |
 | Fehler im Bildschirmzustand | Robolectric prüft Aktion, Speichern, Fehler und Wiederherstellung über den öffentlichen Einstieg. Eine kompilierbare Modulgrenze schützt den Android-freien Kern. |
 | Abweichung in Layout oder Darstellung | Goldens prüfen die gerenderte Oberfläche. Die abgedeckten visuellen Risiken stehen im [Golden-Register](../../app/src/test/resources/golden-risks.tsv). Die Sollbilder sind versioniert. |
@@ -39,6 +39,19 @@ ihren Dialog unverändert lassen.
 | Verlust bestehender Daten beim Update | Der [Releasevertrag](../releasing.md) bindet Quell-APK, Schema und Kandidat. Neuinstallation und Update prüfen verschiedene Einstiegspfade. |
 
 ### Fachbefehle mit Room prüfen
+
+Für Abläufe über mehrere Befehle öffnet die JUnit-Regel
+[ExecutionDatabase](../../app/src/test/java/de/thonktank/autosecretary/ExecutionDatabase.java)
+pro Test eine leere Room-Datenbank im Arbeitsspeicher. So prüfen Planung,
+Schrittfortschritt, Ernte und Undo die tatsächlich gespeicherten Werte, auch
+nach einem Rollback. Für einzelne Regeln ohne Datenbank bleibt der schnelle
+JVM-Test im Kernmodul der Einstieg.
+
+```bash
+./gradlew :core-domain:test --tests '*CompletionArchitectureTest' --tests '*RewardLedgerTest' --tests '*LoadTaskCatalogTest'
+./gradlew :app:testInstrumentationUnitTest --tests '*CompletionRoomTest' --tests '*TodayStepExecutionTest' \
+  --tests '*ScheduleAwareComboDecayTest' --tests '*TaskEditorWriteOwnershipTest' --tests '*GymRoutineAcceptanceRobolectricTest'
+```
 
 Die Tests beziehen Katalog, Tagesansicht und Abläufe aus derselben
 [ApplicationUseCaseComposition](../../app/src/main/java/de/thonktank/autosecretary/ApplicationUseCaseComposition.java)
