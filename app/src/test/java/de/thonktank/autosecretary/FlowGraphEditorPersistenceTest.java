@@ -24,6 +24,7 @@ import org.robolectric.annotation.Config;
 @Config(sdk = 35)
 public final class FlowGraphEditorPersistenceTest {
     private AppDatabase database;
+    private final RoomTrace trace = RoomTrace.scoped();
     private SupportSQLiteDatabase sql;
     private RoomRepositoryFixture repository;
     private FlowGraphDefinitionRepository graphs;
@@ -36,7 +37,7 @@ public final class FlowGraphEditorPersistenceTest {
 
     @Before public void setUp() {
         Context context = ApplicationProvider.getApplicationContext();
-        database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries().build();
+        database = Room.inMemoryDatabaseBuilder(context, AppDatabase.class).allowMainThreadQueries().setQueryCallback(trace, Runnable::run).build();
         sql = database.getOpenHelper().getWritableDatabase();
         repository = new RoomRepositoryFixture(database);
         graphs = repository.graphDefinitions;
@@ -125,7 +126,7 @@ public final class FlowGraphEditorPersistenceTest {
         assertEquals(List.of(new FlowGraphDefinition.Lease(lease.persistedId, lease.resourceKey,
                 keys.get(0), keys.get(2), 2, false)), saved.leases);
         sql.execSQL("DELETE FROM writes");
-        save.execute(draft.withGraph(fork).withCapacities(FlowEditorCapacities.empty()).edit());
+        save.execute(FlowEditorDraft.from(load.execute(id)).withCapacities(FlowEditorCapacities.empty()).edit());
         assertEquals("step_resource_leases DELETE", writes());
         assertTrue(load.execute(id).definition.leases.isEmpty());
     }
@@ -138,7 +139,7 @@ public final class FlowGraphEditorPersistenceTest {
         var changed = draft.capacities.updateLease(lease.key, lease.resourceKey, keep, keep, 1);
         var reduced = new FlowEditorDraft(id.value, draft.name, List.of(draft.steps.get(0)),
                 draft.graph.remove(draft.steps.get(1).id), Collections.singletonMap(keep, draft.waits.get(keep)),
-                changed, draft.releaseAfterWait, draft.nextIdentity);
+                changed, draft.releaseAfterWait, draft.nextIdentity).withBaseline(draft.baseline);
         save.execute(reduced.edit());
         var saved = load.execute(id).definition;
         assertEquals(List.of(keep), saved.graph.stepIds);
@@ -417,6 +418,82 @@ public final class FlowGraphEditorPersistenceTest {
         repository.catalog.deleteTask(first);
         assertEquals(first, composition().flows.saveGraph.execute(input, "one-save-attempt"));
         assertTrue(repository.catalog.allTasks().isEmpty());
+    }
+
+    @Test public void anOlderGraphEditorCannotReplaceAnotherEditorsCommittedStructure() {
+        TaskId id = save.execute(twoSteps().edit());
+        var older = FlowEditorDraft.from(load.execute(id));
+        save.execute(FlowEditorDraft.from(load.execute(id)).appendStep("Neu", FlowDelayPolicy.fixed(0)).edit());
+        trackDefinitionWrites();
+        assertThrows(IllegalArgumentException.class,
+                () -> save.execute(older.rename("Alter Entwurf").edit(), "stale-graph"));
+        assertEquals("", writes());
+        assertEquals(3, load.execute(id).steps.size());
+        assertEquals("Ablauf", load.execute(id).task.title);
+        assertEquals("0", scalar("SELECT COUNT(*) FROM flow_editor_saves WHERE requestKey='stale-graph'"));
+    }
+
+    @Test public void aDirectStepRenameSurvivesSavingAnOlderGraphEditor() {
+        TaskId id = save.execute(twoSteps().edit());
+        var older = FlowEditorDraft.from(load.execute(id));
+        var step = repository.stepTemplates.templates(id).get(0);
+        repository.stepTemplates.updateTemplates(List.of(new TaskStepTemplate(step.id, id, step.position,
+                "Direkt geändert", step.weekdayMask, step.intervalDays, step.prescription, step.note, step.activationKind)));
+        trackDefinitionWrites();
+        assertThrows(IllegalArgumentException.class, () -> save.execute(older.rename("Alt").edit()));
+        assertEquals("", writes());
+        assertEquals("Direkt geändert", load.execute(id).steps.get(0).text);
+    }
+
+    @Test public void aResourceEditFromAnotherFlowCannotBeOverwrittenByAnOlderNewFlow() {
+        repository.putCapacityResource(new CapacityResource("shared", "Gemeinsam", 3));
+        var older = FlowEditorDraft.from(load.execute(null)).rename("Neu").addStep("Start", FlowDelayPolicy.fixed(0));
+        var changed = older.withCapacities(older.capacities.updateResource("shared", "Alter Wunsch", 4));
+        repository.putCapacityResource(new CapacityResource("shared", "Neuer Stand", 5));
+        trackDefinitionWrites();
+        assertThrows(IllegalArgumentException.class, () -> save.execute(changed.edit(), "stale-resource"));
+        assertEquals("", writes());
+        assertTrue(repository.catalog.allTasks().isEmpty());
+        assertEquals("Neuer Stand", repository.findCapacityResource("shared").name);
+        assertEquals(5, repository.findCapacityResource("shared").capacity);
+    }
+
+    @Test public void aCommittedSaveReceiptWinsAfterAnotherEditorChangesTheGraph() {
+        TaskId id = save.execute(twoSteps().edit());
+        var first = FlowEditorDraft.from(load.execute(id)).rename("Erster Stand").edit();
+        save.execute(first, "committed");
+        save.execute(FlowEditorDraft.from(load.execute(id)).rename("Zweiter Stand").edit());
+        trackDefinitionWrites();
+        assertEquals(id, composition().flows.saveGraph.execute(first, "committed"));
+        assertEquals("", writes());
+        assertEquals("Zweiter Stand", load.execute(id).task.title);
+    }
+
+    @Test public void renameReadCostDoesNotGrowWithGraphSize() {
+        for (int count : List.of(2, 100)) {
+            var draft = FlowEditorDraft.empty().rename("Messung " + count);
+            for (int i = 0; i < count; i++) draft = draft.appendStep("Schritt " + i, FlowDelayPolicy.fixed(0));
+            TaskId id = save.execute(draft.edit());
+            var edit = FlowEditorDraft.from(load.execute(id)).rename("Umbenannt " + count).edit();
+            trace.run(() -> save.execute(edit));
+            System.out.println("FLOW_SAVE_METRIC steps=" + count + " reads=" + trace.reads().size()
+                    + " taskWrites=" + trace.writesTo("tasks").size());
+            assertTrue("Reads must stay bounded independent of graph size", trace.reads().size() <= 10);
+            assertEquals(1, trace.writesTo("tasks").size());
+        }
+    }
+
+    @Test public void legacyDraftCannotAcquireAFreshBaselineButCommittedReceiptStillRecovers() {
+        TaskId id = save.execute(twoSteps().edit());
+        var loaded = FlowEditorDraft.from(load.execute(id));
+        var saved = loaded.rename("Gespeichert");
+        save.execute(saved.edit(), "legacy-committed");
+        var legacy = saved.withBaseline(null);
+        assertEquals(id, composition().flows.saveGraph.execute(legacy.edit(), "legacy-committed"));
+        trackDefinitionWrites();
+        assertThrows(IllegalArgumentException.class, () -> save.execute(legacy.rename("Unbekannt").edit()));
+        assertEquals("", writes());
+        assertEquals("Gespeichert", load.execute(id).task.title);
     }
 
     private ApplicationUseCaseComposition composition() {

@@ -55,7 +55,7 @@ public final class StepFlowRuntimeRobolectricTest {
                 de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());
         useCases.catalog.definitions.create(laundryTask());
         task = repository.catalog.allTasks().get(0);
-        useCases.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 3));
+        useCases.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 3, repository));
         assertTrue(useCases.today.materializeDue.execute());
     }
 
