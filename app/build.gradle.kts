@@ -156,6 +156,9 @@ android {
     }
 
     sourceSets {
+        listOf("test", "androidTest").forEach {
+            getByName(it).kotlin.directories.add("src/assistantTest/kotlin")
+        }
         // The test target uses the product renderer plus debug-only harnesses without shrinking.
         getByName("instrumentation").setRoot("src/debug")
         listOf("debug", "instrumentation", "cardBenchmark").forEach { name ->

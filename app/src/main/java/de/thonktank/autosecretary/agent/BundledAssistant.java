@@ -7,7 +7,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import de.thonktank.autosecretary.Clock;
@@ -18,8 +17,8 @@ import org.json.JSONObject;
 
 /** All model and conversation data are read from the installed application or its private storage. */
 public final class BundledAssistant implements AgentInference {
-    private static final String MODEL = "Qwen3-0.6B-Q8_0.gguf";
-    private static final long MODEL_BYTES = 639446688L;
+    private static final String MODEL = "Qwen3.5-0.8B-Q6_K.gguf";
+    private static final long MODEL_BYTES = 639029504L;
     private final Context app;
 
     private final AssistantTaskLookup tasks;
@@ -66,13 +65,18 @@ public final class BundledAssistant implements AgentInference {
         }
     }
 
-    @Override public synchronized String turn(List<AgentConversationStore.Message> history, Supplier<AssistantDay> day) throws IOException {
+    @Override public String turn(List<AgentConversationStore.Message> history, Supplier<AssistantDay> day) throws IOException {
+        return answer(history, day, new AtomicBoolean());
+    }
+
+    @Override public synchronized String answer(List<AgentConversationStore.Message> history, Supplier<AssistantDay> day,
+                                                AtomicBoolean cancelled) throws IOException {
         try {
             AssistantPrompt prompt = new AssistantPrompt(history, day, tasks);
             JSONObject today = prompt.todayOverviewIfRequested();
             if (today != null) return today.toString();
-            String output = NativeInference.reply(modelFile(new AtomicBoolean()).getPath(), prompt.text(), prompt.grammar());
-            return prompt.response(new JSONObject(output), UUID.randomUUID().toString()).toString();
+            String output = NativeInference.reply(modelFile(cancelled).getPath(), prompt.text(), AssistantPrompt.GRAMMAR, cancelled);
+            return prompt.response(new JSONObject(output)).toString();
         } catch (IllegalStateException inferenceFailed) {
             throw new IOException(inferenceFailed.getMessage(), inferenceFailed);
         } catch (JSONException invalid) {
@@ -99,6 +103,8 @@ public final class BundledAssistant implements AgentInference {
             }
             if (count != MODEL_BYTES) throw new IOException("Das installierte Modell ist unvollständig.");
             model.finishWrite(destination);
+            // The previous private copy is a reproducible cache. Retire it only after successful extraction.
+            new AtomicFile(new File(app.getNoBackupFilesDir(), "Qwen3-0.6B-Q8_0.gguf")).delete();
         } catch (IOException | RuntimeException failure) {
             model.failWrite(destination);
             throw failure;
