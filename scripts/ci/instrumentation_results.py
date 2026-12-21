@@ -37,12 +37,6 @@ def selectors(selection: str) -> tuple[str, ...]:
     return values
 
 
-# The two install phases belong to the independently signed upgrade gate.
-SIGNED_UPGRADE_EXCLUSIONS = {
-    "de.thonktank.autosecretary.UpgradePersistenceTest": {
-        "seedPreviousVersion", "currentVersionStartsAndReadsPreviousData",
-    },
-}
 TEST_ANNOTATION = re.compile(r"(?m)^[ \t]*@Test\b")
 TEST_METHOD = re.compile(
     r"(?m)^[ \t]*@Test\b(?:\([^)]*\))?"
@@ -75,11 +69,6 @@ def inventory(root: Path) -> tuple[str, ...]:
         if package is None or re.search(r"\bclass\s+" + re.escape(path.stem) + r"\b", source) is None:
             raise ValueError(f"Cannot bind native test class: {path}")
         name = f"{package.group(1)}.{path.stem}"
-        excluded = SIGNED_UPGRADE_EXCLUSIONS.get(name)
-        if excluded is not None:
-            if set(methods) != excluded:
-                raise ValueError(f"An excluded test class changed: {name}")
-            continue
         identities.extend(f"{name}#{method}" for method in methods)
     if not identities or len(set(identities)) != len(identities):
         raise ValueError("Native inventory is empty or contains duplicate identities")

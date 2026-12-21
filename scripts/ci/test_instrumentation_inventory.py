@@ -53,15 +53,29 @@ class {name} {{
             with self.subTest(selector=selector), self.assertRaises(ValueError):
                 class_inventory(self.sources, selector)
 
-    def test_inventory_does_not_silently_exclude_new_upgrade_methods(self):
+    def test_every_method_of_former_upgrade_adapter_is_regular_evidence(self):
         self.source("UpgradePersistenceTest.java", """package de.thonktank.autosecretary;
 class UpgradePersistenceTest {
     @Test public void seedPreviousVersion() {}
     @Test public void currentVersionStartsAndReadsPreviousData() {}
     @Test public void newContract() {}
 }""")
-        with self.assertRaisesRegex(ValueError, "excluded test class changed"):
-            inventory(self.sources)
+        prefix = "de.thonktank.autosecretary.UpgradePersistenceTest#"
+        methods = tuple(prefix + method for method in (
+            "currentVersionStartsAndReadsPreviousData", "newContract", "seedPreviousVersion"))
+        self.assertEqual(methods, inventory(self.sources))
+        self.assertEqual(methods, class_inventory(
+            self.sources, "de.thonktank.autosecretary.UpgradePersistenceTest"))
+        cases = [f'<testcase classname="{name.split("#")[0]}" name="{name.split("#")[1]}"/>'
+                 for name in methods]
+        for body in (cases[:-1], cases + [cases[0]],
+                     cases[:1] + [cases[1].replace("/>", "><skipped/></testcase>")] + cases[2:]):
+            with self.subTest(body=body):
+                (self.results / "TEST.xml").write_text("<testsuite>" + "".join(body) + "</testsuite>")
+                with self.assertRaises(ValueError):
+                    verify(self.results, ",".join(methods), "37.0", exact=True)
+        (self.results / "TEST.xml").write_text("<testsuite>" + "".join(cases) + "</testsuite>")
+        self.assertEqual(3, verify(self.results, ",".join(methods), "37.0", exact=True)["executed"])
 
     def test_exact_junit_rejects_missing_extra_and_skipped_methods(self):
         selection = "example.EditorTest#edit,example.EditorTest#restore"

@@ -9,7 +9,6 @@ results_dir="${INSTRUMENTATION_RESULTS_DIR:-app/build/outputs/androidTest-result
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 test_class="${INSTRUMENTATION_TEST_CLASS:-}"
 expected_selection="$test_class"
-runner_exclusions=()
 exact_evidence=()
 complete_class="${INSTRUMENTATION_COMPLETE_CLASS:-false}"
 if [ "${INSTRUMENTATION_FULL_SUITE:-false}" = true ]; then
@@ -20,8 +19,6 @@ if [ "${INSTRUMENTATION_FULL_SUITE:-false}" = true ]; then
   expected_selection=$(python3 "$script_dir/instrumentation_results.py" inventory \
     --source-root "$script_dir/../../app/src/androidTest") || exit 45
   exact_evidence=(--exact)
-  # The legacy two-phase upgrade adapter is not a regular test; the signed gate runs separately.
-  runner_exclusions=(-Pandroid.testInstrumentationRunnerArguments.notClass=de.thonktank.autosecretary.UpgradePersistenceTest)
 elif [ "$complete_class" = true ]; then
   expected_selection=$(python3 "$script_dir/instrumentation_results.py" inventory \
     --source-root "$script_dir/../../app/src/androidTest" --test-class "$test_class") || exit 45
@@ -41,7 +38,6 @@ gradle_arguments=(connectedInstrumentationAndroidTest --rerun --stacktrace)
 if [ -n "$test_class" ]; then
   gradle_arguments+=("-Pandroid.testInstrumentationRunnerArguments.class=$test_class")
 fi
-gradle_arguments+=("${runner_exclusions[@]}")
 if [ "${INSTRUMENTATION_RERUN_TASKS:-false}" = true ]; then
   gradle_arguments+=(--rerun-tasks)
 fi

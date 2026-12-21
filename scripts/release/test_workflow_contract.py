@@ -518,7 +518,6 @@ class WorkflowContractTest(unittest.TestCase):
                        "StepQuickEditInstrumentationTest", "StepNoteDialogInstrumentationTest",
                        "TodayInteractionInstrumentationTest"):
             self.assertTrue(any(f".{family}#" in name for name in selected), family)
-        self.assertFalse(any(".UpgradePersistenceTest#" in name for name in selected))
         self.assertIn("inventory", INSTRUMENTATION_RUNNER)
         self.assertIn("--exact", INSTRUMENTATION_RUNNER)
         self.assertIn('--selection "$expected_selection"', INSTRUMENTATION_RUNNER)

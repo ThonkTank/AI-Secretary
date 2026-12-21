@@ -106,9 +106,9 @@ keinen zusätzlichen manuellen Freigabeschritt nach einer vollständig grünen V
 
 Policy 5 behält die verbindliche Soak-Bindung aus Policy 4 bei und verlangt unabhängige
 Runner-Discovery für die reguläre Vollsuite. Die Quellinventur liefert nur das exakte
-Methodensoll, nicht den positiven Ausführungsfilter. Der bisherige UpgradePersistenceTest-
-Adapter ist als einzige Klasse negativ selektiert; die beiden signierten Upgrade-Prüfungen
-laufen separat über UpgradeProbeInstrumentation. In jeder der fünf Soak-Wiederholungen
+Methodensoll, nicht den Ausführungsfilter. Alle regulären JUnit-Methoden gehören zur
+Vollsuite; sie benötigt keine Klassenausschlüsse. Die signierten Upgrade-Prüfungen
+laufen ausschließlich über UpgradeProbeInstrumentation. In jeder der fünf Soak-Wiederholungen
 wird die Zielklasse als Klasse selektiert und ihr vollständiges Methodensoll separat mit
 frischem XML abgeglichen. Zusätzliche, fehlende, doppelte, übersprungene oder rote Methoden
 blockieren den Pflichtnachweis. Bewusst partielle direkte Diagnoseaufrufe behalten ihre
