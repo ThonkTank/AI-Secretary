@@ -359,6 +359,26 @@ public final class CompletionInMemoryTest {
         assertEquals(12, dashboard.tasks.get(0).steps.size());
     }
 
+    @Test public void aCarryKeepsOnlyItsOwnOneOffOpenInASharedBatch() {
+        var once = TaskDefinition.basic("Einmalig", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of());
+        var carried = TaskId.of("carried");
+        var spent = TaskId.of("spent");
+        var yesterday = TODAY.minusDays(1);
+        for (var id : List.of(carried, spent)) {
+            repository.insertTask(Task.create(id, once, yesterday, 1).afterPlanning(null, 1));
+            repository.insertScheduleEntries(List.of(new TaskScheduleEntry(id.value, id, TaskSlot.MORNING, 1)));
+        }
+        repository.insertOccurrence(new Occurrence("old", carried, yesterday, OccurrenceState.OPEN, 1, null));
+        var plan = new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements,
+                repository.flows, repository.transactions, clock, this::nextId);
+        assertTrue(plan.execute());
+        assertFalse(repository.findTask(carried).archived);
+        assertTrue(repository.findTask(spent).archived);
+        assertEquals(OccurrenceState.MISSED, repository.findOccurrence("old").state);
+        assertEquals(TODAY, repository.openOccurrence(carried).scheduledOn);
+        assertFalse(plan.execute());
+    }
+
     @Test public void endDayWithZeroXpReopensAndCarriesAnUnfinishedOneOffExactlyOnce() {
         create("Anrufen", TaskSlot.MORNING, Recurrence.ONCE, List.of(), false, "");
         var plan = new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements,

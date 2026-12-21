@@ -73,14 +73,14 @@ import java.lang.reflect.Proxy;
  * focused schedule/step doubles and cannot reach this aggregate by accident.
  */
 public final class InMemoryExecutionRepository implements OccurrenceRepository, RewardRepository, ComboDecayRepository,
-        CatalogReader, CompletionCatalog, DefinitionCatalog, PlanningCatalog, ExecutionStepRepository {
+        CatalogReader, CompletionCatalog, DefinitionCatalog, PlanningCatalog, ExecutionStepRepository, TransactionRunner {
     public final ExecutionStepRepository steps = this;
     public final StepTemplateRepository stepTemplates = adapter(StepTemplateRepository.class);
     public final OccurrenceRepository today = this;
     public final RewardRepository rewards = this;
     public final TodayPlacementRepository placements = adapter(TodayPlacementRepository.class);
     public final FlowOfferRepository flows = adapter(FlowOfferRepository.class);
-    public final TransactionRunner transactions = adapter(TransactionRunner.class);
+    public final TransactionRunner transactions = this;
     private Map<TaskId, Task> tasks = new LinkedHashMap<>();
     private Map<String, TaskStepTemplate> templates = new LinkedHashMap<>();
     private Map<String, TaskScheduleEntry> schedule = new LinkedHashMap<>();
@@ -147,15 +147,7 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
     // This fixture does not support deferrals. Room tests exercise persisted markers.
     public Set<String> preservedOccurrenceIds() { return java.util.Collections.emptySet(); }
 
-    public void trackOccurrences(List<String> ids) { }
-
-    public void trackExecution(TransactionRunner.Owner owner, String id) { }
-
-    public <T> T inExecutionTransaction(TransactionRunner.Owner owner, String id, TransactionRunner.Transaction<T> operation) {
-        return inTransaction(operation);
-    }
-
-    public synchronized <T> T inTransaction(TransactionRunner.Transaction<T> operation) {
+    @Override public synchronized <T> T inTransaction(TransactionRunner.Transaction<T> operation) {
         Snapshot before = snapshot();
         try {
             return operation.execute();
