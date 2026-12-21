@@ -1,6 +1,6 @@
 # Teststrategie
 
-Die [Architekturkarte](architecture-map.md#featurepfade) ordnet fachlichen Vorgängen gezielte Testbefehle zu. Für Änderungen am bestehenden Bestand ist der signierte Übergang von der unterstützten Installation Teil des Releasevertrags.
+Die [Architekturkarte](architecture-map.md#featurepfade) ordnet fachlichen Vorgängen Verhaltenstests als Einstieg zu. Für Änderungen am bestehenden Bestand ist der signierte Übergang von der unterstützten Installation Teil des Releasevertrags.
 
 ## Schrittregeln prüfen
 
@@ -25,6 +25,16 @@ ihren Dialog unverändert lassen.
 ./gradlew :app:testInstrumentationUnitTest \
   --tests '*PresentationStateRobolectricTest.acknowledgedRestoredRequestCannotConfirmAnotherDeletionAfterSecondRestore'
 ```
+
+## Zuständigkeit der Prüfungen
+
+Runnerverhalten wird durch Ausführung der echten Skripte mit kontrollierten externen
+Werkzeugen geprüft: `test_quality_runners.py`, `test_instrumentation_runner.py` und
+`test_upgrade_runner.py` besitzen Aufgabenwahl, Ergebnisnachweise und Fehlerweitergabe.
+`test_workflow_contract.py` sichert deren Verdrahtung in GitHub Actions sowie noch nicht
+ausführbar ersetzte Paket-, SDK-, Probe- und Soak-Verträge. Für die drei ausgeführten Runner
+führt er keine zweite Prüfung ihrer Quelltextform. Ein neuer Schutz gehört an die Grenze,
+an der ein falsches Verhalten beobachtbar wird. Fake-ADB-Nachweise ersetzen keinen Gerätelauf.
 
 ## Testschichten
 

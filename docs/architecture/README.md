@@ -1,7 +1,7 @@
 # Architekturentscheidungen
 
 Die [Architekturkarte](architecture-map.md) führt zu Modulgrenzen, Zustandsbesitzern und
-Persistenz im Code. Die Karte und die verlinkten Einstiegstests beschreiben den heutigen Stand. Die datierten Entscheidungen erklären seine Entstehung. Für Daten- und Releasegrenzen gilt der [aktuelle Vertrag](../releasing.md).
+Persistenz im Code. Die Karte nennt die heutigen Besitzer; die verlinkten Verhaltenstests prüfen ihre Verträge. Die datierten Entscheidungen erklären seine Entstehung. Für Daten- und Releasegrenzen gilt der [aktuelle Vertrag](../releasing.md).
 
 - [Schrittregeln für Mengen, XP und Tageswechsel](adr-025-mengenbasierte-schritt-rewards.md)
 - [Dialogzustand in Heute](architecture-map.md#dialogzustand-in-heute)
@@ -56,3 +56,10 @@ Persistenz im Code. Die Karte und die verlinkten Einstiegstests beschreiben den 
 - Die UI-Technik für eine Änderung einordnen: [Wahl der Oberfläche](architecture-map.md#wahl-der-oberfläche).
 
 [Frühere Geräteabnahmen und Messungen](https://github.com/ThonkTank/AI-Secretary/tree/7a677c7ee729de8b889d517699f1681bafc06604/docs) gehören zum jeweiligen Quellstand.
+
+Einmalige Strukturmessungen bleiben beim geprüften Quellstand:
+[Ablaufübergänge (#654)](https://github.com/ThonkTank/AI-Secretary/blob/9bada1771ea9055ffab53bc9fd725b82a7dfb766/docs/architecture/flow-transition-working-state.md),
+[Kandidatenvergleich und Editor (#658)](https://github.com/ThonkTank/AI-Secretary/blob/c2fb8519752dfc1dc7ba38ddcc32e008d4756c7a/docs/architecture/structure-review-2026-12-21.md),
+[Editor-Messung (#658)](https://github.com/ThonkTank/AI-Secretary/blob/c2fb8519752dfc1dc7ba38ddcc32e008d4756c7a/docs/architecture/task-draft-snapshot-measurement.md),
+[Assistentenantworten (#660)](https://github.com/ThonkTank/AI-Secretary/blob/ac5d6c7c76b021af4ffa2a47aa9467e1a4eaaca4/docs/architecture/assistant-answer-contract-review.md).
+Die dort referenzierten Versuchsprogramme gehören jeweils zu diesem Stand.

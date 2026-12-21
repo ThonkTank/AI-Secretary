@@ -103,6 +103,20 @@ class InstrumentationRunnerTest(unittest.TestCase):
             self.assertIn("gradle_exit_code=0", report.read_text())
             self.assertIn("exit_code=31", report.read_text())
 
+    def test_default_wrapper_executes_the_native_task_with_fresh_results(self):
+        with tempfile.TemporaryDirectory() as directory:
+            temporary = pathlib.Path(directory)
+            self._executable(temporary / "gradlew", '#!/bin/sh\n'
+                             'printf "%s\\n" "$@" > gradle-arguments\nexit 23\n')
+            self._executable(temporary / "adb", "#!/bin/sh\nexit 0\n")
+            environment = {**os.environ, "PATH": str(temporary) + os.pathsep + os.environ["PATH"]}
+            environment.pop("INSTRUMENTATION_GRADLE_EXECUTABLE", None)
+            result = subprocess.run([str(RUNNER)], cwd=temporary, env=environment,
+                                    capture_output=True, text=True)
+            self.assertEqual(23, result.returncode, result.stderr)
+            self.assertEqual(["connectedInstrumentationAndroidTest", "--rerun", "--stacktrace"],
+                             (temporary / "gradle-arguments").read_text().splitlines())
+
     def test_success_does_not_create_failure_artifacts(self):
         with tempfile.TemporaryDirectory() as directory:
             temporary = pathlib.Path(directory)

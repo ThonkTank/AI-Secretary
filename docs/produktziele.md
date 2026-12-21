@@ -35,6 +35,20 @@ Eine persönliche, deutschsprachige ADHS-Task-App. Die Aufgabenliste öffnet ein
   Reihenfolge und Tageszeit werden ausschließlich per bewusstem Drag-and-drop geändert.
 - Das Widget zeigt fällige Aufgaben. Für einen selbst gestarteten Schritt- oder Pausentimer kann die App nach Ablauf eine Benachrichtigung ausgeben.
 
+## Aufgabenblatt
+
+Bestehende normale Aufgaben zeigen Felder, Schritte und Wochenvorschau in einem Blatt.
+Neuanlage und Assistentenvorschau behalten den Wizard. Die Wochenvorschau zählt pro fälligem
+Termin die passenden Schritte; Schrittintervalle folgen auch nach Änderungen dem gespeicherten
+Kalenderanker. Mehrfacheingaben bleiben bis zur Übernahme ein aufklappbarer Entwurf. Während
+der Sitzung können bis zu 40 Änderungen rückgängig gemacht werden.
+
+Der Rückblick umfasst die vier vorangegangenen, abgeschlossenen Montag-bis-Sonntag-Wochen.
+Er zählt echte Plantermine und am Fälligkeitstag erledigte Schritte; bei schrittlosen Terminen
+zählt der Aufgabenabschluss. Während der Bearbeitung bleibt diese Auswertung unverändert,
+beim erneuten Öffnen wird sie frisch geladen.
+[Einstiegstest](../app/src/test/kotlin/de/thonktank/autosecretary/TaskEditorSheetTest.kt)
+
 ## Bewusste Grenzen
 
 - Der mitgelieferte Assistent verarbeitet Nachrichten, relevante Aufgaben und offene Schritte auf dem Gerät. Auch der erste Chat funktioniert ohne Internet. Vorschläge werden lokal gespeichert. Erst die ausdrückliche Bestätigung übernimmt vorgeschlagene Aufgabenänderungen.
