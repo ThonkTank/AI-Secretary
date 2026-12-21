@@ -84,6 +84,7 @@ class FormInterpreterTest {
     @Test fun missingNumbersAndUnclearSectionsStayVisibleBesideValidTasks() {
         val replies = listOf(
             """[{"neu":"Brief","Rhythmus":"einmalig"}]""",
+            """[{"neu":"Brief","Rhythmus":"einmalig"}]""",
             """[{"Rückfrage":"Welche der beiden Tätigkeiten?"}]""",
             """[{"neu":"Lesen","Rhythmus":"einmalig"}]""",
         ).iterator()
@@ -171,6 +172,86 @@ class FormInterpreterTest {
         val conflict = ask("Yoga einmalig 20 oder 40 Minuten",
             """[{"neu":"Yoga","Rhythmus":"einmalig","Dauer":"20 Minuten","Dauer":"40 Minuten"}]""")
         assertFalse(conflict.rows.single().ready(today))
+    }
+
+    @Test fun theSameQuantityCannotSupportTwoIndependentFields() {
+        val invalid = ask("Tauchen täglich morgens 8 Minuten",
+            """[{"neu":"Tauchen","Rhythmus":"täglich","Tageszeit":"morgens","Dauer":"8 Minuten","Anzahl":"8"}]""")
+        assertThrows(IllegalArgumentException::class.java) { invalid.changeSet(today) }
+        val half = ask("Schach täglich morgens für 1/2 Stunde",
+            """[{"neu":"Schach","Rhythmus":"täglich","Tageszeit":"morgens","Dauer":"0,5 Stunden"}]""")
+        assertEquals(30, half.changeSet(today).operations.single().definition.estimatedMinutes)
+    }
+
+    @Test fun aModelDefaultIsNotEvidenceForAnyRecurrence() {
+        for (rhythm in listOf("einmalig", "täglich", "wöchentlich")) {
+            val result = ask("Morgens bitte Papierkram erledigen, wie oft weiß ich später.",
+                """[{"neu":"Papierkram","Tageszeit":"morgens","Rhythmus":"$rhythm"}]""")
+            assertFalse(result.rows.single().ready(today))
+            assertThrows(IllegalArgumentException::class.java) { result.changeSet(today) }
+        }
+        val deadline = ask("Bescheinigung bis morgen",
+            """[{"neu":"Bescheinigung","Rhythmus":"einmalig","bis":"morgen"}]""")
+        assertEquals(today.plusDays(1), deadline.changeSet(today).operations.single().definition.deadlineOn)
+    }
+
+    @Test fun aSecondReadingCanRecoverMissingNumbersInProseButCannotReplaceASchedule() {
+        fun review(day: String): ReviewRow {
+            val replies = listOf(
+                """[{"neu":"Schreiben","Wochentage":"Montag","Tageszeit":"abends"}]""",
+                """[{"neu":"Schreiben","Wochentage":"$day","Tageszeit":"abends","Dauer":"35 Minuten"}]""",
+            ).iterator()
+            return requireNotNull(interpreter.interpret(
+                "Statt Dienstag bitte montags abends 35 Minuten zum Schreiben eintragen.", null,
+                AtomicBoolean(), { _, _ -> }) { _, _ -> replies.next() }).rows.single()
+        }
+        assertEquals(35, review("Montag").draft.estimatedMinutes)
+        val conflict = review("Dienstag")
+        assertFalse(conflict.ready(today))
+        assertEquals(1, conflict.draft.weekdayMask)
+    }
+
+    @Test fun proposedWeekdaysMustBeSupportedEvenWhenOnlyOneOfThemIsInvented() {
+        val days = java.time.DayOfWeek.values()
+        val labels = days.map { it.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.GERMAN) }
+        for ((i, day) in labels.withIndex()) {
+            val text = "An ${day.take(2)}. und ${labels[(i + 1) % 7]}abend ist Chor"
+            fun result(other: Int) = ask(text,
+                """[{"neu":"Chor","Wochentage":"$day, ${labels[(i + other) % 7]}","Tageszeit":"abends"}]""")
+            assertTrue(result(1).rows.single().ready(today))
+            val mismatch = result(2)
+            assertEquals(0, mismatch.rows.single().draft.weekdayMask)
+            assertThrows(IllegalArgumentException::class.java) { mismatch.changeSet(today) }
+        }
+    }
+
+    @Test fun ungroundedScheduleAndDetailsBorrowedFromAnotherLineAreFlagged() {
+        val vague = ask("Möchte öfter schwimmen",
+            """[{"neu":"schwimmen","Rhythmus":"täglich","Tageszeit":"mittags","bis":"heute"}]""")
+        val draft = vague.rows.single().draft
+        assertNull(draft.deadlineOn)
+        assertEquals(0, draft.timeOfDayMask)
+        assertThrows(IllegalArgumentException::class.java) { vague.changeSet(today) }
+        val mixed = ask("Küche täglich abends\n- Ofen montags 15 Minuten",
+            """[{"neu":"Küche","Wochentage":"Montag","Tageszeit":"abends","Dauer":"15 Minuten"},{"Schritt":"Ofen","Wochentage":"Montag","Dauer":"15 Minuten"}]""")
+        assertNull(mixed.rows.single().draft.estimatedMinutes)
+        assertEquals(0, mixed.rows.single().draft.weekdayMask)
+        assertFalse(mixed.rows.single().ready(today))
+        val relative = ask("Steuer bis übermorgen",
+            """[{"neu":"Steuer","bis":"übermorgen","Tageszeit":"morgens"}]""")
+        assertFalse(relative.rows.single().ready(today))
+    }
+
+    @Test fun missingTextAndQuestionsInListsCannotVanishOrDiscardOtherTasks() {
+        val partial = ask("Tiere täglich morgens\n- Füttern\n- Streu wechseln",
+            """[{"neu":"Tiere","Rhythmus":"täglich","Tageszeit":"morgens"},{"Schritt":"Füttern"}]""")
+        assertTrue(partial.rows.single().questions.any { it.contains("Streu wechseln") })
+        val sequence = listOf("""[{"Frage":"Fehlt etwas?"}]""", """[{"Frage":"Fehlt etwas?"}]""",
+            """[{"neu":"Duschen","Tageszeit":"abends","Rhythmus":"täglich"}]""").iterator()
+        val list = requireNotNull(interpreter.interpret("Fehlt etwas?\n\nDuschen täglich abends", null,
+            AtomicBoolean(), { _, _ -> }) { _, _ -> sequence.next() })
+        assertEquals(listOf(false, true), list.rows.map { it.ready(today) })
+        assertEquals("Fehlt etwas?", list.rows.first().source)
     }
 
     @Test fun conflictingFieldsAreNeverOverwrittenSilently() {

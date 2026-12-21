@@ -10,9 +10,10 @@ import java.util.function.Predicate;
 
 /** Exercises the user-visible model path against the exact release APK using platform APIs. */
 final class SignedAssistantProbe {
+    private static final java.util.regex.Pattern READING = java.util.regex.Pattern.compile("Einlesen (\\d+) %");
     private SignedAssistantProbe() { }
 
-    static void verify(Instrumentation runner) {
+    static long verify(Instrumentation runner) {
         var app = runner.getTargetContext();
         Intent launch = app.getPackageManager().getLaunchIntentForPackage(app.getPackageName());
         if (launch == null) throw new AssertionError("Candidate has no launch intent");
@@ -27,14 +28,42 @@ final class SignedAssistantProbe {
                 "Lege eine Aufgabe Staubsaugen an.");
         act(input, AccessibilityNodeInfo.ACTION_SET_TEXT, message, "enter message");
         var send = awaitAction(ui, "Senden");
+        long start = SystemClock.uptimeMillis();
         act(send, AccessibilityNodeInfo.ACTION_CLICK, null, "send message");
-        await(ui, "local model proposal", 180_000, node ->
-                text(node.getText()).contains("Neu: Staubsaugen"));
+        long elapsed = awaitProposal(ui, start);
         // A bare title now needs a rhythm decision before the proposal is executable.
         await(ui, "missing recurrence", 15_000, node ->
                 text(node.getText()).contains("Einmalig oder regelmäßig?"));
         act(awaitAction(ui, "Einmalig"), AccessibilityNodeInfo.ACTION_CLICK, null, "choose recurrence");
         awaitAction(ui, "Bestätigen");
+        return elapsed;
+    }
+
+    // Keep the three-minute stall limit. Only visible changes in actual model input progress
+    // grant additional time on a slow cold start. A spinner cannot extend the deadline.
+    private static long awaitProposal(UiAutomation ui, long start) {
+        long lastAdvance = start;
+        int highest = 0;
+        while (SystemClock.uptimeMillis() - start < 360_000 &&
+                SystemClock.uptimeMillis() - lastAdvance < 180_000) {
+            var root = ui.getRootInActiveWindow();
+            if (find(root, node -> text(node.getText()).contains("Neu: Staubsaugen")) != null)
+                return SystemClock.uptimeMillis() - start;
+            var reading = find(root, node -> text(node.getText()).contains(" · Einlesen "));
+            if (reading != null) {
+                var match = READING.matcher(text(reading.getText()));
+                if (match.find()) {
+                    int percentage = Integer.parseInt(match.group(1));
+                    if (percentage > highest && percentage < 100) {
+                        highest = percentage;
+                        lastAdvance = SystemClock.uptimeMillis();
+                    }
+                }
+            }
+            SystemClock.sleep(400);
+        }
+        throw new AssertionError("Missing local model proposal after " + (SystemClock.uptimeMillis() - start)
+                + " ms, last visible input progress " + highest + "%");
     }
 
     private static AccessibilityNodeInfo awaitAction(UiAutomation ui, String label) {

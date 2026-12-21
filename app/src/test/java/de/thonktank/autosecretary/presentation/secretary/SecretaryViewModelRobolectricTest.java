@@ -292,7 +292,7 @@ public final class SecretaryViewModelRobolectricTest {
                 return interpreter.duplicates(review);
             }
             public AssistantReview review(List<AgentConversationStore.Message> history, AssistantReview previous,
-                    java.util.concurrent.atomic.AtomicBoolean cancelled, java.util.function.BiConsumer<Integer,Integer> progress) {
+                    java.util.concurrent.atomic.AtomicBoolean cancelled, AgentInference.Progress progress) {
                 return interpreter.interpret(history.get(history.size() - 1).body, previous, cancelled, progress,
                         (prompt, grammar) -> previous == null
                                 ? "[{\"neu\":\"Yoga\",\"Rhythmus\":\"täglich\"},{\"löschen\":\"Alt\"}]"

@@ -35,8 +35,10 @@ public final class UpgradeProbeInstrumentation extends Instrumentation {
         String phase = arguments.getString("upgradePhase", "");
         String fixtureId = arguments.getString("upgradeFixture", "");
         try {
+            String measurement = "";
             if ("assistant".equals(phase)) {
-                SignedAssistantProbe.verify(this);
+                long elapsed = SignedAssistantProbe.verify(this);
+                measurement = "\nFirst visible local proposal after " + elapsed + " ms";
             } else if ("seed".equals(phase)) {
                 UpgradePersistenceProbe.seed(getTargetContext(), getContext(), this, fixtureId);
             } else if ("verify".equals(phase)) {
@@ -48,7 +50,7 @@ public final class UpgradeProbeInstrumentation extends Instrumentation {
                 throw new AssertionError("Unsupported upgrade phase: " + phase
                         + "; diagnosis requires DiagnosticProbeInstrumentation");
             }
-            result.putString("stream", "\nOK (1 probe)\n");
+            result.putString("stream", measurement + "\nOK (1 probe)\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             Log.e(TAG, "Upgrade probe failed in phase " + phase, failure);
