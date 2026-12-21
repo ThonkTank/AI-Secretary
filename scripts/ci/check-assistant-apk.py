@@ -2,21 +2,28 @@
 import argparse
 import hashlib
 from pathlib import Path
+import sys
 from zipfile import ZipFile, ZIP_STORED
 
-MODEL = "assets/assistant/Qwen3.5-0.8B-Q6_K.gguf"
-MODEL_SHA = "8408c5c222111cec253682b49eece2a02ed641ded68490001ec4ee160e71098e"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "assistant"))
+from model_contract import load
+
 MIB = 1024 * 1024
 
 
-def check(apk, app_budget):
+def check(apk, app_budget, contract=None):
+    contract = contract or load()
     total = apk.stat().st_size
     with ZipFile(apk) as package:
-        model = package.getinfo(MODEL)
-        if model.compress_type != ZIP_STORED or model.file_size != 639029504:
-            raise ValueError("Expected the uncompressed pinned Qwen model")
+        models = [entry for entry in package.infolist()
+                  if entry.filename.startswith("assets/assistant/") and entry.filename.endswith(".gguf")]
+        if len(models) != 1 or models[0].filename != "assets/assistant/" + contract.filename:
+            raise ValueError("Expected exactly the pinned assistant model")
+        model = models[0]
+        if model.compress_type != ZIP_STORED or model.file_size != contract.size_bytes:
+            raise ValueError("Expected the uncompressed pinned assistant model")
         with package.open(model) as content:
-            if hashlib.file_digest(content, "sha256").hexdigest() != MODEL_SHA:
+            if hashlib.file_digest(content, "sha256").hexdigest() != contract.sha256:
                 raise ValueError("Wrong assistant model checksum")
         libraries = [entry for entry in package.infolist() if entry.filename.startswith("lib/")]
         abis = {entry.filename.split("/")[1] for entry in libraries

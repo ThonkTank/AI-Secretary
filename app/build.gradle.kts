@@ -10,19 +10,28 @@ plugins {
 abstract class PrepareAssistantModel : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val script: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val contractReader: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val descriptor: RegularFileProperty
     @get:Internal abstract val cache: DirectoryProperty
     @get:OutputDirectory abstract val assets: DirectoryProperty
     @get:Inject abstract val execOperations: ExecOperations
 
     @TaskAction fun prepare() {
         execOperations.exec {
-            commandLine("python3", script.get().asFile, cache.get().asFile, assets.get().asFile)
+            commandLine("python3", script.get().asFile, cache.get().asFile, assets.get().asFile,
+                descriptor.get().asFile)
         }
     }
 }
 
+val modelDescriptor = rootProject.layout.projectDirectory.file("assistant-runtime/model.properties")
+val assistantModel = Properties().apply { modelDescriptor.asFile.inputStream().use(::load) }
 val prepareAssistantModel = tasks.register<PrepareAssistantModel>("prepareAssistantModel") {
     script.set(rootProject.layout.projectDirectory.file("scripts/assistant/prepare_model.py"))
+    contractReader.set(rootProject.layout.projectDirectory.file("scripts/assistant/model_contract.py"))
+    descriptor.set(modelDescriptor)
     cache.set(gradle.gradleUserHomeDir.resolve("caches/autosecretary-model"))
     assets.set(layout.buildDirectory.dir("generated/assistantAssets"))
 }
@@ -67,6 +76,9 @@ android {
             "androidx.test.runner.AndroidJUnitRunner"
         }
         manifestPlaceholders["primaryTestRunner"] = testInstrumentationRunner!!
+        buildConfigField("String", "ASSISTANT_MODEL_FILE", "\"${assistantModel.getProperty("filename")}\"")
+        buildConfigField("long", "ASSISTANT_MODEL_BYTES", "${assistantModel.getProperty("sizeBytes")}L")
+        buildConfigField("String", "ASSISTANT_MODEL_SHA256", "\"${assistantModel.getProperty("sha256")}\"")
         buildConfigField("String", "UPDATE_REPOSITORY_OWNER",
             "\"${releaseContract.getProperty("repositoryOwner")}\"")
         buildConfigField("String", "UPDATE_REPOSITORY_NAME",
