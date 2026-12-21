@@ -38,3 +38,42 @@ adb logcat -d -s BundledAssistantTest:I AssistantParity:I
 ```
 
 Der erste Modellaufruf misst das Laden einschließlich einer eventuell benötigten Extraktion. Die folgende Analysezeit misst die 50 Aufgaben mit bereits geladenem Modell. Das Protokoll enthält Fortschritt und Laufzeiten, keine Aufgabentexte.
+
+## Alltagssprache separat prüfen
+
+Der Vergleich mit dem Editor misst die gespeicherten Werte für vier wiederkehrende Aufgabenmuster. Für frei formulierte Nachrichten gibt es eine getrennte Messung mit `EverydayScenario`. Sie nutzt die installierten Modellgewichte und einen eigenen Aufgabenkatalog im Arbeitsspeicher. Es werden keine Vorschläge übernommen. Die beiden getrennt ausgewerteten Gruppen von 24 und 12 Nachrichten sind synthetisch und enthalten unter anderem Tippfehler, indirekte Bitten, knappe Handytexte, mehrere Aufträge, Korrekturen, Zitate, Verneinungen und fehlende Angaben. Die Fälle liegen ausschließlich im Testcode.
+
+```sh
+./gradlew :app:connectedInstrumentationAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=de.thonktank.autosecretary.agent.BundledAssistantInstrumentationTest -Pandroid.testInstrumentationRunnerArguments.assistantEveryday=true
+adb logcat -d -s AssistantEveryday:I
+```
+
+Der Bericht enthält Fallkennung, Ziel, Ergebnis, Zahl der bereits bestätigbaren ausgewählten Zeilen, Löschvorschläge ohne das erwartete bestätigte Ziel und Laufzeit. Technische Fehler und vorausgewählte Löschungen lassen den Test scheitern. Die übrigen Ergebnisse sind Messwerte. Ein grüner Testlauf allein sagt nichts über die Erkennungsquote aus.
+
+| Ergebnis | Bedeutung |
+| --- | --- |
+| EXACT | Art, bisheriger Titel, Reihenfolge und der vollständige normalisierte Editorentwurf stimmen. Großschreibung des Aufgabentitels wird ignoriert. |
+| CLARIFIED | Bei einem unklaren Auftrag ist eine einzelne Zeile ohne Löschung gesperrt. Die Nützlichkeit des Fragetextes erfordert eine eigene Beurteilung. |
+| READ_ONLY | Bei einer Auskunft oder einem ausdrücklichen Verzicht wird keine Aufgabe vorgeschlagen. Die Antwort selbst wird nicht bewertet. |
+| NEEDS_REVIEW | Für einen klaren Auftrag bleibt mindestens eine Angabe offen. |
+| UNEXPECTED | Bei einer Auskunft oder einem Verzicht wurde trotzdem etwas vorgeschlagen. |
+| MISMATCH | Der Vorschlag weicht vom erwarteten Ergebnis ab. Auch sinnvolle Umformulierungen können beim strengen Vergleich abweichen. |
+| MISSED | Für einen Auftrag entstand kein Entwurf. |
+| ERROR | Der Auftrag ließ sich nicht auswerten. |
+
+Für Änderungen an Modell, Beispielen oder Aufteilung zuerst mehrere Ansätze an denselben Entwicklungsnachrichten vergleichen. Danach die Variante festlegen und an zuvor unbenutzten Nachrichten prüfen. Fälle mit gemeinsamem Inhalt oder bloßen Umformulierungen zusammenhalten. Nach Auswertung sind die Nachrichten nur noch für Regressionstests geeignet. Keine Testtexte in Modellbeispiele kopieren. Für Nutzertests nur freiwillig bereitgestellte, anonymisierte Beispiele verwenden und keine privaten Nachrichten oder Kataloge ins Repository übernehmen.
+
+### Beobachtete Grenzen
+
+Die ersten Messungen nutzten die gebündelten Qwen3.5-Gewichte über die native Windows-Laufzeit auf einem Intel Core i7-6700HQ. Vor der ersten Runde wurden mehrere Varianten der Modellanweisung mit 16 anderen Nachrichten verglichen. Kürzere Varianten verwechselten unter anderem eine Verneinung mit einem Löschwunsch. Die Gewichte wurden nicht nachtrainiert. Eine isolierte Klassifikation der Absicht wurde ebenfalls verworfen, weil sie echte Aufträge unterdrückte.
+
+| Beim ersten Einsatz der jeweiligen Nachrichten | Runde 1 | Runde 2 |
+| --- | ---: | ---: |
+| Eindeutige Aufträge | 15 | 8 |
+| Davon vollständig korrekt | 5 | 2 |
+| Davon mit Prüfbedarf | 8 | 5 |
+| Davon ohne Vorschlag | 2 | 1 |
+| Unklare Aufträge mit gesperrtem Entwurf | 5 von 5 | 1 von 2 |
+| Auskünfte oder Verzicht ohne Vorschlag | 2 von 4 | 1 von 2 |
+
+Die drei unerwünschten Vorschläge waren gesperrt. Bei einer ausdrücklich gewünschten Löschung war das Ziel ungeklärt und die Löschung abgewählt. In Runde 2 wurde eine unbestimmte Häufigkeit irrtümlich als einmalig zur Bestätigung angeboten. Anschließend wurde die Prüfung für nicht belegte Rhythmen verschärft. Spätere Läufe mit diesen Nachrichten prüfen Regressionen. Für eine neue unabhängige Messung braucht es weitere Nachrichten. Diese kleinen Stichproben erlauben keine Aussage zur Trefferquote bei echten Nutzern oder zur Geschwindigkeit auf einem Smartphone.

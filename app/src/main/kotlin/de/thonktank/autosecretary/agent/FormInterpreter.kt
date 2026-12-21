@@ -61,19 +61,21 @@ class FormInterpreter(
             }
             check(!cancelled.get()) { "Verarbeitung abgebrochen." }
             val evidence = FormEvidence(part)
+            val lines = alignedLines(part, result)
             val start = groups.size
             for (i in 0 until result.length()) {
                 val entry = result.getJSONObject(i)
-                val checks = evidence.check(entry)
+                val checks = evidence.check(entry, lines?.get(i))
                 if (checks.isNotEmpty()) entry.warn(checks.joinToString(" "))
                 val action = actions.single { entry.has(it) }
                 when (action) {
-                    "Frage" -> if (parts.size == 1 && result.length() == 1) return null
-                        else throw IllegalArgumentException("Bitte trenne die Frage vom Änderungsauftrag.")
-                    "Rückfrage" -> {
-                        if (previous != null) throw IllegalArgumentException(entry.getString(action))
+                    "Frage", "Rückfrage" -> {
+                        if (action == "Frage" && parts.size == 1 && result.length() == 1) return null
+                        val question = if (action == "Frage") "Ist dieser Abschnitt eine Frage oder eine weitere Aufgabe?"
+                            else entry.getString(action)
+                        if (previous != null) throw IllegalArgumentException(question)
                         last = Group("neu", "", part, JSONArray().put(JSONObject()
-                            .put("neu", "").put("unklar", entry.getString(action))))
+                            .put("neu", "").put("unklar", question)))
                         groups.add(last)
                     }
                     "Schritt", "Schritt ändern", "Schritt entfernen" -> {
@@ -261,8 +263,7 @@ class FormInterpreter(
         entries.put(0, task)
     }
 
-    // Ask the model to focus on the heading only if it already identified a single task
-    // and aligned every following line with one step. Never infer fields from delimiters.
+    // Narrow the evidence scope only after the model has aligned the heading and each step.
     private fun alignedLines(source: String, entries: JSONArray): List<String>? {
         val lines = source.lines().filter(String::isNotBlank)
         if (lines.size < 2 || lines.size != entries.length()) return null
@@ -278,9 +279,11 @@ class FormInterpreter(
     }
 
     private fun refineHeader(source: String, entries: JSONArray, model: Model) {
-        val first = alignedLines(source, entries)?.first() ?: return
         val head = entries.getJSONObject(0)
-        val title = head.getString("neu")
+        val title = head.optString("neu")
+        if (title.isBlank()) return
+        val single = entries.length() == 1 && '\n' !in source && source.contains(title, true)
+        val first = if (single) source else alignedLines(source, entries)?.first() ?: return
         val original = FormEvidence(first)
         original.check(JSONObject(head.toString()))
         if (original.unassigned() == null) return
@@ -295,7 +298,7 @@ class FormInterpreter(
         // Do not discard any field previously quoted verbatim from the source.
         for (field in head.keys()) {
             val value = head.getString(field)
-            if (field != "neu" && first.contains(value, true) && candidate.optString(field) != value) return
+            if (field != "neu" && (single || first.contains(value, true)) && candidate.optString(field) != value) return
         }
         if (head.has("unklar")) candidate.warn(head.getString("unklar"))
         entries.put(0, candidate)

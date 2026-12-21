@@ -36,6 +36,9 @@ public class BundledAssistantInstrumentationTest {
         if ("50".equals(InstrumentationRegistry.getArguments().getString("assistantParity"))) {
             AssistantDeviceParity.run(context);
         }
+        if ("true".equals(InstrumentationRegistry.getArguments().getString("assistantEveryday"))) {
+            AssistantDeviceParity.everyday(context);
+        }
     }
 
     private static AgentJsonCodec.Turn ask(AgentInference assistant, AssistantDay day, String text)
