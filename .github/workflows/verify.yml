@@ -417,24 +417,15 @@ jobs:
             --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD \
             --out "$EVIDENCE/upgrade-test.apk" \
             app/build/outputs/apk/androidTest/instrumentation/app-instrumentation-androidTest.apk
-          for SIGNED_APK in "$CANDIDATE/$APK_ASSET" "$EVIDENCE/upgrade-test.apk"; do
-            "$APKSIGNER" verify --verbose "$SIGNED_APK"
-            APK_CERT=$($APKSIGNER verify --print-certs "$SIGNED_APK" \
-              | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
-              | tr '[:upper:]' '[:lower:]')
-            test "$APK_CERT" = "$EXPECTED_SIGNER"
-          done
-          BADGING=$($AAPT dump badging "$CANDIDATE/$APK_ASSET" | sed -n '1p')
           PACKAGE_NAME=$(jq -r .packageName "$PLAN")
-          case "$BADGING" in
-            *"package: name='$PACKAGE_NAME'"*"versionCode='$VERSION_CODE'"*"versionName='$VERSION_NAME'"*) ;;
-            *) echo "Unexpected package/version: $BADGING" >&2; exit 1 ;;
-          esac
-          UPGRADE_BADGING=$($AAPT dump badging "$EVIDENCE/upgrade-test.apk" | sed -n '1p')
-          case "$UPGRADE_BADGING" in
-            *"package: name='$PACKAGE_NAME.test'"*) ;;
-            *) echo "Unexpected production probe package: $UPGRADE_BADGING" >&2; exit 1 ;;
-          esac
+          python3 scripts/release/verify_apk.py \
+            --build-tools "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS" \
+            --apk "$CANDIDATE/$APK_ASSET" --signer "$EXPECTED_SIGNER" \
+            --package-name "$PACKAGE_NAME" --version-code "$VERSION_CODE" --version-name "$VERSION_NAME"
+          python3 scripts/release/verify_apk.py \
+            --build-tools "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS" \
+            --apk "$EVIDENCE/upgrade-test.apk" --signer "$EXPECTED_SIGNER" \
+            --package-name "$PACKAGE_NAME.test"
           UPGRADE_MANIFEST=$($AAPT dump xmltree "$EVIDENCE/upgrade-test.apk" AndroidManifest.xml)
           python3 scripts/ci/instrumentation_manifest.py --mode upgrade <<< "$UPGRADE_MANIFEST"
           cp "$PLAN" "$CANDIDATE/release-plan.json"
@@ -532,26 +523,20 @@ jobs:
             --probe-apk "$EVIDENCE/upgrade-test.apk" --run-id "$CANDIDATE_RUN_ID" \
             --run-attempt "$CANDIDATE_RUN_ATTEMPT" --commit "$GITHUB_SHA" \
             --candidate-apk-sha256 "$CANDIDATE_APK_SHA256"
-          APKSIGNER="$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner"
-          AAPT="$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt"
-          for SIGNED_APK in "$SOURCE_APK" "$CANDIDATE/$APK_ASSET" "$EVIDENCE/upgrade-test.apk"; do
-            "$APKSIGNER" verify --verbose "$SIGNED_APK"
-            APK_CERT=$($APKSIGNER verify --print-certs "$SIGNED_APK" \
-              | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
-              | tr '[:upper:]' '[:lower:]')
-            test "$APK_CERT" = "$EXPECTED_SIGNER"
-          done
           SOURCE_VERSION_NAME=$(jq -r .source.versionName "$FIXTURE")
           SOURCE_VERSION_CODE=$(jq -r .source.versionCode "$FIXTURE")
-          SOURCE_BADGING=$($AAPT dump badging "$SOURCE_APK" | sed -n '1p')
-          case "$SOURCE_BADGING" in
-            *"package: name='$PACKAGE_NAME'"*"versionCode='$SOURCE_VERSION_CODE'"*"versionName='$SOURCE_VERSION_NAME'"*) ;;
-            *) echo "Unexpected fixture source package/version: $SOURCE_BADGING" >&2; exit 1 ;;
-          esac
-          ACTUAL_SOURCE_VERSION=$(printf '%s\n' "$SOURCE_BADGING" \
-            | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
-          test "$ACTUAL_SOURCE_VERSION" = "$SOURCE_VERSION_CODE"
-          test "$ACTUAL_SOURCE_VERSION" -lt "$CANDIDATE_VERSION"
+          python3 scripts/release/verify_apk.py \
+            --build-tools "$ANDROID_HOME/build-tools/$BUILD_TOOLS" \
+            --apk "$SOURCE_APK" --signer "$EXPECTED_SIGNER" \
+            --package-name "$PACKAGE_NAME" --version-code "$SOURCE_VERSION_CODE" \
+            --version-name "$SOURCE_VERSION_NAME" --older-than "$CANDIDATE_VERSION"
+          # Candidate and probe identities are byte-bound to the producer checks above.
+          # Recheck their signatures after downloading at this independent boundary.
+          for SIGNED_APK in "$CANDIDATE/$APK_ASSET" "$EVIDENCE/upgrade-test.apk"; do
+            python3 scripts/release/verify_apk.py \
+              --build-tools "$ANDROID_HOME/build-tools/$BUILD_TOOLS" \
+              --apk "$SIGNED_APK" --signer "$EXPECTED_SIGNER"
+          done
           printf 'SOURCE_APK=%s\nCANDIDATE_APK=%s\nTEST_APK=%s\n' \
             "$SOURCE_APK" "$CANDIDATE/$APK_ASSET" "$EVIDENCE/upgrade-test.apk" >> "$GITHUB_ENV"
           printf 'PACKAGE_NAME=%s\nCANDIDATE_VERSION=%s\nCURRENT_FIXTURE=%s\n' \

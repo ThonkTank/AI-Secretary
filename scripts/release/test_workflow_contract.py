@@ -1,6 +1,7 @@
 import hashlib
 import pathlib
 import re
+import shlex
 import unittest
 import sys
 import xml.etree.ElementTree as ET
@@ -279,7 +280,6 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("Auto Secretary Test", INSTRUMENTATION_IDENTITY)
         self.assertIn("instrumentation_manifest.py --mode regular", INSTRUMENTATION_IDENTITY)
         self.assertIn("de.thonktank.autosecretary.test", INSTRUMENTATION_IDENTITY)
-        self.assertIn("Unexpected production probe package", WORKFLOW)
         self.assertIn("instrumentation_manifest.py --mode upgrade", WORKFLOW)
 
     def test_phase_2c_sizes_api_37_and_release_install_paths_are_mandatory(self):
@@ -462,6 +462,46 @@ class WorkflowContractTest(unittest.TestCase):
                 for command in validations:
                     self.assertIn('--expected-commit "$GITHUB_SHA"', command)
                     self.assertIn('--expected-apk-sha256 "$CANDIDATE_APK_SHA256"', command)
+
+    def test_release_apk_identity_checks_keep_producer_and_consumer_expectations(self):
+        package, current = job("package"), job("current-upgrade")
+
+        def checks(lane):
+            result = []
+            for line in lane.replace("\\\n", " ").splitlines():
+                arguments = shlex.split(line.strip()) if "python3 scripts/release/verify_apk.py " in line else []
+                if arguments:
+                    self.assertEqual(["python3", "scripts/release/verify_apk.py"], arguments[:2])
+                    options = arguments[2:]
+                    self.assertEqual(0, len(options) % 2)
+                    mapping = dict(zip(options[::2], options[1::2]))
+                    self.assertEqual(len(options) // 2, len(mapping))
+                    result.append(mapping)
+            return result
+
+        producer = {"--build-tools": "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS",
+                    "--signer": "$EXPECTED_SIGNER"}
+        consumer = {"--build-tools": "$ANDROID_HOME/build-tools/$BUILD_TOOLS",
+                    "--signer": "$EXPECTED_SIGNER"}
+        self.assertEqual([
+            {**producer, "--apk": "$CANDIDATE/$APK_ASSET", "--package-name": "$PACKAGE_NAME",
+             "--version-code": "$VERSION_CODE", "--version-name": "$VERSION_NAME"},
+            {**producer, "--apk": "$EVIDENCE/upgrade-test.apk", "--package-name": "$PACKAGE_NAME.test"},
+        ], checks(package))
+        self.assertEqual([
+            {**consumer, "--apk": "$SOURCE_APK", "--package-name": "$PACKAGE_NAME",
+             "--version-code": "$SOURCE_VERSION_CODE", "--version-name": "$SOURCE_VERSION_NAME",
+             "--older-than": "$CANDIDATE_VERSION"},
+            {**consumer, "--apk": "$SIGNED_APK"},
+        ], checks(current))
+        self.assertIn('for SIGNED_APK in "$CANDIDATE/$APK_ASSET" "$EVIDENCE/upgrade-test.apk"; do', current)
+        self.assertIn('SOURCE_VERSION_NAME=$(jq -r .source.versionName "$FIXTURE")', current)
+        self.assertIn('SOURCE_VERSION_CODE=$(jq -r .source.versionCode "$FIXTURE")', current)
+        self.assertIn('EXPECTED_SIGNER=$(jq -r .signerSha256 "$PLAN")', current)
+        self.assertLess(package.index('"$APKSIGNER" sign'), package.index("verify_apk.py"))
+        self.assertLess(package.index("verify_apk.py"), package.index("instrumentation_manifest.py --mode upgrade"))
+        self.assertLess(current.index("upgrade_fixture_tool.py"), current.index("verify_apk.py"))
+        self.assertLess(current.index("verify_apk.py"), current.index("Enable KVM"))
 
     def test_signing_alias_and_passwords_are_independent_inputs(self):
         self.assertIn("SIGNING_KEY_ALIAS: ${{ secrets.KEYSTORE_ALIAS || 'release' }}", WORKFLOW)
