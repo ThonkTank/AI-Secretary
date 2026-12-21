@@ -47,28 +47,6 @@ public interface TodayPlacementDao {
             + "(SELECT 1 FROM occurrence_steps s WHERE s.id=:stepId AND s.occurrenceId=o.id AND " + ExecutionStepDao.IS_OPEN + ")))")
     boolean canDeferOccurrence(String id, String stepId);
 
-    @Query("SELECT * FROM tasks WHERE id IN (SELECT taskId FROM flow_candidates WHERE scheduledOn<=:day "
-            + "UNION SELECT taskId FROM step_flow_runs WHERE collected=0 AND cancelled=0) "
-            + "AND taskKind='FLOW' AND archived=0 AND conditionDone=0")
-    List<TaskEntity> actionableFlowTasks(String day);
-
-    class FlowRow {
-        public String taskId, slot, runId, seedTitle, stepId, stepTitle;
-        public Long readyAt;
-    }
-
-    // The chosen root is the only way into a run. A missing available step alone does
-    // not imply collection: a run can also be waiting exclusively for capacity.
-    @Query("SELECT r.taskId,r.slot,r.id AS runId,seed.text AS seedTitle,"
-            + "s.id AS stepId,s.text AS stepTitle,s.readyAtEpochMillis AS readyAt "
-            + FlowRunDao.STARTED
-            + "LEFT JOIN flow_run_steps s ON s.runId=r.id AND s.state IN ('AVAILABLE','WAITING_TIME') "
-            + "WHERE " + FlowRunDao.VISIBLE
-            + "AND (s.id IS NOT NULL OR NOT EXISTS "
-            + "(SELECT 1 FROM flow_run_steps u WHERE u.runId=r.id AND u.state!='DONE')) "
-            + "ORDER BY r.queueOrder,r.createdAtEpochMillis,r.id,s.position")
-    List<FlowRow> flowRows();
-
     String OPEN_OCCURRENCE_MARKER = "r.kind='OCCURRENCE' AND EXISTS "
             + "(SELECT 1 FROM occurrences o WHERE o.id=r.ownerId AND o.state='OPEN')";
 

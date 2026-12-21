@@ -307,7 +307,10 @@ public final class UseCaseRobolectricTest {
         assertTrue("Dashboard query count was " + queries.size(), queries.size() <= 12);
         assertEquals(1, queries.stream().filter(sql -> sql.contains("occurrence_steps")).count());
         assertEquals(1, queries.stream().filter(sql -> sql.contains("repetition_results")).count());
-        assertEquals(0, queries.stream().filter(sql -> sql.contains("flow_candidates")).count());
+        // The catalog checks sheet owner IDs, but no start or run details should be fetched.
+        assertEquals(1, queries.stream().filter(sql -> sql.contains("flow_candidates")).count());
+        assertTrue(queries.stream().filter(sql -> sql.contains("flow_candidates"))
+                .allMatch(sql -> sql.startsWith("SELECT t.* FROM tasks t")));
         assertEquals(0, queries.stream().filter(sql -> sql.contains("flow_task_sheet_placements"))
                 .count());
     }
@@ -389,7 +392,8 @@ public final class UseCaseRobolectricTest {
             trace.clear();
             Dashboard dashboard = app.today.loadDashboard.execute(TODAY);
             var queries = trace.readSql();
-            long runReads = queries.stream().filter(sql -> sql.contains(" FROM step_flow_runs")
+            long runReads = queries.stream().filter(sql -> !sql.startsWith("SELECT t.* FROM tasks t"))
+                    .filter(sql -> sql.contains(" FROM step_flow_runs")
                     || sql.contains(" FROM flow_run_steps")
                     || sql.contains(" FROM flow_run_edges") || sql.contains(" FROM flow_run_resources")).count();
             assertEquals(count == 0 ? 0 : 1,
@@ -407,7 +411,7 @@ public final class UseCaseRobolectricTest {
                 assertTrue(entries.stream().allMatch(entry -> entry.kind == FlowTaskSheet.Entry.Kind.RUN_STEP));
                 assertEquals(count, entries.stream().map(entry -> entry.targetId).distinct().count());
             }
-            assertEquals(count == 0 ? 1 : 3, runReads);
+            assertEquals(count == 0 ? 0 : 3, runReads);
             assertFalse(queries.stream().anyMatch(sql -> sql.startsWith("SELECT * FROM flow_run_")
                     || sql.contains("sourceLeaseId")));
         }

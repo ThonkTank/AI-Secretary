@@ -2,7 +2,7 @@ package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.*;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepReader;
-import de.thonktank.autosecretary.domain.repository.TodayQueueReader.FlowRow;
+import de.thonktank.autosecretary.domain.repository.FlowSheetReader.FlowRow;
 import de.thonktank.autosecretary.domain.today.TodayAgenda;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 

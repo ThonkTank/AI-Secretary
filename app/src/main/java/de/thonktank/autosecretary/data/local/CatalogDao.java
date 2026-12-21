@@ -67,9 +67,9 @@ public interface CatalogDao {
     List<TaskScheduleEntity> activePlacements();
 
     @Query("SELECT COALESCE(MAX(catalogOrder), 0) FROM tasks") long maxCatalogOrder();
-    String QUEUE_EXTRAS = "SELECT * FROM tasks WHERE (archived=0 AND conditionDone=0 "
-            + "AND (taskKind='FLOW' OR (ongoing=1 AND conditionText!='')))";
-    @Query(QUEUE_EXTRAS + " OR (archived=1 AND lastCompletedOn=:day)")
+    @Query("SELECT t.* FROM tasks t WHERE (" + FlowOfferDao.SHEET_TASK + ") "
+            + "OR (t.archived=0 AND t.conditionDone=0 AND t.ongoing=1 AND t.conditionText!='') "
+            + "OR (t.archived=1 AND t.lastCompletedOn=:day)")
     List<TaskEntity> dashboardExtras(String day);
     @Query("SELECT * FROM tasks") List<TaskEntity> allTasks();
     String ASSISTANT_NAMES = "SELECT id, title, (SELECT slot FROM task_schedule_entries "

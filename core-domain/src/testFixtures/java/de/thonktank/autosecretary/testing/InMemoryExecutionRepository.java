@@ -50,6 +50,7 @@ import de.thonktank.autosecretary.domain.today.TodayQueue;
 import de.thonktank.autosecretary.domain.today.TodayStepPositionUpdate;
 
 import de.thonktank.autosecretary.domain.repository.FlowRunReader;
+import de.thonktank.autosecretary.domain.repository.FlowSheetReader;
 import de.thonktank.autosecretary.domain.usecase.LoadDashboard;
 import de.thonktank.autosecretary.domain.usecase.LoadTodayQueue;
 import de.thonktank.autosecretary.domain.repository.TodayQueueReader;
@@ -109,7 +110,7 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
     }
 
     public LoadDashboard dashboard() {
-        LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, rewards, flows, ids -> List.of(),
+        LoadGraphFlowSheets graph = new LoadGraphFlowSheets(steps, rewards, adapter(FlowSheetReader.class), ids -> List.of(),
                 adapter(FlowRunReader.class));
         return new LoadDashboard(this, steps, today, rewards, placements, transactions, graph,
                 new LoadTodayQueue(adapter(TodayQueueReader.class), placements, graph));
@@ -252,15 +253,13 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
     }
 
     public synchronized Map<TaskId, Task> actionableFlows(LocalDate day) {
-        var result = new LinkedHashMap<TaskId, Task>();
-        for (Task task : activeTasks()) if (task.kind == TaskKind.FLOW) result.put(task.id, task);
-        return result;
+        // This fixture stores neither pending starts nor graph runs.
+        return Map.of();
     }
 
     public synchronized List<Task> dashboardExtras(LocalDate day) {
         return tasks.values().stream().filter(task -> task.archived ? day.equals(task.lastCompletedOn)
-                : !task.conditionDone && (task.kind == TaskKind.FLOW
-                || task.ongoing && !task.conditionText.isEmpty())).toList();
+                : !task.conditionDone && task.ongoing && !task.conditionText.isEmpty()).toList();
     }
     public synchronized List<Task> tasksFor(List<TaskId> ids) {
         return ids.stream().distinct().map(tasks::get).filter(java.util.Objects::nonNull).toList();

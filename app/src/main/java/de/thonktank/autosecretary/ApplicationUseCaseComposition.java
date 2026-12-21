@@ -19,7 +19,6 @@ import de.thonktank.autosecretary.data.local.RoomFlowGraphRunRepository;
 import de.thonktank.autosecretary.data.preferences.UiPreferences;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository;
-import de.thonktank.autosecretary.domain.repository.FlowOfferRepository;
 import de.thonktank.autosecretary.domain.schedule.MoveScheduleEntry;
 import de.thonktank.autosecretary.domain.steps.TransferTaskSteps;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
@@ -93,7 +92,7 @@ final class ApplicationUseCaseComposition {
         var rewardRepository = new RoomRewardRepository(database);
         var placements = new RoomTodayPlacementRepository(database.todayPlacements());
         var capacities = new RoomCapacityCatalog(database);
-        FlowOfferRepository flowOffers = new RoomFlowOfferRepository(database);
+        var flowOffers = new RoomFlowOfferRepository(database);
 
         FlowGraphDefinitionRepository definitions =
                 new RoomFlowGraphDefinitionRepository(database, templates);
