@@ -30,7 +30,8 @@ public interface FlowOfferDao {
             + " AND " + ACTIVE_FLOW + " ORDER BY c.queueOrder, c.createdAtEpochMillis, c.id")
     List<FlowCandidateEntity> dueCandidates(String day);
 
-    @Query("SELECT t.* FROM tasks t WHERE " + SHEET_TASK)
+    String SHEET_TASKS = "SELECT t.* FROM tasks t WHERE " + SHEET_TASK;
+    @Query(SHEET_TASKS)
     List<TaskEntity> actionableFlowTasks(String day);
 
     class FlowRow {

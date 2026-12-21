@@ -452,7 +452,7 @@ public final class SecretaryViewModelRobolectricTest {
         awaitIdle();
         assertNotNull(owner.state().getValue().pendingProposal);
         assertFalse(trace.readSql().stream().anyMatch(sql -> sql.equalsIgnoreCase("SELECT * FROM tasks")
-                || sql.startsWith("SELECT * FROM tasks WHERE (archived=")));
+                || RoomTrace.isDashboardCatalog(sql)));
         assertEquals(0, app.catalog.loadTaskCatalog.execute().items.size());
         assertEquals(2, owner.state().getValue().messages.size());
 

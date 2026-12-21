@@ -310,7 +310,7 @@ public final class UseCaseRobolectricTest {
         // The catalog checks sheet owner IDs, but no start or run details should be fetched.
         assertEquals(1, queries.stream().filter(sql -> sql.contains("flow_candidates")).count());
         assertTrue(queries.stream().filter(sql -> sql.contains("flow_candidates"))
-                .allMatch(sql -> sql.startsWith("SELECT t.* FROM tasks t")));
+                .allMatch(RoomTrace::isDashboardCatalog));
         assertEquals(0, queries.stream().filter(sql -> sql.contains("flow_task_sheet_placements"))
                 .count());
     }
@@ -392,7 +392,7 @@ public final class UseCaseRobolectricTest {
             trace.clear();
             Dashboard dashboard = app.today.loadDashboard.execute(TODAY);
             var queries = trace.readSql();
-            long runReads = queries.stream().filter(sql -> !sql.startsWith("SELECT t.* FROM tasks t"))
+            long runReads = queries.stream().filter(sql -> !RoomTrace.isDashboardCatalog(sql))
                     .filter(sql -> sql.contains(" FROM step_flow_runs")
                     || sql.contains(" FROM flow_run_steps")
                     || sql.contains(" FROM flow_run_edges") || sql.contains(" FROM flow_run_resources")).count();

@@ -3,6 +3,9 @@ package de.thonktank.autosecretary;
 import androidx.room.RoomDatabase;
 import androidx.sqlite.db.SimpleSQLiteQuery;
 
+import de.thonktank.autosecretary.data.local.CatalogDao;
+import de.thonktank.autosecretary.data.local.FlowOfferDao;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -11,6 +14,13 @@ import java.util.regex.Pattern;
 
 /** Attach with Runnable::run so the callback sees the caller and the original bindings. */
 public final class RoomTrace implements RoomDatabase.QueryCallback {
+    // Room binds each occurrence of the date separately. Match the DAO, even when projections share a prefix.
+    private static final String DASHBOARD = CatalogDao.DASHBOARD_EXTRAS.replace(":day", "?");
+    private static final String SHEETS = FlowOfferDao.SHEET_TASKS.replace(":day", "?");
+
+    public static boolean isDashboardCatalog(String sql) { return DASHBOARD.equalsIgnoreCase(sql); }
+    public static boolean isSheetCatalog(String sql) { return SHEETS.equalsIgnoreCase(sql); }
+
     private final List<Statement> statements = new ArrayList<>();
     private final boolean allThreads;
     private Thread caller;

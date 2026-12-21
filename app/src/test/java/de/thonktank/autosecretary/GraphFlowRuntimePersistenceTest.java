@@ -133,7 +133,7 @@ public final class GraphFlowRuntimePersistenceTest {
         assertTrue(repository.catalog.dashboardExtras(DATE).isEmpty());
         assertTrue(trace.measure(this::projection).flowRuns.isEmpty());
         assertTrue(trace.readSql().stream().filter(sql -> sql.contains("flow_candidates")
-                || sql.contains("step_flow_runs")).allMatch(sql -> sql.startsWith("SELECT t.* FROM tasks t")));
+                || sql.contains("step_flow_runs")).allMatch(RoomTrace::isDashboardCatalog));
         assertTrue(repository.flows.actionableFlows(DATE).isEmpty());
 
         String runId = runtime.start(candidate(waiting, "Start"), null).runId;
@@ -179,7 +179,7 @@ public final class GraphFlowRuntimePersistenceTest {
             assertEquals(current, reader.focus(DATE).first.steps.get(0).id);
         });
         var offers = trace.reads().stream().filter(q -> q.sql().contains("FROM flow_candidates")
-                && !q.sql().startsWith("SELECT t.* FROM tasks t")).toList();
+                && !RoomTrace.isDashboardCatalog(q.sql()) && !RoomTrace.isSheetCatalog(q.sql())).toList();
         assertEquals(3, offers.size());
         for (var query : offers) try (var rows = db.query(query.query())) {
             assertEquals(1, rows.getCount());
