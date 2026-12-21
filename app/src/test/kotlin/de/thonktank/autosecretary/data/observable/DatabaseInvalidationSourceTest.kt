@@ -125,7 +125,7 @@ class DatabaseInvalidationSourceTest {
         database.runInTransaction {
             database.catalog().insertTask(TaskEntity(
                 "task", "Task", "DAILY", 1, 0, false, "", false, false,
-                day, null, null, null, 0L, false, null, "NONE",
+                day, null, null, null, 0L, false, null, "FOREVER",
                 null, null, null, null, ""
             ))
             database.occurrences().insertOccurrence(OccurrenceEntity("occurrence", "task", day, "OPEN", 0, null))
