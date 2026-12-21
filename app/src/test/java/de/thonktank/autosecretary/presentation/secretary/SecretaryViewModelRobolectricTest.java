@@ -306,7 +306,7 @@ public final class SecretaryViewModelRobolectricTest {
         assertFalse(first.getRows().get(0).ready(DATE));
         assertTrue(owner.send("Was ist eine Routine?", null));
         awaitIdle();
-        assertEquals(first, owner.state().getValue().review);
+        assertEquals(ReviewCodec.encode(first), ReviewCodec.encode(owner.state().getValue().review));
         assertEquals("Eine Routine ist eine wiederkehrende Aufgabe.",
                 owner.state().getValue().messages.get(3).body);
         assertEquals("PENDING", conversation.proposal(first.getId()).status);
