@@ -86,10 +86,12 @@ class PresentationInvalidationSourceTest {
             // The following task change acts as a barrier. A leaked reward invalidation
             // would arrive first at either the catalog or monitor.
             inputs.database.emit(setOf("reward_bookings"))
+            inputs.database.emit(setOf("occurrences", "reward_bookings"))
             inputs.database.emit(setOf("flow_run_steps"))
             inputs.database.emit(setOf("task_schedule_entries"))
             inputs.database.emit(setOf("tasks", "today_placements"))
             assertEquals(setOf("reward_bookings"), dashboard.next("dashboard reward").changedTables)
+            assertEquals(setOf("occurrences", "reward_bookings"), dashboard.next("dashboard completion").changedTables)
             assertEquals(setOf("flow_run_steps"), dashboard.next("dashboard run").changedTables)
             assertEquals(setOf("flow_run_steps"), flowRuns.next("monitor run").changedTables)
             assertEquals(setOf("task_schedule_entries"), dashboard.next("dashboard schedule").changedTables)

@@ -29,7 +29,10 @@ public interface CatalogDao {
     void updateCalendar(String id, String recurrence, int interval, int weekdays, String next,
                         String bound, String until, Integer weeks, Integer remaining, String deadline, String missed);
     @Query("UPDATE tasks SET conditionDone=:conditionDone, archived=:archived, lastScheduledOn=:scheduled, "
-            + "lastCompletedOn=:completed, hasCompletedOccurrence=:hasCompleted WHERE id=:id")
+            + "lastCompletedOn=:completed, hasCompletedOccurrence=:hasCompleted WHERE id=:id "
+            + "AND (conditionDone IS NOT :conditionDone OR archived IS NOT :archived "
+            + "OR lastScheduledOn IS NOT :scheduled OR lastCompletedOn IS NOT :completed "
+            + "OR hasCompletedOccurrence IS NOT :hasCompleted)")
     void updateCompletion(String id, boolean conditionDone, boolean archived, String scheduled,
                           String completed, boolean hasCompleted);
     @Query("UPDATE tasks SET priority=:priority WHERE id=:id AND priority!=:priority")
