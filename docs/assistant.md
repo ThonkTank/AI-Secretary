@@ -10,6 +10,13 @@ Die Eingabe umfasst höchstens 100.000 Zeichen. `FormInterpreter` teilt lange Te
 
 `ReviewCodec` speichert die Vorschau versioniert und komprimiert im vorhandenen Vorschlagsspeicher. Frühere ausführbare Vorschläge bleiben über `AgentJsonCodec` lesbar. Die Entscheidung prüft die gespeicherte Revision, Duplikate und die Fingerabdrücke betroffener Aufgaben. Ausgewählte Änderungen, Quittung und Gesprächsstatus werden gemeinsam in einer Transaktion gespeichert. Bei einem Konflikt mit einer bestehenden Aufgabe bleibt die Vorschau offen.
 
+Lesende Antworten gelangen als Text an den Gesprächsdienst. Er entfernt äußere
+Leerzeichen und prüft die Länge von 1 bis 8.000 UTF-16-Codeeinheiten. Dieser Pfad
+erzeugt keine Vorschläge; eine bereits offene Vorschau bleibt erhalten.
+Die JSON-Grammatik an der Modellgrenze unterscheidet weiterhin `heute` und `antwort`.
+Eine zusätzliche interne Antwortversion oder Vorschlagshülle ist nicht erforderlich.
+[Strukturvergleich und Nachweise](architecture/assistant-answer-contract-review.md)
+
 Wenn das Modell eine Nachricht ohne offene Vorschau als reine Auskunftsfrage deutet, prüft es mit zusätzlichen Beispielen, ob eine höfliche Bitte gemeint sein könnte. Widersprechen sich die Antworten, darf diese Prüfung nur einen einzelnen neuen Entwurf mit Rückfrage anbieten. Vor der Übernahme müssen Titel und Zeitplan im Editor geprüft werden.
 
 ## Modell und Laufzeit

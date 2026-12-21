@@ -164,7 +164,7 @@ public final class SecretaryConversation {
         AtomicBoolean token = new AtomicBoolean();
         synchronized (lock) { activeAnalysis = token; }
         AssistantReview review;
-        AgentJsonCodec.Turn turn;
+        String answer;
         try {
             review = inference.review(history, prior, token, new AgentInference.Progress() {
                 private String section;
@@ -187,7 +187,7 @@ public final class SecretaryConversation {
                     }
                 }
             });
-            turn = review == null ? codec.response(inference.answer(history, day, token)) : null;
+            answer = review == null ? answerText(inference.answer(history, day, token)) : null;
         } catch (Exception failure) {
             if (token.get()) throw new IllegalArgumentException("Verarbeitung abgebrochen.");
             throw failure;
@@ -208,11 +208,17 @@ public final class SecretaryConversation {
             publishMessage(reply);
             return;
         }
-        Message reply = conversation.appendReply(questionId, ids.nextId(), turn.message,
-                turn.proposal == null ? null : turn.proposal.id,
-                turn.proposal == null ? null : codec.proposal(turn.proposal), System.currentTimeMillis());
+        Message reply = conversation.appendReply(questionId, ids.nextId(), answer,
+                null, null, System.currentTimeMillis());
         if (reply != null) publishMessage(reply);
         else publishPage(conversation.latestMessages(PAGE_SIZE + 1), true);
+    }
+
+    private static String answerText(String value) {
+        String text = value == null ? "" : value.trim();
+        if (text.isEmpty() || text.length() > 8_000)
+            throw new IllegalArgumentException("Ungültiges Feld: message");
+        return text;
     }
 
     public void confirm(String proposalId) {

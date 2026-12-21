@@ -6,13 +6,14 @@ import java.util.function.Supplier;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 
-/** Generates one reply from a local conversation snapshot. */
+/** Generates read-only answer text or a review from a local conversation snapshot. */
 public interface AgentInference {
     /** Section counts and, optionally, the input progress of the current model call. */
     @FunctionalInterface interface Progress extends BiConsumer<Integer, Integer> {
         default void onInput(int percent) { }
     }
 
+    /** Answer text only; proposed task changes belong to review(). */
     String turn(List<AgentConversationStore.Message> history, Supplier<AssistantDay> day) throws IOException;
 
     default String answer(List<AgentConversationStore.Message> history, Supplier<AssistantDay> day,

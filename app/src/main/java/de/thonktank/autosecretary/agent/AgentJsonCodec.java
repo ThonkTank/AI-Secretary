@@ -9,34 +9,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Local model reply and persistent proposal format. */
+/** Persistent proposal format retained for conversations from earlier releases. */
 public final class AgentJsonCodec {
-    static final int MAX_MESSAGE_LENGTH = 8_000;
-
-    public static final class Turn {
-        public final String message;
-        public final AgentTaskChangeSet proposal;
-
-        Turn(String message, AgentTaskChangeSet proposal) {
-            this.message = message;
-            this.proposal = proposal;
-        }
-    }
-
-    public Turn response(String json) {
-        try {
-            JSONObject root = new JSONObject(json);
-            if (root.optInt("contractVersion", -1) != 1)
-                throw new IllegalArgumentException("Unbekannte Modellantwort.");
-            String message = required(root, "message", 1, MAX_MESSAGE_LENGTH);
-            AgentTaskChangeSet proposal = root.isNull("proposal") || !root.has("proposal")
-                    ? null : changeSet(root.getJSONObject("proposal"));
-            return new Turn(message, proposal);
-        } catch (JSONException invalid) {
-            throw new IllegalArgumentException("Modellantwort ist kein gültiges JSON.", invalid);
-        }
-    }
-
     public String proposal(AgentTaskChangeSet value) {
         try { return changeSet(value).toString(); }
         catch (JSONException impossible) {
