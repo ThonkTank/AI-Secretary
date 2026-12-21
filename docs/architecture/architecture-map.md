@@ -712,6 +712,13 @@ kopiert und unveränderbar. Der Reducer erhält die bisherigen Rücksetzregeln f
 Navigation und Konflikte. Das gespeicherte Bundleformat 4 und der semantische Ausgangsvergleich
 über `TaskDraftSnapshot` bleiben erhalten.
 
+Der Snapshot hält den unveränderlichen Entwurf direkt; nur der normalisierte Titel und
+der historische Unterschiedsmarker sind zusätzliche Werte. Der Snapshotvergleich für
+Änderungsprüfung und Undo braucht damit keine erneute Kopie der Schrittliste. Der nächste Entwurfszähler bleibt
+vom semantischen Vergleich ausgeschlossen. Das Ausgangs-Bundle schreibt weiterhin den
+normalisierten Titel und `next_id=1`. [Auswahl und Gegenpositionen](structure-review-2026-12-21.md)
+und [Messung](task-draft-snapshot-measurement.md) dokumentieren Nutzen und verbleibende Kosten.
+
 Die Oberfläche sendet einzelne `TaskEditorAction`-Eingaben an den Besitzer. Der gemeinsame
 `TaskEditorStateReducer` bestimmt Entwurfsänderungen, Validierung, logische Navigation,
 Rückfragen und bestätigte Speicher-/Löschabsichten. Der Besitzer verarbeitet sie atomar am
