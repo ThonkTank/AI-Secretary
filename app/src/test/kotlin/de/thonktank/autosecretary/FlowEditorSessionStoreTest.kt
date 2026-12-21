@@ -52,6 +52,34 @@ class FlowEditorSessionStoreTest {
         owner.discard()
     }
 
+    @Test fun mixedBaselinesCannotReplaceThePreviouslyReadableSession() {
+        val firstBoundary = FlowGraphBaseline("loaded first", emptyList())
+        val secondBoundary = FlowGraphBaseline("loaded second", emptyList())
+        val first = FlowSessionRevision.fresh(FlowEditorDraft.empty().rename("Gesicherter Entwurf")
+            .appendStep("Waschen", FlowDelayPolicy.fixed(0)).withBaseline(firstBoundary))
+        val foreign = FlowSessionRevision.fresh(first.draft.rename("Fremder Ausgangsstand").withBaseline(secondBoundary))
+        val invalidStates = listOf(
+            FlowSessionSnapshot(first, history = listOf(foreign)),
+            FlowSessionSnapshot(first, pendingKey = "request", pending = foreign),
+        )
+        for (invalid in invalidStates) {
+            val writer = store()
+            writer.schedule(FlowSessionSnapshot(first)); writer.checkpoint()
+            val previousHead = File(directory(), "head").readBytes()
+            writer.schedule(invalid)
+            assertThrows(IOException::class.java) { writer.checkpoint() }
+            assertArrayEquals(previousHead, File(directory(), "head").readBytes())
+            assertThrows(IOException::class.java) { writer.close() }
+            val owner = store()
+            val recovered = owner.restore()
+            assertEquals("Gesicherter Entwurf", recovered.current.draft.name)
+            assertEquals(firstBoundary, recovered.current.draft.baseline)
+            assertTrue(recovered.history.isEmpty())
+            assertNull(recovered.pending)
+            owner.discard()
+        }
+    }
+
     @Test @Config(sdk = [35]) fun oneLoadedBaselineHasConstantStorageCostAcrossOneHundredUndoRevisions() {
         val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java)
             .allowMainThreadQueries().build()
