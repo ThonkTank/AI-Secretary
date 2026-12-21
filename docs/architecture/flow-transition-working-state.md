@@ -60,7 +60,7 @@ es entsteht trotzdem kein veröffentlichter Teilzustand.
 Mit JDK 21 auf `PATH`, vom Repository aus:
 
 ```bash
-python3 scripts/benchmark/flow-transition/compare.py 0142cf40325bf7711240c38353841041a3dc18b5
+python3 scripts/diagnostics/flow-transition/compare.py 0142cf40325bf7711240c38353841041a3dc18b5
 ```
 
 Die Probe kompiliert beide Kernstände ohne Android/Gradle in temporäre Verzeichnisse

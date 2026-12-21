@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare graph transitions against a Git revision, without Android or Gradle.
 
-Run with JDK 21 on PATH: python3 scripts/benchmark/flow-transition/compare.py BASE
+Run with JDK 21 on PATH: python3 scripts/diagnostics/flow-transition/compare.py BASE
 Only temporary Java classes/sources are created; no model, APK or shared cache is used.
 """
 import pathlib
