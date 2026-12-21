@@ -57,6 +57,50 @@ def decision(**overrides):
     return decide(**values)
 
 
+class EvidenceApi:
+    """Explicit endpoint observations; unexpected or unavailable reads fail the test."""
+
+    def __init__(self, count):
+        self.calls = []
+        self.pulls_path = f"repos/owner/repo/commits/{MAIN}/pulls?per_page=100"
+        self.head_path = f"repos/owner/repo/git/commits/{HEAD}"
+        self.runs_path = (f"repos/owner/repo/actions/workflows/verify.yml/runs"
+                          f"?head_sha={HEAD}&event=pull_request&per_page=100")
+        self.latest = count
+        self.responses = {
+            self.pulls_path: [pull()],
+            f"repos/owner/repo/git/commits/{MAIN}": {"tree": {"sha": TREE}},
+            self.head_path: {"tree": {"sha": TREE}},
+            # Equal timestamps also exercise the run-ID tie breaker, independently of API order.
+            self.runs_path: {"workflow_runs": [run(run_id=i) for i in range(1, count + 1)],
+                             "total_count": count},
+        }
+        for i in range(1, count + 1):
+            self.responses[self.job_path(i)] = {"jobs": jobs(), "total_count": len(jobs())}
+
+    def job_path(self, run_id):
+        return f"repos/owner/repo/actions/runs/{run_id}/jobs?per_page=100"
+
+    def request(self, endpoint):
+        self.calls.append(endpoint)
+        response = self.responses[endpoint]
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+    def decide(self, **overrides):
+        args = dict(event_name="push", ref="refs/heads/main", release_required=True,
+                    profile="full", policy_version=POLICY_VERSION, soak_required=False,
+                    repository="owner/repo", main_sha=MAIN, workflow="verify.yml",
+                    request=self.request)
+        args.update(overrides)
+        return live_decision(**args)
+
+    @property
+    def job_calls(self):
+        return [path for path in self.calls if "/jobs?" in path]
+
+
 class ReusePrVerificationTest(unittest.TestCase):
     def test_identical_squash_and_green_product_gate_are_reused(self):
         self.assertEqual(
@@ -123,6 +167,7 @@ class ReusePrVerificationTest(unittest.TestCase):
 
     def test_merge_pr_must_be_unique_and_target_main(self):
         self.assertEqual("merged_pr_not_unique", decision(pulls=[]).reason)
+        self.assertEqual("merged_pr_not_unique", decision(pulls=[pull(main_sha="other")]).reason)
         self.assertEqual(
             "merged_pr_not_unique",
             decision(pulls=[pull(), pull(number=8)]).reason,
@@ -207,6 +252,8 @@ class ReusePrVerificationTest(unittest.TestCase):
             with self.subTest(evidence=evidence):
                 self.assertFalse(decision(jobs_by_run={RUN: evidence}).reuse)
         self.assertFalse(decision(main_tree="bad", head_trees={HEAD: "bad"}).reuse)
+        self.assertFalse(decision(pulls=[pull(head_sha=MAIN)], runs=[run(head_sha=MAIN)],
+                                  head_trees={MAIN: "2" * 40}).reuse)
 
     def test_live_job_evidence_must_be_complete(self):
         for count in (len(jobs()), len(jobs()) + 1, None):
@@ -214,7 +261,7 @@ class ReusePrVerificationTest(unittest.TestCase):
                 f"repos/owner/repo/git/commits/{MAIN}": {"tree": {"sha": TREE}},
                 f"repos/owner/repo/commits/{MAIN}/pulls?per_page=100": [pull()],
                 f"repos/owner/repo/git/commits/{HEAD}": {"tree": {"sha": TREE}},
-                f"repos/owner/repo/actions/workflows/verify.yml/runs?head_sha={HEAD}&event=pull_request&per_page=100": {"workflow_runs": [run()]},
+                f"repos/owner/repo/actions/workflows/verify.yml/runs?head_sha={HEAD}&event=pull_request&per_page=100": {"workflow_runs": [run()], "total_count": 1},
                 f"repos/owner/repo/actions/runs/{RUN}/jobs?per_page=100": {"jobs": jobs(), "total_count": count},
             }
             result = live_decision(event_name="push", ref="refs/heads/main", release_required=True,
@@ -223,6 +270,97 @@ class ReusePrVerificationTest(unittest.TestCase):
             self.assertEqual(count == len(jobs()), result.reuse)
             if count != len(jobs()):
                 self.assertEqual("evidence_unavailable", result.reason)
+
+    def test_live_reads_only_the_selected_run_at_normal_and_tenfold_history(self):
+        for count in (1, 10):
+            api = EvidenceApi(count)
+            # Both missing and failing historical endpoints must be irrelevant.
+            for run_id in range(1, count):
+                if run_id % 2:
+                    api.responses[api.job_path(run_id)] = OSError("old jobs unavailable")
+                else:
+                    del api.responses[api.job_path(run_id)]
+            result = api.decide()
+            self.assertTrue(result.reuse)
+            self.assertEqual(count, result.run_id)
+            self.assertEqual(5, len(api.calls))
+            self.assertEqual([api.job_path(count)], api.job_calls)
+
+    def test_live_selected_failure_never_falls_back_to_old_green_jobs(self):
+        for count in (1, 10):
+            for failure in (OSError("latest unavailable"),
+                            {"jobs": jobs("failure"), "total_count": len(jobs())}):
+                api = EvidenceApi(count)
+                api.responses[api.job_path(count)] = failure
+                result = api.decide()
+                self.assertFalse(result.reuse)
+                self.assertEqual([api.job_path(count)], api.job_calls)
+            for status, conclusion in (("completed", "failure"), ("in_progress", None),
+                                       ("queued", None), ("completed", "cancelled")):
+                api = EvidenceApi(count)
+                api.responses[api.runs_path]["workflow_runs"][-1].update(
+                    status=status, conclusion=conclusion)
+                self.assertEqual("latest_pr_run_not_green", api.decide().reason)
+                self.assertEqual([], api.job_calls)
+                self.assertEqual(4, len(api.calls))
+
+    def test_live_rejects_identity_before_reading_dependent_evidence(self):
+        for count in (1, 10):
+            api = EvidenceApi(count)
+            api.responses[api.pulls_path] = [pull(main_sha="other")]
+            self.assertEqual("merged_pr_not_unique", api.decide().reason)
+            self.assertEqual([api.pulls_path], api.calls)
+            api = EvidenceApi(count)
+            api.responses[api.pulls_path].append(pull(number=8))
+            self.assertEqual("merged_pr_not_unique", api.decide().reason)
+            self.assertEqual([api.pulls_path], api.calls)
+            api = EvidenceApi(count)
+            api.responses[api.head_path] = {"tree": {"sha": "2" * 40}}
+            self.assertEqual("tree_mismatch", api.decide().reason)
+            self.assertEqual(3, len(api.calls))
+            self.assertNotIn(api.runs_path, api.calls)
+
+    def test_live_requires_complete_run_and_job_observations(self):
+        for count in (1, 10):
+            for collection in ("runs", "jobs"):
+                for invalid_count in (None, 0, 1000):
+                    api = EvidenceApi(count)
+                    path = api.runs_path if collection == "runs" else api.job_path(count)
+                    api.responses[path]["total_count"] = invalid_count
+                    self.assertEqual("evidence_unavailable", api.decide().reason)
+                    self.assertEqual([] if collection == "runs" else [api.job_path(count)],
+                                     api.job_calls)
+
+    def test_live_interruption_at_each_selected_boundary_is_fail_closed_and_retryable(self):
+        for count in (1, 10):
+            api = EvidenceApi(count)
+            self.assertTrue(api.decide().reuse)
+            sequence = list(api.calls)
+            for endpoint in sequence:
+                interrupted = EvidenceApi(count)
+                original = interrupted.responses[endpoint]
+                interrupted.responses[endpoint] = OSError("interrupted")
+                self.assertEqual("evidence_unavailable", interrupted.decide().reason)
+                self.assertEqual(sequence[:sequence.index(endpoint) + 1], interrupted.calls)
+                interrupted.responses[endpoint] = original
+                interrupted.calls.clear()
+                self.assertTrue(interrupted.decide().reuse)
+                self.assertEqual(sequence, interrupted.calls)
+
+    def test_live_ineligible_policy_never_reads_evidence(self):
+        for overrides in ({"event_name": "pull_request"}, {"ref": "refs/heads/other"},
+                          {"policy_version": "old"}, {"profile": "host"}):
+            api = EvidenceApi(10)
+            self.assertFalse(api.decide(**overrides).reuse)
+            self.assertEqual([], api.calls)
+
+    def test_live_selects_latest_only_among_matching_pr_runs(self):
+        api = EvidenceApi(10)
+        for irrelevant in (dict(run(run_id=11), event="push"), run(run_id=12, head_sha="other")):
+            api.responses[api.runs_path]["workflow_runs"].append(irrelevant)
+        api.responses[api.runs_path]["total_count"] += 2
+        self.assertEqual(10, api.decide().run_id)
+        self.assertEqual([api.job_path(10)], api.job_calls)
 
     def test_live_api_failure_is_fail_closed(self):
         def broken(_endpoint):

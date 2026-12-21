@@ -120,6 +120,13 @@ Deinstallation fünfmal auf API 37 mit Animationen, ohne automatische Retries. F
 nicht erfolgreiche Pflichtläufe blockieren das Instrumentierungs- und damit das PR-/Release-Gate.
 Main übernimmt den Nachweis nur aus einem vollständig grünen Verify-PR mit identischem Tree,
 Policy und Soak-Entscheidung; sonst führt Main die ausgewählten Prüfungen erneut aus.
+Die Nachweisauswahl prüft zuerst den eindeutig zugehörigen gemergten PR und dessen Tree,
+dann den neuesten passenden Verify-Lauf. Nur dessen aktuelle Jobnachweise werden geladen.
+Ein neuerer roter oder unvollständiger Lauf sperrt ältere grüne Nachweise; ein nicht mehr
+benötigter alter Jobabruf kann die Wiederverwendung nicht verhindern. Fehlende oder
+unvollständige benötigte API-Antworten führen weiterhin zur erneuten Main-Prüfung.
+Das gilt auch bei mehr als 100 passenden Läufen: Die erste API-Seite genügt dann
+nicht als vollständiger Nachweis für die Auswahl.
 Gewöhnliche Änderungen starten keinen Soak. Der separate manuelle Diagnoseaufruf bleibt
 verfügbar, ersetzt aber keinen Pflichtnachweis. Die lokale Vorprüfung ist kein Gerätenachweis.
 

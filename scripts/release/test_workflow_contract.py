@@ -43,9 +43,6 @@ UPGRADE_RUNNER = (ROOT / "scripts" / "ci" / "run-upgrade-test.sh").read_text(
 UPGRADE_FIXTURE_TOOL = (
     ROOT / "scripts" / "release" / "upgrade_fixture_tool.py"
 ).read_text(encoding="utf-8")
-REUSE_PR_VERIFICATION = (
-    ROOT / "scripts" / "ci" / "reuse_pr_verification.py"
-).read_text(encoding="utf-8")
 UPGRADE_INSTRUMENTATION = (
     ROOT
     / "app"
@@ -383,15 +380,9 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("always()", publish)
         self.assertIn("needs.package.result == 'success'", publish)
         self.assertIn("needs.current-upgrade.result == 'success'", publish)
-        self.assertIn("required_jobs(profile, soak_required=soak_required)", REUSE_PR_VERIFICATION)
         self.assertIn('--soak-required "${{ steps.scope.outputs.soak_required }}"', release_scope)
         self.assertIn('--profile "${{ steps.scope.outputs.verification_profile }}"', release_scope)
         self.assertIn('--policy-version "${{ steps.scope.outputs.verification_policy }}"', release_scope)
-        self.assertIn('event_name != "push"', REUSE_PR_VERIFICATION)
-        self.assertIn('ref != "refs/heads/main"', REUSE_PR_VERIFICATION)
-        self.assertIn('pull.get("merge_commit_sha") == main_sha', REUSE_PR_VERIFICATION)
-        self.assertIn('head_trees.get(head_sha) != main_tree', REUSE_PR_VERIFICATION)
-        self.assertIn('ReuseDecision.denied("evidence_unavailable")', REUSE_PR_VERIFICATION)
 
     def test_current_source_is_pinned_before_build_and_all_selected_upgrades_gate_publish(self):
         package = WORKFLOW.split("\n  package:", 1)[1].split("\n  current-upgrade:", 1)[0]
