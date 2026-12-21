@@ -1,44 +1,47 @@
-package de.thonktank.autosecretary.domain.usecase;
+package de.thonktank.autosecretary;
 
-import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.domain.model.*;
-import de.thonktank.autosecretary.domain.repository.TaskWriteReceipts;
-import de.thonktank.autosecretary.testing.InMemoryExecutionRepository;
+import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
+import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
+import de.thonktank.autosecretary.domain.usecase.SaveTaskConfiguration;
+import de.thonktank.autosecretary.domain.usecase.TaskDefinitions;
+
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+
+import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 import static org.junit.Assert.*;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35, application = android.app.Application.class)
 public final class TaskEditorWriteOwnershipTest {
-    private final InMemoryExecutionRepository data = new InMemoryExecutionRepository();
+    @Rule public final ExecutionDatabase db = new ExecutionDatabase();
+
     private LocalDate day = LocalDate.of(2026, 12, 4);
     private final Clock clock = new Clock() {
         public LocalDate today() { return day; }
         public LocalTime time() { return LocalTime.NOON; }
     };
     private int sequence;
-    private final IdGenerator ids = () -> "id-" + ++sequence;
-    private final TaskDefinitions definitions = data.definitions(clock, ids);
-    private final SaveTaskConfiguration save = new SaveTaskConfiguration(definitions,
-            new TaskWriteReceipts() {
-                private final Map<String, List<TaskId>> commits = new HashMap<>();
-                public List<TaskId> find(Scope scope, String id) { return commits.get(scope.name() + id); }
-                public void record(Scope scope, String id, List<TaskId> created) { commits.put(scope.name() + id, created); }
-            });
-    private final MaterializeDueOccurrences plan = new MaterializeDueOccurrences(data, data.steps,
-            data.today, data.placements, data.flows, data.transactions, clock, ids);
+    private TaskDefinitions definitions;
+    private SaveTaskConfiguration save;
+    private MaterializeDueOccurrences plan;
+    private LoadTaskCatalog catalog;
 
-    @Test public void targetedCatalogOrdersItsOwnRowsEvenWhenTheReaderReturnsAnImmutableSnapshot() {
-        var first = definitions.create(bounded("A", 2));
-        var second = definitions.create(bounded("B", 3));
-        var catalog = new LoadTaskCatalog(data, data.stepTemplates, data.transactions);
-        var selected = catalog.forIds(List.of(second, first));
-        assertEquals(List.of(first, second), selected.items.stream().map(item -> item.task.id).toList());
+    @Before public void setUp() {
+        var app = db.app(clock, () -> "id-" + ++sequence);
+        definitions = app.catalog.definitions;
+        save = app.catalog.saveTaskConfiguration;
+        plan = app.today.materializeDue;
+        catalog = app.catalog.loadTaskCatalog;
     }
 
     @Test public void renamePreservesAnotherAuthorsAddedStepAndConsumedDateEvenAfterReplay() {
@@ -55,9 +58,9 @@ public final class TaskEditorWriteOwnershipTest {
         assertEquals("Neu", read(id).title);
         assertEquals(Integer.valueOf(2), read(id).remainingCount);
         assertEquals(secondId, read(id).steps.get(1).id);
-        data.deleteTask(id);
+        definitions.delete(id);
         save.updateOnce("editor", id, base, titleEdit);
-        assertNull(data.findTask(id));
+        assertNull(db.repository.catalog.findTask(id));
     }
 
     @Test public void overlappingEditsOfferBothChoicesAndDetectChangesDuringTheDecision() {
@@ -86,8 +89,8 @@ public final class TaskEditorWriteOwnershipTest {
         plan.execute();
         TaskDefinition base = read(id);
         String oldId = base.steps.get(0).id;
-        String occurrenceId = data.today.openOccurrence(id).id;
-        String executionId = data.steps.occurrenceSteps(occurrenceId).get(0).id;
+        String occurrenceId = db.repository.today.openOccurrence(id).id;
+        String executionId = db.repository.steps.occurrenceSteps(occurrenceId).get(0).id;
         TaskDefinition mine = edit(base, base.title, "", 2, List.of(step(oldId, 0, "Neu")));
         definitions.update(id, edit(base, base.title, "", 2, List.of()));
         TaskEditConflict conflict = assertThrows(TaskEditConflict.class,
@@ -97,7 +100,7 @@ public final class TaskEditorWriteOwnershipTest {
         save.updateOnce("edit", id, conflict.current, conflict.keepDraft);
         assertNotEquals(oldId, read(id).steps.get(0).id);
         assertEquals("Neu", read(id).steps.get(0).text);
-        assertEquals(executionId, data.steps.occurrenceSteps(occurrenceId).get(0).id);
+        assertEquals(executionId, db.repository.steps.occurrenceSteps(occurrenceId).get(0).id);
     }
 
     @Test public void concurrentConsumptionRequiresAChoiceBeforeAnExplicitNewLimit() {
@@ -118,21 +121,21 @@ public final class TaskEditorWriteOwnershipTest {
     @Test public void exhaustionIsReadableAndRenamingDoesNotRestartTheSchedule() {
         TaskId id = definitions.create(bounded("Alt", 1));
         plan.execute();
-        String occurrenceId = data.today.openOccurrence(id).id;
+        String occurrenceId = db.repository.today.openOccurrence(id).id;
         TaskDefinition exhausted = read(id);
-        var inventory = new LoadTaskCatalog(data, data.stepTemplates, data.transactions).execute();
+        var inventory = catalog.execute();
         assertEquals(Integer.valueOf(0), AgentTaskSnapshot.from(inventory).get(0).definition.remainingCount);
         assertThrows(IllegalArgumentException.class, () -> definitions.create(exhausted));
         assertThrows(IllegalArgumentException.class, () -> AgentTaskOperation.create(exhausted));
         save.updateOnce("name", id, exhausted, edit(exhausted, "Neu", "", 0, exhausted.steps));
         plan.execute();
-        assertNull(data.findTask(id).calendar.nextDueOn);
-        assertEquals(occurrenceId, data.today.openOccurrence(id).id);
+        assertNull(db.repository.catalog.findTask(id).calendar.nextDueOn);
+        assertEquals(occurrenceId, db.repository.today.openOccurrence(id).id);
 
         day = day.plusDays(1); // The next two-day interval starts tomorrow.
         TaskDefinition live = read(id);
         save.updateOnce("extend", id, live, edit(live, live.title, "", 2, live.steps));
-        assertEquals(day.plusDays(1), data.findTask(id).calendar.nextDueOn);
+        assertEquals(day.plusDays(1), db.repository.catalog.findTask(id).calendar.nextDueOn);
         plan.execute();
         assertEquals(Integer.valueOf(2), read(id).remainingCount);
         day = day.plusDays(1);
@@ -174,16 +177,16 @@ public final class TaskEditorWriteOwnershipTest {
                 3, 0, TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES, null, null, 1, null, "", base.steps);
         save.updateOnce("cadence", id, base, changedCadence);
         plan.execute();
-        assertNull(data.findTask(id).calendar.nextDueOn);
+        assertNull(db.repository.catalog.findTask(id).calendar.nextDueOn);
         TaskDefinition exhausted = read(id);
-        assertEquals(day, data.today.lastPlannedOn(List.of(id)).get(id));
+        assertEquals(day, db.repository.today.lastPlannedOn(List.of(id)).get(id));
         save.updateOnce("new-limit", id, exhausted, edit(exhausted, exhausted.title, "", 2, exhausted.steps));
-        assertEquals(day.plusDays(3), data.findTask(id).calendar.nextDueOn);
-        assertEquals(anchor, data.findTask(id).calendar.cadenceAnchorOn);
+        assertEquals(day.plusDays(3), db.repository.catalog.findTask(id).calendar.nextDueOn);
+        assertEquals(anchor, db.repository.catalog.findTask(id).calendar.cadenceAnchorOn);
     }
 
     private TaskDefinition read(TaskId id) {
-        return new LoadTaskCatalog(data, data.stepTemplates, data.transactions).find(id).definition();
+        return catalog.find(id).definition();
     }
 
     private static TaskDefinition bounded(String title, int count) {

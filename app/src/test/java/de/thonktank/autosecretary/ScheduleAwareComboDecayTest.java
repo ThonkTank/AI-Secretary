@@ -19,137 +19,140 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
-import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
-import de.thonktank.autosecretary.domain.usecase.ApplyComboDecay;
-import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
-import de.thonktank.autosecretary.testing.InMemoryExecutionRepository;
 
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Collections;
 import java.util.List;
 
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35, application = android.app.Application.class)
 public final class ScheduleAwareComboDecayTest {
+    @Rule public final ExecutionDatabase db = new ExecutionDatabase();
+
     private static final LocalDate MONDAY = LocalDate.of(2026, 8, 24);
 
     @Test public void plannedOffDayDoesNotDecayAResolvedIntervalStep() {
         Fixture fixture = new Fixture(ComboPolicy.defaults());
         OccurrenceStep step = fixture.createIntervalTaskAndMaterialize();
-        fixture.repository.execution(fixture.clock).steps.toggleStep(step.id);
+        fixture.app.today.steps.toggleStep(step.id);
 
         fixture.clock.date = MONDAY.plusDays(1);
-        fixture.materialize.execute();
-        fixture.decay.execute();
+        fixture.app.today.materializeDue.execute();
+        fixture.app.today.applyComboDecay.execute();
 
-        assertEquals(2, fixture.repository.combo(step.comboOwnerId).points);
+        assertEquals(2, fixture.repository.rewards.combo(step.comboOwnerId).points);
         assertEquals(ComboObligation.State.RESOLVED,
-                fixture.repository.comboObligations().stream()
-                        .filter(value -> value.ownerId.equals(step.comboOwnerId))
+                fixture.repository.resolvedComboObligations(step.comboOwnerId, TaskSlot.EVENING,
+                        step.occurrenceId, MONDAY).stream()
                         .findFirst().orElseThrow().state);
     }
 
     @Test public void carryForwardDoesNotCreateAnotherGenuineObligation() {
         Fixture fixture = new Fixture(ComboPolicy.defaults());
         OccurrenceStep step = fixture.createIntervalTaskAndMaterialize();
-        fixture.repository.putCombo(new ComboProgress(step.comboOwnerId,
-                fixture.repository.findOccurrence(step.occurrenceId).taskId,
+        fixture.repository.rewards.putCombo(new ComboProgress(step.comboOwnerId,
+                fixture.repository.today.findOccurrence(step.occurrenceId).taskId,
                 ComboProgress.Kind.STEP, 10, MONDAY));
 
         fixture.clock.date = MONDAY.plusDays(1);
-        fixture.materialize.execute();
-        fixture.decay.execute();
+        fixture.app.today.materializeDue.execute();
+        fixture.app.today.applyComboDecay.execute();
 
-        assertEquals(1, fixture.repository.comboObligations().stream()
-                .filter(value -> value.ownerId.equals(step.comboOwnerId)).count());
-        assertEquals(9, fixture.repository.combo(step.comboOwnerId).points);
+        assertEquals(1, obligationCount(step.comboOwnerId));
+        assertEquals(9, fixture.repository.rewards.combo(step.comboOwnerId).points);
     }
 
     @Test public void missedOccurrenceModeBooksOnceInsteadOfEveryOverdueDay() {
         Fixture fixture = new Fixture(new ComboPolicy(2, 1,
                 ComboDecayTrigger.MISSED_OCCURRENCE));
         OccurrenceStep step = fixture.createIntervalTaskAndMaterialize();
-        fixture.repository.putCombo(new ComboProgress(step.comboOwnerId,
-                fixture.repository.findOccurrence(step.occurrenceId).taskId,
+        fixture.repository.rewards.putCombo(new ComboProgress(step.comboOwnerId,
+                fixture.repository.today.findOccurrence(step.occurrenceId).taskId,
                 ComboProgress.Kind.STEP, 10, MONDAY));
 
         fixture.clock.date = MONDAY.plusDays(1);
-        fixture.materialize.execute();
-        fixture.decay.execute();
+        fixture.app.today.materializeDue.execute();
+        fixture.app.today.applyComboDecay.execute();
         fixture.clock.date = MONDAY.plusDays(2);
-        fixture.materialize.execute();
-        fixture.decay.execute();
+        fixture.app.today.materializeDue.execute();
+        fixture.app.today.applyComboDecay.execute();
 
-        assertEquals(9, fixture.repository.combo(step.comboOwnerId).points);
+        assertEquals(9, fixture.repository.rewards.combo(step.comboOwnerId).points);
     }
 
     @Test public void nextScheduledModeWaitsUntilTheNextGenuineDueDate() {
         Fixture fixture = new Fixture(new ComboPolicy(2, 1,
                 ComboDecayTrigger.NEXT_SCHEDULED_OCCURRENCE));
         OccurrenceStep step = fixture.createIntervalTaskAndMaterialize();
-        fixture.repository.putCombo(new ComboProgress(step.comboOwnerId,
-                fixture.repository.findOccurrence(step.occurrenceId).taskId,
+        fixture.repository.rewards.putCombo(new ComboProgress(step.comboOwnerId,
+                fixture.repository.today.findOccurrence(step.occurrenceId).taskId,
                 ComboProgress.Kind.STEP, 10, MONDAY));
 
         fixture.clock.date = MONDAY.plusDays(1);
-        fixture.materialize.execute();
-        fixture.decay.execute();
-        assertEquals(10, fixture.repository.combo(step.comboOwnerId).points);
+        fixture.app.today.materializeDue.execute();
+        fixture.app.today.applyComboDecay.execute();
+        assertEquals(10, fixture.repository.rewards.combo(step.comboOwnerId).points);
 
         fixture.clock.date = MONDAY.plusDays(2);
-        fixture.materialize.execute();
-        fixture.decay.execute();
-        assertEquals(9, fixture.repository.combo(step.comboOwnerId).points);
+        fixture.app.today.materializeDue.execute();
+        fixture.app.today.applyComboDecay.execute();
+        assertEquals(9, fixture.repository.rewards.combo(step.comboOwnerId).points);
     }
 
     @Test public void decayLedgerEntryDoesNotMasqueradeAsACompletionReward() {
         Fixture fixture = new Fixture(ComboPolicy.defaults());
-        fixture.repository.definitions(fixture.clock, fixture.ids).create(
+        fixture.app.catalog.definitions.create(
                 TaskDefinition.basic("Einmalig", TaskSlot.MORNING, Recurrence.ONCE,
                         1, 0, Collections.emptyList()));
-        fixture.materialize.execute();
-        Occurrence first = fixture.repository.openOccurrences().get(0);
-        fixture.repository.putCombo(new ComboProgress(ComboProgress.taskOwner(first.taskId),
+        fixture.app.today.materializeDue.execute();
+        Occurrence first = fixture.repository.today.openOccurrences().get(0);
+        fixture.repository.rewards.putCombo(new ComboProgress(ComboProgress.taskOwner(first.taskId),
                 first.taskId, ComboProgress.Kind.TASK, 10, MONDAY));
 
         fixture.clock.date = MONDAY.plusDays(1);
-        fixture.materialize.execute();
-        fixture.decay.execute();
-        Occurrence carried = fixture.repository.openOccurrences().get(0);
+        fixture.app.today.materializeDue.execute();
+        fixture.app.today.applyComboDecay.execute();
+        Occurrence carried = fixture.repository.today.openOccurrences().get(0);
 
-        assertTrue(fixture.repository.execution(fixture.clock).occurrences.completeOccurrence(carried.id).xp > 0);
-        assertEquals(11, fixture.repository.combo(ComboProgress.taskOwner(first.taskId)).points);
+        assertTrue(fixture.app.today.occurrences.completeOccurrence(carried.id).xp > 0);
+        assertEquals(11, fixture.repository.rewards.combo(ComboProgress.taskOwner(first.taskId)).points);
     }
 
     @Test public void accumulateKeepsEveryDueDateButDashboardAdvancesOneAtATime() {
         Fixture fixture = new Fixture(ComboPolicy.defaults());
-        fixture.repository.definitions(fixture.clock, fixture.ids).create(
+        fixture.app.catalog.definitions.create(
                 new TaskDefinition("Gym", null, TaskSlot.EVENING, Recurrence.DAILY,
                         1, 0, TimeOfDay.EVENING.bit, TaskBoundKind.FOREVER,
                         null, null, null, null, "", MissedOccurrenceMode.ACCUMULATE,
                         Collections.emptyList()));
-        fixture.materialize.execute();
+        fixture.app.today.materializeDue.execute();
         fixture.clock.date = MONDAY.plusDays(2);
-        fixture.materialize.execute();
+        fixture.app.today.materializeDue.execute();
 
-        assertEquals(3, fixture.repository.openOccurrences().size());
+        assertEquals(3, fixture.repository.today.openOccurrences().size());
         de.thonktank.autosecretary.domain.model.Dashboard first =
-                fixture.repository.dashboard().execute(fixture.clock.today());
+                fixture.app.today.loadDashboard.execute(fixture.clock.today());
         assertEquals(1, first.tasks.size());
         assertEquals(MONDAY, first.tasks.get(0).occurrence.scheduledOn);
         assertEquals(2, first.tasks.get(0).backlogCount);
 
-        fixture.repository.execution(fixture.clock).occurrences.completeOccurrence(first.tasks.get(0).occurrence.id);
+        fixture.app.today.occurrences.completeOccurrence(first.tasks.get(0).occurrence.id);
         de.thonktank.autosecretary.domain.model.Dashboard next =
-                fixture.repository.dashboard().execute(fixture.clock.today());
+                fixture.app.today.loadDashboard.execute(fixture.clock.today());
         assertEquals(MONDAY.plusDays(1), next.tasks.get(0).occurrence.scheduledOn);
         assertEquals(1, next.tasks.get(0).backlogCount);
 
         // Completing a later execution must leave the older outstanding date open.
-        Occurrence latest = fixture.repository.openOccurrences().stream()
+        Occurrence latest = fixture.repository.today.openOccurrences().stream()
                 .filter(value -> value.scheduledOn.equals(MONDAY.plusDays(2))).findFirst().orElseThrow();
-        fixture.repository.execution(fixture.clock).occurrences.completeOccurrence(latest.id);
+        fixture.app.today.occurrences.completeOccurrence(latest.id);
         var outstanding = fixture.repository.openComboObligations(ComboProgress.taskOwner(latest.taskId), latest.slot);
         assertEquals(1, outstanding.size());
         assertEquals(MONDAY.plusDays(1), outstanding.get(0).scheduledOn);
@@ -157,14 +160,14 @@ public final class ScheduleAwareComboDecayTest {
 
     @Test public void collapsedBacklogKeepsFirstDueOrderAndAllDatedObligations() {
         Fixture fixture = backlog(MissedOccurrenceMode.COLLAPSE);
-        assertEquals(2, fixture.repository.openOccurrences().size());
+        assertEquals(2, fixture.repository.today.openOccurrences().size());
         assertSteps(fixture, MONDAY.plusDays(2), TaskSlot.MORNING, "repeat", "wed");
         assertSteps(fixture, MONDAY.plusDays(2), TaskSlot.EVENING, "repeat");
     }
 
     @Test public void accumulatedBacklogKeepsStepsAndObligationsOnTheirOwnDates() {
         Fixture fixture = backlog(MissedOccurrenceMode.ACCUMULATE);
-        assertEquals(5, fixture.repository.openOccurrences().size());
+        assertEquals(5, fixture.repository.today.openOccurrences().size());
         for (TaskSlot slot : List.of(TaskSlot.MORNING, TaskSlot.EVENING)) {
             assertSteps(fixture, MONDAY, slot, "repeat");
             assertSteps(fixture, MONDAY.plusDays(1), slot);
@@ -172,12 +175,12 @@ public final class ScheduleAwareComboDecayTest {
         assertSteps(fixture, MONDAY.plusDays(2), TaskSlot.MORNING, "wed", "repeat");
     }
 
-    private static Fixture backlog(MissedOccurrenceMode mode) {
+    private Fixture backlog(MissedOccurrenceMode mode) {
         Fixture fixture = new Fixture(ComboPolicy.defaults());
         var repository = fixture.repository;
         var prescription = StepPrescription.forAmount(StepAmount.none());
         int monday = 1, wednesday = 1 << 2;
-        var task = repository.definitions(fixture.clock, fixture.ids).create(
+        var task = fixture.app.catalog.definitions.create(
                 new TaskDefinition("Training", null, TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
                         TaskBoundKind.N_TIMES, null, null, 5, null, "", mode, List.of(
@@ -186,8 +189,8 @@ public final class ScheduleAwareComboDecayTest {
                         new TaskStepDefinition("repeat", 1, "Mo und Mi", monday | wednesday, 0,
                                 prescription, "", StepActivationKind.SCHEDULED))));
         fixture.clock.date = MONDAY.plusDays(2);
-        assertTrue(fixture.materialize.execute());
-        assertEquals(9, repository.comboObligations().size());
+        assertTrue(fixture.app.today.materializeDue.execute());
+        assertEquals(9, obligationCount(null));
         String taskOwner = ComboProgress.taskOwner(task);
         String repeat = ComboProgress.stepOwner("repeat");
         for (TaskSlot slot : List.of(TaskSlot.MORNING, TaskSlot.EVENING)) {
@@ -201,45 +204,51 @@ public final class ScheduleAwareComboDecayTest {
         return fixture;
     }
 
-    private static void assertOwners(InMemoryExecutionRepository repository, TaskSlot slot,
+    // Count resolved rows too. A carry must never manufacture a second obligation.
+    private int obligationCount(String owner) {
+        try (var rows = db.database.query(
+                "SELECT COUNT(*) FROM combo_obligations WHERE ? IS NULL OR ownerId = ?",
+                new Object[]{owner, owner})) {
+            assertTrue(rows.moveToFirst());
+            return rows.getInt(0);
+        }
+    }
+
+    private static void assertOwners(RoomRepositoryFixture repository, TaskSlot slot,
                                      LocalDate due, LocalDate execution, String... owners) {
-        var actual = repository.comboObligations().stream()
+        var actual = repository.rewards.openComboObligations().stream()
                 .filter(row -> row.slot == slot && row.scheduledOn.equals(due))
                 .filter(row -> {
-                    Occurrence occurrence = repository.findOccurrence(row.occurrenceId);
+                    Occurrence occurrence = repository.today.findOccurrence(row.occurrenceId);
                     return occurrence.slot == slot && occurrence.scheduledOn.equals(execution);
                 }).map(row -> row.ownerId).sorted().toList();
         assertEquals(List.of(owners).stream().sorted().toList(), actual);
     }
 
     private static void assertSteps(Fixture fixture, LocalDate date, TaskSlot slot, String... ids) {
-        Occurrence occurrence = fixture.repository.openOccurrences().stream()
+        Occurrence occurrence = fixture.repository.today.openOccurrences().stream()
                 .filter(row -> row.slot == slot && row.scheduledOn.equals(date))
                 .findFirst().orElseThrow();
-        assertEquals(List.of(ids), fixture.repository.occurrenceSteps(occurrence.id).stream()
+        assertEquals(List.of(ids), fixture.repository.steps.occurrenceSteps(occurrence.id).stream()
                 .map(step -> step.sourceTemplateId).toList());
     }
 
-    private static final class Fixture {
-        final InMemoryExecutionRepository repository = new InMemoryExecutionRepository();
+    private final class Fixture {
+        final RoomRepositoryFixture repository = db.repository;
+        final ApplicationUseCaseComposition app;
         final MutableClock clock = new MutableClock(MONDAY);
-        final IncrementingIds ids = new IncrementingIds();
-        final MaterializeDueOccurrences materialize =
-                new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids);
-        final ApplyComboDecay decay;
 
         Fixture(ComboPolicy policy) {
-            ComboPolicySource source = () -> policy;
-            decay = new ApplyComboDecay(repository, repository.transactions, clock, source);
+            app = db.app(clock, new IncrementingIds(), () -> policy);
         }
 
         OccurrenceStep createIntervalTaskAndMaterialize() {
-            repository.definitions(clock, ids).create(
+            app.catalog.definitions.create(
                     TaskDefinition.basic("Peeling", TaskSlot.EVENING, Recurrence.INTERVAL,
                             2, 0, Collections.singletonList("Anwenden")));
-            materialize.execute();
-            Occurrence occurrence = repository.openOccurrences().get(0);
-            return repository.occurrenceSteps(occurrence.id).get(0);
+            app.today.materializeDue.execute();
+            Occurrence occurrence = repository.today.openOccurrences().get(0);
+            return repository.steps.occurrenceSteps(occurrence.id).get(0);
         }
     }
 
