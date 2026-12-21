@@ -121,11 +121,11 @@ public class MainActivity extends ComponentActivity {
         shellViewModel = new ViewModelProvider(this,
                 new AppShellViewModel.Factory(container)).get(AppShellViewModel.class);
         todayViewModel = new ViewModelProvider(this,
-                new TodayViewModel.Factory(container, shellViewModel::requestEditor)).get(TodayViewModel.class);
+                new TodayViewModel.Factory(container, shellViewModel::requestEditor, shellViewModel.legacyAllTasks()))
+                .get(TodayViewModel.class);
         taskManagementViewModel = new ViewModelProvider(this,
                 new TaskManagementViewModel.Factory(container, shellViewModel::requestEditor, todayViewModel.taskList))
                 .get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class);
-        todayViewModel.taskList.restoreScope(shellViewModel.restoredTaskListDestination());
         optionsViewModel = new ViewModelProvider(this,
                 new OptionsViewModel.Factory(container)).get(OptionsViewModel.class);
         shellState = shellViewModel.state().getValue();
@@ -162,7 +162,7 @@ public class MainActivity extends ComponentActivity {
                 if (editorCoordinator != null && editorCoordinator.handleBack()) return;
                 if (shellState.navigation == NavigationDestination.MANAGEMENT
                         || shellState.navigation == NavigationDestination.ASSISTANT) {
-                    navigate(todayViewModel.taskList.destination());
+                    navigate(NavigationDestination.TASK_LIST);
                     return;
                 }
                 if (renderer != null && renderer.handleTodayBack()) return;
@@ -245,9 +245,7 @@ public class MainActivity extends ComponentActivity {
         scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         footer = new FooterNavigationView(this, destination -> {
-            if (shellViewModel != null)
-                navigate(destination == NavigationDestination.TODAY
-                        ? todayViewModel.taskList.destination() : destination);
+            if (shellViewModel != null) navigate(destination);
         });
         screen.addView(footer, new LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT));
         rewardAnimator = new RewardAnimator(root, header, rewardAnchors);
@@ -267,19 +265,16 @@ public class MainActivity extends ComponentActivity {
         DayPalette initial = DayPalette.at(container.clock.time(), DayPalette.Mode.AUTO);
         forest.setPalette(initial);
         header.bind(container.clock.time(), initial, TodayUiModel.empty().xpProgress);
-        footer.bind(NavigationDestination.TODAY, initial);
+        footer.bind(NavigationDestination.TASK_LIST, initial);
     }
 
     private void navigate(NavigationDestination destination) {
-        if (destination.isTaskList()) todayViewModel.taskList.showAll(destination == NavigationDestination.ALL_TASKS);
         shellViewModel.dispatch(AppShellAction.destinationSelected(destination));
     }
 
     private void renderShellState(AppShellScreenState state) {
         if (state == null) return;
         shellState = state;
-        if (state.navigation.isTaskList())
-            todayViewModel.taskList.showAll(state.navigation == NavigationDestination.ALL_TASKS);
         render();
     }
 
@@ -322,9 +317,8 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void openChatTask(String key) {
-        NavigationDestination destination = todayViewModel.taskList.openExecution(key,
-                taskManagementViewModel.state().getValue().content.listCatalog);
-        if (destination != null) navigate(destination);
+        if (todayViewModel.taskList.openExecution(key, taskManagementViewModel.state().getValue().content.listCatalog))
+            navigate(NavigationDestination.TASK_LIST);
     }
 
     private void openEditorTarget(AppDestination target) {
@@ -415,7 +409,7 @@ public class MainActivity extends ComponentActivity {
         handledRewardEffectId = effect.id;
         rewardAnimator.play(effect, shellState.palette, systemTopInset, () -> {
             handledRewardEffectId = null;
-            todayViewModel.dispatch(TodayAction.acknowledgeReward(effect.id));
+            todayViewModel.dispatch(new TodayAction.AcknowledgeReward(effect.id));
         });
     }
 
@@ -433,7 +427,7 @@ public class MainActivity extends ComponentActivity {
         getIntent().removeExtra(CONFIRM_TASK);
         getIntent().removeExtra(CONFIRM_TASK_TITLE);
         if (confirmTask != null)
-            todayViewModel.dispatch(TodayAction.requestClose(confirmTask,
+            todayViewModel.dispatch(new TodayAction.RequestClose(confirmTask,
                     confirmTitle == null ? getString(R.string.this_project) : confirmTitle));
         boolean openEditor = getIntent().getBooleanExtra(OPEN_EDITOR, false);
         getIntent().removeExtra(OPEN_EDITOR);

@@ -1,6 +1,7 @@
 package de.thonktank.autosecretary.domain.usecase;
 
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
+import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
 import de.thonktank.autosecretary.domain.repository.StepEditRepository;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 import java.util.List;
@@ -9,11 +10,14 @@ import java.util.List;
 public final class RemoveTodayStep {
     public enum Result { REMOVED, PROTECTED, UNAVAILABLE }
 
-    private final StepRepository steps;
+    private final StepTemplateRepository templates;
+    private final ExecutionStepRepository steps;
     private final StepEditRepository edits;
     private final TransactionRunner transactions;
 
-    public RemoveTodayStep(StepRepository steps, StepEditRepository edits, TransactionRunner transactions) {
+    public RemoveTodayStep(StepTemplateRepository templates, ExecutionStepRepository steps,
+                           StepEditRepository edits, TransactionRunner transactions) {
+        this.templates = templates;
         this.steps = steps;
         this.edits = edits;
         this.transactions = transactions;
@@ -26,8 +30,8 @@ public final class RemoveTodayStep {
             if (target.started) return Result.PROTECTED;
             // Do not touch other materialized occurrences, their results, timers or XP.
             steps.deleteOccurrenceStep(stepId);
-            steps.deleteTemplates(List.of(target.source.id));
-            steps.compactTemplatePositions(target.source.taskId);
+            templates.deleteTemplates(List.of(target.source.id));
+            templates.compactTemplatePositions(target.source.taskId);
             if (!target.hasRun) steps.compactOccurrenceStepPositions(target.occurrenceId);
             return Result.REMOVED;
         });

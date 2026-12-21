@@ -114,7 +114,7 @@ class StepEditorHostRobolectricTest {
 
                 compose.runOnIdle { shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.OPTIONS)) }
                 assertAfterIdle("Note window must close outside Today") { !firstNote.isShowing }
-                compose.runOnIdle { viewModel.dispatch(TodayAction.requestClose("other", "Andere Aufgabe")) }
+                compose.runOnIdle { viewModel.dispatch(TodayAction.RequestClose("other", "Andere Aufgabe")) }
                 val outsideToday = confirmationWindow()
                 assertEquals("Entwurf", noteDraft().text)
                 compose.runOnIdle { outsideToday.getButton(AlertDialog.BUTTON_NEGATIVE).performClick() }
@@ -122,10 +122,10 @@ class StepEditorHostRobolectricTest {
                     !outsideToday.isShowing && state().firstRequest() == null
                 }
 
-                compose.runOnIdle { shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.TODAY)) }
+                compose.runOnIdle { shell.dispatch(AppShellAction.destinationSelected(NavigationDestination.TASK_LIST)) }
                 val returnedNote = stepEditorWindow()
                 assertEquals("Entwurf", noteDraft().text)
-                compose.runOnIdle { viewModel.dispatch(TodayAction.requestClose("task", "Aufgabe")) }
+                compose.runOnIdle { viewModel.dispatch(TodayAction.RequestClose("task", "Aufgabe")) }
                 compose.waitForIdle()
                 assertSame(returnedNote, ShadowDialog.getLatestDialog())
                 assertTrue(returnedNote.isShowing)
@@ -150,8 +150,8 @@ class StepEditorHostRobolectricTest {
             Robolectric.buildActivity(MainActivity::class.java).use { host ->
                 mountTodayHost(host)
                 compose.runOnIdle {
-                    viewModel.dispatch(TodayAction.editStep(id))
-                    viewModel.dispatch(TodayAction.requestClose("task", "Aufgabe"))
+                    viewModel.dispatch(TodayAction.EditStep(id))
+                    viewModel.dispatch(TodayAction.RequestClose("task", "Aufgabe"))
                 }
                 val original = confirmationWindow()
                 assertEquals(TodayRequest.Kind.CONFIRM_CLOSE, state().firstRequest()?.kind)
@@ -268,19 +268,19 @@ class StepEditorHostRobolectricTest {
             CalendarInvalidationSource(calendar), PreferenceInvalidationSource(preferences),
             TestClockSignals.utc(clock) { TimeSignalSubscription { } }, direct)
         val texts = AndroidUiTextProvider(context)
-        val presenter = DashboardPresenter(clock, tasks.today.loadDashboard,
+        val presenter = DashboardPresenter(tasks.today.loadDashboard,
             DashboardTexts.projection(texts), tasks.currentDay { })
         return TodayViewModel(tasks.today, tasks.catalog, presenter, calendar, preferences, clock,
             logger, texts, invalidations, saved, worker, direct)
     }
 
     private fun orphanNoteStep(): String {
-        tasks.catalog.create.execute(TaskDefinition("Notiz", null, TaskSlot.MORNING, Recurrence.DAILY,
+        tasks.catalog.definitions.create(TaskDefinition("Notiz", null, TaskSlot.MORNING, Recurrence.DAILY,
             1, 0, 1, TaskBoundKind.FOREVER, null, null, null, null, "",
             listOf(StepTestFixtures.definition(null, 0, "Rudern", 0, StepAmount.setsReps(3, 12), "40 kg"))))
         tasks.today.materializeDue.execute()
         val step = repository.steps.occurrenceSteps(repository.today.openOccurrences()[0].id)[0]
-        database.steps().deleteTemplate(step.sourceTemplateId)
+        database.stepTemplates().deleteTemplate(step.sourceTemplateId)
         return step.id
     }
 

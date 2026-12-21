@@ -22,11 +22,12 @@ public interface TodayPlacementDao {
         public String occurrenceId, id;
     }
 
-    String OPEN_TASKS = " FROM occurrences o JOIN tasks t ON t.id=o.taskId "
-            + "WHERE o.state='OPEN' AND o.kind!='FLOW_STEP' AND t.taskKind='TASK' "
-            + "AND t.archived=0 AND t.conditionDone=0 ";
-
-    @Query("SELECT o.id, o.taskId, o.slot, o.scheduledOn, o.sortOrder, t.missedOccurrenceMode" + OPEN_TASKS)
+    @Query("WITH oldest AS (SELECT o.taskId, o.slot, MIN(o.scheduledOn) AS day" + OccurrenceDao.OPEN_TASKS
+            + "AND t.missedOccurrenceMode='ACCUMULATE' GROUP BY o.taskId, o.slot) "
+            + "SELECT o.id, o.taskId, o.slot, o.scheduledOn, o.sortOrder, t.missedOccurrenceMode" + OccurrenceDao.OPEN_TASKS
+            + "AND t.missedOccurrenceMode!='ACCUMULATE' "
+            + "UNION ALL SELECT o.id, o.taskId, o.slot, o.scheduledOn, o.sortOrder, 'ACCUMULATE' "
+            + "FROM oldest" + OccurrenceDao.OPEN_ON_DAY)
     List<OpenRow> openQueueRows();
 
     @Query("SELECT DISTINCT taskId, slot FROM occurrences WHERE state='ENDED_FOR_TODAY' AND completedOn=:day")
@@ -39,34 +40,12 @@ public interface TodayPlacementDao {
     List<TaskSlotRow> ongoingQueueTasks();
 
     @Query("SELECT s.occurrenceId, s.id FROM occurrence_steps s WHERE s.occurrenceId IN (:owners) AND "
-            + StepDao.IS_OPEN + " ORDER BY s.occurrenceId, s.id")
+            + ExecutionStepDao.IS_OPEN + " ORDER BY s.occurrenceId, s.id")
     List<OpenStep> openStepsOfHeldOccurrences(List<String> owners);
 
-    @Query("SELECT EXISTS(SELECT 1" + OPEN_TASKS + "AND o.id=:id AND (:stepId='' OR EXISTS "
-            + "(SELECT 1 FROM occurrence_steps s WHERE s.id=:stepId AND s.occurrenceId=o.id AND " + StepDao.IS_OPEN + ")))")
+    @Query("SELECT EXISTS(SELECT 1" + OccurrenceDao.OPEN_TASKS + "AND o.id=:id AND (:stepId='' OR EXISTS "
+            + "(SELECT 1 FROM occurrence_steps s WHERE s.id=:stepId AND s.occurrenceId=o.id AND " + ExecutionStepDao.IS_OPEN + ")))")
     boolean canDeferOccurrence(String id, String stepId);
-
-    @Query("SELECT * FROM tasks WHERE id IN (SELECT taskId FROM flow_candidates WHERE scheduledOn<=:day "
-            + "UNION SELECT taskId FROM step_flow_runs WHERE collected=0 AND cancelled=0) "
-            + "AND taskKind='FLOW' AND archived=0 AND conditionDone=0")
-    List<TaskEntity> actionableFlowTasks(String day);
-
-    class FlowRow {
-        public String taskId, slot, runId, seedTitle, stepId, stepTitle;
-        public Long readyAt;
-    }
-
-    // The chosen root is the only way into a run. A missing available step alone does
-    // not imply collection: a run can also be waiting exclusively for capacity.
-    @Query("SELECT r.taskId,r.slot,r.id AS runId,seed.text AS seedTitle,"
-            + "s.id AS stepId,s.text AS stepTitle,s.readyAtEpochMillis AS readyAt "
-            + "FROM step_flow_runs r JOIN flow_run_steps seed ON seed.id=r.startStepId "
-            + "LEFT JOIN flow_run_steps s ON s.runId=r.id AND s.state IN ('AVAILABLE','WAITING_TIME') "
-            + "WHERE r.collected=0 AND r.cancelled=0 AND seed.actionAtEpochMillis IS NOT NULL "
-            + "AND (s.id IS NOT NULL OR NOT EXISTS "
-            + "(SELECT 1 FROM flow_run_steps u WHERE u.runId=r.id AND u.state!='DONE')) "
-            + "ORDER BY r.queueOrder,r.createdAtEpochMillis,r.id,s.position")
-    List<FlowRow> flowRows();
 
     String OPEN_OCCURRENCE_MARKER = "r.kind='OCCURRENCE' AND EXISTS "
             + "(SELECT 1 FROM occurrences o WHERE o.id=r.ownerId AND o.state='OPEN')";

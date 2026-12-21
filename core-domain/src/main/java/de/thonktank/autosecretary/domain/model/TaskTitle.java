@@ -18,7 +18,7 @@ public final class TaskTitle {
         return length > 0 && length <= MAX_LENGTH;
     }
 
-    static String requireValid(String value) {
+    public static String requireValid(String value) {
         String title = normalize(value);
         if (!validLength(title.length()))
             throw new IllegalArgumentException("Task title must contain 1 to " + MAX_LENGTH + " characters");

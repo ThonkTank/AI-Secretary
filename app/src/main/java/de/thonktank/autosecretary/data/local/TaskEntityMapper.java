@@ -7,6 +7,9 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.CarryForwardReason;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.Task;
+import de.thonktank.autosecretary.domain.model.TaskCalendar;
+import de.thonktank.autosecretary.domain.model.TaskKind;
+import de.thonktank.autosecretary.domain.model.TaskPriority;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
@@ -20,31 +23,41 @@ import java.time.LocalDate;
 import java.util.List;
 
 public final class TaskEntityMapper {
+    private static TaskCalendar calendar(String id, String kind, String recurrence, int interval, int weekdays,
+                                         String next, String anchor, String bound, String until, Integer weeks,
+                                         Integer remaining, String missedMode) {
+        return new TaskCalendar(TaskId.of(id), TaskKind.valueOf(kind), Recurrence.fromStorage(recurrence),
+                interval, weekdays, date(next), date(anchor), TaskBoundKind.fromStorage(bound),
+                date(until), weeks, remaining, MissedOccurrenceMode.valueOf(missedMode));
+    }
+
+    TaskCalendar toDomain(CatalogDao.CalendarRow row) {
+        return calendar(row.id, row.taskKind, row.recurrence, row.intervalDays, row.weekdayMask,
+                row.nextDueOn, row.cadenceAnchorOn, row.boundKind, row.boundUntilOn, row.boundWeeks,
+                row.remainingCount, row.missedOccurrenceMode);
+    }
+
     public Task toDomain(TaskEntity entity) {
-        return Task.restore(TaskId.of(entity.id), entity.title,
-                Recurrence.fromStorage(entity.recurrence), entity.intervalDays, entity.weekdayMask,
-                entity.ongoing, entity.conditionText, entity.conditionDone, entity.archived,
-                date(entity.nextDueOn), date(entity.lastScheduledOn), date(entity.lastCompletedOn),
-                date(entity.cadenceAnchorOn), entity.catalogOrder,
-                entity.hasCompletedOccurrence, entity.estimatedMinutes,
-                TaskBoundKind.fromStorage(entity.boundKind),
-                date(entity.boundUntilOn), entity.boundWeeks, entity.remainingCount,
-                date(entity.deadlineOn), entity.note,
-                MissedOccurrenceMode.valueOf(entity.missedOccurrenceMode))
-                .withKind(de.thonktank.autosecretary.domain.model.TaskKind.valueOf(entity.taskKind))
-                .withPriority(de.thonktank.autosecretary.domain.model.TaskPriority.valueOf(entity.priority));
+        var calendar = calendar(entity.id, entity.taskKind, entity.recurrence, entity.intervalDays,
+                entity.weekdayMask, entity.nextDueOn, entity.cadenceAnchorOn, entity.boundKind,
+                entity.boundUntilOn, entity.boundWeeks, entity.remainingCount, entity.missedOccurrenceMode);
+        return new Task(calendar, entity.title, entity.ongoing, entity.conditionText, entity.conditionDone,
+                entity.archived, date(entity.lastScheduledOn), date(entity.lastCompletedOn), entity.catalogOrder,
+                entity.hasCompletedOccurrence, entity.estimatedMinutes, date(entity.deadlineOn), entity.note,
+                TaskPriority.valueOf(entity.priority));
     }
 
     public TaskEntity toEntity(Task task) {
-        TaskEntity entity = new TaskEntity(task.id.value, task.title, task.recurrence.storageCode(),
-                task.intervalDays, task.weekdayMask, task.ongoing,
-                task.conditionText, task.conditionDone, task.archived, text(task.nextDueOn),
-                nullableText(task.cadenceAnchorOn), nullableText(task.lastScheduledOn),
+        var calendar = task.calendar;
+        TaskEntity entity = new TaskEntity(task.id.value, task.title, calendar.recurrence.storageCode(),
+                calendar.intervalDays, calendar.weekdayMask, task.ongoing,
+                task.conditionText, task.conditionDone, task.archived, nextDueText(calendar.nextDueOn),
+                nullableText(calendar.cadenceAnchorOn), nullableText(task.lastScheduledOn),
                 nullableText(task.lastCompletedOn),
                 task.catalogOrder, task.hasCompletedOccurrence, task.estimatedMinutes,
-                task.boundKind.storageCode(), nullableText(task.boundUntilOn), task.boundWeeks,
-                task.remainingCount, nullableText(task.deadlineOn), task.note,
-                task.missedOccurrenceMode.name());
+                calendar.boundKind.storageCode(), nullableText(calendar.boundUntilOn), calendar.boundWeeks,
+                calendar.remainingCount, nullableText(task.deadlineOn), task.note,
+                calendar.missedOccurrenceMode.name());
         entity.taskKind = task.kind.name();
         entity.priority = task.priority.name();
         return entity;
@@ -118,11 +131,11 @@ public final class TaskEntityMapper {
         return value == null || value.isEmpty() ? null : LocalDate.parse(value);
     }
 
-    private static String text(LocalDate value) {
+    static String nextDueText(LocalDate value) {
         return value == null ? "" : value.toString();
     }
 
-    private static String nullableText(LocalDate value) {
+    static String nullableText(LocalDate value) {
         return value == null ? null : value.toString();
     }
 }

@@ -61,8 +61,8 @@ public final class GraphFlowSheetGoldenRobolectricTest {
             TaskActionTarget target = TaskActionTarget.of("laundry",
                     TodayItemTarget.flowTaskSheet("laundry"), "Wäsche",
                     TaskSlot.MORNING, true, false);
-            FocusTaskUiModel task = FocusTaskUiModel.builder(target).steps(rows, 2)
-                    .allowDefer(true).allowBulkComplete(false).reward(base.reward, base.vessel)
+            FocusTaskUiModel task = FocusTaskUiModel.builder(target).steps(rows)
+                    .allowDefer(true).allowBulkComplete(false).vessel(base.vessel)
                     .chains(List.of(FlowChainFixtures.chain("colors", "Buntwäsche", scenario == 2 ? FlowChainUiModel.Mode.READY : FlowChainUiModel.Mode.TAU, 4_000_000),
                             FlowChainFixtures.chain("white", "Weißwäsche", scenario == 2 ? FlowChainUiModel.Mode.RESOURCE : FlowChainUiModel.Mode.COUNTDOWN,
                                     now + 1_470_000))).build();
@@ -84,8 +84,8 @@ public final class GraphFlowSheetGoldenRobolectricTest {
             assertEquals(scenario == 2 ? 0 : 2, rendered.size());
             if (scenario != 2) {
                 assertTrue(rendered.get(1).rewardAnchor().performClick());
-                assertEquals("towels-store", events.lastToday(TodayAction.Kind.COMPLETE_FLOW_STEP).id);
-                assertNull(events.lastToday(TodayAction.Kind.ADVANCE_STEP));
+                assertEquals("towels-store", events.lastToday(TodayAction.CompleteFlowStep.class).runtimeStepId);
+                assertNull(events.lastToday(TodayAction.AdvanceStep.class));
             }
             Bitmap bitmap = Bitmap.createBitmap(width, 700, Bitmap.Config.ARGB_8888);
             try {

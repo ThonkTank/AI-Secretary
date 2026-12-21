@@ -1,13 +1,12 @@
 package de.thonktank.autosecretary.ui.today;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import android.content.Context;
 import android.view.ViewGroup;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import de.thonktank.autosecretary.PresentationTrace;
-import de.thonktank.autosecretary.RewardAnchorKey;
 import de.thonktank.autosecretary.RewardAnchorRegistry;
-import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -17,7 +16,6 @@ import de.thonktank.autosecretary.AccessibilityRoles;
 import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.R;
 import de.thonktank.autosecretary.UiStyle;
-import de.thonktank.autosecretary.presentation.today.TimelineItemUiModel;
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayAction;
 import de.thonktank.autosecretary.presentation.today.TodayActionSink;
@@ -45,7 +43,7 @@ public final class TodayOverviewView extends LinearLayout {
     private final ViewportColumn timeline;
     private final ViewportColumn hiddenRows;
     private final TaskRowDrag drag;
-    private List<TimelineTaskUiModel> hiddenItems = List.of();
+    private List<TodayUiModel.HiddenTask> hiddenItems = List.of();
     private final TextView hiddenToggle;
     private final RewardAnchorRegistry rewardAnchors;
     private boolean hiddenExpanded;
@@ -104,14 +102,16 @@ public final class TodayOverviewView extends LinearLayout {
     }
 
     public void bind(TodayUiModel dashboard, DayPalette palette) {
-        bind(dashboard, palette, TaskListCatalog.empty(), false, false, action -> {});
+        bind(dashboard, palette, TaskListCatalog.empty(), dashboard.scope.priorityFor(null), action -> {});
     }
 
-    public void bind(TodayUiModel dashboard, DayPalette palette, TaskListCatalog catalog, boolean all,
+    public void bind(TodayUiModel dashboard, DayPalette palette, TaskListCatalog catalog,
                      boolean priority, TaskManagementActionSink catalogActions) {
         this.palette = palette;
-        if (projection == null || !projection.matches(dashboard, catalog, all, priority)) {
-            projection = new TaskListProjection(dashboard, catalog, all, priority);
+        boolean all = dashboard.scope == TaskListScope.ALL;
+        if (all) hiddenExpanded = false;
+        if (projection == null || !projection.matches(dashboard, catalog, priority)) {
+            projection = new TaskListProjection(dashboard, catalog, priority);
             if (PresentationTrace.enabled())
                 PresentationTrace.emit("task-list", "projected", "rows=" + projection.rows.size());
         }
@@ -163,29 +163,27 @@ public final class TodayOverviewView extends LinearLayout {
 
     private View bindRow(TaskListProjection.Row projected, int index, View previous, String selected,
                          boolean allDates, TaskManagementActionSink catalogActions) {
-        TimelineItemUiModel item = projected.entry();
-        if (item == null) {
-            var definition = projected.definition();
-            TaskRow template = previous == null ? new TaskRow(false) : (TaskRow) previous;
-            template.bindTemplate(definition, palette, catalogActions);
-            return template;
+        if (projected instanceof TaskListProjection.Template template) {
+            TaskRow row = previous == null ? new TaskRow(false) : (TaskRow) previous;
+            row.bindTemplate(template.definition, palette, catalogActions);
+            return row;
         }
-        if (item.task == null) {
+        if (projected instanceof TaskListProjection.Calendar calendar) {
             CalendarLeafView event = previous == null ? new CalendarLeafView(getContext()) : (CalendarLeafView) previous;
-            event.bind(item.event, palette);
+            event.bind(calendar.event, palette);
             return event;
         }
-        String key = projected.key;
-        var execution = projected.execution;
+        var execution = (TaskListProjection.Execution) projected;
+        var item = execution.task;
+        boolean expanded = execution.key.equals(selected);
         TaskRow task = previous == null ? new TaskRow(false) : (TaskRow) previous;
-        task.setShape(key.equals(selected) ? LEAF : index % 2 == 0 ? REVERSED : FORWARD);
-        task.setRotation(key.equals(selected) ? 0 : index % 2 == 0 ? .5f : -.6f);
-        task.bind(item.task, palette, execution == null ? null : execution.detail, key.equals(selected));
-        if (execution != null) {
-            String qualifier = execution.tomorrow ? getContext().getString(R.string.task_tomorrow) : "";
-            if (projected.multiple) qualifier += (qualifier.isEmpty() ? "" : " · ") + dateAndSlot(allDates ? execution.scheduledOn : null, item.task.actionTarget.slot);
-            if (!qualifier.isEmpty()) task.qualify(qualifier);
-        }
+        task.setShape(expanded ? LEAF : index % 2 == 0 ? REVERSED : FORWARD);
+        task.setRotation(expanded ? 0 : index % 2 == 0 ? .5f : -.6f);
+        task.bind(item.row, palette, expanded);
+        String qualifier = item.tomorrow ? getContext().getString(R.string.task_tomorrow) : "";
+        if (execution.multiple) qualifier += (qualifier.isEmpty() ? "" : " · ")
+                + dateAndSlot(allDates ? item.scheduledOn : null, item.row.actionTarget.slot);
+        if (!qualifier.isEmpty()) task.qualify(qualifier);
         return task;
     }
 
@@ -227,28 +225,15 @@ public final class TodayOverviewView extends LinearLayout {
     }
 
     private FocusCardView inlineCard;
-    private FocusTaskView standaloneCard;
 
     public void bindDetails(String key, FocusCardUiModel model, TodayDetailControls controls,
                             EdgeAutoScroller.ScrollHost scrollHost) {
         TaskRow row = (TaskRow) timeline.row(key);
         if (inlineCard != null) inlineCard.setVisibility(model != null && row != null ? VISIBLE : GONE);
-        if (standaloneCard != null) standaloneCard.setVisibility(model != null && row == null ? VISIBLE : GONE);
-        if (model == null) { controls.placeMenu(null); return; }
-        View inactive = row == null ? inlineCard : standaloneCard;
-        if (inactive != null && inactive.getParent() instanceof ViewGroup parent) parent.removeView(inactive);
-        if (row == null) {
-            if (standaloneCard == null) {
-                standaloneCard = new FocusTaskView(getContext(), rewardAnchors, scrollHost);
-                standaloneCard.setId(R.id.dashboard_focus);
-            }
-            attach(this, standaloneCard);
+        if (model == null || row == null) {
             controls.placeMenu(null);
-            attach(this, controls.tools());
-            standaloneCard.bind(model, false, actions);
             return;
         }
-
         if (inlineCard == null) {
             inlineCard = new FocusCardView(getContext(), actions, scrollHost, System::currentTimeMillis);
             inlineCard.setId(R.id.dashboard_focus);
@@ -271,14 +256,14 @@ public final class TodayOverviewView extends LinearLayout {
     private void applyHidden() {
         boolean show = hiddenExpanded && hiddenToggle.getVisibility() == VISIBLE;
         hiddenRows.setVisibility(show ? VISIBLE : GONE);
-        List<TimelineTaskUiModel> items = show ? hiddenItems : java.util.Collections.emptyList();
+        List<TodayUiModel.HiddenTask> items = show ? hiddenItems : java.util.Collections.emptyList();
         hiddenRows.submit(new ViewportColumn.Rows() {
             public List<?> order() { return items; }
-            public String key(int i) { return items.get(i).actionTarget.item.key(); }
+            public String key(int i) { return items.get(i).item.key(); }
             public View bind(int i, View previous) {
-                TimelineTaskUiModel item = items.get(i);
+                var item = items.get(i);
                 TaskRow row = previous == null ? new TaskRow(true) : (TaskRow) previous;
-                row.bind(item, palette, null, false);
+                row.bindHidden(item, palette);
                 if (previous == null) row.setLayoutParams(rowLayout(row, i));
                 return row;
             }
@@ -380,7 +365,7 @@ public final class TodayOverviewView extends LinearLayout {
             title.setTextColor(colors.ink);
             progress.setTextColor(colors.hint);
             String status = definition.archived ? getContext().getString(R.string.all_archived)
-                    : getContext().getString(R.string.task_next_due, dateAndSlot(task.nextDueOn, definition.slot));
+                    : getContext().getString(R.string.task_next_due, dateAndSlot(task.calendar.nextDueOn, definition.slot));
             progress.setText(status);
             progress.setVisibility(VISIBLE);
             vessel.setVisibility(GONE);
@@ -394,7 +379,15 @@ public final class TodayOverviewView extends LinearLayout {
             });
         }
 
-        void bind(TimelineTaskUiModel item, DayPalette palette, FocusTaskUiModel detail, boolean expanded) {
+        void bindHidden(TodayUiModel.HiddenTask item, DayPalette palette) {
+            bindTitle(item.title, palette, false);
+            progress.setVisibility(GONE);
+            restore.setTextColor(palette.hint);
+            restore.setContentDescription(getContext().getString(R.string.today_restore_task, item.title));
+            restore.setOnClickListener(view -> actions.emit(new TodayAction.RestoreTask(item.item)));
+        }
+
+        private void bindTitle(String text, DayPalette palette, boolean expanded) {
             this.expanded = expanded;
             int fill = palette.leaf1;
             int edge = palette.leaf1Edge;
@@ -416,51 +409,38 @@ public final class TodayOverviewView extends LinearLayout {
             setPadding(0, 0, expanded ? style.dp(4) : 0, expanded ? style.dp(5) : 0);
             divider.setVisibility(expanded ? VISIBLE : GONE);
             divider.setBackgroundColor(edge);
-            title.setText(item.title);
+            title.setText(text);
             title.setTextColor(palette.ink);
             WoodGrainView.applyTextHalo(title, fill);
-            int done = 0;
-            for (var step : item.steps) if (step.done) done++;
-            String status = item.steps.isEmpty() ? "" : getContext().getString(
-                    R.string.today_progress, done, item.steps.size());
+        }
+
+        void bind(TimelineTaskUiModel item, DayPalette palette, boolean expanded) {
+            bindTitle(item.title, palette, expanded);
+            String status = item.total == 0 ? "" : getContext().getString(
+                    R.string.today_progress, item.done, item.total);
             if (item.overdue) {
                 String overdue = getContext().getString(R.string.marker_overdue);
                 status = status.isEmpty() ? overdue : overdue + " · " + status;
             }
-            if (detail != null && detail.backlogCount > 0)
+            if (item.backlogCount > 0)
                 status += (status.isEmpty() ? "" : " · ") + getContext().getString(
-                        R.string.today_backlog_count, detail.backlogCount);
-            boolean showStatus = expanded || item.overdue || (detail != null && detail.backlogCount > 0);
+                        R.string.today_backlog_count, item.backlogCount);
+            boolean showStatus = expanded || item.overdue || item.backlogCount > 0;
             progress.setText(showStatus ? status : "");
             progress.setTextColor(item.overdue ? palette.bad : palette.hint);
-            progress.setVisibility(!hidden && showStatus && !status.isEmpty() ? VISIBLE : GONE);
-            if (hidden) {
-                restore.setTextColor(palette.hint);
-                restore.setContentDescription(getContext().getString(R.string.today_restore_task, item.title));
-                restore.setOnClickListener(view -> actions.emit(TodayAction.restoreTask(item.actionTarget)));
-                return;
-            }
+            progress.setVisibility(showStatus && !status.isEmpty() ? VISIBLE : GONE);
             String description = getContext().getString(expanded
                     ? R.string.today_collapse_task : R.string.today_open_task, item.title);
             titleTarget.setContentDescription(status.isEmpty() ? description : description + ", " + status);
-            titleTarget.setOnClickListener(view -> actions.emit(TodayAction.selectTask(item.actionTarget)));
+            titleTarget.setOnClickListener(view -> actions.emit(new TodayAction.SelectTask(item.actionTarget.item)));
             titleTarget.setOnLongClickListener(view -> drag.begin(this, item.actionTarget.item.key(), null));
-            summary = item.steps.isEmpty() ? getContext().getString(R.string.journal_tau, item.reward.resultXp)
-                    : getContext().getString(R.string.journal_fraction, done, item.steps.size());
-            bindVessel(item, detail, palette);
-            boolean flow = item.actionTarget.item.isFlowTaskSheet();
-            SwipeHeader.Action right = item.actionTarget.item.isTask() ? null
-                    : flow ? flowSwipe(item, detail, expanded)
-                    : item.terminalCondition
-                    ? new SwipeHeader.Action(R.string.condition_met, () -> actions.emit(TodayAction.requestClose(item.taskId, item.title)))
-                    : item.steps.stream().allMatch(step -> step.done)
-                    ? new SwipeHeader.Action(R.string.action_complete, () -> actions.emit(TodayAction.collectReady(item.itemId)))
-                    : new SwipeHeader.Action(R.string.today_end_day, () -> actions.emit(TodayAction.requestEndDay(item.actionTarget)));
-            var left = item.actionTarget.item.isTask() ? null
-                    : new SwipeHeader.Action(R.string.swipe_tomorrow, () -> actions.emit(TodayAction.tomorrow(item.actionTarget, null)));
-            header.bind(item.actionTarget.item.key(), palette, right, left);
-            accessibleSwipe(R.id.action_swipe_left, left);
-            accessibleSwipe(R.id.action_swipe_right, right);
+            summary = item.total == 0 ? getContext().getString(R.string.journal_tau, item.reward.resultXp)
+                    : getContext().getString(R.string.journal_fraction, item.done, item.total);
+            bindVessel(item, palette);
+            var gestures = new TaskHeaderActions(getContext(), item, expanded, actions);
+            header.bind(item.actionTarget.item.key(), palette, gestures.right, gestures.left);
+            accessibleSwipe(R.id.action_swipe_left, gestures.left);
+            accessibleSwipe(R.id.action_swipe_right, gestures.right);
         }
 
         private void accessibleSwipe(int id, SwipeHeader.Action action) {
@@ -468,23 +448,6 @@ public final class TodayOverviewView extends LinearLayout {
             ViewCompat.replaceAccessibilityAction(titleTarget,
                     new AccessibilityNodeInfoCompat.AccessibilityActionCompat(id, null),
                     getContext().getString(action.label()), (view, args) -> { action.perform().run(); return true; });
-        }
-
-        private SwipeHeader.Action flowSwipe(TimelineTaskUiModel item, FocusTaskUiModel detail, boolean expanded) {
-            if (detail == null) return null;
-            var choices = new java.util.ArrayList<SwipeHeader.Action>();
-            for (var step : detail.steps) if (!step.done) {
-                var action = step.activeAction;
-                choices.add(new SwipeHeader.Action(FocusStepRowView.label(action),
-                        () -> FocusStepRowView.emitExecution(getContext(), action, actions)));
-            }
-            for (var chain : detail.chains)
-                if (chain.mode == de.thonktank.autosecretary.presentation.today.FlowChainUiModel.Mode.READY
-                        && detail.steps.stream().noneMatch(step -> step.id.equals(chain.runId)))
-                    choices.add(new SwipeHeader.Action(R.string.swipe_collect, () -> actions.emit(TodayAction.collectFlow(chain.runId))));
-            if (choices.size() == 1) return choices.get(0);
-            if (expanded) return null;
-            return new SwipeHeader.Action(R.string.swipe_open_steps, () -> actions.emit(TodayAction.selectTask(item.actionTarget)));
         }
 
         private void bindGrain(FocusCardView card, TodayDetailControls controls) {
@@ -501,7 +464,7 @@ public final class TodayOverviewView extends LinearLayout {
             setGrainSpec(GrainSpec.anchors(anchors, masks));
         }
 
-        private void bindVessel(TimelineTaskUiModel item, FocusTaskUiModel detail, DayPalette palette) {
+        private void bindVessel(TimelineTaskUiModel item, DayPalette palette) {
             boolean flow = item.actionTarget.item.isFlowTaskSheet();
             vessel.setSummary(expanded ? null : summary);
             LinearLayout.LayoutParams vesselParams = (LinearLayout.LayoutParams) vessel.getLayoutParams();
@@ -511,34 +474,22 @@ public final class TodayOverviewView extends LinearLayout {
                 vessel.setLayoutParams(vesselParams);
             }
             vessel.setVisibility(flow && expanded ? GONE : VISIBLE);
-            chains.bind(expanded && detail != null ? detail.chains : List.of(), palette, actions);
+            chains.bind(expanded ? item.chains : List.of(), palette, actions);
             chains.registerRewardAnchors(rewardAnchors);
-            vesselLevel = detail == null ? item.reward.comboStage : detail.grainLevel;
+            vesselLevel = item.grainLevel;
             if (!expanded) setGrainSpec(null);
             vessel.setPalette(palette);
+            vessel.setOnClickListener(view -> actions.emit(item.vesselTap()));
             if (flow) {
                 vessel.setContentDescription(getContext().getString(R.string.today_open_task, item.title));
-                vessel.setOnClickListener(v -> actions.emit(TodayAction.selectTask(item.actionTarget)));
                 return;
             }
 
-            boolean hasSteps = !item.steps.isEmpty();
-            boolean ready = hasSteps && item.steps.stream().allMatch(step -> step.done);
-            vessel.bindAppearance(detail == null
-                    ? de.thonktank.autosecretary.presentation.today.XpVesselUiModel.of(
-                    item.reward, 0, item.steps.size(), false,
-                    new de.thonktank.autosecretary.presentation.today.RewardTextFormatter(java.util.Locale.GERMANY))
-                    : detail.vessel.withReady(ready));
+            vessel.bindAppearance(item.vessel);
             vessel.setEnabled(true);
-            TodayAction tap = item.terminalCondition
-                    ? TodayAction.requestClose(item.taskId, item.title)
-                    : !hasSteps || ready ? TodayAction.collectReady(item.itemId)
-                    : TodayAction.endDayHint(item.itemId);
-            vessel.setOnClickListener(view -> actions.emit(tap));
-            boolean canEnd = !item.terminalCondition && !ready
-                    && item.actionTarget.item.isOccurrence();
+            boolean canEnd = item.canEndDay();
             vessel.setOnLongClickListener(canEnd ? view -> {
-                actions.emit(TodayAction.requestEndDay(item.actionTarget));
+                actions.emit(new TodayAction.RequestEndDay(item.actionTarget));
                 return true;
             } : null);
             vessel.setLongClickable(canEnd);
@@ -547,12 +498,10 @@ public final class TodayOverviewView extends LinearLayout {
             if (canEnd) ViewCompat.replaceAccessibilityAction(vessel, longClick,
                     getContext().getString(R.string.today_end_day), (view, args) -> view.performLongClick());
             else ViewCompat.removeAccessibilityAction(vessel, longClick.getId());
-            vessel.setContentDescription(hasSteps
+            vessel.setContentDescription(item.total > 0
                     ? item.title + ", " + vessel.getContentDescription()
                     : getContext().getString(R.string.content_complete_task, item.title, item.reward.resultXp));
-            RewardAnchorKey.Kind kind = item.terminalCondition ? RewardAnchorKey.Kind.TASK
-                    : hasSteps ? RewardAnchorKey.Kind.VESSEL : RewardAnchorKey.Kind.OCCURRENCE;
-            rewardAnchors.register(new RewardAnchorKey(kind, item.terminalCondition ? item.taskId : item.itemId), vessel);
+            rewardAnchors.register(TaskHeaderActions.rewardAnchor(item), vessel);
         }
     }
 }

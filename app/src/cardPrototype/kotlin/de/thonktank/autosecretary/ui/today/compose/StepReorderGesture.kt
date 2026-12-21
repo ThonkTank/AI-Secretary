@@ -102,7 +102,7 @@ internal class StepReorderGesture(
         // Once the long press owns the drag, the surrounding native ScrollView
         // must not intercept the subsequent vertical pointer movement.
         view.parent?.requestDisallowInterceptTouchEvent(true)
-        actions.emit(TodayAction.beginReorder(id, order))
+        actions.emit(TodayAction.BeginReorder(id, order))
         view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
     }
 
@@ -148,7 +148,7 @@ internal class StepReorderGesture(
         val next = moved(current, id, target)
         if (next != emittedPreview) {
             emittedPreview = next
-            actions.emit(TodayAction.previewReorder(id, next))
+            actions.emit(TodayAction.PreviewReorder(id, next))
         }
     }
 
@@ -163,7 +163,7 @@ internal class StepReorderGesture(
         scroller?.stop()
         view.removeCallbacks(refreshPreview)
         val index = finalOrder.indexOf(id)
-        actions.emit(TodayAction.dropReorder(id, finalOrder.getOrNull(index + 1)))
+        actions.emit(TodayAction.DropReorder(id, finalOrder.getOrNull(index + 1)))
     }
 
     fun cancel() {
@@ -173,7 +173,7 @@ internal class StepReorderGesture(
         view.removeCallbacks(refreshPreview)
         if (id != null) {
             view.parent?.requestDisallowInterceptTouchEvent(false)
-            actions.emit(TodayAction.cancelReorder(id))
+            actions.emit(TodayAction.CancelReorder(id))
         }
     }
 
@@ -182,9 +182,9 @@ internal class StepReorderGesture(
             || target !in order.indices) return false
         val next = moved(order, id, target)
         if (next == order) return false
-        actions.emit(TodayAction.beginReorder(id, order))
-        actions.emit(TodayAction.previewReorder(id, next))
-        actions.emit(TodayAction.dropReorder(id, next.getOrNull(next.indexOf(id) + 1)))
+        actions.emit(TodayAction.BeginReorder(id, order))
+        actions.emit(TodayAction.PreviewReorder(id, next))
+        actions.emit(TodayAction.DropReorder(id, next.getOrNull(next.indexOf(id) + 1)))
         view.announceForAccessibility(view.context.getString(R.string.a11y_today_step_moved))
         return true
     }

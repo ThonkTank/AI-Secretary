@@ -120,7 +120,7 @@ public final class AppContainer {
         this.appearance = new AppAppearance(uiPreferences, clockInvalidations, presentationInvalidations);
         this.flowWakeScheduler = new FlowWakeScheduler(app, flows.activateReadyFlows, logger);
         this.currentDay = useCases.currentDay(flowWakeScheduler::reschedule);
-        this.dashboardPresenter = new DashboardPresenter(clock, today.loadDashboard,
+        this.dashboardPresenter = new DashboardPresenter(today.loadDashboard,
                 DashboardTexts.projection(texts), currentDay);
         this.widgetUpdates = WidgetUpdateCoordinator.create(app, this, executors.widgetSerial);
         this.updateConfiguration = BuildConfig.DEBUG

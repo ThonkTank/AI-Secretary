@@ -115,7 +115,7 @@ final class FlowChainStripView extends HorizontalScrollView {
             label.setText(chain.title); label.setTextColor(palette.hint);
             WoodGrainView.applyTextHalo(label, palette.leaf1);
             setOnClickListener(view -> {
-                if (model.mode == FlowChainUiModel.Mode.READY) events.emit(TodayAction.collectFlow(model.runId));
+                if (model.mode == FlowChainUiModel.Mode.READY) events.emit(new TodayAction.CollectFlow(model.runId));
                 else if (model.mode == FlowChainUiModel.Mode.RESOURCE)
                     getContext().startActivity(new Intent(getContext(), FlowRunsActivity.class));
                 else if (!model.editableWaits.isEmpty()) editWaits();
@@ -156,7 +156,7 @@ final class FlowChainStripView extends HorizontalScrollView {
         private void edit(FlowWaitUiModel wait) {
             FlowDurationDialog.show(getContext(), getContext().getString(R.string.flow_adjust_prompt_title),
                     wait.readyAtEpochMillis == null ? 0 : Math.max(0, wait.readyAtEpochMillis - currentTimeMillis.getAsLong()),
-                    delay -> events.emit(TodayAction.adjustFlowWait(wait.runId, wait.waitId, currentTimeMillis.getAsLong() + delay)));
+                    delay -> events.emit(new TodayAction.AdjustFlowWait(wait.runId, wait.waitId, currentTimeMillis.getAsLong() + delay)));
         }
     }
 }

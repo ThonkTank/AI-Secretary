@@ -28,7 +28,6 @@ import de.thonktank.autosecretary.domain.model.TaskScheduleEntry;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
-import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.usecase.TodayExecution;
 import de.thonktank.autosecretary.testing.InMemoryExecutionRepository;
@@ -163,7 +162,7 @@ public final class CompletionInMemoryTest {
         assertEquals(70, repository.xp());
         assertEquals(OccurrenceState.COMPLETED,
                 repository.findOccurrence(occurrence.id).state);
-        assertEquals(TODAY.plusDays(1), repository.findTask(occurrence.taskId).nextDueOn);
+        assertEquals(TODAY.plusDays(1), repository.findTask(occurrence.taskId).calendar.nextDueOn);
         assertEquals(3, repository.rewardBookings(occurrence.id).size());
 
         RewardReceipt undone = execution.occurrences.undoOccurrence(occurrence.id);
@@ -173,7 +172,7 @@ public final class CompletionInMemoryTest {
         assertEquals(-70, undone.xp);
         assertEquals(0, repository.xp());
         assertEquals(OccurrenceState.OPEN, repository.findOccurrence(occurrence.id).state);
-        assertEquals(TODAY.plusDays(1), repository.findTask(occurrence.taskId).nextDueOn);
+        assertEquals(TODAY.plusDays(1), repository.findTask(occurrence.taskId).calendar.nextDueOn);
         assertTrue(repository.findOccurrenceStep(first.id).done);
         assertEquals(4, repository.rewardBookings(occurrence.id).size());
         assertEquals(0, execution.occurrences.undoOccurrence(occurrence.id).xp);
@@ -243,7 +242,7 @@ public final class CompletionInMemoryTest {
         execution.steps.toggleStep(finished.id);
 
         clock.set(TODAY.plusDays(1));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, this::nextId).execute();
+        new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, this::nextId).execute();
 
         assertEquals(OccurrenceState.MISSED, repository.findOccurrence(yesterday.id).state);
         List<Occurrence> open = repository.openOccurrences();
@@ -251,7 +250,7 @@ public final class CompletionInMemoryTest {
         assertEquals(TODAY.plusDays(1), open.get(0).scheduledOn);
         assertEquals(Arrays.asList("Anziehen", "Duschen"), texts(open.get(0).id));
         assertEquals(0, repository.rewardBookings(open.get(0).id).size());
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, this::nextId).execute();
+        new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, this::nextId).execute();
         assertEquals(1, repository.openOccurrences().size());
         assertEquals(2, repository.occurrenceSteps(open.get(0).id).size());
     }
@@ -267,7 +266,7 @@ public final class CompletionInMemoryTest {
         assertEquals(10, repository.xp());
 
         clock.set(TODAY.plusDays(1));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, this::nextId).execute();
+        new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, this::nextId).execute();
         assertEquals(1, repository.openOccurrences().size());
         assertEquals(Arrays.asList("Zweiter", "Erster"),
                 texts(repository.openOccurrences().get(0).id));
@@ -290,16 +289,15 @@ public final class CompletionInMemoryTest {
         TaskDefinition definition = new TaskDefinition("Gym", null, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", definitions);
-        TaskId taskId = new CreateTask(repository.catalog, repository.steps, repository.today,
-                repository.transactions, clock, this::nextId).execute(definition);
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
+        TaskId taskId = repository.definitions(clock, this::nextId).create(definition);
+        new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, this::nextId).execute();
         Occurrence first = repository.openOccurrences().get(0);
         OccurrenceStep machine = repository.occurrenceSteps(first.id).get(0);
         execution.steps.toggleStep(machine.id);
 
         clock.set(TODAY.plusDays(1));
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
+        new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, this::nextId).execute();
         Occurrence current = repository.openOccurrences().get(0);
         List<OccurrenceStep> carried = repository.occurrenceSteps(current.id);
@@ -335,7 +333,7 @@ public final class CompletionInMemoryTest {
                     1, 0, false, "", false, false, TODAY, null, null, TODAY, taskIndex,
                     false, null, TaskBoundKind.FOREVER, null, null, null, null, "");
             repository.insertTask(task);
-            repository.putScheduleEntries(Collections.singletonList(
+            repository.insertScheduleEntries(Collections.singletonList(
                     new de.thonktank.autosecretary.domain.model.TaskScheduleEntry(
                             "stress-schedule-" + taskIndex, taskId, slot, taskIndex + 1L)));
             for (int history = 0; history < historyPerTask; history++) {
@@ -363,7 +361,7 @@ public final class CompletionInMemoryTest {
 
     @Test public void endDayWithZeroXpReopensAndCarriesAnUnfinishedOneOffExactlyOnce() {
         create("Anrufen", TaskSlot.MORNING, Recurrence.ONCE, List.of(), false, "");
-        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
+        var plan = new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, this::nextId);
         plan.execute();
         Occurrence original = repository.openOccurrences().get(0);
@@ -383,7 +381,7 @@ public final class CompletionInMemoryTest {
 
     @Test public void endDayCreditsOnlyEarnedXpAndCarriesOnlyOpenSteps() {
         create("Routine", TaskSlot.MORNING, Recurrence.ONCE, List.of("Erledigt", "Offen"), false, "");
-        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
+        var plan = new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, this::nextId);
         plan.execute();
         Occurrence original = repository.openOccurrences().get(0);
@@ -413,9 +411,8 @@ public final class CompletionInMemoryTest {
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", de.thonktank.autosecretary.domain.model.MissedOccurrenceMode.ACCUMULATE,
                 basic.steps);
-        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
-                repository.transactions, clock, this::nextId).execute(accumulating);
-        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements,
+        TaskId task = repository.definitions(clock, this::nextId).create(accumulating);
+        var plan = new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements,
                 repository.flows, repository.transactions, clock, this::nextId);
         plan.execute();
         Occurrence oldest = repository.earliestOpenOccurrence(task);
@@ -445,9 +442,8 @@ public final class CompletionInMemoryTest {
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", de.thonktank.autosecretary.domain.model.MissedOccurrenceMode.ACCUMULATE,
                 List.of(StepTestFixtures.definition(null, 0, "Sätze", 0, StepAmount.setsReps(3, 10), "")));
-        TaskId task = new CreateTask(repository.catalog, repository.steps, repository.today,
-                repository.transactions, clock, this::nextId).execute(queued);
-        var plan = new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today,
+        TaskId task = repository.definitions(clock, this::nextId).create(queued);
+        var plan = new MaterializeDueOccurrences(repository, repository.steps, repository.today,
                 repository.placements, repository.flows, repository.transactions, clock, this::nextId);
         plan.execute();
         var oldest = repository.earliestOpenOccurrence(task);
@@ -468,14 +464,14 @@ public final class CompletionInMemoryTest {
 
     private Occurrence dailyRoutine(String title, String... steps) {
         create(title, TaskSlot.MORNING, Recurrence.DAILY, Arrays.asList(steps), false, "");
-        new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, this::nextId).execute();
+        new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, this::nextId).execute();
         return repository.openOccurrences().get(0);
     }
 
     private void create(String title, TaskSlot slot, Recurrence recurrence,
                         java.util.List<String> steps, boolean ongoing, String condition) {
         if (!ongoing) {
-            new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, this::nextId).execute(
+            repository.definitions(clock, this::nextId).create(
                     TaskDefinition.basic(title, slot, recurrence, 1, 0, steps));
             return;
         }
@@ -483,7 +479,7 @@ public final class CompletionInMemoryTest {
         repository.insertTask(Task.restore(id, title, recurrence, 1, 0, true, condition,
                 false, false, clock.today(), null, null, clock.today(), 1_024L, false, null,
                 TaskBoundKind.FOREVER, null, null, null, null, ""));
-        repository.putScheduleEntries(Collections.singletonList(
+        repository.insertScheduleEntries(Collections.singletonList(
                 new TaskScheduleEntry(nextId(), id, slot, 1_024L)));
     }
 

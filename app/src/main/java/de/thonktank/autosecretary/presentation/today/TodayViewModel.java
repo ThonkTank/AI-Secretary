@@ -35,11 +35,11 @@ import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
 import de.thonktank.autosecretary.domain.usecase.FlowUseCases;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.DashboardPresenter;
-import de.thonktank.autosecretary.presentation.RequestSequence;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
 import de.thonktank.autosecretary.presentation.navigation.AppNavigator;
 import de.thonktank.autosecretary.presentation.observable.DashboardInvalidationRouting;
+import de.thonktank.autosecretary.presentation.observable.DayRefresh;
 import de.thonktank.autosecretary.presentation.observable.LatestReadPipeline;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidation;
 import de.thonktank.autosecretary.presentation.observable.PresentationInvalidationSource;
@@ -49,7 +49,6 @@ import de.thonktank.autosecretary.timer.TimerSession;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executor;
@@ -61,8 +60,6 @@ import kotlinx.coroutines.flow.StateFlow;
 import kotlinx.coroutines.flow.StateFlowKt;
 
 public final class TodayViewModel extends ViewModel {
-    private static final String SAVED_REQUESTS = "today_requests";
-    private static final String SAVED_REQUEST_SEQUENCE = "today_request_sequence";
     private static final String SAVED_TIMER_PERMISSION_WARNED = "today_timer_permission_warned";
     private final TodayUseCases today;
     @Nullable private final FlowUseCases flows;
@@ -76,12 +73,11 @@ public final class TodayViewModel extends ViewModel {
     private final AppNavigator navigator;
     private final SavedStateHandle savedState;
     private final ExecutorService worker;
-    private final LatestReadPipeline<PresentationInvalidation, TodayContentReader.Content> contentReads;
+    private final LatestReadPipeline<DayRefresh, TodayContentReader.Content> contentReads;
     private final LatestReadPipeline<PresentationInvalidation, FocusStepLimit> appearanceReads;
     private final RewardEffectQueue rewardQueue = new RewardEffectQueue();
     private final RepetitionInputReducer repetitionInputReducer = new RepetitionInputReducer();
-    private final TodayRequestSavedStateAdapter requestState =
-            new TodayRequestSavedStateAdapter();
+    private final TodayRequestSavedStateAdapter requestState;
     private final MutableStateFlow<TodayScreenState> state;
     private final Object stateLock = new Object();
     private final Object actionLock = new Object();
@@ -93,7 +89,6 @@ public final class TodayViewModel extends ViewModel {
     private TodayScreenState current;
     private LocalDate loadedDate;
     public final TaskListStateOwner taskList;
-    private long requestSequence;
 
     public TodayViewModel(AppContainer container, AppNavigator navigator,
                    SavedStateHandle savedState, ExecutorService worker) {
@@ -152,14 +147,11 @@ public final class TodayViewModel extends ViewModel {
         this.worker = worker;
         this.timers = timers;
         DisplayPreferences display = preferences.displayPreferences();
-        List<TodayRequest> restored = requestState.decode(savedState.get(SAVED_REQUESTS));
-        Long sequence = savedState.get(SAVED_REQUEST_SEQUENCE);
-        requestSequence = sequence == null ? 0L : sequence;
-        for (TodayRequest request : restored)
-            requestSequence = Math.max(requestSequence, sequenceOf(request.id));
+        requestState = new TodayRequestSavedStateAdapter(savedState);
+        var restored = requestState.restore();
         Boolean warned = savedState.get(SAVED_TIMER_PERMISSION_WARNED);
         timerPermissionWarningShown = Boolean.TRUE.equals(warned);
-        TodayUiModel initial = TodayUiModel.empty();
+        TodayUiModel initial = TodayUiModel.empty().select(null, TaskListStateOwner.restoredScope(savedState));
         current = new TodayScreenState(TodayFeatureState.idle(initial), true,
                 Collections.emptySet(), RepetitionInputState.idle(), display.focusStepLimit,
                 timers == null ? TimerManager.Snapshot.empty() : timers.snapshot(),
@@ -169,28 +161,18 @@ public final class TodayViewModel extends ViewModel {
                 (kind, message) -> enqueue(TodayRequest.feedback(nextRequestId(), kind, message)));
         current = current.withStepDialog(stepDialogs.draft());
         state = StateFlowKt.MutableStateFlow(current);
-        RequestSequence.checkpoint(savedState, SAVED_REQUEST_SEQUENCE, requestSequence);
         todayCoordinator = new TodayCoordinator(initial,
                 this::persistTodayReorder, this::publishTodayFeatureState);
         taskList = new TaskListStateOwner(savedState, todayCoordinator::rebind);
         if (timers != null) timers.addListener(timerListener);
         DashboardInvalidationRouting routing = new DashboardInvalidationRouting(
                 invalidations, this::loadedDashboardDate, contents::calendarExpired);
-        if (collectionExecutor == null) {
-            contentReads = LatestReadPipeline.prepared(routing.getContentChanges(), worker,
-                    contents::prepare, ignored -> contents.read(), this::publishContent,
-                    this::contentReadFailed);
-            appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
-                    this::loadAppearance, this::publishAppearance,
-                    this::appearanceReadFailed);
-        } else {
-            contentReads = LatestReadPipeline.prepared(routing.getContentChanges(), worker,
-                    collectionExecutor, contents::prepare, ignored -> contents.read(),
-                    this::publishContent, this::contentReadFailed);
-            appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
-                    collectionExecutor, this::loadAppearance, this::publishAppearance,
-                    this::appearanceReadFailed);
-        }
+        contentReads = DayRefresh.observe(routing.getContentChanges(), DayRefresh::today,
+                worker, collectionExecutor, contents::prepare, ignored -> contents.read(),
+                this::publishContent, this::contentReadFailed);
+        appearanceReads = LatestReadPipeline.reading(routing.getTodayPreferenceChanges(), worker,
+                collectionExecutor, this::loadAppearance, this::publishAppearance,
+                this::appearanceReadFailed);
         stepDialogs.reconcileRestoredDraft();
     }
 
@@ -203,86 +185,122 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private void reduce(TodayAction action) {
-        switch (action.kind) {
-            case SELECT_TASK -> taskList.toggle(action.target.item.key());
-            case SHOW_OVERVIEW -> taskList.select(null);
-            case HIDE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.HIDE);
-            case RESTORE_TASK -> moveTodayItem(action.target.item, MoveTodayItem.Action.RESTORE);
-            case TOMORROW -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> today.moveItem.tomorrow(
-                    action.target.item.kind, action.id, action.relatedId));
-            case REORDER_TASK -> run(command(UiCommand.Kind.MOVE, action.id),
-                    () -> today.moveItem.drop(action.id, action.relatedId, action.value != 0));
-            case DEFER -> moveTodayItem(action.target.item, MoveTodayItem.Action.LATER);
-            case CREATE_STEP -> stepDialogs.create(action.id);
-            case REMOVE_TODAY_STEP -> run(command(UiCommand.Kind.ORGANIZE, action.id), () -> {
-                var result = today.removeTodayStep.execute(action.id);
-                if (result == de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.PROTECTED)
-                    throw new IllegalArgumentException(texts.text(R.string.error_step_remove_protected));
-                if (result != de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED)
-                    throw new IllegalArgumentException(texts.text(R.string.error_step_remove));
-            });
-            case EDIT_STEP -> stepDialogs.open(action.id);
-            case ADD_TASK -> navigator.navigate(AppDestination.newTask());
-            case OPEN_TASK_MENU -> enqueue(TodayRequest.task(nextRequestId(),
-                    TodayRequest.Kind.TASK_MENU, action.target));
-            case EDIT_TASK -> {
-                TodayRequest request = consume(action.id, TodayRequest.Kind.TASK_MENU);
-                if (request != null)
-                    navigator.navigate(AppDestination.editTask(TaskId.of(request.taskId)));
-            }
-            case REQUEST_DELETE_TASK -> replaceTaskRequest(action.id, TodayRequest.Kind.TASK_MENU,
-                    TodayRequest.Kind.CONFIRM_DELETE);
-            case CONFIRM_DELETE_TASK -> {
-                TodayRequest request = consume(action.id, TodayRequest.Kind.CONFIRM_DELETE);
-                if (request != null) delete(request.taskId);
-            }
-            case CONFIRM_CLOSE_TASK -> {
-                TodayRequest request = consume(action.id, TodayRequest.Kind.CONFIRM_CLOSE);
-                if (request != null) close(request.taskId);
-            }
-            case ACKNOWLEDGE_REQUEST -> acknowledgeRequest(action.id);
-            case ACKNOWLEDGE_REWARD -> publishRewards(rewardQueue.acknowledge(action.id));
-            case COMPLETE_OCCURRENCE -> completeOccurrence(action.id);
-            case REQUEST_CLOSE -> enqueue(TodayRequest.close(nextRequestId(), action.id, action.text));
-            case COMPLETE_REMAINING -> completeRemaining(action.id);
-            case HARVEST -> harvest(action.id);
-            case COLLECT_READY -> runTodayReward(command(UiCommand.Kind.HARVEST, action.id),
-                    () -> today.occurrences.collectReadyOccurrence(action.id));
-            case END_DAY_HINT -> enqueue(TodayRequest.feedback(nextRequestId(),
-                    TodayRequest.Kind.INFO, texts.text(R.string.today_end_hint)));
-            case REQUEST_END_DAY -> enqueue(TodayRequest.endDay(nextRequestId(), action.target, clock.today()));
-            case CONFIRM_END_DAY -> {
-                TodayRequest request = consume(action.id, TodayRequest.Kind.CONFIRM_END_DAY);
-                if (request != null) endDay(request);
-            }
-            case START_FLOW_CANDIDATE -> startFlowCandidate(action.id, null);
-            case START_FLOW_CANDIDATE_WITH_DELAY -> startFlowCandidate(action.id, action.longValue);
-            case COMPLETE_FLOW_STEP -> completeFlowStep(action.id, null);
-            case COMPLETE_FLOW_STEP_WITH_DELAY -> completeFlowStep(action.id, action.longValue);
-            case COLLECT_FLOW -> collectFlow(action.id);
-            case ADJUST_FLOW_WAIT -> adjustFlowWait(action.id, action.relatedId, action.longValue);
-            case TOGGLE_STEP -> toggleStep(action.id, null);
-            case TOGGLE_STEP_WITH_DELAY -> toggleStep(action.id, action.longValue);
-            case FINISH_STEP -> finishStep(action.id);
-            case ADVANCE_STEP -> runTodayAdvance(command(UiCommand.Kind.ADVANCE_TODAY_STEP,
-                    action.id), action.id);
-            case UNDO_OCCURRENCE -> undoOccurrence(action.id);
-            case ADJUST_REPETITION, EDIT_REPETITION, SUBMIT_REPETITION, SUBMIT_NEXT_REPETITION -> reduceRepetitionInput(action);
-            case START_DURATION_TIMER -> startDurationTimer(action.id, action.text, action.value);
-            case PAUSE_TIMER -> {
-                if (timers != null) timers.pause(action.id);
-            }
-            case RESUME_TIMER -> resumeTimer(action.id);
-            case RESET_TIMER -> {
-                if (timers != null) timers.reset(action.id);
-            }
-            case OBSERVE_TIMER -> {
-                if (timers != null) timers.observeCompletion(action.id);
-            }
-            case SELECT_STEP, BEGIN_REORDER, PREVIEW_REORDER, CANCEL_REORDER, DROP_REORDER ->
-                    todayCoordinator.applyStepAction(action);
-            default -> throw new AssertionError("Unhandled Today action " + action.kind);
+        if (action instanceof TodayAction.StepInteraction step) todayCoordinator.applyStepAction(step);
+        else if (action instanceof TodayAction.Repetition input) reduceRepetitionInput(input);
+        else if (action instanceof TodayAction.StartDurationTimer start)
+            startDurationTimer(start.stepId, start.title, start.seconds);
+        else if (action instanceof TodayAction.Timer timer) controlTimer(timer);
+        else if (action instanceof TodayAction.AcknowledgeReward ack)
+            publishRewards(rewardQueue.acknowledge(ack.rewardId));
+        else if (action instanceof TodayAction.ListAction input) updateList(input);
+        else if (action instanceof TodayAction.Dialog input) handleDialog(input);
+        else if (action instanceof TodayAction.Occurrence input) updateOccurrence(input);
+        else if (action instanceof TodayAction.Step input) handleStep(input);
+        else if (action instanceof TodayAction.Flow input) handleFlow(input);
+        else throw new AssertionError(action.getClass());
+    }
+
+    private void updateList(TodayAction.ListAction action) {
+        if (action instanceof TodayAction.AddTask) navigator.navigate(AppDestination.newTask());
+        else if (action instanceof TodayAction.ShowOverview) taskList.collapse();
+        else if (action instanceof TodayAction.ChooseScope choice) taskList.chooseScope(choice.scope);
+        else if (action instanceof TodayAction.SelectTask select) taskList.toggle(select.item.key());
+        else if (action instanceof TodayAction.HideTask hide)
+            moveTodayItem(hide.item, MoveTodayItem.Action.HIDE);
+        else if (action instanceof TodayAction.RestoreTask restore)
+            moveTodayItem(restore.item, MoveTodayItem.Action.RESTORE);
+        else if (action instanceof TodayAction.Defer defer)
+            moveTodayItem(defer.item, MoveTodayItem.Action.LATER);
+        else if (action instanceof TodayAction.Tomorrow move) {
+            var item = move.item;
+            run(command(UiCommand.Kind.ORGANIZE, item.id),
+                    () -> today.moveItem.tomorrow(item.kind, item.id, move.stepId));
+        } else if (action instanceof TodayAction.ReorderTask move) {
+            String source = move.source.key();
+            run(command(UiCommand.Kind.MOVE, source),
+                    () -> today.moveItem.drop(source, move.anchor.key(), move.after));
+        } else throw new AssertionError(action.getClass());
+    }
+
+    private void handleDialog(TodayAction.Dialog action) {
+        if (action instanceof TodayAction.OpenTaskMenu menu)
+            enqueue(TodayRequest.task(nextRequestId(), TodayRequest.Kind.TASK_MENU, menu.target));
+        else if (action instanceof TodayAction.RequestClose close)
+            enqueue(TodayRequest.close(nextRequestId(), close.taskId, close.title));
+        else if (action instanceof TodayAction.RequestEndDay end)
+            enqueue(TodayRequest.endDay(nextRequestId(), end.target, clock.today()));
+        else if (action instanceof TodayAction.EndDayHint)
+            enqueue(TodayRequest.feedback(nextRequestId(), TodayRequest.Kind.INFO, texts.text(R.string.today_end_hint)));
+        else if (action instanceof TodayAction.EditTask edit) {
+            TodayRequest request = consume(edit.requestId, TodayRequest.Kind.TASK_MENU);
+            if (request != null) navigator.navigate(AppDestination.editTask(TaskId.of(request.taskId)));
+        } else if (action instanceof TodayAction.RequestDeleteTask delete)
+            replaceTaskRequest(delete.requestId, TodayRequest.Kind.TASK_MENU, TodayRequest.Kind.CONFIRM_DELETE);
+        else if (action instanceof TodayAction.ConfirmDeleteTask confirm) {
+            TodayRequest request = consume(confirm.requestId, TodayRequest.Kind.CONFIRM_DELETE);
+            if (request != null) delete(request.taskId);
+        } else if (action instanceof TodayAction.ConfirmCloseTask confirm) {
+            TodayRequest request = consume(confirm.requestId, TodayRequest.Kind.CONFIRM_CLOSE);
+            if (request != null) close(request.taskId);
+        } else if (action instanceof TodayAction.ConfirmEndDay confirm) {
+            TodayRequest request = consume(confirm.requestId, TodayRequest.Kind.CONFIRM_END_DAY);
+            if (request != null) endDay(request);
+        } else if (action instanceof TodayAction.AcknowledgeRequest ack) acknowledgeRequest(ack.requestId);
+        else throw new AssertionError(action.getClass());
+    }
+
+    private void updateOccurrence(TodayAction.Occurrence action) {
+        String id = action.occurrenceId;
+        if (action instanceof TodayAction.CompleteOccurrence) completeOccurrence(id);
+        else if (action instanceof TodayAction.CompleteRemaining) completeRemaining(id);
+        else if (action instanceof TodayAction.Harvest) harvest(id);
+        else if (action instanceof TodayAction.CollectReady)
+            runTodayReward(command(UiCommand.Kind.HARVEST, id),
+                    () -> today.occurrences.collectReadyOccurrence(id));
+        else if (action instanceof TodayAction.UndoOccurrence) undoOccurrence(id);
+        else throw new AssertionError(action.getClass());
+    }
+
+    private void handleStep(TodayAction.Step action) {
+        if (action instanceof TodayAction.CreateStep create) stepDialogs.create(create.occurrenceId);
+        else if (action instanceof TodayAction.RemoveTodayStep remove) removeStep(remove.stepId);
+        else if (action instanceof TodayAction.EditStep edit) stepDialogs.open(edit.stepId);
+        else if (action instanceof TodayAction.FinishStep finish) finishStep(finish.stepId);
+        else if (action instanceof TodayAction.AdvanceStep advance)
+            runTodayAdvance(command(UiCommand.Kind.ADVANCE_TODAY_STEP, advance.stepId), advance.stepId);
+        else if (action instanceof TodayAction.ToggleStep toggle) toggleStep(toggle.stepId, toggle.delayMillis);
+        else throw new AssertionError(action.getClass());
+    }
+
+    private void handleFlow(TodayAction.Flow action) {
+        if (action instanceof TodayAction.StartFlowCandidate start)
+            startFlowCandidate(start.candidateId, start.delayMillis);
+        else if (action instanceof TodayAction.CompleteFlowStep complete)
+            completeFlowStep(complete.runtimeStepId, complete.delayMillis);
+        else if (action instanceof TodayAction.CollectFlow collect) collectFlow(collect.runId);
+        else if (action instanceof TodayAction.AdjustFlowWait wait)
+            adjustFlowWait(wait.runId, wait.waitId, wait.readyAtEpochMillis);
+        else throw new AssertionError(action.getClass());
+    }
+
+    private void controlTimer(TodayAction.Timer action) {
+        if (action instanceof TodayAction.ResumeTimer) resumeTimer(action.timerId);
+        else if (timers != null) {
+            if (action instanceof TodayAction.PauseTimer) timers.pause(action.timerId);
+            else if (action instanceof TodayAction.ResetTimer) timers.reset(action.timerId);
+            else if (action instanceof TodayAction.ObserveTimer) timers.observeCompletion(action.timerId);
+            else throw new AssertionError(action.getClass());
         }
+    }
+
+    private void removeStep(String stepId) {
+        run(command(UiCommand.Kind.ORGANIZE, stepId), () -> {
+            var result = today.removeTodayStep.execute(stepId);
+            if (result == de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.PROTECTED)
+                throw new IllegalArgumentException(texts.text(R.string.error_step_remove_protected));
+            if (result != de.thonktank.autosecretary.domain.usecase.RemoveTodayStep.Result.REMOVED)
+                throw new IllegalArgumentException(texts.text(R.string.error_step_remove));
+        });
     }
 
     private void publishStepDialog(@Nullable StepDialogDraft draft) {
@@ -298,20 +316,20 @@ public final class TodayViewModel extends ViewModel {
     @MainThread public void saveStepDialog() { stepDialogs.save(); }
 
     private void enqueue(TodayRequest request) {
-        synchronized (stateLock) { publish(current.enqueue(request)); }
+        synchronized (stateLock) { publish(current.withRequests(current.requests.enqueue(request))); }
     }
 
     @Nullable private TodayRequest consume(String id, TodayRequest.Kind kind) {
         synchronized (stateLock) {
             TodayRequest request = current.request(id);
             if (request == null || request.kind != kind) return null;
-            publish(current.acknowledge(id));
+            publish(current.withRequests(current.requests.acknowledge(id)));
             return request;
         }
     }
 
     private void acknowledgeRequest(String id) {
-        synchronized (stateLock) { publish(current.acknowledge(id)); }
+        synchronized (stateLock) { publish(current.withRequests(current.requests.acknowledge(id))); }
     }
 
     private void replaceTaskRequest(String id, TodayRequest.Kind currentKind,
@@ -321,25 +339,18 @@ public final class TodayViewModel extends ViewModel {
             if (request == null || request.kind != currentKind) return;
             TodayRequest confirmation = TodayRequest.task(nextRequestId(),
                     nextKind, request.target);
-            publish(current.replace(id, confirmation));
+            publish(current.withRequests(current.requests.replace(id, confirmation)));
         }
     }
 
     private String nextRequestId() {
         synchronized (stateLock) {
-            requestSequence++;
-            savedState.set(SAVED_REQUEST_SEQUENCE, requestSequence);
-            return "today-request-" + requestSequence;
+            return requestState.nextId();
         }
     }
 
-    private static long sequenceOf(String id) {
-        return RequestSequence.number("today-request-", id);
-    }
-
-    private void reduceRepetitionInput(TodayAction action) {
-        if ((action.kind == TodayAction.Kind.SUBMIT_REPETITION || action.kind == TodayAction.Kind.SUBMIT_NEXT_REPETITION)
-                && restTimerBlocks(action.id)) {
+    private void reduceRepetitionInput(TodayAction.Repetition action) {
+        if (action instanceof TodayAction.Submission && restTimerBlocks(action.stepId)) {
             enqueue(TodayRequest.feedback(nextRequestId(), TodayRequest.Kind.INFO,
                     texts.text(R.string.rest_timer_still_running)));
             return;
@@ -379,7 +390,7 @@ public final class TodayViewModel extends ViewModel {
     }
     private void delete(String taskId) {
         run(command(UiCommand.Kind.DELETE, taskId),
-                () -> catalog.delete.execute(TaskId.of(taskId)));
+                () -> catalog.definitions.delete(TaskId.of(taskId)));
     }
 
     private void completeOccurrence(String occurrenceId) {
@@ -584,7 +595,8 @@ public final class TodayViewModel extends ViewModel {
             actions.remove(key);
             TodayRequest request = TodayRequest.feedback(nextRequestId(),
                     TodayRequest.Kind.ERROR, feedback);
-            publish(current.withRunningActions(actions).withLoading(false).enqueue(request));
+            publish(current.withRunningActions(actions).withLoading(false)
+                    .withRequests(current.requests.enqueue(request)));
         }
     }
 
@@ -593,7 +605,7 @@ public final class TodayViewModel extends ViewModel {
         synchronized (stateLock) {
             TodayRequest request = TodayRequest.feedback(nextRequestId(),
                     TodayRequest.Kind.ERROR, texts.text(R.string.error_dashboard_load));
-            publish(current.withLoading(false).enqueue(request));
+            publish(current.withLoading(false).withRequests(current.requests.enqueue(request)));
         }
     }
 
@@ -602,7 +614,7 @@ public final class TodayViewModel extends ViewModel {
     }
 
     private void publishTodayFeatureState(TodayFeatureState feature) {
-        synchronized (stateLock) { publish(current.withFeature(feature)); }
+        synchronized (stateLock) { publish(current.withFeature(feature, current.loading && loadedDate == null)); }
     }
 
     private void publishAppearance(FocusStepLimit focusStepLimit) {
@@ -647,17 +659,12 @@ public final class TodayViewModel extends ViewModel {
     public static final class Factory implements ViewModelProvider.Factory {
         private final AppContainer container;
         private final AppNavigator navigator;
-        private final Supplier<ExecutorService> workers;
+        private final boolean legacyAll;
 
-        public Factory(AppContainer container, AppNavigator navigator) {
-            this(container, navigator, Executors::newSingleThreadExecutor);
-        }
-
-        Factory(AppContainer container, AppNavigator navigator,
-                Supplier<ExecutorService> workers) {
+        public Factory(AppContainer container, AppNavigator navigator, boolean legacyAll) {
             this.container = container;
             this.navigator = navigator;
-            this.workers = workers;
+            this.legacyAll = legacyAll;
         }
 
         @NonNull @Override @SuppressWarnings("unchecked")
@@ -665,14 +672,15 @@ public final class TodayViewModel extends ViewModel {
                                               @NonNull CreationExtras extras) {
             if (!modelClass.isAssignableFrom(TodayViewModel.class))
                 throw new IllegalArgumentException("Unsupported ViewModel " + modelClass);
-            return (T) new TodayViewModel(container, navigator,
-                    SavedStateHandleSupport.createSavedStateHandle(extras), workers.get());
+            var saved = SavedStateHandleSupport.createSavedStateHandle(extras);
+            TaskListStateOwner.restoreLegacyScope(saved, legacyAll);
+            return (T) new TodayViewModel(container, navigator, saved, Executors.newSingleThreadExecutor());
         }
     }
 
     private void publish(TodayScreenState value) {
+        if (value.requests != current.requests) requestState.save(value.requests);
         current = value;
-        savedState.set(SAVED_REQUESTS, requestState.encode(value.requests));
         state.setValue(value);
     }
 }

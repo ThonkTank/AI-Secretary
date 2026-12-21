@@ -18,7 +18,6 @@ import java.util.Collections;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
-import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.presentation.today.FocusStepUiModel;
 import de.thonktank.autosecretary.presentation.today.RepetitionProgressUiModel;
 
@@ -31,11 +30,11 @@ public final class RepetitionInputReducerTest {
         RepetitionInputState state = RepetitionInputState.idle();
 
         state = reducer.reduce(state, focus(dashboard),
-                TodayAction.adjustRepetition(step.id, 1)).state;
+                new TodayAction.AdjustRepetition(step.id, 1)).state;
         state = reducer.reduce(state, focus(dashboard),
-                TodayAction.adjustRepetition(step.id, 1)).state;
+                new TodayAction.AdjustRepetition(step.id, 1)).state;
         RepetitionInputReducer.Result submitted = reducer.reduce(state, focus(dashboard),
-                TodayAction.submitRepetition(step.id));
+                new TodayAction.SubmitRepetition(step.id));
 
         assertEquals(14, submitted.submission.value);
         assertFalse(submitted.submission.correction());
@@ -46,15 +45,15 @@ public final class RepetitionInputReducerTest {
         FocusStepUiModel oldStep = repetition("old-step", false, Collections.emptyList());
         RepetitionInputState draft = reducer.reduce(RepetitionInputState.idle(),
                 focus(today(task("old-task", oldStep))),
-                TodayAction.adjustRepetition(oldStep.id, 3)).state;
+                new TodayAction.AdjustRepetition(oldStep.id, 3)).state;
         FocusStepUiModel nextStep = repetition("next-step", false, Collections.emptyList());
         TodayUiModel switched = today(task("new-task", nextStep));
 
         RepetitionInputReducer.Result staleAdjustment = reducer.reduce(draft, focus(switched),
-                TodayAction.adjustRepetition(oldStep.id, 1));
+                new TodayAction.AdjustRepetition(oldStep.id, 1));
         RepetitionInputReducer.Result staleSubmission = reducer.reduce(
                 staleAdjustment.state, focus(switched),
-                TodayAction.submitRepetition(oldStep.id));
+                new TodayAction.SubmitRepetition(oldStep.id));
 
         assertNull(staleAdjustment.state.stepId);
         assertNull(staleSubmission.submission);
@@ -67,11 +66,11 @@ public final class RepetitionInputReducerTest {
         TodayUiModel dashboard = today(task("task", step));
 
         RepetitionInputState editing = reducer.reduce(RepetitionInputState.idle(), focus(dashboard),
-                TodayAction.editRepetition(step.id, 0)).state;
+                new TodayAction.EditRepetition(step.id, 0)).state;
         editing = reducer.reduce(editing, focus(dashboard),
-                TodayAction.adjustRepetition(step.id, 1)).state;
+                new TodayAction.AdjustRepetition(step.id, 1)).state;
         RepetitionInputReducer.Submission submitted = reducer.reduce(editing, focus(dashboard),
-                TodayAction.submitRepetition(step.id)).submission;
+                new TodayAction.SubmitRepetition(step.id)).submission;
 
         assertEquals(0, submitted.editingIndex);
         assertEquals(11, submitted.value);
@@ -103,8 +102,7 @@ public final class RepetitionInputReducerTest {
     }
 
     private static TodayUiModel today(FocusTaskUiModel focus) {
-        return new TodayUiModel(new XpProgress(0), focus,
-                Collections.emptyList(), Collections.emptyList());
+        return FocusTaskFixtures.focused(focus);
     }
 
     private static FocusStepListUiModel focus(TodayUiModel today) {

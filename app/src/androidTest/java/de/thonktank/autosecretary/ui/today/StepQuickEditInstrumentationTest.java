@@ -62,7 +62,7 @@ public final class StepQuickEditInstrumentationTest {
             if (session != null) session.close();
         } finally {
             try {
-                for (TaskId id : created) container.catalog.delete.execute(id);
+                for (TaskId id : created) container.catalog.definitions.delete(id);
             } finally {
                 if (keyboardSetting != null) device.executeShellCommand("null".equals(keyboardSetting)
                         ? "settings delete secure show_ime_with_hard_keyboard"
@@ -82,8 +82,8 @@ public final class StepQuickEditInstrumentationTest {
         field("sets").setText("4");
         field("note").setText("42 kg\nSitz 7");
         saveQuick();
-        assertEquals("Neuer Schritt", container.database.steps().template(templateId).text);
-        assertEquals(Integer.valueOf(4), container.database.steps().template(templateId).plannedSets);
+        assertEquals("Neuer Schritt", container.database.stepTemplates().template(templateId).text);
+        assertEquals(Integer.valueOf(4), container.database.stepTemplates().template(templateId).plannedSets);
         assertEquals(Integer.valueOf(3), container.database.steps().occurrenceStep(occurrenceStepId).plannedSets);
         assertStored("42 kg\nSitz 7");
     }
@@ -92,7 +92,7 @@ public final class StepQuickEditInstrumentationTest {
         seed(false); openQuick();
         field("title").setText("Verwerfen");
         cancelQuick();
-        assertEquals(stepTitle, container.database.steps().template(templateId).text);
+        assertEquals(stepTitle, container.database.stepTemplates().template(templateId).text);
         assertStored(ORIGINAL);
         assertFalse(device.hasObject(By.res("task-editor:save")));
     }
@@ -105,7 +105,7 @@ public final class StepQuickEditInstrumentationTest {
         assertStored(ORIGINAL);
         field("title").setText("Korrigiert");
         saveQuick();
-        assertEquals("Korrigiert", container.database.steps().template(templateId).text);
+        assertEquals("Korrigiert", container.database.stepTemplates().template(templateId).text);
     }
 
     @Test public void recreationKeepsUnsavedDraftAndCancelStillDiscardsIt() {
@@ -115,7 +115,7 @@ public final class StepQuickEditInstrumentationTest {
         object(By.res("step-editor:dialog"));
         assertEquals("Entwurf", object(By.res("step:" + templateId + ":title")).getText());
         assertKeyboardVisible();
-        assertEquals(stepTitle, container.database.steps().template(templateId).text);
+        assertEquals(stepTitle, container.database.stepTemplates().template(templateId).text);
         cancelQuick();
         openQuick();
         assertEquals(stepTitle, field("title").getText());
@@ -127,8 +127,8 @@ public final class StepQuickEditInstrumentationTest {
         field("title").setText("Neuer Start");
         field("sets").setText("4");
         saveQuick();
-        assertEquals("Neuer Start", container.database.steps().template(templateId).text);
-        assertEquals(Integer.valueOf(4), container.database.steps().template(templateId).plannedSets);
+        assertEquals("Neuer Start", container.database.stepTemplates().template(templateId).text);
+        assertEquals(Integer.valueOf(4), container.database.stepTemplates().template(templateId).plannedSets);
         try (Cursor rows = container.database.getOpenHelper().getReadableDatabase().query(
                 "SELECT COUNT(*) FROM step_flow_runs WHERE taskId=?", new Object[]{task.value})) {
             assertTrue(rows.moveToFirst()); assertEquals(0, rows.getInt(0));
@@ -151,7 +151,7 @@ public final class StepQuickEditInstrumentationTest {
         assertKeyboardVisible();
         saveQuick();
         assertStepCounts(task, occurrence, 2);
-        var added = container.database.steps().templates(task.value).get(1);
+        var added = container.database.stepTemplates().templates(task.value).get(1);
         assertEquals(title, added.text);
         assertEquals("NONE", added.amountKind);
         assertEquals("", added.note);
@@ -175,7 +175,7 @@ public final class StepQuickEditInstrumentationTest {
         assertStepCounts(task, occurrence, 1);
         saveQuick();
         assertStepCounts(task, occurrence, 2);
-        var added = container.database.steps().templates(task.value).get(1);
+        var added = container.database.stepTemplates().templates(task.value).get(1);
         var snapshot = container.database.steps().occurrenceSteps(occurrence).get(1);
         assertEquals("Zusätzliche Übung", added.text);
         assertEquals("SETS_REPS", added.amountKind);
@@ -216,7 +216,7 @@ public final class StepQuickEditInstrumentationTest {
     }
 
     private void assertStepCounts(TaskId task, String occurrence, int expected) {
-        assertEquals(expected, container.database.steps().templates(task.value).size());
+        assertEquals(expected, container.database.stepTemplates().templates(task.value).size());
         assertEquals(expected, container.database.steps().occurrenceSteps(occurrence).size());
     }
 
@@ -268,11 +268,11 @@ public final class StepQuickEditInstrumentationTest {
         TaskId task = flow ? container.flows.saveGraph.execute(new FlowGraphEdit(null,
                 "Notizablauf " + suffix, new FlowTileGraph(List.of("start"), List.of()),
                 List.of(step), Map.of("start", FlowDelayPolicy.fixed(0)), List.of(), List.of()))
-                : container.catalog.create.execute(new TaskDefinition("Notiztest " + suffix, null,
+                : container.catalog.definitions.create(new TaskDefinition("Notiztest " + suffix, null,
                 TaskSlot.MORNING, Recurrence.ONCE, 1, 0, 0, TaskBoundKind.FOREVER,
                 null, null, null, null, "", List.of(step)));
         created.add(task);
-        templateId = container.database.steps().templates(task.value).get(0).id;
+        templateId = container.database.stepTemplates().templates(task.value).get(0).id;
         container.today.materializeDue.execute();
         if (!flow) {
             List<String> ids = occurrenceIds();
@@ -328,7 +328,7 @@ public final class StepQuickEditInstrumentationTest {
     }
 
     private void assertStored(String expected) {
-        assertEquals(expected, container.database.steps().template(templateId).note);
+        assertEquals(expected, container.database.stepTemplates().template(templateId).note);
         if (occurrenceStepId == null) return;
         assertEquals(expected, container.database.steps().occurrenceStep(occurrenceStepId).note);
         assertFalse(container.database.steps().occurrenceStep(occurrenceStepId).done);

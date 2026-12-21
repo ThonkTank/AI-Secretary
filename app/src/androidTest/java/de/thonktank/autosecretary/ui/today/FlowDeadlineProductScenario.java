@@ -69,8 +69,8 @@ final class FlowDeadlineProductScenario {
                 instrumentation.runOnMainSync(() -> {
                     var selected = model.state().getValue().today().openTasks.stream()
                             .filter(taskRow -> taskRow.row.title.equals(title)).findFirst().orElseThrow();
-                    model.dispatch(de.thonktank.autosecretary.presentation.today.TodayAction.selectTask(
-                            selected.row.actionTarget));
+                    model.dispatch(new de.thonktank.autosecretary.presentation.today.TodayAction.SelectTask(
+                            selected.row.actionTarget.item));
                 });
                 PresentationAwaiter.await(instrumentation, "Elapsed wait did not reveal its next action", () ->
                         hasText(root, next), root);
@@ -89,7 +89,7 @@ final class FlowDeadlineProductScenario {
                         hasText(restored, next), restored);
                 assertEquals(initialXp, dashboard(container).xp);
             }
-        } finally { container.catalog.delete.execute(task); }
+        } finally { container.catalog.definitions.delete(task); }
     }
 
     private void assertConcurrentWakeups(AppContainer container, Context context) {

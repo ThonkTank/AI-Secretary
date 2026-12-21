@@ -15,9 +15,10 @@ public final class GraphFlowRuntime implements FlowProgression {
     @Override public boolean canHarvestOccurrence(Occurrence occurrence) {
         return occurrence.kind != OccurrenceKind.FLOW_STEP;
     }
-    private final CatalogRepository catalog;
-    private final TodayRepository today;
-    private final FlowRepository flows;
+    private final TaskReader catalog;
+    private final OccurrenceRepository today;
+    private final FlowOfferRepository flows;
+    private final CapacityReader capacities;
     private final FlowGraphDefinitionRepository definitions;
     private final FlowGraphRunRepository runs;
     private final TransactionRunner transactions;
@@ -29,17 +30,18 @@ public final class GraphFlowRuntime implements FlowProgression {
     private final StepCompletion completion;
     private final RewardAccounting rewards;
 
-    public GraphFlowRuntime(CatalogRepository catalog, StepRepository steps, TodayRepository today,
-                            FlowRepository flows, FlowGraphDefinitionRepository definitions,
+    public GraphFlowRuntime(TaskReader catalog, ExecutionStepRepository steps, OccurrenceRepository today,
+                            FlowOfferRepository flows, CapacityReader capacities, FlowGraphDefinitionRepository definitions,
                             FlowGraphRunRepository runs, TransactionRunner transactions,
                             Clock clock, MomentSource moments, IdGenerator ids, RewardAccounting rewards) {
         this.catalog = catalog; this.today = today; this.flows = flows;
+        this.capacities = capacities;
         this.definitions = definitions; this.runs = runs; this.transactions = transactions;
         this.commands = new DatedCommands(transactions, clock); this.moments = moments; this.ids = ids;
         execution = new FlowGraphExecution(ids);
         occurrences = new FlowOccurrences(steps, today, flows, runs, ids);
         this.rewards = rewards;
-        completion = new StepCompletion(steps, today, rewards, new CompletionStateMachine());
+        completion = new StepCompletion(steps, rewards, new CompletionStateMachine());
     }
 
     public Result start(String candidateId, Long chosenDelayMillis) {
@@ -170,7 +172,7 @@ public final class GraphFlowRuntime implements FlowProgression {
         if (candidates.isEmpty()) return false;
         Map<String, FlowGraphRun> current = new HashMap<>();
         for (var record : candidates) current.put(record.run.id, record.run);
-        FlowCapacity capacity = FlowCapacity.load(flows, runs, current.values());
+        FlowCapacity capacity = FlowCapacity.load(capacities, runs, current.values());
         boolean changed = false;
         boolean released;
         do {
@@ -195,29 +197,29 @@ public final class GraphFlowRuntime implements FlowProgression {
     }
 
     private FlowGraphExecution.Capacity capacity(FlowGraphRun run) {
-        return FlowCapacity.load(flows, runs, Collections.singletonList(run)).forRun(run);
+        return FlowCapacity.load(capacities, runs, Collections.singletonList(run)).forRun(run);
     }
 
     private long earnedTau(FlowGraphRun run, String sourceId) {
-        long total = today.vesselXpForFlowStep(run.id, ComboProgress.stepOwner(sourceId));
+        long total = rewards.balances().vesselXpForFlowStep(run.id, ComboProgress.stepOwner(sourceId));
         if (total < 0L) throw new IllegalStateException("Flow step reward ledger is negative");
         return total;
     }
 
     private RewardReceipt finishOccurrence(FlowGraphExecution.Change change, Occurrence occurrence, LocalDate day) {
         var receipt = credit(change, occurrence, day);
-        today.updateOccurrence(occurrence.complete(day));
+        today.updateOccurrenceState(occurrence.complete(day));
         return receipt;
     }
 
     private RewardReceipt credit(FlowGraphExecution.Change change, Occurrence occurrence, LocalDate day) {
         if (change.paymentKey == null) return RewardReceipt.none();
-        RewardBooking prior = today.findRewardBooking(change.paymentKey);
+        RewardBooking prior = rewards.balances().findRewardBooking(change.paymentKey);
         if (prior != null) return RewardReceipt.of(prior);
         if (change.paymentTau == 0L) return RewardReceipt.none();
         Task task = Objects.requireNonNull(catalog.findTask(change.run.taskId));
-        return rewards.harvest(task, occurrence, true, Math.toIntExact(change.paymentTau),
-                change.paymentKey, day, RewardAccounting.Harvest.FLOW);
+        return rewards.inBatch(batch -> batch.harvest(task, occurrence, true, Math.toIntExact(change.paymentTau),
+                change.paymentKey, day, RewardAccounting.Harvest.FLOW));
     }
 
     private void rememberDelay(FlowGraphRun.Step step, Long chosen, TaskId taskId) {

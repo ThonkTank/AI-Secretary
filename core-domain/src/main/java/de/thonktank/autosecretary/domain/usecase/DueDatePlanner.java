@@ -14,12 +14,12 @@ import java.util.function.Function;
 final class DueDatePlanner {
     private DueDatePlanner() { }
 
-    static List<Plan> throughToday(List<Task> active, TaskSchedule schedule, LocalDate today,
+    static List<Plan> throughToday(List<TaskCalendar> active, TaskSchedule schedule, LocalDate today,
                                    Map<TaskId, List<Occurrence>> history,
                                    Function<List<TaskId>, List<TaskStepTemplate>> loadTemplates) {
         List<DueCalendar> calendars = new ArrayList<>(active.size());
         List<TaskId> requested = new ArrayList<>();
-        for (Task task : active) {
+        for (TaskCalendar task : active) {
             var calendar = new DueCalendar(task, schedule.slots(task.id), today,
                     history.getOrDefault(task.id, Collections.emptyList()));
             calendars.add(calendar);
@@ -33,11 +33,6 @@ final class DueDatePlanner {
         return plans;
     }
 
-    private static boolean allowed(Task task, int alreadyPlanned) {
-        return task.boundKind != TaskBoundKind.N_TIMES
-                || task.remainingCount != null && alreadyPlanned < task.remainingCount;
-    }
-
     private static boolean appliesOn(TaskStepTemplate template, LocalDate date, LocalDate anchor) {
         if (template.activationKind == StepActivationKind.FOLLOW_UP) return false;
         if (!ScheduleCalculator.appliesOn(template.weekdayMask, date)) return false;
@@ -48,7 +43,7 @@ final class DueDatePlanner {
 
     /** Keep only collisions and the planning result, independent of the number of new dates. */
     private static final class DueCalendar {
-        final Task task;
+        final TaskCalendar task;
         final List<TaskSlot> slots;
         final LocalDate today;
         final Map<TaskSlot, Set<LocalDate>> occupied = new EnumMap<>(TaskSlot.class);
@@ -56,15 +51,15 @@ final class DueDatePlanner {
         final LocalDate nextDue;
         int count;
 
-        DueCalendar(Task task, List<TaskSlot> slots, LocalDate today, List<Occurrence> history) {
+        DueCalendar(TaskCalendar task, List<TaskSlot> slots, LocalDate today, List<Occurrence> history) {
             this.task = task;
             this.slots = slots;
             this.today = today;
-            if (allowed(task, 0) && slots.isEmpty())
+            if (task.allows(0) && slots.isEmpty())
                 throw new IllegalStateException("Active task has no schedule: " + task.id.value);
             if (ScheduleCalculator.isDue(task, today))
                 for (Occurrence row : history)
-                    if (row.kind != OccurrenceKind.FLOW_STEP && !row.scheduledOn.isBefore(task.planningCursor()))
+                    if (row.kind != OccurrenceKind.FLOW_STEP && !row.scheduledOn.isBefore(task.nextDueOn))
                         occupied.computeIfAbsent(row.slot, ignored -> new HashSet<>()).add(row.scheduledOn);
             nextDue = walk((date, free) -> {
                 due.addAll(free);
@@ -73,7 +68,7 @@ final class DueDatePlanner {
         }
 
         private LocalDate walk(BiConsumer<LocalDate, List<TaskSlot>> visit) {
-            LocalDate cursor = task.planningCursor();
+            LocalDate cursor = task.nextDueOn;
             if (!ScheduleCalculator.withinBound(task, cursor)) return null;
             if (cursor.isAfter(today)) return cursor;
             int planned = 0;
@@ -81,25 +76,25 @@ final class DueDatePlanner {
             while (cursor != null && !cursor.isAfter(today)) {
                 free.clear();
                 for (TaskSlot slot : slots) {
-                    if (!allowed(task, planned)) break;
+                    if (!task.allows(planned)) break;
                     if (occupied.getOrDefault(slot, Collections.emptySet()).contains(cursor)) continue;
                     free.add(slot);
                     planned++;
                 }
                 if (!free.isEmpty()) visit.accept(cursor, free);
-                cursor = allowed(task, planned) ? ScheduleCalculator.nextDue(task, cursor) : null;
+                cursor = task.allows(planned) ? ScheduleCalculator.nextDue(task, cursor) : null;
             }
             return cursor;
         }
 
         // Even on idle days, detect interval steps without an anchor unless the count is exhausted.
         boolean needsAnchorCheck() {
-            return task.cadenceAnchorOn == null && !task.archived && !task.conditionDone && allowed(task, 0);
+            return task.cadenceAnchorOn == null && task.allows(0);
         }
     }
 
     static final class Plan {
-        final Task task;
+        final TaskCalendar task;
         final LocalDate nextDue;
         final boolean nextDueChanged;
         final List<TaskStepTemplate> templates;
@@ -109,7 +104,7 @@ final class DueDatePlanner {
             this.calendar = calendar;
             task = calendar.task;
             nextDue = calendar.nextDue;
-            nextDueChanged = !Objects.equals(nextDue, task.planningCursor());
+            nextDueChanged = !Objects.equals(nextDue, task.nextDueOn);
             if (calendar.needsAnchorCheck() && templates.stream().anyMatch(step -> step.intervalDays > 0))
                 throw new IllegalStateException("Active task with step intervals has no cadence anchor: " + task.id.value);
             this.templates = Collections.unmodifiableList(templates);

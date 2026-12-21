@@ -84,8 +84,7 @@ class TaskCardComparisonInstrumentationTest {
                 }
                 assertEquals(before, TaskCardComparisonActivity.fingerprint(activity.currentState()))
                 val reset = activity.session.records.drop(count).single()
-                assertEquals(TodayAction.Kind.RESET_TIMER, reset.kind)
-                assertEquals(initialRest.id, reset.id)
+                assertEquals(initialRest.id, (reset as TodayAction.ResetTimer).timerId)
                 scenario.onActivity { it.findViewById<View>(R.id.card_prototype_advance).performClick() }
                 await(activity, "Exactly one additional set and its new rest reach the shared owner") {
                     val state = activity.currentState()
@@ -94,7 +93,7 @@ class TaskCardComparisonInstrumentationTest {
                         state.timers.sessions.any { it.stepId == first.id && it.id != initialRest.id && it.activeRest() }
                 }
                 assertEquals(1, activity.session.records.drop(count).count {
-                    it.kind == TodayAction.Kind.SUBMIT_REPETITION && it.id == first.id
+                    it is TodayAction.SubmitRepetition && it.stepId == first.id
                 })
             }
         }
@@ -107,7 +106,7 @@ class TaskCardComparisonInstrumentationTest {
             val owner = activity.session
             val original = TaskCardComparisonActivity.fingerprint(activity.currentState())
             val step = activity.currentState().feature.focus.rows.first().step
-            scenario.onActivity { it.session.actions.emit(TodayAction.editStep(step.noteTargetId)) }
+            scenario.onActivity { it.session.actions.emit(TodayAction.EditStep(step.noteTargetId)) }
             await(activity, "Shared step editor loads the selected occurrence") {
                 activity.currentState().stepDialog is StepEditDraft
             }

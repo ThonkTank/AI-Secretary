@@ -2,13 +2,14 @@ package de.thonktank.autosecretary.presentation.today;
 
 import androidx.annotation.Nullable;
 
+import de.thonktank.autosecretary.presentation.PendingRequests;
+
 import de.thonktank.autosecretary.RepetitionInputState;
 import de.thonktank.autosecretary.RewardEffectQueue;
 import de.thonktank.autosecretary.UiCommand;
 import de.thonktank.autosecretary.data.preferences.FocusStepLimit;
 import de.thonktank.autosecretary.timer.TimerManager;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,7 +25,7 @@ public final class TodayScreenState {
     public final FocusStepLimit focusStepLimit;
     public final TimerManager.Snapshot timers;
     public final RewardEffectQueue.Snapshot rewards;
-    public final List<TodayRequest> requests;
+    public final PendingRequests<TodayRequest> requests;
 
     public TodayScreenState(TodayFeatureState feature, boolean loading,
                             Set<UiCommand> runningActions,
@@ -55,14 +56,14 @@ public final class TodayScreenState {
         this.focusStepLimit = focusStepLimit;
         this.timers = timers;
         this.rewards = rewards;
-        this.requests = Collections.unmodifiableList(new ArrayList<>(requests));
+        this.requests = PendingRequests.copyOf(requests);
     }
 
     public TodayUiModel today() { return feature.today; }
     public boolean isRunning(UiCommand key) { return runningActions.contains(key); }
 
-    public TodayScreenState withFeature(TodayFeatureState value) {
-        return copy(value, false, runningActions,
+    public TodayScreenState withFeature(TodayFeatureState value, boolean loading) {
+        return copy(value, loading, runningActions,
                 repetitionInput.reconcile(value.focus), focusStepLimit,
                 timers, rewards, requests);
     }
@@ -97,41 +98,14 @@ public final class TodayScreenState {
                 timers, value, requests);
     }
 
-    public TodayScreenState enqueue(TodayRequest value) {
-        for (TodayRequest request : requests) if (request.sameWorkAs(value)) return this;
-        ArrayList<TodayRequest> next = new ArrayList<>(requests);
-        next.add(value);
-        return withRequests(next);
-    }
-
-    public TodayScreenState acknowledge(String id) {
-        ArrayList<TodayRequest> next = new ArrayList<>(requests.size());
-        for (TodayRequest request : requests) if (!request.id.equals(id)) next.add(request);
-        return next.size() == requests.size() ? this : withRequests(next);
-    }
-
-    public TodayScreenState replace(String id, TodayRequest value) {
-        ArrayList<TodayRequest> next = new ArrayList<>(requests.size());
-        boolean replaced = false;
-        for (TodayRequest request : requests) {
-            if (request.id.equals(id)) {
-                next.add(value);
-                replaced = true;
-            } else next.add(request);
-        }
-        return replaced ? withRequests(next) : this;
-    }
-
-    @Nullable public TodayRequest request(String id) {
-        for (TodayRequest request : requests) if (request.id.equals(id)) return request;
-        return null;
-    }
+    @Nullable public TodayRequest request(String id) { return requests.find(id); }
 
     @Nullable public TodayRequest firstRequest() {
-        return requests.isEmpty() ? null : requests.get(0);
+        return requests.first();
     }
 
-    private TodayScreenState withRequests(List<TodayRequest> value) {
+    TodayScreenState withRequests(PendingRequests<TodayRequest> value) {
+        if (requests == value) return this;
         return copy(feature, loading, runningActions, repetitionInput, focusStepLimit,
                 timers, rewards, value);
     }

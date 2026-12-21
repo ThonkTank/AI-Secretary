@@ -4,17 +4,16 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
-import de.thonktank.autosecretary.domain.model.Task;
+import de.thonktank.autosecretary.domain.model.TaskCalendar;
 import de.thonktank.autosecretary.domain.model.TaskBoundKind;
 
 /** Pure schedule rules; all dates are passed in so recurrence behaviour is deterministic in tests. */
 public final class ScheduleCalculator {
     private ScheduleCalculator() { }
     /** Returns the next calendar occurrence after the supplied planned date. */
-    public static LocalDate nextDue(Task task, LocalDate plannedOn) {
+    public static LocalDate nextDue(TaskCalendar task, LocalDate plannedOn) {
         if (task.recurrence == Recurrence.ONCE) return null;
-        if (task.boundKind == TaskBoundKind.N_TIMES
-                && (task.remainingCount == null || task.remainingCount <= 0)) return null;
+        if (!task.allows(0)) return null;
         LocalDate candidate = null;
         if (task.recurrence == Recurrence.DAILY) candidate = plannedOn.plusDays(1);
         if (task.recurrence == Recurrence.INTERVAL)
@@ -23,8 +22,8 @@ public final class ScheduleCalculator {
             candidate = nextSelectedWeekday(task.weekdayMask, plannedOn.plusDays(1));
         return withinBound(task, candidate) ? candidate : null;
     }
-    public static boolean isDue(Task task, LocalDate today) {
-        return task.planningCursor() != null && !task.planningCursor().isAfter(today);
+    public static boolean isDue(TaskCalendar task, LocalDate today) {
+        return task.nextDueOn != null && !task.nextDueOn.isAfter(today);
     }
     public static boolean completedOnTime(String scheduledOn, LocalDate completedOn) {
         return LocalDate.parse(scheduledOn).equals(completedOn);
@@ -42,14 +41,12 @@ public final class ScheduleCalculator {
         int bit = 1 << (date.getDayOfWeek().getValue() - DayOfWeek.MONDAY.getValue());
         return (weekdayMask & bit) != 0;
     }
-    public static boolean withinBound(Task task, LocalDate date) {
+    public static boolean withinBound(TaskCalendar task, LocalDate date) {
         if (date == null) return false;
         if (task.boundKind == TaskBoundKind.UNTIL_DATE
                 || task.boundKind == TaskBoundKind.FOR_WEEKS)
             return task.boundUntilOn != null && !date.isAfter(task.boundUntilOn);
-        if (task.boundKind == TaskBoundKind.N_TIMES)
-            return task.remainingCount != null && task.remainingCount > 0;
-        return true;
+        return task.allows(0);
     }
     public static LocalDate nextSelectedWeekday(int mask, LocalDate start) {
         if (mask == 0) throw new IllegalArgumentException("Wochentags-Aufgaben benötigen mindestens einen Tag.");

@@ -31,11 +31,13 @@ sind ebenfalls netzwerkfrei; einzelne Repositorytests injizieren ausschließlich
 In-Memory-HTTP-Transport. Die Releasekonfiguration verwendet weiterhin exakt die Koordinaten aus
 `release/release.properties`.
 
-Updatezustand wird in `forest_updates` gespeichert. `SharedUpdatePreferences` übernimmt beim
-ersten Start vorhandene Werte für letzte Prüfung und verschobene Version verlustfrei aus
-`forest_ui`, schreibt zuerst das neue Ziel und entfernt die alten Schlüssel erst nach
-erfolgreichem Commit. Theme- und Kalenderwerte bleiben unangetastet. Der echte CI-Upgrade-Test
-prüft diese Migration von der vorherigen Produktionsversion.
+Updatezustand wird in `forest_updates` gespeichert. Theme- und Kalenderwerte bleiben davon getrennt.
+Historisch übernahm `SharedUpdatePreferences` beim ersten Start die drei Updatewerte verlustfrei
+aus `forest_ui` und entfernte die alten Schlüssel erst nach erfolgreichem Commit; der damalige
+CI-Upgrade-Test prüfte diese Migration. Mit der Eingrenzung der unterstützten Upgradebasis
+([#440](https://github.com/ThonkTank/AI-Secretary/issues/440)) entfiel diese Altdateimigration.
+Heute prüft das signierte Upgrade den Erhalt der bereits getrennten UI- und Updatepräferenzen;
+die unterstützten Ausgangsversionen legt der [Releasevertrag](../releasing.md#automatischer-ablauf) fest.
 
 ## Konsequenzen
 

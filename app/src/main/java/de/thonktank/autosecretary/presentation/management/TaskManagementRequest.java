@@ -2,14 +2,15 @@ package de.thonktank.autosecretary.presentation.management;
 
 import androidx.annotation.Nullable;
 
+import de.thonktank.autosecretary.presentation.HostRequest;
+
 import de.thonktank.autosecretary.domain.model.TaskId;
 import java.util.Objects;
 
 /** Confirmable host work carried in screen state instead of a consumable event. */
-public final class TaskManagementRequest {
+public final class TaskManagementRequest extends HostRequest<TaskManagementRequest> {
     public enum Kind { ERROR, INFO, CONFIRM_DELETE }
 
-    public final String id;
     public final Kind kind;
     @Nullable public final String message;
     @Nullable public final TaskId taskId;
@@ -17,9 +18,9 @@ public final class TaskManagementRequest {
 
     private TaskManagementRequest(String id, Kind kind, @Nullable String message,
                             @Nullable TaskId taskId, @Nullable String title) {
-        if (id == null || id.isEmpty() || kind == null)
+        super(id);
+        if (kind == null)
             throw new IllegalArgumentException("Request identity and kind are required");
-        this.id = id;
         this.kind = kind;
         this.message = message;
         this.taskId = taskId;
@@ -45,7 +46,7 @@ public final class TaskManagementRequest {
         throw new IllegalArgumentException("Unsupported request kind " + kind);
     }
 
-    boolean sameWorkAs(TaskManagementRequest other) {
+    @Override public boolean sameWorkAs(TaskManagementRequest other) {
         return other != null && kind == other.kind && Objects.equals(message, other.message)
                 && Objects.equals(taskId, other.taskId) && Objects.equals(title, other.title);
     }

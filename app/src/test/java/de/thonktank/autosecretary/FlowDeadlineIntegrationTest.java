@@ -75,9 +75,9 @@ public final class FlowDeadlineIntegrationTest {
     @Test public void extendingAndShorteningWaitReplaceThePublishedDeadline() {
         String run = start(true); mount();
         String wait = model.state().getValue().today().flowRuns.get(0).steps.get(0).waitId;
-        model.dispatch(TodayAction.adjustFlowWait(run, wait, now + 5_000)); drain();
+        model.dispatch(new TodayAction.AdjustFlowWait(run, wait, now + 5_000)); drain();
         advance(1_000); assertHidden(); assertEquals(0, wakes);
-        model.dispatch(TodayAction.adjustFlowWait(run, wait, now + 1_000)); drain();
+        model.dispatch(new TodayAction.AdjustFlowWait(run, wait, now + 1_000)); drain();
         advance(999); assertHidden();
         advance(1); assertStep(); assertEquals(1, wakes);
         advance(4_000); assertEquals(1, wakes); assertEquals(0, xp());
@@ -99,17 +99,17 @@ public final class FlowDeadlineIntegrationTest {
         assertNotNull(focus); assertTrue(focus.steps.isEmpty()); assertEquals(1, focus.chains.size());
         assertEquals(FlowChainUiModel.Mode.READY, focus.chains.get(0).mode);
         assertTrue(hasText(content, "Buntwäsche")); assertEquals(0, xp());
-        model.dispatch(TodayAction.collectFlow(run)); drain();
+        model.dispatch(new TodayAction.CollectFlow(run)); drain();
         int paid = xp(); assertTrue(paid > 0); assertHidden();
         model.setFlowForeground(false); model.setFlowForeground(true); advance(2_000);
-        model.dispatch(TodayAction.collectFlow(run)); drain();
+        model.dispatch(new TodayAction.CollectFlow(run)); drain();
         assertEquals(paid, xp()); assertHidden();
     }
 
     @Test public void startingCandidateFromTodayUsesTheChosenDelayInMillis() {
         String candidate = createCandidate(true, FlowDelayPolicy.rememberLast(1_000));
         mount();
-        model.dispatch(TodayAction.startFlowCandidate(candidate, 3_000));
+        model.dispatch(new TodayAction.StartFlowCandidate(candidate, 3_000L));
         drain();
         assertHidden();
         advance(2_999);
@@ -145,7 +145,7 @@ public final class FlowDeadlineIntegrationTest {
         invalidations = new PresentationInvalidationSource(new DatabaseInvalidationSource(database),
                 new CalendarInvalidationSource(calendar), new PreferenceInvalidationSource(preferences), signals, Runnable::run);
         AndroidUiTextProvider texts = new AndroidUiTextProvider(host.get());
-        DashboardPresenter presenter = new DashboardPresenter(clock, app.today.loadDashboard,
+        DashboardPresenter presenter = new DashboardPresenter(app.today.loadDashboard,
                 DashboardTexts.projection(texts), app.currentDay(() -> { }));
         FlowDeadlineScheduler deadlines = new FlowDeadlineScheduler(new Handler(Looper.getMainLooper()),
                 () -> now, () -> { wakes++; signals.materializeForeground(); });
@@ -167,7 +167,7 @@ public final class FlowDeadlineIntegrationTest {
         ShadowLooper.idleMainLooper();
         assertFalse(model.state().getValue().loading);
         assertTrue(model.state().getValue().requests.toString(), model.state().getValue().requests.isEmpty());
-        renderer.render(new AppShellScreenState(NavigationDestination.TODAY,
+        renderer.render(new AppShellScreenState(NavigationDestination.TASK_LIST,
                 DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT)), model.state().getValue(), null, null);
         scroll.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY));
@@ -183,7 +183,7 @@ public final class FlowDeadlineIntegrationTest {
         var today = model.state().getValue().today();
         if (today.focus == null) {
             assertEquals(1, today.openTasks.size());
-            model.dispatch(TodayAction.selectTask(today.openTasks.get(0).row.actionTarget));
+            model.dispatch(new TodayAction.SelectTask(today.openTasks.get(0).row.actionTarget.item));
             drain();
         }
     }

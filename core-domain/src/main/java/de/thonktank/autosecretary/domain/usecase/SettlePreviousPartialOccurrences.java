@@ -6,9 +6,10 @@ import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.RewardLedger;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
+import de.thonktank.autosecretary.domain.repository.TaskReader;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepReader;
+import de.thonktank.autosecretary.domain.repository.OccurrenceReader;
+import de.thonktank.autosecretary.domain.repository.RewardReader;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
 
 import java.time.LocalDate;
@@ -23,19 +24,21 @@ import java.util.Set;
 
 /** Idempotently closes and harvests positive work left open across a day boundary. */
 public final class SettlePreviousPartialOccurrences {
-    private final CatalogRepository catalog;
-    private final StepRepository steps;
-    private final TodayRepository today;
+    private final TaskReader catalog;
+    private final ExecutionStepReader steps;
+    private final OccurrenceReader today;
+    private final RewardReader balances;
     private final TransactionRunner transactions;
     private final DatedCommands commands;
     private final OccurrenceCompletionService completion;
 
-    SettlePreviousPartialOccurrences(CatalogRepository catalog, StepRepository steps,
-            TodayRepository today, TransactionRunner transactions,
+    SettlePreviousPartialOccurrences(TaskReader catalog, ExecutionStepReader steps,
+            OccurrenceReader today, RewardReader balances, TransactionRunner transactions,
             DatedCommands commands, OccurrenceCompletionService completion) {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
+        this.balances = balances;
         this.transactions = transactions;
         this.commands = commands;
         this.completion = completion;
@@ -64,29 +67,22 @@ public final class SettlePreviousPartialOccurrences {
 
         Map<TaskId, Task> tasks = new HashMap<>();
         for (Task task : catalog.tasksFor(new ArrayList<>(taskIds))) tasks.put(task.id, task);
-        var ledgers = today.completionLedgers(new ArrayList<>(pending.keySet()));
+        var ledgers = balances.completionLedgers(new ArrayList<>(pending.keySet()));
 
         // Work recorded today belongs to today's backlog. COLLAPSE still settles a
         // last-minute widget write before replacing the old execution.
-        Map<String, RewardLedger> eligible = new HashMap<>();
-        for (Occurrence row : pending.values()) {
+        pending.values().removeIf(row -> {
             Task task = tasks.get(row.taskId);
-            var ledger = ledgers.getOrDefault(row.id, RewardLedger.EMPTY);
-            if (task != null && task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
-                    && ledger.hasActiveStepBookingOn(day)) continue;
-            eligible.put(row.id, ledger);
-        }
-        if (eligible.isEmpty()) return false;
-        var groups = OccurrenceStep.byOccurrence(
-                steps.occurrenceStepsFor(new ArrayList<>(eligible.keySet())));
-        // Only execution-local inputs are independent. Shared accounts advance in candidate order.
-        boolean changed = false;
-        for (Occurrence row : pending.values()) {
-            RewardLedger ledger = eligible.get(row.id);
-            if (ledger == null) continue;
-            changed |= completion.settlePrevious(new CompletionSnapshot.Batch(row, tasks.get(row.taskId), day,
-                    groups.getOrDefault(row.id, Collections.emptyList()), ledger));
-        }
-        return changed;
+            return task != null && task.calendar.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
+                    && ledgers.getOrDefault(row.id, RewardLedger.EMPTY).hasActiveStepBookingOn(day);
+        });
+        if (pending.isEmpty()) return false;
+        var groups = OccurrenceStep.byOccurrence(steps.occurrenceStepsFor(new ArrayList<>(pending.keySet())));
+        List<CompletionSnapshot.Before> ordered = new ArrayList<>(pending.size());
+        for (Occurrence row : pending.values())
+            ordered.add(new CompletionSnapshot.Before(row, tasks.get(row.taskId), day,
+                    groups.getOrDefault(row.id, Collections.emptyList()),
+                    ledgers.getOrDefault(row.id, RewardLedger.EMPTY)));
+        return completion.settlePrevious(ordered);
     }
 }

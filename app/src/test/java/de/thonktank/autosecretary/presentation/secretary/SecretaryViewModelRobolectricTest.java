@@ -18,7 +18,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -53,13 +52,12 @@ public final class SecretaryViewModelRobolectricTest {
     private ExecutorService worker;
     private volatile LocalDate currentDay = DATE;
     private int ids;
-    private int dashboardReads;
+    private final RoomTrace trace = RoomTrace.allThreads();
     private boolean failFirst;
     private Runnable beforeReply = () -> {};
     private boolean failNextOlderRead;
     private boolean failNextProposalRead;
     private final List<List<String>> requests = new CopyOnWriteArrayList<>();
-    private final List<MessageQuery> messageQueries = new CopyOnWriteArrayList<>();
 
     @Rule public final TemporaryFolder files = new TemporaryFolder();
 
@@ -69,12 +67,7 @@ public final class SecretaryViewModelRobolectricTest {
 
     private void connect(RoomDatabase.Builder<AppDatabase> builder) {
         database = builder.allowMainThreadQueries()
-                .setQueryCallback((sql, args) -> {
-                    if (sql.equalsIgnoreCase("SELECT * FROM tasks")
-                            || sql.startsWith("SELECT * FROM tasks WHERE (archived=")) dashboardReads++;
-                    if (sql.startsWith("SELECT * FROM agent_messages"))
-                        messageQueries.add(new MessageQuery(sql, new ArrayList<>(args)));
-                }, Runnable::run).build();
+                .setQueryCallback(trace, Runnable::run).build();
         Clock clock = new Clock() {
             public LocalDate today() { return currentDay; }
             public LocalTime time() { return LocalTime.NOON; }
@@ -287,7 +280,7 @@ public final class SecretaryViewModelRobolectricTest {
     }
 
     @Test public void mixedDraftSurvivesReopeningAndOnlySelectedRevisionCanWrite() throws Exception {
-        app.catalog.create.execute(TaskDefinition.basic("Alt", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of()));
+        app.catalog.definitions.create(TaskDefinition.basic("Alt", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of()));
         var interpreter = new FormInterpreter(new RoomAssistantTaskLookup(database.catalog(),
                 app.catalog.loadAgentTaskCatalog), DATE, TaskSlot.MIDDAY);
         AgentInference inference = new AgentInference() {
@@ -334,7 +327,7 @@ public final class SecretaryViewModelRobolectricTest {
         owner.editReview(new ReviewEdit(first.getId(), 1, 1, ReviewEdit.Toggle.INSTANCE));
         awaitIdle();
         assertEquals(2, owner.state().getValue().review.getRevision());
-        app.catalog.create.execute(TaskDefinition.basic("Yoga", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of()));
+        app.catalog.definitions.create(TaskDefinition.basic("Yoga", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of()));
         owner.decideReview(first.getId(), 2, true);
         awaitIdle();
         var collision = owner.state().getValue().review;
@@ -373,9 +366,9 @@ public final class SecretaryViewModelRobolectricTest {
     }
 
     @Test public void directTodayQuestionIncludesNewDueDefinitionsWithoutOtherReaders() throws Exception {
-        app.catalog.create.execute(TaskDefinition.basic("Morgenroutine",
+        app.catalog.definitions.create(TaskDefinition.basic("Morgenroutine",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Wasser trinken")));
-        app.catalog.create.execute(TaskDefinition.basic("Abendroutine",
+        app.catalog.definitions.create(TaskDefinition.basic("Abendroutine",
                 TaskSlot.EVENING, Recurrence.DAILY, 1, 0, List.of("Lesen", "Aufräumen")));
         assertTrue(AssistantDay.from(AgendaReference.all(app.today.loadDashboard.execute(DATE), DATE), null).items.isEmpty());
 
@@ -386,7 +379,7 @@ public final class SecretaryViewModelRobolectricTest {
     }
 
     @Test public void queuedTodayQuestionUsesDayAtActualReadAfterMidnight() throws Exception {
-        TaskId task = app.catalog.create.execute(TaskDefinition.basic("Tagesroutine",
+        TaskId task = app.catalog.definitions.create(TaskDefinition.basic("Tagesroutine",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of()));
         app.today.materializeDue.execute();
         RoomRepositoryFixture repository = new RoomRepositoryFixture(database);
@@ -471,7 +464,8 @@ public final class SecretaryViewModelRobolectricTest {
         owner.send("Lege mir eine Morgenroutine an", null);
         awaitIdle();
         assertNotNull(owner.state().getValue().pendingProposal);
-        assertEquals(0, dashboardReads);
+        assertFalse(trace.readSql().stream().anyMatch(sql -> sql.equalsIgnoreCase("SELECT * FROM tasks")
+                || RoomTrace.isDashboardCatalog(sql)));
         assertEquals(0, app.catalog.loadTaskCatalog.execute().items.size());
         assertEquals(2, owner.state().getValue().messages.size());
 
@@ -544,7 +538,7 @@ public final class SecretaryViewModelRobolectricTest {
         owner.confirm("legacy-delete");
         awaitIdle();
         assertEquals("STALE", conversation.proposal("legacy-delete").status);
-        assertEquals(Integer.valueOf(1), app.catalog.loadTaskCatalog.execute().items.get(0).task.remainingCount);
+        assertEquals(Integer.valueOf(1), app.catalog.loadTaskCatalog.execute().items.get(0).task.calendar.remainingCount);
     }
 
     private void reopenProposalDatabase() {
@@ -562,7 +556,7 @@ public final class SecretaryViewModelRobolectricTest {
                 StepPrescription.forAmount(StepAmount.duration(900)), "Lesezeichen", StepActivationKind.SCHEDULED);
         var task = new TaskDefinition("Lesen", 15, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
                 TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES, null, null, 2, null, "Bibliothek", List.of(step));
-        assertEquals(TaskId.of("domain-1"), app.catalog.create.execute(task));
+        assertEquals(TaskId.of("domain-1"), app.catalog.definitions.create(task));
         String id = "legacy-" + operation;
         try (InputStream input = getClass().getResourceAsStream("/agent/0.2.226/" + operation + ".json")) {
             assertNotNull(input);
@@ -576,26 +570,26 @@ public final class SecretaryViewModelRobolectricTest {
     @Test public void longHistoryPagesInOrderAndRetriesUseOneBoundedContextRead() throws Exception {
         seedHistory(10_000);
         startViewModel();
-        assertReads(new MessageQuery(LATEST, List.of(41L)));
+        assertReads(new RoomTrace.Statement(LATEST, List.of(41L)));
         assertTrue(owner.state().getValue().hasOlderMessages);
         assertVisibleSequence(9_961, 10_000);
 
         owner.loadOlderMessages();
         awaitIdle();
-        assertReads(new MessageQuery(OLDER, List.of(9_961L, 41L)));
+        assertReads(new RoomTrace.Statement(OLDER, List.of(9_961L, 41L)));
         assertVisibleSequence(9_921, 10_000);
 
         failFirst = true;
         owner.send("Routine", null);
         awaitIdle();
-        assertReads(new MessageQuery(LATEST, List.of(20L)));
+        assertReads(new RoomTrace.Statement(LATEST, List.of(20L)));
         assertFalse(owner.state().getValue().error.isEmpty());
         assertVisibleSequence(9_921, 10_001);
         var question = owner.state().getValue().messages.get(80);
 
         owner.retry(question.id, null);
         awaitIdle();
-        assertReads(new MessageQuery(LATEST, List.of(20L)));
+        assertReads(new RoomTrace.Statement(LATEST, List.of(20L)));
         assertNotNull(owner.state().getValue().pendingProposal);
         assertVisibleSequence(9_921, 10_002);
         assertEquals(question.id, owner.state().getValue().messages.get(80).id);
@@ -609,20 +603,20 @@ public final class SecretaryViewModelRobolectricTest {
 
         owner.retry(question.id, null);
         awaitIdle();
-        assertReads(new MessageQuery(LATEST, List.of(20L)));
+        assertReads(new RoomTrace.Statement(LATEST, List.of(20L)));
         assertEquals(2, requests.size());
         assertVisibleSequence(9_921, 10_002);
 
         for (long cursor = 9_921; cursor > 1; cursor -= 40) {
             owner.loadOlderMessages();
             awaitIdle();
-            assertReads(new MessageQuery(OLDER, List.of(cursor, 41L)));
+            assertReads(new RoomTrace.Statement(OLDER, List.of(cursor, 41L)));
         }
         assertFalse(owner.state().getValue().hasOlderMessages);
         assertVisibleSequence(1, 10_002);
         owner.loadOlderMessages();
         awaitIdle();
-        assertTrue(messageQueries.isEmpty());
+        assertTrue(messageQueries().isEmpty());
     }
 
     @Test public void loadingOlderMessagesCanRecoverFromAReadFailure() throws Exception {
@@ -688,19 +682,18 @@ public final class SecretaryViewModelRobolectricTest {
         for (int i = 0; i < messages.size(); i++) assertEquals(first + i, messages.get(i).sequence);
     }
 
-    private void assertReads(MessageQuery expected) {
-        assertEquals(List.of(expected), messageQueries);
-        messageQueries.clear();
-        try (var cursor = database.getOpenHelper().getReadableDatabase().query(
-                "EXPLAIN QUERY PLAN " + expected.sql, expected.args.toArray())) {
-            assertTrue(cursor.moveToFirst());
-            String plan = cursor.getString(3);
-            assertTrue(plan, plan.contains("index_agent_messages_sequence"));
-            assertFalse(cursor.moveToNext());
-        }
+    private List<RoomTrace.Statement> messageQueries() {
+        return trace.reads().stream().filter(q -> q.sql().startsWith("SELECT * FROM agent_messages")).toList();
     }
 
-    private record MessageQuery(String sql, List<Object> args) {}
+    private void assertReads(RoomTrace.Statement expected) {
+        var actual = messageQueries();
+        assertEquals(List.of(expected), actual);
+        trace.clear();
+        var plan = actual.get(0).plan(database);
+        assertEquals(1, plan.size());
+        assertTrue(plan.toString(), plan.get(0).contains("index_agent_messages_sequence"));
+    }
 
     private final class FaultingConversationStore implements AgentConversationStore {
         @Override public <T> T transact(Callable<T> change) {

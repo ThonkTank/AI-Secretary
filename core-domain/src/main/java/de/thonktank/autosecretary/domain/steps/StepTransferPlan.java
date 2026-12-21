@@ -3,7 +3,7 @@ package de.thonktank.autosecretary.domain.steps;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
-import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
+import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.steps.OpenStepOrder.Entry;
 
 import java.util.ArrayDeque;
@@ -22,7 +22,7 @@ import static de.thonktank.autosecretary.domain.steps.StepTransferResult.*;
 /** Pure decision over the pre-transfer state. No intermediate positions are persisted. */
 final class StepTransferPlan {
     final StepTransferResult result;
-    final List<TaskStepTemplate> templates;
+    final List<TemplatePlacement> templates;
     final List<Change> positions;
 
     static final class Change {
@@ -39,7 +39,7 @@ final class StepTransferPlan {
         }
     }
 
-    private StepTransferPlan(StepTransferResult result, List<TaskStepTemplate> templates, List<Change> positions) {
+    private StepTransferPlan(StepTransferResult result, List<TemplatePlacement> templates, List<Change> positions) {
         this.result = result;
         this.templates = templates;
         this.positions = positions;
@@ -49,10 +49,12 @@ final class StepTransferPlan {
         return new StepTransferPlan(result, List.of(), List.of());
     }
 
-    static StepTransferPlan prepare(Task source, Task target, TaskStepTemplate first,
-                                    TaskStepTemplate anchor, boolean swap,
-                                    List<TaskStepTemplate> templates, List<OpenStepOrder> orders) {
-        var groups = TaskStepTemplate.byTask(templates);
+    static StepTransferPlan prepare(Task source, Task target, TemplatePlacement first,
+                                    TemplatePlacement anchor, boolean swap,
+                                    List<TemplatePlacement> templates, List<OpenStepOrder> orders) {
+        Map<TaskId, List<TemplatePlacement>> groups = new HashMap<>();
+        for (var step : templates)
+            groups.computeIfAbsent(step.taskId, ignored -> new ArrayList<>()).add(step);
         boolean local = source.id.equals(target.id);
         var from = groups.get(source.id);
         var to = groups.computeIfAbsent(target.id, ignored -> new ArrayList<>());
@@ -70,7 +72,7 @@ final class StepTransferPlan {
             to.add(index, first);
         }
 
-        List<TaskStepTemplate> definitions = new ArrayList<>();
+        List<TemplatePlacement> definitions = new ArrayList<>();
         var sourceRank = rank(source, from, definitions);
         var targetRank = local ? sourceRank : rank(target, to, definitions);
         List<Change> changes = new ArrayList<>();
@@ -85,9 +87,9 @@ final class StepTransferPlan {
         return new StepTransferPlan(result, definitions, changes);
     }
 
-    private static boolean canonical(List<TaskStepTemplate> templates) {
+    private static boolean canonical(List<TemplatePlacement> templates) {
         Set<String> ids = new HashSet<>();
-        for (TaskStepTemplate step : templates)
+        for (TemplatePlacement step : templates)
             if (step.position != ids.size() || !ids.add(step.id)) return false;
         return true;
     }
@@ -102,19 +104,18 @@ final class StepTransferPlan {
         return true;
     }
 
-    private static Map<String, Integer> rank(Task owner, List<TaskStepTemplate> ordered,
-                                             List<TaskStepTemplate> changes) {
+    private static Map<String, Integer> rank(Task owner, List<TemplatePlacement> ordered,
+                                             List<TemplatePlacement> changes) {
         Map<String, Integer> rank = new HashMap<>();
-        boolean once = owner.recurrence == Recurrence.ONCE;
+        boolean once = owner.calendar.recurrence == Recurrence.ONCE;
         for (int i = 0; i < ordered.size(); i++) {
-            TaskStepTemplate step = ordered.get(i);
+            TemplatePlacement step = ordered.get(i);
             rank.put(step.id, i);
             int mask = once ? 0 : step.weekdayMask;
             int interval = once ? 0 : step.intervalDays;
             if (!owner.id.equals(step.taskId) || i != step.position
                     || step.weekdayMask != mask || step.intervalDays != interval)
-                changes.add(new TaskStepTemplate(step.id, owner.id, i, step.text, mask, interval,
-                        step.prescription, step.note, step.activationKind));
+                changes.add(new TemplatePlacement(step.id, owner.id, i, mask, interval));
         }
         return rank;
     }

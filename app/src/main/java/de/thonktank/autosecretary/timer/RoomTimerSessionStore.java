@@ -32,11 +32,15 @@ public final class RoomTimerSessionStore implements TimerSessionStore {
         return map(switch (owner) {
             case STEP -> dao.forStep(id);
             case OCCURRENCE -> dao.forOccurrences(java.util.Collections.singletonList(id));
-            case TASK -> dao.forTask(id);
+            case TASK -> dao.forTasks(java.util.Collections.singletonList(id));
             case FLOW_STEP -> dao.forFlowStep(id);
             case FLOW_RUN -> dao.forFlowRun(id);
             case ROLLOVER -> dao.forRollover(id);
         });
+    }
+
+    public List<TimerSession> forTasks(List<String> ids) {
+        return map(dao.forTasks(ids));
     }
 
     public List<TimerSession> forOccurrences(List<String> ids) {

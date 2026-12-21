@@ -12,6 +12,32 @@ import org.junit.Test;
 public final class TodayQueueTest {
     private static final LocalDate DAY = LocalDate.of(2026, 12, 18);
 
+    @Test public void sameIdsInDifferentKindsAndOwnersKeepIndependentReturnDatesAndSkips() {
+        var occurrence = TodayPlacement.Kind.OCCURRENCE;
+        var sheet = TodayPlacement.Kind.FLOW_TASK_SHEET;
+        var first = new Position(occurrence, "same", TaskId.of("a"), TaskSlot.MORNING, DAY, 0, List.of("x", "y"));
+        var second = new Position(occurrence, "other", TaskId.of("b"), TaskSlot.MORNING, DAY, 1, List.of("x"));
+        var flow = new Position(sheet, "same", TaskId.of("c"), TaskSlot.MORNING, DAY, 2, List.of("x", "y"));
+        var rows = List.of(first, second, flow);
+        var markers = List.of(
+                TaskResumption.skipOccurrenceStep(first.id, "x"),
+                TaskResumption.deferUntil(occurrence, first.id, "y", DAY.plusDays(1)),
+                TaskResumption.deferUntil(occurrence, second.id, "x", DAY),
+                TaskResumption.deferUntil(sheet, flow.id, "x", DAY.plusDays(2)));
+        var today = new TodayQueue.Selection(rows, List.of(), Set.of(), new DayResumptions(DAY, markers));
+        assertEquals(List.of(second, flow), today.visible());
+        assertEquals(Set.of("x"), today.heldSteps(flow));
+        assertTrue(today.heldSteps(second).isEmpty());
+
+        var tomorrow = new TodayQueue.Selection(rows, List.of(), Set.of(), new DayResumptions(DAY.plusDays(1), markers));
+        assertEquals(rows, tomorrow.visible());
+        assertEquals(Set.of("x"), tomorrow.heldSteps(first));
+        assertEquals(Set.of("x"), tomorrow.heldSteps(flow));
+        var later = new TodayQueue.Selection(rows, List.of(), Set.of(), new DayResumptions(DAY.plusDays(2), markers));
+        assertTrue(later.heldSteps(flow).isEmpty());
+        assertEquals(Set.of("x"), later.heldSteps(first));
+    }
+
     @Test public void groupedReturnsMatchOneAtATimeEvenWithMissingAndInterleavedSections() {
         Random random = new Random(5287);
         TaskSlot[] slots = TaskSlot.values();
@@ -36,7 +62,7 @@ public final class TodayQueueTest {
 
             Collections.shuffle(rows, random);
             assertEquals("Sample " + sample, expected, new TodayQueue.Selection(rows, List.copyOf(placements.values()),
-                    Set.of(), List.of(), DAY).canonical());
+                    Set.of(), new DayResumptions(DAY, List.of())).canonical());
         }
     }
 
@@ -77,7 +103,7 @@ public final class TodayQueueTest {
             Collections.shuffle(rows, random);
             var input = List.copyOf(rows);
             var actual = new TodayQueue.Selection(input, List.copyOf(saved.values()),
-                    Set.of(), List.of(), DAY).canonical();
+                    Set.of(), new DayResumptions(DAY, List.of())).canonical();
             assertEquals("Sample " + sample, expected.stream().map(Position::key).toList(),
                     actual.stream().map(Position::key).toList());
             assertEquals(expected.stream().map(row -> row.slot).toList(), actual.stream().map(row -> row.slot).toList());
@@ -90,7 +116,7 @@ public final class TodayQueueTest {
             Position a = new Position(kind, "a", TaskId.of("one"), TaskSlot.MORNING, DAY, 0, List.of());
             Position b = new Position(kind, "b", TaskId.of("two"), TaskSlot.MIDDAY, DAY, 1, List.of());
             var saved = new TodayPlacement(kind, a.id, DAY, TaskSlot.LATER, 1);
-            var queue = new TodayQueue.Selection(List.of(a, b), List.of(saved), Set.of(), List.of(), DAY);
+            var queue = new TodayQueue.Selection(List.of(a, b), List.of(saved), Set.of(), new DayResumptions(DAY, List.of()));
             var first = TodayMove.first(queue, a.key());
             assertTrue(first.accepted);
             assertEquals(TaskSlot.MIDDAY, first.writes.get(0).slot);

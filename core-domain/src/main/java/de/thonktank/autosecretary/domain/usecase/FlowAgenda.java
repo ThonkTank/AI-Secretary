@@ -1,8 +1,8 @@
 package de.thonktank.autosecretary.domain.usecase;
 
 import de.thonktank.autosecretary.domain.model.*;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
-import de.thonktank.autosecretary.domain.repository.TodayQueueReader.FlowRow;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepReader;
+import de.thonktank.autosecretary.domain.repository.FlowSheetReader.FlowRow;
 import de.thonktank.autosecretary.domain.today.TodayAgenda;
 import de.thonktank.autosecretary.domain.today.TodayQueue;
 
@@ -24,7 +24,7 @@ final class FlowAgenda {
     }
 
     Map<String, OccurrenceStep> details(List<TodayQueue.Position> rows, TodayQueue.Selection selection,
-                                        StepRepository steps) {
+                                        ExecutionStepReader steps) {
         List<String> ids = new ArrayList<>();
         for (var row : rows) if (row.kind == TodayPlacement.Kind.FLOW_TASK_SHEET) {
             var held = selection.heldSteps(row);

@@ -90,9 +90,9 @@ public final class TaskListViewportTest {
                 app.database.catalog().insertTask(new TaskEntity(id, activeToday ? target : title,
                         "DAILY", 1, 0, false, "", false, false, activeToday ? due : future,
                         null, null, null, i, false, null, "FOREVER", null, null, null, null, ""));
-                app.database.catalog().putScheduleEntries(Collections.singletonList(
+                app.database.catalog().insertScheduleEntries(Collections.singletonList(
                         new TaskScheduleEntity("am-" + id, id, "MORNING", i)));
-                app.database.steps().insertTemplates(Collections.singletonList(
+                app.database.stepTemplates().insertTemplates(Collections.singletonList(
                         new TaskStepEntity("step-" + id, id, 0, "Messschritt")));
             }
         });
@@ -108,6 +108,7 @@ public final class TaskListViewportTest {
             });
         });
         assertTrue("Katalog geladen", ready.await(45, TimeUnit.SECONDS));
+        View originalTimeline = activity.findViewById(R.id.dashboard_timeline);
         var drawn = new CountDownLatch(1);
         var mounted = new AtomicInteger();
         var viewportDp = new AtomicInteger();
@@ -137,6 +138,8 @@ public final class TaskListViewportTest {
         start.set(SystemClock.elapsedRealtime());
         device.click(tab.centerX(), tab.centerY());
         assertTrue("Erster bedienbarer Listenframe", drawn.await(90, TimeUnit.SECONDS));
+        assertNotNull(originalTimeline);
+        assertSame(originalTimeline, activity.findViewById(R.id.dashboard_timeline));
         android.util.Log.i("TaskListViewport", "rows=" + SIZE + " mounted=" + mounted.get()
                 + " firstFrameMs=" + elapsed.get());
         assertTrue("mounted rows: " + mounted, mounted.get() <= 4 * (viewportDp.get() / 48 + 1));

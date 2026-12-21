@@ -21,7 +21,6 @@ import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.repository.ComboPolicySource;
 import de.thonktank.autosecretary.domain.usecase.ApplyComboDecay;
-import de.thonktank.autosecretary.domain.usecase.CreateTask;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.testing.InMemoryExecutionRepository;
 
@@ -106,7 +105,7 @@ public final class ScheduleAwareComboDecayTest {
 
     @Test public void decayLedgerEntryDoesNotMasqueradeAsACompletionReward() {
         Fixture fixture = new Fixture(ComboPolicy.defaults());
-        new CreateTask(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today, fixture.repository.transactions, fixture.clock, fixture.ids).execute(
+        fixture.repository.definitions(fixture.clock, fixture.ids).create(
                 TaskDefinition.basic("Einmalig", TaskSlot.MORNING, Recurrence.ONCE,
                         1, 0, Collections.emptyList()));
         fixture.materialize.execute();
@@ -125,7 +124,7 @@ public final class ScheduleAwareComboDecayTest {
 
     @Test public void accumulateKeepsEveryDueDateButDashboardAdvancesOneAtATime() {
         Fixture fixture = new Fixture(ComboPolicy.defaults());
-        new CreateTask(fixture.repository.catalog, fixture.repository.steps, fixture.repository.today, fixture.repository.transactions, fixture.clock, fixture.ids).execute(
+        fixture.repository.definitions(fixture.clock, fixture.ids).create(
                 new TaskDefinition("Gym", null, TaskSlot.EVENING, Recurrence.DAILY,
                         1, 0, TimeOfDay.EVENING.bit, TaskBoundKind.FOREVER,
                         null, null, null, null, "", MissedOccurrenceMode.ACCUMULATE,
@@ -144,10 +143,8 @@ public final class ScheduleAwareComboDecayTest {
         fixture.repository.execution(fixture.clock).occurrences.completeOccurrence(first.tasks.get(0).occurrence.id);
         de.thonktank.autosecretary.domain.model.Dashboard next =
                 fixture.repository.dashboard().execute(fixture.clock.today());
-        assertEquals(MONDAY.plusDays(1), next.tasks.stream().filter(value -> !value.done)
-                .findFirst().orElseThrow().occurrence.scheduledOn);
-        assertEquals(1, next.tasks.stream().filter(value -> !value.done)
-                .findFirst().orElseThrow().backlogCount);
+        assertEquals(MONDAY.plusDays(1), next.tasks.get(0).occurrence.scheduledOn);
+        assertEquals(1, next.tasks.get(0).backlogCount);
 
         // Completing a later execution must leave the older outstanding date open.
         Occurrence latest = fixture.repository.openOccurrences().stream()
@@ -180,8 +177,7 @@ public final class ScheduleAwareComboDecayTest {
         var repository = fixture.repository;
         var prescription = StepPrescription.forAmount(StepAmount.none());
         int monday = 1, wednesday = 1 << 2;
-        var task = new CreateTask(repository.catalog, repository.steps, repository.today,
-                repository.transactions, fixture.clock, fixture.ids).execute(
+        var task = repository.definitions(fixture.clock, fixture.ids).create(
                 new TaskDefinition("Training", null, TaskSlot.MORNING, Recurrence.DAILY,
                         1, 0, TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit,
                         TaskBoundKind.N_TIMES, null, null, 5, null, "", mode, List.of(
@@ -229,16 +225,16 @@ public final class ScheduleAwareComboDecayTest {
         final MutableClock clock = new MutableClock(MONDAY);
         final IncrementingIds ids = new IncrementingIds();
         final MaterializeDueOccurrences materialize =
-                new MaterializeDueOccurrences(repository.catalog, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids);
+                new MaterializeDueOccurrences(repository, repository.steps, repository.today, repository.placements, repository.flows, repository.transactions, clock, ids);
         final ApplyComboDecay decay;
 
         Fixture(ComboPolicy policy) {
             ComboPolicySource source = () -> policy;
-            decay = new ApplyComboDecay(repository.today, repository.transactions, clock, source);
+            decay = new ApplyComboDecay(repository, repository.transactions, clock, source);
         }
 
         OccurrenceStep createIntervalTaskAndMaterialize() {
-            new CreateTask(repository.catalog, repository.steps, repository.today, repository.transactions, clock, ids).execute(
+            repository.definitions(clock, ids).create(
                     TaskDefinition.basic("Peeling", TaskSlot.EVENING, Recurrence.INTERVAL,
                             2, 0, Collections.singletonList("Anwenden")));
             materialize.execute();

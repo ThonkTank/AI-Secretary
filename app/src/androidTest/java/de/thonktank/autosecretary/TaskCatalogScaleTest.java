@@ -5,7 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import de.thonktank.autosecretary.data.local.RoomCatalogRepository;
-import de.thonktank.autosecretary.data.local.RoomStepRepository;
+import de.thonktank.autosecretary.data.local.RoomStepTemplateRepository;
 import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
 import de.thonktank.autosecretary.data.local.TaskEntity;
 import de.thonktank.autosecretary.data.local.TaskScheduleEntity;
@@ -41,9 +41,9 @@ public final class TaskCatalogScaleTest {
                     db.catalog().insertTask(new TaskEntity(id, id, "DAILY", 1, 0, false, "",
                             false, i % 2 == 0, "2026-01-01", null, null, null, i,
                             false, null, "FOREVER", null, null, null, null, ""));
-                    db.steps().insertTemplates(Collections.singletonList(
+                    db.stepTemplates().insertTemplates(Collections.singletonList(
                             new TaskStepEntity("step-" + i, id, 0, id)));
-                    db.catalog().putScheduleEntries(Arrays.asList(
+                    db.catalog().insertScheduleEntries(Arrays.asList(
                             new TaskScheduleEntity("evening-" + i, id, "EVENING", i),
                             new TaskScheduleEntity("morning-" + i, id, "MORNING", i)));
                 }
@@ -51,7 +51,7 @@ public final class TaskCatalogScaleTest {
             RoomTransactionRunner transactions = new RoomTransactionRunner(db);
             selects.clear();
             TaskCatalog result = new LoadTaskCatalog(new RoomCatalogRepository(db),
-                    new RoomStepRepository(db, transactions), transactions).execute();
+                    new RoomStepTemplateRepository(db), transactions).execute();
             assertEquals(selects.toString(), 3, selects.size());
             assertEquals(1200, result.items.size());
             for (int i = 0; i < result.items.size(); i++) {

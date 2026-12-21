@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary.ui.today;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
@@ -25,7 +26,7 @@ public final class TodayDialogHost {
     private final StepEditorComposeHostView stepEditor;
     private final TodayViewModel todayViewModel;
     private final TaskManagementActionSink taskManagementActions;
-    private final Function<String, SwipeHeader> taskHeader;
+    private final Function<String, TaskHeaderActions> taskHeader;
     private final Runnable rejectPendingDrop;
     private final Runnable requestTimerPermissions;
     private String handledRequestId;
@@ -33,7 +34,7 @@ public final class TodayDialogHost {
 
     public TodayDialogHost(Activity activity, StepEditorComposeHostView stepEditor,
                            TodayViewModel todayViewModel, TaskManagementActionSink taskManagementActions,
-                           Function<String, SwipeHeader> taskHeader, Runnable rejectPendingDrop,
+                           Function<String, TaskHeaderActions> taskHeader, Runnable rejectPendingDrop,
                            Runnable requestTimerPermissions,
                            Bundle savedState) {
         this.activity = activity;
@@ -79,19 +80,19 @@ public final class TodayDialogHost {
             Toast.makeText(activity, request.message, Toast.LENGTH_LONG).show();
             acknowledgeRequest(request.id);
         } else if (request.kind == TodayRequest.Kind.TASK_MENU) {
-            var header = taskHeader.apply(request.target.item.key());
+            var gestures = taskHeader.apply(request.target.item.key());
             var entries = new ArrayList<SwipeHeader.Action>();
             entries.add(new SwipeHeader.Action(R.string.task_edit,
-                    () -> todayViewModel.dispatch(TodayAction.editTask(request.id))));
+                    () -> todayViewModel.dispatch(new TodayAction.EditTask(request.id))));
             entries.add(new SwipeHeader.Action(R.string.task_delete,
-                    () -> todayViewModel.dispatch(TodayAction.requestDeleteTask(request.id))));
+                    () -> todayViewModel.dispatch(new TodayAction.RequestDeleteTask(request.id))));
             entries.add(new SwipeHeader.Action(R.string.task_priority, () -> {
                 acknowledgeRequest(request.id);
                 TaskListControls.choosePriority(activity, TaskId.of(request.target.taskId),
                         taskManagementActions);
             }));
-            if (header != null) {
-                for (var gesture : new SwipeHeader.Action[]{header.right(), header.left()}) {
+            if (gestures != null) {
+                for (var gesture : new SwipeHeader.Action[]{gestures.right, gestures.left}) {
                     if (gesture != null) entries.add(new SwipeHeader.Action(gesture.label(), () -> {
                         acknowledgeRequest(request.id);
                         gesture.perform().run();
@@ -114,7 +115,7 @@ public final class TodayDialogHost {
                             (dialog, which) -> acknowledgeRequest(request.id))
                     .setPositiveButton(R.string.delete, (dialog, which) ->
                             todayViewModel.dispatch(
-                                    TodayAction.confirmDeleteTask(request.id)))
+                                    new TodayAction.ConfirmDeleteTask(request.id)))
                     .setOnCancelListener(dialog -> acknowledgeRequest(request.id)).show();
         } else if (request.kind == TodayRequest.Kind.CONFIRM_CLOSE) {
             todayRequestWindow = new AlertDialog.Builder(activity).setTitle(R.string.close_task_title)
@@ -123,16 +124,16 @@ public final class TodayDialogHost {
                             (dialog, which) -> acknowledgeRequest(request.id))
                     .setPositiveButton(R.string.condition_met, (dialog, which) ->
                             todayViewModel.dispatch(
-                                    TodayAction.confirmCloseTask(request.id)))
+                                    new TodayAction.ConfirmCloseTask(request.id)))
                     .setOnCancelListener(dialog -> acknowledgeRequest(request.id)).show();
         } else if (request.kind == TodayRequest.Kind.CONFIRM_END_DAY) {
-            var execution = todayState.today().execution(request.target.item.key(), true);
+            var execution = todayState.today().execution(request.target.item.key(), TaskListScope.ALL);
             todayRequestWindow = new AlertDialog.Builder(activity).setTitle(R.string.today_end_day_question)
                     .setMessage(activity.getString(execution != null && execution.hasDeferredSteps
                             ? R.string.today_end_day_continue : R.string.today_end_day_message, request.title))
                     .setNegativeButton(R.string.cancel, (dialog, which) -> acknowledgeRequest(request.id))
                     .setPositiveButton(R.string.today_end_day, (dialog, which) ->
-                            todayViewModel.dispatch(TodayAction.confirmEndDay(request.id)))
+                            todayViewModel.dispatch(new TodayAction.ConfirmEndDay(request.id)))
                     .setOnCancelListener(dialog -> acknowledgeRequest(request.id)).show();
         } else if (request.kind == TodayRequest.Kind.REQUEST_TIMER_PERMISSIONS) {
             todayRequestWindow = new AlertDialog.Builder(activity)
@@ -151,7 +152,7 @@ public final class TodayDialogHost {
 
     private void acknowledgeRequest(String requestId) {
         if (requestId.equals(handledRequestId)) handledRequestId = null;
-        todayViewModel.dispatch(TodayAction.acknowledgeRequest(requestId));
+        todayViewModel.dispatch(new TodayAction.AcknowledgeRequest(requestId));
     }
 
     private boolean consumeTodayRequest(String requestId, TodayRequest.Kind kind) {

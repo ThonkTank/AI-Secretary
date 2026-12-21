@@ -37,16 +37,14 @@ import de.thonktank.autosecretary.presentation.editor.TaskEditorRequestHost
 import de.thonktank.autosecretary.presentation.legacy.LifecycleFlowBinder
 import de.thonktank.autosecretary.presentation.management.TaskManagementRequestHost
 import de.thonktank.autosecretary.presentation.today.StepExecutionUiAction
-import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TodayAction
 import de.thonktank.autosecretary.presentation.today.TodayScreenState
 import de.thonktank.autosecretary.presentation.today.TodayUiModel
 import de.thonktank.autosecretary.ui.today.EdgeAutoScroller
 import de.thonktank.autosecretary.ui.today.FocusCardUiModel
+import de.thonktank.autosecretary.ui.today.TaskHeaderActions
 import de.thonktank.autosecretary.ui.today.HeaderView
-import de.thonktank.autosecretary.ui.today.PrototypeGraphicViews
-import de.thonktank.autosecretary.ui.today.SwipeHeader
 import de.thonktank.autosecretary.ui.today.TodayDetailControls
 import de.thonktank.autosecretary.ui.today.TodayDialogHost
 import de.thonktank.autosecretary.ui.today.TodayOverviewView
@@ -94,7 +92,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private data class Card(val row: TimelineTaskUiModel, val detail: FocusCardUiModel?,
-                            val headerDetail: FocusTaskUiModel, val fingerprint: String, val generation: Long)
+                            val fingerprint: String, val generation: Long)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -174,7 +172,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
             switchRenderer(if (renderer == "native") "compose" else "native")
         }
         toggle = control("Auf / Zu", R.id.card_prototype_toggle) {
-            card?.let { session.actions.emit(TodayAction.selectTask(it.row.actionTarget)) }
+            card?.let { session.actions.emit(TodayAction.SelectTask(it.row.actionTarget.item)) }
         }
         advance = control("Schritt", R.id.card_prototype_advance) { advanceFirstStep() }
         timerProbe = control("Timerprobe", R.id.card_prototype_timer_probe) { probeTimer() }
@@ -192,7 +190,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
             it.setPadding(dp(14), 0, dp(14), 0)
         }
         screen.addView(status, LinearLayout.LayoutParams(-1, dp(20)))
-        header = HeaderView(this) { session.actions.emit(TodayAction.addTask()) }
+        header = HeaderView(this) { session.actions.emit(TodayAction.AddTask()) }
         anchors.register(RewardAnchorKey.head(), header.rewardAnchor())
         screen.addView(header, LinearLayout.LayoutParams(-1,
             resources.getDimensionPixelSize(R.dimen.header_height)))
@@ -226,7 +224,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
         if (next == renderer) return
         // Cancel through the existing state owner before disposing a renderer mid-gesture.
         currentState().feature.reorder.movingStepId?.let {
-            session.actions.emit(TodayAction.cancelReorder(it))
+            session.actions.emit(TodayAction.CancelReorder(it))
         }
         restoredScroll = scroll.scrollY
         renderer = next
@@ -256,7 +254,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
                 host.setContent {
                     val value = card
                     TaskCardPrototype(value?.row, value?.detail, palette, session.actions,
-                        Modifier.fillMaxWidth(), scrollHost, anchors, headerDetail = value?.headerDetail)
+                        Modifier.fillMaxWidth(), scrollHost, anchors)
                     if (value != null) SideEffect { publishAfterDraw(value) }
                 }
                 surface.addView(host, FrameLayout.LayoutParams(-1, -2))
@@ -275,7 +273,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
         if (!selectionApplied && !state.loading && selected != null) {
             selectionApplied = true
             if (intent.getBooleanExtra("expanded", true) && dashboard.focus == null) {
-                session.actions.emit(TodayAction.selectTask(selected.row.actionTarget))
+                session.actions.emit(TodayAction.SelectTask(selected.row.actionTarget.item))
                 return
             }
         }
@@ -292,7 +290,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
         timerProbe.isEnabled = firstRest != null || duration != null
         timerProbe.contentDescription = "card-prototype-timer:" +
             (if (firstRest != null) "rest-blocked" else probe?.state?.name?.lowercase() ?: "idle")
-        val value = selected?.let { Card(it.row, detail, it.detail, fingerprint(state), ++generation) }
+        val value = selected?.let { Card(it.row, detail, fingerprint(state), ++generation) }
         card = value
         native?.let { view ->
             if (dashboard !== lastNativeDashboard) {
@@ -315,7 +313,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
                 root.post {
                     if (!isDestroyed) rewardAnimator.play(effect, palette, topInset) {
                         activeReward = null
-                        session.today.dispatch(TodayAction.acknowledgeReward(effect.id))
+                        session.today.dispatch(TodayAction.AcknowledgeReward(effect.id))
                     }
                 }
             }
@@ -393,10 +391,9 @@ class TaskCardComparisonActivity : ComponentActivity() {
         graphicsTimeout = null
     }
 
-    private fun taskHeader(key: String): SwipeHeader? {
-        if (renderer == "native") return native?.header(key) as? SwipeHeader
-        val value = card ?: return null
-        return PrototypeGraphicViews.menuHeader(this, value.row, palette, session.actions)
+    private fun taskHeader(key: String): TaskHeaderActions? {
+        val value = card?.takeIf { it.row.actionTarget.item.key() == key } ?: return null
+        return TaskHeaderActions(this, value.row, value.detail != null, session.actions)
     }
 
     private fun advanceFirstStep() {
@@ -405,9 +402,9 @@ class TaskCardComparisonActivity : ComponentActivity() {
         if (timer != null && timer.kind == de.thonktank.autosecretary.timer.TimerSession.Kind.REST &&
             timer.state != de.thonktank.autosecretary.timer.TimerSession.State.FINISHED) return
         val action = when (first.action.kind) {
-            StepExecutionUiAction.Kind.TOGGLE -> TodayAction.toggleStep(first.id())
-            StepExecutionUiAction.Kind.SUBMIT_REPETITION -> TodayAction.submitRepetition(first.id())
-            StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> TodayAction.advanceStep(first.id())
+            StepExecutionUiAction.Kind.TOGGLE -> TodayAction.ToggleStep(first.id())
+            StepExecutionUiAction.Kind.SUBMIT_REPETITION -> TodayAction.SubmitRepetition(first.id())
+            StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> TodayAction.AdvanceStep(first.id())
             else -> return // The fixtures deliberately contain ordinary occurrences only.
         }
         session.actions.emit(action)
@@ -422,15 +419,15 @@ class TaskCardComparisonActivity : ComponentActivity() {
     private fun probeTimer() {
         val state = currentState()
         activeFirstRest(state)?.let {
-            session.actions.emit(TodayAction.resetTimer(it.id))
+            session.actions.emit(TodayAction.ResetTimer(it.id))
             return
         }
         val duration = state.today().openTasks.firstOrNull()?.detail?.steps
             ?.firstOrNull { it.durationSeconds > 0 && !it.done } ?: return
         val timer = state.timers.forStep(duration.id)
         session.actions.emit(if (timer == null)
-            TodayAction.startDurationTimer(duration.id, duration.title, duration.durationSeconds)
-        else TodayAction.resetTimer(timer.id))
+            TodayAction.StartDurationTimer(duration.id, duration.title, duration.durationSeconds)
+        else TodayAction.ResetTimer(timer.id))
     }
 
     private fun requestTimerPermission() {

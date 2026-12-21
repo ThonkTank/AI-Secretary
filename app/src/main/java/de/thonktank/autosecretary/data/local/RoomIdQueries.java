@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /** Single-list IN queries on Android SQLite can bind at most 999 parameters on API 26. */
@@ -19,6 +20,14 @@ final class RoomIdQueries {
     RoomIdQueries(RoomDatabase db, int limit) {
         this.db = db;
         this.limit = limit;
+    }
+
+    /** Keep input order and the caller's transaction. Count every placeholder outside the ID list. */
+    static void write(List<String> ids, int reserved, Consumer<List<String>> statement) {
+        if (reserved < 0 || reserved >= LIMIT) throw new IllegalArgumentException("Invalid bind count");
+        int limit = LIMIT - reserved;
+        for (int i = 0; i < ids.size(); i += limit)
+            statement.accept(ids.subList(i, Math.min(i + limit, ids.size())));
     }
 
     /** The DAO orders by the filtered ID first, so sorted, disjoint batches can be concatenated. */

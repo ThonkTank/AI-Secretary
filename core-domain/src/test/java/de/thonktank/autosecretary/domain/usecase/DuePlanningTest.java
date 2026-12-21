@@ -40,11 +40,11 @@ public final class DuePlanningTest {
             var plan = plan(mode, 2001, day, List.of());
             assertEquals(day.plusDays(1), plan.nextDue);
             var ids = new AtomicInteger();
-            var planner = new OccurrencePlanner(day, schedule(), List.of(), Map.of(), Map.of(),
+            var planner = new OccurrencePlanner(day, schedule(), new OpenWork(), Map.of(), Map.of(),
                     () -> "row-" + ids.incrementAndGet());
             var owners = new HashMap<String, Occurrence>();
             var obligations = new HashSet<String>();
-            var rollover = new OccurrenceRollover(plan, day, List.of(), List.of(), Set.of());
+            var rollover = new OccurrenceRollover(plan, day, new OpenWork(), List.of(), List.of(), Set.of());
             assertTrue(planner.plan(rollover, batch -> {
                 assertTrue(batch.obligations.size() <= 514);
                 for (var row : batch.created) assertNull(owners.put(row.id, row));
@@ -75,7 +75,7 @@ public final class DuePlanningTest {
                 TimeOfDay.MORNING.bit | TimeOfDay.EVENING.bit, TaskBoundKind.N_TIMES,
                 null, null, count, null, "", mode, List.of(step.definition()));
         var task = Task.create(TASK, definition, FIRST, 1);
-        return DueDatePlanner.throughToday(List.of(task), schedule(), day,
+        return DueDatePlanner.throughToday(List.of(task.calendar), schedule(), day,
                 Map.of(TASK, occupied), ignored -> List.of(step)).get(0);
     }
 }

@@ -1,5 +1,9 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
+import de.thonktank.autosecretary.domain.model.XpProgress;
+import de.thonktank.autosecretary.presentation.today.TodayUiModel;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -14,8 +18,6 @@ import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.StepExecutionUiAction;
 import de.thonktank.autosecretary.presentation.today.TaskActionTarget;
 import de.thonktank.autosecretary.presentation.today.TodayItemTarget;
-import de.thonktank.autosecretary.presentation.today.TimelineStepUiModel;
-import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.XpVesselUiModel;
 
 /** Named, fluent focus fixtures without positional snapshot constructors. */
@@ -32,14 +34,15 @@ final class FocusTaskFixtures {
 
     static StepBuilder step(String id, String title) { return new StepBuilder(id, title); }
 
-    static TimelineTaskUiModel timeline(FocusTaskUiModel source, String softTime, long order) {
-        List<TimelineStepUiModel> steps = new ArrayList<>();
-        for (FocusStepUiModel step : source.steps)
-            steps.add(TimelineStepUiModel.completion(step.isDone()));
-        TaskActionTarget target = source.actionTarget;
-        return TimelineTaskUiModel.of(target, target.taskId, target.title,
-                target.slot, softTime == null ? "" : softTime, steps,
-                target.terminalCondition, source.overdue, order, source.reward);
+    static TodayUiModel.OpenTask open(FocusTaskUiModel task) {
+        return new TodayUiModel.OpenTask(task);
+    }
+
+    /** Exercise the isolated detail when only All has a selectable execution. */
+    static TodayUiModel focused(FocusTaskUiModel task) {
+        var item = open(task);
+        return TodayUiModel.overview(new XpProgress(0), List.of(), List.of(),
+                List.of(), List.of(), List.of(item)).select(item.key(), TaskListScope.ALL);
     }
 
     static final class Builder {
@@ -106,10 +109,10 @@ final class FocusTaskFixtures {
                     TodayItemTarget.occurrence(occurrenceId), title, slot,
                     recurrence != Recurrence.ONCE, terminal);
             return FocusTaskUiModel.builder(target).nextAction("Nächster Schritt")
-                    .steps(explicit, remaining).ongoing(ongoing).overdue(overdue)
-                    .allowDefer(allowDefer).harvestReady(ready)
+                    .steps(explicit).ongoing(ongoing).overdue(overdue)
+                    .allowDefer(allowDefer)
                     .allowBulkComplete(!flowTaskSheet)
-                    .reward(reward, XpVesselUiModel.of(reward,
+                    .vessel(XpVesselUiModel.of(reward,
                             explicit.size() - remaining, explicit.size(), ready, REWARDS)).build();
         }
     }

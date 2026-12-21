@@ -1,13 +1,12 @@
 package de.thonktank.autosecretary.presentation.today;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
-import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.RewardBreakdown;
+import de.thonktank.autosecretary.domain.model.TaskSlot;
 
-/** Task projection containing exactly the data rendered by a Today timeline leaf. */
+import java.util.List;
+import java.util.Objects;
+
+/** Immutable header for one execution in its current scope. No step list or Android callbacks. */
 public final class TimelineTaskUiModel {
     public final TaskActionTarget actionTarget;
     public final String taskId;
@@ -15,45 +14,69 @@ public final class TimelineTaskUiModel {
     public final String title;
     public final TaskSlot slot;
     public final String softTime;
-    public final List<TimelineStepUiModel> steps;
     public final boolean terminalCondition;
     public final boolean overdue;
-    public final long displayOrder;
-    public final int comboStage;
     public final RewardBreakdown reward;
+    public final int backlogCount;
+    public final int grainLevel;
+    public final XpVesselUiModel vessel;
+    public final List<FlowChainUiModel> chains;
+    public final int done;
+    public final int total;
+    public final StepExecutionUiAction singleFlowAction;
 
-    private TimelineTaskUiModel(TaskActionTarget actionTarget,
-                                String taskId, String title, TaskSlot slot,
-                                String softTime, List<TimelineStepUiModel> steps,
-                                boolean terminalCondition, boolean overdue,
-                                long displayOrder, RewardBreakdown reward) {
-        if (actionTarget == null || taskId == null || taskId.isEmpty()
-                || title == null
-                || title.trim().isEmpty() || slot == null || softTime == null || steps == null)
-            throw new IllegalArgumentException("Timeline task content is required");
-        this.actionTarget = actionTarget;
-        this.taskId = taskId;
-        this.itemId = actionTarget.item.id;
-        this.title = title;
-        this.slot = slot;
-        this.softTime = softTime;
-        this.steps = Collections.unmodifiableList(new ArrayList<>(steps));
-        this.terminalCondition = terminalCondition;
-        this.overdue = overdue;
-        this.displayOrder = displayOrder;
-        if (reward == null) throw new IllegalArgumentException("Timeline reward is required");
-        this.comboStage = reward.comboStage;
-        this.reward = reward;
+    TimelineTaskUiModel(FocusTaskUiModel detail, TaskSlot displaySlot, String softTime) {
+        actionTarget = detail.actionTarget;
+        taskId = detail.taskId();
+        itemId = detail.itemId();
+        title = detail.title();
+        slot = Objects.requireNonNull(displaySlot);
+        this.softTime = Objects.requireNonNull(softTime);
+        terminalCondition = detail.terminalCondition();
+        overdue = detail.overdue;
+        reward = detail.reward;
+        backlogCount = detail.backlogCount;
+        grainLevel = detail.grainLevel;
+        chains = detail.chains;
+        boolean flow = actionTarget.item.isFlowTaskSheet();
+        singleFlowAction = flow ? singleAction(detail) : null;
+        // A sole collection lives in the chain strip, so it has no separate step row.
+        total = flow && detail.steps.isEmpty() && singleFlowAction != null ? 1 : detail.vessel.total;
+        done = flow ? 0 : detail.vessel.done;
+        // Partial harvest in the detail and completion of all visible steps are different decisions.
+        vessel = detail.vessel.withReady(total > 0 && done == total);
     }
 
-    public static TimelineTaskUiModel of(TaskActionTarget actionTarget,
-                                         String taskId, String title,
-                                         TaskSlot slot, String softTime,
-                                         List<TimelineStepUiModel> steps,
-                                         boolean terminalCondition, boolean overdue,
-                                         long displayOrder, RewardBreakdown reward) {
-        return new TimelineTaskUiModel(actionTarget, taskId, title, slot, softTime, steps,
-                terminalCondition, overdue, displayOrder, reward);
+    private static StepExecutionUiAction singleAction(FocusTaskUiModel detail) {
+        if (detail.steps.size() == 1) return detail.steps.get(0).activeAction;
+        if (detail.steps.isEmpty()) {
+            for (var chain : detail.chains)
+                if (chain.mode == FlowChainUiModel.Mode.READY)
+                    return StepExecutionUiAction.collectFlow(chain.runId);
+        }
+        return null;
     }
 
+    public TodayAction vesselTap() {
+        if (actionTarget.item.isFlowTaskSheet()) return new TodayAction.SelectTask(actionTarget.item);
+        if (terminalCondition) return new TodayAction.RequestClose(taskId, title);
+        return done == total ? new TodayAction.CollectReady(itemId) : new TodayAction.EndDayHint(itemId);
+    }
+
+    public boolean canEndDay() {
+        return actionTarget.item.isOccurrence() && !terminalCondition && !vessel.ready;
+    }
+
+    /** Single flow actions use the step's delay prompt. Multiple actions require an open sheet. */
+    public TodayAction swipeRight(boolean expanded) {
+        if (actionTarget.item.isTask()) return null;
+        if (actionTarget.item.isFlowTaskSheet())
+            return singleFlowAction != null || expanded ? null : new TodayAction.SelectTask(actionTarget.item);
+        if (!terminalCondition && done < total) return new TodayAction.RequestEndDay(actionTarget);
+        return vesselTap();
+    }
+
+    public TodayAction.Tomorrow swipeLeft() {
+        return actionTarget.item.isTask() ? null : new TodayAction.Tomorrow(actionTarget.item, null);
+    }
 }

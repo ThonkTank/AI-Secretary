@@ -2,6 +2,9 @@ package de.thonktank.autosecretary.data.local;
 
 import de.thonktank.autosecretary.domain.model.CapacityResource;
 import de.thonktank.autosecretary.domain.model.FlowCandidate;
+import de.thonktank.autosecretary.domain.model.FlowDelayPolicy;
+import de.thonktank.autosecretary.domain.model.FlowGraphDefinition;
+import de.thonktank.autosecretary.domain.model.FlowTileGraph;
 import de.thonktank.autosecretary.domain.model.FlowTaskSheetPlacement;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
@@ -39,5 +42,33 @@ final class FlowEntityMapper {
     CapacityResourceEntity toEntity(CapacityResource value) {
         return new CapacityResourceEntity(value.id, value.name, value.normalizedName,
                 value.capacity);
+    }
+
+    FlowDelayPolicy toDomain(FlowStepWaitEntity wait) {
+        return new FlowDelayPolicy(FlowDelayPolicy.Mode.valueOf(wait.mode),
+                wait.defaultDelayMillis, wait.lastUsedDelayMillis);
+    }
+
+    FlowStepWaitEntity waitRow(FlowGraphDefinition.Node node) {
+        var row = new FlowStepWaitEntity();
+        row.stepId = node.id;
+        row.mode = node.waitAfter.mode.name();
+        row.defaultDelayMillis = node.waitAfter.defaultDelayMillis;
+        row.lastUsedDelayMillis = node.waitAfter.lastUsedDelayMillis;
+        return row;
+    }
+
+    FlowDefinitionEdgeEntity toEntity(FlowTileGraph.Link edge) {
+        var row = new FlowDefinitionEdgeEntity();
+        row.sourceStepId = edge.source;
+        row.targetStepId = edge.target;
+        return row;
+    }
+
+    StepResourceLeaseEntity toEntity(TaskId task, FlowGraphDefinition.Lease lease) {
+        var row = new StepResourceLeaseEntity(lease.id, task.value, lease.acquireStepId,
+                lease.releaseStepId, lease.resourceId, lease.units);
+        row.releaseAfterWait = lease.releaseAfterWait;
+        return row;
     }
 }

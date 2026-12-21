@@ -13,7 +13,7 @@ import de.thonktank.autosecretary.domain.model.OccurrenceState;
 import de.thonktank.autosecretary.domain.model.OccurrenceStep;
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.RewardBooking;
-import de.thonktank.autosecretary.domain.model.RewardPosting;
+import de.thonktank.autosecretary.domain.model.RewardSettlement;
 import de.thonktank.autosecretary.domain.model.RewardPolicy;
 import de.thonktank.autosecretary.domain.model.ComboDecayEvent;
 import de.thonktank.autosecretary.domain.model.Task;
@@ -27,6 +27,8 @@ import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
 import org.junit.Test;
 
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 
 public final class CompletionArchitectureTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 8, 18);
@@ -43,16 +45,37 @@ public final class CompletionArchitectureTest {
         var combo = new ComboProgress("owner", task.id, ComboProgress.Kind.STEP, 2, TODAY);
         var step = new RewardBooking("step", "tx", "run", "step-id", "owner",
                 RewardBooking.Kind.STEP_EARNED, RewardBooking.Target.VESSEL, 10, 2, TODAY, null);
-        var posting = new RewardPosting(step, combo, () -> { throw new AssertionError(); });
+        var posting = new RewardSettlement(List.of(step), Map.of(), Map.of("owner", combo),
+                () -> { throw new AssertionError(); });
         assertNull(posting.totalXp);
         var other = ComboProgress.fresh("other", task.id, ComboProgress.Kind.STEP);
-        assertThrows(IllegalArgumentException.class, () -> new RewardPosting(step, other, () -> 0));
+        assertThrows(IllegalArgumentException.class, () ->
+                new RewardSettlement(List.of(step), Map.of(), Map.of("other", other), () -> 0));
         var decay = new RewardBooking("loss", "tx", "run", null, "owner",
                 RewardBooking.Kind.COMBO_DECAY, RewardBooking.Target.VESSEL, 0, -1, TODAY, null);
-        assertThrows(IllegalArgumentException.class, () -> new RewardPosting(decay, combo, () -> 0));
+        assertThrows(IllegalArgumentException.class, () ->
+                new RewardSettlement(List.of(decay), Map.of(), Map.of("owner", combo), () -> 0));
         assertEquals(decay.id, ComboDecayEvent.evaluated("owner", TODAY, decay).bookingId);
         assertThrows(IllegalArgumentException.class, () -> ComboDecayEvent.evaluated("owner", TODAY, step));
         assertThrows(IllegalArgumentException.class, () -> ComboDecayEvent.evaluated("owner", TODAY.plusDays(1), decay));
+    }
+
+    @Test public void headPostingsUseOneStartingBalanceButApplyBoundsInLedgerOrder() {
+        var task = task(Recurrence.DAILY);
+        var combo = new ComboProgress("owner", task.id, ComboProgress.Kind.TASK, 2, TODAY);
+        var credit = new RewardBooking("credit", "tx", "run", null, "owner",
+                RewardBooking.Kind.SINGLE_COMPLETION, RewardBooking.Target.HEAD, 10, 2, TODAY, null);
+        var reversal = credit.reverse("reversal", "undo", TODAY);
+        var balances = Map.of(combo.ownerId, combo);
+        var reads = new java.util.concurrent.atomic.AtomicInteger();
+        var settlement = new RewardSettlement(List.of(reversal, credit), balances, balances, reads::getAndIncrement);
+        assertEquals(1, reads.get());
+        assertEquals(Integer.valueOf(10), settlement.totalXp);
+        assertEquals(List.of(reversal, credit), settlement.bookings);
+        assertEquals(List.of(combo), settlement.updated);
+        assertTrue(settlement.opened.isEmpty());
+        assertThrows(ArithmeticException.class, () -> new RewardSettlement(
+                List.of(credit, reversal), balances, balances, () -> Integer.MAX_VALUE));
     }
 
     @Test public void stateMachineTransitionsWithoutPersistenceOrRewardKnowledge() {
@@ -104,15 +127,14 @@ public final class CompletionArchitectureTest {
         Task task = task(Recurrence.DAILY);
         Occurrence latest = occurrence("done", OccurrenceState.COMPLETED, TODAY,
                 OccurrenceKind.SCHEDULED, TODAY.minusDays(1));
-        Occurrence reopened = latest.reopen();
         ScheduleProjector projector = new ScheduleProjector();
 
-        Task afterCompletion = projector.project(task, new ScheduleProjector.Input(null, latest));
-        assertEquals(TODAY, afterCompletion.nextDueOn);
+        Task afterCompletion = projector.project(task, new ScheduleProjector.Input(false, latest.scheduledOn, latest.completedOn));
+        assertEquals(TODAY, afterCompletion.calendar.nextDueOn);
         assertFalse(afterCompletion.archived);
         Task afterUndo = projector.project(afterCompletion,
-                new ScheduleProjector.Input(reopened, null));
-        assertEquals(TODAY, afterUndo.nextDueOn);
+                new ScheduleProjector.Input(true, null, null));
+        assertEquals(TODAY, afterUndo.calendar.nextDueOn);
     }
 
     private static Task task(Recurrence recurrence) {

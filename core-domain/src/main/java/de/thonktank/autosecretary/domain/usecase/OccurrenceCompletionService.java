@@ -10,42 +10,38 @@ import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskKind;
 import de.thonktank.autosecretary.domain.model.TaskSchedule;
-import de.thonktank.autosecretary.domain.repository.CatalogRepository;
-import de.thonktank.autosecretary.domain.repository.StepRepository;
+import de.thonktank.autosecretary.domain.model.TodayPlacement;
+import de.thonktank.autosecretary.domain.repository.CompletionCatalog;
+import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
-import de.thonktank.autosecretary.domain.repository.TodayRepository;
-import de.thonktank.autosecretary.domain.schedule.ScheduleProjector;
+import de.thonktank.autosecretary.domain.repository.OccurrenceRepository;
+import de.thonktank.autosecretary.domain.today.DayResumptions;
+import de.thonktank.autosecretary.domain.today.DayResumptions.Holds;
 import de.thonktank.autosecretary.domain.today.TaskResumption;
 import de.thonktank.autosecretary.domain.transaction.TransactionRunner;
-import de.thonktank.autosecretary.domain.usecase.StepExecutionService.CompletionInput;
+import de.thonktank.autosecretary.domain.usecase.CompletionBatch.CompletionInput;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Predicate;
+import java.util.function.Function;
 
 /** Transactional orchestrator for completion, reward projection, undo and scheduling. */
 public final class OccurrenceCompletionService {
-    private final CatalogRepository catalog;
-    private final StepRepository steps;
-    private final TodayRepository today;
+    private final CompletionCatalog catalog;
+    private final ExecutionStepRepository steps;
+    private final OccurrenceRepository today;
     private final TodayPlacementRepository placements;
     private final DatedCommands commands;
     private final RewardAccounting rewards;
     private final CompletionStateMachine states;
-    private final ScheduleProjector schedules;
-    private final StepExecutionService stepExecution;
     private final FlowProgression flows;
 
-    OccurrenceCompletionService(CatalogRepository catalog, StepRepository steps,
-                                TodayRepository today, TodayPlacementRepository placements,
+    OccurrenceCompletionService(CompletionCatalog catalog, ExecutionStepRepository steps,
+                                OccurrenceRepository today, TodayPlacementRepository placements,
                                 DatedCommands commands, RewardAccounting rewards,
-                                CompletionStateMachine states, FlowProgression flows,
-                                StepExecutionService stepExecution) {
+                                CompletionStateMachine states, FlowProgression flows) {
         this.catalog = catalog;
         this.steps = steps;
         this.today = today;
@@ -53,9 +49,26 @@ public final class OccurrenceCompletionService {
         this.commands = commands;
         this.rewards = rewards;
         this.states = states;
-        this.schedules = new ScheduleProjector();
         this.flows = flows;
-        this.stepExecution = stepExecution;
+    }
+
+    private <T> T inBatch(Function<CompletionBatch, T> operation) {
+        return rewards.inBatch(accounts -> {
+            var writes = new CompletionBatch(today, steps, accounts, states);
+            T result = operation.apply(writes);
+            writes.finish(catalog);
+            return result;
+        });
+    }
+
+    void finalizeZeroIfComplete(Occurrence occurrence, LocalDate day) {
+        if (occurrence == null || occurrence.state != OccurrenceState.OPEN
+                || occurrence.kind == OccurrenceKind.FLOW_STEP) return;
+        if (steps.hasOpenSteps(occurrence.id) || rewards.balances().vesselXp(occurrence.id) != 0) return;
+        inBatch(writes -> {
+            writes.closeZero(occurrence, catalog.findTask(occurrence.taskId), day);
+            return null;
+        });
     }
 
     public RewardReceipt completeRemainingSteps(String occurrenceId) {
@@ -75,40 +88,47 @@ public final class OccurrenceCompletionService {
             Task task = catalog.findTask(occurrence.taskId);
             if (task == null && target == RewardReceipt.Target.HEAD) return RewardReceipt.none();
             String transactionId = newId();
-            var markers = placements.stepResumptions(occurrenceId);
-            var held = resumptionStepIds(markers, row -> row.isHeldOn(day));
+            var holds = stepHolds(occurrenceId, day);
             var before = snapshot(occurrence, task, day);
-            var batch = stepExecution.completeBatch(before, CompletionInput.FILL_PLANNED, held, () -> transactionId);
-            if (target == RewardReceipt.Target.VESSEL)
-                return RewardReceipt.of(transactionId, batch.bookings, target);
-            List<RewardBooking> bookings = new ArrayList<>(batch.bookings);
-            bookings.addAll(harvest(batch, transactionId, markers, HarvestMode.STANDARD).bookings);
-            return RewardReceipt.of(transactionId, bookings, target);
+            return inBatch(writes -> {
+                var result = writes.completeSteps(before, CompletionInput.FILL_PLANNED, holds, () -> transactionId);
+                if (target == RewardReceipt.Target.VESSEL)
+                    return RewardReceipt.of(transactionId, result.bookings, target);
+                List<RewardBooking> bookings = new ArrayList<>(result.bookings);
+                bookings.addAll(harvest(writes, result, transactionId, holds, HarvestMode.STANDARD).bookings);
+                return RewardReceipt.of(transactionId, bookings, target);
+            });
         });
     }
 
     private CompletionSnapshot.Result forHarvest(Occurrence occurrence, Task task, LocalDate day) {
         return new CompletionSnapshot.Result(occurrence, task, day, steps.occurrenceSteps(occurrence.id),
-                today.harvestBalance(occurrence.id));
+                rewards.balances().harvestBalance(occurrence.id));
     }
 
-    private CompletionSnapshot.Batch snapshot(Occurrence occurrence, Task task, LocalDate day) {
-        return new CompletionSnapshot.Batch(occurrence, task, day, steps.occurrenceSteps(occurrence.id),
-                today.completionLedger(occurrence.id));
+    private CompletionSnapshot.Before snapshot(Occurrence occurrence, Task task, LocalDate day) {
+        return new CompletionSnapshot.Before(occurrence, task, day, steps.occurrenceSteps(occurrence.id),
+                rewards.balances().completionLedger(occurrence.id));
     }
 
     /** The caller has excluded every occurrence with a whole or step resumption. */
-    boolean settlePrevious(CompletionSnapshot.Batch before) {
-        var batch = stepExecution.completeBatch(before, CompletionInput.POSITIVE_ACTUALS,
-                Collections.emptySet(), OccurrenceCompletionService::newId);
-        boolean changed = !batch.bookings.isEmpty();
-        if (batch.balance.netVesselXp() == 0 && batch.steps.stream().allMatch(step -> step.done)
-                && before.steps.stream().anyMatch(OccurrenceStep::hasPositivePartialResult))
-            stepExecution.closeZeroOccurrence(before.occurrence, before.task, before.day);
-        if (batch.balance.netVesselXp() > 0 && before.task != null)
-            changed |= !harvest(batch, newId(), Collections.emptyList(),
-                    HarvestMode.STANDARD).bookings.isEmpty();
-        return changed;
+    boolean settlePrevious(List<CompletionSnapshot.Before> candidates) {
+        return inBatch(writes -> {
+            writes.accounts.prepareSettlement(candidates);
+            boolean changed = false;
+            for (var before : candidates) {
+                var result = writes.completeSteps(before, CompletionInput.POSITIVE_ACTUALS,
+                        Holds.NONE, OccurrenceCompletionService::newId);
+                changed |= !result.bookings.isEmpty();
+                if (result.balance.netVesselXp() == 0 && result.steps.stream().allMatch(step -> step.done)
+                        && before.steps.stream().anyMatch(OccurrenceStep::hasPositivePartialResult))
+                    writes.closeZero(before.occurrence, before.task, before.day);
+                if (result.balance.netVesselXp() > 0 && before.task != null)
+                    changed |= !harvest(writes, result, newId(), Holds.NONE,
+                            HarvestMode.STANDARD).bookings.isEmpty();
+            }
+            return changed;
+        });
     }
 
     public RewardReceipt harvestOccurrence(String occurrenceId) {
@@ -117,14 +137,14 @@ public final class OccurrenceCompletionService {
             Task task = occurrence == null ? null : catalog.findTask(occurrence.taskId);
             if (task == null || occurrence.state != OccurrenceState.OPEN) return RewardReceipt.none();
             return harvest(forHarvest(occurrence, task, day), newId(),
-                    placements.stepResumptions(occurrenceId), HarvestMode.STANDARD);
+                    stepHolds(occurrenceId, day), HarvestMode.STANDARD);
         });
     }
 
-    private static Set<String> resumptionStepIds(List<TaskResumption> markers, Predicate<TaskResumption> matches) {
-        Set<String> ids = new HashSet<>();
-        for (TaskResumption row : markers) if (matches.test(row)) ids.add(row.stepId());
-        return ids;
+    private Holds stepHolds(String occurrenceId, LocalDate day) {
+        var markers = placements.stepResumptions(occurrenceId);
+        if (markers.isEmpty()) return Holds.NONE;
+        return new DayResumptions(day, markers).forOwner(TodayPlacement.key(TodayPlacement.Kind.OCCURRENCE, occurrenceId));
     }
 
     public RewardReceipt collectReadyOccurrence(String occurrenceId) {
@@ -140,7 +160,7 @@ public final class OccurrenceCompletionService {
                 return RewardReceipt.none();
 
             return harvest(forHarvest(occurrence, task, day), newId(),
-                    placements.stepResumptions(occurrenceId), HarvestMode.READY_ONLY);
+                    stepHolds(occurrenceId, day), HarvestMode.READY_ONLY);
         });
     }
 
@@ -158,26 +178,26 @@ public final class OccurrenceCompletionService {
                 return RewardReceipt.none();
 
             String transactionId = newId();
-            var markers = placements.stepResumptions(occurrenceId);
-            Set<String> held = resumptionStepIds(markers, row -> row.isDeferredStepOn(day));
-            Set<String> skipped = resumptionStepIds(markers, TaskResumption::isSkippedStep);
+            var holds = stepHolds(occurrenceId, day);
             List<TaskResumption> newSkips = new ArrayList<>();
-            boolean continuing = current.stream().anyMatch(step -> !step.done && held.contains(step.id));
-            var before = new CompletionSnapshot.Batch(occurrence, task, day, current,
-                    today.completionLedger(occurrence.id));
-            var batch = stepExecution.completeBatch(before, CompletionInput.POSITIVE_ACTUALS, held, () -> transactionId);
-            if (continuing) for (OccurrenceStep step : batch.steps) {
-                if (!step.done && !held.contains(step.id) && !skipped.contains(step.id))
-                    newSkips.add(TaskResumption.skipOccurrenceStep(occurrenceId, step.id));
-            }
-            if (!newSkips.isEmpty()) placements.putResumptions(newSkips, day);
-            int collected = batch.balance.harvestBasisXp();
-            RewardReceipt receipt = collected > 0
-                    ? rewards.harvest(task, occurrence, true, collected, transactionId, day,
-                            continuing ? RewardAccounting.Harvest.PARTIAL : RewardAccounting.Harvest.STANDARD)
-                    : RewardReceipt.none();
-            if (!continuing) today.updateOccurrence(occurrence.endForToday(day));
-            return receipt;
+            boolean continuing = current.stream().anyMatch(step -> !step.done && holds.deferred(step.id));
+            var before = new CompletionSnapshot.Before(occurrence, task, day, current,
+                    rewards.balances().completionLedger(occurrence.id));
+            return inBatch(writes -> {
+                var result = writes.completeSteps(before, CompletionInput.POSITIVE_ACTUALS, holds, () -> transactionId);
+                if (continuing) for (OccurrenceStep step : result.steps) {
+                    if (!step.done && !holds.held(step.id))
+                        newSkips.add(TaskResumption.skipOccurrenceStep(occurrenceId, step.id));
+                }
+                if (!newSkips.isEmpty()) placements.putResumptions(newSkips, day);
+                int collected = result.balance.harvestBasisXp();
+                RewardReceipt receipt = collected > 0
+                        ? writes.accounts.harvest(task, occurrence, true, collected, transactionId, day,
+                                continuing ? RewardAccounting.Harvest.PARTIAL : RewardAccounting.Harvest.STANDARD)
+                        : RewardReceipt.none();
+                if (!continuing) today.updateOccurrenceState(occurrence.endForToday(day));
+                return receipt;
+            });
         });
     }
 
@@ -185,7 +205,7 @@ public final class OccurrenceCompletionService {
         return commands.run(TransactionRunner.Owner.OCCURRENCE, occurrenceId, day -> {
             Occurrence occurrence = today.findOccurrence(occurrenceId);
             Task task = occurrence == null ? null : catalog.findTask(occurrence.taskId);
-            return undoHarvest(occurrence, task, day);
+            return inBatch(writes -> undoHarvest(writes, occurrence, task, day));
         });
     }
 
@@ -207,9 +227,9 @@ public final class OccurrenceCompletionService {
                         open.state, open.sortOrder, open.completedOn, OccurrenceKind.CONDITION);
             }
             RewardReceipt receipt = harvest(forHarvest(open, task, day), newId(),
-                    placements.stepResumptions(open.id), HarvestMode.CONDITION);
+                    stepHolds(open.id, day), HarvestMode.CONDITION);
             Task projected = catalog.findTask(task.id);
-            catalog.updateTask(projected.closeCondition(day));
+            catalog.updateCompletion(projected.closeCondition(day));
             return receipt;
         });
     }
@@ -217,7 +237,12 @@ public final class OccurrenceCompletionService {
     private enum HarvestMode { STANDARD, READY_ONLY, CONDITION }
 
     private RewardReceipt harvest(CompletionSnapshot.Result result, String transactionId,
-                                  List<TaskResumption> markers, HarvestMode mode) {
+                                  Holds holds, HarvestMode mode) {
+        return inBatch(writes -> harvest(writes, result, transactionId, holds, mode));
+    }
+
+    private RewardReceipt harvest(CompletionBatch writes, CompletionSnapshot.Result result, String transactionId,
+                                  Holds holds, HarvestMode mode) {
         var occurrence = result.occurrence;
         var task = result.task;
         var occurrenceSteps = result.steps;
@@ -225,32 +250,27 @@ public final class OccurrenceCompletionService {
         if (task == null || occurrence.state != OccurrenceState.OPEN) return RewardReceipt.none();
         if (result.balance.activeCompletionId != null || !flows.canHarvestOccurrence(occurrence))
             return RewardReceipt.none();
-        Set<String> deferred = resumptionStepIds(markers, row -> row.isDeferredStepOn(day));
-        if (occurrenceSteps.stream().anyMatch(step -> !step.done && deferred.contains(step.id)))
-            return RewardReceipt.none();
         int collected = result.balance.harvestBasisXp();
         boolean routine = !occurrenceSteps.isEmpty();
         boolean hasMissedSteps = false;
-        for (OccurrenceStep step : occurrenceSteps) if (!step.done) {
-            hasMissedSteps = true;
-            break;
-        }
-        if (hasMissedSteps && (mode == HarvestMode.READY_ONLY || collected <= 0)) {
-            Set<String> skipped = resumptionStepIds(markers, TaskResumption::isSkippedStep);
-            if (occurrenceSteps.stream().anyMatch(step -> !step.done && !skipped.contains(step.id)))
+        for (var step : occurrenceSteps) {
+            if (step.done) continue;
+            if (holds.deferred(step.id)) return RewardReceipt.none();
+            if ((mode == HarvestMode.READY_ONLY || collected <= 0) && !holds.skipped(step.id))
                 return RewardReceipt.none();
+            hasMissedSteps = true;
         }
-        RewardReceipt receipt = rewards.harvest(task, occurrence, routine, collected, transactionId, day,
+        RewardReceipt receipt = writes.accounts.harvest(task, occurrence, routine, collected, transactionId, day,
                 mode == HarvestMode.CONDITION ? RewardAccounting.Harvest.CONDITION : RewardAccounting.Harvest.STANDARD);
         Occurrence harvested = hasMissedSteps
                 ? states.harvestWithMissedSteps(occurrence, day)
                 : states.completeOccurrence(occurrence, day);
-        today.updateOccurrence(harvested);
-        if (occurrence.kind != OccurrenceKind.FLOW_STEP) projectSchedule(task.id);
+        if (mode == HarvestMode.CONDITION) writes.harvestCondition(task, harvested);
+        else writes.update(task, harvested);
         return receipt;
     }
 
-    private RewardReceipt undoHarvest(Occurrence occurrence, Task task, LocalDate day) {
+    private RewardReceipt undoHarvest(CompletionBatch writes, Occurrence occurrence, Task task, LocalDate day) {
         if (occurrence == null || task == null || !occurrence.state.isClosedForHistory()
                 || !day.equals(occurrence.completedOn)) return RewardReceipt.none();
         if (!flows.canReopenOccurrence(occurrence)) return RewardReceipt.none();
@@ -262,37 +282,32 @@ public final class OccurrenceCompletionService {
         };
         if (blocked) return RewardReceipt.none();
         boolean endedToday = occurrence.state == OccurrenceState.ENDED_FOR_TODAY;
-        var balance = today.harvestBalance(occurrence.id);
+        var balance = rewards.balances().harvestBalance(occurrence.id);
+        RewardReceipt receipt = RewardReceipt.none();
+        boolean reopenCondition = false;
         if (balance.activeCompletionId == null) {
             boolean completedWithZeroXp = occurrence.state.isHarvested()
                     && !steps.occurrenceSteps(occurrence.id).isEmpty()
                     && balance.remaining() == 0;
-            if (!endedToday && !completedWithZeroXp) return RewardReceipt.none();
-            reopenOccurrence(occurrence, task);
-            if (!endedToday) projectSchedule(task.id);
-            return RewardReceipt.none();
+            if (!endedToday && !completedWithZeroXp) return receipt;
+        } else {
+            RewardBooking original = rewards.balances().findRewardBooking(balance.activeCompletionId);
+            receipt = writes.accounts.reverse(occurrence, original, day);
+            reopenCondition = task.ongoing && task.conditionDone;
+            if (reopenCondition) task = task.reopenCondition();
         }
-        RewardBooking original = today.findRewardBooking(balance.activeCompletionId);
-        RewardReceipt receipt = rewards.reverse(occurrence, original, day);
-        reopenOccurrence(occurrence, task);
-        if (task.ongoing && task.conditionDone) catalog.updateTask(task.reopenCondition());
-        if (!endedToday && occurrence.kind != OccurrenceKind.FLOW_STEP) projectSchedule(task.id);
-        return receipt;
-    }
 
-    private void reopenOccurrence(Occurrence occurrence, Task task) {
-        today.updateOccurrence(states.reopenOccurrence(occurrence));
+        Occurrence reopened = states.reopenOccurrence(occurrence);
+        if (endedToday || occurrence.kind == OccurrenceKind.FLOW_STEP) {
+            today.updateOccurrenceState(reopened);
+            if (reopenCondition) catalog.updateCompletion(task);
+        } else {
+            writes.update(task, reopened);
+        }
         if (task.kind == TaskKind.TASK && occurrence.kind != OccurrenceKind.FLOW_STEP
                 && occurrence.flowRunId == null)
             steps.compactOccurrenceStepPositions(occurrence.id);
-    }
-
-    private void projectSchedule(TaskId taskId) {
-        Task task = catalog.findTask(taskId);
-        if (task == null) return;
-        catalog.updateTask(schedules.project(task, new ScheduleProjector.Input(
-                today.earliestOpenOccurrence(taskId),
-                today.latestCompletedOccurrence(taskId))));
+        return receipt;
     }
 
     private static String newId() { return UUID.randomUUID().toString(); }

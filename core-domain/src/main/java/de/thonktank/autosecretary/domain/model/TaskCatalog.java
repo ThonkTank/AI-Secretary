@@ -30,7 +30,7 @@ public final class TaskCatalog {
         }
 
         public int timeOfDayMask() {
-            if (task.recurrence == Recurrence.ONCE) return 0;
+            if (task.calendar.recurrence == Recurrence.ONCE) return 0;
             int times = 0;
             for (TaskScheduleEntry entry : schedule) times |= TimeOfDay.fromSlot(entry.slot).bit;
             return times;
@@ -40,10 +40,11 @@ public final class TaskCatalog {
         public TaskDefinition definition() {
             List<TaskStepDefinition> definitions = new ArrayList<>(steps.size());
             for (TaskStepTemplate template : steps) definitions.add(template.definition());
+            var calendar = task.calendar;
             return new TaskDefinition(task.title, task.estimatedMinutes, primarySlot(),
-                    task.recurrence, task.intervalDays, task.weekdayMask, timeOfDayMask(), task.boundKind,
-                    task.boundUntilOn, task.boundWeeks, task.remainingCount, task.deadlineOn, task.note,
-                    task.missedOccurrenceMode, definitions);
+                    calendar.recurrence, calendar.intervalDays, calendar.weekdayMask, timeOfDayMask(),
+                    calendar.boundKind, calendar.boundUntilOn, calendar.boundWeeks, calendar.remainingCount,
+                    task.deadlineOn, task.note, calendar.missedOccurrenceMode, definitions);
         }
     }
 }

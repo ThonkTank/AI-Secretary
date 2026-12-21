@@ -40,19 +40,19 @@ class CardPrototypeSessionRobolectricTest {
         val second = mount("routine")
         assertEquals(first.taskId, second.taskId)
         assertNull(first.today.state().value.today().focus)
-        assertEquals(1, task(first).row.steps.count { it.done })
-        assertEquals(1, task(second).row.steps.count { it.done })
+        assertEquals(1, task(first).row.done)
+        assertEquals(1, task(second).row.done)
 
         first.preferences.setFocusStepLimit(FocusStepLimit.FIVE)
-        val action = TodayAction.toggleStep(task(first).detail.steps.last().id)
+        val action = TodayAction.ToggleStep(task(first).detail.steps.last().id)
         first.actions.emit(action)
         await("The genuine Today action must update its Room-backed projection") {
-            task(first).row.steps.last().done &&
+            task(first).detail.steps.last().done &&
                 first.today.state().value.focusStepLimit == FocusStepLimit.FIVE
         }
 
-        assertEquals(2, task(first).row.steps.count { it.done })
-        assertEquals(1, task(second).row.steps.count { it.done })
+        assertEquals(2, task(first).row.done)
+        assertEquals(1, task(second).row.done)
         assertEquals(FocusStepLimit.AUTO, second.preferences.focusStepLimit())
         assertEquals(listOf(action), first.records)
         assertTrue(second.records.isEmpty())
@@ -63,7 +63,7 @@ class CardPrototypeSessionRobolectricTest {
     @Test fun finalOwnerDisposalCancelsRunningTimersAndIgnoresLateCardActions() {
         val session = mount("routine")
         val duration = task(session).detail.steps.first { it.durationSeconds > 0 }
-        session.actions.emit(TodayAction.startDurationTimer(
+        session.actions.emit(TodayAction.StartDurationTimer(
             duration.id, duration.title, duration.durationSeconds))
         await("Duration timer must run through the genuine RoomTimerSessionStore") {
             session.timers.snapshot().forStep(duration.id) != null
@@ -72,7 +72,7 @@ class CardPrototypeSessionRobolectricTest {
         owners.single().first.clear()
         await("Final ViewModel disposal must drain the session") { session.resourcesReleased }
 
-        session.actions.emit(TodayAction.toggleStep(duration.id))
+        session.actions.emit(TodayAction.ToggleStep(duration.id))
         shadowOf(Looper.getMainLooper()).idleFor(90, TimeUnit.SECONDS)
         assertEquals(recordedBeforeClose, session.records)
         assertTrue(session.timers.snapshot().sessions.isEmpty())

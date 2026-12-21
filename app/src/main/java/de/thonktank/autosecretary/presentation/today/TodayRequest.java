@@ -2,10 +2,12 @@ package de.thonktank.autosecretary.presentation.today;
 
 import androidx.annotation.Nullable;
 
+import de.thonktank.autosecretary.presentation.HostRequest;
+
 import java.util.Objects;
 
 /** Stable, acknowledgeable host work owned by the Today screen. */
-public final class TodayRequest {
+public final class TodayRequest extends HostRequest<TodayRequest> {
     public enum Kind {
         ERROR,
         INFO,
@@ -16,7 +18,6 @@ public final class TodayRequest {
         REQUEST_TIMER_PERMISSIONS
     }
 
-    public final String id;
     public final Kind kind;
     @Nullable public final String message;
     @Nullable public final TaskActionTarget target;
@@ -35,8 +36,9 @@ public final class TodayRequest {
                          @Nullable TaskActionTarget target, @Nullable String taskId,
                          @Nullable String title, boolean routine,
                          @Nullable java.time.LocalDate requestedDay) {
+        super(id);
         this.requestedDay = requestedDay;
-        if (id == null || id.trim().isEmpty() || kind == null)
+        if (id.trim().isEmpty() || kind == null)
             throw new IllegalArgumentException("Today request identity is required");
         if ((kind == Kind.ERROR || kind == Kind.INFO)
                 && (message == null || message.trim().isEmpty()))
@@ -47,7 +49,6 @@ public final class TodayRequest {
         if (kind == Kind.CONFIRM_CLOSE && (taskId == null || taskId.trim().isEmpty()
                 || title == null || title.trim().isEmpty()))
             throw new IllegalArgumentException("Today close request target is required");
-        this.id = id;
         this.kind = kind;
         this.message = message;
         this.target = target;
@@ -85,7 +86,7 @@ public final class TodayRequest {
                 null, null, false);
     }
 
-    public boolean sameWorkAs(TodayRequest other) {
+    @Override public boolean sameWorkAs(TodayRequest other) {
         if (other == null || kind != other.kind) return false;
         if (kind == Kind.CONFIRM_END_DAY)
             return target.item.key().equals(other.target.item.key())

@@ -19,7 +19,7 @@ public final class RoomTransactionRunner implements TransactionRunner {
     private final AppDatabase database;
     private final TimerManager timers;
     private final RoomTimerSessionStore store;
-    private final RoomIdQueries occurrenceQueries;
+    private final RoomIdQueries ownerQueries;
     private final RoomIdQueries liveQueries;
     private static final class Commit {
         final Map<String, TimerSession> candidates = new LinkedHashMap<>();
@@ -41,7 +41,7 @@ public final class RoomTransactionRunner implements TransactionRunner {
         this.database = database;
         this.timers = timers;
         this.store = new RoomTimerSessionStore(database);
-        this.occurrenceQueries = new RoomIdQueries(database);
+        this.ownerQueries = new RoomIdQueries(database);
         // The resumption marker consumes one additional SQLite bind parameter.
         this.liveQueries = new RoomIdQueries(database, RoomIdQueries.LIMIT - 1);
     }
@@ -51,7 +51,11 @@ public final class RoomTransactionRunner implements TransactionRunner {
     }
 
     @Override public void trackOccurrences(List<String> ids) {
-        currentCommit().track(occurrenceQueries.byId(ids, store::forOccurrences));
+        currentCommit().track(ownerQueries.byId(ids, store::forOccurrences));
+    }
+
+    @Override public void trackTasks(List<String> ids) {
+        currentCommit().track(ownerQueries.byId(ids, store::forTasks));
     }
 
     private Commit currentCommit() {

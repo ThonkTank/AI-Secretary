@@ -121,7 +121,7 @@ class GraphFlowRunWaitInstrumentationTest {
                 }
             }
         } finally {
-            container.catalog.delete.execute(task)
+            container.catalog.definitions.delete(task)
             container.database.openHelper.writableDatabase.execSQL(
                 "DELETE FROM capacity_resources WHERE name=?", arrayOf(resourceName),
             )
@@ -155,7 +155,7 @@ class GraphFlowRunWaitInstrumentationTest {
         run.resources.filter { it.state.consumesCapacity() }.map { it.name to it.units }
 
     private fun readWait(database: AppDatabase, id: String): StoredStep {
-        val step = requireNotNull(database.steps().graphStep(id))
+        val step = requireNotNull(database.stepEdits().graphStep(id))
         return StoredStep(step.id, step.runId, step.state, step.readyAtEpochMillis, step.actionAtEpochMillis,
             step.chosenDelayMillis, step.earnedTau)
     }

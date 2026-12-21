@@ -79,10 +79,10 @@ public final class TodayDetailControls {
         boolean occurrence = selected.actionTarget.item.isOccurrence();
         add.setVisibility(occurrence ? View.VISIBLE : View.GONE);
         add.setTextColor(palette.ink2);
-        add.setOnClickListener(occurrence ? view -> actions.emit(TodayAction.createStep(selected.itemId())) : null);
+        add.setOnClickListener(occurrence ? view -> actions.emit(new TodayAction.CreateStep(selected.itemId())) : null);
         updateToolsVisibility();
         menu.setTextColor(palette.ink2);
-        menu.setOnClickListener(view -> actions.emit(TodayAction.openTaskMenu(selected.actionTarget)));
+        menu.setOnClickListener(view -> actions.emit(new TodayAction.OpenTaskMenu(selected.actionTarget)));
     }
 
     private void updateToolsVisibility() {

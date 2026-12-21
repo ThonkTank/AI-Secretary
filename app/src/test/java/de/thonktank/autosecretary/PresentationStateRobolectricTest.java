@@ -1,5 +1,6 @@
 package de.thonktank.autosecretary;
 
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
 import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListDrop;
@@ -67,13 +68,8 @@ import de.thonktank.autosecretary.editor.TaskEditorStateReducer;
 import de.thonktank.autosecretary.editor.EditorStepChange;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskId;
-import de.thonktank.autosecretary.domain.model.TaskStepDefinition;
 import de.thonktank.autosecretary.domain.model.TaskStepId;
 import de.thonktank.autosecretary.domain.model.StepAmount;
-import de.thonktank.autosecretary.domain.model.RestTimerPolicy;
-import de.thonktank.autosecretary.domain.model.StepActivationKind;
-import de.thonktank.autosecretary.domain.model.StepPrescription;
-import de.thonktank.autosecretary.domain.model.TaskStepTemplate;
 import de.thonktank.autosecretary.domain.model.TimeOfDay;
 import de.thonktank.autosecretary.domain.usecase.IdGenerator;
 import de.thonktank.autosecretary.domain.schedule.ScheduleMoveRequest;
@@ -106,7 +102,6 @@ import java.util.Set;
 import java.util.concurrent.AbstractExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35)
@@ -131,7 +126,7 @@ public final class PresentationStateRobolectricTest {
     private CalendarInvalidationSource calendarInvalidations;
     private ClockInvalidationSource clockInvalidations;
     private Runnable clockTick;
-    private final List<String> databaseQueries = new CopyOnWriteArrayList<>();
+    private final RoomTrace trace = RoomTrace.allThreads();
 
     @Before public void setUp() {
         context = ApplicationProvider.getApplicationContext();
@@ -140,7 +135,7 @@ public final class PresentationStateRobolectricTest {
                 .allowMainThreadQueries()
                 .setQueryExecutor(Runnable::run)
                 .setTransactionExecutor(Runnable::run)
-                .setQueryCallback((sql, arguments) -> databaseQueries.add(sql), Runnable::run)
+                .setQueryCallback(trace, Runnable::run)
                 .build();
         repository = new RoomRepositoryFixture(database);
         IdGenerator idGenerator = () -> "presentation-" + ids.incrementAndGet();
@@ -152,7 +147,7 @@ public final class PresentationStateRobolectricTest {
                     if (failure != null) throw failure;
                     return de.thonktank.autosecretary.domain.model.ComboPolicy.defaults();
                 });
-        presenter = new DashboardPresenter(clock, tasks.today.loadDashboard,
+        presenter = new DashboardPresenter(tasks.today.loadDashboard,
                 DashboardTexts.projection(new AndroidUiTextProvider(context)), tasks.currentDay(() -> { }));
         preferences = new UiPreferences(context, logger);
     }
@@ -169,7 +164,7 @@ public final class PresentationStateRobolectricTest {
         String stepId = orphanNoteStep();
         SavedStateHandle handle = new SavedStateHandle();
         viewModel = newViewModel(handle, new DirectExecutor());
-        viewModel.dispatch(TodayAction.editStep(stepId));
+        viewModel.dispatch(new TodayAction.EditStep(stepId));
         ShadowLooper.idleMainLooper();
         assertEquals("40 kg", noteDraft().text);
         viewModel.changeStepNote("42 kg\nSitz 7");
@@ -185,19 +180,19 @@ public final class PresentationStateRobolectricTest {
     @Test public void quickNoteSaveUpdatesTheTemplateAndEmptyTextClearsIt() {
         String stepId = noteStep();
         viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor());
-        viewModel.dispatch(TodayAction.editStep(stepId));
+        viewModel.dispatch(new TodayAction.EditStep(stepId));
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
         viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.note("42 kg")); viewModel.saveStepDialog();
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
         assertNull(value().stepDialog);
         assertEquals("42 kg", tasks.today.editStepNote.load(stepId).note);
         String templateId = repository.steps.findOccurrenceStep(stepId).sourceTemplateId;
-        assertEquals("42 kg", repository.steps.findTemplate(templateId).note);
-        viewModel.dispatch(TodayAction.editStep(stepId));
+        assertEquals("42 kg", repository.findTemplate(templateId).note);
+        viewModel.dispatch(new TodayAction.EditStep(stepId));
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
         viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.note("")); viewModel.saveStepDialog();
         org.robolectric.shadows.ShadowLooper.idleMainLooper();
-        assertEquals("", repository.steps.findTemplate(templateId).note);
+        assertEquals("", repository.findTemplate(templateId).note);
     }
 
     @Test public void quickNoteFailureRetainsDraftAndAllowsRetryAfterRestoration() {
@@ -232,19 +227,19 @@ public final class PresentationStateRobolectricTest {
         String id = noteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
-        viewModel.dispatch(TodayAction.editStep(id));
-        viewModel.dispatch(TodayAction.editStep("missing"));
+        viewModel.dispatch(new TodayAction.EditStep(id));
+        viewModel.dispatch(new TodayAction.EditStep("missing"));
         worker.runAll();
         ShadowLooper.idleMainLooper();
         assertEquals(id, stepDraft().id);
         assertNull(value().firstRequest());
 
         viewModel.cancelStepDialog();
-        viewModel.dispatch(TodayAction.editStep("missing"));
+        viewModel.dispatch(new TodayAction.EditStep("missing"));
         worker.runAll(); // An error is now waiting for delivery on the main thread.
         viewModel.cancelStepDialog();
-        viewModel.dispatch(TodayAction.editStep(id));
-        viewModel.dispatch(TodayAction.editStep("also missing"));
+        viewModel.dispatch(new TodayAction.EditStep(id));
+        viewModel.dispatch(new TodayAction.EditStep("also missing"));
         worker.runAll();
         ShadowLooper.idleMainLooper();
         assertEquals(id, stepDraft().id);
@@ -256,10 +251,10 @@ public final class PresentationStateRobolectricTest {
         String id = orphanNoteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
-        viewModel.dispatch(TodayAction.editStep(id));
+        viewModel.dispatch(new TodayAction.EditStep(id));
         worker.runAll(); // Main-thread delivery is still queued.
         viewModel.setStepDialogsAvailable(false);
-        viewModel.dispatch(TodayAction.editStep("missing"));
+        viewModel.dispatch(new TodayAction.EditStep("missing"));
         viewModel.setStepDialogsAvailable(true);
         ShadowLooper.idleMainLooper();
         worker.runAll();
@@ -267,7 +262,7 @@ public final class PresentationStateRobolectricTest {
         assertNull(value().stepDialog);
         assertNull(value().firstRequest());
 
-        viewModel.dispatch(TodayAction.editStep(id));
+        viewModel.dispatch(new TodayAction.EditStep(id));
         worker.runAll();
         ShadowLooper.idleMainLooper();
         viewModel.changeStepNote("Ungespeichert");
@@ -281,7 +276,7 @@ public final class PresentationStateRobolectricTest {
         SavedStateHandle handle = new SavedStateHandle();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(handle, worker);
-        viewModel.dispatch(TodayAction.editStep(id));
+        viewModel.dispatch(new TodayAction.EditStep(id));
         worker.runAll();
         ShadowLooper.idleMainLooper();
         viewModel.changeStepNote("42 kg");
@@ -308,11 +303,11 @@ public final class PresentationStateRobolectricTest {
         String id = noteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
-        viewModel.dispatch(TodayAction.editStep(id));
+        viewModel.dispatch(new TodayAction.EditStep(id));
         worker.runAll();
         ShadowLooper.idleMainLooper();
         viewModel.changeStepEdit(stepDraft().id, stepDraft().step.id, EditorStepChange.title("Entwurf"));
-        database.steps().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
+        database.stepTemplates().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
         viewModel.saveStepDialog();
         StepEditDraft saving = stepDraft();
         assertTrue(saving.saving);
@@ -374,7 +369,7 @@ public final class PresentationStateRobolectricTest {
         String id = orphanNoteStep();
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
-        viewModel.dispatch(TodayAction.editStep(id));
+        viewModel.dispatch(new TodayAction.EditStep(id));
         worker.runAll();
 
         viewModel.cancelStepDialog();
@@ -401,13 +396,13 @@ public final class PresentationStateRobolectricTest {
 
     private void postStepOpenFromWorker(String id) throws Exception {
         java.util.concurrent.FutureTask<Void> dispatch = new java.util.concurrent.FutureTask<>(
-                () -> viewModel.dispatch(TodayAction.editStep(id)), null);
+                () -> viewModel.dispatch(new TodayAction.EditStep(id)), null);
         new Thread(dispatch).start();
         dispatch.get(5, TimeUnit.SECONDS);
     }
 
     private String noteStep() {
-        tasks.catalog.create.execute(new TaskDefinition("Notiz", null, TaskSlot.MORNING,
+        tasks.catalog.definitions.create(new TaskDefinition("Notiz", null, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, 1, de.thonktank.autosecretary.domain.model.TaskBoundKind.FOREVER,
                 null, null, null, null, "", Collections.singletonList(
                         de.thonktank.autosecretary.testing.StepTestFixtures.definition(null, 0,
@@ -418,27 +413,25 @@ public final class PresentationStateRobolectricTest {
 
     private String orphanNoteStep() {
         String id = noteStep();
-        database.steps().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
+        database.stepTemplates().deleteTemplate(repository.steps.findOccurrenceStep(id).sourceTemplateId);
         return id;
     }
 
     @Test public void composerMergesCalendarAndTasksOutsideTheActivity() {
-        TodayUiModel model = TodayUiModel.compose(
-                DashboardFixtures.fullDashboard(), DashboardFixtures.calendarEvents());
+        TodayUiModel model = DashboardFixtures.fullDashboard().withCalendar(DashboardFixtures.calendarEvents());
 
-        assertEquals(5, model.timeline.size());
-        assertEquals("Urlaub", model.timeline.get(0).event.title);
-        assertTrue(model.timeline.stream().filter(item -> item.task != null)
-                .noneMatch(item -> model.completedToday.stream().anyMatch(done ->
-                        done.occurrenceId.equals(item.task.itemId))));
+        var rows = TaskListProjection.rows(model, TaskListCatalog.empty(), false);
+        assertEquals(6, rows.size());
+        assertEquals("Urlaub", ((TaskListProjection.Calendar) rows.get(0)).event.title);
+        assertTrue(model.openTasks.stream().noneMatch(item -> model.completedToday.stream()
+                .anyMatch(done -> done.occurrenceId.equals(item.row.itemId))));
         assertEquals(1, model.completedToday.size());
         assertEquals("occurrence-done", model.completedToday.get(0).occurrenceId);
         assertEquals("steps", model.focus.taskId());
     }
 
     @Test public void presentationCollectionsCannotBeMutated() {
-        TodayUiModel model = TodayUiModel.compose(
-                DashboardFixtures.fullDashboard(), DashboardFixtures.calendarEvents());
+        TodayUiModel model = DashboardFixtures.fullDashboard().withCalendar(DashboardFixtures.calendarEvents());
         try {
             model.completedToday.clear();
             fail("completed history must be immutable");
@@ -446,10 +439,10 @@ public final class PresentationStateRobolectricTest {
             assertFalse(model.completedToday.isEmpty());
         }
         try {
-            model.timeline.clear();
-            fail("timeline must be immutable");
+            model.calendar.clear();
+            fail("calendar must be immutable");
         } catch (UnsupportedOperationException expected) {
-            assertFalse(model.timeline.isEmpty());
+            assertFalse(model.calendar.isEmpty());
         }
     }
 
@@ -466,12 +459,12 @@ public final class PresentationStateRobolectricTest {
                 4, 0, true, "Fertig", false, false, clock.today(), null, null,
                 clock.today(), 1_024L, false, null, TaskBoundKind.FOREVER, null, null,
                 null, null, ""));
-        repository.steps.insertTemplates(java.util.Arrays.asList(
+        repository.stepTemplates.insertTemplates(java.util.Arrays.asList(
                 de.thonktank.autosecretary.testing.StepTestFixtures.template(
                         "ongoing-a", migratedId, 0, "A"),
                 de.thonktank.autosecretary.testing.StepTestFixtures.template(
                         "ongoing-b", migratedId, 1, "B")));
-        repository.catalog.putScheduleEntries(Collections.singletonList(
+        repository.catalog.insertScheduleEntries(Collections.singletonList(
                 new de.thonktank.autosecretary.domain.model.TaskScheduleEntry(
                         "ongoing-schedule", migratedId, TaskSlot.EVENING, 1_024L)));
         String taskId = repository.catalog.allTasks().get(0).id.value;
@@ -595,7 +588,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void retainedDiscardConfirmationCannotConfirmTheCurrentDeletePrompt() {
-        TaskId id = tasks.catalog.create.execute(TaskDefinition.basic("Behalten", TaskSlot.MORNING,
+        TaskId id = tasks.catalog.definitions.create(TaskDefinition.basic("Behalten", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
         ManualExecutor worker = new ManualExecutor();
         editorViewModel = newEditorViewModel(new SavedStateHandle(), worker);
@@ -632,7 +625,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void stepCallbacksKeepTheirStableTargetAfterReorderAndIgnoreRemovedSteps() {
-        TaskId taskId = tasks.catalog.create.execute(TaskDefinition.basic("Reihenfolge", TaskSlot.MORNING,
+        TaskId taskId = tasks.catalog.definitions.create(TaskDefinition.basic("Reihenfolge", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("A", "B", "C")));
         editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
         editorViewModel.dispatch(TaskEditorAction.open(taskId.value));
@@ -658,12 +651,12 @@ public final class PresentationStateRobolectricTest {
         assertSame(withoutB, editorValue());
         input.accept(TaskEditorAction.save());
 
-        assertEquals(List.of(a, c), repository.steps.templates(taskId).stream().map(step -> step.id).toList());
-        assertEquals(List.of("A", "C"), repository.steps.templates(taskId).stream().map(step -> step.text).toList());
+        assertEquals(List.of(a, c), repository.stepTemplates.templates(taskId).stream().map(step -> step.id).toList());
+        assertEquals(List.of("A", "C"), repository.stepTemplates.templates(taskId).stream().map(step -> step.text).toList());
     }
 
     @Test public void conflictChoicesFromOneRenderedCallbackAccumulateBeforeSave() {
-        TaskId id = tasks.catalog.create.execute(TaskDefinition.basic("Original", TaskSlot.MORNING,
+        TaskId id = tasks.catalog.definitions.create(TaskDefinition.basic("Original", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
         editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
@@ -672,7 +665,7 @@ public final class PresentationStateRobolectricTest {
         editorInput(TaskEditorAction.note("Meine Notiz"));
         EditorUiState stored = TaskEditorStateReducer.updateTitle(base, "Vorhandener Titel");
         stored = TaskEditorStateReducer.updateNote(stored, "Vorhandene Notiz");
-        tasks.catalog.update.execute(id, stored.definition());
+        tasks.catalog.definitions.update(id, stored.definition());
         editorInput(TaskEditorAction.save());
         assertEquals(Set.of(Field.TITLE, Field.NOTE), editorValue().conflict.fields);
         java.util.function.Consumer<TaskEditorAction> input = editorCallback();
@@ -734,7 +727,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void newTaskEditorOpensWithoutLoadingTheFlowCapacityCatalog() {
-        repository.flows.putCapacityResource(new de.thonktank.autosecretary.domain.model.CapacityResource(
+        repository.putCapacityResource(new de.thonktank.autosecretary.domain.model.CapacityResource(
                 "shared-rack", "Wäscheständer", 2));
         ManualExecutor worker = new ManualExecutor();
         editorViewModel = newEditorViewModel(new SavedStateHandle(), worker);
@@ -768,9 +761,7 @@ public final class PresentationStateRobolectricTest {
     @Test public void savingDeletedTaskKeepsDraftAndExplainsTheMissingTask() {
         var definition = TaskDefinition.basic("Alt", TaskSlot.MORNING, Recurrence.ONCE, 1, 0,
                 Collections.emptyList());
-        TaskId id = new de.thonktank.autosecretary.domain.usecase.CreateTask(repository.catalog,
-                repository.steps, repository.today, repository.transactions, clock, () -> "stale-task")
-                .execute(definition);
+        TaskId id = tasks.catalog.definitions.create(definition);
         editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
         editorInput(TaskEditorAction.title("Neuer Titel"));
@@ -839,7 +830,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void restoredEditorConflictKeepsChoicesAndRechecksNewerChanges() {
-        TaskId id = tasks.catalog.create.execute(TaskDefinition.basic("Original", TaskSlot.MORNING,
+        TaskId id = tasks.catalog.definitions.create(TaskDefinition.basic("Original", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("Schritt")));
         SavedStateHandle handle = new SavedStateHandle();
         editorViewModel = newEditorViewModel(handle, new DirectExecutor());
@@ -850,7 +841,7 @@ public final class PresentationStateRobolectricTest {
         EditorUiState other = TaskEditorStateReducer.updateTitle(base, "Titel aus der Verwaltung");
         other = TaskEditorStateReducer.updateNote(other, "Vorhandene Notiz");
         other = TaskEditorStateReducer.updateDuration(other, 25);
-        tasks.catalog.update.execute(id, other.definition());
+        tasks.catalog.definitions.update(id, other.definition());
         editorInput(TaskEditorAction.save());
         assertEquals(Set.of(Field.TITLE, Field.NOTE), editorValue().conflict.fields);
         editorInput(TaskEditorAction.chooseConflict(Field.TITLE, false));
@@ -864,7 +855,7 @@ public final class PresentationStateRobolectricTest {
         assertFalse(editorValue().conflict.complete());
         editorInput(TaskEditorAction.save());
         assertEquals("Vorhandene Notiz", repository.catalog.findTask(id).note);
-        tasks.catalog.update.execute(id, TaskEditorStateReducer.updateNote(other, "Noch neuer").definition());
+        tasks.catalog.definitions.update(id, TaskEditorStateReducer.updateNote(other, "Noch neuer").definition());
         editorInput(TaskEditorAction.chooseConflict(Field.NOTE, true));
         editorInput(TaskEditorAction.save());
         assertEquals(Set.of(Field.NOTE), editorValue().conflict.fields);
@@ -883,7 +874,7 @@ public final class PresentationStateRobolectricTest {
         TaskDefinition limited = new TaskDefinition("Ein Termin", null, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES,
                 null, null, 1, null, "", List.of());
-        TaskId id = tasks.catalog.create.execute(limited);
+        TaskId id = tasks.catalog.definitions.create(limited);
         tasks.today.materializeDue.execute();
         editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
         editorViewModel.dispatch(TaskEditorAction.open(id.value));
@@ -893,11 +884,11 @@ public final class PresentationStateRobolectricTest {
         assertFalse(editorValue().open);
         Task stored = repository.catalog.findTask(id);
         assertEquals("Umbenannt", stored.title);
-        assertEquals(Integer.valueOf(0), stored.remainingCount);
+        assertEquals(Integer.valueOf(0), stored.calendar.remainingCount);
     }
 
     @Test public void committedUpdateCannotReplaceNewerEditsOrRecreateDeletedTask() {
-        TaskId id = tasks.catalog.create.execute(TaskDefinition.basic("Original", TaskSlot.MORNING,
+        TaskId id = tasks.catalog.definitions.create(TaskDefinition.basic("Original", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("A")));
         var originalHandle = new SavedStateHandle();
         ManualExecutor worker = new ManualExecutor();
@@ -1043,19 +1034,19 @@ public final class PresentationStateRobolectricTest {
                 null, null, null, null, "", Collections.singletonList(
                         de.thonktank.autosecretary.testing.StepTestFixtures.definition(null, 0, "Kniebeugen", 0,
                                 StepAmount.setsReps(3, 12), "")));
-        tasks.catalog.create.execute(definition);
+        tasks.catalog.definitions.create(definition);
         refreshDatabase();
-        viewModel.dispatch(TodayAction.selectTask(value().today().openTasks.get(0).row.actionTarget));
+        viewModel.dispatch(new TodayAction.SelectTask(value().today().openTasks.get(0).row.actionTarget.item));
         String stepId = value().today().focus.steps.get(0).id;
 
-        viewModel.dispatch(TodayAction.adjustRepetition(stepId, 1));
-        viewModel.dispatch(TodayAction.adjustRepetition(stepId, 1));
+        viewModel.dispatch(new TodayAction.AdjustRepetition(stepId, 1));
+        viewModel.dispatch(new TodayAction.AdjustRepetition(stepId, 1));
 
         assertEquals(14, value().repetitionInput.value);
         assertTrue(repository.steps.findOccurrenceStep(stepId).repetitionProgress.repetitions()
                 .isEmpty());
 
-        viewModel.dispatch(TodayAction.submitRepetition(stepId));
+        viewModel.dispatch(new TodayAction.SubmitRepetition(stepId));
 
         assertNull(value().repetitionInput.stepId);
         assertEquals(Collections.singletonList(14),
@@ -1063,7 +1054,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void todayCommandsDeduplicateByKindAndTargetUntilTheWorkerFinishes() {
-        TaskId task = tasks.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+        TaskId task = tasks.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("A", "B", "C")));
         ManualExecutor worker = new ManualExecutor();
         viewModel = newViewModel(new SavedStateHandle(), worker);
@@ -1076,13 +1067,13 @@ public final class PresentationStateRobolectricTest {
         UiCommand advanceFirst = new UiCommand(UiCommand.Kind.ADVANCE_TODAY_STEP, first);
         UiCommand toggleSecond = new UiCommand(UiCommand.Kind.TOGGLE_STEP, second);
 
-        viewModel.dispatch(TodayAction.toggleStep(first));
+        viewModel.dispatch(new TodayAction.ToggleStep(first));
         int pending = worker.pendingCount();
         assertEquals(1, pending);
-        viewModel.dispatch(TodayAction.toggleStep(first));
+        viewModel.dispatch(new TodayAction.ToggleStep(first));
         assertEquals(pending, worker.pendingCount());
-        viewModel.dispatch(TodayAction.advanceStep(first));
-        viewModel.dispatch(TodayAction.toggleStep(second));
+        viewModel.dispatch(new TodayAction.AdvanceStep(first));
+        viewModel.dispatch(new TodayAction.ToggleStep(second));
 
         assertEquals(Set.of(toggleFirst, advanceFirst, toggleSecond), value().runningActions);
         assertEquals(3, worker.pendingCount());
@@ -1105,11 +1096,11 @@ public final class PresentationStateRobolectricTest {
         assertEquals(2, value().rewards.pending.size());
         assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, second),
                 value().rewards.pending.get(1).source);
-        assertEquals(2, repository.today.rewardBookings(occurrence).size());
+        assertEquals(2, repository.rewards.rewardBookings(occurrence).size());
     }
 
     @Test public void todayCommandFailuresRetainTheirFeedbackPolicyAndAllowRetry() {
-        TaskId task = tasks.catalog.create.execute(TaskDefinition.basic("Routine", TaskSlot.MORNING,
+        TaskId task = tasks.catalog.definitions.create(TaskDefinition.basic("Routine", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of("A", "B", "C")));
         viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor());
         String occurrence = repository.today.openOccurrence(task).id;
@@ -1118,42 +1109,42 @@ public final class PresentationStateRobolectricTest {
         String second = steps.get(1).id;
         String generic = context.getString(R.string.error_change_save);
 
-        viewModel.dispatch(TodayAction.removeTodayStep("missing-step"));
+        viewModel.dispatch(new TodayAction.RemoveTodayStep("missing-step"));
         acknowledgeTodayCommandError(context.getString(R.string.error_step_remove));
 
         nextRewardFailure = new IllegalArgumentException("Invalid reward input");
-        viewModel.dispatch(TodayAction.toggleStep(first));
+        viewModel.dispatch(new TodayAction.ToggleStep(first));
         assertNull(nextRewardFailure);
         acknowledgeTodayCommandError("Invalid reward input");
 
         nextRewardFailure = new IllegalArgumentException(" ");
-        viewModel.dispatch(TodayAction.toggleStep(first));
+        viewModel.dispatch(new TodayAction.ToggleStep(first));
         assertNull(nextRewardFailure);
         acknowledgeTodayCommandError(generic);
 
         nextRewardFailure = new IllegalStateException("Internal reward failure");
-        viewModel.dispatch(TodayAction.toggleStep(first));
+        viewModel.dispatch(new TodayAction.ToggleStep(first));
         assertNull(nextRewardFailure);
         acknowledgeTodayCommandError(generic);
 
         nextRewardFailure = new IllegalArgumentException("Advance must not expose this detail");
-        viewModel.dispatch(TodayAction.advanceStep(second));
+        viewModel.dispatch(new TodayAction.AdvanceStep(second));
         assertNull(nextRewardFailure);
         acknowledgeTodayCommandError(generic);
 
         assertFalse(repository.steps.findOccurrenceStep(first).done);
         assertFalse(repository.steps.findOccurrenceStep(second).done);
-        assertTrue(repository.today.rewardBookings(occurrence).isEmpty());
+        assertTrue(repository.rewards.rewardBookings(occurrence).isEmpty());
 
-        viewModel.dispatch(TodayAction.toggleStep(first));
-        viewModel.dispatch(TodayAction.advanceStep(second));
+        viewModel.dispatch(new TodayAction.ToggleStep(first));
+        viewModel.dispatch(new TodayAction.AdvanceStep(second));
 
         assertTrue(repository.steps.findOccurrenceStep(first).done);
         assertTrue(repository.steps.findOccurrenceStep(second).done);
         assertTrue(value().runningActions.isEmpty());
         assertTrue(value().requests.isEmpty());
         assertEquals(2, value().rewards.pending.size());
-        assertEquals(2, repository.today.rewardBookings(occurrence).size());
+        assertEquals(2, repository.rewards.rewardBookings(occurrence).size());
         assertEquals(new RewardAnchorKey(RewardAnchorKey.Kind.STEP, second),
                 value().rewards.pending.get(1).source);
     }
@@ -1166,8 +1157,38 @@ public final class PresentationStateRobolectricTest {
         TodayRequest error = value().firstRequest();
         assertEquals(TodayRequest.Kind.ERROR, error.kind);
         assertEquals(message, error.message);
-        viewModel.dispatch(TodayAction.acknowledgeRequest(error.id));
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest(error.id));
         assertTrue(value().requests.isEmpty());
+    }
+
+    @Test public void todayOnlyRewritesPendingWorkWhenTheQueueChanges() {
+        SavedStateHandle handle = new SavedStateHandle();
+        viewModel = newViewModel(handle, new DirectExecutor());
+        var menu = new TodayAction.OpenTaskMenu(TaskActionTarget.of("task",
+                TodayItemTarget.occurrence("occ"), "Titel", TaskSlot.MORNING, false, false));
+        viewModel.dispatch(menu);
+        var original = value().requests;
+        Bundle saved = handle.get("today_requests");
+        assertNotNull(saved);
+
+        viewModel.dispatch(menu);
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest("obsolete"));
+        preferences.setFocusStepLimit(FocusStepLimit.THREE);
+        assertEquals(FocusStepLimit.THREE, value().focusStepLimit);
+        assertSame(original, value().requests);
+        assertSame(saved, handle.get("today_requests"));
+
+        viewModel.dispatch(new TodayAction.RequestClose("second", "Andere Aufgabe"));
+        viewModel.dispatch(new TodayAction.RequestDeleteTask(original.get(0).id));
+        assertEquals(TodayRequest.Kind.TASK_MENU, original.get(0).kind);
+        assertEquals(1, original.size());
+        var confirmation = value().firstRequest();
+        assertEquals(TodayRequest.Kind.CONFIRM_DELETE, confirmation.kind);
+        viewModel.onCleared();
+        viewModel = newViewModel(handle, new DirectExecutor());
+        assertEquals(confirmation.id, value().firstRequest().id);
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest(confirmation.id));
+        assertEquals("second", value().firstRequest().taskId);
     }
 
     @Test public void todayMenuRequestRestoresAndTransitionsAtomically() {
@@ -1177,8 +1198,8 @@ public final class PresentationStateRobolectricTest {
                 TodayItemTarget.occurrence("menu-occurrence"),
                 "Menüaufgabe", TaskSlot.MIDDAY, false, false);
 
-        viewModel.dispatch(TodayAction.openTaskMenu(target));
-        viewModel.dispatch(TodayAction.openTaskMenu(target));
+        viewModel.dispatch(new TodayAction.OpenTaskMenu(target));
+        viewModel.dispatch(new TodayAction.OpenTaskMenu(target));
 
         assertEquals(1, value().requests.size());
         TodayRequest menu = value().firstRequest();
@@ -1190,20 +1211,20 @@ public final class PresentationStateRobolectricTest {
         assertEquals(menu.id, value().firstRequest().id);
 
         assertEquals(menu.id, "today-request-" + handle.get("today_request_sequence"));
-        viewModel.dispatch(TodayAction.requestDeleteTask(menu.id));
+        viewModel.dispatch(new TodayAction.RequestDeleteTask(menu.id));
 
         assertEquals(1, value().requests.size());
         TodayRequest confirmation = value().firstRequest();
         assertEquals(TodayRequest.Kind.CONFIRM_DELETE, confirmation.kind);
         assertFalse(menu.id.equals(confirmation.id));
         assertNull(value().request(menu.id));
-        viewModel.dispatch(TodayAction.acknowledgeRequest(menu.id));
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest(menu.id));
         assertEquals(confirmation.id, value().firstRequest().id);
         viewModel.onCleared();
         viewModel = newViewModel(handle, new DirectExecutor());
         assertEquals(confirmation.id, value().firstRequest().id);
 
-        viewModel.dispatch(TodayAction.acknowledgeRequest(confirmation.id));
+        viewModel.dispatch(new TodayAction.AcknowledgeRequest(confirmation.id));
 
         assertNull(value().firstRequest());
     }
@@ -1229,29 +1250,27 @@ public final class PresentationStateRobolectricTest {
         CalendarRepository calendar = new CalendarRepository(context, clock, new SystemZoneIdProvider(),
                 preferences::calendarPolicy, logger, new AndroidUiTextProvider(context));
         viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor(), calendar);
-        assertTrue(value().today().timeline.isEmpty());
+        assertTrue(value().today().calendar.isEmpty());
         assertEquals(1, provider.queries);
-        databaseQueries.clear();
+        trace.clear();
         provider.returnNull = false;
         provider.add("Zurück", 0L, true);
         clock.setTime(LocalTime.of(10, 16));
         clockTick.run();
 
-        assertEquals("Zurück", value().today().timeline.get(0).event.title);
+        assertEquals("Zurück", value().today().calendar.get(0).title);
         assertEquals(2, provider.queries);
-        assertTrue(databaseQueries.toString(), databaseQueries.isEmpty());
+        assertTrue(trace.snapshot().toString(), trace.snapshot().isEmpty());
     }
 
     @Test public void todayRefreshDoesNotExecuteTheManagementCatalogQuery() {
         viewModel = newViewModel(new SavedStateHandle());
-        databaseQueries.clear();
+        trace.clear();
 
         calendarInvalidations.materializeExternalChange();
 
-        long inventoryReads = databaseQueries.stream()
-                .map(value -> value.trim().toLowerCase(java.util.Locale.ROOT))
-                .filter(value -> value.equals("select * from tasks")
-                        || value.startsWith("select * from tasks where (archived="))
+        long inventoryReads = trace.readSql().stream()
+                .filter(sql -> sql.equalsIgnoreCase("SELECT * FROM tasks") || RoomTrace.isDashboardCatalog(sql))
                 .count();
         assertEquals("Calendar changes reuse the existing task dashboard",
                 0L, inventoryReads);
@@ -1260,12 +1279,12 @@ public final class PresentationStateRobolectricTest {
     @Test public void managementCatalogSkipsAnUnrelatedRoomWriteAndReloadsChangedTasks() {
         TaskManagementViewModel management = newTaskManagementViewModel(new SavedStateHandle());
         try {
-            databaseQueries.clear();
-            database.today().putStats(new de.thonktank.autosecretary.data.local.StatsEntity(20));
+            trace.clear();
+            database.rewards().putStats(new de.thonktank.autosecretary.data.local.StatsEntity(20));
             refreshDatabase();
-            assertFalse(databaseQueries.stream().anyMatch(sql -> sql.trim().equalsIgnoreCase("select * from tasks")));
+            assertFalse(trace.readSql().stream().anyMatch(sql -> sql.trim().equalsIgnoreCase("select * from tasks")));
 
-            tasks.catalog.create.execute(TaskDefinition.basic("Neue Aufgabe", TaskSlot.MORNING,
+            tasks.catalog.definitions.create(TaskDefinition.basic("Neue Aufgabe", TaskSlot.MORNING,
                     Recurrence.DAILY, 1, 0, Collections.emptyList()));
             refreshDatabase();
             assertTrue(management.state().getValue().content.tasks.stream()
@@ -1279,14 +1298,14 @@ public final class PresentationStateRobolectricTest {
         AtomicInteger calendarLoads = new AtomicInteger();
         viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor(),
                 calendarLoads);
-        tasks.catalog.create.execute(new TaskDefinition("Reihenfolge", null, TaskSlot.MORNING,
+        tasks.catalog.definitions.create(new TaskDefinition("Reihenfolge", null, TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, TimeOfDay.MORNING.bit, TaskBoundKind.FOREVER,
                 null, null, null, null, "", java.util.Arrays.asList(
                 de.thonktank.autosecretary.testing.StepTestFixtures.definition(null, 0, "A", 0, StepAmount.none(), ""),
                 de.thonktank.autosecretary.testing.StepTestFixtures.definition(null, 1, "B", 0, StepAmount.none(), ""),
                 de.thonktank.autosecretary.testing.StepTestFixtures.definition(null, 2, "C", 0, StepAmount.none(), ""))));
         refreshDatabase();
-        viewModel.dispatch(TodayAction.selectTask(value().today().openTasks.get(0).row.actionTarget));
+        viewModel.dispatch(new TodayAction.SelectTask(value().today().openTasks.get(0).row.actionTarget.item));
         List<de.thonktank.autosecretary.presentation.today.FocusStepUiModel> steps =
                 value().today().focus.steps;
         String first = steps.get(0).id;
@@ -1295,18 +1314,17 @@ public final class PresentationStateRobolectricTest {
         List<String> preview = new ArrayList<>(canonical);
         preview.remove(first);
         preview.add(first);
-        databaseQueries.clear();
+        trace.clear();
         calendarLoads.set(0);
 
-        viewModel.dispatch(TodayAction.beginReorder(first, canonical));
-        viewModel.dispatch(TodayAction.previewReorder(first, preview));
-        viewModel.dispatch(TodayAction.dropReorder(first, null));
+        viewModel.dispatch(new TodayAction.BeginReorder(first, canonical));
+        viewModel.dispatch(new TodayAction.PreviewReorder(first, preview));
+        viewModel.dispatch(new TodayAction.DropReorder(first, null));
 
         assertEquals(0, calendarLoads.get());
         assertEquals(first, value().today().focus.steps.get(2).id);
-        long dashboardReads = databaseQueries.stream()
-                .map(sql -> sql.trim().toLowerCase(java.util.Locale.ROOT))
-                .filter(sql -> sql.startsWith("select * from tasks where (archived="))
+        long dashboardReads = trace.readSql().stream()
+                .filter(RoomTrace::isDashboardCatalog)
                 .count();
         assertEquals(1L, dashboardReads);
     }
@@ -1315,17 +1333,17 @@ public final class PresentationStateRobolectricTest {
         AtomicInteger calendarLoads = new AtomicInteger();
         viewModel = newViewModel(new SavedStateHandle(), new DirectExecutor(), calendarLoads);
         editorViewModel = newEditorViewModel(new SavedStateHandle(), new DirectExecutor());
-        tasks.catalog.create.execute(TaskDefinition.basic("Abschließen", TaskSlot.MORNING,
+        tasks.catalog.definitions.create(TaskDefinition.basic("Abschließen", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
         refreshDatabase();
         editorViewModel.dispatch(TaskEditorAction.openNew());
         preferences.setFocusStepLimit(FocusStepLimit.THREE);
         EditorUiState editorBefore = editorValue();
-        viewModel.dispatch(TodayAction.selectTask(value().today().openTasks.get(0).row.actionTarget));
+        viewModel.dispatch(new TodayAction.SelectTask(value().today().openTasks.get(0).row.actionTarget.item));
         String occurrenceId = value().today().focus.itemId();
         calendarLoads.set(0);
 
-        viewModel.dispatch(TodayAction.completeOccurrence(occurrenceId));
+        viewModel.dispatch(new TodayAction.CompleteOccurrence(occurrenceId));
 
         assertEquals(0, calendarLoads.get());
         assertSame(editorBefore, editorValue());
@@ -1334,13 +1352,13 @@ public final class PresentationStateRobolectricTest {
                 .anyMatch(done -> done.occurrenceId.equals(occurrenceId)));
         RewardEffect reward = value().rewards.first();
         assertNotNull(reward);
-        viewModel.dispatch(TodayAction.openTaskMenu(TaskActionTarget.of(
+        viewModel.dispatch(new TodayAction.OpenTaskMenu(TaskActionTarget.of(
                 "parallel-task", TodayItemTarget.occurrence("parallel-occurrence"), "Parallel",
                 TaskSlot.MIDDAY, false, false)));
         TodayUiModel afterCompletion = value().today();
         String requestId = value().firstRequest().id;
 
-        viewModel.dispatch(TodayAction.acknowledgeReward(reward.id));
+        viewModel.dispatch(new TodayAction.AcknowledgeReward(reward.id));
 
         assertNull(value().rewards.first());
         assertSame(afterCompletion, value().today());
@@ -1427,7 +1445,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void managementCommandIsReprojectedThroughRoomWithoutABrokerSignal() {
-        tasks.catalog.create.execute(TaskDefinition.basic("Sortieren", TaskSlot.MORNING,
+        tasks.catalog.definitions.create(TaskDefinition.basic("Sortieren", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
         de.thonktank.autosecretary.domain.model.Task task = repository.catalog.allTasks().get(0);
         String entryId = repository.catalog.scheduleEntries(task.id).get(0).id;
@@ -1442,22 +1460,55 @@ public final class PresentationStateRobolectricTest {
         management.onCleared();
     }
 
-    @Test public void restoredAllSelectionWaitsForScopeAndLoadedExecutionsInEitherOrder() {
-        var task = tasks.catalog.create.execute(TaskDefinition.basic("Später", TaskSlot.MORNING,
+    @Test public void choosingScopeWhileLoadingPreservesPendingSelectionAndIgnoresOldNavigation() {
+        var task = tasks.catalog.definitions.create(TaskDefinition.basic("Später", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
         tasks.today.materializeDue.execute();
         String id = repository.today.openOccurrence(task).id;
         repository.placements.setTodayHidden(de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE,
                 id, TODAY, true);
         String key = "OCCURRENCE:" + id;
-        for (boolean scopeFirst : List.of(true, false)) {
+        var handle = new SavedStateHandle();
+        handle.set("today_selected_item", key);
+        handle.set("task_list_scope_all", false);
+        TaskListStateOwner.restoreLegacyScope(handle, true);
+        ManualExecutor worker = new ManualExecutor();
+        viewModel = newViewModel(handle, worker);
+        assertEquals(TaskListScope.TODAY, value().today().scope);
+        viewModel.dispatch(new TodayAction.ChooseScope(TaskListScope.ALL));
+        assertTrue(value().loading);
+        assertEquals(TaskListScope.ALL, value().today().scope);
+        assertEquals(key, handle.get("today_selected_item"));
+        worker.runAll();
+        assertFalse(value().loading);
+        assertEquals(key, value().today().focus.actionTarget.item.key());
+        viewModel.dispatch(new TodayAction.ChooseScope(TaskListScope.TODAY));
+        assertNull(value().today().focus);
+        assertNull(handle.get("today_selected_item"));
+        assertEquals(Boolean.FALSE, handle.get("task_list_scope_all"));
+    }
+
+    @Test public void restoredAllSelectionSurvivesImmediateAndDelayedReads() {
+        var task = tasks.catalog.definitions.create(TaskDefinition.basic("Später", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, Collections.emptyList()));
+        tasks.today.materializeDue.execute();
+        String id = repository.today.openOccurrence(task).id;
+        repository.placements.setTodayHidden(de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.OCCURRENCE,
+                id, TODAY, true);
+        String key = "OCCURRENCE:" + id;
+        for (boolean legacy : List.of(true, false)) {
             SavedStateHandle handle = new SavedStateHandle();
             handle.set("today_selected_item", key);
-            ManualExecutor worker = new ManualExecutor();
-            viewModel = newViewModel(handle, worker);
-            if (scopeFirst) viewModel.taskList.showAll(true);
-            worker.runAll();
-            if (!scopeFirst) viewModel.taskList.showAll(true);
+            if (!legacy) handle.set("task_list_scope_all", true);
+            TaskListStateOwner.restoreLegacyScope(handle, legacy);
+            if (legacy) {
+                ManualExecutor worker = new ManualExecutor();
+                viewModel = newViewModel(handle, worker);
+                assertEquals(TaskListScope.ALL, value().today().scope);
+                assertTrue(value().loading);
+                worker.runAll();
+            } else viewModel = newViewModel(handle);
+            assertEquals(TaskListScope.ALL, value().today().scope);
             assertEquals(key, handle.get("today_selected_item"));
             assertTrue(value().today().openTasks.isEmpty());
             assertEquals(key, value().today().focus.actionTarget.item.key());
@@ -1466,8 +1517,8 @@ public final class PresentationStateRobolectricTest {
         }
         SavedStateHandle missing = new SavedStateHandle();
         missing.set("today_selected_item", "OCCURRENCE:removed");
+        TaskListStateOwner.restoreLegacyScope(missing, true);
         viewModel = newViewModel(missing);
-        viewModel.taskList.showAll(true);
         assertNull(missing.get("today_selected_item"));
     }
 
@@ -1476,42 +1527,46 @@ public final class PresentationStateRobolectricTest {
         var full = FocusTaskFixtures.task("task", "Routine").occurrence("first")
                 .steps(List.of(FocusTaskFixtures.simpleStep("held", "Morgen", false))).build();
         var later = FocusTaskFixtures.task("task", "Routine").occurrence("second").slot(TaskSlot.EVENING).build();
-        var open = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(visible, "", 1), visible);
-        var replacement = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(full, "", 1), full, TODAY, false, true);
-        var extra = new TodayUiModel.OpenTask(FocusTaskFixtures.timeline(later, "", 2), later, TODAY, true);
+        var open = new TodayUiModel.OpenTask(visible);
+        var replacement = new TodayUiModel.OpenTask(full, full.actionTarget.slot, "", TODAY, false, true);
+        var extra = new TodayUiModel.OpenTask(later, later.actionTarget.slot, "", TODAY, true, false);
         var overview = TodayUiModel.overview(new XpProgress(0),
                 List.of(), List.of(), List.of(open), List.of(), List.of(extra, replacement))
                 .withCalendar(DashboardFixtures.calendarEvents());
         var catalog = TaskListCatalog.empty();
-        var today = new TaskListProjection(overview, catalog, false, false);
-        var all = new TaskListProjection(overview, catalog, true, false);
+        var today = new TaskListProjection(overview, catalog, false);
+        var all = new TaskListProjection(overview.select(null, TaskListScope.ALL), catalog, false);
         var selected = overview.select(open.key());
-        assertSame(overview.timeline, selected.timeline);
+        assertSame(overview.openTasks, selected.openTasks);
         assertSame(visible, selected.focus);
-        assertTrue(today.matches(selected, catalog, false, false));
-        assertFalse(today.matches(selected, catalog, true, false));
-        assertFalse(today.matches(selected, catalog, false, true));
-        assertFalse(today.matches(selected.withCalendar(List.of()), catalog, false, false));
+        assertTrue(today.matches(selected, catalog, false));
+        assertFalse(today.matches(selected.select(null, TaskListScope.ALL), catalog, false));
+        assertFalse(today.matches(selected, catalog, true));
+        assertFalse(today.matches(selected.withCalendar(List.of()), catalog, false));
         assertEquals(1, today.taskCount);
-        var row = today.rows.stream().filter(r -> r.execution != null).findFirst().orElseThrow();
-        assertSame(open, row.execution);
+        var row = today.rows.stream().filter(TaskListProjection.Execution.class::isInstance)
+                .map(TaskListProjection.Execution.class::cast).findFirst().orElseThrow();
+        assertSame(open, row.task);
         assertFalse(row.multiple);
         assertNull(overview.select(extra.key()).focus);
         assertEquals(2, all.rows.size());
-        assertSame(replacement, all.rows.get(0).execution);
-        assertSame(replacement.row, all.rows.get(0).entry().task);
-        assertSame(full, overview.select(open.key(), true).focus);
+        assertSame(replacement, ((TaskListProjection.Execution) all.rows.get(0)).task);
+        assertSame(full, overview.select(open.key(), TaskListScope.ALL).focus);
         assertTrue(TaskListDrop.movable(all.rows.get(0), false));
-        assertSame(extra, all.rows.get(1).execution);
-        assertSame(later, overview.select(extra.key(), true).focus);
+        assertSame(extra, ((TaskListProjection.Execution) all.rows.get(1)).task);
+        assertSame(later, overview.select(extra.key(), TaskListScope.ALL).focus);
         assertFalse(TaskListDrop.movable(all.rows.get(1), false));
-        assertTrue(all.rows.stream().allMatch(r -> r.multiple));
+        assertFalse(TaskListDrop.compatible(all.rows.get(0), all.rows.get(1), false));
+        TaskListDrop.commit(all.rows.get(0), all.rows.get(1), false, false,
+                action -> fail("Only Today executions can anchor a day move"),
+                action -> fail("Day moves cannot change priority"));
+        assertTrue(all.rows.stream().allMatch(r -> r instanceof TaskListProjection.Execution e && e.multiple));
     }
 
     @Test public void taskRowDropUsesExecutionKeysForDayOrderAndDefinitionIdsForPriority() {
-        var first = tasks.catalog.create.execute(TaskDefinition.basic("Erste", TaskSlot.MORNING,
+        var first = tasks.catalog.definitions.create(TaskDefinition.basic("Erste", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
-        var second = tasks.catalog.create.execute(TaskDefinition.basic("Zweite", TaskSlot.EVENING,
+        var second = tasks.catalog.definitions.create(TaskDefinition.basic("Zweite", TaskSlot.EVENING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
         tasks.today.materializeDue.execute();
         String firstKey = "OCCURRENCE:" + repository.today.openOccurrence(first).id;
@@ -1519,7 +1574,7 @@ public final class PresentationStateRobolectricTest {
         viewModel = newViewModel(new SavedStateHandle());
         var catalog = TaskManagementUiState.from(tasks.catalog.loadTaskCatalog.execute(),
                 TaskManagementPresentationState.defaults());
-        var rows = TaskListProjection.rows(value().today(), catalog.listCatalog, false, false);
+        var rows = TaskListProjection.rows(value().today(), catalog.listCatalog, false);
         var source = rows.stream().filter(r -> firstKey.equals(r.key)).findFirst().orElseThrow();
         var target = rows.stream().filter(r -> secondKey.equals(r.key)).findFirst().orElseThrow();
         var day = new java.util.ArrayList<TodayAction>();
@@ -1532,9 +1587,10 @@ public final class PresentationStateRobolectricTest {
         TaskListDrop.commit(source, target, true, false, day::add, priority::add);
         TaskListDrop.commit(source, target, false, true, day::add, priority::add);
         assertEquals(1, day.size());
-        assertEquals(firstKey, day.get(0).id);
-        assertEquals(secondKey, day.get(0).relatedId);
-        assertEquals(1, day.get(0).value);
+        var drop = (TodayAction.ReorderTask) day.get(0);
+        assertEquals(firstKey, drop.source.key());
+        assertEquals(secondKey, drop.anchor.key());
+        assertTrue(drop.after);
         assertEquals(1, priority.size());
         var move = (TaskManagementAction.ReorderPriority) priority.get(0);
         assertEquals(first, move.source);
@@ -1543,7 +1599,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void chatRevealsTheExactHiddenExecutionAndPreservesVisibleFilters() {
-        var task = tasks.catalog.create.execute(TaskDefinition.basic("Später", TaskSlot.MORNING,
+        var task = tasks.catalog.definitions.create(TaskDefinition.basic("Später", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
         tasks.today.materializeDue.execute();
         String id = repository.today.openOccurrence(task).id;
@@ -1554,21 +1610,20 @@ public final class PresentationStateRobolectricTest {
         TaskListStateOwner list = viewModel.taskList;
         TaskManagementViewModel management = newTaskManagementViewModel(new SavedStateHandle(), dest -> { }, list);
         try {
-            list.restoreScope(NavigationDestination.TODAY);
             list.setControls(TaskListFilter.defaults().withQuery("verborgen"), false);
             var catalog = management.state().getValue().content.listCatalog;
-            assertNull(list.openExecution("FLOW_TASK_SHEET:" + id, catalog));
+            assertFalse(list.openExecution("FLOW_TASK_SHEET:" + id, catalog));
             assertEquals("verborgen", management.state().getValue().content.query);
 
             String key = "OCCURRENCE:" + id;
-            assertEquals(NavigationDestination.ALL_TASKS, list.openExecution(key, catalog));
+            assertTrue(list.openExecution(key, catalog));
+            assertEquals(TaskListScope.ALL, value().today().scope);
             assertEquals(key, value().today().focus.actionTarget.item.key());
             assertEquals("", management.state().getValue().content.query);
             assertEquals(Boolean.FALSE, management.state().getValue().content.presentation.priorityOrder);
 
             list.setControls(TaskListFilter.defaults().withQuery("Später"), false);
-            assertEquals(NavigationDestination.ALL_TASKS,
-                    list.openExecution(key, management.state().getValue().content.listCatalog));
+            assertTrue(list.openExecution(key, management.state().getValue().content.listCatalog));
             assertEquals("Später", management.state().getValue().content.query);
             assertEquals(key, value().today().focus.actionTarget.item.key());
             assertEquals(Boolean.TRUE, handle.get("task_list_scope_all"));
@@ -1578,7 +1633,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void acknowledgedRestoredRequestCannotConfirmAnotherDeletionAfterSecondRestore() {
-        TaskId next = tasks.catalog.create.execute(TaskDefinition.basic("Nächste", TaskSlot.MORNING,
+        TaskId next = tasks.catalog.definitions.create(TaskDefinition.basic("Nächste", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
         SavedStateHandle handle = new SavedStateHandle();
         var original = newTaskManagementViewModel(handle);
@@ -1607,7 +1662,7 @@ public final class PresentationStateRobolectricTest {
     }
 
     @Test public void managementRequestSurvivesRecreationUntilExplicitConfirmation() {
-        tasks.catalog.create.execute(TaskDefinition.basic("Löschen", TaskSlot.MORNING,
+        tasks.catalog.definitions.create(TaskDefinition.basic("Löschen", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
         Task task = repository.catalog.allTasks().get(0);
         SavedStateHandle handle = new SavedStateHandle();
@@ -1692,14 +1747,13 @@ public final class PresentationStateRobolectricTest {
         viewModel = newViewModel(new SavedStateHandle());
         TaskManagementViewModel management = newTaskManagementViewModel(new SavedStateHandle());
 
-        tasks.catalog.create.execute(TaskDefinition.basic("Gemeinsame Wahrheit", TaskSlot.MORNING,
+        tasks.catalog.definitions.create(TaskDefinition.basic("Gemeinsame Wahrheit", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.emptyList()));
         refreshDatabase();
 
         assertTrue((value().today().focus != null
                         && "Gemeinsame Wahrheit".equals(value().today().focus.title()))
-                || value().today().timeline.stream().anyMatch(item -> item.task != null
-                        && "Gemeinsame Wahrheit".equals(item.task.title)));
+                || value().today().openTasks.stream().anyMatch(item -> "Gemeinsame Wahrheit".equals(item.row.title)));
         assertTrue(management.state().getValue().content.tasks.stream()
                 .anyMatch(item -> "Gemeinsame Wahrheit".equals(item.task.title)));
         management.onCleared();
@@ -1779,8 +1833,8 @@ public final class PresentationStateRobolectricTest {
                     new PreferenceInvalidationSource(preferences),
                     clockInvalidations, Runnable::run);
         }
-        return new TaskManagementViewModel(tasks.catalog.loadTaskCatalog, tasks.catalog.update, tasks.catalog.moveScheduleEntry,
-                tasks.catalog.transferTaskSteps, tasks.catalog.delete,
+        return new TaskManagementViewModel(tasks.catalog.loadTaskCatalog, tasks.catalog.definitions, tasks.catalog.moveScheduleEntry,
+                tasks.catalog.transferTaskSteps,
                 new AndroidUiTextProvider(context), handle, new DirectExecutor(),
                 invalidationSource, Runnable::run, navigator, list);
     }

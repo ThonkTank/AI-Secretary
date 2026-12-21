@@ -23,24 +23,31 @@ public final class TaskEditorWriteOwnershipTest {
     };
     private int sequence;
     private final IdGenerator ids = () -> "id-" + ++sequence;
-    private final CreateTask create = new CreateTask(data.catalog, data.steps, data.today, data.transactions, clock, ids);
-    private final UpdateTask update = new UpdateTask(data.catalog, data.steps, data.today, data.transactions, ids, clock);
-    private final SaveTaskConfiguration save = new SaveTaskConfiguration(data.transactions, create, update,
+    private final TaskDefinitions definitions = data.definitions(clock, ids);
+    private final SaveTaskConfiguration save = new SaveTaskConfiguration(definitions,
             new TaskWriteReceipts() {
                 private final Map<String, List<TaskId>> commits = new HashMap<>();
                 public List<TaskId> find(Scope scope, String id) { return commits.get(scope.name() + id); }
                 public void record(Scope scope, String id, List<TaskId> created) { commits.put(scope.name() + id, created); }
             });
-    private final MaterializeDueOccurrences plan = new MaterializeDueOccurrences(data.catalog, data.steps,
+    private final MaterializeDueOccurrences plan = new MaterializeDueOccurrences(data, data.steps,
             data.today, data.placements, data.flows, data.transactions, clock, ids);
 
+    @Test public void targetedCatalogOrdersItsOwnRowsEvenWhenTheReaderReturnsAnImmutableSnapshot() {
+        var first = definitions.create(bounded("A", 2));
+        var second = definitions.create(bounded("B", 3));
+        var catalog = new LoadTaskCatalog(data, data.stepTemplates, data.transactions);
+        var selected = catalog.forIds(List.of(second, first));
+        assertEquals(List.of(first, second), selected.items.stream().map(item -> item.task.id).toList());
+    }
+
     @Test public void renamePreservesAnotherAuthorsAddedStepAndConsumedDateEvenAfterReplay() {
-        TaskId id = create.execute(bounded("Alt", 3));
+        TaskId id = definitions.create(bounded("Alt", 3));
         TaskDefinition base = read(id);
         TaskDefinition titleEdit = edit(base, "Neu", base.note, base.remainingCount, base.steps);
         var added = new ArrayList<>(base.steps);
         added.add(step(null, added.size(), "B"));
-        update.execute(id, edit(base, base.title, base.note, base.remainingCount, added));
+        definitions.update(id, edit(base, base.title, base.note, base.remainingCount, added));
         String secondId = read(id).steps.get(1).id;
         plan.execute();
 
@@ -48,23 +55,23 @@ public final class TaskEditorWriteOwnershipTest {
         assertEquals("Neu", read(id).title);
         assertEquals(Integer.valueOf(2), read(id).remainingCount);
         assertEquals(secondId, read(id).steps.get(1).id);
-        data.catalog.deleteTask(id);
+        data.deleteTask(id);
         save.updateOnce("editor", id, base, titleEdit);
         assertNull(data.findTask(id));
     }
 
     @Test public void overlappingEditsOfferBothChoicesAndDetectChangesDuringTheDecision() {
-        TaskId id = create.execute(bounded("Alt", 3));
+        TaskId id = definitions.create(bounded("Alt", 3));
         TaskDefinition base = read(id);
         TaskDefinition mine = edit(base, "Mein Titel", "Meine Notiz", 3, base.steps);
-        update.execute(id, edit(base, "Erste Änderung", "", 3, base.steps));
+        definitions.update(id, edit(base, "Erste Änderung", "", 3, base.steps));
         TaskEditConflict first = assertThrows(TaskEditConflict.class, () -> save.updateOnce("edit", id, base, mine));
         assertEquals(Set.of(TaskEditConflict.Field.TITLE), first.fields);
         assertEquals("", read(id).note);
         assertFalse(save.alreadyUpdated("edit"));
         assertEquals("Meine Notiz", first.keepCurrent.note);
 
-        update.execute(id, edit(base, "Zweite Änderung", "", 3, base.steps));
+        definitions.update(id, edit(base, "Zweite Änderung", "", 3, base.steps));
         TaskEditConflict second = assertThrows(TaskEditConflict.class,
                 () -> save.updateOnce("edit", id, first.current, first.keepDraft));
         assertEquals("Zweite Änderung", second.current.title);
@@ -75,14 +82,14 @@ public final class TaskEditorWriteOwnershipTest {
     }
 
     @Test public void explicitlyRestoringADeletedTemplateCreatesANewIdentityAndPreservesExecution() {
-        TaskId id = create.execute(bounded("Aufgabe", 3));
+        TaskId id = definitions.create(bounded("Aufgabe", 3));
         plan.execute();
         TaskDefinition base = read(id);
         String oldId = base.steps.get(0).id;
         String occurrenceId = data.today.openOccurrence(id).id;
         String executionId = data.steps.occurrenceSteps(occurrenceId).get(0).id;
         TaskDefinition mine = edit(base, base.title, "", 2, List.of(step(oldId, 0, "Neu")));
-        update.execute(id, edit(base, base.title, "", 2, List.of()));
+        definitions.update(id, edit(base, base.title, "", 2, List.of()));
         TaskEditConflict conflict = assertThrows(TaskEditConflict.class,
                 () -> save.updateOnce("edit", id, base, mine));
         assertEquals(Set.of(TaskEditConflict.Field.STEPS), conflict.fields);
@@ -94,7 +101,7 @@ public final class TaskEditorWriteOwnershipTest {
     }
 
     @Test public void concurrentConsumptionRequiresAChoiceBeforeAnExplicitNewLimit() {
-        TaskId id = create.execute(bounded("Alt", 3));
+        TaskId id = definitions.create(bounded("Alt", 3));
         TaskDefinition base = read(id);
         TaskDefinition mine = edit(base, "Neu", "", 5, base.steps);
         plan.execute();
@@ -109,23 +116,23 @@ public final class TaskEditorWriteOwnershipTest {
     }
 
     @Test public void exhaustionIsReadableAndRenamingDoesNotRestartTheSchedule() {
-        TaskId id = create.execute(bounded("Alt", 1));
+        TaskId id = definitions.create(bounded("Alt", 1));
         plan.execute();
         String occurrenceId = data.today.openOccurrence(id).id;
         TaskDefinition exhausted = read(id);
-        var inventory = new LoadTaskCatalog(data.catalog, data.steps, data.transactions).execute();
+        var inventory = new LoadTaskCatalog(data, data.stepTemplates, data.transactions).execute();
         assertEquals(Integer.valueOf(0), AgentTaskSnapshot.from(inventory).get(0).definition.remainingCount);
-        assertThrows(IllegalArgumentException.class, () -> create.execute(exhausted));
+        assertThrows(IllegalArgumentException.class, () -> definitions.create(exhausted));
         assertThrows(IllegalArgumentException.class, () -> AgentTaskOperation.create(exhausted));
         save.updateOnce("name", id, exhausted, edit(exhausted, "Neu", "", 0, exhausted.steps));
         plan.execute();
-        assertNull(data.findTask(id).nextDueOn);
+        assertNull(data.findTask(id).calendar.nextDueOn);
         assertEquals(occurrenceId, data.today.openOccurrence(id).id);
 
         day = day.plusDays(1); // The next two-day interval starts tomorrow.
         TaskDefinition live = read(id);
         save.updateOnce("extend", id, live, edit(live, live.title, "", 2, live.steps));
-        assertEquals(day.plusDays(1), data.findTask(id).nextDueOn);
+        assertEquals(day.plusDays(1), data.findTask(id).calendar.nextDueOn);
         plan.execute();
         assertEquals(Integer.valueOf(2), read(id).remainingCount);
         day = day.plusDays(1);
@@ -135,13 +142,13 @@ public final class TaskEditorWriteOwnershipTest {
     }
 
     @Test public void choicesPreserveStepCadencesWhenAnEditRacesWithSwitchingToOnce() {
-        TaskId id = create.execute(bounded("Alt", 3));
+        TaskId id = definitions.create(bounded("Alt", 3));
         TaskDefinition base = read(id);
         TaskStepDefinition old = base.steps.get(0);
         TaskStepDefinition cadence = new TaskStepDefinition(old.id, 0, old.text, 0, 3,
                 old.prescription, old.note, old.activationKind);
         TaskDefinition mine = edit(base, "Neuer Titel", "", 4, List.of(cadence));
-        update.execute(id, new TaskDefinition("Alt", null, TaskSlot.MORNING, Recurrence.ONCE, 1, 0, 0,
+        definitions.update(id, new TaskDefinition("Alt", null, TaskSlot.MORNING, Recurrence.ONCE, 1, 0, 0,
                 TaskBoundKind.FOREVER, null, null, null, null, "", List.of(old)));
         TaskEditConflict conflict = assertThrows(TaskEditConflict.class,
                 () -> save.updateOnce("schedule", id, base, mine));
@@ -158,7 +165,7 @@ public final class TaskEditorWriteOwnershipTest {
     }
 
     @Test public void extensionUsesTheLastActualIntervalAfterChangingCadence() {
-        TaskId id = create.execute(bounded("Alt", 2));
+        TaskId id = definitions.create(bounded("Alt", 2));
         plan.execute();
         LocalDate anchor = day;
         day = anchor.plusDays(1);
@@ -167,16 +174,16 @@ public final class TaskEditorWriteOwnershipTest {
                 3, 0, TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES, null, null, 1, null, "", base.steps);
         save.updateOnce("cadence", id, base, changedCadence);
         plan.execute();
-        assertNull(data.findTask(id).nextDueOn);
+        assertNull(data.findTask(id).calendar.nextDueOn);
         TaskDefinition exhausted = read(id);
-        assertEquals(day, data.today.lastPlannedOn(id));
+        assertEquals(day, data.today.lastPlannedOn(List.of(id)).get(id));
         save.updateOnce("new-limit", id, exhausted, edit(exhausted, exhausted.title, "", 2, exhausted.steps));
-        assertEquals(day.plusDays(3), data.findTask(id).nextDueOn);
-        assertEquals(anchor, data.findTask(id).cadenceAnchorOn);
+        assertEquals(day.plusDays(3), data.findTask(id).calendar.nextDueOn);
+        assertEquals(anchor, data.findTask(id).calendar.cadenceAnchorOn);
     }
 
     private TaskDefinition read(TaskId id) {
-        return new LoadTaskCatalog(data.catalog, data.steps, data.transactions).find(id).definition();
+        return new LoadTaskCatalog(data, data.stepTemplates, data.transactions).find(id).definition();
     }
 
     private static TaskDefinition bounded(String title, int count) {

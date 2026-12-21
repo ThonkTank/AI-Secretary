@@ -7,13 +7,13 @@ import java.util.*;
 
 /** Loads one coherent editor revision, including the shared capacity catalog. */
 public final class LoadFlowGraph {
-    private final CatalogRepository tasks;
-    private final StepRepository steps;
-    private final FlowRepository resources;
+    private final TaskReader tasks;
+    private final StepTemplateReader steps;
+    private final CapacityCatalog resources;
     private final FlowGraphDefinitionRepository graphs;
     private final TransactionRunner transactions;
 
-    public LoadFlowGraph(CatalogRepository tasks, StepRepository steps, FlowRepository resources,
+    public LoadFlowGraph(TaskReader tasks, StepTemplateReader steps, CapacityCatalog resources,
                          FlowGraphDefinitionRepository graphs, TransactionRunner transactions) {
         this.tasks = tasks; this.steps = steps; this.resources = resources;
         this.graphs = graphs; this.transactions = transactions;

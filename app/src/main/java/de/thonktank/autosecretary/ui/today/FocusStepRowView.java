@@ -209,14 +209,14 @@ public final class FocusStepRowView extends LinearLayout {
         boolean editable = row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION;
         controls.setVisibility(editable && !restBlocks ? VISIBLE : GONE);
         stepper.bind(editable ? input.valueFor(step) : 0, palette, editable
-                ? delta -> events.emit(TodayAction.adjustRepetition(step.id, delta)) : null);
+                ? delta -> events.emit(new TodayAction.AdjustRepetition(step.id, delta)) : null);
         boolean sets = editable && progress.showsBars();
         barsScroll.setVisibility(sets ? VISIBLE : GONE);
         bars.setVisibility(sets ? VISIBLE : GONE);
         bars.bind(step.id, sets ? progress.slotCount : 0,
                 sets ? progress.repetitions : java.util.Collections.emptyList(),
                 sets ? input.editingIndexFor(step) : -1, palette,
-                sets ? index -> events.emit(TodayAction.editRepetition(step.id, index)) : null);
+                sets ? index -> events.emit(new TodayAction.EditRepetition(step.id, index)) : null);
     }
 
     private void bindAction(StepExecutionUiAction action, FocusStepUiModel step,
@@ -290,7 +290,7 @@ public final class FocusStepRowView extends LinearLayout {
             timerLabel.setText(formatSeconds(step.durationSeconds));
             timerPrimary.setVisibility(VISIBLE);
             timerPrimary.setText(R.string.timer_start);
-            timerPrimary.setOnClickListener(view -> events.emit(TodayAction.startDurationTimer(
+            timerPrimary.setOnClickListener(view -> events.emit(new TodayAction.StartDurationTimer(
                     step.id, step.title, step.durationSeconds)));
             timerSecondary.setVisibility(GONE);
             return;
@@ -305,7 +305,7 @@ public final class FocusStepRowView extends LinearLayout {
             } else {
                 timerSecondary.setText(R.string.timer_reset);
                 timerSecondary.setOnClickListener(view ->
-                        events.emit(TodayAction.resetTimer(timer.id)));
+                        events.emit(new TodayAction.ResetTimer(timer.id)));
             }
             animateTimerFinished(timer, events);
             return;
@@ -319,11 +319,11 @@ public final class FocusStepRowView extends LinearLayout {
                     ? R.string.timer_pause : R.string.timer_resume);
             timerPrimary.setOnClickListener(view -> events.emit(
                     timer.state == TimerSession.State.RUNNING
-                            ? TodayAction.pauseTimer(timer.id) : TodayAction.resumeTimer(timer.id)));
+                            ? new TodayAction.PauseTimer(timer.id) : new TodayAction.ResumeTimer(timer.id)));
         }
         timerSecondary.setText(timer.kind == TimerSession.Kind.REST
                 ? R.string.timer_skip_rest : R.string.timer_reset);
-        timerSecondary.setOnClickListener(view -> events.emit(TodayAction.resetTimer(timer.id)));
+        timerSecondary.setOnClickListener(view -> events.emit(new TodayAction.ResetTimer(timer.id)));
     }
 
     private void animateTimerFinished(TimerSession timer, TodayActionSink events) {
@@ -333,7 +333,7 @@ public final class FocusStepRowView extends LinearLayout {
         post(() -> body.animate().scaleX(1.025f).scaleY(1.025f).setDuration(160)
                 .withEndAction(() -> body.animate().scaleX(1f).scaleY(1f).setDuration(220).start())
                 .start());
-        events.emit(TodayAction.observeTimer(timer.id));
+        events.emit(new TodayAction.ObserveTimer(timer.id));
     }
 
     private static String formatMillis(long millis) {
@@ -353,35 +353,35 @@ public final class FocusStepRowView extends LinearLayout {
     static void emitExecution(Context context, StepExecutionUiAction action, TodayActionSink events) {
         switch (action.kind) {
             case TOGGLE:
-                events.emit(TodayAction.toggleStep(action.stepId));
+                events.emit(new TodayAction.ToggleStep(action.stepId));
                 return;
             case TOGGLE_FLOW_RUN_STEP:
-                events.emit(TodayAction.completeFlowStep(action.stepId)); return;
+                events.emit(new TodayAction.CompleteFlowStep(action.stepId)); return;
             case COLLECT_FLOW:
-                events.emit(TodayAction.collectFlow(action.stepId)); return;
+                events.emit(new TodayAction.CollectFlow(action.stepId)); return;
             case TOGGLE_WITH_DELAY:
                 FlowDurationDialog.show(context, context.getString(
                                 R.string.flow_delay_prompt_title), action.proposedDelayMillis,
-                        delay -> events.emit(TodayAction.toggleStep(action.stepId, delay)));
+                        delay -> events.emit(new TodayAction.ToggleStep(action.stepId, delay)));
                 return;
             case TOGGLE_FLOW_RUN_STEP_WITH_DELAY:
                 FlowDurationDialog.show(context, context.getString(R.string.flow_delay_prompt_title),
-                        action.proposedDelayMillis, delay -> events.emit(TodayAction.completeFlowStep(action.stepId, delay)));
+                        action.proposedDelayMillis, delay -> events.emit(new TodayAction.CompleteFlowStep(action.stepId, delay)));
                 return;
             case START_FLOW_CANDIDATE:
-                events.emit(TodayAction.startFlowCandidate(action.stepId));
+                events.emit(new TodayAction.StartFlowCandidate(action.stepId));
                 return;
             case START_FLOW_CANDIDATE_WITH_DELAY:
                 FlowDurationDialog.show(context, context.getString(
                                 R.string.flow_delay_prompt_title), action.proposedDelayMillis,
-                        delay -> events.emit(TodayAction.startFlowCandidate(
+                        delay -> events.emit(new TodayAction.StartFlowCandidate(
                                 action.stepId, delay)));
                 return;
             case SUBMIT_REPETITION:
-                events.emit(TodayAction.submitRepetition(action.stepId));
+                events.emit(new TodayAction.SubmitRepetition(action.stepId));
                 return;
             case ADVANCE_PLANNED_REPETITIONS:
-                events.emit(TodayAction.advanceStep(action.stepId));
+                events.emit(new TodayAction.AdvanceStep(action.stepId));
                 return;
             case NONE:
                 return;
@@ -405,9 +405,9 @@ public final class FocusStepRowView extends LinearLayout {
         if (row.step.repetitionProgress != null && row.step.repetitionProgress.kind == RepetitionProgressUiModel.Kind.SINGLE)
             label = R.string.swipe_record_reps;
         Runnable complete = row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION
-                ? () -> events.emit(TodayAction.submitNextRepetition(row.id())) : () -> emitExecution(row.action, events);
+                ? () -> events.emit(new TodayAction.SubmitNextRepetition(row.id())) : () -> emitExecution(row.action, events);
         var right = reward.isClickable() ? new SwipeHeader.Action(label, complete) : null;
-        var left = new SwipeHeader.Action(R.string.swipe_tomorrow, () -> events.emit(TodayAction.tomorrow(owner, row.id())));
+        var left = new SwipeHeader.Action(R.string.swipe_tomorrow, () -> events.emit(new TodayAction.Tomorrow(owner.item, row.id())));
         header.bind(owner.item.key() + ":" + row.id(), palette, right, left);
     }
 
@@ -441,7 +441,7 @@ public final class FocusStepRowView extends LinearLayout {
                 return true;
             }
             if (item.getItemId() == stepEditId) {
-                events.emit(TodayAction.editStep(step.noteTargetId));
+                events.emit(new TodayAction.EditStep(step.noteTargetId));
                 return true;
             }
             if (item.getItemId() == removeId) {
@@ -450,16 +450,16 @@ public final class FocusStepRowView extends LinearLayout {
                         .setMessage(getContext().getString(R.string.today_remove_step_message, step.title))
                         .setNegativeButton(R.string.today_cancel, null)
                         .setPositiveButton(R.string.today_remove_step_confirm,
-                                (dialog, which) -> events.emit(TodayAction.removeTodayStep(step.id)))
+                                (dialog, which) -> events.emit(new TodayAction.RemoveTodayStep(step.id)))
                         .show();
                 return true;
             }
             if (item.getItemId() >= editBase) {
-                events.emit(TodayAction.editRepetition(step.id,
+                events.emit(new TodayAction.EditRepetition(step.id,
                         item.getItemId() - editBase));
                 return true;
             }
-            events.emit(TodayAction.finishStep(step.id));
+            events.emit(new TodayAction.FinishStep(step.id));
             return true;
         });
         popup.show();

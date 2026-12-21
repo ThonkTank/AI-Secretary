@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -60,13 +60,10 @@ import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.R
 import de.thonktank.autosecretary.RewardAnchorKey
 import de.thonktank.autosecretary.RewardAnchorRegistry
-import de.thonktank.autosecretary.presentation.today.RewardTextFormatter
-import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel
 import de.thonktank.autosecretary.presentation.today.TodayAction
 import de.thonktank.autosecretary.presentation.today.TodayActionSink
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState
-import de.thonktank.autosecretary.presentation.today.XpVesselUiModel
 import de.thonktank.autosecretary.ui.leaf.ComposeGrainScope
 import de.thonktank.autosecretary.ui.leaf.ComposeGrainSurface
 import de.thonktank.autosecretary.ui.leaf.LeafShape
@@ -74,7 +71,7 @@ import de.thonktank.autosecretary.ui.today.EdgeAutoScroller
 import de.thonktank.autosecretary.ui.today.FocusCardUiModel
 import de.thonktank.autosecretary.ui.today.PrototypeGraphicViews
 import de.thonktank.autosecretary.ui.today.XpVesselView
-import java.util.Locale
+import de.thonktank.autosecretary.ui.today.TaskHeaderActions
 import kotlin.math.min
 
 /** Experimental presentation of a normal execution. The caller owns all Today state and writes. */
@@ -87,7 +84,6 @@ fun TaskCardPrototype(
     modifier: Modifier = Modifier,
     scrollHost: EdgeAutoScroller.ScrollHost? = null,
     rewardAnchors: RewardAnchorRegistry? = null,
-    headerDetail: FocusTaskUiModel? = detail?.task,
 ) {
     val removals = rememberPrototypeRemovalAnimations("prototype:task",
         listOfNotNull(row?.actionTarget?.item?.key()))
@@ -96,20 +92,9 @@ fun TaskCardPrototype(
         "The card experiment supports normal occurrences only"
     }
     require(detail == null || detail.task.itemId() == row.itemId)
-    val right = when {
-        row.terminalCondition -> PrototypeSwipeAction(stringResource(R.string.condition_met)) {
-            actions.emit(TodayAction.requestClose(row.taskId, row.title))
-        }
-        row.steps.all { it.done } -> PrototypeSwipeAction(stringResource(R.string.action_complete)) {
-            actions.emit(TodayAction.collectReady(row.itemId))
-        }
-        else -> PrototypeSwipeAction(stringResource(R.string.today_end_day)) {
-            actions.emit(TodayAction.requestEndDay(row.actionTarget))
-        }
-    }
-    val left = PrototypeSwipeAction(stringResource(R.string.swipe_tomorrow)) {
-        actions.emit(TodayAction.tomorrow(row.actionTarget, null))
-    }
+    val gestures = TaskHeaderActions(LocalContext.current, row, detail != null, actions)
+    val right = PrototypeSwipeAction(stringResource(gestures.right.label())) { gestures.right.perform().run() }
+    val left = PrototypeSwipeAction(stringResource(gestures.left.label())) { gestures.left.perform().run() }
     key(row.actionTarget.item.key()) {
         PrototypeSwipeSurface(row.actionTarget.item.key(), palette, right, left,
             modifier.fillMaxWidth().padding(start = if (detail == null) 8.dp else 0.dp,
@@ -119,7 +104,7 @@ fun TaskCardPrototype(
                 rotationZ = if (detail == null) .5f else 0f
             }, shape = if (detail != null) LeafShape(6f, 28f, 6f, 22f) else LeafShape(20f, 6f, 22f, 5f)) {
                 Column(Modifier.fillMaxWidth()) {
-                    TaskHeader(row, detail != null, headerDetail, palette, actions, right, left, swipeHeader, rewardAnchors)
+                    TaskHeader(row, detail != null, palette, actions, right, left, swipeHeader, rewardAnchors)
                     if (detail != null) {
                         Spacer(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp)
                             .background(Color(palette.leaf1Edge)))
@@ -136,7 +121,6 @@ fun TaskCardPrototype(
 private fun ComposeGrainScope.TaskHeader(
     row: TimelineTaskUiModel,
     expanded: Boolean,
-    detail: FocusTaskUiModel?,
     palette: DayPalette,
     actions: TodayActionSink,
     right: PrototypeSwipeAction,
@@ -145,16 +129,14 @@ private fun ComposeGrainScope.TaskHeader(
     registry: RewardAnchorRegistry?,
 ) {
     val narrow = LocalConfiguration.current.screenWidthDp < 365
-    val done = row.steps.count { it.done }
-    val hasSteps = row.steps.isNotEmpty()
-    val ready = hasSteps && done == row.steps.size
+    val hasSteps = row.total > 0
     val status = listOfNotNull(
         if (row.overdue) stringResource(R.string.marker_overdue) else null,
-        if (hasSteps) stringResource(R.string.today_progress, done, row.steps.size) else null,
-        if ((detail?.backlogCount ?: 0) > 0)
-            stringResource(R.string.today_backlog_count, detail!!.backlogCount) else null,
+        if (hasSteps) stringResource(R.string.today_progress, row.done, row.total) else null,
+        if (row.backlogCount > 0)
+            stringResource(R.string.today_backlog_count, row.backlogCount) else null,
     ).joinToString(" · ")
-    val showStatus = expanded || row.overdue || (detail?.backlogCount ?: 0) > 0
+    val showStatus = expanded || row.overdue || row.backlogCount > 0
     val headerDescription = stringResource(if (expanded) R.string.today_collapse_task
         else R.string.today_open_task, row.title) + if (status.isEmpty()) "" else ", $status"
     Row(swipe.fillMaxWidth().heightIn(min = if (expanded) 73.dp else 48.dp)
@@ -162,7 +144,7 @@ private fun ComposeGrainScope.TaskHeader(
             end = if (expanded) 8.dp else 12.dp, top = if (expanded) 6.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).heightIn(min = 48.dp)
-            .clickable(role = Role.Button) { actions.emit(TodayAction.selectTask(row.actionTarget)) }
+            .clickable(role = Role.Button) { actions.emit(TodayAction.SelectTask(row.actionTarget.item)) }
             .semantics {
                 contentDescription = headerDescription
                 customActions = listOf(
@@ -176,20 +158,12 @@ private fun ComposeGrainScope.TaskHeader(
             if (showStatus && status.isNotEmpty())
                 CardText("task:status", status, if (row.overdue) palette.bad else palette.hint, 12, palette)
         }
-        val vessel = detail?.vessel?.withReady(ready) ?: remember(row.reward, row.steps.size) {
-            XpVesselUiModel.of(row.reward, 0, row.steps.size, false, RewardTextFormatter(Locale.GERMANY))
-        }
+        val vessel = row.vessel
         val summary = if (expanded) null else if (hasSteps)
-            stringResource(R.string.journal_fraction, done, row.steps.size)
+            stringResource(R.string.journal_fraction, row.done, row.total)
         else stringResource(R.string.journal_tau, row.reward.resultXp)
-        val canEnd = !row.terminalCondition && !ready
-        val tap = {
-            actions.emit(when {
-                row.terminalCondition -> TodayAction.requestClose(row.taskId, row.title)
-                !hasSteps || ready -> TodayAction.collectReady(row.itemId)
-                else -> TodayAction.endDayHint(row.itemId)
-            })
-        }
+        val canEnd = row.canEndDay()
+        val tap = { actions.emit(row.vesselTap()) }
         val description = if (!hasSteps) stringResource(R.string.content_complete_task, row.title, row.reward.resultXp)
         else row.title + ", " + if (vessel.ready)
             stringResource(R.string.vessel_ready_breakdown, vessel.reward.resultXp,
@@ -198,10 +172,10 @@ private fun ComposeGrainScope.TaskHeader(
             vessel.reward.resultXp, vessel.reward.baseXp, vessel.multiplierLabel)
         val endLabel = stringResource(R.string.today_end_day)
         Box(Modifier.then(if (expanded) Modifier.size(48.dp) else Modifier.widthIn(min = 48.dp).height(48.dp))
-            .then(anchorModifier("task:vessel", detail?.grainLevel ?: row.reward.comboStage))
+            .then(anchorModifier("task:vessel", row.grainLevel))
             .combinedClickable(role = Role.Button, onClick = tap,
                 onLongClickLabel = if (canEnd) endLabel else null,
-                onLongClick = if (canEnd) ({ actions.emit(TodayAction.requestEndDay(row.actionTarget)) }) else null)
+                onLongClick = if (canEnd) ({ actions.emit(TodayAction.RequestEndDay(row.actionTarget)) }) else null)
             .semantics { contentDescription = description }.testTag("prototype:vessel")) {
             AndroidView(factory = { XpVesselView(it) },
                 modifier = if (expanded) Modifier.size(48.dp) else Modifier.widthIn(min = 48.dp).height(48.dp),
@@ -212,17 +186,13 @@ private fun ComposeGrainScope.TaskHeader(
                     view.isClickable = false
                     view.isLongClickable = false
                     view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    registry?.register(RewardAnchorKey(when {
-                        row.terminalCondition -> RewardAnchorKey.Kind.TASK
-                        hasSteps -> RewardAnchorKey.Kind.VESSEL
-                        else -> RewardAnchorKey.Kind.OCCURRENCE
-                    }, if (row.terminalCondition) row.taskId else row.itemId), view)
+                    registry?.register(TaskHeaderActions.rewardAnchor(row), view)
                 })
         }
         if (expanded) {
             val label = stringResource(R.string.content_task_menu)
             Box(Modifier.size(48.dp).clickable(role = Role.Button) {
-                actions.emit(TodayAction.openTaskMenu(row.actionTarget))
+                actions.emit(TodayAction.OpenTaskMenu(row.actionTarget))
             }.semantics { contentDescription = label }.testTag("prototype:task-menu"),
                 contentAlignment = Alignment.Center) {
                 CardText("task:menu", "⋮", palette.ink2, 21, palette, font = AlegreyaBold)
@@ -287,17 +257,17 @@ private fun ComposeGrainScope.TaskSteps(
                 if (detail.task.steps.isNotEmpty() && detail.task.remainingSteps > 0 && detail.task.allowBulkComplete) {
                     PrototypeButton("task:complete-rest", stringResource(R.string.action_complete_rest), palette,
                         primary = true, rewardKey = RewardAnchorKey(RewardAnchorKey.Kind.REST, itemId),
-                        registry = registry, onClick = { actions.emit(TodayAction.completeRemaining(itemId)) })
+                        registry = registry, onClick = { actions.emit(TodayAction.CompleteRemaining(itemId)) })
                 }
                 if (detail.task.allowDefer)
                     PrototypeButton("task:later", stringResource(R.string.journal_later), palette,
-                        onClick = { actions.emit(TodayAction.defer(detail.task.actionTarget)) })
+                        onClick = { actions.emit(TodayAction.Defer(detail.task.actionTarget.item)) })
             }
         }
     }
     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 9.dp), horizontalArrangement = Arrangement.End) {
         PrototypeButton("task:add-step", stringResource(R.string.today_add_step), palette,
-            onClick = { actions.emit(TodayAction.createStep(itemId)) })
+            onClick = { actions.emit(TodayAction.CreateStep(itemId)) })
     }
 }
 

@@ -53,7 +53,7 @@ public final class StepFlowRuntimeRobolectricTest {
         };
         useCases = new ApplicationUseCaseComposition(database, clock, moments, ids,
                 de.thonktank.autosecretary.domain.repository.ComboPolicySource.defaults());
-        useCases.catalog.create.execute(laundryTask());
+        useCases.catalog.definitions.create(laundryTask());
         task = repository.catalog.allTasks().get(0);
         useCases.flows.saveGraph.execute(LaundryFlowFixture.graph(task, laundryTask().steps, 3));
         assertTrue(useCases.today.materializeDue.execute());
@@ -75,13 +75,13 @@ public final class StepFlowRuntimeRobolectricTest {
 
     @Test public void foregroundAndWidgetExposeAppOwnedDurationAction() {
         Dashboard dashboard = useCases.today.loadDashboard.execute(TODAY);
-        TodayUiModel today = mapper().map(dashboard, TODAY);
-        assertEquals("Wäsche waschen", today.focus.title());
-        assertEquals("Buntwäsche", today.focus.steps.get(0).title);
+        var detail = mapper().mapOverview(dashboard, TODAY).openTasks.get(0).detail;
+        assertEquals("Wäsche waschen", detail.title());
+        assertEquals("Buntwäsche", detail.steps.get(0).title);
         assertEquals(StepExecutionUiAction.Kind.START_FLOW_CANDIDATE_WITH_DELAY,
-                today.focus.steps.get(0).activeAction.kind);
-        assertEquals(TWO_HOURS, today.focus.steps.get(0).activeAction.proposedDelayMillis);
-        assertFalse(today.focus.allowBulkComplete);
+                detail.steps.get(0).activeAction.kind);
+        assertEquals(TWO_HOURS, detail.steps.get(0).activeAction.proposedDelayMillis);
+        assertFalse(detail.allowBulkComplete);
         WidgetDashboardUiModel widget = new WidgetDashboardMapper(texts()).map(useCases.today.loadDashboard.focus(TODAY));
         assertTrue(widget.focus.requiresApp);
         assertTrue(widget.focus.steps.get(0).requiresApp);
@@ -150,20 +150,20 @@ public final class StepFlowRuntimeRobolectricTest {
         List<Occurrence> history = repository.occurrences(task.id);
         assertEquals(1, history.size());
         Occurrence previous = history.get(0);
-        int earnedXp = repository.today.xp();
+        int earnedXp = repository.rewards.xp();
         database.getOpenHelper().getWritableDatabase().execSQL(
                 "UPDATE step_flow_runs SET nextExecutionSequence=? WHERE id=?",
                 new Object[]{previous.flowExecutionSequence, active.id});
         moments.advance(TWO_HOURS);
         assertTrue(useCases.flows.activateReadyFlows.execute());
-        TodayUiModel dashboard = mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY);
-        assertEquals("Buntwäsche: Aufhängen", dashboard.focus.steps.get(0).title);
+        TodayUiModel dashboard = overview();
+        assertEquals("Buntwäsche: Aufhängen", dashboard.openTasks.get(0).detail.steps.get(0).title);
         List<Occurrence> after = repository.occurrences(task.id);
         assertEquals(2, after.size());
         Occurrence retained = after.stream().filter(value -> value.id.equals(previous.id)).findFirst().orElseThrow();
         assertEquals(previous.sourceKey, retained.sourceKey);
         assertEquals(previous.state, retained.state);
-        assertEquals(earnedXp, repository.today.xp());
+        assertEquals(earnedXp, repository.rewards.xp());
         Occurrence offered = after.stream().filter(value -> value.state == OccurrenceState.OPEN).findFirst().orElseThrow();
         assertTrue(offered.flowExecutionSequence > previous.flowExecutionSequence);
         assertEquals(1, repository.steps.occurrenceSteps(offered.id).size());
@@ -175,21 +175,22 @@ public final class StepFlowRuntimeRobolectricTest {
         FlowGraphRun run = start("colors", TWO_HOURS);
         moments.advance(TWO_HOURS);
         useCases.flows.activateReadyFlows.execute();
-        TodayUiModel hanging = mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY);
-        assertEquals("Buntwäsche: Aufhängen", hanging.focus.steps.get(0).title);
-        assertEquals(1, hanging.focus.steps.size());
+        TodayUiModel hanging = overview();
+        assertEquals("Buntwäsche: Aufhängen", hanging.openTasks.get(0).detail.steps.get(0).title);
+        assertEquals(1, hanging.openTasks.get(0).detail.steps.size());
+        var headerAction = hanging.openTasks.get(0).row.singleFlowAction;
+        assertSame(hanging.openTasks.get(0).detail.steps.get(0).activeAction, headerAction);
+        assertEquals(openStep(run).id, headerAction.stepId);
         useCases.flows.runtime.complete(openStep(run).id, ONE_DAY);
         assertEquals(3, useCases.today.loadDashboard.execute(TODAY)
                 .flowTaskSheets.get(0).entries.size());
         moments.advance(ONE_DAY);
         useCases.flows.activateReadyFlows.execute();
         run = run(run.id);
-        assertEquals("Buntwäsche: Abhängen", mapper().map(
-                useCases.today.loadDashboard.execute(TODAY), TODAY).focus.steps.get(0).title);
+        assertEquals("Buntwäsche: Abhängen", overview().openTasks.get(0).detail.steps.get(0).title);
         useCases.flows.runtime.complete(openStep(run).id, null);
         run = run(run.id);
-        assertEquals("Buntwäsche: Wegräumen", mapper().map(
-                useCases.today.loadDashboard.execute(TODAY), TODAY).focus.steps.get(0).title);
+        assertEquals("Buntwäsche: Wegräumen", overview().openTasks.get(0).detail.steps.get(0).title);
         useCases.flows.runtime.complete(openStep(run).id, null);
         assertTrue(run(run.id).collected);
         assertEquals(3, useCases.today.loadDashboard.execute(TODAY)
@@ -214,7 +215,7 @@ public final class StepFlowRuntimeRobolectricTest {
     }
 
     @Test public void deferMovesOnlySheetBehindNormalWork() {
-        useCases.catalog.create.execute(TaskDefinition.basic("Abwasch", TaskSlot.MORNING,
+        useCases.catalog.definitions.create(TaskDefinition.basic("Abwasch", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.singletonList("Spülen")));
         useCases.today.materializeDue.execute();
         String sheetId = useCases.today.loadDashboard.execute(TODAY)
@@ -222,15 +223,15 @@ public final class StepFlowRuntimeRobolectricTest {
         assertTrue(useCases.today.moveItem.execute(
                 de.thonktank.autosecretary.domain.model.TodayPlacement.Kind.FLOW_TASK_SHEET,
                 sheetId, de.thonktank.autosecretary.domain.usecase.MoveTodayItem.Action.LATER));
-        TodayUiModel mapped = mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY);
-        assertEquals("Abwasch", mapped.focus.title());
+        TodayUiModel mapped = overview();
+        assertEquals("Abwasch", mapped.openTasks.get(0).detail.title());
         assertEquals(4, repository.flows.flowCandidates(task.id).size());
         assertTrue(activeRuns().isEmpty());
         assertTrue(consumingResources().isEmpty());
     }
 
     @Test public void normalAndFlowCardsShareLaterAndTitleOrderingWithoutStartingWork() {
-        useCases.catalog.create.execute(TaskDefinition.basic("Abwasch", TaskSlot.MORNING,
+        useCases.catalog.definitions.create(TaskDefinition.basic("Abwasch", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, Collections.singletonList("Spülen")));
         useCases.today.materializeDue.execute();
         String normal = repository.today.openOccurrences().get(0).id;
@@ -239,23 +240,23 @@ public final class StepFlowRuntimeRobolectricTest {
                 de.thonktank.autosecretary.domain.usecase.MoveTodayItem.Action.FIRST);
         useCases.today.moveItem.execute(TodayPlacement.Kind.OCCURRENCE, normal,
                 de.thonktank.autosecretary.domain.usecase.MoveTodayItem.Action.LATER);
-        assertEquals(sheet, mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY).focus.itemId());
+        assertEquals(sheet, overview().openTasks.get(0).detail.itemId());
         useCases.today.moveItem.execute(TodayPlacement.Kind.OCCURRENCE, normal,
                 de.thonktank.autosecretary.domain.usecase.MoveTodayItem.Action.LATER);
-        assertEquals(TaskSlot.MIDDAY, mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY)
-                .timeline.get(0).task.slot);
+        assertEquals(TaskSlot.MIDDAY, overview()
+                .openTasks.get(1).row.slot);
         useCases.today.moveItem.execute(TodayPlacement.Kind.OCCURRENCE, normal,
                 de.thonktank.autosecretary.domain.usecase.MoveTodayItem.Action.FIRST);
-        assertEquals(normal, mapper().map(useCases.today.loadDashboard.execute(TODAY), TODAY).focus.itemId());
+        assertEquals(normal, overview().openTasks.get(0).detail.itemId());
         assertEquals(4, repository.flows.flowCandidates(task.id).size());
         assertTrue(activeRuns().isEmpty());
         assertTrue(consumingResources().isEmpty());
     }
 
     @Test public void mixedQueueUsesCanonicalRanksWithPartiallyAndFullyDeferredSteps() {
-        TaskId fullTask = useCases.catalog.create.execute(TaskDefinition.basic("Ganz zurückgestellt",
+        TaskId fullTask = useCases.catalog.definitions.create(TaskDefinition.basic("Ganz zurückgestellt",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Einzelschritt")));
-        TaskId partialTask = useCases.catalog.create.execute(TaskDefinition.basic("Teilweise zurückgestellt",
+        TaskId partialTask = useCases.catalog.definitions.create(TaskDefinition.basic("Teilweise zurückgestellt",
                 TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Erster", "Zweiter")));
         useCases.today.materializeDue.execute();
         var full = repository.today.openOccurrence(fullTask);
@@ -286,7 +287,7 @@ public final class StepFlowRuntimeRobolectricTest {
         assertEquals(2, saved.get(pk).position);
         assertTrue(move.drop(pk, sk, false));
         data = useCases.today.loadDashboard.execute(TODAY);
-        assertEquals(partial.id, mapper().map(data, TODAY).focus.itemId());
+        assertEquals(partial.id, mapper().mapOverview(data, TODAY).openTasks.get(0).detail.itemId());
         assertEquals(partial.id, new WidgetDashboardMapper((id, args) -> "text").map(useCases.today.loadDashboard.focus(TODAY)).focus.itemId);
         var agenda = useCases.today.loadDashboard.agenda(TODAY);
         assertEquals(List.of(pk, sk), agenda.items.stream().map(item -> item.key).toList());
@@ -295,7 +296,7 @@ public final class StepFlowRuntimeRobolectricTest {
         assertEquals(4, repository.flows.flowCandidates(task.id).size());
         assertTrue(activeRuns().isEmpty());
         assertTrue(consumingResources().isEmpty());
-        assertEquals(0, repository.today.xp());
+        assertEquals(0, repository.rewards.xp());
     }
 
     @Test public void recompositionPreservesCandidatesAndStartedRuns() {
@@ -344,7 +345,7 @@ public final class StepFlowRuntimeRobolectricTest {
     private int consumingUnits(String resourceId) {
         int result = 0;
         String name = resourceId.equals("washer") ? "Waschmaschine" : "Trockenplatz";
-        String id = repository.flows.capacityResources().stream().filter(value -> value.name.equals(name))
+        String id = repository.capacities.capacityResources().stream().filter(value -> value.name.equals(name))
                 .findFirst().orElseThrow().id;
         for (FlowGraphRun.Lease value : consumingResources())
             if (id.equals(value.resourceId)) result += value.units;
@@ -362,6 +363,10 @@ public final class StepFlowRuntimeRobolectricTest {
     private List<FlowGraphRun.Lease> consumingResources() {
         return activeRuns().stream().flatMap(record -> record.run.leases.stream())
                 .filter(lease -> lease.state.consumesCapacity()).toList();
+    }
+
+    private TodayUiModel overview() {
+        return mapper().mapOverview(useCases.today.loadDashboard.execute(TODAY), TODAY);
     }
 
     private DashboardProjection mapper() { return DashboardTexts.projection(texts()); }

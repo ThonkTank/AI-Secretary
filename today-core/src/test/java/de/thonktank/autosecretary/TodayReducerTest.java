@@ -11,7 +11,6 @@ import java.util.List;
 
 import org.junit.Test;
 
-import de.thonktank.autosecretary.domain.model.XpProgress;
 import de.thonktank.autosecretary.domain.today.TodayStepMoveResult;
 import de.thonktank.autosecretary.presentation.today.FocusTaskUiModel;
 import de.thonktank.autosecretary.presentation.today.TodayFeatureState;
@@ -157,8 +156,7 @@ public final class TodayReducerTest {
             de.thonktank.autosecretary.presentation.today.FocusStepUiModel... steps) {
         FocusTaskUiModel focus = FocusTaskFixtures.task("task", "Task")
                 .occurrence(occurrenceId).steps(Arrays.asList(steps)).build();
-        return new TodayUiModel(new XpProgress(0), focus, Collections.emptyList(),
-                Collections.emptyList());
+        return FocusTaskFixtures.focused(focus);
     }
 
     private static List<String> openIds(TodayUiModel model) {

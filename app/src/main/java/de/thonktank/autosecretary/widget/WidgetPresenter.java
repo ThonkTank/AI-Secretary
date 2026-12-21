@@ -12,7 +12,7 @@ import java.util.Objects;
 import de.thonktank.autosecretary.calendar.CalendarResult;
 import de.thonktank.autosecretary.AppContainer;
 import de.thonktank.autosecretary.data.observable.ClockSnapshot;
-import de.thonktank.autosecretary.presentation.observable.PresentationInvalidation;
+import de.thonktank.autosecretary.presentation.observable.DayRefresh;
 import de.thonktank.autosecretary.presentation.today.CalendarEventSnapshot;
 import de.thonktank.autosecretary.DayPalette;
 import de.thonktank.autosecretary.R;
@@ -56,13 +56,13 @@ public final class WidgetPresenter {
         this(context, null);
     }
 
-    public void prepare(PresentationInvalidation invalidation) {
-        ClockSnapshot snapshot = Objects.requireNonNull(invalidation.getClock());
-        contents.prepare(invalidation.getCause(), snapshot.getDate(), snapshot.getEpochMillis());
+    public void prepare(DayRefresh refresh) {
+        ClockSnapshot snapshot = Objects.requireNonNull(refresh.getClock());
+        contents.prepare(refresh.getDashboard(), snapshot.getDate(), snapshot.getEpochMillis());
     }
 
-    public CycleData load(PresentationInvalidation invalidation) {
-        ClockSnapshot snapshot = Objects.requireNonNull(invalidation.getClock());
+    public CycleData load(DayRefresh refresh) {
+        ClockSnapshot snapshot = Objects.requireNonNull(refresh.getClock());
         return contents.loadPrepared(palette(snapshot), Instant.ofEpochMilli(snapshot.getEpochMillis()));
     }
 

@@ -10,7 +10,6 @@ import java.util.*;
 public final class RoomTodayQueueReader implements TodayQueueReader {
     private final TodayPlacementDao dao;
     private final RoomIdQueries ids;
-    private final TaskEntityMapper taskMapper = new TaskEntityMapper();
 
     public RoomTodayQueueReader(AppDatabase database) {
         dao = database.todayPlacements();
@@ -32,23 +31,6 @@ public final class RoomTodayQueueReader implements TodayQueueReader {
         for (var row : dao.ongoingQueueTasks())
             tasks.put(TaskId.of(row.taskId), TaskSlot.fromStorage(row.slot));
         return tasks;
-    }
-
-    @Override public Map<TaskId, Task> actionableFlows(LocalDate day) {
-        Map<TaskId, Task> tasks = new HashMap<>();
-        for (TaskEntity entity : dao.actionableFlowTasks(day.toString())) {
-            Task task = taskMapper.toDomain(entity);
-            tasks.put(task.id, task);
-        }
-        return tasks;
-    }
-
-    @Override public List<FlowRow> flowRows() {
-        List<FlowRow> result = new ArrayList<>();
-        for (var row : dao.flowRows())
-            result.add(new FlowRow(TaskId.of(row.taskId), TaskSlot.fromStorage(row.slot), row.runId,
-                    row.seedTitle, row.stepId, row.stepTitle, row.readyAt));
-        return result;
     }
 
     @Override public Map<String, List<String>> openStepIds(List<String> owners) {

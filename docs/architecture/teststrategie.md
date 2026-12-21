@@ -38,6 +38,39 @@ ihren Dialog unverändert lassen.
 | Ausfall der gebündelten Inferenz im Release | Der signierte Releasekandidat muss über seine Chat-Oberfläche auf API 37 x86_64 einen bestätigbaren Erstellvorschlag ausgeben. Der APK-Inhalt wird für alle vier ABIs geprüft. |
 | Verlust bestehender Daten beim Update | Der [Releasevertrag](../releasing.md) bindet Quell-APK, Schema und Kandidat. Neuinstallation und Update prüfen verschiedene Einstiegspfade. |
 
+### Fachbefehle mit Room prüfen
+
+Die Tests beziehen Katalog, Tagesansicht und Abläufe aus derselben
+[ApplicationUseCaseComposition](../../app/src/main/java/de/thonktank/autosecretary/ApplicationUseCaseComposition.java)
+wie die App. Nach dem Öffnen einer anderen Datenbank die Verdrahtung neu aufbauen.
+Uhr, IDs, Kombo-Regeln und bei Bedarf Timer am Einstieg übergeben.
+[RoomRepositoryFixture](../../app/src/test/java/de/thonktank/autosecretary/RoomRepositoryFixture.java)
+legt Ausgangsdaten an und prüft unabhängig die gespeicherten Zeilen.
+
+Beim letzten Schritt eines Ablaufs muss auch ein direkter Befehl aus „Heute“ den
+Lauf abschließen und die XP genau einmal buchen. Eine Ausführung ohne Ablaufsteuerung
+würde nur den Schritt ändern. Das prüft
+[`todayToggleSettlesTheFlowOnceEvenWhenRetriedWithFreshUseCases`](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java).
+Für konkurrierende Tageswechsel hält [`preparationAt`](../../app/src/test/java/de/thonktank/autosecretary/XpComboRobolectricTest.java)
+gezielt den Eintritt in die Planung an. Die App behält dabei ihre gemeinsame
+Room-Transaktion für Abrechnung und Timer.
+
+### Room-Zugriffe messen
+
+[RoomTrace](../../app/src/test/java/de/thonktank/autosecretary/RoomTrace.java) zeichnet SQL und
+Bindewerte gemeinsam auf. Den Callback mit `setQueryCallback(trace, Runnable::run)` am
+Room-Builder einhängen. Für einen synchronen Befehl erfasst `RoomTrace.scoped()` je
+`trace.measure(...)` oder `trace.run(...)` nur den aufrufenden Thread. Die nächste Messung
+ersetzt die vorige. Für Hintergrundarbeit mit `RoomTrace.allThreads()` vor dem Auslöser
+`trace.clear()` aufrufen und vor dem Auswerten den Abschluss des Workers abwarten.
+
+`snapshot()` enthält auch Transaktionsbefehle. `reads()` liefert die Leseabfragen der DAOs
+einschließlich `WITH` ohne Rooms Invalidierungsprotokoll. `writesTo("tasks")` prüft die
+Zieltabelle eines Schreibbefehls. Für die Indexprüfung verwendet `statement.plan(database)`
+die aufgezeichneten Parameter. Ein Callback belegt einen Versuch. Ob die Änderung übernommen
+wurde, prüft der Test am gespeicherten Zustand. Die fachlichen Obergrenzen gehören zum
+jeweiligen Szenario.
+
 ## Lokal prüfen
 
 Ein Einstieg wählt anhand des Git-Diffs die drei Profile: `./scripts/ci/check-changes.sh`

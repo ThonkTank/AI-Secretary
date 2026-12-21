@@ -3,14 +3,12 @@ package de.thonktank.autosecretary;
 import static org.junit.Assert.*;
 
 import android.content.Context;
-import androidx.room.Room;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.sqlite.db.SupportSQLiteDatabase;
 import androidx.sqlite.db.SupportSQLiteOpenHelper;
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory;
+import de.thonktank.autosecretary.data.local.DatabaseFactory;
 import de.thonktank.autosecretary.data.local.RewardLedgerMigration;
-import de.thonktank.autosecretary.data.local.StepPositionMigration;
-import de.thonktank.autosecretary.data.local.TimerBootMigration;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.model.TaskDefinition;
 import de.thonktank.autosecretary.domain.model.TaskId;
@@ -45,26 +43,42 @@ import org.robolectric.annotation.Config;
 @Config(sdk = {26, 35})
 public final class CurrentUpgradeSmokeRoomTest {
     @Test public void seededCurrentStateSurvivesMaterializationProjectionAndReopening() throws Exception {
-        verifyOn(LocalDate.of(2026, 9, 12));
+        verifyOn(DatabaseContract.VERSION, LocalDate.of(2026, 9, 12));
     }
 
     @Test public void calendarBindingAlsoPreservesStateOnALaterDay() throws Exception {
-        verifyOn(LocalDate.of(2031, 6, 18));
+        verifyOn(DatabaseContract.VERSION, LocalDate.of(2031, 6, 18));
     }
 
-    private void verifyOn(LocalDate day) throws Exception {
+    @Test public void everyOlderSchemaSurvivesProductionStartupAndNextDay() throws Exception {
+        for (int version = 36; version < DatabaseContract.VERSION; version++) {
+            try {
+                verifyOn(version, LocalDate.of(2026, 9, 12));
+            } catch (AssertionError | Exception error) {
+                throw new AssertionError("Upgrade from schema " + version, error);
+            }
+        }
+    }
+
+    private void verifyOn(int version, LocalDate day) throws Exception {
         Context context = ApplicationProvider.getApplicationContext();
         String name = "current-smoke-" + java.util.UUID.randomUUID();
-        JSONObject fixture = readFixture(DatabaseContract.VERSION, day);
+        JSONObject fixture = readFixture(version, day);
+        assertEquals(version, fixture.getInt("databaseVersion"));
         try {
+            if (version < DatabaseContract.VERSION) {
+                try (var old = source(context, name, version, fixture)) {
+                    assertEquals(version, old.getWritableDatabase().getVersion());
+                }
+            }
             for (int pass = 0; pass < 3; pass++) {
-                AppDatabase database = Room.databaseBuilder(context, AppDatabase.class, name)
+                AppDatabase database = DatabaseFactory.builder(context, name)
                         .allowMainThreadQueries().setQueryExecutor(Runnable::run)
                         .setTransactionExecutor(Runnable::run).build();
                 try {
                     var sql = database.getOpenHelper().getWritableDatabase();
-                    assertEquals(fixture.getInt("databaseVersion"), sql.getVersion());
-                    if (pass == 0) {
+                    assertEquals(DatabaseContract.VERSION, sql.getVersion());
+                    if (pass == 0 && version == DatabaseContract.VERSION) {
                         database.runInTransaction(() -> seedFixture(sql, fixture));
                     }
                     LocalDate currentDay = pass < 2 ? day : day.plusDays(1);
@@ -251,7 +265,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                             + " FROM reward_bookings b ORDER BY b.id"));
                     assertEquals(stats, rows(sql, "SELECT * FROM stats ORDER BY id"));
                     assertEquals(combos, rows(sql, "SELECT * FROM combo_progress ORDER BY ownerId"));
-                    var repo = new de.thonktank.autosecretary.data.local.RoomTodayRepository(migrated);
+                    var repo = new de.thonktank.autosecretary.data.local.RoomRewardRepository(migrated);
                     assertEquals(sourceIds, repo.rewardBookings(source).stream().map(b -> b.id)
                             .collect(java.util.stream.Collectors.toList()));
                     assertEquals(targetIds, repo.rewardBookings(target).stream().map(b -> b.id)
@@ -348,14 +362,15 @@ public final class CurrentUpgradeSmokeRoomTest {
             AppDatabase migrated = openMigrated(context, name);
             try {
                 var sql = migrated.getOpenHelper().getWritableDatabase();
-                var repo = new de.thonktank.autosecretary.data.local.RoomTodayRepository(migrated);
+                var repo = new de.thonktank.autosecretary.data.local.RoomRewardRepository(migrated);
+                var executions = new de.thonktank.autosecretary.data.local.RoomOccurrenceRepository(migrated);
                 var useCases = new ApplicationUseCaseComposition(migrated, clock,
                         () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
                 assertEquals(expected, rows(sql, evidence));
                 assertEquals(41, repo.xp());
                 assertEquals(1, repo.combo(owner).points);
                 assertEquals(0, repo.combo(taskOwner).points);
-                assertEquals("OPEN", repo.findOccurrence(target).state.name());
+                assertEquals("OPEN", executions.findOccurrence(target).state.name());
                 assertEquals(1, count(sql, "SELECT done FROM occurrence_steps WHERE id='" + step + "'"));
                 assertEquals(initialNet, repo.rewardBookings(target).stream().mapToInt(b -> b.xpDelta).sum());
 
@@ -386,7 +401,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                 var harvest = useCases.today.occurrences.collectReadyOccurrence(target);
                 assertEquals(harvestXp, harvest.xp);
                 assertEquals(zeroHarvest ? 0 : 1, harvest.bookings.size());
-                assertEquals("COMPLETED", repo.findOccurrence(target).state.name());
+                assertEquals("COMPLETED", executions.findOccurrence(target).state.name());
                 assertEquals(41 + harvestXp, repo.xp());
                 assertEquals(0, useCases.today.occurrences.collectReadyOccurrence(target).xp);
                 assertEquals(expected, rows(sql, evidence));
@@ -395,23 +410,24 @@ public final class CurrentUpgradeSmokeRoomTest {
             AppDatabase reopened = openMigrated(context, name);
             try {
                 var sql = reopened.getOpenHelper().getWritableDatabase();
-                var repo = new de.thonktank.autosecretary.data.local.RoomTodayRepository(reopened);
+                var repo = new de.thonktank.autosecretary.data.local.RoomRewardRepository(reopened);
+                var executions = new de.thonktank.autosecretary.data.local.RoomOccurrenceRepository(reopened);
                 var useCases = new ApplicationUseCaseComposition(reopened, clock,
                         () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
                 assertEquals(expected, rows(sql, evidence));
                 assertEquals(renewed, repo.findRewardBooking(newReversal).reversesBookingId);
                 assertEquals(10, repo.findRewardBooking(newEarned).xpDelta);
-                assertEquals("COMPLETED", repo.findOccurrence(target).state.name());
+                assertEquals("COMPLETED", executions.findOccurrence(target).state.name());
                 assertEquals(41 + harvestXp, repo.xp());
                 var undo = useCases.today.occurrences.undoOccurrence(target);
                 assertEquals(-harvestXp, undo.xp);
                 assertEquals(zeroHarvest ? 0 : 1, undo.bookings.size());
-                assertEquals("OPEN", repo.findOccurrence(target).state.name());
+                assertEquals("OPEN", executions.findOccurrence(target).state.name());
                 assertEquals(1, count(sql, "SELECT done FROM occurrence_steps WHERE id='" + step + "'"));
                 assertEquals(41, repo.xp());
                 assertEquals(0, repo.combo(taskOwner).points);
                 assertEquals(harvestXp, useCases.today.occurrences.collectReadyOccurrence(target).xp);
-                assertEquals("COMPLETED", repo.findOccurrence(target).state.name());
+                assertEquals("COMPLETED", executions.findOccurrence(target).state.name());
                 assertEquals(41 + harvestXp, repo.xp());
                 assertEquals(zeroHarvest ? 0 : 3, count(sql, "SELECT COUNT(*) FROM reward_bookings "
                         + "WHERE target='HEAD' AND effectiveOccurrenceId='" + target + "'"));
@@ -496,9 +512,8 @@ public final class CurrentUpgradeSmokeRoomTest {
                     throw new IllegalStateException(marker);
                 }
             };
-            AppDatabase failing = Room.databaseBuilder(context, AppDatabase.class, name)
-                    .addMigrations(failingMigration, StepPositionMigration.FROM_37_TO_38,
-                        TimerBootMigration.FROM_38_TO_39).allowMainThreadQueries().build();
+            AppDatabase failing = DatabaseFactory.builder(context, name)
+                    .addMigrations(failingMigration).allowMainThreadQueries().build();
             try {
                 failing.getOpenHelper().getWritableDatabase();
                 fail("Room upgrade unexpectedly committed");
@@ -725,7 +740,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                 var useCases = new ApplicationUseCaseComposition(database, clock,
                         () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults());
                 var taskId = de.thonktank.autosecretary.domain.model.TaskId.of(task);
-                assertEquals(List.of(0, 1, 2), repository.steps.templates(taskId).stream()
+                assertEquals(List.of(0, 1, 2), repository.stepTemplates.templates(taskId).stream()
                         .map(row -> row.position).toList());
                 assertEquals(expectedTarget, rows(sql, targetRows));
                 assertEquals(expectedOther, rows(sql, otherRows));
@@ -733,7 +748,7 @@ public final class CurrentUpgradeSmokeRoomTest {
                 assertEquals(positive ? -7 : 0, undo.xp);
                 assertEquals(positive ? 1 : 0, undo.bookings.size());
                 if (positive) assertEquals("old-harvest", undo.bookings.get(0).reversesBookingId);
-                assertEquals(41, repository.today.xp());
+                assertEquals(41, repository.rewards.xp());
                 assertEquals("OPEN", repository.today.findOccurrence(target).state.name());
                 for (List<String> row : expectedTarget)
                     row.set(2, Integer.toString(java.util.Arrays.asList(order).indexOf(row.get(0).substring(9))));
@@ -746,19 +761,19 @@ public final class CurrentUpgradeSmokeRoomTest {
                 var repository = new RoomRepositoryFixture(reopened);
                 var taskId = de.thonktank.autosecretary.domain.model.TaskId.of(task);
                 assertEquals(expectedTarget, rows(sql, targetRows));
-                var move = new de.thonktank.autosecretary.domain.steps.TransferTaskSteps(
-                        repository.catalog, repository.steps, repository.today, repository.transactions);
+                var move = new ApplicationUseCaseComposition(reopened, clock,
+                        () -> java.util.UUID.randomUUID().toString(), ComboPolicySource.defaults()).catalog.transferTaskSteps;
                 var result = move.execute(new de.thonktank.autosecretary.domain.steps.StepMoveRequest(
                         de.thonktank.autosecretary.domain.model.TaskStepId.of("template-c"), taskId,
                         java.util.Optional.of(de.thonktank.autosecretary.domain.model.TaskStepId.of("template-a"))));
                 assertEquals(de.thonktank.autosecretary.domain.steps.StepTransferResult.DEFINITION_AND_TODAY_MOVED, result);
                 assertEquals(List.of("template-c", "template-a", "template-b"),
-                        repository.steps.templates(taskId).stream().map(row -> row.id).toList());
+                        repository.stepTemplates.templates(taskId).stream().map(row -> row.id).toList());
                 assertEquals(List.of("snapshot-c", "snapshot-a", "snapshot-b"),
                         repository.steps.occurrenceSteps(target).stream().map(row -> row.id).toList());
                 assertEquals(expectedOther, rows(sql, otherRows));
-                assertEquals(positive ? 3 : 0, repository.today.rewardBookings(target).size());
-                assertEquals(41, repository.today.xp());
+                assertEquals(positive ? 3 : 0, repository.rewards.rewardBookings(target).size());
+                assertEquals(41, repository.rewards.xp());
                 try (var errors = sql.query("PRAGMA foreign_key_check")) { assertFalse(errors.moveToFirst()); }
             } finally { reopened.close(); }
         } finally { context.deleteDatabase(name); }
@@ -853,9 +868,7 @@ public final class CurrentUpgradeSmokeRoomTest {
     }
 
     private static AppDatabase openMigrated(Context context, String name) {
-        return Room.databaseBuilder(context, AppDatabase.class, name)
-                .addMigrations(RewardLedgerMigration.FROM_36_TO_37, StepPositionMigration.FROM_37_TO_38,
-                        TimerBootMigration.FROM_38_TO_39)
+        return DatabaseFactory.builder(context, name)
                 .allowMainThreadQueries().build();
     }
 
@@ -905,11 +918,8 @@ public final class CurrentUpgradeSmokeRoomTest {
     }
 
     private static JSONObject readFixture(int version, LocalDate day) throws Exception {
-        return new JSONObject(Files.readString(Path.of("../release/current-smoke/schema-" + version + ".json"))
-                .replace("${TODAY}", day.toString())
-                .replace("${TOMORROW}", day.plusDays(1).toString())
-                .replace("\"${TODAY_0800_UTC_MILLIS}\"", Long.toString(morning(day)))
-                .replace("\"${TOMORROW_0800_UTC_MILLIS}\"", Long.toString(morning(day.plusDays(1)))));
+        return new JSONObject(Files.readString(Path.of(System.getProperty("upgrade.scenarios"))))
+                .getJSONObject(day.toString()).getJSONObject(Integer.toString(version));
     }
 
     private static void seedFixture(SupportSQLiteDatabase sql, JSONObject fixture) {
@@ -929,10 +939,6 @@ public final class CurrentUpgradeSmokeRoomTest {
                 }
             }
         } catch (Exception error) { throw new AssertionError(error); }
-    }
-
-    private static long morning(LocalDate day) {
-        return day.atTime(8, 0).toInstant(ZoneOffset.UTC).toEpochMilli();
     }
 
     private static List<String> keys(JSONObject value) {

@@ -125,11 +125,11 @@ internal fun ComposeGrainScope.StepRowPrototype(
             else -> R.string.action_complete
         })) {
         if (row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION)
-            actions.emit(TodayAction.submitNextRepetition(step.id))
+            actions.emit(TodayAction.SubmitNextRepetition(step.id))
         else emitStepAction(context, row.action, actions)
     }
     val left = PrototypeSwipeAction(stringResource(R.string.swipe_tomorrow)) {
-        actions.emit(TodayAction.tomorrow(owner, step.id))
+        actions.emit(TodayAction.Tomorrow(owner.item, step.id))
     }
     val description = stringResource(R.string.a11y_today_step_row, step.title)
     val select = stringResource(R.string.a11y_today_step_select)
@@ -141,7 +141,7 @@ internal fun ComposeGrainScope.StepRowPrototype(
     LaunchedEffect(timer?.id, timer?.state) {
         scale.snapTo(1f)
         if (timer != null && timer.state == TimerSession.State.FINISHED && !timer.completionObserved) {
-            actions.emit(TodayAction.observeTimer(timer.id))
+            actions.emit(TodayAction.ObserveTimer(timer.id))
             if (ValueAnimator.areAnimatorsEnabled()) {
                 scale.animateTo(1.025f, tween(160))
                 scale.animateTo(1f, tween(220))
@@ -156,7 +156,7 @@ internal fun ComposeGrainScope.StepRowPrototype(
                     if (right != null) add(CustomAccessibilityAction(right.label) { right.perform(); true })
                     add(CustomAccessibilityAction(left.label) { left.perform(); true })
                     if (row.mode == FocusStepRowMode.COMPACT)
-                        add(CustomAccessibilityAction(select) { actions.emit(TodayAction.selectStep(step.id)); true })
+                        add(CustomAccessibilityAction(select) { actions.emit(TodayAction.SelectStep(step.id)); true })
                     if (index > 0) {
                         add(CustomAccessibilityAction(up) { reorder.accessibleMove(step.id, index - 1) })
                         add(CustomAccessibilityAction(front) { reorder.accessibleMove(step.id, 0) })
@@ -195,7 +195,7 @@ internal fun ComposeGrainScope.StepRowPrototype(
                     Modifier.weight(1f).padding(end = 8.dp).stepReorderHandle(step.id, reorder)
                         .testTag("prototype:step:${step.id}:title")
                         .then(if (row.mode == FocusStepRowMode.COMPACT) Modifier.clickable {
-                            actions.emit(TodayAction.selectStep(step.id))
+                            actions.emit(TodayAction.SelectStep(step.id))
                         } else Modifier), maxLines = 1)
                 if (!row.expanded() && step.amountLabel.isNotEmpty())
                     CardText("step:${step.id}:amount", step.amountLabel, palette.muted, 15, palette,
@@ -232,13 +232,13 @@ private fun ComposeGrainScope.RepetitionControls(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(start = if (maxWidth < 250.dp) 0.dp else 52.dp, top = 10.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            RepetitionButton(step.id, -1, value > 0, palette) { actions.emit(TodayAction.adjustRepetition(step.id, -1)) }
+            RepetitionButton(step.id, -1, value > 0, palette) { actions.emit(TodayAction.AdjustRepetition(step.id, -1)) }
             Box(Modifier.widthIn(min = 44.dp).height(44.dp), contentAlignment = Alignment.Center) {
                 CardText("step:${step.id}:repetitions", value.toString(), palette.ink, 26, palette,
                     Modifier.testTag("prototype:step:${step.id}:value"), font = Newsreader)
             }
             RepetitionButton(step.id, 1, value < RepetitionProgress.MAX_INPUT, palette) {
-                actions.emit(TodayAction.adjustRepetition(step.id, 1))
+                actions.emit(TodayAction.AdjustRepetition(step.id, 1))
             }
             if (progress.showsBars()) {
                 val binding = BarsBinding(step.id, progress.slotCount, progress.repetitions,
@@ -253,7 +253,7 @@ private fun ComposeGrainScope.RepetitionControls(
                             if (view.tag != binding) {
                                 view.tag = binding
                                 view.bind(step.id, progress.slotCount, progress.repetitions,
-                                    input.editingIndexFor(step), palette) { actions.emit(TodayAction.editRepetition(step.id, it)) }
+                                    input.editingIndexFor(step), palette) { actions.emit(TodayAction.EditRepetition(step.id, it)) }
                             }
                         })
                 }
@@ -333,22 +333,22 @@ private fun ComposeGrainScope.TimerControls(
         }
         when {
             timer == null -> TimerLink("step:${step.id}:timer-start", stringResource(R.string.timer_start), palette,
-                onClick = { actions.emit(TodayAction.startDurationTimer(step.id, step.title, step.durationSeconds)) })
+                onClick = { actions.emit(TodayAction.StartDurationTimer(step.id, step.title, step.durationSeconds)) })
             timer.state != TimerSession.State.FINISHED -> {
                 if (!recoveryPending) {
                     val running = timer.state == TimerSession.State.RUNNING
                     TimerLink("step:${step.id}:timer-toggle", stringResource(if (running) R.string.timer_pause else R.string.timer_resume),
-                        palette, onClick = { actions.emit(if (running) TodayAction.pauseTimer(timer.id) else TodayAction.resumeTimer(timer.id)) })
+                        palette, onClick = { actions.emit(if (running) TodayAction.PauseTimer(timer.id) else TodayAction.ResumeTimer(timer.id)) })
                     Spacer(Modifier.width(12.dp))
                 }
                 TimerLink("step:${step.id}:timer-reset", stringResource(if (timer.kind == TimerSession.Kind.REST)
                     R.string.timer_skip_rest else R.string.timer_reset), palette,
-                    onClick = { actions.emit(TodayAction.resetTimer(timer.id)) })
+                    onClick = { actions.emit(TodayAction.ResetTimer(timer.id)) })
             }
             timer.kind == TimerSession.Kind.DURATION -> {
                 Spacer(Modifier.width(12.dp))
                 TimerLink("step:${step.id}:timer-reset", stringResource(R.string.timer_reset), palette,
-                    onClick = { actions.emit(TodayAction.resetTimer(timer.id)) })
+                    onClick = { actions.emit(TodayAction.ResetTimer(timer.id)) })
             }
         }
     }
@@ -404,7 +404,7 @@ private fun ComposeGrainScope.StepMenu(
                 if (right != null) MenuItem(right.label, palette) { choose(right.perform) }
                 MenuItem(left.label, palette) { choose(left.perform) }
                 MenuItem(stringResource(R.string.action_edit_step), palette) {
-                    choose { actions.emit(TodayAction.editStep(step.noteTargetId)) }
+                    choose { actions.emit(TodayAction.EditStep(step.noteTargetId)) }
                 }
                 MenuItem(stringResource(R.string.action_remove_step), palette) {
                     choose { confirmingRemoval = true }
@@ -412,11 +412,11 @@ private fun ComposeGrainScope.StepMenu(
                 step.repetitionProgress?.let { progress ->
                     progress.repetitions.indices.forEach { index ->
                         MenuItem(stringResource(R.string.content_edit_set, index + 1), palette) {
-                            choose { actions.emit(TodayAction.editRepetition(step.id, index)) }
+                            choose { actions.emit(TodayAction.EditRepetition(step.id, index)) }
                         }
                     }
                     MenuItem(stringResource(R.string.action_finish_today), palette) {
-                        choose { actions.emit(TodayAction.finishStep(step.id)) }
+                        choose { actions.emit(TodayAction.FinishStep(step.id)) }
                     }
                 }
             }
@@ -432,7 +432,7 @@ private fun ComposeGrainScope.StepMenu(
                 MenuItem(stringResource(R.string.today_cancel), palette, Modifier.widthIn(min = 80.dp)) { confirmingRemoval = false }
                 MenuItem(stringResource(R.string.today_remove_step_confirm), palette, Modifier.widthIn(min = 80.dp)) {
                     confirmingRemoval = false
-                    actions.emit(TodayAction.removeTodayStep(step.id))
+                    actions.emit(TodayAction.RemoveTodayStep(step.id))
                 }
             }
         }
@@ -480,12 +480,12 @@ private fun rewardDescription(row: FocusStepRowUiModel, input: RepetitionInputSt
 /** The projected action decides execution. UI never derives completion from row position. */
 internal fun emitStepAction(context: Context, action: StepExecutionUiAction, actions: TodayActionSink) {
     when (action.kind) {
-        StepExecutionUiAction.Kind.TOGGLE -> actions.emit(TodayAction.toggleStep(action.stepId))
-        StepExecutionUiAction.Kind.SUBMIT_REPETITION -> actions.emit(TodayAction.submitRepetition(action.stepId))
-        StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> actions.emit(TodayAction.advanceStep(action.stepId))
+        StepExecutionUiAction.Kind.TOGGLE -> actions.emit(TodayAction.ToggleStep(action.stepId))
+        StepExecutionUiAction.Kind.SUBMIT_REPETITION -> actions.emit(TodayAction.SubmitRepetition(action.stepId))
+        StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> actions.emit(TodayAction.AdvanceStep(action.stepId))
         StepExecutionUiAction.Kind.TOGGLE_WITH_DELAY -> FlowDurationDialog.show(context,
             context.getString(R.string.flow_delay_prompt_title), action.proposedDelayMillis) {
-            actions.emit(TodayAction.toggleStep(action.stepId, it))
+            actions.emit(TodayAction.ToggleStep(action.stepId, it))
         }
         StepExecutionUiAction.Kind.NONE -> Unit
         else -> error("A normal-occurrence prototype cannot render a flow action: ${action.kind}")

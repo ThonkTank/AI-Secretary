@@ -162,14 +162,14 @@ public final class FocusCardView extends ViewGroup {
             ring.setPalette(model.palette);
             ring.bind(task.vessel);
             ring.setOnClickListener(task.harvestReady
-                    ? view -> events.emit(TodayAction.harvest(task.itemId())) : null);
+                    ? view -> events.emit(new TodayAction.Harvest(task.itemId())) : null);
         } else {
             taskDew.bind(false, false, model.palette, task.reward.resultXp);
             taskDew.setContentDescription(getContext().getString(
                     R.string.content_complete_task, task.title(), task.reward.resultXp));
             taskDew.setOnClickListener(view -> events.emit(task.terminalCondition()
-                    ? TodayAction.requestClose(task.taskId(), task.title())
-                    : TodayAction.completeOccurrence(task.itemId())));
+                    ? new TodayAction.RequestClose(task.taskId(), task.title())
+                    : new TodayAction.CompleteOccurrence(task.itemId())));
         }
 
         steps.bind(model);
@@ -185,14 +185,14 @@ public final class FocusCardView extends ViewGroup {
             style.shadow(primary, model.palette, 5, .7f);
         }
         primary.setOnClickListener(view -> events.emit(
-                TodayAction.completeRemaining(task.itemId())));
+                new TodayAction.CompleteRemaining(task.itemId())));
         primary.setVisibility(vessel && task.remainingSteps > 0 && task.allowBulkComplete
                 ? VISIBLE : GONE);
         later.setVisibility(task.allowDefer ? VISIBLE : GONE);
         later.bind(model.palette.hint, inline ? Color.TRANSPARENT : model.palette.dot);
         later.setOnClickListener(view -> {
             onDefer.run();
-            events.emit(TodayAction.defer(task.actionTarget));
+            events.emit(new TodayAction.Defer(task.actionTarget.item));
         });
         requestLayout();
     }
