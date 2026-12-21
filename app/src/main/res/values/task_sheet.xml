@@ -1,0 +1,33 @@
+<resources>
+    <string name="sheet_rhythm">Rhythmus</string>
+    <string name="sheet_steps">Schritte</string>
+    <string name="sheet_plan">Wochenplan</string>
+    <string name="sheet_add">＋ Schritt</string>
+    <string name="sheet_batch">Ein Schritt pro Zeile</string>
+    <string name="sheet_apply">hinzufügen</string>
+    <string name="sheet_done">fertig</string>
+    <string name="sheet_undo">rückgängig</string>
+    <string name="sheet_no_steps">Noch keine Schritte.</string>
+    <string name="sheet_week">pro Woche</string>
+    <string name="sheet_selected_week">in dieser Woche</string>
+    <string name="sheet_prev">Vorige Woche</string>
+    <string name="sheet_next">Nächste Woche</string>
+    <string name="sheet_interval">Gestrichelte Kreise folgen dem Intervall. Zum Ändern den Schrittnamen antippen.</string>
+    <string name="sheet_last_day">Mindestens ein Tag muss bleiben. Ziehe den Schritt auf einen anderen Tag.</string>
+    <string name="sheet_drag">Reihenfolge von %1$s ändern</string>
+    <string name="sheet_day">%1$s, %2$s</string>
+    <string name="sheet_once">1 Schritt</string>
+    <string name="sheet_minutes">%1$d Min.</string>
+    <string name="sheet_history">Rückblick</string>
+    <string name="sheet_four_weeks">letzte 4 Wochen</string>
+    <string name="sheet_one_week">letzte Woche</string>
+    <string name="sheet_history_missing">Rückblick zurzeit nicht verfügbar.</string>
+    <string name="sheet_history_empty">Keine geplanten Termine in diesem Zeitraum.</string>
+    <string name="sheet_history_explain">Gezählt werden Abschlüsse am geplanten Tag. Die laufende Woche ist ausgenommen.</string>
+    <string name="sheet_history_removed">Früherer Schritt</string>
+    <string name="sheet_days_done">%1$d/%2$d Tage vollständig</string>
+    <string name="sheet_steps_done">%1$d/%2$d Schritte</string>
+    <string name="sheet_finished">erledigt / geplant</string>
+    <string name="sheet_fraction">%1$d von %2$d</string>
+    <string name="sheet_collapse">einklappen</string>
+</resources>

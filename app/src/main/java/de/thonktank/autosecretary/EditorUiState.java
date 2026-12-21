@@ -151,6 +151,12 @@ public final class EditorUiState {
                 navigation.withExpandedStep(id), feedback, baseline);
     }
 
+    public EditorUiState startingBatch() {
+        return new EditorUiState(open, loading, saving, taskId, draft,
+                new TaskEditorNavigation(Page.SUMMARY, false, navigation.expandedStepId, true),
+                feedback, baseline);
+    }
+
     public EditorUiState withConflict(TaskEditorConflict value) {
         return new EditorUiState(open, false, false, taskId, draft, navigation,
                 TaskEditorFeedback.empty(), baseline, value);

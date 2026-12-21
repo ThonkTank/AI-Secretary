@@ -19,6 +19,7 @@ class TaskEditorComposeHarnessActivity : ComponentActivity(), TaskEditorComposeH
     var state: EditorUiState = EditorUiState.create()
         private set
     private var inputGeneration = 0L
+    private val edits = de.thonktank.autosecretary.editor.TaskEditorEdits()
     var palette: DayPalette = DayPalette.at(LocalTime.of(9, 40), DayPalette.Mode.LIGHT)
         private set
     var today: LocalDate = LocalDate.of(2026, 8, 23)
@@ -76,6 +77,7 @@ class TaskEditorComposeHarnessActivity : ComponentActivity(), TaskEditorComposeH
         today: LocalDate = this.today,
     ) {
         inputGeneration++
+        edits.clear()
         state = value
         this.palette = palette
         this.today = today
@@ -84,7 +86,7 @@ class TaskEditorComposeHarnessActivity : ComponentActivity(), TaskEditorComposeH
 
     override fun onAction(action: TaskEditorAction) {
         if (action !is TaskEditorAction.Input || action.generation != inputGeneration) return
-        val transition = TaskEditorStateReducer.reduce(state, action.event, today)
+        val transition = edits.reduce(state, action.event, today)
         state = transition.state
         when (transition.effect) {
             TaskEditorStateReducer.Effect.NONE -> Unit
@@ -106,7 +108,8 @@ class TaskEditorComposeHarnessActivity : ComponentActivity(), TaskEditorComposeH
     }
 
     private fun bind() {
-        editor.bind(TaskEditorScreenState(state, emptyList(), inputGeneration), palette, today, this)
+        editor.bind(TaskEditorScreenState(state, emptyList(), inputGeneration, null, null, edits.canUndo),
+            palette, today, this)
     }
 
     override fun onDestroy() {

@@ -147,6 +147,15 @@ public final class TaskEditorTextFormatter {
         return join(values);
     }
 
+    public String sheetStepMeta(EditorStepState step, boolean recurring) {
+        List<String> values = new ArrayList<>();
+        String amount = stepFormatter.format(step.prescription.amount, "");
+        if (!amount.isEmpty()) values.add(amount);
+        if (recurring && step.cadenceMode == StepCadenceMode.INTERVAL && step.intervalDays != null)
+            values.add(texts.text(R.string.rhythm_every_n_value, step.intervalDays));
+        return join(values);
+    }
+
     public String empty() { return texts.text(R.string.editor_summary_empty); }
     public String date(java.time.LocalDate value) { return date.format(value); }
 

@@ -86,6 +86,7 @@ class TaskEditorComposeHostView @JvmOverloads constructor(
                 onAction,
                 contentTopInset = with(density) { topInsetPx.toDp() },
                 contentBottomInset = with(density) { bottomInsetPx.toDp() },
+                sheet = screen,
             )
         }
     }

@@ -4,7 +4,6 @@ import de.thonktank.autosecretary.ScheduleCalculator;
 import de.thonktank.autosecretary.domain.model.*;
 
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -35,10 +34,7 @@ final class DueDatePlanner {
 
     private static boolean appliesOn(TaskStepTemplate template, LocalDate date, LocalDate anchor) {
         if (template.activationKind == StepActivationKind.FOLLOW_UP) return false;
-        if (!ScheduleCalculator.appliesOn(template.weekdayMask, date)) return false;
-        if (template.intervalDays == 0) return true;
-        long elapsed = ChronoUnit.DAYS.between(anchor, date);
-        return elapsed >= 0 && elapsed % template.intervalDays == 0;
+        return ScheduleCalculator.stepAppliesOn(template.weekdayMask, template.intervalDays, date, anchor);
     }
 
     /** Keep only collisions and the planning result, independent of the number of new dates. */

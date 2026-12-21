@@ -52,6 +52,7 @@ import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.EditorUiState
 import de.thonktank.autosecretary.R
 import de.thonktank.autosecretary.TaskEditorAction
+import de.thonktank.autosecretary.TaskEditorScreenState
 import de.thonktank.autosecretary.editor.TaskEditorStateReducer
 import de.thonktank.autosecretary.presentation.TaskEditorTextFormatter
 import de.thonktank.autosecretary.presentation.AndroidUiTextProvider
@@ -68,6 +69,7 @@ fun TaskEditorComposeScreen(
     contentTopInset: Dp = 0.dp,
     contentBottomInset: Dp = 0.dp,
     previewOnly: Boolean = false,
+    sheet: TaskEditorScreenState? = null,
 ) {
     if (!state.open || state.loading) return
     val context = LocalContext.current
@@ -99,17 +101,23 @@ fun TaskEditorComposeScreen(
                 .padding(top = contentTopInset, bottom = contentBottomInset)
                 .then(hiddenByPrompt),
         ) {
-            EditorHeader(state, palette, layout, onAction)
-            EditorPageViewport(
-                state = state,
-                palette = palette,
-                today = today,
-                layout = layout,
-                formatter = formatter,
-                onAction = onAction,
-                modifier = Modifier.weight(1f),
-            )
-            EditorFooter(state, palette, layout, onAction, previewOnly)
+            if (state.taskId != null && !previewOnly) {
+                androidx.compose.runtime.key(state.taskId, sheet?.inputGeneration) {
+                    TaskSheet(state, sheet, palette, today, layout, formatter, onAction)
+                }
+            } else {
+                EditorHeader(state, palette, layout, onAction)
+                EditorPageViewport(
+                    state = state,
+                    palette = palette,
+                    today = today,
+                    layout = layout,
+                    formatter = formatter,
+                    onAction = onAction,
+                    modifier = Modifier.weight(1f),
+                )
+                EditorFooter(state, palette, layout, onAction, previewOnly)
+            }
         }
         if (state.feedback.prompt != EditorUiState.Prompt.NONE) {
             EditorPrompt(state, palette, layout, onAction)
