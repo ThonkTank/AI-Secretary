@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -172,7 +173,7 @@ private fun CollapsedStep(
 }
 
 @Composable
-private fun MoveButton(
+internal fun MoveButton(
     @StringRes symbol: Int,
     description: String,
     palette: DayPalette,
@@ -218,6 +219,8 @@ internal fun EditorStepFields(
     requestInitialFocus: Boolean = false,
     multilineNote: Boolean = false,
     showQuestion: Boolean = true,
+    batch: Boolean = false,
+    allowedDays: Int = 0x7f,
     onChange: (EditorStepChange) -> Unit,
 ) {
     val titleError = issues.contains(ValidationIssue.step(ValidationIssue.Field.STEP_TITLE, step.id))
@@ -240,7 +243,9 @@ internal fun EditorStepFields(
         value = step.text,
         onValueChange = { onChange(EditorStepChange.title(it)) },
         palette = palette,
-        modifier = Modifier.fillMaxWidth().padding(top = if (showQuestion) 22.dp else 8.dp).height(48.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = if (showQuestion) 22.dp else 8.dp)
+            .then(if (batch) Modifier else Modifier.heightIn(min = 48.dp)),
+        multiline = batch,
         hint = stringResource(R.string.step_name_hint),
         error = titleError,
         focusRequester = titleFocus,
@@ -250,7 +255,7 @@ internal fun EditorStepFields(
         ErrorText(R.string.err_step_empty, palette)
     }
     if (showCadence) {
-        StepCadence(step, palette, layout, issues, onChange)
+        StepCadence(step, palette, layout, issues, allowedDays, !showQuestion, onChange)
     }
     Label(R.string.step_amount_label, palette, Modifier.padding(top = 24.dp, bottom = 10.dp))
     ChipFlow {
@@ -315,6 +320,8 @@ private fun StepCadence(
     palette: DayPalette,
     layout: EditorLayout,
     issues: Set<ValidationIssue>,
+    allowedDays: Int,
+    narrowChips: Boolean,
     onChange: (EditorStepChange) -> Unit,
 ) {
     Label(R.string.editor_label_tage_frage, palette, Modifier.padding(top = 24.dp, bottom = 10.dp))
@@ -328,6 +335,8 @@ private fun StepCadence(
     when (step.cadenceMode) {
         StepCadenceMode.WEEKDAYS -> WeekdayPicker(
             mask = step.weekdayMask,
+            allowed = allowedDays,
+            narrowChips = narrowChips,
             columns = layout.weekdayColumns,
             palette = palette,
             modifier = Modifier.padding(top = 14.dp),

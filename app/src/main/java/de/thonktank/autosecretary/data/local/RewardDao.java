@@ -12,6 +12,24 @@ import java.util.List;
 
 @Dao
 public interface RewardDao {
+    class PlannedEntry {
+        public String scheduledOn, slot, stepOwner, label;
+        public boolean done;
+    }
+
+    // Keep a single row per planned slot/owner even when carry-forward copies exist.
+    // RESOLVED alone includes partial results. Only a completed step counts here.
+    @Query("SELECT b.scheduledOn, b.slot, CASE WHEN b.kind='STEP' THEN b.ownerId END AS stepOwner, "
+            + "(SELECT s.text FROM occurrence_steps s WHERE s.occurrenceId=b.occurrenceId "
+            + "AND s.comboOwnerId=b.ownerId ORDER BY s.position LIMIT 1) AS label, "
+            + "CASE WHEN b.kind='TASK' THEN o.completedOn=b.scheduledOn ELSE "
+            + "b.resolvedOn=b.scheduledOn AND EXISTS (SELECT 1 FROM occurrence_steps s "
+            + "WHERE s.occurrenceId=b.occurrenceId AND s.comboOwnerId=b.ownerId AND s.done=1) END AS done "
+            + "FROM combo_obligations b JOIN occurrences o ON o.id=b.occurrenceId "
+            + "WHERE b.taskId=:task AND b.scheduledOn>=:start AND b.scheduledOn<:endExclusive "
+            + "AND b.kind IN ('TASK','STEP') ORDER BY b.scheduledOn, b.slot, b.ownerId")
+    List<PlannedEntry> taskHistory(String task, String start, String endExclusive);
+
     @Insert(onConflict = OnConflictStrategy.REPLACE) void putStats(StatsEntity stats);
     @Query("SELECT * FROM stats WHERE id = 1") StatsEntity stats();
     @Insert void insertCombos(List<ComboEntity> accounts);

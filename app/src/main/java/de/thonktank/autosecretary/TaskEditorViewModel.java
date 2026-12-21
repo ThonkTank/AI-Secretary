@@ -16,6 +16,9 @@ import de.thonktank.autosecretary.domain.model.TaskId;
 import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.usecase.CatalogUseCases;
 import de.thonktank.autosecretary.editor.TaskEditorStateReducer;
+import de.thonktank.autosecretary.editor.TaskEditorEdits;
+import de.thonktank.autosecretary.domain.model.TaskCalendar;
+import de.thonktank.autosecretary.domain.usecase.LoadTaskHistory;
 import de.thonktank.autosecretary.infrastructure.AppLogger;
 import de.thonktank.autosecretary.presentation.UiTextProvider;
 
@@ -50,6 +53,7 @@ public final class TaskEditorViewModel extends ViewModel {
     private final Object lock = new Object();
     private final Object actionLock = new Object();
     private TaskEditorScreenState current;
+    private final TaskEditorEdits edits = new TaskEditorEdits();
     private long openGeneration;
     private final File sessionDirectory;
     private TaskEditorSessionStore session;
@@ -112,6 +116,8 @@ public final class TaskEditorViewModel extends ViewModel {
                 recovered.schedule(editor);
                 recovered.checkpoint();
             }
+            SheetData sheet = editor.open && !editor.loading && editor.taskId != null
+                    ? loadSheet(TaskId.of(editor.taskId), null) : null;
             synchronized (actionLock) {
                 synchronized (lock) {
                     if (generation != openGeneration) {
@@ -120,7 +126,9 @@ public final class TaskEditorViewModel extends ViewModel {
                     }
                     session = committed ? null : recovered;
                     creationRequest = receipt;
-                    current = current.withContent(editor, openGeneration);
+                    current = sheet == null ? current.withContent(editor, openGeneration)
+                            : new TaskEditorScreenState(editor, current.requests, generation,
+                                    sheet.calendar, sheet.history, false);
                     rememberReference();
                     state.setValue(current);
                 }
@@ -162,7 +170,7 @@ public final class TaskEditorViewModel extends ViewModel {
         synchronized (lock) {
             if (input.generation != openGeneration) return;
             TaskEditorStateReducer.Transition next =
-                    TaskEditorStateReducer.reduce(current.content, input.event, clock.today());
+                    edits.reduce(current.content, input.event, clock.today());
             switch (next.effect) {
                 case SAVE -> persistDraft(next.state);
                 case DELETE -> delete(next.state.taskId);
@@ -214,13 +222,43 @@ public final class TaskEditorViewModel extends ViewModel {
                 EditorUiState loaded = EditorUiState.edit(details);
                 if (addStep) loaded = TaskEditorStateReducer.addStep(loaded);
                 else if (stepId != null) loaded = TaskEditorStateReducer.expandStep(loaded, stepId);
+                var sheet = loadSheet(details.task.id, details.task.calendar);
                 finish(key);
-                publishIfCurrent(generation, loaded);
+                synchronized (lock) {
+                    if (generation != openGeneration) return;
+                    current = new TaskEditorScreenState(loaded, current.requests, generation,
+                            sheet.calendar, sheet.history, false);
+                    persistContent();
+                    state.setValue(current);
+                }
             } catch (RuntimeException error) {
                 finish(key);
                 failLoad(generation, texts.text(R.string.error_editor_load), error);
             }
         });
+    }
+
+    private static final class SheetData {
+        final TaskCalendar calendar;
+        final LoadTaskHistory.History history;
+
+        SheetData(TaskCalendar calendar, LoadTaskHistory.History history) {
+            this.calendar = calendar;
+            this.history = history;
+        }
+    }
+
+    private SheetData loadSheet(TaskId id, TaskCalendar calendar) {
+        try {
+            if (calendar == null) {
+                var item = catalog.loadTaskCatalog.find(id);
+                if (item != null) calendar = item.task.calendar;
+            }
+            return new SheetData(calendar, catalog.loadTaskHistory.load(id, clock.today()));
+        } catch (RuntimeException error) {
+            logger.error("TaskEditorViewModel", "Unable to load the task history", error);
+            return new SheetData(calendar, null);
+        }
     }
 
     private void dismiss() {
@@ -322,7 +360,8 @@ public final class TaskEditorViewModel extends ViewModel {
     private void publishIfCurrent(long generation, EditorUiState value) {
         synchronized (lock) {
             if (generation != openGeneration) return;
-            current = current.withContent(value, openGeneration);
+            if (value.conflict != null) edits.clear();
+            current = current.edited(value, openGeneration, edits.getCanUndo());
             persistContent();
             state.setValue(current);
         }
@@ -330,7 +369,7 @@ public final class TaskEditorViewModel extends ViewModel {
 
     private void setContent(EditorUiState value) {
         synchronized (lock) {
-            current = current.withContent(value, openGeneration);
+            current = current.edited(value, openGeneration, edits.getCanUndo());
             persistContent();
             state.setValue(current);
         }
@@ -390,6 +429,7 @@ public final class TaskEditorViewModel extends ViewModel {
     }
 
     private void endSession() {
+        edits.clear();
         if (session != null) {
             TaskEditorSessionStore finished = session;
             worker.execute(() -> discard(finished));

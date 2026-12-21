@@ -2,6 +2,7 @@ package de.thonktank.autosecretary.editor
 
 import de.thonktank.autosecretary.EditorStepState
 import de.thonktank.autosecretary.EditorUiState
+import de.thonktank.autosecretary.StepCadenceMode
 import de.thonktank.autosecretary.TaskEditorAction
 import de.thonktank.autosecretary.TaskEditorValidator
 import de.thonktank.autosecretary.ValidationIssue
@@ -59,6 +60,26 @@ object TaskEditorStateReducer {
             }
         }
 
+        if (state.navigation.addingSteps) {
+            val id = state.navigation.expandedStepId
+            if (intent == TaskEditorAction.Intent.BACK ||
+                (action is TaskEditorAction.StepRemoved && action.stepId == id)) {
+                val index = state.draft.steps.indexOfFirst { it.id == id }
+                if (intent != TaskEditorAction.Intent.BACK || state.draft.steps.getOrNull(index)?.text.isNullOrBlank())
+                    return emitted(removeStep(state, index), today)
+            }
+            if (intent == TaskEditorAction.Intent.APPLY_STEP_DETAIL || intent == TaskEditorAction.Intent.SAVE ||
+                intent == TaskEditorAction.Intent.BACK || action is TaskEditorAction.StepExpanded ||
+                action is TaskEditorAction.Navigate || action is TaskEditorAction.StepRemoved ||
+                action is TaskEditorAction.StepMoved || action is TaskEditorAction.StepDay) {
+                val checked = applyStepDetail(state, TaskEditorValidator().issues(state, today))
+                if (checked.navigation.addingSteps) return emitted(checked, today)
+                val added = splitBatch(checked, id)
+                if (intent == TaskEditorAction.Intent.APPLY_STEP_DETAIL || intent == TaskEditorAction.Intent.BACK)
+                    return emitted(added, today)
+                return reduce(added, action, today)
+            }
+        }
         val draft = state.draft
         val next = when (action) {
             is TaskEditorAction.Title -> updateTitle(state, action.value)
@@ -73,7 +94,7 @@ object TaskEditorStateReducer {
                 toggleTime(state, action.value) else state.withDraft(draft.copy(slot = action.value.slot))
             is TaskEditorAction.DeadlineSelected -> if (draft.recurrence == Recurrence.ONCE)
                 updateDeadline(state, action.value) else state
-            is TaskEditorAction.BoundKindSelected -> if (draft.recurrence != Recurrence.ONCE)
+            is TaskEditorAction.BoundKindSelected -> if (draft.recurrence != Recurrence.ONCE && draft.boundKind != action.value)
                 updateBoundKind(state, action.value, today) else state
             is TaskEditorAction.BoundDateChanged -> if (draft.boundKind == TaskBoundKind.UNTIL_DATE)
                 updateBound(state, action.value, null, null) else state
@@ -86,10 +107,21 @@ object TaskEditorStateReducer {
                 val index = draft.steps.indexOfFirst { it.id == action.stepId }
                 if (index < 0) state else {
                     val previous = draft.steps[index]
-                    val updated = action.change.apply(previous)
+                    val changed = action.change.apply(previous)
+                    val updated = if (state.taskId != null && draft.recurrence == Recurrence.WEEKDAYS &&
+                        draft.weekdayMask != 0 && changed.cadenceMode == StepCadenceMode.WEEKDAYS &&
+                        changed.weekdayMask and draft.weekdayMask == 0) {
+                        when {
+                            previous.cadenceMode != StepCadenceMode.WEEKDAYS ->
+                                changed.withWeekdayMask(Integer.lowestOneBit(draft.weekdayMask))
+                            previous.weekdayMask and draft.weekdayMask != 0 -> previous
+                            else -> changed
+                        }
+                    } else changed
                     if (updated == previous) state else updateStep(state, index, updated)
                 }
             }
+            is TaskEditorAction.StepDay -> editDay(state, action)
             is TaskEditorAction.StepMoved -> moveStepById(state, action)
             is TaskEditorAction.StepExpanded -> if (action.stepId == null || draft.steps.any { it.id == action.stepId })
                 expandStep(state, action.stepId) else state
@@ -99,6 +131,9 @@ object TaskEditorStateReducer {
             is TaskEditorAction.Command -> when (action.intent) {
                 TaskEditorAction.Intent.CUSTOM_DURATION -> updateDuration(state, draft.estimatedMinutes ?: 20)
                 TaskEditorAction.Intent.ADD_STEP -> addStep(state)
+                TaskEditorAction.Intent.BEGIN_BATCH -> if (state.taskId != null && !state.navigation.addingSteps)
+                    addStep(state).startingBatch() else state
+                TaskEditorAction.Intent.UNDO -> state // The session owns the undo stack.
                 TaskEditorAction.Intent.ADVANCE -> advance(state, TaskEditorValidator().issues(state, today))
                 TaskEditorAction.Intent.APPLY_STEP_DETAIL -> applyStepDetail(state, TaskEditorValidator().issues(state, today))
                 TaskEditorAction.Intent.PREVIOUS -> previous(state)
@@ -146,6 +181,42 @@ object TaskEditorStateReducer {
             EditorUiState.Page.SUMMARY -> EditorUiState.Page.STEPS
         }
         return navigate(state, if (state.navigation.returnToSummary) EditorUiState.Page.SUMMARY else target, false)
+    }
+
+    private fun splitBatch(state: EditorUiState, id: String): EditorUiState {
+        val draft = state.draft
+        val index = draft.steps.indexOfFirst { it.id == id }
+        val source = draft.steps.getOrNull(index) ?: return state
+        var next = draft.nextDraftIdentity
+        val additions = source.text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }
+            .mapIndexed { i, name ->
+                EditorStepState(if (i == 0) id else EditorStepState.blank(next++).id, name,
+                    source.cadenceMode, source.weekdayMask, source.intervalDays,
+                    source.prescription, source.note, source.activationKind)
+            }.toList()
+        val steps = draft.steps.toMutableList()
+        steps.removeAt(index)
+        steps.addAll(index, additions)
+        return state.withDraft(draft.copy(steps = steps, nextDraftIdentity = next))
+    }
+
+    private fun editDay(state: EditorUiState, action: TaskEditorAction.StepDay): EditorUiState {
+        val draft = state.draft
+        val index = draft.steps.indexOfFirst { it.id == action.stepId }
+        val step = draft.steps.getOrNull(index) ?: return state
+        if (draft.recurrence == Recurrence.ONCE || step.cadenceMode == StepCadenceMode.INTERVAL) return state
+        val allowed = if (draft.recurrence == Recurrence.WEEKDAYS) draft.weekdayMask else 0x7f
+        val mask = if (step.cadenceMode == StepCadenceMode.ALWAYS) allowed else step.weekdayMask
+        val target = 1 shl action.target.ordinal
+        if (allowed and target == 0) return state
+        val next = action.source?.let {
+            val source = 1 shl it.ordinal
+            if (mask and allowed and source == 0 || mask and target != 0) return state
+            (mask xor source) or target
+        } ?: (mask xor target)
+        if (next and allowed == 0) return state
+        return updateStep(state, index, if (next == 0x7f) step.withCadenceMode(StepCadenceMode.ALWAYS)
+            else step.withWeekdayMask(next))
     }
 
     private fun moveStepById(state: EditorUiState, action: TaskEditorAction.StepMoved): EditorUiState {

@@ -722,6 +722,16 @@ noch ausstehende native Datumsauswahl die neue Sitzung nicht verändern. Diese t
 Kennung verändert das gespeicherte Bundleformat nicht. Fokus, Scrollposition, Fenster und
 Animationen gehören weiter zur Darstellung.
 
+Für bestehende Normalaufgaben bündelt `TaskSheet` die Felder, Schrittliste und Wochenvorschau.
+Neuanlage und Assistentenvorschau behalten den Wizard. `TaskWeek` zählt je fälligem Termin
+die passenden Schritte. Das Intervall einer Vorlage folgt auch nach Änderungen dem gespeicherten
+Kalenderanker. Die Mehrfacheingabe bleibt bis zur Übernahme als ein aufklappbarer Entwurf
+erhalten. `TaskEditorEdits` merkt sich bis zu 40 Änderungen in der laufenden Sitzung.
+Der Rückblick liest beim Öffnen die echten Plantermine aus `combo_obligations` für die vier
+vorangegangenen Montag-bis-Sonntag-Wochen. `LoadTaskHistory` zählt am Fälligkeitstag erledigte
+Schritte und für schrittlose Termine den Aufgabenabschluss. Die Auswertung bleibt beim Bearbeiten
+gleich und wird beim erneuten Öffnen frisch geladen.
+
 Schrittfelder melden `EditorStepChange` mit der tatsächlich geänderten Eigenschaft. Mengen,
 Pausen und Wochentage werden aus dem aktuellen Schritt zusammengesetzt; verspätete Eingaben
 einer abgewählten Mengenart wirken nicht. Aufgaben-Schrittaktionen adressieren stabile IDs

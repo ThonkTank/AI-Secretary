@@ -61,6 +61,31 @@ public final class TaskEditorFeatureRobolectricTest {
 
     @After public void tearDown() { database.close(); }
 
+    @Test public void taskHistoryUsesFrozenLabelsAndClosedWeeksAndRejectsPartialResults() {
+        var exercise = de.thonktank.autosecretary.testing.StepTestFixtures.definition(
+                null, 0, "Dehnen", 0, StepAmount.setsReps(2, 5), "");
+        var task = app.catalog.definitions.create(definition("Training", Recurrence.DAILY, 0,
+                TaskBoundKind.FOREVER, null, List.of(exercise)));
+        app.today.materializeDue.execute();
+        var occurrence = repository.today.openOccurrence(task);
+        var step = repository.steps.occurrenceSteps(occurrence.id).get(0);
+        app.today.steps.recordRepetitionResult(step.id, 5);
+        var query = app.catalog.loadTaskHistory;
+        assertEquals(0, query.load(task, TODAY).fourWeeks.steps.planned);
+        var partial = query.load(task, TODAY.plusWeeks(1)).lastWeek;
+        assertEquals(1, partial.steps.planned);
+        assertEquals(0, partial.steps.done);
+        assertEquals(0, partial.days.done);
+        app.today.steps.recordRepetitionResult(step.id, 5);
+        app.catalog.definitions.update(task, TaskDefinition.basic("Training", TaskSlot.MORNING,
+                Recurrence.DAILY, 1, 0, List.of()));
+        var complete = query.load(task, TODAY.plusWeeks(1)).lastWeek;
+        assertEquals(1, complete.days.done);
+        assertEquals(1, complete.weekdays.get(0).done);
+        assertEquals("Dehnen", complete.byStep.get(0).label);
+        assertEquals(0, query.load(task, TODAY.plusWeeks(5)).fourWeeks.days.planned);
+    }
+
     @Test public void editingStepsWritesOnlyTheChangedAddedAndRemovedTemplates() {
         var definitions = app.catalog.definitions;
         TaskId id = definitions.create(TaskDefinition.basic("Liste", TaskSlot.MORNING, Recurrence.DAILY,

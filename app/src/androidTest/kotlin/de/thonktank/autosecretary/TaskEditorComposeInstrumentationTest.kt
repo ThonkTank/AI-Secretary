@@ -75,8 +75,8 @@ class TaskEditorComposeInstrumentationTest {
     }
 
     @Test
-    fun everySummaryChangeRowPublishesItsDeclaredReturnTarget() {
-        val summary = taskEditorComposeEditReferenceState().withPage(EditorUiState.Page.SUMMARY, false)
+    fun summaryRowsRemainAvailableInTheCreationWizard() {
+        val summary = taskEditorComposeReferenceState().withPage(EditorUiState.Page.SUMMARY, false)
         val targets = listOf(
             "Titel" to EditorUiState.Page.TITLE,
             "Rhythmus" to EditorUiState.Page.SCHEDULE,
@@ -89,16 +89,34 @@ class TaskEditorComposeInstrumentationTest {
         for ((label, target) in targets) {
             val previous = state()
             render(summary)
-            // The outgoing page is still composed during AnimatedContent's transition.
-            if (previous.navigation.page != EditorUiState.Page.SUMMARY) {
-                ui.gone(By.res(pageTag(previous)))
-            }
+            if (previous.navigation.page != EditorUiState.Page.SUMMARY) ui.gone(By.res(pageTag(previous)))
             ui.find(By.res(pageTag(summary)))
             ui.click(By.descContains(label), scroll())
             ui.await("summary return target $label") {
                 it.state.navigation.page == target && it.state.navigation.returnToSummary
             }
         }
+    }
+
+    @Test
+    fun existingTaskUsesOneSheetAndMovesOnlyTheDraggedDay() {
+        val fixture = taskEditorComposeEditReferenceState()
+        val step = fixture.draft.steps.first().withWeekdayMask(9)
+        render(TaskEditorStateReducer.updateStep(fixture, 0, step).withPage(EditorUiState.Page.SUMMARY, false))
+        val start = ui.find(By.res("sheet:step-1:0")).visibleBounds
+        val end = ui.find(By.res("sheet:step-1:1")).visibleBounds
+        ui.pointer(start.exactCenterX(), start.exactCenterY(), { end.exactCenterX() to end.exactCenterY() })
+        ui.await("Monday moved, Thursday retained") { it.state.draft.steps.first().weekdayMask == 10 }
+        ui.click(By.text("rückgängig"))
+        ui.await("day restored") { it.state.draft.steps.first().weekdayMask == 9 }
+        ui.click(By.res("sheet:step-1:4"))
+        ui.await("Friday added") { it.state.draft.steps.first().weekdayMask == 25 }
+        ui.click(By.res("task-editor:details"))
+        ui.find(By.res("task:title"), scroll())
+        ui.click(By.res("task-editor:details"))
+        ui.find(By.res("task-editor:history"), scroll())
+        ui.click(By.text("Speichern"))
+        ui.await("sheet saved once") { it.saveCount == 1 }
     }
 
     @Test
@@ -203,7 +221,10 @@ class TaskEditorComposeInstrumentationTest {
         assertDisabled("task-editor:primary", "Bitte kurz warten …")
         assertEquals(1, ui.read { it.saveCount })
         render(taskEditorComposeEditReferenceState().withPage(EditorUiState.Page.SUMMARY, false))
-        ui.click(By.text("Löschen"))
+        ui.click(By.res("task-editor:details"))
+        ui.find(By.res("task:title"))
+        ui.click(By.res("task-editor:delete").enabled(true))
+        ui.await("delete confirmation") { it.state.feedback.prompt == EditorUiState.Prompt.DELETE }
         ui.find(By.res("task-editor:prompt"))
         ui.click(By.res("task-editor:prompt-confirm").enabled(true))
         ui.await("delete") {
@@ -257,6 +278,7 @@ class TaskEditorComposeInstrumentationTest {
     private fun scroll(): BySelector {
         val state = state()
         return if (state.conflict != null) By.res("task-editor:conflict")
+        else if (state.taskId != null) By.res("task-editor:sheet")
         else By.res(pageTag(state))
     }
     private fun hideKeyboard() {

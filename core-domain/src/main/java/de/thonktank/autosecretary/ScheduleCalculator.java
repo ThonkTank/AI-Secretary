@@ -2,6 +2,7 @@ package de.thonktank.autosecretary;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 
 import de.thonktank.autosecretary.domain.model.Recurrence;
 import de.thonktank.autosecretary.domain.model.TaskCalendar;
@@ -40,6 +41,13 @@ public final class ScheduleCalculator {
         if (weekdayMask == 0) return true;
         int bit = 1 << (date.getDayOfWeek().getValue() - DayOfWeek.MONDAY.getValue());
         return (weekdayMask & bit) != 0;
+    }
+    /** Interval steps are phased from the original calendar anchor, even after an edit. */
+    public static boolean stepAppliesOn(int weekdayMask, int intervalDays, LocalDate date, LocalDate anchor) {
+        if (!appliesOn(weekdayMask, date)) return false;
+        if (intervalDays == 0) return true;
+        long elapsed = ChronoUnit.DAYS.between(anchor, date);
+        return elapsed >= 0 && elapsed % intervalDays == 0;
     }
     public static boolean withinBound(TaskCalendar task, LocalDate date) {
         if (date == null) return false;

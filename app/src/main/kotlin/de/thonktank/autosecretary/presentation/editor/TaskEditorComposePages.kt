@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -74,21 +75,22 @@ internal fun EditorPageContent(
 }
 
 @Composable
-private fun EditorTitlePage(
+internal fun EditorTitlePage(
     state: EditorUiState,
     palette: DayPalette,
     today: LocalDate,
     onAction: (TaskEditorAction) -> Unit,
+    inline: Boolean = false,
 ) {
     val titleError = state.hasIssue(ValidationIssue.Field.TITLE)
     val titleFocus = remember { FocusRequester() }
     LaunchedEffect(titleError) { if (titleError) titleFocus.requestFocus() }
-    Question(R.string.editor_frage_titel, palette)
+    if (!inline) Question(R.string.editor_frage_titel, palette)
     EditorInput(
         value = state.draft.title,
         onValueChange = { onAction(TaskEditorAction.title(Utf16.prefix(it, TaskTitle.MAX_LENGTH))) },
         palette = palette,
-        modifier = Modifier.fillMaxWidth().padding(top = 20.dp).height(52.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = if (inline) 0.dp else 20.dp).heightIn(min = 52.dp),
         hint = stringResource(R.string.field_title_hint),
         error = titleError,
         textSize = 25,
@@ -113,11 +115,11 @@ private fun EditorTitlePage(
         multiline = true,
         tag = "task:note",
     )
-    BoundOrDeadline(state, palette, today, onAction)
+    if (!inline) BoundOrDeadline(state, palette, today, onAction)
 }
 
 @Composable
-private fun BoundOrDeadline(
+internal fun BoundOrDeadline(
     state: EditorUiState,
     palette: DayPalette,
     today: LocalDate,
@@ -183,7 +185,8 @@ private fun BoundOrDeadline(
         state.draft.boundKind == TaskBoundKind.FOR_WEEKS && state.draft.recurrence != Recurrence.ONCE -> {
             val weeks = state.draft.boundWeeks?.coerceAtLeast(1) ?: 1
             ValueLeaf(
-                stringResource(R.string.bound_weeks_value, weeks, today.plusWeeks(weeks.toLong()).formatGerman()),
+                stringResource(R.string.bound_weeks_value, weeks,
+                    (state.draft.boundUntilOn ?: today.plusWeeks(weeks.toLong())).formatGerman()),
                 palette,
             ) {
                 pickNumber(context, weeks) {
@@ -222,17 +225,19 @@ private fun ValueLeaf(text: String, palette: DayPalette, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EditorSchedulePage(
+internal fun EditorSchedulePage(
     state: EditorUiState,
     palette: DayPalette,
     layout: EditorLayout,
     onAction: (TaskEditorAction) -> Unit,
+    inline: Boolean = false,
 ) {
-    Question(R.string.editor_frage_rhythmus, palette)
-    ChipFlow(Modifier.padding(top = 24.dp)) {
+    if (inline) Label(R.string.sheet_rhythm, palette, Modifier.padding(top = 18.dp))
+    else Question(R.string.editor_frage_rhythmus, palette)
+    ChipFlow(Modifier.padding(top = if (inline) 8.dp else 24.dp)) {
         recurrenceChoices.forEach { (label, value) ->
             EditorChip(label, state.draft.recurrence == value, palette) {
-                onAction(TaskEditorAction.recurrence(value))
+                if (state.draft.recurrence != value) onAction(TaskEditorAction.recurrence(value))
             }
         }
     }
@@ -241,6 +246,7 @@ private fun EditorSchedulePage(
             WeekdayPicker(
                 mask = state.draft.weekdayMask,
                 columns = layout.weekdayColumns,
+                narrowChips = inline,
                 palette = palette,
                 modifier = Modifier.padding(top = 14.dp),
             ) {
@@ -439,6 +445,8 @@ internal fun WeekdayPicker(
     columns: Int,
     palette: DayPalette,
     modifier: Modifier = Modifier,
+    allowed: Int = 0x7f,
+    narrowChips: Boolean = false,
     onToggle: (Int) -> Unit,
 ) {
     val labels = listOf(
@@ -455,6 +463,8 @@ internal fun WeekdayPicker(
                         selected = mask and (1 shl index) != 0,
                         palette = palette,
                         onClick = { onToggle(1 shl index) },
+                        horizontalPadding = if (narrowChips) 2.dp else 16.dp,
+                        enabled = allowed and (1 shl index) != 0,
                         modifier = Modifier.weight(1f),
                     )
                 }

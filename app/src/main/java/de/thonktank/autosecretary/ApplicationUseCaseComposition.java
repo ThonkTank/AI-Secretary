@@ -39,6 +39,7 @@ import de.thonktank.autosecretary.domain.usecase.LoadFlowGraph;
 import de.thonktank.autosecretary.domain.usecase.LoadFlowRuns;
 import de.thonktank.autosecretary.domain.usecase.LoadGraphFlowSheets;
 import de.thonktank.autosecretary.domain.usecase.LoadTaskCatalog;
+import de.thonktank.autosecretary.domain.usecase.LoadTaskHistory;
 import de.thonktank.autosecretary.domain.usecase.MaterializeDueOccurrences;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayItem;
 import de.thonktank.autosecretary.domain.usecase.MoveTodayStep;
@@ -112,6 +113,7 @@ final class ApplicationUseCaseComposition {
         var receipts = new RoomTaskWriteReceipts(database.catalog());
         catalog = new CatalogUseCases(taskDefinitions,
                 loadTaskCatalog,
+                new LoadTaskHistory(rewardRepository::taskHistory),
                 new MoveScheduleEntry(catalogRepository, occurrenceRepository, transactions),
                 new TransferTaskSteps(catalogRepository::findTask, new RoomStepTransferRepository(database),
                         rewardRepository, transactions),

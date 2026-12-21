@@ -2,6 +2,7 @@ package de.thonktank.autosecretary;
 
 import androidx.annotation.Nullable;
 import java.time.LocalDate;
+import java.time.DayOfWeek;
 import java.util.Objects;
 import de.thonktank.autosecretary.domain.model.MissedOccurrenceMode;
 import de.thonktank.autosecretary.domain.model.Recurrence;
@@ -41,7 +42,7 @@ public abstract class TaskEditorAction {
     }
 
     public enum Intent {
-        CUSTOM_DURATION, ADD_STEP, ADVANCE, BACK, PREVIOUS, APPLY_STEP_DETAIL,
+        CUSTOM_DURATION, ADD_STEP, BEGIN_BATCH, UNDO, ADVANCE, BACK, PREVIOUS, APPLY_STEP_DETAIL,
         REQUEST_CLOSE, REQUEST_DELETE, CANCEL_PROMPT, CLOSE_CONFLICT, SAVE
     }
     public static final class Command extends TaskEditorAction {
@@ -134,6 +135,17 @@ public abstract class TaskEditorAction {
             this.stepId = requiredText(stepId); this.change = Objects.requireNonNull(change);
         }
     }
+    /** A null source toggles the target. A drag moves one assignment atomically. */
+    public static final class StepDay extends TaskEditorAction {
+        public final String stepId;
+        @Nullable public final DayOfWeek source;
+        public final DayOfWeek target;
+        private StepDay(String stepId, DayOfWeek source, DayOfWeek target) {
+            this.stepId = requiredText(stepId);
+            this.source = source;
+            this.target = Objects.requireNonNull(target);
+        }
+    }
     public static final class StepMoved extends TaskEditorAction {
         public final String stepId;
         public final String anchorId;
@@ -193,6 +205,11 @@ public abstract class TaskEditorAction {
     public static TaskEditorAction chooseConflict(TaskEditConflict.Field field, boolean mine) { return new ConflictChoice(field, mine); }
     public static TaskEditorAction customDuration() { return new Command(Intent.CUSTOM_DURATION); }
     public static TaskEditorAction addStep() { return new Command(Intent.ADD_STEP); }
+    public static TaskEditorAction beginBatch() { return new Command(Intent.BEGIN_BATCH); }
+    public static TaskEditorAction undo() { return new Command(Intent.UNDO); }
+    public static TaskEditorAction stepDay(String id, @Nullable DayOfWeek source, DayOfWeek target) {
+        return new StepDay(id, source, target);
+    }
     public static TaskEditorAction advance() { return new Command(Intent.ADVANCE); }
     public static TaskEditorAction back() { return new Command(Intent.BACK); }
     public static TaskEditorAction previous() { return new Command(Intent.PREVIOUS); }

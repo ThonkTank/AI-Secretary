@@ -17,6 +17,7 @@ import de.thonktank.autosecretary.domain.model.TaskSlot;
 import de.thonktank.autosecretary.domain.repository.ComboDecayRepository;
 import de.thonktank.autosecretary.domain.repository.RewardRepository;
 import de.thonktank.autosecretary.domain.repository.StepRewardTransfer;
+import de.thonktank.autosecretary.domain.usecase.LoadTaskHistory;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -35,6 +36,15 @@ public final class RoomRewardRepository implements RewardRepository, StepRewardT
     private final RoomIdQueries idQueries;
     private final RoomIdQueries runOwnerQueries;
     private final TaskEntityMapper mapper = new TaskEntityMapper();
+
+    public List<LoadTaskHistory.Entry> taskHistory(TaskId task, LocalDate start, LocalDate endExclusive) {
+        var result = new ArrayList<LoadTaskHistory.Entry>();
+        for (var row : dao.taskHistory(task.value, start.toString(), endExclusive.toString())) {
+            result.add(new LoadTaskHistory.Entry(LocalDate.parse(row.scheduledOn), row.slot,
+                    row.stepOwner, row.label, row.done));
+        }
+        return result;
+    }
 
     public RoomRewardRepository(AppDatabase database) {
         this.database = database;
