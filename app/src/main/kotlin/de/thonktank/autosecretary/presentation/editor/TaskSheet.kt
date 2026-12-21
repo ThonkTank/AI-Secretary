@@ -67,7 +67,13 @@ internal fun ColumnScope.TaskSheet(
     Row(frame, verticalAlignment = Alignment.CenterVertically) {
         EditorButton(stringResource(R.string.editor_cancel), palette, { onAction(TaskEditorAction.requestClose()) })
         Spacer(Modifier.weight(1f))
-        EditorText(stringResource(R.string.editor_ctx_edit), Color.argb(palette.muted), 18, italic = true)
+        if (details) {
+            EditorButton(stringResource(R.string.action_delete), palette,
+                { onAction(TaskEditorAction.requestDelete()) },
+                Modifier.testTag("task-editor:delete"), destructive = true, enabled = !state.saving)
+        } else {
+            EditorText(stringResource(R.string.editor_ctx_edit), Color.argb(palette.muted), 18, italic = true)
+        }
     }
     Column(
         frame.weight(1f).onGloballyPositioned {
@@ -109,9 +115,7 @@ internal fun ColumnScope.TaskSheet(
                     EditorTitlePage(state, palette, today, onAction, inline = true)
                     EditorSchedulePage(state, palette, layout, onAction, inline = true)
                     BoundOrDeadline(state, palette, today, onAction)
-                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        EditorButton(stringResource(R.string.action_delete), palette,
-                            { onAction(TaskEditorAction.requestDelete()) }, destructive = true)
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
                         EditorButton(stringResource(R.string.sheet_done), palette, summary, primary = true)
                     }
                 }
