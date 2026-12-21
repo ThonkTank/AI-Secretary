@@ -1,5 +1,12 @@
 package de.thonktank.autosecretary
 
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import de.thonktank.autosecretary.domain.repository.ComboPolicySource
+import java.time.LocalDate
+import java.time.LocalTime
+import de.thonktank.autosecretary.domain.model.FlowGraphBaseline
+import de.thonktank.autosecretary.domain.model.CapacityResource
 import de.thonktank.autosecretary.domain.model.FlowDelayPolicy
 import de.thonktank.autosecretary.domain.model.FlowTileGraph
 import org.junit.Assert.*
@@ -20,6 +27,75 @@ class FlowEditorSessionStoreTest {
     private val id = UUID.randomUUID().toString()
     private fun store() = FlowEditorSessionStore(temporary.root, id)
     private fun directory() = File(temporary.root, id)
+
+    @Test fun baselineSurvivesRenamingUndoFrozenSaveAndSessionRecovery() {
+        val boundary = FlowGraphBaseline("Original title and definition 🪴", listOf(CapacityResource("sink", "Spüle", 2)))
+        val original = FlowEditorDraft.empty().rename("Original").appendStep("Waschen", FlowDelayPolicy.fixed(0))
+            .withBaseline(boundary)
+        val before = FlowSessionRevision.fresh(original)
+        val current = FlowSessionRevision.fresh(original.appendStep("Trocknen", FlowDelayPolicy.fixed(0)).rename("Neu"))
+        val frozen = current.copy(draft = current.draft.rename("Eingefroren"))
+        val writer = store()
+        writer.schedule(FlowSessionSnapshot(current, listOf(before), pendingKey = "request", pending = frozen))
+        writer.close()
+
+        val owner = store()
+        val recovered = owner.restore()
+        assertEquals(boundary, recovered.current.draft.baseline)
+        assertSame(recovered.current.draft.baseline, recovered.history.single().draft.baseline)
+        assertSame(recovered.current.draft.baseline, recovered.pending!!.draft.baseline)
+        assertEquals("Neu", recovered.current.draft.name)
+        assertEquals("Original", recovered.history.single().draft.name)
+        assertEquals("Eingefroren", recovered.pending!!.draft.name)
+        assertEquals(boundary, recovered.current.draft.edit().baseline)
+        assertEquals(boundary, FlowEditorDraft.fromBundle(current.draft.toBundle()).baseline)
+        owner.discard()
+    }
+
+    @Test @Config(sdk = [35]) fun oneLoadedBaselineHasConstantStorageCostAcrossOneHundredUndoRevisions() {
+        val database = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            var nextId = 0
+            val clock = object : Clock {
+                override fun today() = LocalDate.of(2026, 9, 11)
+                override fun time() = LocalTime.NOON
+            }
+            val app = ApplicationUseCaseComposition(database, clock, { "metric-id-${++nextId}" }, ComboPolicySource.defaults())
+            var seed = FlowEditorDraft.empty().rename("Hundert Schritte")
+            repeat(100) { seed = seed.appendStep("Schritt $it", FlowDelayPolicy.fixed(0)) }
+            val id = app.flows.saveGraph.execute(seed.edit())
+            val loaded = FlowEditorDraft.from(app.flows.loadGraph.execute(id))
+            val boundary = requireNotNull(loaded.baseline)
+            val revisions = (0..100).map { index ->
+                FlowSessionRevision.fresh(loaded.editStep(loaded.steps.first().id, "Änderung $index", FlowDelayPolicy.fixed(0)))
+            }
+            val checked = FlowSessionSnapshot(revisions.last(), revisions.dropLast(1))
+            val unknown = checked.copy(current = checked.current.copy(draft = checked.current.draft.withBaseline(null)),
+                history = checked.history.map { it.copy(draft = it.draft.withBaseline(null)) })
+            val beforeHead = FlowSessionCodec.encodeHead(1, unknown).size
+            val afterHead = FlowSessionCodec.encodeHead(1, checked).size
+            val plain = FlowSessionSnapshot(unknown.current)
+            val protected = FlowSessionSnapshot(checked.current)
+            assertEquals(afterHead - beforeHead,
+                FlowSessionCodec.encodeHead(1, protected).size - FlowSessionCodec.encodeHead(1, plain).size)
+            val structuralBytes = revisions.sumOf { revision ->
+                val bytes = FlowSessionCodec.encodeDraft(revision.draft)
+                assertArrayEquals(bytes, FlowSessionCodec.encodeDraft(revision.draft.withBaseline(null)))
+                bytes.size
+            }
+            val writer = store()
+            writer.schedule(checked); writer.close()
+            val owner = store()
+            val restored = owner.restore()
+            assertEquals(boundary, restored.current.draft.baseline)
+            assertTrue(restored.history.all { it.draft.baseline === restored.current.draft.baseline })
+            assertEquals(structuralBytes.toLong(), directory().listFiles()!!.filter { it.extension == "draft" }.sumOf { it.length() })
+            println("FLOW_BASELINE_STORAGE steps=100 undo=100 beforeHead=$beforeHead afterHead=$afterHead " +
+                "revisionBytes=$structuralBytes beforeTotal=${beforeHead + structuralBytes} afterTotal=${afterHead + structuralBytes}")
+            owner.discard()
+        } finally { database.close() }
+    }
 
     @Test fun inputChangesReuseStructureAndRecoverRawTextHistoryAndFrozenSave() {
         val store = store()
@@ -85,6 +161,9 @@ class FlowEditorSessionStoreTest {
         assertEquals(recovered.current.id, recovered.pending!!.id)
         assertEquals("Eingefroren", recovered.pending!!.draft.name)
         assertEquals("Eingabe prüfen", recovered.error)
+        assertNull(recovered.current.draft.baseline)
+        assertNull(recovered.pending!!.draft.baseline)
+        assertTrue(recovered.history.all { it.draft.baseline == null })
     }
 
     @Test fun versionOnePartialStepKeepsRawUtf16AndFillsOnlyMissingFields() {
