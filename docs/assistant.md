@@ -14,7 +14,33 @@ Wenn das Modell eine Nachricht ohne offene Vorschau als reine Auskunftsfrage deu
 
 ## Modell und Laufzeit
 
-Die Gewichte stammen aus [Qwen3.5-0.8B-GGUF von Unsloth](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/tree/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0). `scripts/assistant/prepare_model.py` prüft die heruntergeladene Q6_K-Datei per SHA-256. Die App braucht zur Ausführung keine Verbindung. Die APK-Prüfung prüft zusätzlich Dateigröße, Prüfsumme, alle vier ABIs und das bestehende Größenlimit.
+Quelle, Revision, Dateiname, Größe und SHA-256 der Gewichte stehen im
+[Modelldeskriptor](../assistant-runtime/model.properties). Für einen Modellwechsel wird
+dieser eine Vertrag geändert. `prepare_model.py` prüft den Download und stellt die
+Gewichte atomar bereit; erst danach entfernt es frühere generierte GGUF-Assets.
+Der gemeinsame Downloadcache bleibt erhalten. Gradle behandelt Deskriptor und Leser
+als Build-Eingaben und erzeugt daraus die Modellkonstanten für die App.
+Die APK-Prüfung verlangt genau dieses unkomprimierte Modell, die vier ABIs und die
+bestehenden Größenlimits. Modellqualität und native Laufzeit müssen bei einem
+Modellwechsel weiterhin separat geprüft werden.
+
+Die App benötigt auch beim ersten Modellaufruf keine Verbindung. `BundledModel`
+verwendet einen eigenen privaten Cache mit der Prüfsumme als Dateiname. Beim
+Extrahieren prüft es Länge und SHA-256 vor der atomaren Veröffentlichung. Bereits
+geprüfte Kopien werden ohne erneutes Assetlesen anhand von Identität und Länge
+wiederverwendet; dies ist keine laufende Prüfung gegen spätere gleich große
+Dateibeschädigungen. Vorhandene Kopien der beiden älteren App-Versionen werden nach
+Inhaltsprüfung atomar in den Cache verschoben, ohne eine zweite Modellkopie anzulegen.
+Bei einem Inhaltswechsel bleiben alte Kopien bis zum erfolgreichen Abschluss erhalten.
+Erst danach entfernt die App überholte eigene Kopien; fehlgeschlagene Löschungen werden
+beim nächsten Zugriff erneut versucht. Aufgaben, Gespräche, Entwürfe und unbekannte
+Dateien gehören nicht zu diesem Cache.
+
+`BundledModelTest` prüft auf API 26 und 35 Identitätswechsel bei gleicher Dateigröße,
+Wiederanlauf, Übernahme alter Kopien, Abbruch und Bereinigung. `test_assistant_model.py`
+führt kleine Modellwechsel vom Deskriptor über die Bereitstellung bis zur APK-Prüfung
+und deren Fehlerfälle durch. Die bestehende signierte Modellprobe prüft die echte
+JNI-Inferenz auf API 37.
 
 `inference.cpp` lädt die Gewichte einmal pro Prozess. Jeder Abschnitt bekommt einen eigenen Kontext mit 4.096 Tokens und bis zu 896 Antworttokens. Vollständige Tokenblöcke der statischen Beispiele und Anweisungen können im Arbeitsspeicher wiederverwendet werden. Die beiden Vorlagen für den Gesamtauftrag und für eine gezielte Nachprüfung können jeweils bis zu 48 MiB belegen. Die Abbruchmarke wird beim Kopieren, zwischen den Eingabeblöcken und bei jedem generierten Token geprüft.
 
