@@ -212,6 +212,80 @@ public final class FlowGraphExecutionTest {
         assertFalse(engine.complete(last.run, node(last.run, "b").id, null, 5, 0, FREE).changed);
     }
 
+    @Test public void finalActionSettlesAnElapsedSiblingWaitAndCollectsOnlyTheUnpaidTotal() {
+        var definition = withLeases(definition("s,a,b", "s:a,s:b",
+                Map.of("a", FlowDelayPolicy.fixed(10))),
+                new FlowGraphDefinition.Lease("a-rack", "rack", "a", "a", 1, true));
+        var capacity = new Capacity(Map.of("rack", 1), Map.of());
+        var run = start(definition, "s", capacity);
+        run = engine.complete(run, node(run, "s").id, null, 2, 0, capacity).run;
+        run = engine.complete(run, node(run, "a").id, null, 3, 0, capacity).run;
+        var before = new FlowGraphRun(run.id, run.taskId, run.startStepId, run.graph,
+                new ArrayList<>(run.steps.values()), run.leases, 4, false);
+
+        var result = engine.complete(before, node(before, "b").id, null, 7, 10, capacity);
+
+        assertTrue(result.changed);
+        assertTrue(result.run.collected);
+        assertEquals(12, result.run.alreadyPaidTau);
+        assertEquals(8, result.paymentTau);
+        assertEquals(before.collectionKey(), result.paymentKey);
+        assertEquals(FlowResourceState.RELEASED, result.run.leases.get(0).state);
+        assertEquals(FlowGraphRun.State.WAITING_TIME, node(before, "a").state);
+        assertEquals(FlowGraphRun.State.AVAILABLE, node(before, "b").state);
+        assertEquals(FlowResourceState.ACTIVE, before.leases.get(0).state);
+        assertFalse(before.collected);
+    }
+
+    @Test public void shorteningAWaitReleasesCapacityBeforeAdmittingItsWaitingSibling() {
+        var definition = withLeases(definition("s,a,b", "s:a,s:b",
+                Map.of("a", FlowDelayPolicy.fixed(100))),
+                new FlowGraphDefinition.Lease("a-rack", "rack", "a", "a", 1, true),
+                new FlowGraphDefinition.Lease("b-rack", "rack", "b", "b", 1, false));
+        var capacity = new Capacity(Map.of("rack", 1), Map.of());
+        var run = complete(start(definition, "s", capacity), "s", null, 0, capacity).run;
+        var before = complete(run, "a", null, 10, capacity).run;
+
+        var result = engine.adjustWait(before, node(before, "a").waitId(), 20, 20, capacity);
+
+        assertEquals(List.of("b"), available(result.run));
+        assertEquals(FlowResourceState.RELEASED, result.run.leases.get(0).state);
+        assertEquals(FlowResourceState.RESERVED, result.run.leases.get(1).state);
+        assertEquals(0, result.paymentTau);
+        assertNull(result.paymentKey);
+        assertFalse(result.run.collected);
+        assertEquals(Long.valueOf(110), node(before, "a").readyAtEpochMillis);
+        assertEquals(FlowResourceState.PLANNED, before.leases.get(1).state);
+    }
+
+    @Test public void rewardOverflowDoesNotPublishPartOfACompletionOrSettlement() {
+        var run = start(definition("s,a,b", "s:a,a:b", Map.of()), "s", FREE);
+        var before = engine.complete(run, node(run, "s").id, null, Long.MAX_VALUE, 0, FREE).run;
+
+        assertThrows(ArithmeticException.class, () ->
+                engine.complete(before, node(before, "a").id, null, 1, 0, FREE));
+
+        assertEquals(List.of("a"), available(before));
+        assertEquals(FlowGraphRun.State.BLOCKED, node(before, "b").state);
+        assertEquals(Long.MAX_VALUE, before.earnedTau());
+        assertFalse(before.collected);
+    }
+
+    @Test public void obsoleteBlockedActionCannotExecuteWhenItsPredecessorWaitHasElapsed() {
+        var run = start(definition("s,n", "s:n", Map.of("s", FlowDelayPolicy.fixed(10))), "s", FREE);
+        var before = complete(run, "s", null, 0, FREE).run;
+
+        var result = engine.complete(before, node(before, "n").id, null, 1, 10, FREE);
+
+        assertSame(before, result.run);
+        assertFalse(result.changed);
+        assertEquals(0, result.paymentTau);
+        assertNull(result.paymentKey);
+        assertEquals(FlowGraphRun.State.WAITING_TIME, node(before, "s").state);
+        assertEquals(FlowGraphRun.State.BLOCKED, node(before, "n").state);
+        assertEquals(List.of("n"), available(engine.settle(before, 10, FREE)));
+    }
+
     @Test public void trailingWaitCreatesOnlyOneCollectionActionAndNoAutomaticPayout() {
         FlowGraphRun run = start(definition("s", "", Map.of("s", FlowDelayPolicy.fixed(10))), "s", FREE);
         run = engine.complete(run, run.startStepId, null, 4, 0L, FREE).run;
