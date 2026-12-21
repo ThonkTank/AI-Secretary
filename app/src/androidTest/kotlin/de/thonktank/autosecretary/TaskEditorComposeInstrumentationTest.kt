@@ -222,7 +222,11 @@ class TaskEditorComposeInstrumentationTest {
         assertEquals(1, ui.read { it.saveCount })
         render(taskEditorComposeEditReferenceState().withPage(EditorUiState.Page.SUMMARY, false))
         ui.click(By.res("task-editor:details"))
-        ui.click(By.text("Löschen"), scroll())
+        ui.find(By.res("task:title"))
+        // On the 320 dp device the details span several screens. Scroll the actual sheet
+        // even if UiAutomator fails to deliver a scroll-finished event for one page.
+        ui.scrollListTo("task-editor:sheet", By.text("Löschen"), maxPages = 8)
+        ui.click(By.text("Löschen"))
         ui.find(By.res("task-editor:prompt"))
         ui.click(By.res("task-editor:prompt-confirm").enabled(true))
         ui.await("delete") {
