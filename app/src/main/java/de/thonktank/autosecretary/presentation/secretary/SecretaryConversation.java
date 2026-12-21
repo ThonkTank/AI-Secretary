@@ -164,6 +164,7 @@ public final class SecretaryConversation {
         AtomicBoolean token = new AtomicBoolean();
         synchronized (lock) { activeAnalysis = token; }
         AssistantReview review;
+        AgentJsonCodec.Turn turn;
         try {
             review = inference.review(history, prior, token, (completed, total) -> {
                 synchronized (lock) {
@@ -174,6 +175,7 @@ public final class SecretaryConversation {
                             "Abschnitt " + Math.min(completed + 1, total) + " von " + total));
                 }
             });
+            turn = review == null ? codec.response(inference.answer(history, day, token)) : null;
         } catch (Exception failure) {
             if (token.get()) throw new IllegalArgumentException("Verarbeitung abgebrochen.");
             throw failure;
@@ -194,9 +196,6 @@ public final class SecretaryConversation {
             publishMessage(reply);
             return;
         }
-        AgentJsonCodec.Turn turn = codec.response(inference.turn(history, day));
-        if (turn.proposal != null && inference instanceof de.thonktank.autosecretary.agent.BundledAssistant)
-            throw new IllegalArgumentException("Meinst du eine Änderung oder eine Frage zu deinen Aufgaben?");
         Message reply = conversation.appendReply(questionId, ids.nextId(), turn.message,
                 turn.proposal == null ? null : turn.proposal.id,
                 turn.proposal == null ? null : codec.proposal(turn.proposal), System.currentTimeMillis());
@@ -253,8 +252,15 @@ public final class SecretaryConversation {
                 String message = "Vorschlag verworfen.";
                 String detail = "";
                 if (confirm) {
+                    if (review != null) {
+                        AssistantReview checked = inference.checkDuplicates(review);
+                        if (!checked.equals(review)) {
+                            replaceReview(review, ReviewCodec.encode(checked.nextRevision()));
+                            return new ProposalResolution(null, "Die möglichen Duplikate haben sich geändert. Bitte prüfe die Vorschau.");
+                        }
+                    }
                     AgentTaskChangeSet selected = review == null ? codec.proposal(stored.payloadJson)
-                            : inference.checkDuplicates(review).changeSet(inference.today());
+                            : review.changeSet(inference.today());
                     AgentTaskChangeResult result = catalog.applyAgentTaskChangeSet.execute(selected);
                     status = result.status.name();
                     if (result.status == AgentTaskChangeResult.Status.APPLIED) {

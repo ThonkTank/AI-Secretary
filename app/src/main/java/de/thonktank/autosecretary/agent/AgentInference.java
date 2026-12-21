@@ -10,6 +10,11 @@ import java.util.function.BiConsumer;
 public interface AgentInference {
     String turn(List<AgentConversationStore.Message> history, Supplier<AssistantDay> day) throws IOException;
 
+    default String answer(List<AgentConversationStore.Message> history, Supplier<AssistantDay> day,
+                          AtomicBoolean cancelled) throws IOException {
+        return turn(history, day);
+    }
+
     /** A null review routes a read-only question to the existing conversational path. */
     default AssistantReview review(List<AgentConversationStore.Message> history, AssistantReview previous,
                                    AtomicBoolean cancelled, BiConsumer<Integer, Integer> progress) throws IOException {
