@@ -37,6 +37,20 @@ public final class SaveFlowGraph {
         });
     }
 
+    /** Receipts have already been checked; the graph guard runs before the first definition write. */
+    private void requireUnchanged(FlowGraphEdit edit, Task task, List<TaskStepTemplate> templates,
+                                  FlowGraphDefinition graph) {
+        if (task != null) {
+            String live = FlowGraphBaseline.definition(task, templates, graph);
+            if (edit.baseline == null || edit.baseline.definition == null
+                    || (!live.equals(edit.baseline.definition) && !live.equals(FlowGraphBaseline.desired(edit))))
+                throw new FlowGraphEditProblem("conflict", null,
+                        "Der Ablauf wurde inzwischen geändert oder sein Ausgangsstand fehlt. "
+                                + "Deine Eingaben bleiben erhalten. Bitte schließen und den Ablauf erneut öffnen.");
+        }
+
+    }
+
     private TaskId save(FlowGraphEdit edit, LocalDate day) {
         Task oldTask = edit.taskId == null ? null : tasks.findTask(edit.taskId);
         if (edit.taskId != null && oldTask == null)
@@ -44,6 +58,7 @@ public final class SaveFlowGraph {
         List<TaskStepTemplate> existing = oldTask == null ? Collections.emptyList() : steps.templates(oldTask.id);
         FlowGraphDefinition previous = oldTask == null || oldTask.kind != TaskKind.FLOW
                 ? null : graphs.loadDefinition(oldTask.id, existing);
+        requireUnchanged(edit, oldTask, existing, previous);
         Set<String> retainedLeaseIds = new HashSet<>();
         if (previous != null) for (FlowGraphDefinition.Lease lease : previous.leases) retainedLeaseIds.add(lease.id);
         Map<String, TaskStepTemplate> oldSteps = new HashMap<>();
