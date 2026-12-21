@@ -66,10 +66,10 @@ public final class BundledAssistant implements AgentInference {
                                                 AtomicBoolean cancelled) throws IOException {
         try {
             AssistantPrompt prompt = new AssistantPrompt(history, day, tasks);
-            JSONObject today = prompt.todayOverviewIfRequested();
-            if (today != null) return today.toString();
+            String today = prompt.todayOverviewIfRequested();
+            if (today != null) return today;
             String output = NativeInference.reply(BundledModel.file(app, cancelled).getPath(), prompt.text(), AssistantPrompt.GRAMMAR, cancelled);
-            return prompt.response(new JSONObject(output)).toString();
+            return prompt.response(new JSONObject(output));
         } catch (IllegalStateException inferenceFailed) {
             throw new IOException(inferenceFailed.getMessage(), inferenceFailed);
         } catch (JSONException invalid) {

@@ -25,7 +25,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import org.json.JSONObject;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -54,6 +53,7 @@ public final class SecretaryViewModelRobolectricTest {
     private int ids;
     private final RoomTrace trace = RoomTrace.allThreads();
     private boolean failFirst;
+    private String response = "Hier ist die Antwort.";
     private Runnable beforeReply = () -> {};
     private boolean failNextOlderRead;
     private boolean failNextProposalRead;
@@ -79,12 +79,6 @@ public final class SecretaryViewModelRobolectricTest {
 
     private void startViewModel() throws Exception {
         AgentJsonCodec codec = new AgentJsonCodec();
-        AgentTaskChangeSet proposal = new AgentTaskChangeSet("proposal-1", "Morgenroutine anlegen",
-                List.of(AgentTaskOperation.create(TaskDefinition.basic("Morgenroutine",
-                        TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Wasser trinken")))));
-        String response = new JSONObject().put("contractVersion", 1)
-                .put("message", "Ich habe einen Vorschlag vorbereitet.")
-                .put("proposal", new JSONObject(codec.proposal(proposal))).toString();
         worker = Executors.newSingleThreadExecutor();
         owner = new SecretaryConversation(new FaultingConversationStore(), app.catalog, app.currentDay(() -> { }),
                 (history, day) -> {
@@ -150,7 +144,7 @@ public final class SecretaryViewModelRobolectricTest {
         assertEquals(2, conversation.latestMessages(2).size());
         assertVisibleSequence(1, 2);
         assertEquals("assistant", owner.state().getValue().messages.get(1).role);
-        assertEquals("proposal-1", owner.state().getValue().pendingProposal.id);
+        assertNull(owner.state().getValue().pendingProposal);
         assertEquals(1, requests.size());
     }
 
@@ -184,7 +178,7 @@ public final class SecretaryViewModelRobolectricTest {
         awaitIdle();
         assertEquals("APPLIED", conversation.proposal("legacy-rename").status);
         assertVisibleSequence(1, 5);
-        assertEquals("proposal-1", owner.state().getValue().pendingProposal.id);
+        assertNull(owner.state().getValue().pendingProposal);
         assertTrue(owner.state().getValue().error.isEmpty());
     }
 
@@ -254,9 +248,8 @@ public final class SecretaryViewModelRobolectricTest {
     }
 
     @Test public void committedDecisionIsNotOfferedAgainAfterDetailsReadFailure() throws Exception {
+        seedStoredCreateProposal();
         startViewModel();
-        owner.send("Routine", null);
-        awaitIdle();
         failNextProposalRead = true;
         owner.reject("proposal-1");
         awaitIdle();
@@ -285,7 +278,7 @@ public final class SecretaryViewModelRobolectricTest {
                 app.catalog.loadAgentTaskCatalog), DATE, TaskSlot.MIDDAY);
         AgentInference inference = new AgentInference() {
             public String turn(List<AgentConversationStore.Message> history, java.util.function.Supplier<AssistantDay> day) {
-                throw new AssertionError("Unexpected fallback");
+                return "Eine Routine ist eine wiederkehrende Aufgabe.";
             }
             public LocalDate today() { return DATE; }
             public AssistantReview checkDuplicates(AssistantReview review) {
@@ -293,6 +286,7 @@ public final class SecretaryViewModelRobolectricTest {
             }
             public AssistantReview review(List<AgentConversationStore.Message> history, AssistantReview previous,
                     java.util.concurrent.atomic.AtomicBoolean cancelled, AgentInference.Progress progress) {
+                if (history.get(history.size() - 1).body.equals("Was ist eine Routine?")) return null;
                 return interpreter.interpret(history.get(history.size() - 1).body, previous, cancelled, progress,
                         (prompt, grammar) -> previous == null
                                 ? "[{\"neu\":\"Yoga\",\"Rhythmus\":\"täglich\"},{\"löschen\":\"Alt\"}]"
@@ -310,6 +304,13 @@ public final class SecretaryViewModelRobolectricTest {
         assertNotNull(owner.state().getValue().error, first);
         assertFalse(first.getRows().get(1).getSelected());
         assertFalse(first.getRows().get(0).ready(DATE));
+        assertTrue(owner.send("Was ist eine Routine?", null));
+        awaitIdle();
+        assertEquals(ReviewCodec.encode(first), ReviewCodec.encode(owner.state().getValue().review));
+        assertEquals("Eine Routine ist eine wiederkehrende Aufgabe.",
+                owner.state().getValue().messages.get(3).body);
+        assertEquals("PENDING", conversation.proposal(first.getId()).status);
+        assertEquals(1, app.catalog.loadTaskCatalog.execute().items.size());
         assertTrue(owner.send("Abends", null));
         awaitIdle();
         stopOwner();
@@ -348,9 +349,8 @@ public final class SecretaryViewModelRobolectricTest {
     }
 
     @Test public void failedDecisionRollsBackTaskAndRemainsRetryable() throws Exception {
+        seedStoredCreateProposal();
         startViewModel();
-        owner.send("Routine", null);
-        awaitIdle();
         failResolution = true;
         owner.confirm("proposal-1");
         awaitIdle();
@@ -459,10 +459,9 @@ public final class SecretaryViewModelRobolectricTest {
         worker = null;
     }
 
-    @Test public void proposalIsReadOnlyUntilConfirmedThenAppliesAtomically() throws Exception {
+    @Test public void storedProposalIsReadOnlyUntilConfirmedThenAppliesAtomically() throws Exception {
+        seedStoredCreateProposal();
         startViewModel();
-        owner.send("Lege mir eine Morgenroutine an", null);
-        awaitIdle();
         assertNotNull(owner.state().getValue().pendingProposal);
         assertFalse(trace.readSql().stream().anyMatch(sql -> sql.equalsIgnoreCase("SELECT * FROM tasks")
                 || RoomTrace.isDashboardCatalog(sql)));
@@ -479,9 +478,8 @@ public final class SecretaryViewModelRobolectricTest {
     }
 
     @Test public void rejectionSurvivesAnotherConfirmationAttempt() throws Exception {
+        seedStoredCreateProposal();
         startViewModel();
-        owner.send("Routine", null);
-        awaitIdle();
         assertNotNull(owner.state().getValue().pendingProposal);
         owner.reject("proposal-1");
         awaitIdle();
@@ -590,7 +588,7 @@ public final class SecretaryViewModelRobolectricTest {
         owner.retry(question.id, null);
         awaitIdle();
         assertReads(new RoomTrace.Statement(LATEST, List.of(20L)));
-        assertNotNull(owner.state().getValue().pendingProposal);
+        assertNull(owner.state().getValue().pendingProposal);
         assertVisibleSequence(9_921, 10_002);
         assertEquals(question.id, owner.state().getValue().messages.get(80).id);
         assertEquals(2, requests.size());
@@ -642,7 +640,9 @@ public final class SecretaryViewModelRobolectricTest {
     }
 
     @Test public void proposalReadFailureKeepsTheTurnAndAllowsARefresh() throws Exception {
+        seedStoredCreateProposal();
         startViewModel();
+        var pendingBeforeReadFailure = owner.state().getValue().pendingProposal;
         failNextProposalRead = true;
 
         owner.send("Routine", null);
@@ -650,18 +650,93 @@ public final class SecretaryViewModelRobolectricTest {
         var failed = owner.state().getValue();
         assertFalse(failed.sending);
         assertFalse(failed.error.isEmpty());
-        assertEquals(2, failed.messages.size());
-        assertNull(failed.pendingProposal);
+        assertEquals(4, failed.messages.size());
+        assertSame(pendingBeforeReadFailure, failed.pendingProposal);
         assertNotNull(conversation.proposal("proposal-1"));
 
-        owner.retry(failed.messages.get(0).id, null);
+        owner.retry(failed.messages.get(2).id, null);
         awaitIdle();
         var recovered = owner.state().getValue();
         assertTrue(recovered.error.isEmpty());
         assertNotNull(recovered.pendingProposal);
         assertEquals("proposal-1", recovered.pendingProposal.id);
-        assertEquals(2, recovered.messages.size());
+        assertEquals(4, recovered.messages.size());
         assertEquals(1, requests.size());
+    }
+
+    // Compatibility fixture: this payload already exists before the current conversation starts.
+    private void seedStoredCreateProposal() {
+        var proposal = new AgentTaskChangeSet("proposal-1", "Morgenroutine anlegen",
+                List.of(AgentTaskOperation.create(TaskDefinition.basic("Morgenroutine",
+                        TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of("Wasser trinken")))));
+        conversation.appendMessage("stored-question", "user", "Routine", 1);
+        assertNotNull(conversation.appendReply("stored-question", "stored-reply",
+                "Ich habe einen Vorschlag vorbereitet.", proposal.id,
+                new AgentJsonCodec().proposal(proposal), 2));
+    }
+
+    @Test public void answerTextIsTrimmedAndNeverCreatesAProposal() throws Exception {
+        response = "  {\"proposal\":\"Nur zitierter Text\"}\nPfad \\ Rückfrage: \"Grüße 😀\"\n ";
+        startViewModel();
+        owner.send("Was bedeutet dieser Text?", null);
+        awaitIdle();
+        var state = owner.state().getValue();
+        assertTrue(state.error, state.error.isEmpty());
+        assertEquals(2, state.messages.size());
+        assertEquals(response.trim(), state.messages.get(1).body);
+        assertNull(state.pendingProposal);
+        assertNull(state.review);
+        assertNull(conversation.pendingProposal());
+        assertTrue(app.catalog.loadTaskCatalog.execute().items.isEmpty());
+    }
+
+    @Test public void cancelledAnswerDoesNotPersistAndCanBeRetried() throws Exception {
+        startViewModel();
+        try (var inference = new Barrier()) {
+            beforeReply = inference;
+            assertTrue(owner.send("Frage", null));
+            inference.awaitEntry();
+            owner.cancelAnalysis();
+        }
+        awaitIdle();
+        var cancelled = owner.state().getValue();
+        assertEquals("Verarbeitung abgebrochen.", cancelled.error);
+        assertVisibleSequence(1, 1);
+        assertNull(conversation.pendingProposal());
+        owner.retry(cancelled.messages.get(0).id, null);
+        awaitIdle();
+        assertTrue(owner.state().getValue().error.isEmpty());
+        assertVisibleSequence(1, 2);
+        assertEquals(response, owner.state().getValue().messages.get(1).body);
+    }
+
+    @Test public void answerLengthLimitRejectsInvalidTextAndAllowsRetryAtTheBoundary() throws Exception {
+        startViewModel();
+        for (String invalid : new String[]{null, " \n\t", "x".repeat(8_001), "😀".repeat(4_000) + "x"}) {
+            response = invalid;
+            owner.send("Frage", null);
+            awaitIdle();
+            var failed = owner.state().getValue();
+            assertFalse(failed.sending);
+            assertEquals("Ungültiges Feld: message", failed.error);
+            var question = failed.messages.get(failed.messages.size() - 1);
+            assertEquals("user", question.role);
+            assertNull(conversation.pendingProposal());
+            response = " " + "x".repeat(8_000) + " ";
+            owner.retry(question.id, null);
+            awaitIdle();
+            var recovered = owner.state().getValue();
+            assertTrue(recovered.error, recovered.error.isEmpty());
+            assertEquals("x".repeat(8_000), recovered.messages.get(recovered.messages.size() - 1).body);
+        }
+        for (String valid : new String[]{"x", "😀".repeat(4_000)}) {
+            response = " " + valid + " ";
+            owner.send("Frage", null);
+            awaitIdle();
+            var accepted = owner.state().getValue();
+            assertTrue(accepted.error, accepted.error.isEmpty());
+            assertEquals(valid, accepted.messages.get(accepted.messages.size() - 1).body);
+        }
     }
 
     private void seedHistory(int count) {

@@ -116,12 +116,12 @@ public class AssistantPromptTest {
         review("Ergänze bei A Milch", new JSONObject().put("ändern", "A"), new JSONObject().put("Schritt", "Milch"));
         review("Lösche A", new JSONObject().put("löschen", "A"));
         assertEquals(0, dayReads);
-        assertTrue(prompt("Was steht heute noch an?").todayOverviewIfRequested().getString("message").contains("Anziehen"));
+        assertTrue(prompt("Was steht heute noch an?").todayOverviewIfRequested().contains("Anziehen"));
         assertEquals(1, dayReads);
 
         AssistantPrompt free = prompt("Wobei kannst du mir helfen?");
         assertTrue(free.text().contains("Bewegen: Anziehen"));
-        assertTrue(free.response(new JSONObject().put("heute", true)).getString("message").contains("Anziehen"));
+        assertTrue(free.response(new JSONObject().put("heute", true)).contains("Anziehen"));
         assertEquals(2, dayReads);
     }
 
@@ -143,7 +143,7 @@ public class AssistantPromptTest {
                 throw new AssertionError("Unexpected definition read");
             }
         };
-        assertTrue(prompt("Was steht heute noch an?").todayOverviewIfRequested().getString("message").contains("Anziehen"));
+        assertTrue(prompt("Was steht heute noch an?").todayOverviewIfRequested().contains("Anziehen"));
         assertTrue(AssistantPrompt.GRAMMAR.contains("today | answer"));
     }
 

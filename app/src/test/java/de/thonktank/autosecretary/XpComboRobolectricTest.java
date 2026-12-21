@@ -75,7 +75,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import de.thonktank.autosecretary.agent.AgentConversationStore;
-import de.thonktank.autosecretary.agent.AgentJsonCodec;
 import de.thonktank.autosecretary.agent.AssistantDay;
 import de.thonktank.autosecretary.agent.BundledAssistant;
 import de.thonktank.autosecretary.agent.RoomAssistantTaskLookup;
@@ -847,7 +846,7 @@ public final class XpComboRobolectricTest {
                 assertEquals(today, snapshot.date());
                 return AssistantDay.from(snapshot, null);
             }));
-            String reply = new AgentJsonCodec().response(chat.get(10, TimeUnit.SECONDS)).message;
+            String reply = chat.get(10, TimeUnit.SECONDS);
             assertFalse(todayRead.isDone());
             assertFalse(widget.isDone());
             release.countDown();

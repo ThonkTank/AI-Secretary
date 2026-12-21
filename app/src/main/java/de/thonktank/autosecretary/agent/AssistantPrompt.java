@@ -65,8 +65,8 @@ final class AssistantPrompt {
     }
 
     // A direct request for the Today list has an exact answer in the local snapshot.
-    JSONObject todayOverviewIfRequested() throws JSONException {
-        return isDayQuestion(question) ? reply(openToday()) : null;
+    String todayOverviewIfRequested() {
+        return isDayQuestion(question) ? openToday() : null;
     }
 
     static boolean isDayQuestion(String input) {
@@ -106,9 +106,9 @@ final class AssistantPrompt {
                 + user.replace("<|", "‹|") + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
     }
 
-    JSONObject response(JSONObject result) throws JSONException {
-        if (result.has("heute")) return reply(openToday());
-        if (result.has("antwort")) return reply(result.getString("antwort"));
+    String response(JSONObject result) throws JSONException {
+        if (result.has("heute")) return openToday();
+        if (result.has("antwort")) return result.getString("antwort");
         throw new IllegalArgumentException("Bitte formuliere die Frage noch einmal.");
     }
 
@@ -117,7 +117,7 @@ final class AssistantPrompt {
         return day;
     }
 
-    private String openToday() throws JSONException {
+    private String openToday() {
         AssistantDay day = day();
         if (day.items.isEmpty()) return "Für heute sind keine offenen Aufgaben eingetragen.";
         StringBuilder answer = new StringBuilder("Heute ist noch offen:");
@@ -131,9 +131,5 @@ final class AssistantPrompt {
             answer.append(line);
         }
         return answer.toString();
-    }
-
-    private static JSONObject reply(String message) throws JSONException {
-        return new JSONObject().put("contractVersion", 1).put("message", message);
     }
 }

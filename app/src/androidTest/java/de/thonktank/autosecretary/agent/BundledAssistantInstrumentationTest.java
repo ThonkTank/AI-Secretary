@@ -18,9 +18,8 @@ public class BundledAssistantInstrumentationTest {
                 .container().agentInference;
         var day = new AssistantDay(java.time.LocalDate.of(2026, 11, 29), java.util.List.of(
                 new AssistantDay.Item("OCCURRENCE:e", "Einkauf", java.util.List.of("Brot kaufen"))), null);
-        AgentJsonCodec.Turn today = ask(assistant, day, "Was steht heute noch an?");
-        assertNull(today.proposal);
-        assertTrue(today.message, today.message.contains("Brot"));
+        String today = ask(assistant, day, "Was steht heute noch an?");
+        assertTrue(today, today.contains("Brot"));
         long start = SystemClock.elapsedRealtime();
         var question = new AgentConversationStore.Message("q", 1, "user", "Lege eine Aufgabe Staubsaugen an.", 0);
         var readings = new java.util.ArrayList<Integer>();
@@ -47,9 +46,9 @@ public class BundledAssistantInstrumentationTest {
         }
     }
 
-    private static AgentJsonCodec.Turn ask(AgentInference assistant, AssistantDay day, String text)
+    private static String ask(AgentInference assistant, AssistantDay day, String text)
             throws Exception {
         var question = new AgentConversationStore.Message("q", 1, "user", text, 0);
-        return new AgentJsonCodec().response(assistant.turn(java.util.List.of(question), () -> day));
+        return assistant.turn(java.util.List.of(question), () -> day);
     }
 }
