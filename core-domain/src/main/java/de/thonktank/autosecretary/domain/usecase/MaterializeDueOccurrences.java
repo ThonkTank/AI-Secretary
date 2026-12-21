@@ -128,32 +128,35 @@ public final class MaterializeDueOccurrences {
             rollovers.put(id, rollover);
         }
         var planner = new OccurrencePlanner(currentDate, schedule, open,
-                steps.carrySources(carry), steps.retainedStepOrders(append), ids);
+                steps.carrySources(carry), steps.retainedStepOrders(append), ids, this::apply);
         FlowCandidatePlan candidates = new FlowCandidatePlan(plans, flows);
+        List<TaskCalendar> progress = new ArrayList<>();
         boolean changed = false;
         for (var plan : plans) {
             TaskCalendar task = plan.task;
             if (task.kind == TaskKind.FLOW)
                 changed |= candidates.insert(task.id, schedule, currentDate, flows, ids, moments);
             else
-                changed |= planner.plan(rollovers.get(task.id), writes -> apply(task, writes));
-            if (plan.nextDueChanged || plan.count() > 0) {
-                catalog.updatePlanningProgress(task.afterPlanning(plan.nextDue, plan.count()));
-                changed = true;
-            }
+                planner.plan(rollovers.get(task.id));
+            if (plan.nextDueChanged || plan.count() > 0)
+                progress.add(task.afterPlanning(plan.nextDue, plan.count()));
         }
+        changed |= planner.finish();
+        if (!progress.isEmpty()) catalog.updatePlanningProgress(progress);
         placements.pruneTodayPlacements();
-        return changed;
+        return changed || !progress.isEmpty();
     }
 
-    private void apply(TaskCalendar task, OccurrencePlanner.Changes writes) {
-        for (Occurrence row : writes.missed) today.updateOccurrenceState(row);
+    private void apply(OccurrencePlanner.Changes writes) {
+        if (!writes.missed.isEmpty()) today.markMissed(writes.missed);
         if (!writes.created.isEmpty()) today.insertOccurrences(writes.created);
         if (!writes.steps.isEmpty()) steps.insertOccurrenceSteps(writes.steps);
         if (!writes.obligations.isEmpty()) today.insertComboObligations(writes.obligations);
-        if (writes.archive) {
-            transactions.trackExecution(TransactionRunner.Owner.TASK, task.id.value);
-            catalog.archiveOnce(task.id);
+        if (!writes.archive.isEmpty()) {
+            List<String> owners = new ArrayList<>();
+            for (TaskId id : writes.archive) owners.add(id.value);
+            transactions.trackTasks(owners);
+            catalog.archiveOnce(writes.archive);
         }
     }
 

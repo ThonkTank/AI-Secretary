@@ -73,14 +73,14 @@ import java.lang.reflect.Proxy;
  * focused schedule/step doubles and cannot reach this aggregate by accident.
  */
 public final class InMemoryExecutionRepository implements OccurrenceRepository, RewardRepository, ComboDecayRepository,
-        CatalogReader, CompletionCatalog, DefinitionCatalog, PlanningCatalog, ExecutionStepRepository {
+        CatalogReader, CompletionCatalog, DefinitionCatalog, PlanningCatalog, ExecutionStepRepository, TransactionRunner {
     public final ExecutionStepRepository steps = this;
     public final StepTemplateRepository stepTemplates = adapter(StepTemplateRepository.class);
     public final OccurrenceRepository today = this;
     public final RewardRepository rewards = this;
     public final TodayPlacementRepository placements = adapter(TodayPlacementRepository.class);
     public final FlowOfferRepository flows = adapter(FlowOfferRepository.class);
-    public final TransactionRunner transactions = adapter(TransactionRunner.class);
+    public final TransactionRunner transactions = this;
     private Map<TaskId, Task> tasks = new LinkedHashMap<>();
     private Map<String, TaskStepTemplate> templates = new LinkedHashMap<>();
     private Map<String, TaskScheduleEntry> schedule = new LinkedHashMap<>();
@@ -147,15 +147,7 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
     // This fixture does not support deferrals. Room tests exercise persisted markers.
     public Set<String> preservedOccurrenceIds() { return java.util.Collections.emptySet(); }
 
-    public void trackOccurrences(List<String> ids) { }
-
-    public void trackExecution(TransactionRunner.Owner owner, String id) { }
-
-    public <T> T inExecutionTransaction(TransactionRunner.Owner owner, String id, TransactionRunner.Transaction<T> operation) {
-        return inTransaction(operation);
-    }
-
-    public synchronized <T> T inTransaction(TransactionRunner.Transaction<T> operation) {
+    @Override public synchronized <T> T inTransaction(TransactionRunner.Transaction<T> operation) {
         Snapshot before = snapshot();
         try {
             return operation.execute();
@@ -187,8 +179,8 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
                 minutes, deadline, note, t.priority));
     }
     private void updateTask(Task task) { tasks.put(task.id, task); }
-    public synchronized void updatePlanningProgress(TaskCalendar planned) {
-        updateTask(tasks.get(planned.id).withPlanningProgress(planned));
+    public synchronized void updatePlanningProgress(List<TaskCalendar> calendars) {
+        for (var planned : calendars) updateTask(tasks.get(planned.id).withPlanningProgress(planned));
     }
     public synchronized void updateCompletion(Task task) {
         Task current = tasks.get(task.id);
@@ -211,10 +203,12 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
         Task current = tasks.get(id);
         updateTask(current.edit(title, current.catalogOrder));
     }
-    public synchronized void archiveOnce(TaskId id) {
-        Task task = tasks.get(id);
-        updateTask(task.afterPlanning(null, 0).withOccurrenceState(true, task.lastScheduledOn,
-                task.lastCompletedOn, task.hasCompletedOccurrence));
+    public synchronized void archiveOnce(List<TaskId> ids) {
+        for (TaskId id : ids) {
+            Task task = tasks.get(id);
+            updateTask(task.afterPlanning(null, 0).withOccurrenceState(true, task.lastScheduledOn,
+                    task.lastCompletedOn, task.hasCompletedOccurrence));
+        }
     }
     public synchronized List<TaskCalendar> activeCalendars() {
         return activeTasks().stream().map(task -> task.calendar).toList();
@@ -380,6 +374,9 @@ public final class InMemoryExecutionRepository implements OccurrenceRepository, 
         occurrences.put(next.id, new Occurrence(current.id, current.taskId, current.scheduledOn,
                 current.slot, next.state, current.sortOrder, next.completedOn, current.kind,
                 current.sourceKey, current.flowRunId, current.flowExecutionSequence));
+    }
+    public synchronized void markMissed(List<String> ids) {
+        for (String id : ids) updateOccurrenceState(occurrences.get(id).missed());
     }
     public synchronized void harvestCondition(Occurrence next) {
         Occurrence current = occurrences.get(next.id);

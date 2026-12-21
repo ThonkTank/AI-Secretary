@@ -7,7 +7,7 @@ import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Consumer;
 
-/** One day's frozen inputs and slot ranks. Compute one task's writes at a time in catalog order. */
+/** One day's frozen inputs and slot ranks. Stream writes in catalog order across task boundaries. */
 final class OccurrencePlanner {
     private final LocalDate day;
     private final TaskSchedule schedule;
@@ -16,10 +16,15 @@ final class OccurrencePlanner {
     private final Map<String, List<OpenStepOrder.Entry>> retained;
     private final IdGenerator ids;
     private final StepSnapshotFactory snapshots;
+    private final Consumer<Changes> emit;
+    private boolean emitted;
+    private Changes current = new Changes();
 
     OccurrencePlanner(LocalDate day, TaskSchedule schedule, OpenWork open,
                       Map<String, List<OccurrenceStep>> remaining,
-                      Map<String, List<OpenStepOrder.Entry>> retained, IdGenerator ids) {
+                      Map<String, List<OpenStepOrder.Entry>> retained, IdGenerator ids,
+                      Consumer<Changes> emit) {
+        this.emit = emit;
         this.day = day;
         this.schedule = schedule;
         this.remaining = remaining;
@@ -29,23 +34,19 @@ final class OccurrencePlanner {
         for (TaskSlot slot : TaskSlot.values()) lastOrder.put(slot, open.lastOrder(slot));
     }
 
-    /** The caller owns a single transaction across all batches, including the final cursor update. */
-    boolean plan(OccurrenceRollover rollover, Consumer<Changes> emit) {
+    void plan(OccurrenceRollover rollover) {
         var calendar = rollover.calendar;
-        var batches = new Batches(emit);
-        if (calendar.task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE)
-            accumulate(rollover, batches);
-        else
-            collapse(rollover, batches);
-        batches.current.archive = calendar.task.recurrence == Recurrence.ONCE && !calendar.nextDueChanged
-                && calendar.count() == 0 && !rollover.hasOpen && !batches.createdAny() && !rollover.endedToday;
-        return batches.finish();
+        boolean open = calendar.task.missedOccurrenceMode == MissedOccurrenceMode.ACCUMULATE
+                ? accumulate(rollover) : collapse(rollover);
+        if (calendar.task.recurrence == Recurrence.ONCE && !calendar.nextDueChanged
+                && calendar.count() == 0 && !open && !rollover.endedToday)
+            next().archive.add(calendar.task.id);
     }
 
-    private void accumulate(OccurrenceRollover rollover, Batches batches) {
+    private boolean accumulate(OccurrenceRollover rollover) {
         TaskId task = rollover.calendar.task.id;
         rollover.calendar.forEachDue(due -> {
-            Changes writes = batches.next();
+            Changes writes = next();
             Occurrence target = scheduled(task, due.scheduledOn, due.slot, rank(task, due.slot));
             writes.created.add(target);
             int position = 0;
@@ -53,18 +54,21 @@ final class OccurrencePlanner {
                 writes.steps.add(snapshots.fromTemplate(template, target.id, position++));
             writes.bind(due, target);
         });
+        boolean open = rollover.hasAccumulatedWork || rollover.calendar.count() > 0;
         for (var origin : rollover.pending) {
             if (!remaining.containsKey(origin.id)) continue;
-            Changes writes = batches.next();
+            Changes writes = next();
             Occurrence target = new Occurrence(ids.nextId(), task, origin.scheduledOn, origin.slot,
                     OccurrenceState.OPEN, origin.sortOrder, null, OccurrenceKind.SCHEDULED,
                     Occurrence.carryKey(origin.id), null, 0);
             writes.created.add(target);
             copyUnfinished(writes, origin, target);
+            open = true;
         }
+        return open;
     }
 
-    private void collapse(OccurrenceRollover rollover, Batches batches) {
+    private boolean collapse(OccurrenceRollover rollover) {
         TaskId task = rollover.calendar.task.id;
         // The first genuine date fixes each template's position. Even a step-free due needs an owner.
         Map<TaskSlot, Set<TaskStepTemplate>> bySlot = new EnumMap<>(TaskSlot.class);
@@ -76,21 +80,22 @@ final class OccurrencePlanner {
         Set<TaskSlot> order = new LinkedHashSet<>(schedule.slots(task));
         order.addAll(rollover.slots.keySet());
         for (TaskSlot slot : order) {
-            var target = collapseSlot(batches.current, task, slot, rollover.slots.get(slot), bySlot.get(slot));
+            var target = collapseSlot(next(), task, slot, rollover.slots.get(slot), bySlot.get(slot));
             if (target != null) active.put(slot, target);
         }
         // Owners and their frozen steps are ready before the first batch of dated obligations.
         rollover.calendar.forEachDue(due -> {
             Occurrence owner = active.get(due.slot);
-            if (owner != null) batches.next().bind(due, owner);
+            if (owner != null) next().bind(due, owner);
         });
+        return !active.isEmpty();
     }
 
     private Occurrence collapseSlot(Changes writes, TaskId task, TaskSlot slot,
                                     OccurrenceRollover.Slot state, Set<TaskStepTemplate> dueTemplates) {
         Occurrence target = state == null ? null : state.retained;
         if (state != null) {
-            if (state.expired != null) writes.missed.add(state.expired.missed());
+            if (state.expired != null) writes.missed.add(state.expired.id);
             if (state.endedToday || target != null && !state.appendable) return target;
         }
         Occurrence origin = state == null ? null : state.source(remaining);
@@ -137,40 +142,30 @@ final class OccurrencePlanner {
     }
 
     /** Flush only between complete date/slot groups or carries. A single large execution stays together. */
-    private static final class Batches {
-        private final Consumer<Changes> emit;
-        private Changes current = new Changes();
-        private boolean created;
-
-        Batches(Consumer<Changes> emit) { this.emit = emit; }
-
-        Changes next() {
-            if (current.created.size() + current.steps.size() + current.obligations.size() >= 512) {
-                created |= !current.created.isEmpty();
-                emit.accept(current);
-                current = new Changes();
-            }
-            return current;
-        }
-
-        boolean createdAny() { return created || !current.created.isEmpty(); }
-
-        boolean finish() {
-            if (current.empty()) return false;
+    private Changes next() {
+        if (current.size() >= 512) {
             emit.accept(current);
-            return true;
+            emitted = true;
+            current = new Changes();
         }
+        return current;
+    }
+
+    boolean finish() {
+        if (current.size() == 0) return emitted;
+        emit.accept(current);
+        return true;
     }
 
     static final class Changes {
-        final List<Occurrence> missed = new ArrayList<>();
+        final List<String> missed = new ArrayList<>();
         final List<Occurrence> created = new ArrayList<>();
         final List<OccurrenceStep> steps = new ArrayList<>();
         final List<ComboObligation> obligations = new ArrayList<>();
-        boolean archive;
+        final List<TaskId> archive = new ArrayList<>();
 
-        private boolean empty() {
-            return !archive && missed.isEmpty() && created.isEmpty() && steps.isEmpty() && obligations.isEmpty();
+        private int size() {
+            return missed.size() + created.size() + steps.size() + obligations.size() + archive.size();
         }
 
         private void bind(DueDatePlanner.PlannedDue due, Occurrence owner) {

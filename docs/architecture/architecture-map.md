@@ -394,11 +394,20 @@ Schritte, auch der erledigten.
 Bei `ACCUMULATE` erstellt `OccurrencePlanner` pro Termin eine Ausführung. Bei `COLLAPSE`
 bestimmt der erste passende Termin die Reihenfolge neuer Schritte je Abschnitt. Danach
 erzeugt ein weiterer Durchlauf die Kombo-Verpflichtungen aller echten Termine für die
-gemeinsame Ausführung. Überträge erzeugen keine neuen Verpflichtungen. Ab 512 Zeilen
-beginnt mit dem nächsten Termin oder Übertrag eine neue Schreibgruppe. Ein einzelner
-Termin kann größer sein. `MaterializeDueOccurrences` schreibt alle Gruppen und den
-Planungsfortschritt in derselben Transaktion. Für den Fortschritt aktualisiert Room
-nur `nextDueOn` und `remainingCount`.
+gemeinsame Ausführung. Überträge erzeugen keine neuen Verpflichtungen.
+
+Eine Schreibgruppe umfasst mehrere Aufgaben in Katalogreihenfolge. Ab 512 Änderungen
+beginnt mit dem nächsten Abschnitt, Termin oder Übertrag eine neue Gruppe. Eine einzelne
+Ausführung mit ihren Schritten darf größer sein. Die Ausführung wird spätestens in
+derselben Gruppe wie ihre Verpflichtungen gespeichert. Ob eine Einmalaufgabe offen
+bleibt, entscheidet sich je Aufgabe unabhängig von der Gruppengrenze.
+
+`MaterializeDueOccurrences` schreibt alle Gruppen und den Planungsfortschritt in
+derselben Transaktion. Room markiert abgelaufene Ausführungen und archiviert verbrauchte
+Einmalaufgaben jeweils gemeinsam. Vor der Archivierung erfasst die Transaktion die Timer
+der betroffenen Aufgaben. Zuletzt setzt Room für Aufgaben und Abläufe mit identischem
+`nextDueOn` und `remainingCount` nur diese beiden Felder zusammen. Pro Anweisung bleiben
+neben den beiden Werten bis zu 997 IDs. Ein Fehler verwirft auch die vorherigen Gruppen.
 [Abfrageumfang, Rangfolge und Rollback](../../app/src/test/java/de/thonktank/autosecretary/UseCaseRobolectricTest.java)
 
 Pro Aufgabe, Startschritt und Abschnitt kann genau ein Ablaufangebot warten.
