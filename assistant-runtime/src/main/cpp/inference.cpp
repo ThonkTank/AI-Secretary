@@ -6,6 +6,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -61,8 +62,20 @@ struct Cancellation {
     }
 };
 
+struct InputProgress {
+    JNIEnv *env;
+    jobject consumer;
+    jmethodID accept;
+
+    void report(int read, int total) const {
+        if (!consumer) return;
+        env->CallVoidMethod(consumer, accept, static_cast<jint>(100 * read / total));
+        if (env->ExceptionCheck()) throw std::runtime_error("Fortschrittsanzeige unterbrochen.");
+    }
+};
+
 std::string generate(const std::string &path, const std::string &prompt, const std::string &grammar,
-                     const Cancellation &cancel) {
+                     const Cancellation &cancel, const InputProgress &progress) {
     std::lock_guard<std::mutex> lock(inference_mutex);
     cancel.check();
     if (!model) {
@@ -83,8 +96,9 @@ std::string generate(const std::string &path, const std::string &prompt, const s
     auto params = llama_context_default_params();
     params.n_ctx = context_size;
     params.n_batch = 256;
-    params.n_threads = 4;
-    params.n_threads_batch = 4;
+    // Avoid oversubscribing small devices during the expensive initial prompt evaluation.
+    unsigned cores = std::thread::hardware_concurrency();
+    params.n_threads = params.n_threads_batch = cores ? std::min(4u, cores) : 2;
     Context context(llama_init_from_model(model.get(), params), llama_free);
     if (!context) throw std::runtime_error("Zu wenig Speicher für den lokalen Assistenten.");
     Sampler sampler(llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
@@ -106,6 +120,7 @@ std::string generate(const std::string &path, const std::string &prompt, const s
         if (llama_decode(context.get(), llama_batch_get_one(tokens.data() + offset, length)))
             throw std::runtime_error("Der lokale Assistent konnte die Frage nicht lesen.");
         if (offset + length == shared) prefix.save(context.get(), tokens, shared);
+        progress.report(offset + length, count);
     }
     std::string output;
     for (int i = 0; i < output_limit; ++i) {
@@ -131,11 +146,14 @@ std::string generate(const std::string &path, const std::string &prompt, const s
 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_de_thonktank_autosecretary_agent_NativeInference_generate(
-        JNIEnv *env, jclass, jbyteArray path, jbyteArray prompt, jbyteArray grammar, jobject flag) {
+        JNIEnv *env, jclass, jbyteArray path, jbyteArray prompt, jbyteArray grammar, jobject flag, jobject on_input) {
     try {
         auto get = env->GetMethodID(env->GetObjectClass(flag), "get", "()Z");
         if (!get) return nullptr;
-        auto output = generate(bytes(env, path), bytes(env, prompt), bytes(env, grammar), {env, flag, get});
+        auto accept = on_input ? env->GetMethodID(env->GetObjectClass(on_input), "accept", "(I)V") : nullptr;
+        if (on_input && !accept) return nullptr;
+        auto output = generate(bytes(env, path), bytes(env, prompt), bytes(env, grammar),
+                               {env, flag, get}, {env, on_input, accept});
         auto result = env->NewByteArray(output.size());
         if (result) env->SetByteArrayRegion(result, 0, output.size(),
                 reinterpret_cast<const jbyte *>(output.data()));
@@ -144,6 +162,7 @@ Java_de_thonktank_autosecretary_agent_NativeInference_generate(
         env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), error.what());
         return nullptr;
     } catch (const std::exception &error) {
+        if (env->ExceptionCheck()) return nullptr;
         env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), error.what());
         return nullptr;
     }

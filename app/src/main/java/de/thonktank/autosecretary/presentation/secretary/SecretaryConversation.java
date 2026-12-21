@@ -166,13 +166,25 @@ public final class SecretaryConversation {
         AssistantReview review;
         AgentJsonCodec.Turn turn;
         try {
-            review = inference.review(history, prior, token, (completed, total) -> {
-                synchronized (lock) {
-                    if (token != activeAnalysis) return;
-                    var current = state.getValue();
-                    state.setValue(current.withReview(current.review,
-                            total == 0 ? "Modell wird geladen …" :
-                            "Abschnitt " + Math.min(completed + 1, total) + " von " + total));
+            review = inference.review(history, prior, token, new AgentInference.Progress() {
+                private String section;
+
+                @Override public void accept(Integer completed, Integer total) {
+                    section = "Abschnitt " + (completed + 1) + " von " + total;
+                    show(total == 0 ? "Modell wird geladen …" :
+                            completed >= total ? "Vorschläge werden geprüft …" : section);
+                }
+
+                @Override public void onInput(int percent) {
+                    show(section + (percent < 100 ? " · Einlesen " + percent + " %" : " · Auswertung …"));
+                }
+
+                private void show(String status) {
+                    synchronized (lock) {
+                        if (token != activeAnalysis || token.get()) return;
+                        var current = state.getValue();
+                        state.setValue(current.withReview(current.review, status));
+                    }
                 }
             });
             turn = review == null ? codec.response(inference.answer(history, day, token)) : null;

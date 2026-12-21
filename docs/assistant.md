@@ -18,6 +18,8 @@ Die Gewichte stammen aus [Qwen3.5-0.8B-GGUF von Unsloth](https://huggingface.co/
 
 `inference.cpp` lädt die Gewichte einmal pro Prozess. Jeder Abschnitt bekommt einen eigenen Kontext mit 4.096 Tokens und bis zu 896 Antworttokens. Vollständige Tokenblöcke der statischen Beispiele und Anweisungen können im Arbeitsspeicher wiederverwendet werden. Die beiden Vorlagen für den Gesamtauftrag und für eine gezielte Nachprüfung können jeweils bis zu 48 MiB belegen. Die Abbruchmarke wird beim Kopieren, zwischen den Eingabeblöcken und bei jedem generierten Token geprüft.
 
+Die Anzeige „Einlesen“ misst die bereits verarbeiteten Eingabetokens des aktuellen Modellaufrufs. Danach folgt die Auswertung. Bei einer erneuten Prüfung desselben Abschnitts startet ein neuer Aufruf. Der signierte Oberflächentest misst die Zeit vom Senden bis zum sichtbaren Entwurf. Nach drei Minuten ohne neuen sichtbaren Lesefortschritt oder spätestens nach sechs Minuten bricht er ab. Der Test prüft weiterhin den Titel, die Rückfrage und die Aktivierung der Bestätigung.
+
 ## Vergleich mit dem manuellen Editor
 
 `AssistantParityScenario` erstellt 50 verschieden konfigurierte Aufgaben mit 137 Schritten in zwei getrennten Room-Datenbanken. Verglichen werden nach der Übernahme und Tagesvorbereitung alle Spalten von `tasks`, `task_steps`, `task_schedule_entries`, `occurrences` und `occurrence_steps`. Eine zweite Ausführung desselben Auftrags muss dieselben IDs zurückgeben.

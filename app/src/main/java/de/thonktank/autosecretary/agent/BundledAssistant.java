@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiConsumer;
 import de.thonktank.autosecretary.Clock;
 import de.thonktank.autosecretary.TaskEditorViewModel;
 import java.util.function.Supplier;
@@ -50,14 +49,14 @@ public final class BundledAssistant implements AgentInference {
     }
 
     @Override public synchronized AssistantReview review(List<AgentConversationStore.Message> history,
-            AssistantReview previous, AtomicBoolean cancelled, BiConsumer<Integer, Integer> progress) throws IOException {
+            AssistantReview previous, AtomicBoolean cancelled, Progress progress) throws IOException {
         String input = history.get(history.size() - 1).body;
         if (AssistantPrompt.isDayQuestion(input)) return null;
         try {
             progress.accept(0, 0);
             String path = modelFile(cancelled).getPath();
             return interpreter().interpret(input, previous, cancelled, progress,
-                    (prompt, grammar) -> NativeInference.reply(path, prompt, grammar, cancelled));
+                    (prompt, grammar) -> NativeInference.reply(path, prompt, grammar, cancelled, progress::onInput));
         } catch (IllegalStateException failure) {
             throw new IOException(failure.getMessage(), failure);
         } catch (LinkageError unavailable) {

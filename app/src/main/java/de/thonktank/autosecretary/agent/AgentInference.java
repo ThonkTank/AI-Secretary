@@ -8,6 +8,11 @@ import java.util.function.BiConsumer;
 
 /** Generates one reply from a local conversation snapshot. */
 public interface AgentInference {
+    /** Section counts and, optionally, the input progress of the current model call. */
+    @FunctionalInterface interface Progress extends BiConsumer<Integer, Integer> {
+        default void onInput(int percent) { }
+    }
+
     String turn(List<AgentConversationStore.Message> history, Supplier<AssistantDay> day) throws IOException;
 
     default String answer(List<AgentConversationStore.Message> history, Supplier<AssistantDay> day,
@@ -17,7 +22,7 @@ public interface AgentInference {
 
     /** A null review routes a read-only question to the existing conversational path. */
     default AssistantReview review(List<AgentConversationStore.Message> history, AssistantReview previous,
-                                   AtomicBoolean cancelled, BiConsumer<Integer, Integer> progress) throws IOException {
+                                   AtomicBoolean cancelled, Progress progress) throws IOException {
         return null;
     }
 

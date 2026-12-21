@@ -23,11 +23,17 @@ public class BundledAssistantInstrumentationTest {
         assertTrue(today.message, today.message.contains("Brot"));
         long start = SystemClock.elapsedRealtime();
         var question = new AgentConversationStore.Message("q", 1, "user", "Lege eine Aufgabe Staubsaugen an.", 0);
+        var readings = new java.util.ArrayList<Integer>();
         AssistantReview create = assistant.review(java.util.List.of(question), null,
-                new java.util.concurrent.atomic.AtomicBoolean(), (done, total) -> {});
+                new java.util.concurrent.atomic.AtomicBoolean(), new AgentInference.Progress() {
+                    @Override public void accept(Integer done, Integer total) { }
+                    @Override public void onInput(int percent) { readings.add(percent); }
+                });
         android.util.Log.i("BundledAssistantTest", "First model proposal incl. extraction in ms: "
                 + (SystemClock.elapsedRealtime() - start));
         assertNotNull(create);
+        assertFalse(readings.isEmpty());
+        assertEquals(100, (int) readings.get(readings.size() - 1));
         assertEquals(1, create.getRows().size());
         var row = create.getRows().get(0);
         assertEquals("Staubsaugen", row.getDraft().title);
