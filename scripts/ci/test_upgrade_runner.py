@@ -12,7 +12,8 @@ RUNNER = ROOT / "scripts" / "ci" / "run-upgrade-test.sh"
 
 class UpgradeRunnerTest(unittest.TestCase):
     def run_runner(self, package_present=False, probe_crash=False, diagnostics=(0, 0),
-                   fixture="current-production", fail_model=False):
+                   fixture="current-production", fail_model=False, failed_start=0,
+                   wrong_version=0, package_left_after_uninstall=False):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = pathlib.Path(temporary.name)
@@ -30,13 +31,24 @@ class UpgradeRunnerTest(unittest.TestCase):
                   "install "*) echo Success ;;
                   "uninstall de.example.autosecretary") echo Success ;;
                   "shell pm list packages de.example.autosecretary")
-                    if [ "${ADB_PACKAGE_PRESENT:-false}" = true ]; then
+                    if [ "$ADB_PACKAGE_PRESENT" = true ] || {
+                      [ "$ADB_PACKAGE_LEFT" = true ] &&
+                      [ "$(grep -c '^shell pm list packages ' "$ADB_LOG")" -gt 1 ];
+                    }; then
                       echo package:de.example.autosecretary
                     fi
                     ;;
                   "shell pm path "*) exit 1 ;;
-                  "shell am start "*) echo 'Status: ok' ;;
-                  "shell dumpsys package de.example.autosecretary") echo '  versionCode=123 minSdk=26 targetSdk=35' ;;
+                  "shell am start "*)
+                    if [ "$(grep -c '^shell am start ' "$ADB_LOG")" = "$ADB_FAILED_START" ]; then
+                      echo 'Error: activity did not start'
+                    else echo 'Status: ok'; fi
+                    ;;
+                  "shell dumpsys package de.example.autosecretary")
+                    if [ "$(grep -c '^shell dumpsys package ' "$ADB_LOG")" = "$ADB_WRONG_VERSION" ]; then
+                      echo '  versionCode=122 minSdk=26 targetSdk=35'
+                    else echo '  versionCode=123 minSdk=26 targetSdk=35'; fi
+                    ;;
                   "shell am instrument "*"-e upgradePhase assistant"*)
                     if [ "${ADB_MODEL_FAILED:-false}" = true ]; then
                       echo 'FAIL: missing proposal'
@@ -66,6 +78,9 @@ class UpgradeRunnerTest(unittest.TestCase):
         environment["ADB_PACKAGE_PRESENT"] = str(package_present).lower()
         environment["ADB_PROBE_CRASH"] = str(probe_crash).lower()
         environment["ADB_MODEL_FAILED"] = str(fail_model).lower()
+        environment["ADB_FAILED_START"] = str(failed_start)
+        environment["ADB_WRONG_VERSION"] = str(wrong_version)
+        environment["ADB_PACKAGE_LEFT"] = str(package_left_after_uninstall).lower()
         if diagnostics is not None:
             python = root / "python3"
             python.write_text("#!/usr/bin/env bash\n"
@@ -134,13 +149,31 @@ class UpgradeRunnerTest(unittest.TestCase):
             2,
             sum(call.startswith("shell am start ") for call in calls),
         )
-        self.assertEqual(
-            2,
-            sum(
-                call == "shell pm list packages de.example.autosecretary"
-                for call in calls
-            ),
-        )
+        self.assertEqual(2, calls.count("shell dumpsys package de.example.autosecretary"))
+        self.assertEqual(2, calls.count("shell pm list packages de.example.autosecretary"))
+
+    def test_failed_activity_start_blocks_both_installation_paths(self):
+        for attempt in (1, 2):
+            with self.subTest(start=attempt):
+                root, result, calls = self.run_runner(failed_start=attempt)
+                self.assertNotEqual(0, result.returncode)
+                self.assertNotIn(f"install -r {root / 'candidate.apk'}", calls)
+                self.assertFalse(any("-e upgradePhase seed" in call for call in calls))
+
+    def test_wrong_candidate_version_blocks_fresh_and_upgrade_evidence(self):
+        for attempt in (1, 2):
+            with self.subTest(version_check=attempt):
+                root, result, calls = self.run_runner(wrong_version=attempt)
+                self.assertNotEqual(0, result.returncode)
+                self.assertFalse(any("-e upgradePhase verify" in call for call in calls))
+                if attempt == 1:
+                    self.assertNotIn(f"install {root / 'source.apk'}", calls)
+
+    def test_successful_uninstall_response_without_removal_blocks_source_install(self):
+        root, result, calls = self.run_runner(package_left_after_uninstall=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("Package is still installed", result.stderr)
+        self.assertNotIn(f"install {root / 'source.apk'}", calls)
 
     def test_baseline_lane_does_not_repeat_the_same_candidate_model_probe(self):
         _, result, calls = self.run_runner(fixture="baseline-production")

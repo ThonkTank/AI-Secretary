@@ -28,19 +28,12 @@ WORKFLOW = (ROOT / ".github" / "workflows" / "verify.yml").read_text(encoding="u
 SOAK_WORKFLOW = (ROOT / ".github" / "workflows" / "instrumentation-soak.yml").read_text(
     encoding="utf-8"
 )
-QUALITY_RUNNER = (ROOT / "scripts/ci/check-changes.sh").read_text(encoding="utf-8")
-INSTRUMENTATION_RUNNER = (ROOT / "scripts" / "ci" / "run-instrumentation.sh").read_text(
-    encoding="utf-8"
-)
 INSTRUMENTATION_IDENTITY = (
     ROOT / "scripts" / "ci" / "verify-instrumentation-identity.sh"
 ).read_text(encoding="utf-8")
 PREVIEW_SDK_RUNNER = (
     ROOT / "scripts" / "ci" / "prepare-preview-sdk-tools.sh"
 ).read_text(encoding="utf-8")
-UPGRADE_RUNNER = (ROOT / "scripts" / "ci" / "run-upgrade-test.sh").read_text(
-    encoding="utf-8"
-)
 UPGRADE_FIXTURE_TOOL = (
     ROOT / "scripts" / "release" / "upgrade_fixture_tool.py"
 ).read_text(encoding="utf-8")
@@ -191,7 +184,6 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("-keep class de.thonktank.autosecretary.** { *; }", DEBUG_PROGUARD)
         self.assertIn("-keepattributes SourceFile,LineNumberTable", DEBUG_PROGUARD)
         self.assertNotIn("-keep class kotlin.** { *; }", RELEASE_PROGUARD)
-        self.assertIn("assembleInstrumentationAndroidTest", QUALITY_RUNNER)
         self.assertNotIn("assembleDebugAndroidTest", WORKFLOW)
         self.assertIn(
             "app/build/outputs/apk/androidTest/instrumentation/"
@@ -247,8 +239,6 @@ class WorkflowContractTest(unittest.TestCase):
         host, android, upgrade = job("quality-host"), job("quality-android"), job("current-upgrade")
         self.assertIn("check-changes.sh --profile host", host)
         self.assertIn("check-changes.sh --profile full --build-only", android)
-        self.assertIn(":core-domain:test :today-core:test :app:testInstrumentationUnitTest", QUALITY_RUNNER)
-        self.assertIn("lintDebug assembleDebug assembleInstrumentation", QUALITY_RUNNER)
         self.assertNotIn("qualityContractsOnly", APP_BUILD)
         self.assertIn("timeout-minutes: 30", host)
         self.assertIn("timeout-minutes: 70", android)
@@ -275,7 +265,6 @@ class WorkflowContractTest(unittest.TestCase):
             'manifestPlaceholders["appLabel"] = "Auto Secretary"', APP_BUILD
         )
         self.assertIn('android:label="${appLabel}"', MAIN_MANIFEST)
-        self.assertIn("./scripts/ci/verify-instrumentation-identity.sh", QUALITY_RUNNER)
         self.assertIn("de.thonktank.autosecretary.test.test", INSTRUMENTATION_IDENTITY)
         self.assertIn("Auto Secretary Test", INSTRUMENTATION_IDENTITY)
         self.assertIn("instrumentation_manifest.py --mode regular", INSTRUMENTATION_IDENTITY)
@@ -284,12 +273,6 @@ class WorkflowContractTest(unittest.TestCase):
 
     def test_phase_2c_sizes_api_37_and_release_install_paths_are_mandatory(self):
         android, upgrade = job("quality-android"), job("current-upgrade")
-        self.assertIn(
-            'python3 scripts/ci/check-assistant-apk.py app/build/outputs/apk/release/app-release-unsigned.apk 8',
-            QUALITY_RUNNER)
-        self.assertIn(
-            'test "$(du -cb app/src/main/res/font/*.ttf | tail -1 | cut -f1)" -lt 1677722',
-            QUALITY_RUNNER)
         self.assertIn("MAX_APK_BYTES = 768 * 1024 * 1024", RELEASE_TOOL)
         for lane in (android, upgrade):
             self.assertIn("./scripts/ci/prepare-preview-sdk-tools.sh", lane)
@@ -312,20 +295,6 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn('test -x "$new_tools/bin/avdmanager"', PREVIEW_SDK_RUNNER)
         self.assertIn('"$current_tools/bin/avdmanager" list device', PREVIEW_SDK_RUNNER)
         self.assertIn('test "$tools_major" -ge 22', PREVIEW_SDK_RUNNER)
-
-        fresh_install = UPGRADE_RUNNER.index('install_apk "$candidate_apk"')
-        clean_remove = UPGRADE_RUNNER.index('adb uninstall "$package_name"')
-        source_install = UPGRADE_RUNNER.index('install_apk "$source_apk"')
-        upgrade_install = UPGRADE_RUNNER.index('install_apk "$candidate_apk" upgrade')
-        self.assertLess(fresh_install, clean_remove)
-        self.assertLess(clean_remove, source_install)
-        self.assertLess(source_install, upgrade_install)
-        self.assertEqual(2, UPGRADE_RUNNER.count("\nverify_installed_version\n"))
-        self.assertEqual(2, UPGRADE_RUNNER.count("\nverify_package_absent\n"))
-        self.assertEqual(2, UPGRADE_RUNNER.count("\nstart_main_activity\n"))
-        self.assertIn('*"Status: ok"*', UPGRADE_RUNNER)
-        self.assertIn('pm list packages "$package_name"', UPGRADE_RUNNER)
-        self.assertNotIn('pm path "$package_name"', UPGRADE_RUNNER)
 
     def test_change_scope_separates_quality_instrumentation_and_release(self):
         release_scope = job("release_scope")
@@ -558,9 +527,6 @@ class WorkflowContractTest(unittest.TestCase):
                        "StepQuickEditInstrumentationTest", "StepNoteDialogInstrumentationTest",
                        "TodayInteractionInstrumentationTest"):
             self.assertTrue(any(f".{family}#" in name for name in selected), family)
-        self.assertIn("inventory", INSTRUMENTATION_RUNNER)
-        self.assertIn("--exact", INSTRUMENTATION_RUNNER)
-        self.assertIn('--selection "$expected_selection"', INSTRUMENTATION_RUNNER)
         self.assertIn("INSTRUMENTATION_COMPLETE_CLASS=true", SOAK_RUNNER)
 
     def test_card_images_and_native_execution_evidence_are_both_retained(self):
@@ -580,22 +546,6 @@ class WorkflowContractTest(unittest.TestCase):
         self.assertIn("if: failure()", instrumentation)
         self.assertIn("build/reports/instrumentation/", instrumentation)
         self.assertIn("androidTests/connected/", instrumentation)
-        self.assertIn("./gradlew", INSTRUMENTATION_RUNNER)
-        self.assertIn("connectedInstrumentationAndroidTest", INSTRUMENTATION_RUNNER)
-        self.assertIn("status=$?", INSTRUMENTATION_RUNNER)
-        self.assertIn('exit "$status"', INSTRUMENTATION_RUNNER)
-        self.assertIn("hide_error_dialogs", INSTRUMENTATION_RUNNER)
-        self.assertIn("interaction-settings.txt", INSTRUMENTATION_RUNNER)
-        for diagnostic in (
-            "screencap -p",
-            "uiautomator dump",
-            "logcat -d",
-            "getevent -lp",
-            "dumpsys input",
-            "dumpsys display",
-        ):
-            with self.subTest(diagnostic=diagnostic):
-                self.assertIn(diagnostic, INSTRUMENTATION_RUNNER)
 
     def test_quality_gradle_cache_writes_are_limited_to_main_and_same_repo_pr_merge_refs(self):
         guard = (

@@ -33,7 +33,7 @@ Mögliche Duplikate erfordern eine Entscheidung. Löschungen sind einzeln auszuw
 
 Der [Einstieg nach Aufgabe](docs/architecture/architecture-map.md#einstieg-nach-aufgabe) führt zu Ist-Owner, Featurepfad, Soll, aktivem Arbeitsissue und verbindlichen Verträgen. Die [Änderungsrechte](docs/architecture/architecture-map.md#änderungsrechte-und-hintergrundarbeit) zeigen, wer einen gespeicherten Wert ändern darf.
 
-Beantworte im Feature-PR die folgenden Fragen. Die [Architekturkarte mit Einstiegstests](docs/architecture/architecture-map.md#featurepfade) führt für jeden betroffenen Pfad zu Code und Testbefehl.
+Beantworte im Feature-PR die folgenden Fragen. Die [Architekturkarte mit Einstiegstests](docs/architecture/architecture-map.md#featurepfade) führt für jeden betroffenen Pfad zu Code und Verhaltenstest.
 
 1. Wer besitzt die Fachregel oder den zu ändernden Zustand?
 2. Über welchen bestehenden Lese- oder Schreibpfad erreicht die Änderung die Nutzerdaten?
@@ -41,7 +41,11 @@ Beantworte im Feature-PR die folgenden Fragen. Die [Architekturkarte mit Einstie
 
 Bei dauerhaften Schreibaufträgen gehört in den Feature-PR, was eine Wiederholung nach Prozessabbruch bewirkt.
 Bei häufigen Lesezugriffen beschreibe, welche Arbeit bei gleichem sichtbarem Ergebnis mit dem Alter des Nutzerbestands wächst.
-Belege die jeweils betroffene Zusage am tatsächlichen Einstieg.
+Belege die jeweils betroffene Zusage am tatsächlichen Einstieg. Implementierungsdetails und
+Prüfzahlen bleiben beim Code und seinen Tests. Die Architekturkarte ändert sich nur bei neuen
+Zuständigkeiten, Grenzen oder Einstiegen. Neue Produktzusagen bleiben im Fachvertrag dokumentiert.
+Einmalige Messprogramme, Alternativenvergleiche und Befundberichte bleiben im PR; sie werden
+nicht als weitere dauerhaft zu pflegende Prüfumgebung ins Repository aufgenommen.
 
 - [Schrittregeln](docs/architecture/adr-025-mengenbasierte-schritt-rewards.md) für Mengen, XP und
   Tagesabschluss sowie [Speicherregeln für Schrittänderungen](docs/architecture/adr-040-schritte-direkt-bearbeiten.md#speichervertrag)

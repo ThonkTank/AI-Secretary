@@ -15,7 +15,7 @@ Leerzeichen und prüft die Länge von 1 bis 8.000 UTF-16-Codeeinheiten. Dieser P
 erzeugt keine Vorschläge; eine bereits offene Vorschau bleibt erhalten.
 Die JSON-Grammatik an der Modellgrenze unterscheidet weiterhin `heute` und `antwort`.
 Eine zusätzliche interne Antwortversion oder Vorschlagshülle ist nicht erforderlich.
-[Strukturvergleich und Nachweise](architecture/assistant-answer-contract-review.md)
+[Verhaltenstest](../app/src/test/java/de/thonktank/autosecretary/presentation/secretary/SecretaryViewModelRobolectricTest.java)
 
 Wenn das Modell eine Nachricht ohne offene Vorschau als reine Auskunftsfrage deutet, prüft es mit zusätzlichen Beispielen, ob eine höfliche Bitte gemeint sein könnte. Widersprechen sich die Antworten, darf diese Prüfung nur einen einzelnen neuen Entwurf mit Rückfrage anbieten. Vor der Übernahme müssen Titel und Zeitplan im Editor geprüft werden.
 

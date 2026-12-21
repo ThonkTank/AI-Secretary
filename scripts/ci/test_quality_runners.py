@@ -29,7 +29,10 @@ class QualityRunnerTest(unittest.TestCase):
         shutil.copy2(ROOT / "scripts/ci/change_scope.py", ci)
         # Exercise the actual classifier; its nested Python suites run in the real CI job.
         self.executable("python3", 'if [ "$1" = scripts/ci/change_scope.py ]; then\n'
-                        f'  exec {shlex.quote(sys.executable)} "$@"\nfi\nexit 0')
+                        f'  exec {shlex.quote(sys.executable)} "$@"\nfi\n'
+                        'printf "%s\\n" "$*" >> python-calls\n'
+                        'if [ "$1" = scripts/ci/check-assistant-apk.py ] && '
+                        '[ "$2" = "$REJECT_APK" ]; then exit 29; fi\nexit 0')
         self.executable("gradlew", 'printf "%s\\n" "$@" >> gradle-arguments\nexit "$GRADLE_RESULT"')
         self.executable("scripts/ci/verify-instrumentation-identity.sh", "touch checked-identity")
         for path in ("app/build/outputs/apk/debug/app-debug.apk",
@@ -44,13 +47,13 @@ class QualityRunnerTest(unittest.TestCase):
         target.write_text("#!/bin/sh\n" + script + "\n")
         target.chmod(0o755)
 
-    def run_profile(self, profile, gradle_result=0, build_only=False):
+    def run_profile(self, profile, gradle_result=0, build_only=False, reject_apk=""):
         command = [self.repo / "scripts/ci/check-changes.sh", "--profile", profile]
         if build_only:
             command.append("--build-only")
         return subprocess.run(command, cwd=self.repo,
                               env={**os.environ, "PATH": f"{self.repo}:{os.environ['PATH']}",
-                                   "GRADLE_RESULT": str(gradle_result)},
+                                   "GRADLE_RESULT": str(gradle_result), "REJECT_APK": reject_apk},
                               capture_output=True, text=True)
 
     def test_profiles_execute_each_required_task_once(self):
@@ -77,6 +80,28 @@ class QualityRunnerTest(unittest.TestCase):
                 self.assertEqual(19, self.run_profile(profile, gradle_result=19,
                                                        build_only=build_only).returncode)
                 self.assertFalse((self.repo / "checked-identity").exists())
+
+    def test_full_build_checks_both_apk_budgets_and_propagates_rejection(self):
+        apks = [("app/build/outputs/apk/debug/app-debug.apk", 10),
+                ("app/build/outputs/apk/release/app-release-unsigned.apk", 8)]
+        self.assertEqual(0, self.run_profile("full", build_only=True).returncode)
+        self.assertEqual([f"scripts/ci/check-assistant-apk.py {path} {budget}" for path, budget in apks],
+                         (self.repo / "python-calls").read_text().splitlines())
+        for path, _ in apks:
+            with self.subTest(apk=path):
+                self.assertEqual(29, self.run_profile("full", build_only=True,
+                                                     reject_apk=path).returncode)
+
+    def test_font_budget_rejects_the_boundary_and_accepts_one_byte_less(self):
+        fonts = self.repo / "app/src/main/res/font"
+        with (fonts / "other.ttf").open("wb") as stream:
+            stream.truncate(800000)
+        for size, accepted in ((1677721, True), (1677722, False)):
+            with self.subTest(total_bytes=size):
+                with (fonts / "test.ttf").open("wb") as stream:
+                    stream.truncate(size - 800000)
+                result = self.run_profile("full", build_only=True)
+                self.assertEqual(accepted, result.returncode == 0, result.stderr)
 
     def test_editor_product_diff_selects_full_and_propagates_failure(self):
         primitive = self.repo / "app/src/main/kotlin/example/Editor.kt"
