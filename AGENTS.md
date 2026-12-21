@@ -12,6 +12,21 @@ Prüfungen und die nachgelagerte Verifikation müssen dann im Commit beziehungsw
 zugehörigen Betriebsdokumentation nachvollziehbar sein. Ein fehlgeschlagener regulärer Check ist
 kein Notfallgrund.
 
+## Ressourcen bei lokaler Agentenarbeit
+
+- Nutze für Android-Builds, vollständige Tests und Emulatoren standardmäßig die
+  GitHub-Actions-Prüfungen des PRs. Prüfe deren Ergebnis für den aktuellen Commit.
+  Ein zusätzlicher lokaler Volllauf ist für den Merge nicht erforderlich.
+- Wenn ein gezielter lokaler Gradle-Lauf nötig ist, prüfe vorher den freien Platz auf
+  den Dateisystemen des Worktrees und des Gradle-Caches. Bei weniger als 24 GiB
+  freiem Platz verwende CI. Starte nur einen Lauf gleichzeitig und begrenze ihn
+  mit `--max-workers=2 --no-daemon`. Ein temporäres RAM-Dateisystem wie `/tmp`
+  eignet sich nicht als Ausweichort für APKs oder Modellkopien.
+- Entferne nach Abschluss aus deinem eigenen temporären Worktree die selbst
+  erzeugten Build-Zwischenstände, Modellkopien und nicht mehr benötigten Test-APKs.
+  Prüfe die Pfade vorher. Bewahre angeforderte Artefakte, Nachweise, Signierschlüssel,
+  Nutzerdateien und fremde Änderungen. Gemeinsame Caches bleiben erhalten.
+
 ## Wenn der lokale Git-Zugriff ausfällt
 
 Für eine vollständige Textsuche oder einen Room-Build auf GitHub einen Branch
