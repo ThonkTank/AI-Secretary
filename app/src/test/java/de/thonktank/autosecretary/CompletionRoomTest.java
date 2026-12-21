@@ -191,6 +191,50 @@ public final class CompletionRoomTest {
         assertEquals(5, repository.rewards.rewardBookings(occurrence.id).size());
     }
 
+    @Test public void recurringUndoAndRecompletionWriteOnlyChangedTaskProjection() {
+        Occurrence occurrence = dailyRoutine("Routine", "Schritt");
+        countTaskWrites();
+
+        app.today.occurrences.completeOccurrence(occurrence.id);
+        Task completed = repository.catalog.findTask(occurrence.taskId);
+        assertEquals(1, taskWrites());
+        assertEquals(TODAY, completed.lastScheduledOn);
+        assertEquals(TODAY, completed.lastCompletedOn);
+        assertTrue(completed.hasCompletedOccurrence);
+        assertFalse(completed.archived);
+
+        app.today.occurrences.undoOccurrence(occurrence.id);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+        assertEquals(1, taskWrites());
+        app.today.occurrences.completeOccurrence(occurrence.id);
+        assertEquals(OccurrenceState.COMPLETED, repository.today.findOccurrence(occurrence.id).state);
+        assertEquals(1, taskWrites());
+
+        app.today.occurrences.undoOccurrence(occurrence.id);
+        clock.set(TODAY.plusDays(1));
+        app.today.occurrences.completeOccurrence(occurrence.id);
+        Task later = repository.catalog.findTask(occurrence.taskId);
+        assertEquals(2, taskWrites());
+        assertEquals(TODAY, later.lastScheduledOn);
+        assertEquals(TODAY.plusDays(1), later.lastCompletedOn);
+        assertEquals(completed.calendar.nextDueOn, later.calendar.nextDueOn);
+    }
+
+    @Test public void onceCompletionAndUndoStillWriteArchiveTransitions() {
+        create("Einmalig", TaskSlot.MORNING, Recurrence.ONCE, List.of("Schritt"), false, "");
+        app.today.materializeDue.execute();
+        Occurrence occurrence = repository.today.openOccurrences().get(0);
+        countTaskWrites();
+
+        app.today.occurrences.completeOccurrence(occurrence.id);
+        assertTrue(repository.catalog.findTask(occurrence.taskId).archived);
+        assertEquals(1, taskWrites());
+        app.today.occurrences.undoOccurrence(occurrence.id);
+        assertFalse(repository.catalog.findTask(occurrence.taskId).archived);
+        assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+        assertEquals(2, taskWrites());
+    }
+
     @Test public void stepUndoKeepsOtherRewardsAndCanBeAppliedOnlyOnce() {
         Occurrence occurrence = dailyRoutine("Training", "Mobilisieren");
         OccurrenceStep step = repository.steps.occurrenceSteps(occurrence.id).get(0);
@@ -212,12 +256,14 @@ public final class CompletionRoomTest {
         create("Vorhaben", TaskSlot.LATER, Recurrence.ONCE, Collections.emptyList(), true,
                 "Vertrag unterschrieben");
         Task task = repository.catalog.allTasks().get(0);
+        countTaskWrites();
 
         RewardReceipt closed = app.today.occurrences.closeCondition(task.id);
         Occurrence occurrence = repository.occurrences(task.id).get(0);
         assertEquals(10, closed.xp);
         assertTrue(repository.catalog.findTask(task.id).conditionDone);
         assertTrue(repository.catalog.findTask(task.id).archived);
+        assertEquals(2, taskWrites());
 
         RewardReceipt undone = app.today.occurrences.undoOccurrence(occurrence.id);
         Task reopened = repository.catalog.findTask(task.id);
@@ -225,6 +271,7 @@ public final class CompletionRoomTest {
         assertFalse(reopened.conditionDone);
         assertFalse(reopened.archived);
         assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence(occurrence.id).state);
+        assertEquals(3, taskWrites());
     }
 
     @Test public void transactionRollbackRestoresEveryProjectionAndLedgerEntry() {
@@ -493,6 +540,21 @@ public final class CompletionRoomTest {
         assertEquals(List.of(5), repository.steps.occurrenceSteps(oldest.id).get(0).repetitionProgress.repetitions());
         assertFalse(settlement.execute());
         assertEquals(2, repository.rewards.xp());
+    }
+
+    private void countTaskWrites() {
+        var sql = db.database.getOpenHelper().getWritableDatabase();
+        sql.execSQL("CREATE TABLE completion_task_writes (taskId TEXT NOT NULL)");
+        sql.execSQL("CREATE TRIGGER count_completion_task_writes AFTER UPDATE ON tasks "
+                + "BEGIN INSERT INTO completion_task_writes VALUES (NEW.id); END");
+    }
+
+    private int taskWrites() {
+        try (var rows = db.database.getOpenHelper().getReadableDatabase()
+                .query("SELECT COUNT(*) FROM completion_task_writes")) {
+            rows.moveToFirst();
+            return rows.getInt(0);
+        }
     }
 
     private long openCount(TaskId task) {

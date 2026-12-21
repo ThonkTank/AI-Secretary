@@ -120,6 +120,48 @@ class DatabaseInvalidationSourceTest {
     }
 
     @Test
+    fun unchangedCompletionLeavesCatalogQuietWhileExecutionChangesStillEmit() = runBlocking {
+        val day = "2026-09-12"
+        database.runInTransaction {
+            database.catalog().insertTask(TaskEntity(
+                "task", "Task", "DAILY", 1, 0, false, "", false, false,
+                day, null, null, null, 0L, false, null, "FOREVER",
+                null, null, null, null, ""
+            ))
+            database.occurrences().insertOccurrence(OccurrenceEntity("occurrence", "task", day, "OPEN", 0, null))
+        }
+        val emissions = DatabaseInvalidationSource(database).changes.produceIn(this)
+        emissions.next()
+        try {
+            database.runInTransaction {
+                database.catalog().updateCompletion("task", false, false, null, null, false)
+            }
+            yield()
+            assertTrue("An identical nullable completion must not invalidate tasks", emissions.tryReceive().isFailure)
+
+            database.runInTransaction {
+                database.catalog().updateCompletion("task", false, false, day, day, true)
+            }
+            assertEquals(setOf("tasks"), emissions.next())
+
+            database.runInTransaction {
+                database.catalog().updateCompletion("task", false, false, day, day, true)
+                database.occurrences().updateOccurrenceState("occurrence", "COMPLETED", day)
+                database.rewards().insertRewardBooking(RewardBookingEntity(
+                    "booking", "transaction", "occurrence", "occurrence", null, "task",
+                    "SINGLE_COMPLETION", "VESSEL", 5, 1, day, null, 5
+                ))
+            }
+            // The real Room event still refreshes the dashboard, but carries no catalog table.
+            assertEquals(setOf("occurrences", "reward_bookings"), emissions.next())
+            assertEquals("COMPLETED", database.occurrences().occurrence("occurrence").state)
+            assertEquals(1, database.rewards().rewardBookings("occurrence").size)
+        } finally {
+            emissions.cancel()
+        }
+    }
+
+    @Test
     fun rewardTransferInvalidatesBothTablesOnlyAfterCommit() = runBlocking {
         val day = "2026-09-12"
         database.runInTransaction {

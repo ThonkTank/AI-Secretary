@@ -220,8 +220,13 @@ mit dieser Identität wieder. Platzierung und Rang bleiben bei beiden Vorgängen
 Erst nach den Abschlüssen erhält der `ScheduleProjector` je betroffener Aufgabe
 den Offenstatus und das Datumspaar der letzten Ernte. Bei gleichem Abschlussdatum
 zählt der spätere geplante Termin. Ablaufschritte zählen für beide Angaben nicht.
-So schreibt der Abschluss den Aufgabenstand einmal je Aufgabe und lässt den
-Planungsfortschritt unverändert. Ein Fehler bis zum letzten Update rollt den gesamten
+Room schreibt die fünf Abschlussfelder nur, wenn sich mindestens ein gespeicherter Wert
+ändert. Undo und erneuter Abschluss einer täglichen Ausführung am selben Tag lösen so
+keinen vollständigen Katalogread und keine Monitoraktualisierung für unveränderte Aufgaben aus.
+Ausführung und Buchungen aktualisieren Heute und Widget weiterhin über ihre eigenen
+Room-Änderungsmeldungen. [Schreibgrenze und Zustandsübergänge](../../app/src/test/java/de/thonktank/autosecretary/CompletionRoomTest.java)
+prüfen auch Einmalaufgaben und Bedingungen. Der Planungsfortschritt bleibt unverändert.
+Ein Fehler bis zum letzten Update rollt den gesamten
 Durchlauf zurück. Beim Wiederholen beginnen die Berechnungen mit dem gespeicherten Stand.
 
 Die Zahl der Leseabfragen wächst an den SQLite-Parametergrenzen. SQLite verarbeitet
