@@ -49,6 +49,16 @@ zählt der Aufgabenabschluss. Während der Bearbeitung bleibt diese Auswertung u
 beim erneuten Öffnen wird sie frisch geladen.
 [Einstiegstest](../app/src/test/kotlin/de/thonktank/autosecretary/TaskEditorSheetTest.kt)
 
+## Gleichzeitige Ablaufbearbeitung
+
+Ein geöffneter Ablaufentwurf darf später gespeicherte Änderungen an Name, Schritten,
+Verbindungen, Wartevorgaben oder Zuordnungen nicht überschreiben. Das gilt auch nach
+Wiederherstellung der App und für im Entwurf bearbeitete gemeinsame Kapazitäten.
+Bei einem Konflikt bleiben die Eingaben erhalten; zum Laden des aktuellen Stands wird der
+Editor ausdrücklich geschlossen und erneut geöffnet. Bereits erfolgreich gespeicherte
+Anfragen bleiben wiederholbar. Änderungen an laufenden Ausführungen und deren eingefrorenen
+Daten bleiben davon getrennt.
+
 ## Bewusste Grenzen
 
 - Der mitgelieferte Assistent verarbeitet Nachrichten, relevante Aufgaben und offene Schritte auf dem Gerät. Auch der erste Chat funktioniert ohne Internet. Vorschläge werden lokal gespeichert. Erst die ausdrückliche Bestätigung übernimmt vorgeschlagene Aufgabenänderungen.

@@ -732,7 +732,9 @@ public final class TodayActionIntegrationRobolectricTest {
                 steps, new LinkedHashMap<>(Map.of("start", FlowDelayPolicy.fixed(60_000), "end", FlowDelayPolicy.fixed(0))),
                 Collections.singletonList(new FlowGraphEdit.Resource("washer", null, "Maschine", 1, true)),
                 Collections.singletonList(new FlowGraphEdit.Binding(new FlowGraphEdit.Lease(
-                        "lease", null, "washer", "start", "end", 1), false))));
+                        "lease", null, "washer", "start", "end", 1), false)),
+                FlowGraphBaseline.capture(repository.catalog.findTask(flow),
+                        repository.stepTemplates.templates(flow), null, repository.capacities.capacityResources())));
         mount();
         assertOrder("Aufgabe", "Wäsche");
         Map<String, List<String>> untouched = domainSnapshot();

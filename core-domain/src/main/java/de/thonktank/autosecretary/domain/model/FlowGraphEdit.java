@@ -6,6 +6,7 @@ import java.util.*;
 public final class FlowGraphEdit {
     public static final String INVALID_NAME = "Ablaufname muss 1 bis " + TaskTitle.MAX_LENGTH + " Zeichen enthalten";
 
+    public final FlowGraphBaseline baseline;
     public final TaskId taskId;
     public final String name;
     public final FlowTileGraph graph;
@@ -17,6 +18,13 @@ public final class FlowGraphEdit {
     public FlowGraphEdit(TaskId taskId, String name, FlowTileGraph graph, List<TaskStepDefinition> steps,
                          Map<String, FlowDelayPolicy> waits, List<Resource> resources,
                          List<Binding> bindings) {
+        this(taskId, name, graph, steps, waits, resources, bindings, null);
+    }
+
+    public FlowGraphEdit(TaskId taskId, String name, FlowTileGraph graph, List<TaskStepDefinition> steps,
+                         Map<String, FlowDelayPolicy> waits, List<Resource> resources,
+                         List<Binding> bindings, FlowGraphBaseline baseline) {
+        this.baseline = baseline;
         if (!TaskTitle.isValid(name)) throw new IllegalArgumentException(INVALID_NAME);
         this.taskId = taskId;
         this.name = TaskTitle.normalize(name);

@@ -9,6 +9,7 @@ import java.io.File
 internal object FlowSessionCodec : EditorSessionCodec() {
     private const val HEAD = 0x464c5348
     private const val DRAFT = 0x464c4452
+    private const val BASELINE = 0x464c424c
 
     fun encodeHead(generation: Long, state: FlowSessionSnapshot) = encode(HEAD) {
         writeLong(generation)
@@ -24,6 +25,11 @@ internal object FlowSessionCodec : EditorSessionCodec() {
         }
         nullable(state.error); writeBoolean(state.loading); writeBoolean(state.loadFailed)
         nullable(state.loadId); nullable(state.pendingKey); state.pending?.let { ref(it) }; nullable(state.savedTaskId)
+        val baseline = state.current.draft.baseline
+        require(state.history.all { it.draft.baseline == baseline }
+                && (state.pending == null || state.pending.draft.baseline == baseline))
+        // One session owns one loaded boundary, regardless of how many undo revisions it retains.
+        state.current.draft.baselineBundle()?.let { writeInt(BASELINE); bundle(it) }
     }
 
     fun readHead(file: File, revision: (String, String) -> FlowSessionRevision) = decode(file, HEAD) {
@@ -49,8 +55,15 @@ internal object FlowSessionCodec : EditorSessionCodec() {
         val loadId = nullable()
         val key = nullable()
         val pending = key?.let { readRevision() }
-        generation to FlowSessionSnapshot(current, history, page, form, error, loading, loadFailed,
-            loadId, key, pending, nullable())
+        val savedTaskId = nullable()
+        // Version-1 sessions end here. Never infer their missing boundary from current data.
+        val baseline = if (available() == 0) null else {
+            require(readInt() == BASELINE) { "Unbekannter Ausgangsstand" }
+            FlowEditorDraft.baselineFromBundle(bundle())
+        }
+        fun attach(value: FlowSessionRevision) = value.copy(draft = value.draft.withBaseline(baseline))
+        generation to FlowSessionSnapshot(attach(current), history.map(::attach), page, form, error, loading, loadFailed,
+            loadId, key, pending?.let(::attach), savedTaskId)
     }
 
     fun generation(file: File): Long = DataInputStream(file.inputStream().buffered()).use {
@@ -143,6 +156,7 @@ internal object FlowSessionCodec : EditorSessionCodec() {
     fun encodeDraft(draft: FlowEditorDraft) = encode(DRAFT) {
         val fields = draft.toBundle()
         fields.remove("name") // The session head owns each revision's raw title, including after a rename.
+        fields.remove("baseline") // Shared once by all structural revisions in the session head.
         bundle(fields)
     }
 
