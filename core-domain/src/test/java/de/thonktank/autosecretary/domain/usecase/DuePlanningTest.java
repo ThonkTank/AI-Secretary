@@ -40,12 +40,11 @@ public final class DuePlanningTest {
             var plan = plan(mode, 2001, day, List.of());
             assertEquals(day.plusDays(1), plan.nextDue);
             var ids = new AtomicInteger();
-            var planner = new OccurrencePlanner(day, schedule(), new OpenWork(), Map.of(), Map.of(),
-                    () -> "row-" + ids.incrementAndGet());
             var owners = new HashMap<String, Occurrence>();
             var obligations = new HashSet<String>();
             var rollover = new OccurrenceRollover(plan, day, new OpenWork(), List.of(), List.of(), Set.of());
-            assertTrue(planner.plan(rollover, batch -> {
+            var planner = new OccurrencePlanner(day, schedule(), new OpenWork(), Map.of(), Map.of(),
+                    () -> "row-" + ids.incrementAndGet(), batch -> {
                 assertTrue(batch.obligations.size() <= 514);
                 for (var row : batch.created) assertNull(owners.put(row.id, row));
                 for (var obligation : batch.obligations) {
@@ -56,9 +55,41 @@ public final class DuePlanningTest {
                             owner.scheduledOn);
                     assertTrue(obligations.add(obligation.id));
                 }
-            }));
+            });
+            planner.plan(rollover);
+            assertTrue(planner.finish());
             assertEquals(mode == MissedOccurrenceMode.COLLAPSE ? 2 : 2000, owners.size());
             assertEquals(3000, obligations.size());
+        }
+    }
+
+    @Test public void batchesSpanTasksAndKeepCatalogOrderAcrossAnExactBoundary() {
+        var daily = TaskDefinition.basic("Tag", AM, Recurrence.DAILY, 1, 0, List.of());
+        var calendars = new ArrayList<TaskCalendar>();
+        var entries = new ArrayList<TaskScheduleEntry>();
+        for (int i = 0; i <= 512; i++) {
+            var id = TaskId.of("task-" + i);
+            calendars.add(Task.create(id, daily, i == 512 ? FIRST.plusDays(1) : FIRST, i).calendar);
+            entries.add(new TaskScheduleEntry("entry-" + i, id, AM, i));
+        }
+        var schedule = new TaskSchedule(entries);
+        var batches = new ArrayList<OccurrencePlanner.Changes>();
+        var ids = new AtomicInteger();
+        var planner = new OccurrencePlanner(FIRST, schedule, new OpenWork(), Map.of(), Map.of(),
+                () -> "row-" + ids.incrementAndGet(), batches::add);
+        for (var plan : DueDatePlanner.throughToday(calendars, schedule, FIRST, Map.of(), ignored -> List.of()))
+            planner.plan(new OccurrenceRollover(plan, FIRST, new OpenWork(), List.of(), List.of(), Set.of()));
+        assertTrue(planner.finish());
+        assertEquals(2, batches.size());
+        int index = 0;
+        for (var batch : batches) {
+            assertEquals(256, batch.created.size());
+            assertEquals(256, batch.obligations.size());
+            for (int i = 0; i < batch.created.size(); i++) {
+                var row = batch.created.get(i);
+                assertEquals(calendars.get(index++).id, row.taskId);
+                assertEquals(row.id, batch.obligations.get(i).occurrenceId);
+            }
         }
     }
 

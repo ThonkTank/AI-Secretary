@@ -14,6 +14,6 @@ public interface PlanningCatalog {
     List<TaskScheduleEntry> activePlacements();
     /** All ordinary templates, flow roots only, plus interval violations for the anchor check. */
     List<TaskStepTemplate> planningTemplatesFor(List<TaskId> taskIds);
-    void updatePlanningProgress(TaskCalendar planned);
-    void archiveOnce(TaskId taskId);
+    void updatePlanningProgress(List<TaskCalendar> planned);
+    void archiveOnce(List<TaskId> taskIds);
 }

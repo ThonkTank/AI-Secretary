@@ -52,6 +52,12 @@ public final class RoomOccurrenceRepository implements OccurrenceRepository, Sch
     @Override public void updateOccurrenceState(Occurrence value) {
         dao.updateOccurrenceState(value.id, value.state.storageCode(), TaskEntityMapper.nullableText(value.completedOn));
     }
+    @Override public void markMissed(List<String> ids) {
+        RoomIdQueries.write(ids, 0, batch -> {
+            if (dao.markMissed(batch) != batch.size())
+                throw new IllegalStateException("Rollover requires open executions");
+        });
+    }
     @Override public void harvestCondition(Occurrence value) {
         dao.harvestCondition(value.id, value.state.storageCode(), value.completedOn.toString(), value.sourceKey);
     }
