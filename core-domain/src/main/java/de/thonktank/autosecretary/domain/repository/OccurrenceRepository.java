@@ -11,6 +11,8 @@ public interface OccurrenceRepository extends OccurrenceReader {
     void insertOccurrence(Occurrence occurrence);
     /** Only state and completion day change. */
     void updateOccurrenceState(Occurrence occurrence);
+    /** Expired open executions selected during rollover. */
+    void markMissed(List<String> ids);
     /** Harvesting a condition may also convert a scheduled execution to its condition identity. */
     void harvestCondition(Occurrence occurrence);
     void insertComboObligations(List<ComboObligation> obligations);

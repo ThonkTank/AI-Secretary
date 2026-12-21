@@ -46,10 +46,10 @@ public interface CatalogDao {
     @Query("UPDATE tasks SET title=:title WHERE id=:id")
     void renameTask(String id, String title);
 
-    @Query("UPDATE tasks SET nextDueOn=:nextDueOn, remainingCount=:remainingCount WHERE id=:id")
-    void updatePlanningProgress(String id, String nextDueOn, Integer remainingCount);
-    @Query("UPDATE tasks SET archived=1, nextDueOn='' WHERE id=:id")
-    void archiveOnce(String id);
+    @Query("UPDATE tasks SET nextDueOn=:nextDueOn, remainingCount=:remainingCount WHERE id IN (:ids)")
+    void updatePlanningProgress(List<String> ids, String nextDueOn, Integer remainingCount);
+    @Query("UPDATE tasks SET archived=1, nextDueOn='' WHERE id IN (:ids)")
+    void archiveOnce(List<String> ids);
 
     class CalendarRow {
         public String id, taskKind, recurrence, nextDueOn, cadenceAnchorOn, boundKind, boundUntilOn, missedOccurrenceMode;

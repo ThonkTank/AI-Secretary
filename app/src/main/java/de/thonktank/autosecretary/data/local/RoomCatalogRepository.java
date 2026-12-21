@@ -1,5 +1,7 @@
 package de.thonktank.autosecretary.data.local;
 
+import android.util.Pair;
+
 import de.thonktank.autosecretary.AppDatabase;
 import de.thonktank.autosecretary.domain.model.Task;
 import de.thonktank.autosecretary.domain.model.TaskCalendar;
@@ -18,7 +20,9 @@ import de.thonktank.autosecretary.domain.repository.ScheduleCatalog;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Room adapter for tasks, catalog reads and schedules. */
 public final class RoomCatalogRepository implements CatalogReader, DefinitionCatalog, PlanningCatalog,
@@ -64,9 +68,14 @@ public final class RoomCatalogRepository implements CatalogReader, DefinitionCat
     @Override public void updateCatalogOrder(TaskId id, long order) { dao.updateCatalogOrder(id.value, order); }
     @Override public void renameTask(TaskId id, String title) { dao.renameTask(id.value, title); }
 
-    @Override public void updatePlanningProgress(TaskCalendar planned) {
-        dao.updatePlanningProgress(planned.id.value, TaskEntityMapper.nextDueText(planned.nextDueOn),
-                planned.remainingCount);
+    @Override public void updatePlanningProgress(List<TaskCalendar> calendars) {
+        Map<Pair<String, Integer>, List<String>> groups = new LinkedHashMap<>();
+        for (var calendar : calendars) {
+            var progress = Pair.create(TaskEntityMapper.nextDueText(calendar.nextDueOn), calendar.remainingCount);
+            groups.computeIfAbsent(progress, ignored -> new ArrayList<>()).add(calendar.id.value);
+        }
+        groups.forEach((progress, ids) -> RoomIdQueries.write(ids, 2,
+                batch -> dao.updatePlanningProgress(batch, progress.first, progress.second)));
     }
 
     @Override public Task findTask(TaskId id) {
@@ -85,14 +94,14 @@ public final class RoomCatalogRepository implements CatalogReader, DefinitionCat
     }
 
     @Override public List<TaskStepTemplate> planningTemplatesFor(List<TaskId> ids) {
-        List<String> keys = new ArrayList<>();
-        for (TaskId id : ids) keys.add(id.value);
         List<TaskStepTemplate> result = new ArrayList<>();
-        for (var row : idQueries.byId(keys, dao::planningTemplatesFor)) result.add(mapper.toDomain(row));
+        for (var row : idQueries.byId(keys(ids), dao::planningTemplatesFor)) result.add(mapper.toDomain(row));
         return result;
     }
 
-    @Override public void archiveOnce(TaskId taskId) { dao.archiveOnce(taskId.value); }
+    @Override public void archiveOnce(List<TaskId> ids) {
+        RoomIdQueries.write(keys(ids), 0, dao::archiveOnce);
+    }
 
     @Override public long maxCatalogOrder() { return dao.maxCatalogOrder(); }
     @Override public List<Task> dashboardExtras(LocalDate day) {
@@ -100,9 +109,7 @@ public final class RoomCatalogRepository implements CatalogReader, DefinitionCat
     }
     @Override public List<Task> allTasks() { return mapTasks(dao.allTasks()); }
     @Override public List<Task> tasksFor(List<TaskId> ids) {
-        List<String> keys = new ArrayList<>();
-        for (TaskId id : ids) keys.add(id.value);
-        return mapTasks(idQueries.byId(keys, dao::tasksFor));
+        return mapTasks(idQueries.byId(keys(ids), dao::tasksFor));
     }
     @Override public void deleteTask(TaskId id) { dao.deleteTask(id.value); }
 
@@ -132,10 +139,7 @@ public final class RoomCatalogRepository implements CatalogReader, DefinitionCat
         return mapScheduleEntries(dao.scheduleEntriesInSlot(slot.storageCode));
     }
     @Override public List<TaskScheduleEntry> scheduleEntriesFor(List<TaskId> taskIds) {
-        if (taskIds.isEmpty()) return new ArrayList<>();
-        List<String> values = new ArrayList<>();
-        for (TaskId id : taskIds) values.add(id.value);
-        return mapScheduleEntries(idQueries.read(values, dao::scheduleEntriesFor,
+        return mapScheduleEntries(idQueries.read(keys(taskIds), dao::scheduleEntriesFor,
                 Comparator.comparing((TaskScheduleEntity row) -> row.slot)
                         .thenComparingLong(row -> row.displayOrder)
                         .thenComparing(row -> row.id, RoomIdQueries::compareText)));
@@ -143,6 +147,12 @@ public final class RoomCatalogRepository implements CatalogReader, DefinitionCat
     @Override public TaskScheduleEntry findScheduleEntry(String id) {
         TaskScheduleEntity value = dao.scheduleEntry(id);
         return value == null ? null : mapper.toDomain(value);
+    }
+
+    private static List<String> keys(List<TaskId> ids) {
+        List<String> values = new ArrayList<>(ids.size());
+        for (TaskId id : ids) values.add(id.value);
+        return values;
     }
 
     private List<Task> mapTasks(List<TaskEntity> entities) {

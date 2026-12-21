@@ -252,8 +252,7 @@ public final class UseCaseRobolectricTest {
         TaskId current = definitions.create(TaskDefinition.basic("Heute", TaskSlot.MIDDAY,
                 Recurrence.DAILY, 1, 0, List.of()));
         LocalDate yesterday = TODAY.minusDays(1);
-        repository.catalog.archiveOnce(old);
-        repository.catalog.archiveOnce(legacy);
+        repository.catalog.archiveOnce(List.of(old, legacy));
         repository.catalog.updateCompletion(repository.catalog.findTask(old)
                 .withOccurrenceState(true, yesterday, yesterday, true));
         repository.catalog.updateCompletion(repository.catalog.findTask(legacy)
@@ -469,6 +468,70 @@ public final class UseCaseRobolectricTest {
                 || q.contains("SELECT t.* FROM tasks") || q.contains("title") || q.contains("note")));
         assertEquals(1001, repository.today.openOccurrence(due).sortOrder);
         assertEquals(TODAY.plusDays(1), repository.catalog.findTask(due).calendar.nextDueOn);
+        assertFalse(app.today.materializeDue.execute());
+    }
+
+    @Test public void progressGroupsUseBothCursorFieldsAndRespectTheSqliteBindLimit() {
+        var daily = TaskDefinition.basic("Tag", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of());
+        var limited = new TaskDefinition("Begrenzt", null, TaskSlot.MORNING, Recurrence.DAILY, 1, 0,
+                TimeOfDay.MORNING.bit, TaskBoundKind.N_TIMES, null, null, 3, null, "", List.of());
+        var interval = TaskDefinition.basic("Intervall", TaskSlot.MORNING, Recurrence.INTERVAL, 3, 0, List.of());
+        database.runInTransaction(() -> {
+            List<TaskScheduleEntry> placements = new ArrayList<>();
+            for (int i = 0; i < 1003; i++) {
+                var id = TaskId.of("plan-" + i);
+                var definition = i == 1001 ? limited : i == 1002 ? interval : daily;
+                repository.catalog.insertTask(Task.create(id, definition, TODAY, i));
+                placements.add(new TaskScheduleEntry("entry-" + i, id, TaskSlot.MORNING, i));
+            }
+            repository.catalog.insertScheduleEntries(placements);
+        });
+        trace.clear();
+        assertTrue(app.today.materializeDue.execute());
+        assertEquals(List.of(999, 6, 3, 3), trace.bindCounts("UPDATE tasks SET nextDueOn"));
+        assertEquals(1003, repository.today.openOccurrences().size());
+        for (var task : repository.catalog.activeCalendars()) {
+            assertEquals(TODAY.plusDays(task.recurrence == Recurrence.INTERVAL ? 3 : 1), task.nextDueOn);
+            assertEquals(task.id.value.equals("plan-1001") ? Integer.valueOf(2) : null, task.remainingCount);
+        }
+        trace.clear();
+        assertFalse(app.today.materializeDue.execute());
+        assertTrue(trace.writesTo("tasks").isEmpty());
+    }
+
+    @Test public void failedCursorWriteRollsBackRolloverAndArchivingAcrossTasks() {
+        var once = TaskDefinition.basic("Einmal", TaskSlot.MORNING, Recurrence.ONCE, 1, 0, List.of());
+        var daily = TaskDefinition.basic("Tag", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, List.of());
+        var definitions = app.catalog.definitions;
+        var first = definitions.create(daily);
+        var spent = definitions.create(once);
+        var second = definitions.create(daily);
+        var other = definitions.create(once);
+        var db = database.getOpenHelper().getWritableDatabase();
+        db.execSQL("UPDATE tasks SET nextDueOn='' WHERE id IN (?,?)", new Object[]{spent.value, other.value});
+        for (var task : List.of(first, second))
+            repository.today.insertOccurrence(new Occurrence("old-" + task.value, task, TODAY.minusDays(1),
+                    OccurrenceState.OPEN, 1, null));
+        db.execSQL("CREATE TRIGGER reject_progress BEFORE UPDATE OF remainingCount ON tasks "
+                + "BEGIN SELECT RAISE(ABORT,'cursor'); END");
+        org.junit.Assert.assertThrows(android.database.sqlite.SQLiteConstraintException.class,
+                app.today.materializeDue::execute);
+        assertEquals(4, repository.catalog.activeCalendars().size());
+        assertTrue(repository.rewards.openComboObligations().isEmpty());
+        for (var task : List.of(first, second)) {
+            assertEquals(1, repository.occurrences(task).size());
+            assertEquals(OccurrenceState.OPEN, repository.today.findOccurrence("old-" + task.value).state);
+        }
+        db.execSQL("DROP TRIGGER reject_progress");
+        trace.clear();
+        assertTrue(app.today.materializeDue.execute());
+        assertEquals(List.of(2), trace.bindCounts("UPDATE tasks SET archived"));
+        assertEquals(List.of(2), trace.bindCounts("UPDATE occurrences SET state"));
+        assertEquals(2, repository.catalog.activeCalendars().size());
+        for (var task : List.of(first, second)) {
+            assertEquals(OccurrenceState.MISSED, repository.today.findOccurrence("old-" + task.value).state);
+            assertEquals(TODAY, repository.today.openOccurrence(task).scheduledOn);
+        }
         assertFalse(app.today.materializeDue.execute());
     }
 
