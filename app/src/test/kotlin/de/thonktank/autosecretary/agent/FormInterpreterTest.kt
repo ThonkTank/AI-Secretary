@@ -115,6 +115,27 @@ class FormInterpreterTest {
         assertThrows(IllegalArgumentException::class.java) { review.changeSet(today) }
     }
 
+    @Test fun questionRecheckCanOnlyOfferAnUnconfirmedNewDraft() {
+        val text = "Erinnere mich bitte jeden Sonntag morgens daran, die Pflanzen zu gießen."
+        fun recheck(second: String): AssistantReview? {
+            var calls = 0
+            return interpreter.interpret(text, null, AtomicBoolean(), { _, _ -> }) { prompt, _ ->
+                assertTrue(prompt.contains(text))
+                if (++calls == 1) """[{"Frage":"Pflanzen"}]""" else second
+            }.also { assertEquals(2, calls) }
+        }
+        val result = requireNotNull(recheck("""[{"neu":"Pflanzen gießen","Wochentage":"Sonntag","Tageszeit":"morgens"}]"""))
+        val row = result.rows.single()
+        assertEquals(64, row.draft.weekdayMask)
+        assertEquals(TaskSlot.MORNING, row.draft.slot)
+        assertTrue(row.questions.any { it.contains("Zeitplan") })
+        assertThrows(IllegalArgumentException::class.java) { result.changeSet(today) }
+        assertNull(recheck("""[{"Frage":"Termin"}]"""))
+        assertNull(recheck("""[{"löschen":"Pflanzen"}]"""))
+        assertNull(recheck("""[{"ändern":"Pflanzen","Tageszeit":"morgens"}]"""))
+        assertNull(recheck("""[{"neu":"Pflanzen"},{"löschen":"Pflanzen"}]"""))
+    }
+
     @Test fun focusedCheckCanCompleteANewHeadingButCannotReplaceSteps() {
         val input = "Kurs 2 – alle 5 Tage morgens, 7 Termine, 40 Minuten\n- Lesen, 10 Minuten"
         val output = listOf(

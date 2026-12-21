@@ -10,6 +10,8 @@ Die Eingabe umfasst höchstens 100.000 Zeichen. `FormInterpreter` teilt lange Te
 
 `ReviewCodec` speichert die Vorschau versioniert und komprimiert im vorhandenen Vorschlagsspeicher. Frühere ausführbare Vorschläge bleiben über `AgentJsonCodec` lesbar. Die Entscheidung prüft die gespeicherte Revision, Duplikate und die Fingerabdrücke betroffener Aufgaben. Ausgewählte Änderungen, Quittung und Gesprächsstatus werden gemeinsam in einer Transaktion gespeichert. Bei einem Konflikt mit einer bestehenden Aufgabe bleibt die Vorschau offen.
 
+Wenn das Modell eine Nachricht ohne offene Vorschau als reine Auskunftsfrage deutet, prüft es mit zusätzlichen Beispielen, ob eine höfliche Bitte gemeint sein könnte. Widersprechen sich die Antworten, darf diese Prüfung nur einen einzelnen neuen Entwurf mit Rückfrage anbieten. Vor der Übernahme müssen Titel und Zeitplan im Editor geprüft werden.
+
 ## Modell und Laufzeit
 
 Die Gewichte stammen aus [Qwen3.5-0.8B-GGUF von Unsloth](https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/tree/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0). `scripts/assistant/prepare_model.py` prüft die heruntergeladene Q6_K-Datei per SHA-256. Die App braucht zur Ausführung keine Verbindung. Die APK-Prüfung prüft zusätzlich Dateigröße, Prüfsumme, alle vier ABIs und das bestehende Größenlimit.

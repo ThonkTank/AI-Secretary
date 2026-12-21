@@ -33,7 +33,15 @@ final class FormPrompt {
             Bei Antworten auf Rückfragen: Entwurf mit Titel oder "alle" und ggf. außer. /no_think
             """;
 
-    static String text(String input, String context) {
+    private static final String REQUEST_EXAMPLES =
+            example("Wie lange dauert der Sprachkurs?", "[{\"Frage\":\"Sprachkurs\"}]")
+                + example("Erinnere mich donnerstags nach Feierabend daran, die Wäsche zu waschen.",
+                    "[{\"neu\":\"Wäsche waschen\",\"Wochentage\":\"Donnerstag\",\"Tageszeit\":\"abends\"}]")
+                + example("Habe ich am Wochenende etwas vor?", "[{\"Frage\":\"Wochenende\"}]")
+                + example("Kannst du mich jeden Dienstagmorgen daran erinnern, beim Bäcker einzukaufen?",
+                    "[{\"neu\":\"Beim Bäcker einkaufen\",\"Wochentage\":\"Dienstag\",\"Tageszeit\":\"morgens\"}]");
+
+    static String text(String input, String context, boolean checkRequest) {
         return "<|im_start|>system\n" + INSTRUCTIONS + "<|im_end|>\n"
                 + example("Lege eine Aufgabe Fenster putzen an.", "[{\"neu\":\"Fenster putzen\"}]")
                 + example("Benenne Vortrag in Referat um.", "[{\"ändern\":\"Vortrag\",\"Titel\":\"Referat\"}]")
@@ -64,6 +72,7 @@ final class FormPrompt {
                     "[{\"neu\":\"Schwimmkurs 15\",\"Wochentage\":\"Montag, Freitag\",\"Tageszeit\":\"abends\",\"Wochen\":\"5\",\"Dauer\":\"80 Minuten\",\"Notiz\":\"Bahn 15\"},{\"Schritt\":\"Einschwimmen\",\"Dauer\":\"6 Minuten\"},{\"Schritt\":\"Beinschlag\",\"Sätze\":\"4\",\"Wiederholungen\":\"8\",\"Pause\":\"40 Sekunden\",\"Notiz\":\"Ruhig\"},{\"Schritt\":\"Kraulen\",\"Wiederholungen\":\"6\",\"Wochentage\":\"Freitag\"}]")
                 + example("Offene Vorschau. Beziehe Antworten mit Entwurf auf: Musik Zu welcher Tageszeit?; Kochen\nAntwort: Alle abends außer Kochen.",
                     "[{\"Entwurf\":\"alle\",\"Tageszeit\":\"abends\",\"außer\":\"Kochen\"}]")
+                + (checkRequest ? REQUEST_EXAMPLES : "")
                 + "<|im_start|>user\n" + context.replace("<|", "‹|") + input.replace("<|", "‹|")
                 + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
     }

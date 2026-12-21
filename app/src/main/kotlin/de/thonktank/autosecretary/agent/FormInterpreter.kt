@@ -54,7 +54,11 @@ class FormInterpreter(
             }
             val result = generateSection(part, context, model, cancelled)
             check(!cancelled.get()) { "Verarbeitung abgebrochen." }
-            if (previous == null) refineHeader(part, result, model)
+            if (previous == null) {
+                if (result.length() == 1 && result.getJSONObject(0).has("Frage"))
+                    checkRequest(part, result, model)
+                else refineHeader(part, result, model)
+            }
             check(!cancelled.get()) { "Verarbeitung abgebrochen." }
             val evidence = FormEvidence(part)
             val start = groups.size
@@ -230,7 +234,7 @@ class FormInterpreter(
         for (request in listOf(context, context + "Antworte kurz. Jede Aufgabe und jeden Schritt nur einmal ausgeben.\n")) {
             check(!cancelled.get()) { "Verarbeitung abgebrochen." }
             try {
-                val response = model.generate(FormPrompt.text(source, request), FormPrompt.GRAMMAR)
+                val response = model.generate(FormPrompt.text(source, request, false), FormPrompt.GRAMMAR)
                 val entries = decode(response, source)
                 if (entries.length() > 0) return entries
             } catch (_: java.io.IOException) {
@@ -241,6 +245,20 @@ class FormInterpreter(
         }
         return JSONArray().put(JSONObject().put("Rückfrage",
             "Bitte prüfe diesen Abschnitt. Die Modellantwort war unvollständig."))
+    }
+
+    // A polite request can look like a question. A conflicting second reading may only
+    // offer a single new draft for explicit review, never modify an existing task.
+    private fun checkRequest(source: String, entries: JSONArray, model: Model) {
+        val answer = try {
+            decode(model.generate(FormPrompt.text(source, "", true), FormPrompt.GRAMMAR), source)
+        } catch (_: java.io.IOException) { return }
+          catch (_: IllegalArgumentException) { return }
+        if (answer.length() != 1) return
+        val task = answer.getJSONObject(0)
+        if (task.optString("neu").isBlank() || actions.any { it != "neu" && task.has(it) }) return
+        task.warn("Soll daraus eine Aufgabe werden? Bitte prüfe Titel und Zeitplan im Editor.")
+        entries.put(0, task)
     }
 
     // Ask the model to focus on the heading only if it already identified a single task
