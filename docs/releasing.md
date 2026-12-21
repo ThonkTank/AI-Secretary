@@ -34,6 +34,14 @@ Update installieren. Backup, Restore, Kompromittierung und die noch nicht aktivi
 Signing-Lineage-Strategie beschreibt das
 [Signing- und Recovery-Runbook](signing-and-recovery.md).
 
+[`verify_apk.py`](../scripts/release/verify_apk.py) führt die APK-Identitätsprüfung
+mit `apksigner` und `aapt` aus. Paketjob und Upgradejob prüfen ihre tatsächlichen
+Dateien jeweils erneut gegen die Erwartungen aus Releaseplan beziehungsweise Fixture.
+Der Prüfer bündelt Werkzeugaufrufe und Auswertung; Metadaten-, Byte-, Run- und
+Manifestbindung bleiben eigene Prüfungen. Die
+[ausführbaren Tests](../scripts/release/test_verify_apk.py) prüfen auch Werkzeugfehler
+und abweichende Identitäten.
+
 ## Abschlusszustände einer Änderung
 
 Die zwei automatisiert belegbaren Zustände werden bewusst getrennt gemeldet:
