@@ -194,6 +194,8 @@ internal fun EditorChip(
     selected: Boolean,
     palette: DayPalette,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 16.dp,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val text = stringResource(label)
@@ -210,16 +212,17 @@ internal fun EditorChip(
             .clip(shape)
             .background(background)
             .border(1.dp, if (selected) Color.argb(palette.accent) else Color.argb(palette.dot), shape)
-            .selectable(selected = selected, role = Role.Button, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics {
                 role = Role.Button
                 this.selected = selected
                 contentDescription = accessibilityLabel
             }
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = horizontalPadding),
         contentAlignment = Alignment.Center,
     ) {
-        EditorText(text, foreground, 15, serif = false, bold = selected)
+        EditorText(text, if (enabled) foreground else foreground.copy(alpha = .4f), 15,
+            serif = false, bold = selected)
     }
 }
 

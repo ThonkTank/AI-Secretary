@@ -76,6 +76,18 @@ class TaskEditorSheetTest {
         assertFalse(state.dirty)
     }
 
+    @Test fun newFixedDaysStartOnAnAvailableDayAndIgnoreClosedSlots() {
+        state = state.withDraft(draft.copy(recurrence = Recurrence.WEEKDAYS, weekdayMask = 24))
+        send(TaskEditorAction.beginBatch())
+        val id = state.navigation.expandedStepId
+        send(TaskEditorAction.changeStep(id, EditorStepChange.title("A\nB")))
+        send(TaskEditorAction.changeStep(id, EditorStepChange.cadence(StepCadenceMode.WEEKDAYS)))
+        assertEquals(8, state.draft.steps.last().weekdayMask)
+        send(TaskEditorAction.removeStep(first.id))
+        assertEquals(listOf("A", "B"), state.draft.steps.map { it.text })
+        assertEquals(listOf(0, 0, 0, 2, 0, 0, 0), totals())
+    }
+
     @Test fun saveValidatesBatchAndSplitsEvenWithoutTappingApply() {
         send(TaskEditorAction.beginBatch())
         val id = state.navigation.expandedStepId

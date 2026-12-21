@@ -70,7 +70,8 @@ object TaskEditorStateReducer {
             }
             if (intent == TaskEditorAction.Intent.APPLY_STEP_DETAIL || intent == TaskEditorAction.Intent.SAVE ||
                 intent == TaskEditorAction.Intent.BACK || action is TaskEditorAction.StepExpanded ||
-                action is TaskEditorAction.Navigate) {
+                action is TaskEditorAction.Navigate || action is TaskEditorAction.StepRemoved ||
+                action is TaskEditorAction.StepMoved || action is TaskEditorAction.StepDay) {
                 val checked = applyStepDetail(state, TaskEditorValidator().issues(state, today))
                 if (checked.navigation.addingSteps) return emitted(checked, today)
                 val added = splitBatch(checked, id)
@@ -106,7 +107,17 @@ object TaskEditorStateReducer {
                 val index = draft.steps.indexOfFirst { it.id == action.stepId }
                 if (index < 0) state else {
                     val previous = draft.steps[index]
-                    val updated = action.change.apply(previous)
+                    val changed = action.change.apply(previous)
+                    val updated = if (state.taskId != null && draft.recurrence == Recurrence.WEEKDAYS &&
+                        draft.weekdayMask != 0 && changed.cadenceMode == StepCadenceMode.WEEKDAYS &&
+                        changed.weekdayMask and draft.weekdayMask == 0) {
+                        when {
+                            previous.cadenceMode != StepCadenceMode.WEEKDAYS ->
+                                changed.withWeekdayMask(Integer.lowestOneBit(draft.weekdayMask))
+                            previous.weekdayMask and draft.weekdayMask != 0 -> previous
+                            else -> changed
+                        }
+                    } else changed
                     if (updated == previous) state else updateStep(state, index, updated)
                 }
             }

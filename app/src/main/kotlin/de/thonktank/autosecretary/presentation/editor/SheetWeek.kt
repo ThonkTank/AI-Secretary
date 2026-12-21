@@ -59,14 +59,17 @@ internal fun WeekHeading(week: TaskWeek, offset: Int, palette: DayPalette, compa
             EditorText(period, muted, 14, serif = false)
         }
         val high = week.totals.maxOrNull()?.coerceAtLeast(1) ?: 1
-        Row(Modifier.weight(1f - TITLE_WEIGHT), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.weight(1f - TITLE_WEIGHT)) {
             week.totals.forEachIndexed { index, count ->
                 Column(Modifier.weight(1f).testTag("sheet:count:$index"),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     EditorText(stringResource(dayLabels[index]), muted, 13, serif = false)
                     EditorText(if (week.visits[index] == 0) "–" else count.toString(), ink, 14, serif = false, bold = true)
-                    Spacer(Modifier.padding(top = 2.dp).width(15.dp).height((20f * count / high).dp)
-                        .background(Color.argb(palette.accent).copy(alpha = .77f), RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
+                    Box(Modifier.padding(top = 2.dp).height(20.dp), contentAlignment = Alignment.BottomCenter) {
+                        Spacer(Modifier.width(15.dp).height((20f * count / high).dp)
+                            .background(Color.argb(palette.accent).copy(alpha = .77f),
+                                RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
+                    }
                 }
             }
         }

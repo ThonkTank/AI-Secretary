@@ -246,6 +246,7 @@ internal fun EditorSchedulePage(
             WeekdayPicker(
                 mask = state.draft.weekdayMask,
                 columns = layout.weekdayColumns,
+                narrowChips = inline,
                 palette = palette,
                 modifier = Modifier.padding(top = 14.dp),
             ) {
@@ -444,6 +445,8 @@ internal fun WeekdayPicker(
     columns: Int,
     palette: DayPalette,
     modifier: Modifier = Modifier,
+    allowed: Int = 0x7f,
+    narrowChips: Boolean = false,
     onToggle: (Int) -> Unit,
 ) {
     val labels = listOf(
@@ -460,6 +463,8 @@ internal fun WeekdayPicker(
                         selected = mask and (1 shl index) != 0,
                         palette = palette,
                         onClick = { onToggle(1 shl index) },
+                        horizontalPadding = if (narrowChips) 2.dp else 16.dp,
+                        enabled = allowed and (1 shl index) != 0,
                         modifier = Modifier.weight(1f),
                     )
                 }

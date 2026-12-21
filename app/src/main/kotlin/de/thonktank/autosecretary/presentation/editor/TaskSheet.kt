@@ -83,7 +83,8 @@ internal fun ColumnScope.TaskSheet(
                         EditorText(draft.title.ifBlank { stringResource(R.string.field_title_hint) },
                             Color.argb(palette.ink), 28, maxLines = 3)
                         val meta = buildList {
-                            add(formatter.rhythm(state))
+                            add(if (draft.recurrence == Recurrence.WEEKDAYS && draft.weekdayMask == 31)
+                                stringResource(R.string.editor_weekdays_workweek) else formatter.rhythm(state))
                             add(formatter.time(state))
                             draft.estimatedMinutes?.let { add(stringResource(R.string.sheet_minutes, it)) }
                             if (draft.deadlineOn != null || (draft.boundKind != TaskBoundKind.FOREVER &&
@@ -126,7 +127,8 @@ internal fun ColumnScope.TaskSheet(
                         .background(Color.argb(palette.leaf2), RoundedCornerShape(18.dp)).padding(12.dp)) {
                         EditorStepFields(step, !once, palette, layout, state.feedback.issues,
                             requestInitialFocus = nav.addingSteps, multilineNote = true,
-                            showQuestion = false, batch = nav.addingSteps) {
+                            showQuestion = false, batch = nav.addingSteps,
+                            allowedDays = if (draft.recurrence == Recurrence.WEEKDAYS) draft.weekdayMask else 0x7f) {
                             onAction(TaskEditorAction.changeStep(step.id, it))
                         }
                         val i = rows.indexOfFirst { it.id == step.id }

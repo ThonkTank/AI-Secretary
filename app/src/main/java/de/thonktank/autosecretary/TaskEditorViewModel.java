@@ -222,8 +222,8 @@ public final class TaskEditorViewModel extends ViewModel {
                 EditorUiState loaded = EditorUiState.edit(details);
                 if (addStep) loaded = TaskEditorStateReducer.addStep(loaded);
                 else if (stepId != null) loaded = TaskEditorStateReducer.expandStep(loaded, stepId);
-                finish(key);
                 var sheet = loadSheet(details.task.id, details.task.calendar);
+                finish(key);
                 synchronized (lock) {
                     if (generation != openGeneration) return;
                     current = new TaskEditorScreenState(loaded, current.requests, generation,

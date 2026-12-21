@@ -220,6 +220,7 @@ internal fun EditorStepFields(
     multilineNote: Boolean = false,
     showQuestion: Boolean = true,
     batch: Boolean = false,
+    allowedDays: Int = 0x7f,
     onChange: (EditorStepChange) -> Unit,
 ) {
     val titleError = issues.contains(ValidationIssue.step(ValidationIssue.Field.STEP_TITLE, step.id))
@@ -255,7 +256,7 @@ internal fun EditorStepFields(
         ErrorText(R.string.err_step_empty, palette)
     }
     if (showCadence) {
-        StepCadence(step, palette, layout, issues, onChange)
+        StepCadence(step, palette, layout, issues, allowedDays, !showQuestion, onChange)
     }
     Label(R.string.step_amount_label, palette, Modifier.padding(top = 24.dp, bottom = 10.dp))
     ChipFlow {
@@ -320,6 +321,8 @@ private fun StepCadence(
     palette: DayPalette,
     layout: EditorLayout,
     issues: Set<ValidationIssue>,
+    allowedDays: Int,
+    narrowChips: Boolean,
     onChange: (EditorStepChange) -> Unit,
 ) {
     Label(R.string.editor_label_tage_frage, palette, Modifier.padding(top = 24.dp, bottom = 10.dp))
@@ -333,6 +336,8 @@ private fun StepCadence(
     when (step.cadenceMode) {
         StepCadenceMode.WEEKDAYS -> WeekdayPicker(
             mask = step.weekdayMask,
+            allowed = allowedDays,
+            narrowChips = narrowChips,
             columns = layout.weekdayColumns,
             palette = palette,
             modifier = Modifier.padding(top = 14.dp),
