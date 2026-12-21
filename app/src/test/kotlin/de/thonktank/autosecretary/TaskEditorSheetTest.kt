@@ -131,10 +131,10 @@ class TaskEditorSheetTest {
                 LoadTaskHistory.Entry(end.minusDays(1), "EVENING", "a", "Neu", false),
             )
         }.load(TaskId.of("task"), monday.plusDays(5))
-        assertEquals(LoadTaskHistory.Count(2, 3), history.fourWeeks().days())
-        assertEquals(LoadTaskHistory.Count(1, 2), history.lastWeek().days())
-        assertEquals(LoadTaskHistory.Count(1, 2), history.lastWeek().weekdays()[6])
-        assertEquals("Neu", history.fourWeeks().byStep().single().label())
-        assertEquals(LoadTaskHistory.Count(2, 3), history.fourWeeks().steps())
+        assertEquals(LoadTaskHistory.Count(2, 3), history.fourWeeks.days)
+        assertEquals(LoadTaskHistory.Count(1, 2), history.lastWeek.days)
+        assertEquals(LoadTaskHistory.Count(1, 2), history.lastWeek.weekdays[6])
+        assertEquals("Neu", history.fourWeeks.byStep.single().label)
+        assertEquals(LoadTaskHistory.Count(2, 3), history.fourWeeks.steps)
     }
 }

@@ -71,19 +71,19 @@ public final class TaskEditorFeatureRobolectricTest {
         var step = repository.steps.occurrenceSteps(occurrence.id).get(0);
         app.today.steps.recordRepetitionResult(step.id, 5);
         var query = app.catalog.loadTaskHistory;
-        assertEquals(0, query.load(task, TODAY).fourWeeks().steps().planned());
-        var partial = query.load(task, TODAY.plusWeeks(1)).lastWeek();
-        assertEquals(1, partial.steps().planned());
-        assertEquals(0, partial.steps().done());
-        assertEquals(0, partial.days().done());
+        assertEquals(0, query.load(task, TODAY).fourWeeks.steps.planned);
+        var partial = query.load(task, TODAY.plusWeeks(1)).lastWeek;
+        assertEquals(1, partial.steps.planned);
+        assertEquals(0, partial.steps.done);
+        assertEquals(0, partial.days.done);
         app.today.steps.recordRepetitionResult(step.id, 5);
         app.catalog.definitions.update(task, TaskDefinition.basic("Training", TaskSlot.MORNING,
                 Recurrence.DAILY, 1, 0, List.of()));
-        var complete = query.load(task, TODAY.plusWeeks(1)).lastWeek();
-        assertEquals(1, complete.days().done());
-        assertEquals(1, complete.weekdays().get(0).done());
-        assertEquals("Dehnen", complete.byStep().get(0).label());
-        assertEquals(0, query.load(task, TODAY.plusWeeks(5)).fourWeeks().days().planned());
+        var complete = query.load(task, TODAY.plusWeeks(1)).lastWeek;
+        assertEquals(1, complete.days.done);
+        assertEquals(1, complete.weekdays.get(0).done);
+        assertEquals("Dehnen", complete.byStep.get(0).label);
+        assertEquals(0, query.load(task, TODAY.plusWeeks(5)).fourWeeks.days.planned);
     }
 
     @Test public void editingStepsWritesOnlyTheChangedAddedAndRemovedTemplates() {

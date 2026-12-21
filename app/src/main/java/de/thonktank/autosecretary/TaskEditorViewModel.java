@@ -238,7 +238,15 @@ public final class TaskEditorViewModel extends ViewModel {
         });
     }
 
-    private record SheetData(TaskCalendar calendar, LoadTaskHistory.History history) {}
+    private static final class SheetData {
+        final TaskCalendar calendar;
+        final LoadTaskHistory.History history;
+
+        SheetData(TaskCalendar calendar, LoadTaskHistory.History history) {
+            this.calendar = calendar;
+            this.history = history;
+        }
+    }
 
     private SheetData loadSheet(TaskId id, TaskCalendar calendar) {
         try {

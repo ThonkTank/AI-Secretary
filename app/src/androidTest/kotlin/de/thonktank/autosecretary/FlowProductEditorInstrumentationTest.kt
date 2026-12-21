@@ -68,13 +68,13 @@ class FlowProductEditorInstrumentationTest {
                 awaitText(R.string.editor_ctx_edit)
                 val titleRow = context.getString(R.string.a11y_editor_summary_row,
                     context.getString(R.string.field_title_label), title, context.getString(R.string.editor_change))
-                click(By.desc(titleRow), "Titel aus der Zusammenfassung bearbeiten")
-                awaitText(R.string.editor_frage_titel)
+                click(By.desc(titleRow), "Titel im Aufgabenblatt bearbeiten")
+                requireNotNull(device.wait(Until.findObject(By.res("task:title")), 5_000))
                 editText(title).text = renamed
                 scenario.recreate()
-                awaitText(R.string.editor_frage_titel)
+                requireNotNull(device.wait(Until.findObject(By.res("task:title")), 5_000))
                 assertEquals(renamed, editText(renamed).text)
-                click(next, "Geänderten Titel übernehmen")
+                click(By.res("task-editor:details"), "Aufgabendetails einklappen")
                 click(save, "Normale Aufgabe bearbeiten")
                 assertTrue(device.wait(Until.gone(By.text(context.getString(R.string.editor_ctx_edit))), 5_000))
                 val edited = catalogTask(renamed)
@@ -110,7 +110,7 @@ class FlowProductEditorInstrumentationTest {
                 editText(myNote)
                 editText(title).text = myTitle
                 editText(myTitle)
-                click(By.desc(context.getString(R.string.editor_next)), "Änderungen in der Zusammenfassung prüfen")
+                click(By.res("task-editor:details"), "Änderungen im Blatt prüfen")
                 requireNotNull(device.wait(Until.findObject(By.desc(save)), 5_000))
                 catalog.definitions.update(id, definition(storedTitle, storedNote))
                 click(By.desc(save), "Abweichenden Stand erkennen")

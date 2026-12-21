@@ -20,6 +20,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.thonktank.autosecretary.DayPalette
 import de.thonktank.autosecretary.EditorStepState
@@ -77,7 +79,11 @@ internal fun ColumnScope.TaskSheet(
         LeafSurface(palette, Modifier.fillMaxWidth(), topEnd = 40, bottomStart = 26,
             padding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)) {
             Column {
-                Row(Modifier.fillMaxWidth().testTag("task-editor:details").clickable(role = Role.Button) {
+                val titleAction = if (details) stringResource(R.string.sheet_collapse)
+                    else stringResource(R.string.a11y_editor_summary_row, stringResource(R.string.field_title_label),
+                        draft.title, stringResource(R.string.editor_change))
+                Row(Modifier.fillMaxWidth().testTag("task-editor:details")
+                    .semantics { contentDescription = titleAction }.clickable(role = Role.Button) {
                     if (details) summary() else onAction(TaskEditorAction.navigate(EditorUiState.Page.TITLE, true))
                 }.heightIn(min = 54.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (details) {

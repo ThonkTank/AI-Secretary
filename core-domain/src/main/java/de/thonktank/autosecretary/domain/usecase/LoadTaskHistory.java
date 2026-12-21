@@ -17,11 +17,71 @@ public final class LoadTaskHistory {
         List<Entry> read(TaskId task, LocalDate start, LocalDate endExclusive);
     }
 
-    public record Entry(LocalDate date, String slot, String stepOwner, String label, boolean done) {}
-    public record Count(int done, int planned) {}
-    public record Step(String label, Count count) {}
-    public record Period(Count days, Count steps, List<Step> byStep, List<Count> weekdays) {}
-    public record History(Period lastWeek, Period fourWeeks) {}
+    public static final class Entry {
+        public final LocalDate date;
+        public final String slot;
+        public final String stepOwner;
+        public final String label;
+        public final boolean done;
+
+        public Entry(LocalDate date, String slot, String stepOwner, String label, boolean done) {
+            this.date = date;
+            this.slot = slot;
+            this.stepOwner = stepOwner;
+            this.label = label;
+            this.done = done;
+        }
+    }
+
+    public static final class Count {
+        public final int done;
+        public final int planned;
+
+        public Count(int done, int planned) {
+            this.done = done;
+            this.planned = planned;
+        }
+
+        @Override public boolean equals(Object other) {
+            return other instanceof Count c && done == c.done && planned == c.planned;
+        }
+
+        @Override public int hashCode() { return 31 * done + planned; }
+    }
+
+    public static final class Step {
+        public final String label;
+        public final Count count;
+
+        private Step(String label, Count count) {
+            this.label = label;
+            this.count = count;
+        }
+    }
+
+    public static final class Period {
+        public final Count days;
+        public final Count steps;
+        public final List<Step> byStep;
+        public final List<Count> weekdays;
+
+        private Period(Count days, Count steps, List<Step> byStep, List<Count> weekdays) {
+            this.days = days;
+            this.steps = steps;
+            this.byStep = byStep;
+            this.weekdays = weekdays;
+        }
+    }
+
+    public static final class History {
+        public final Period lastWeek;
+        public final Period fourWeeks;
+
+        private History(Period lastWeek, Period fourWeeks) {
+            this.lastWeek = lastWeek;
+            this.fourWeeks = fourWeeks;
+        }
+    }
 
     private final Reader reader;
 
