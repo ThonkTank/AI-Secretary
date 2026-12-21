@@ -26,21 +26,17 @@ public final class LoadTodayQueue {
         // Additional accumulated executions in All can also be deferred.
         if (target.kind() == TodayPlacement.Kind.OCCURRENCE)
             return reader.canDeferOccurrence(target.ownerId(), target.stepId());
-        var sheet = actions(day).sheets.get(target.ownerId());
+        var sheet = flows.actions(day).sheets.get(target.ownerId());
         return sheet != null && (target.isWholeExecution() || sheet.ids().contains(target.stepId()));
     }
 
-    private FlowAgenda actions(LocalDate day) {
-        return flows.actions(day, reader);
-    }
-
     AgendaSelection agenda(LocalDate day, TaskReader catalog, ExecutionStepReader steps) {
-        var graph = actions(day);
+        var graph = flows.actions(day);
         return new AgendaSelection(day, catalog, steps, graph, select(day, graph));
     }
 
     TodayQueue.Selection movement(LocalDate day) {
-        return select(day, actions(day));
+        return select(day, flows.actions(day));
     }
 
     private TodayQueue.Selection select(LocalDate day, FlowAgenda graph) {
@@ -54,7 +50,7 @@ public final class LoadTodayQueue {
         var hidden = placements.hiddenToday(day);
         if (hidden.isEmpty()) return Collections.emptyList();
         var saved = TodayQueue.placementsByKey(placements.todayPlacements());
-        return TodayQueue.hiddenPositions(positions(day, actions(day), id -> false), saved, hidden, day);
+        return TodayQueue.hiddenPositions(positions(day, flows.actions(day), id -> false), saved, hidden, day);
     }
 
     private List<TodayQueue.Position> positions(LocalDate day, FlowAgenda graph,

@@ -1270,9 +1270,7 @@ public final class PresentationStateRobolectricTest {
         calendarInvalidations.materializeExternalChange();
 
         long inventoryReads = trace.readSql().stream()
-                .map(value -> value.trim().toLowerCase(java.util.Locale.ROOT))
-                .filter(value -> value.equals("select * from tasks")
-                        || value.startsWith("select * from tasks where (archived="))
+                .filter(sql -> sql.equalsIgnoreCase("SELECT * FROM tasks") || RoomTrace.isDashboardCatalog(sql))
                 .count();
         assertEquals("Calendar changes reuse the existing task dashboard",
                 0L, inventoryReads);
@@ -1326,8 +1324,7 @@ public final class PresentationStateRobolectricTest {
         assertEquals(0, calendarLoads.get());
         assertEquals(first, value().today().focus.steps.get(2).id);
         long dashboardReads = trace.readSql().stream()
-                .map(sql -> sql.trim().toLowerCase(java.util.Locale.ROOT))
-                .filter(sql -> sql.startsWith("select * from tasks where (archived="))
+                .filter(RoomTrace::isDashboardCatalog)
                 .count();
         assertEquals(1L, dashboardReads);
     }

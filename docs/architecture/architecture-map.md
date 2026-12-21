@@ -286,8 +286,14 @@ auch ohne sichtbare Karte. Nur ausgewählte offene Angebote brauchen Menge und N
 Der Titel stammt aus dem eingefrorenen Lauf. Kanten und vollständige Laufsnapshots
 braucht die Tagesfolge dabei nicht.
 
-`LoadGraphFlowSheets` bestimmt für Karten und Tagesfolge gemeinsam die Platzierungen
-und zulässigen Starts. Beide lesen die Belegung als Summe je benötigter Startressource.
+Karten und Tagesfolge beziehen ihre Ablaufdaten über den lesenden
+[FlowSheetReader](../../core-domain/src/main/java/de/thonktank/autosecretary/domain/repository/FlowSheetReader.java).
+Für beide wählt Room aktive Ablaufdefinitionen mit mindestens einem bis zum
+angefragten Tag fälligen Startangebot oder einem aktiven Lauf aus. Eine laufende
+Wartezeit bleibt auch ohne neues Startangebot relevant.
+`dueCandidates(day)` liefert nur fällige Angebote aktiver Abläufe in der gespeicherten
+Reihenfolge. Spätere Angebote bleiben in der Datenbank, auch bei derselben Aufgabe.
+`LoadGraphFlowSheets` prüft die aktuellen Startschritte und die Kapazität. Die Belegung wird je benötigter Startressource summiert.
 Auch ein ausgeblendeter aktiver Lauf belegt weiter Kapazität.
 [Vergleich mit der Kartenansicht und 1.000 Folgeschritten](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java) ·
 [Abfrageumfang und Tagesfolge](../../app/src/test/java/de/thonktank/autosecretary/TodayPlacementRoomTest.java)
@@ -810,7 +816,7 @@ denselben Namen, gibt er den eindeutigen Namensschlüssel innerhalb der Transakt
 vorübergehend frei. Auch bei einem Tausch bleiben die IDs und Bindungen erhalten.
 Bei einem Fehler werden Graph, Katalog und Speicherquittung zusammen zurückgerollt.
 
-Startangebote und Blattpositionen gehören zum `FlowOfferRepository`.
+Planung und Laufstart schreiben Startangebote und Blattpositionen über `FlowOfferRepository`.
 Laufzeit und Startvorschau lesen aktuelle Grenzen über `CapacityReader`.
 Der Monitor erhält die Namen mit den Bindungen des Laufs. Die Belegung stammt
 aus den eingefrorenen Läufen. [Abfrageumfang und aktuelle Limits](../../app/src/test/java/de/thonktank/autosecretary/GraphFlowRuntimePersistenceTest.java)

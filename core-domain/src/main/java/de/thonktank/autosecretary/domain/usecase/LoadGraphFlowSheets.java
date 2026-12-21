@@ -9,11 +9,11 @@ import java.util.*;
 public final class LoadGraphFlowSheets {
     private final ExecutionStepReader steps;
     private final RewardReader rewards;
-    private final FlowOfferRepository flows;
+    private final FlowSheetReader flows;
     private final CapacityReader capacities;
     private final FlowRunReader runs;
 
-    public LoadGraphFlowSheets(ExecutionStepReader steps, RewardReader rewards, FlowOfferRepository flows, CapacityReader capacities,
+    public LoadGraphFlowSheets(ExecutionStepReader steps, RewardReader rewards, FlowSheetReader flows, CapacityReader capacities,
                                FlowRunReader runs) {
         this.steps = steps;
         this.rewards = rewards;
@@ -74,11 +74,11 @@ public final class LoadGraphFlowSheets {
         }
     }
 
-    FlowAgenda actions(LocalDate date, TodayQueueReader reader) {
+    FlowAgenda actions(LocalDate date) {
         FlowAgenda agenda = new FlowAgenda();
-        var tasks = reader.actionableFlows(date);
+        var tasks = flows.actionableFlows(date);
         if (tasks.isEmpty()) return agenda;
-        var rows = reader.flowRows();
+        var rows = flows.flowRows();
         List<String> available = new ArrayList<>();
         Set<TaskId> sheetTasks = new HashSet<>();
         for (var row : rows) {
@@ -106,20 +106,17 @@ public final class LoadGraphFlowSheets {
     /** Both projections admit the same starts and resolve the same stable sheet identity. */
     private SheetPlan plan(LocalDate date, Map<TaskId, Task> tasks, Set<TaskId> sheetTasks) {
         SheetPlan plan = new SheetPlan(date, tasks);
-        List<FlowCandidate> candidates = new ArrayList<>();
+        var candidates = flows.dueCandidates(date);
         Set<String> seeds = new LinkedHashSet<>();
-        for (FlowCandidate candidate : flows.flowCandidates()) {
-            Task task = tasks.get(candidate.taskId);
-            if (task == null || task.kind != TaskKind.FLOW || task.archived || task.conditionDone
-                    || candidate.scheduledOn.isAfter(date)) continue;
-            candidates.add(candidate);
+        for (FlowCandidate candidate : candidates) {
             seeds.add(candidate.seedStepId);
-            sheetTasks.add(task.id);
+            sheetTasks.add(candidate.taskId);
         }
         if (sheetTasks.isEmpty()) return plan;
         for (var placement : flows.flowTaskSheetPlacementsFor(sheetTasks))
             plan.placements.put(key(placement.taskId, placement.slot), placement);
 
+        if (seeds.isEmpty()) return plan;
         var starts = flows.startsFor(seeds);
         if (starts.isEmpty()) return plan;
         Set<String> resourceIds = new HashSet<>();

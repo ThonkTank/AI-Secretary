@@ -24,7 +24,6 @@ import de.thonktank.autosecretary.data.local.RoomRewardRepository;
 import de.thonktank.autosecretary.data.local.RoomTodayPlacementRepository;
 import de.thonktank.autosecretary.data.local.RoomTransactionRunner;
 import de.thonktank.autosecretary.domain.repository.CapacityCatalog;
-import de.thonktank.autosecretary.domain.repository.FlowOfferRepository;
 import de.thonktank.autosecretary.domain.repository.ExecutionStepRepository;
 import de.thonktank.autosecretary.domain.repository.StepTemplateRepository;
 import de.thonktank.autosecretary.domain.repository.TodayPlacementRepository;
@@ -42,7 +41,7 @@ final class RoomRepositoryFixture {
     final RoomOccurrenceRepository today;
     final RoomRewardRepository rewards;
     final TodayPlacementRepository placements;
-    final FlowOfferRepository flows;
+    final RoomFlowOfferRepository flows;
     final CapacityCatalog capacities;
     final TransactionRunner transactions;
     final de.thonktank.autosecretary.domain.repository.FlowGraphDefinitionRepository graphDefinitions;

@@ -179,7 +179,7 @@ public final class FlowGraphEditorPersistenceTest {
         assertEquals(FlowDelayPolicy.Mode.REMEMBER_LAST, restored.waits.get(restored.steps.get(0).id).mode);
         assertTrue(restored.releaseAfterWait.get(restored.capacities.leases.get(0).key));
         assertEquals("0", scalar("SELECT COUNT(*) FROM step_flow_runs"));
-        assertTrue(repository.flows.flowCandidates().isEmpty());
+        assertEquals("0", scalar("SELECT COUNT(*) FROM flow_candidates"));
         assertTrue(repository.today.openOccurrences().isEmpty());
     }
 

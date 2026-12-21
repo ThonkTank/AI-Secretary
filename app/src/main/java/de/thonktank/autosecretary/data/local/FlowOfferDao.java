@@ -18,8 +18,38 @@ public interface FlowOfferDao {
     List<String> pendingSources(List<String> keys);
     @Query("SELECT sourceKey FROM step_flow_runs WHERE sourceKey IN (:keys) ORDER BY sourceKey")
     List<String> startedSources(List<String> keys);
-    @Query("SELECT * FROM flow_candidates ORDER BY queueOrder, createdAtEpochMillis, id")
-    List<FlowCandidateEntity> flowCandidates();
+
+    // Only starts have a due date. A running sheet, including a wait without an action,
+    // remains relevant independently of the day requested by the caller.
+    String ACTIVE_FLOW = "t.taskKind='FLOW' AND t.archived=0 AND t.conditionDone=0";
+    String DUE = "c.scheduledOn<=:day";
+    String SHEET_TASK = ACTIVE_FLOW + " AND t.id IN (SELECT c.taskId FROM flow_candidates c WHERE " + DUE
+            + " UNION ALL SELECT taskId FROM step_flow_runs WHERE " + FlowRunDao.ACTIVE + ")";
+
+    @Query("SELECT c.* FROM flow_candidates c JOIN tasks t ON t.id=c.taskId WHERE " + DUE
+            + " AND " + ACTIVE_FLOW + " ORDER BY c.queueOrder, c.createdAtEpochMillis, c.id")
+    List<FlowCandidateEntity> dueCandidates(String day);
+
+    String SHEET_TASKS = "SELECT t.* FROM tasks t WHERE " + SHEET_TASK;
+    @Query(SHEET_TASKS)
+    List<TaskEntity> actionableFlowTasks(String day);
+
+    class FlowRow {
+        public String taskId, slot, runId, seedTitle, stepId, stepTitle;
+        public Long readyAt;
+    }
+
+    // The chosen root is the only way into a run. A missing available step alone does
+    // not imply collection: a run can also be waiting exclusively for capacity.
+    @Query("SELECT r.taskId,r.slot,r.id AS runId,seed.text AS seedTitle,"
+            + "s.id AS stepId,s.text AS stepTitle,s.readyAtEpochMillis AS readyAt "
+            + FlowRunDao.STARTED
+            + "LEFT JOIN flow_run_steps s ON s.runId=r.id AND s.state IN ('AVAILABLE','WAITING_TIME') "
+            + "WHERE " + FlowRunDao.VISIBLE
+            + "AND (s.id IS NOT NULL OR NOT EXISTS "
+            + "(SELECT 1 FROM flow_run_steps u WHERE u.runId=r.id AND u.state!='DONE')) "
+            + "ORDER BY r.queueOrder,r.createdAtEpochMillis,r.id,s.position")
+    List<FlowRow> flowRows();
 
     String ROOT = "NOT EXISTS (SELECT 1 FROM step_transitions e WHERE e.targetStepId=s.id)";
 

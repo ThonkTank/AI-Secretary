@@ -385,7 +385,7 @@ public final class TodayPlacementRoomTest {
         var sqlLog = sqlLog();
         assertFalse(sqlLog.toString(), sqlLog.stream().anyMatch(sql -> sql.contains("reward_bookings")
                 || sql.contains("from combo_progress") || sql.contains("from stats")
-                || sql.contains("lastcompletedon=") || sql.contains("select * from occurrences where state in")
+                || RoomTrace.isDashboardCatalog(sql) || sql.contains("select * from occurrences where state in")
                 || sql.startsWith("insert ") || sql.startsWith("delete ") || sql.startsWith("update ")));
         return value;
     }
