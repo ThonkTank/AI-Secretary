@@ -100,11 +100,19 @@ public final class TodayInteractionInstrumentationTest {
     }
 
     @Test public void heldTaskScrollsBeyondItsOriginalViewport() {
-        new TodayProductInteractionScenario().edgeDrag();
+        new TodayProductInteractionScenario().edgeDrag(false);
+    }
+
+    @Test public void composeKeepsDrawingTheLiftedTaskWhileItsSourceScrollsOffscreen() {
+        new TodayProductInteractionScenario().edgeDrag(true);
     }
 
     @Test public void draggingTaskSheetsPersistsTheActiveSortOrder() {
-        new TodayProductInteractionScenario().dragTasks();
+        new TodayProductInteractionScenario().dragTasks(false);
+    }
+
+    @Test public void composeDragPersistsDailyAndPriorityOrderAcrossRecreation() {
+        new TodayProductInteractionScenario().dragTasks(true);
     }
 
     @Test public void swipingTheSecondStepOnlyChangesThatExecutionInBothFilters() {

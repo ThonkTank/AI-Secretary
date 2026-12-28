@@ -1,6 +1,6 @@
 # Gemeinsame Tagesliste in Compose
 
-Der erste Schritt von [#487](https://github.com/ThonkTank/AI-Secretary/issues/487) verbindet das Kalenderblatt und die Karten mit der aktuellen Aufgabenprojektion. Der reguläre Start verwendet weiter die bisherige Ansicht. Der Vergleich braucht eine debuggable Installation des isolierten Testpakets.
+Die Vorschau aus [#487](https://github.com/ThonkTank/AI-Secretary/issues/487) verbindet das Kalenderblatt und die Karten mit der aktuellen Aufgabenprojektion. Der reguläre Start verwendet weiter die bisherige Ansicht. Der Vergleich braucht eine debuggable Installation des isolierten Testpakets.
 
 ```sh
 adb shell am start -n de.thonktank.autosecretary.test/de.thonktank.autosecretary.MainActivity --ez de.thonktank.autosecretary.PREVIEW_COMPOSE_TODAY true
@@ -24,4 +24,8 @@ Ein gemeinsamer Kopf enthält Titel, Fortschritt, Gefäß und Menü. Bei Standar
 
 ## Prüfung
 
-`TodayComposeHostRobolectricTest` prüft die Ausführungsidentität, das Aufklappen, die Auswahl und doppelte Termine. `ComposeGrainBridgeRobolectricTest` prüft Ringpositionen nach Größenwechsel und beim Zuklappen. Für die spätere Produktumstellung bleiben die vollständige Gesten- und Ablaufprüfung sowie der Vergleich am physischen Gerät erforderlich.
+`TodayComposeHostRobolectricTest` prüft die Ausführungsidentität, das Aufklappen, die Auswahl und doppelte Termine. `ComposeGrainBridgeRobolectricTest` prüft Ringpositionen nach Größenwechsel und beim Zuklappen.
+
+`TaskListViewportTest` prüft beide Ansichten mit 1.200 Einträgen. Der Compose-Fall öffnet nach der Rückkehr aus dem Chat und dem Neuaufbau der Activity das Menü der gewählten Ausführung. `TodayInteractionInstrumentationTest` prüft in beiden Ansichten die Reihenfolge nach dem Ziehen und das automatische Scrollen am Rand. Die Datenbank bleibt beim ersten Ablegen kurz gesperrt, damit die vorläufige Anzeige und die gespeicherte Reihenfolge getrennt geprüft werden.
+
+Im Szenario `list` vergleicht `TaskCardComparisonInstrumentationTest` die sichtbaren Aufgaben am Listenanfang und nach dem Scrollen. Das Artefakt `card-comparison` enthält die Aufnahmen und `visible-tasks.txt`. Der [Benchmark](../../card-benchmark/README.md) misst dieselbe Liste in beiden Startreihenfolgen. Die Produktumstellung setzt weiterhin die Sicht-, Funktions- und Leistungsprüfung auf dem physischen Pixel 8 voraus.

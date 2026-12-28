@@ -90,6 +90,12 @@ public final class TaskListViewportTest {
                     session.recreate();
                     node(By.descStartsWith(selected));
                     node(By.text("Messschritt"));
+                    node(By.descStartsWith(context.getString(R.string.a11y_task_menu, target))).click();
+                    BySelector priority = By.text(context.getString(R.string.task_priority));
+                    node(priority);
+                    device.pressBack();
+                    assertTrue(device.wait(Until.gone(priority), 5_000));
+                    node(By.descStartsWith(selected));
                 } else assertTrue(node(By.res(context.getPackageName(), "navigation_all_tasks")).isSelected());
             }
         } finally {
