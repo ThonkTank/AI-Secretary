@@ -45,16 +45,17 @@ internal fun CalendarSheet(input: ListInput, actions: ListActions) {
         LeafShape(8f, 27f, 7f, 24f)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 3.dp)) {
-                val stacked = maxWidth < 274.dp * scale
+                val stacked = maxWidth < 266.dp * scale
+                val compact = !stacked && maxWidth < 300.dp * scale
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
-                        CardText("date", date.dayOfMonth.toString(), p.ink, 42, p,
-                            Modifier.padding(horizontal = 5.dp), font = Newsreader)
+                        CardText("date", date.dayOfMonth.toString(), p.ink, if (compact) 36 else 42, p,
+                            Modifier.padding(horizontal = if (compact) 3.dp else 5.dp), font = Newsreader)
                         Spacer(Modifier.size(1.dp, 32.dp).background(Color(p.leaf1Edge)))
-                        Column(Modifier.weight(1f).padding(start = 9.dp)) {
+                        Column(Modifier.weight(1f).padding(start = if (compact) 6.dp else 9.dp)) {
                             CardText("weekday", date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.GERMANY),
-                                p.ink, 16, p, bold = true)
+                                p.ink, if (compact) 14 else 16, p, bold = true)
                             CardText("month", date.month.getDisplayName(TextStyle.FULL, Locale.GERMANY),
                                 p.hint, 13, p)
                         }
