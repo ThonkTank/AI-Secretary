@@ -196,14 +196,17 @@ class TaskCardBenchmark(
         @JvmStatic
         @Parameterized.Parameters(name = "scenario={0},renderer={1},order={2}")
         fun cases(): List<Array<Any>> {
-            val order = InstrumentationRegistry.getArguments()
-                .getString("rendererOrder", "native-first")
+            val arguments = InstrumentationRegistry.getArguments()
+            val order = arguments.getString("rendererOrder", "native-first")
             val renderers = when (order) {
                 "native-first" -> listOf("native", "compose")
                 "compose-first" -> listOf("compose", "native")
                 else -> error("Unknown rendererOrder: $order")
             }
-            return listOf("training", "routine", "stress", "list").flatMap { scenario ->
+            val cases = listOf("training", "routine", "stress", "list")
+            val selected = arguments.getString("cardBenchmarkScenario")
+            require(selected == null || selected in cases) { "Unknown scenario: $selected" }
+            return (if (selected == null) cases else listOf(selected)).flatMap { scenario ->
                 renderers.map { renderer -> arrayOf<Any>(scenario, renderer, checkNotNull(order)) }
             }
         }

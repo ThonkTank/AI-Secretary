@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 
-from compare_task_card import CLASS, ORDERS, compare, markdown, sha256
+from compare_task_card import CLASS, ORDERS, SCENARIOS, compare, markdown, sha256
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE = ROOT / "card-benchmark"
@@ -48,6 +48,34 @@ def save_metadata(destination, metadata):
     temporary = destination / "run.json.tmp"
     temporary.write_text(json.dumps(metadata, indent=2) + "\n")
     temporary.replace(destination / "run.json")
+
+
+def measure_pair(block, scenario, metadata, env):
+    # Keep both renderers together but limit each ADB transfer to one scenario's traces.
+    command = ["./gradlew", ":card-benchmark:connectedCheck",
+               f"-Pandroid.testInstrumentationRunnerArguments.class={CLASS}",
+               f"-Pandroid.testInstrumentationRunnerArguments.rendererOrder={block.name}",
+               f"-Pandroid.testInstrumentationRunnerArguments.cardBenchmarkScenario={scenario}"]
+    if metadata["emulatorExploration"]:
+        command += ["-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR",
+                    "-Pandroid.testInstrumentationRunnerArguments.cardBenchmarkEmulatorExploration=true"]
+    metadata["commands"].append(command)
+    save_metadata(block.parent, metadata)
+    generated = MODULE / "build/outputs/connected_android_test_additional_output"
+    results = MODULE / "build/outputs/androidTest-results/connected"
+    # Never attribute stale Gradle output to a later scenario if a build fails before startup.
+    for path in (generated, results):
+        if path.exists():
+            shutil.rmtree(path)
+    try:
+        run_logged(command, block / f"{scenario}.log", env)
+    finally:
+        for path, group in ((generated, "metrics"), (results, "test-results")):
+            if path.exists():
+                shutil.move(path, block / group / scenario)
+    for apk in metadata["apks"]:
+        if sha256(ROOT / apk["sourcePath"]) != apk["sha256"]:
+            raise RuntimeError("APK changed during measurement; comparison is invalid")
 
 
 def main():
@@ -110,31 +138,12 @@ def main():
         for order in ORDERS:
             block = destination / order
             block.mkdir()
-            generated = MODULE / "build/outputs/connected_android_test_additional_output"
-            if generated.exists():
-                # This directory contains disposable Gradle output, never a prior evidence bundle.
-                shutil.rmtree(generated)
-            command = ["./gradlew", ":card-benchmark:connectedCheck",
-                       f"-Pandroid.testInstrumentationRunnerArguments.class={CLASS}",
-                       f"-Pandroid.testInstrumentationRunnerArguments.rendererOrder={order}"]
-            if args.emulator_exploration:
-                command += ["-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR",
-                            "-Pandroid.testInstrumentationRunnerArguments.cardBenchmarkEmulatorExploration=true"]
-            metadata["commands"].append(command)
-            save_metadata(destination, metadata)
+            (block / "metrics").mkdir()
+            (block / "test-results").mkdir()
             (block / "battery-before.txt").write_text(capture(*adb, "shell", "dumpsys", "battery") + "\n")
-            try:
-                run_logged(command, block / "gradle.log", env)
-            finally:
-                if generated.exists():
-                    shutil.copytree(generated, block / "metrics")
-                results = MODULE / "build/outputs/androidTest-results/connected"
-                if results.exists():
-                    shutil.copytree(results, block / "test-results")
+            for scenario in SCENARIOS:
+                measure_pair(block, scenario, metadata, env)
             (block / "battery-after.txt").write_text(capture(*adb, "shell", "dumpsys", "battery") + "\n")
-            for apk in metadata["apks"]:
-                if sha256(apks[apk["name"]]) != apk["sha256"]:
-                    raise RuntimeError("APK changed between renderer orders; comparison is invalid")
         if capture("git", "rev-parse", "HEAD") != metadata["sourceCommit"] or capture(
                 "git", "status", "--porcelain", "--untracked-files=normal"):
             raise RuntimeError("Source changed during measurement")

@@ -38,6 +38,9 @@ performance. The warm setup resets the process and in-memory database for every 
 contains all scenarios and both measurements. This gives ten observations per renderer/scenario/
 measurement and exposes order sensitivity; it is not an alternating or randomized trial of
 individual iterations. Each block and its raw iteration values remain separately identifiable.
+Each instrumentation invocation runs both renderers for one scenario. This limits each ADB
+transfer to 20 Perfetto traces. The runner archives the reports under the order and scenario,
+verifies both APKs after each pair and rejects an incomplete comparison.
 
 ## Run
 

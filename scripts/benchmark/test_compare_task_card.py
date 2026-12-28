@@ -5,8 +5,10 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from compare_task_card import CLASS, MODES, ORDERS, RENDERERS, SCENARIOS, compare, markdown, sha256
+import run_task_card
 
 
 class ComparisonTest(unittest.TestCase):
@@ -66,6 +68,44 @@ class ComparisonTest(unittest.TestCase):
         data = json.loads(path.read_text())
         mutate(data)
         path.write_text(json.dumps(data))
+
+    def test_runner_separates_same_named_outputs_and_preserves_every_pair(self):
+        baseline = compare(self.directory)
+        module = self.directory / "module"
+        outputs = module / "build/outputs"
+        self.metadata["commands"] = []
+        for apk in self.metadata["apks"]:
+            apk["sourcePath"] = f"apks/{apk['name']}"
+
+        def fake_gradle(command, log, env):
+            self.assertIn(f"-Pandroid.testInstrumentationRunnerArguments.rendererOrder={order}", command)
+            self.assertIn(f"-Pandroid.testInstrumentationRunnerArguments.cardBenchmarkScenario={scenario}", command)
+            selected = [r for r in data["benchmarks"] if f"scenario={scenario}," in r["name"]]
+            metrics = outputs / "connected_android_test_additional_output"
+            metrics.mkdir(parents=True)
+            (metrics / report.name).write_text(json.dumps({**data, "benchmarks": selected}))
+            for index in range(len(selected) * 5):
+                (metrics / f"{index}.perfetto-trace").write_bytes(b"synthetic-trace")
+            results = outputs / "androidTest-results/connected"
+            results.mkdir(parents=True)
+            (results / "test.xml").write_text(scenario)
+
+        with patch.object(run_task_card, "ROOT", self.directory), patch.object(run_task_card, "MODULE", module), \
+                patch.object(run_task_card, "run_logged", fake_gradle):
+            for order in ORDERS:
+                block = self.directory / order
+                report = block / "metrics/benchmarkData.json"
+                data = json.loads(report.read_text())
+                report.parent.rename(block / "original")
+                report.parent.mkdir()
+                (block / "test-results").mkdir()
+                for scenario in SCENARIOS:
+                    run_task_card.measure_pair(block, scenario, self.metadata, {})
+                    self.assertEqual(scenario, (block / "test-results" / scenario / "test.xml").read_text())
+        result = compare(self.directory)
+        self.assertEqual(len(ORDERS) * len(SCENARIOS), len(result["evidence"]))
+        self.assertEqual(baseline["traceCount"], result["traceCount"])
+        self.assertEqual(baseline["comparisons"], result["comparisons"])
 
     def test_per_iteration_deadlines_exclude_zero_and_keep_the_denominator(self):
         def mix(data):
