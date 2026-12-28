@@ -35,8 +35,11 @@ public final class ProductActivitySession implements AutoCloseable, Application.
         onMain(() -> application.registerActivityLifecycleCallbacks(this));
     }
 
-    public MainActivity launch() {
+    public MainActivity launch() { return launch(false); }
+
+    public MainActivity launch(boolean compose) {
         return resumeAfter(null, () -> application.startActivity(new Intent(application, MainActivity.class)
+                .putExtra("de.thonktank.autosecretary.PREVIEW_COMPOSE_TODAY", compose)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)));
     }
 

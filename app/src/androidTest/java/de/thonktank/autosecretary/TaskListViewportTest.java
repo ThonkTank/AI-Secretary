@@ -44,18 +44,33 @@ public final class TaskListViewportTest {
     private final String target = prefix + "Ziel";
 
     @Test public void openAllFilterAndExpandInLargeCatalog() throws Exception {
+        checkCatalog(false);
+    }
+
+    @Test public void composeCalendarScrollsAndReturnsToTheSameLargeCatalogEntry() throws Exception {
+        checkCatalog(true);
+    }
+
+    private void checkCatalog(boolean compose) throws Exception {
         assertEquals("de.thonktank.autosecretary.test", context.getPackageName());
         var app = AutoSecretaryApplication.from(context).container();
         try {
             seed(app);
             try (var session = new ProductActivitySession(instrumentation)) {
-                MainActivity activity = session.launch();
-                openAllExecutions(activity);
-                checkScrollAndReturn(activity);
-                node(By.res(context.getPackageName(), "task_list_filter")).click();
+                MainActivity activity = session.launch(compose);
+                awaitCatalog(activity);
+                if (compose) {
+                    checkComposeScrollAndReturn(activity);
+                    node(By.res("today:filter")).click();
+                } else {
+                    openAllExecutions(activity);
+                    checkScrollAndReturn(activity);
+                    node(By.res(context.getPackageName(), "task_list_filter")).click();
+                }
                 node(By.res(context.getPackageName(), "task_filter_query")).setText(target);
                 node(By.res("android", "button1")).click();
-                node(By.descContains(target)).click();
+                node(compose ? By.descStartsWith(context.getString(R.string.today_open_task, target))
+                        : By.descContains(target)).click();
                 node(By.text("Messschritt"));
                 String selected = context.getString(R.string.today_collapse_task, target);
                 Rect header = node(By.descStartsWith(selected)).getVisibleBounds();
@@ -70,7 +85,12 @@ public final class TaskListViewportTest {
                 node(By.text("Aufgabe öffnen · " + target)).click();
                 node(By.descStartsWith(selected));
                 node(By.text("Messschritt"));
-                assertTrue(node(By.res(context.getPackageName(), "navigation_all_tasks")).isSelected());
+                if (compose) {
+                    assertTrue(node(By.res("today:tab:ALL").selected(true)).isSelected());
+                    session.recreate();
+                    node(By.descStartsWith(selected));
+                    node(By.text("Messschritt"));
+                } else assertTrue(node(By.res(context.getPackageName(), "navigation_all_tasks")).isSelected());
             }
         } finally {
             app.database.runInTransaction(() -> {
@@ -99,7 +119,7 @@ public final class TaskListViewportTest {
         app.today.materializeDue.execute();
     }
 
-    private void openAllExecutions(MainActivity activity) throws Exception {
+    private void awaitCatalog(MainActivity activity) throws Exception {
         var ready = new CountDownLatch(1);
         instrumentation.runOnMainSync(() -> {
             var model = new ViewModelProvider(activity).get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class);
@@ -108,6 +128,29 @@ public final class TaskListViewportTest {
             });
         });
         assertTrue("Katalog geladen", ready.await(45, TimeUnit.SECONDS));
+    }
+
+    private void checkComposeScrollAndReturn(MainActivity activity) {
+        var viewport = new ComposeCatalogViewport();
+        node(By.res("today:tab:ALL")).click();
+        node(By.res("today:tab:ALL").selected(true));
+        viewport.scrollToKey(activity, "template:" + prefix + (SIZE - 16) + "|MORNING");
+        node(By.textContains(prefix + (SIZE - 16)));
+        device.waitForIdle();
+        assertFalse("The calendar must leave the viewport", device.hasObject(By.res("today:calendar")));
+        var before = viewport.firstFullyVisibleRow(activity, "template:" + prefix);
+        node(By.res(context.getPackageName(), "navigation_assistant")).click();
+        node(By.res(context.getPackageName(), "navigation_today")).click();
+        node(By.textContains(prefix));
+        device.waitForIdle();
+        var after = viewport.firstFullyVisibleRow(activity, "template:" + prefix);
+        assertEquals(before.getFirst(), after.getFirst());
+        assertEquals(before.getSecond(), after.getSecond(), 3);
+        viewport.scrollToKey(activity, "list:calendar-sheet");
+        node(By.res("today:tab:ALL").selected(true));
+    }
+
+    private void openAllExecutions(MainActivity activity) throws Exception {
         View originalTimeline = activity.findViewById(R.id.dashboard_timeline);
         var drawn = new CountDownLatch(1);
         var mounted = new AtomicInteger();

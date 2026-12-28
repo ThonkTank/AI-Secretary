@@ -191,6 +191,54 @@ class TaskCardComparisonInstrumentationTest {
         }
     }
 
+    @Test fun listKeepsAtLeastAsManyFullyVisibleTasksWithAndWithoutTheCalendar() {
+        val viewport = ComposeCatalogViewport()
+        val counts = mutableMapOf<String, List<Int>>()
+        launch("native", "list").use { scenario ->
+            val activity = activity(scenario)
+            ready(activity, "native", true)
+            scenario.onActivity { it.findViewById<View>(R.id.card_prototype_toggle).performClick() }
+            for (renderer in listOf("native", "compose")) {
+                scenario.onActivity { it.switchRenderer(renderer) }
+                ready(activity, renderer, false)
+                fun countRows(): Int {
+                    settleGraphics(activity)
+                    var count = 0
+                    scenario.onActivity { owner ->
+                        val day = owner.currentState().today()
+                        assertEquals(64, day.openTasks.size)
+                        assertTrue(day.openTasks.count { it.row.grainLevel > 0 } >= 50)
+                        val native = owner.native
+                        count = if (native == null) viewport.fullyVisibleCount(owner)
+                            else day.openTasks.count { item ->
+                                val header = native.header(item.key()) ?: return@count false
+                                val rect = Rect()
+                                header.getGlobalVisibleRect(rect) && rect.height() == header.height
+                            }
+                    }
+                    assertTrue("No complete tasks in $renderer", count > 0)
+                    return count
+                }
+                val top = countRows()
+                val key = activity.currentState().today().openTasks.first().key()
+                if (renderer == "compose") viewport.scrollToKey(activity, key)
+                else scenario.onActivity { owner ->
+                    val header = requireNotNull(owner.native?.header(key))
+                    val bounds = Rect(0, 0, header.width, header.height)
+                    owner.scroll.offsetDescendantRectToMyCoords(header, bounds)
+                    owner.scroll.scrollTo(0, bounds.top)
+                }
+                counts[renderer] = listOf(top, countRows())
+            }
+        }
+        val directory = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+            ?: instrumentation.targetContext.getExternalFilesDir(null)!!.absolutePath, "card-comparison")
+        check(directory.isDirectory || directory.mkdirs())
+        File(directory, "visible-tasks.txt").writeText("calendar, first task\n" + counts)
+        for (index in 0..1) assertTrue("Visible tasks $counts", counts.getValue("compose")[index] >=
+            counts.getValue("native")[index])
+    }
+
     private fun settleGraphics(activity: TaskCardComparisonActivity) {
         WoodGrainRenderPipeline.awaitIdleForTest()
         val drawn = CountDownLatch(1)

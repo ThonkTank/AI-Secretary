@@ -6,7 +6,11 @@ both renderers. It does not measure the production Today screen or authorize its
 
 ## What is measured
 
-The three scenarios are `training`, `routine` and `stress`. Each scenario runs with `native` and
+The scenarios are `training`, `routine`, `stress` and `list`. The last one seeds a level-eight
+calendar, the routine and 63 additional executions with real streaks. It measures the complete
+scrolling list, including a five-gesture round trip with the cards collapsed. The Android screenshot
+suite records fully visible row counts with the calendar visible and after scrolling it away.
+Each scenario runs with `native` and
 `compose`, using five repetitions for each of two separate measurements:
 
 - **Cold startup:** `StartupTimingMetric` records the first displayed frame and `reportFullyDrawn`
@@ -21,7 +25,8 @@ The three scenarios are `training`, `routine` and `stress`. Each scenario runs w
   across both preparations. Comparisons before the atomic set/rest contract (#518) do not share
   this exact timer baseline. After this unmeasured preparation and a collapse/expand/scroll
   warmup, the driver collapses/expands three times, performs two identical scroll round trips and
-  advances one real step. `FrameTimingMetric` records rendering; `MemoryUsageMetric(Max)` records
+  advances one real step. The report counts frames with positive `frameOverrunMs` samples and
+  gives their share per iteration alongside the 95th percentile. `MemoryUsageMetric(Max)` records
   sampled anonymous/file-backed process RSS peaks. Startup is excluded. GC-dependent ART heap
   metrics are not requested, so missing GC events cannot invalidate an otherwise complete run.
 
@@ -119,7 +124,7 @@ physical-device timing and memory remain necessary before considering a Today mi
 
 ## Harness contract
 
-The target Activity accepts `renderer=native|compose` and `scenario=training|routine|stress` and
+The target Activity accepts `renderer=native|compose` and `scenario=training|routine|stress|list` and
 starts expanded. Toolbar controls remain outside the scroll viewport. The black-box driver uses
 these native resource IDs:
 

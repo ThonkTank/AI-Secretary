@@ -325,9 +325,11 @@ private fun ComposeGrainScope.TimerControls(
             if (timer.kind == TimerSession.Kind.REST) R.string.rest_timer_finished else R.string.duration_timer_finished)
         else -> formatSeconds(ceil(timer.remainingAt(elapsed) / 1000.0).toInt())
     }
-    Row(Modifier.fillMaxWidth().padding(start = 52.dp, top = 8.dp).heightIn(min = 48.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+    // Let actions wrap as whole controls before breaking a running clock across two lines.
+    val inset = if (timer == null) 52.dp else 0.dp
+    FlowRow(Modifier.fillMaxWidth().padding(start = inset, top = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween) {
+        Box(Modifier.heightIn(min = 48.dp).padding(end = 8.dp), contentAlignment = Alignment.CenterStart) {
             CardText("step:${step.id}:timer", label, palette.ink, 18, palette,
                 Modifier.testTag("prototype:step:${step.id}:timer"), font = AlegreyaBold, bold = true)
         }
@@ -339,14 +341,12 @@ private fun ComposeGrainScope.TimerControls(
                     val running = timer.state == TimerSession.State.RUNNING
                     TimerLink("step:${step.id}:timer-toggle", stringResource(if (running) R.string.timer_pause else R.string.timer_resume),
                         palette, onClick = { actions.emit(if (running) TodayAction.PauseTimer(timer.id) else TodayAction.ResumeTimer(timer.id)) })
-                    Spacer(Modifier.width(12.dp))
                 }
                 TimerLink("step:${step.id}:timer-reset", stringResource(if (timer.kind == TimerSession.Kind.REST)
                     R.string.timer_skip_rest else R.string.timer_reset), palette,
                     onClick = { actions.emit(TodayAction.ResetTimer(timer.id)) })
             }
             timer.kind == TimerSession.Kind.DURATION -> {
-                Spacer(Modifier.width(12.dp))
                 TimerLink("step:${step.id}:timer-reset", stringResource(R.string.timer_reset), palette,
                     onClick = { actions.emit(TodayAction.ResetTimer(timer.id)) })
             }

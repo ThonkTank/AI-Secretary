@@ -11,7 +11,7 @@ import statistics
 import sys
 
 ORDERS = ("native-first", "compose-first")
-SCENARIOS = ("training", "routine", "stress")
+SCENARIOS = ("training", "routine", "stress", "list")
 RENDERERS = ("native", "compose")
 MODES = ("coldStartup", "warmInteraction")
 CLASS = "de.thonktank.autosecretary.cardbenchmark.TaskCardBenchmark"
@@ -84,6 +84,15 @@ def read_block(directory, order, sdk):
                 overrun = runs(record, "frameOverrunMs", True, optional=sdk < 31)
                 if overrun is not None:
                     measurements["frameOverrunMs:P95"] = overrun
+                    # AndroidX reports a positive overrun for a missed frame deadline.
+                    frames = record["sampledMetrics"]["frameOverrunMs"]["runs"]
+                    measurements["missedFrameDeadlines"] = [
+                        sum(sample > 0 for sample in iteration) for iteration in frames
+                    ]
+                    measurements["missedFramePercent"] = [
+                        100 * count / len(iteration)
+                        for count, iteration in zip(measurements["missedFrameDeadlines"], frames)
+                    ]
                 for metric in ("memoryRssAnonMaxKb", "memoryRssFileMaxKb", "memoryHeapSizeMaxKb"):
                     values = runs(record, metric, optional=metric == "memoryHeapSizeMaxKb")
                     if values is not None:

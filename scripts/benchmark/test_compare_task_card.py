@@ -55,7 +55,7 @@ class ComparisonTest(unittest.TestCase):
             (directory / "benchmarkData.json").write_text(json.dumps({
                 "context": {"build": {"fingerprint": "synthetic"}}, "benchmarks": records,
             }))
-            for index in range(60):
+            for index in range(len(records) * 5):
                 (directory / f"synthetic-{index}.perfetto-trace").write_bytes(b"synthetic-trace")
 
     def write_metadata(self):
@@ -67,11 +67,23 @@ class ComparisonTest(unittest.TestCase):
         mutate(data)
         path.write_text(json.dumps(data))
 
+    def test_per_iteration_deadlines_exclude_zero_and_keep_the_denominator(self):
+        def mix(data):
+            for entry in data["benchmarks"]:
+                if entry["name"].startswith("warmInteraction[scenario=list,renderer=compose"):
+                    entry["sampledMetrics"]["frameOverrunMs"]["runs"] = [[-1, 0, 1, 2]] * 5
+        for order in ORDERS:
+            self.change_report(mix, order)
+        rows = {r["metric"]: r for r in compare(self.directory)["comparisons"] if r["scenario"] == "list"}
+        self.assertEqual(0, rows["missedFrameDeadlines"]["nativeMedian"])
+        self.assertEqual(2, rows["missedFrameDeadlines"]["composeMedian"])
+        self.assertEqual(50, rows["missedFramePercent"]["composeMedian"])
+
     def test_complete_result_keeps_iterations_and_exploratory_classification(self):
         report = compare(self.directory)
         self.assertEqual("exploratory-emulator", report["classification"])
         self.assertEqual("manual-review-required", report["migrationDecision"])
-        self.assertEqual(120, report["traceCount"])
+        self.assertEqual(160, report["traceCount"])
         row = next(r for r in report["comparisons"] if r["metric"] == "timeToInitialDisplayMs")
         self.assertEqual((10, 12, 2, 10), (row["nativeMedian"], row["composeMedian"], row["delta"],
                                          row["iterationsPerRenderer"]))

@@ -8,6 +8,10 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
+import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
+import de.thonktank.autosecretary.presentation.today.TaskListScope;
+
 import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.content.Context;
@@ -453,9 +457,19 @@ public final class XpComboRobolectricTest {
                 .mapToInt(booking -> booking.xpDelta).sum());
 
         var mapper = DashboardTexts.projection((key, args) -> "Test");
-        var before = mapper.mapOverview(app.today.loadDashboard.execute(today), today)
-                .openTasks.stream().filter(row -> occurrence.id.equals(row.row.itemId))
+        var overview = mapper.mapOverview(app.today.loadDashboard.execute(today), today);
+        var before = overview.openTasks.stream().filter(row -> occurrence.id.equals(row.row.itemId))
                 .findFirst().orElseThrow();
+        for (var scope : TaskListScope.values()) {
+            var day = overview.select(before.key(), scope);
+            var header = TaskListProjection.header(day, TaskListCatalog.empty(), before.key());
+            assertNotNull(header);
+            assertEquals(occurrence.id, header.itemId);
+            assertEquals(8, header.vessel.reward.resultXp);
+            assertEquals(10, header.vessel.earnedXp);
+            assertEquals(header.vessel.reward.resultXp, day.focus.vessel.reward.resultXp);
+            assertEquals(header.vessel.earnedXp, day.focus.vessel.earnedXp);
+        }
         assertEquals(8, app.today.occurrences.collectReadyOccurrence(occurrence.id).xp);
         assertEquals(8, repository.rewards.xp());
         assertEquals(-8, app.today.occurrences.undoOccurrence(occurrence.id).xp);

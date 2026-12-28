@@ -157,7 +157,7 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
     }
 
     private fun seed(): TaskId {
-        val source = CardPrototypeFixtures.definition(scenario)
+        val source = CardPrototypeFixtures.definition(if (scenario == "list") "routine" else scenario)
         val task = cases.catalog.definitions.create(source)
         val levels = intArrayOf(2, 8, 4, 3, 8, 3, 3, 2)
         database.rewards().putCombo(ComboEntity(ComboProgress.taskOwner(task), task.value, "TASK",
@@ -167,10 +167,25 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
             database.rewards().putCombo(ComboEntity(ComboProgress.stepOwner(step.id), task.value, "STEP",
                 level * (level + 1) / 2, clock.today().toString()))
         }
+        // Use executions with real streaks: a template-only catalog would skip almost all grain work.
+        if (scenario == "list") {
+            database.runInTransaction(Runnable {
+                database.rewards().putStats(de.thonktank.autosecretary.data.local.StatsEntity(3360))
+                val titles = listOf("Einkauf planen", "Pflanzen gießen", "Paket abholen", "Rechnung bezahlen",
+                    "Wohnung aufräumen", "Spazieren gehen", "Abendessen", "Tasche packen", "Lesen")
+                repeat(63) { index ->
+                    val taskId = cases.catalog.definitions.create(TaskDefinition.basic(
+                        titles.getOrNull(index) ?: "Listenaufgabe ${index + 1}", TaskSlot.MORNING, Recurrence.DAILY, 1, 0, emptyList()))
+                    val level = levels[index % levels.size]
+                    database.rewards().putCombo(ComboEntity(ComboProgress.taskOwner(taskId), taskId.value,
+                        "TASK", level * (level + 1) / 2, clock.today().toString()))
+                }
+            })
+        }
         cases.today.materializeDue.execute()
         val occurrence = requireNotNull(database.occurrences().openForTask(task.value, "OPEN"))
         val first = database.steps().occurrenceSteps(occurrence.id).first()
-        if (scenario == "routine") cases.today.steps.toggleStep(first.id)
+        if (scenario == "routine" || scenario == "list") cases.today.steps.toggleStep(first.id)
         else repeat(if (scenario == "stress") 8 else 1) {
             cases.today.steps.recordSetResult(first.id, SetResult.repetitions(if (it == 0) 12 else 10))
         }
@@ -215,7 +230,7 @@ class CardPrototypeSession(context: Context, scenario: String) : ViewModel() {
         while (!executor.awaitTermination(1, TimeUnit.SECONDS)) { /* The small sandbox queue drains. */ }
     }
 
-    companion object { val SCENARIOS: List<String> = listOf("training", "routine", "stress") }
+    companion object { val SCENARIOS: List<String> = listOf("training", "routine", "stress", "list") }
 }
 
 /** Stable fixture definitions are shared by both renderers; edits still execute real use cases. */
