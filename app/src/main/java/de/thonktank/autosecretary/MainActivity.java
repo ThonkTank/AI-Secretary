@@ -7,7 +7,6 @@ import de.thonktank.autosecretary.presentation.editor.TaskEditorRequestHost;
 
 import de.thonktank.autosecretary.presentation.management.TaskManagementRequestHost;
 import de.thonktank.autosecretary.presentation.management.TaskManagementScreenState;
-import de.thonktank.autosecretary.presentation.management.TaskManagementUiState;
 import de.thonktank.autosecretary.presentation.management.TaskManagementViewModel;
 import de.thonktank.autosecretary.presentation.legacy.LegacyStateFlowBinder;
 import de.thonktank.autosecretary.presentation.navigation.AppDestination;
@@ -81,7 +80,7 @@ public class MainActivity extends ComponentActivity {
     private FrameLayout root;
     private LinearLayout dashboardScreen;
     private LinearLayout dashboardContent;
-    private TaskManagementUiState taskManagementState = TaskManagementUiState.empty();
+    private TaskManagementScreenState taskManagementState;
     private TaskEditorScreenState editorState;
     private TaskManagementRequestHost taskManagementRequests;
     private TaskEditorRequestHost editorRequests;
@@ -126,6 +125,7 @@ public class MainActivity extends ComponentActivity {
         taskManagementViewModel = new ViewModelProvider(this,
                 new TaskManagementViewModel.Factory(container, shellViewModel::requestEditor, todayViewModel.taskList))
                 .get(TaskManagementViewModel.REGISTRY_KEY, TaskManagementViewModel.class);
+        taskManagementState = taskManagementViewModel.state().getValue();
         optionsViewModel = new ViewModelProvider(this,
                 new OptionsViewModel.Factory(container)).get(OptionsViewModel.class);
         shellState = shellViewModel.state().getValue();
@@ -136,6 +136,10 @@ public class MainActivity extends ComponentActivity {
                 optionsViewModel::dispatch, versionName(),
                 rewardAnchors, taskManagementViewModel::dispatch, todayViewModel.taskList::setControls);
         renderer.setNavigate(this::navigate);
+        if (BuildConfig.DEBUG && "de.thonktank.autosecretary.test".equals(getPackageName())
+                && getIntent().getBooleanExtra("de.thonktank.autosecretary.PREVIEW_COMPOSE_TODAY", false)) {
+            renderer.enableComposeList(container.clock::today, this::openEditorWithFlight);
+        }
         editorRequests = new TaskEditorRequestHost(this,
                 id -> editorViewModel.dispatch(TaskEditorAction.acknowledgeRequest(id)));
         taskManagementRequests = new TaskManagementRequestHost(this, taskManagementViewModel::dispatch, renderer::rejectPendingDrop);
@@ -292,14 +296,17 @@ public class MainActivity extends ComponentActivity {
                         + " editorOpen=" + editorState.content.open);
         forest.setPalette(shellState.palette);
         todayDialogs.render(shellState.navigation.isTaskList() && !editorState.content.open, shellState.palette);
-        header.setVisibility(shellState.navigation == NavigationDestination.ASSISTANT ? View.GONE : View.VISIBLE);
-        if (shellState.navigation.isTaskList()) {
+        boolean hideHeader = shellState.navigation == NavigationDestination.ASSISTANT
+                || (shellState.navigation.isTaskList() && renderer.usesComposeList());
+        header.setVisibility(hideHeader ? View.GONE : View.VISIBLE);
+        if (!hideHeader && shellState.navigation.isTaskList()) {
             header.bindOverview(container.clock.now().toLocalDate(), shellState.palette, todayState.today().xpProgress);
-        } else {
+        } else if (!hideHeader) {
             header.bind(container.clock.time(), shellState.palette, todayState.today().xpProgress);
         }
         footer.bind(shellState.navigation, shellState.palette);
-        renderer.render(shellState, todayState, taskManagementState, optionsState);
+        renderer.render(shellState, todayState, taskManagementState.content, optionsState,
+                taskManagementState.catalogLoading);
         if (shellState.navigation == NavigationDestination.ASSISTANT) {
             if (secretaryScreen == null) {
                 SecretaryViewModel model = new ViewModelProvider(this, new SecretaryViewModel.Factory(container))
@@ -358,7 +365,7 @@ public class MainActivity extends ComponentActivity {
 
     private void renderTaskManagementState(TaskManagementScreenState state) {
         if (state == null) return;
-        taskManagementState = state.content;
+        taskManagementState = state;
         render();
         taskManagementRequests.show(state.firstRequest());
     }

@@ -31,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -74,7 +73,7 @@ import de.thonktank.autosecretary.ui.today.XpVesselView
 import de.thonktank.autosecretary.ui.today.TaskHeaderActions
 import kotlin.math.min
 
-/** Experimental presentation of a normal execution. The caller owns all Today state and writes. */
+/** The list and the comparison harness use the same presentation and action targets. */
 @Composable
 fun TaskCardPrototype(
     row: TimelineTaskUiModel?,
@@ -84,27 +83,24 @@ fun TaskCardPrototype(
     modifier: Modifier = Modifier,
     scrollHost: EdgeAutoScroller.ScrollHost? = null,
     rewardAnchors: RewardAnchorRegistry? = null,
+    qualifier: String = "",
+    alternate: Boolean = false,
 ) {
     val removals = rememberPrototypeRemovalAnimations("prototype:task",
         listOfNotNull(row?.actionTarget?.item?.key()))
     if (row == null) return
-    require(row.actionTarget.item.isOccurrence) {
-        "The card experiment supports normal occurrences only"
-    }
-    require(detail == null || detail.task.itemId() == row.itemId)
+    require(detail == null || detail.task.actionTarget.item.key() == row.actionTarget.item.key())
     val gestures = TaskHeaderActions(LocalContext.current, row, detail != null, actions)
-    val right = PrototypeSwipeAction(stringResource(gestures.right.label())) { gestures.right.perform().run() }
-    val left = PrototypeSwipeAction(stringResource(gestures.left.label())) { gestures.left.perform().run() }
+    val right = gestures.right?.let { PrototypeSwipeAction(stringResource(it.label())) { it.perform().run() } }
+    val left = gestures.left?.let { PrototypeSwipeAction(stringResource(it.label())) { it.perform().run() } }
     key(row.actionTarget.item.key()) {
         PrototypeSwipeSurface(row.actionTarget.item.key(), palette, right, left,
-            modifier.fillMaxWidth().padding(start = if (detail == null) 8.dp else 0.dp,
-                end = if (detail == null) 3.dp else 0.dp).testTag("prototype:task:${row.itemId}")
+            modifier.fillMaxWidth().testTag("prototype:task:${row.itemId}")
                 .semantics { testTagsAsResourceId = true }, removalAnimations = removals) { swipeHeader ->
-            ComposeGrainSurface(palette, detail != null, Modifier.fillMaxWidth().graphicsLayer {
-                rotationZ = if (detail == null) .5f else 0f
-            }, shape = if (detail != null) LeafShape(6f, 28f, 6f, 22f) else LeafShape(20f, 6f, 22f, 5f)) {
+            ComposeGrainSurface(palette, false, Modifier.fillMaxWidth(),
+                shape = if (alternate) LeafShape(6f, 22f, 6f, 19f) else LeafShape(20f, 6f, 22f, 5f)) {
                 Column(Modifier.fillMaxWidth()) {
-                    TaskHeader(row, detail != null, palette, actions, right, left, swipeHeader, rewardAnchors)
+                    TaskHeader(row, detail != null, palette, actions, right, left, swipeHeader, rewardAnchors, qualifier)
                     if (detail != null) {
                         Spacer(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp)
                             .background(Color(palette.leaf1Edge)))
@@ -123,20 +119,22 @@ private fun ComposeGrainScope.TaskHeader(
     expanded: Boolean,
     palette: DayPalette,
     actions: TodayActionSink,
-    right: PrototypeSwipeAction,
-    left: PrototypeSwipeAction,
+    right: PrototypeSwipeAction?,
+    left: PrototypeSwipeAction?,
     swipe: Modifier,
     registry: RewardAnchorRegistry?,
+    qualifier: String,
 ) {
     val narrow = LocalConfiguration.current.screenWidthDp < 365
     val hasSteps = row.total > 0
     val status = listOfNotNull(
+        qualifier.takeIf { it.isNotBlank() },
         if (row.overdue) stringResource(R.string.marker_overdue) else null,
         if (hasSteps) stringResource(R.string.today_progress, row.done, row.total) else null,
         if (row.backlogCount > 0)
             stringResource(R.string.today_backlog_count, row.backlogCount) else null,
     ).joinToString(" · ")
-    val showStatus = expanded || row.overdue || row.backlogCount > 0
+    val showStatus = expanded || row.overdue || row.backlogCount > 0 || qualifier.isNotEmpty()
     val headerDescription = stringResource(if (expanded) R.string.today_collapse_task
         else R.string.today_open_task, row.title) + if (status.isEmpty()) "" else ", $status"
     Row(swipe.fillMaxWidth().heightIn(min = if (expanded) 73.dp else 48.dp)
@@ -147,10 +145,9 @@ private fun ComposeGrainScope.TaskHeader(
             .clickable(role = Role.Button) { actions.emit(TodayAction.SelectTask(row.actionTarget.item)) }
             .semantics {
                 contentDescription = headerDescription
-                customActions = listOf(
-                    CustomAccessibilityAction(right.label) { right.perform(); true },
-                    CustomAccessibilityAction(left.label) { left.perform(); true },
-                )
+                customActions = listOfNotNull(right, left).map { action ->
+                    CustomAccessibilityAction(action.label) { action.perform(); true }
+                }
             }.testTag("prototype:task-header").padding(top = 7.dp, bottom = 7.dp, end = 6.dp),
             verticalArrangement = Arrangement.Center) {
             CardText("task:title", row.title, palette.ink, if (expanded) if (narrow) 21 else 24 else 18,
@@ -265,7 +262,7 @@ private fun ComposeGrainScope.TaskSteps(
             }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 9.dp), horizontalArrangement = Arrangement.End) {
+    if (detail.task.actionTarget.item.isOccurrence) Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 9.dp), horizontalArrangement = Arrangement.End) {
         PrototypeButton("task:add-step", stringResource(R.string.today_add_step), palette,
             onClick = { actions.emit(TodayAction.CreateStep(itemId)) })
     }
