@@ -170,6 +170,19 @@ class TaskCardComparisonInstrumentationTest {
                             minOf(bounds.height(), screen.height - bounds.top))
                         File(directory, "$fixture-$renderer-${if (expanded) "open" else "closed"}.png")
                             .outputStream().use { assertTrue(card.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                        // Geometry readiness alone does not guarantee that Android drew a large
+                        // software layer. Check the actual light-palette pixels in the screenshot.
+                        if (fixture == "routine" && (expanded || renderer == "compose")) {
+                            val pixels = IntArray(card.width * card.height)
+                            card.getPixels(pixels, 0, card.width, 0, 0, card.width, card.height)
+                            val ink = pixels.count { color ->
+                                val red = color shr 16 and 255
+                                val green = color shr 8 and 255
+                                val blue = color and 255
+                                red > 190 && red - green > 22 && green - blue > 35
+                            }
+                            assertTrue("Missing visible rings on $renderer, expanded=$expanded: $ink pixels", ink > 100)
+                        }
                         card.recycle()
                         screen.recycle()
                     }
