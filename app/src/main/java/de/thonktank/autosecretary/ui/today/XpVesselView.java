@@ -28,6 +28,13 @@ public final class XpVesselView extends View {
     private boolean ready;
     private boolean bound;
     private boolean compact;
+    private boolean numberOnly;
+
+    public void setNumberOnly(boolean value) {
+        if (numberOnly == value) return;
+        numberOnly = value;
+        invalidate();
+    }
     private String summary;
     private final android.text.TextPaint summaryPaint = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
 
@@ -234,6 +241,14 @@ public final class XpVesselView extends View {
         paint.setTextAlign(Paint.Align.CENTER); paint.setColor(ready ? palette.light
                 : displayedFill >= .55f ? palette.ink : palette.accent);
         paint.setTextSize(textSize(result >= 100 ? 13 : 15));
+        if (numberOnly && chain == null) {
+            String text = String.valueOf(result);
+            float maxWidth = 2f * (r - style.dp(3));
+            float width = paint.measureText(text);
+            if (width > maxWidth && maxWidth > 0) paint.setTextSize(paint.getTextSize() * maxWidth / width);
+            canvas.drawText(text, cx, cy - (paint.ascent() + paint.descent()) / 2f, paint);
+            return;
+        }
         canvas.drawText(String.valueOf(result), cx, cy - style.dp(3), paint);
         paint.setTypeface(style.sans); paint.setTextSize(textSize(9));
         canvas.drawText(compact && chain == null ? getResources().getString(R.string.journal_tau_unit) : breakdownLabel, cx,

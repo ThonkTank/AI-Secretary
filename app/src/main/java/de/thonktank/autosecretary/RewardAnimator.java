@@ -1,7 +1,5 @@
 package de.thonktank.autosecretary;
 
-import de.thonktank.autosecretary.ui.today.HeaderView;
-
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
@@ -11,15 +9,14 @@ import de.thonktank.autosecretary.domain.model.RewardReceipt;
 /** Owns reward flight rendering; the Activity only supplies state and acknowledgement. */
 public final class RewardAnimator {
     private final FrameLayout root;
-    private final HeaderView header;
     private final RewardAnchorRegistry anchors;
     private String activeId;
     private View activeView;
     private long generation;
     private boolean disposed;
 
-    public RewardAnimator(FrameLayout root, HeaderView header, RewardAnchorRegistry anchors) {
-        this.root = root; this.header = header; this.anchors = anchors;
+    public RewardAnimator(FrameLayout root, RewardAnchorRegistry anchors) {
+        this.root = root; this.anchors = anchors;
     }
 
     public void play(RewardEffect effect, DayPalette palette, int topInset,
@@ -29,7 +26,7 @@ public final class RewardAnimator {
         activeId = effect.id;
         boolean head = effect.target == RewardReceipt.Target.HEAD;
         if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
-            finish(playGeneration, effect.signedXp > 0 && head, palette, acknowledged);
+            finish(playGeneration, null, palette, acknowledged);
             return;
         }
         UiStyle style = new UiStyle(root.getContext());
@@ -41,6 +38,7 @@ public final class RewardAnimator {
         View targetView = head ? anchors.find(RewardAnchorKey.head())
                 : anchors.find(new RewardAnchorKey(RewardAnchorKey.Kind.VESSEL, "flow-step:" + effect.source.id));
         if (!head && targetView == null) targetView = anchors.firstVisible(RewardAnchorKey.Kind.VESSEL);
+        View glintTarget = head && effect.signedXp > 0 ? targetView : null;
         float[] source = center(sourceView, head ? root.getWidth() * .77f
                 : root.getWidth() * .30f, head ? topInset + style.dp(180)
                 : topInset + style.dp(245));
@@ -62,7 +60,7 @@ public final class RewardAnimator {
                 .setInterpolator(new android.view.animation.PathInterpolator(.2f, .7f, .3f, 1f))
                 .withEndAction(() -> {
                     root.removeView(value);
-                    finish(playGeneration, effect.signedXp > 0 && head, palette,
+                    finish(playGeneration, glintTarget, palette,
                             acknowledged);
                 });
     }
@@ -80,12 +78,12 @@ public final class RewardAnimator {
         }
     }
 
-    private void finish(long playGeneration, boolean glint, DayPalette palette,
+    private void finish(long playGeneration, View glintTarget, DayPalette palette,
                         Runnable acknowledged) {
         if (disposed || generation != playGeneration) return;
         activeView = null;
         activeId = null;
-        if (glint) header.playRewardGlint(palette);
+        anchors.glint(glintTarget, palette);
         acknowledged.run();
     }
 

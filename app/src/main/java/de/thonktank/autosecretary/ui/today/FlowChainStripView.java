@@ -72,10 +72,18 @@ final class FlowChainStripView extends HorizontalScrollView {
     }
 
     void registerRewardAnchors(RewardAnchorRegistry registry) {
+        visitRewardAnchors(registry::register);
+    }
+
+    void unregisterRewardAnchors(RewardAnchorRegistry registry) {
+        visitRewardAnchors(registry::unregister);
+    }
+
+    private void visitRewardAnchors(java.util.function.BiConsumer<RewardAnchorKey, View> visitor) {
         for (Group group : groups.values()) {
-            registry.register(new RewardAnchorKey(RewardAnchorKey.Kind.VESSEL, group.model.runId), group.vessel);
+            visitor.accept(new RewardAnchorKey(RewardAnchorKey.Kind.VESSEL, group.model.runId), group.vessel);
             for (String stepId : group.model.stepIds)
-                registry.register(new RewardAnchorKey(RewardAnchorKey.Kind.VESSEL, "flow-step:" + stepId), group.vessel);
+                visitor.accept(new RewardAnchorKey(RewardAnchorKey.Kind.VESSEL, "flow-step:" + stepId), group.vessel);
         }
     }
 

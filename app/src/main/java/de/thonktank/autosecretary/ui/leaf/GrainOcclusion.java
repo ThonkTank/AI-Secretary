@@ -12,7 +12,7 @@ import java.util.List;
 
 /** Resolves the visible geometry that locally softens wood grain. */
 public interface GrainOcclusion {
-    List<RectF> resolve(LeafSurface surface);
+    List<RectF> resolve(View surface);
 
     static GrainOcclusion text(TextView text) {
         if (text == null) throw new IllegalArgumentException("text == null");
@@ -23,17 +23,17 @@ public interface GrainOcclusion {
         if (view == null) throw new IllegalArgumentException("view == null");
         return surface -> {
             if (!visible(view)) return Collections.emptyList();
-            RectF bounds = surface.localBounds(view);
-            if (!surface.clipToVisibleBounds(bounds, view)) return Collections.emptyList();
+            RectF bounds = GrainCoordinates.localBounds(surface, view);
+            if (!GrainCoordinates.clipToVisibleBounds(surface, bounds, view)) return Collections.emptyList();
             return Collections.singletonList(bounds);
         };
     }
 
-    private static List<RectF> textLines(LeafSurface surface, TextView text) {
+    private static List<RectF> textLines(View surface, TextView text) {
         Layout layout = text.getLayout();
         if (!visible(text) || layout == null || layout.getLineCount() == 0)
             return Collections.emptyList();
-        RectF viewBounds = surface.localBounds(text);
+        RectF viewBounds = GrainCoordinates.localBounds(surface, text);
         float originX = viewBounds.left + text.getCompoundPaddingLeft() - text.getScrollX();
         float originY = viewBounds.top + text.getExtendedPaddingTop()
                 + verticalOffset(text, layout) - text.getScrollY();
@@ -49,7 +49,7 @@ public interface GrainOcclusion {
             RectF bounds = new RectF(left, originY + layout.getLineTop(line),
                     right, originY + layout.getLineBottom(line));
             if (bounds.intersect(viewBounds)
-                    && surface.clipToVisibleBounds(bounds, text)) result.add(bounds);
+                    && GrainCoordinates.clipToVisibleBounds(surface, bounds, text)) result.add(bounds);
         }
         return Collections.unmodifiableList(result);
     }

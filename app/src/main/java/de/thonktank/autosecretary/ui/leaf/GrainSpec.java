@@ -1,12 +1,13 @@
 package de.thonktank.autosecretary.ui.leaf;
 
+import android.graphics.RectF;
 import android.view.View;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Immutable description of grain sources; geometry is resolved by LeafSurface after layout. */
+/** Immutable description of grain sources; geometry is resolved in the final layout. */
 public abstract class GrainSpec {
     final List<GrainOcclusion> occlusions;
 
@@ -65,6 +66,21 @@ public abstract class GrainSpec {
         final float width;
         final float height;
         final boolean visibleOnly;
+
+        RectF boundsIn(View root) {
+            // A step may have become GONE during measurement after the spec was bound.
+            if (!target.isShown() || target.getWidth() <= 0
+                    || target.getHeight() <= 0) return null;
+            RectF bounds = GrainCoordinates.localBounds(root, target);
+            if (visibleOnly && !GrainCoordinates.clipToVisibleBounds(root, new RectF(bounds), target)) return null;
+            if (width > 0f && height > 0f) {
+                float centerX = bounds.centerX();
+                float centerY = bounds.centerY();
+                bounds.set(centerX - width / 2f, centerY - height / 2f,
+                        centerX + width / 2f, centerY + height / 2f);
+            }
+            return bounds;
+        }
 
         private Anchor(View target, int level, float width, float height, boolean visibleOnly) {
             if (target == null) throw new IllegalArgumentException("target == null");

@@ -12,6 +12,8 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 import android.view.View;
+import android.view.ViewConfiguration;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
@@ -22,7 +24,7 @@ import java.util.List;
 import de.thonktank.autosecretary.ui.leaf.LeafShape;
 
 /** Draw-only wood-grain view backed by an asynchronous, memory-bounded geometry pipeline. */
-public final class WoodGrainView extends View {
+public final class WoodGrainView extends ViewGroup {
     public static final class Anchor {
         public final RectF bounds;
         public final int level;
@@ -57,6 +59,7 @@ public final class WoodGrainView extends View {
         style = new UiStyle(context);
         this.leafShape = leafShape;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setWillNotDraw(false);
         setLayerType(LAYER_TYPE_SOFTWARE, null);
     }
 
@@ -70,7 +73,7 @@ public final class WoodGrainView extends View {
     void setInk(int color) {
         if (ink != null && ink == color) return;
         ink = color;
-        invalidate();
+        invalidateGrain();
     }
 
     public void bind(DayPalette palette, List<Anchor> anchors) {
@@ -130,7 +133,49 @@ public final class WoodGrainView extends View {
         requestGeometry();
     }
 
+    // Android skips a software layer larger than the drawing cache. Keep one contour
+    // geometry for the full leaf and split only the rasterization on very tall cards.
+    @SuppressWarnings("deprecation")
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        int width = getWidth(), height = getHeight();
+        int limit = ViewConfiguration.get(getContext()).getScaledMaximumDrawingCacheSize();
+        int rows = Math.max(1, limit / 4 / Math.max(1, width));
+        int count = height <= rows ? 0 : (height - 1) / rows + 1;
+        int layer = count == 0 ? LAYER_TYPE_SOFTWARE : LAYER_TYPE_NONE;
+        if (getLayerType() != layer) setLayerType(layer, null);
+        if (getChildCount() > count) removeViewsInLayout(count, getChildCount() - count);
+        for (int i = 0; i < count; i++) {
+            View strip = getChildAt(i);
+            if (strip == null) {
+                strip = new View(getContext()) {
+                    @Override protected void onDraw(Canvas canvas) {
+                        int save = canvas.save();
+                        canvas.translate(0, -getTop());
+                        drawGrain(canvas);
+                        canvas.restoreToCount(save);
+                    }
+                };
+                strip.setLayerType(LAYER_TYPE_SOFTWARE, null);
+                addViewInLayout(strip, i, new LayoutParams(width, rows), true);
+            }
+            int y = i * rows;
+            int end = Math.min(height, y + rows);
+            strip.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(end - y, MeasureSpec.EXACTLY));
+            strip.layout(0, y, width, end);
+        }
+    }
+
+    private void invalidateGrain() {
+        invalidate();
+        for (int index = 0; index < getChildCount(); index++) getChildAt(index).invalidate();
+    }
+
     @Override protected void onDraw(Canvas canvas) {
+        if (getChildCount() == 0) drawGrain(canvas);
+    }
+
+    private void drawGrain(Canvas canvas) {
         WoodGrainRenderData data = renderData;
         DayPalette colors = palette;
         if (colors == null || data == null || data.strokes.isEmpty()) return;
@@ -174,11 +219,12 @@ public final class WoodGrainView extends View {
             request = WoodGrainRenderRequest.anchors(getWidth(), getHeight(), density, values);
         }
         if (request.key.equals(requestedKey) && renderData != null) {
-            invalidate();
+            invalidateGrain();
             return;
         }
         requestedKey = request.key;
         renderData = null;
+        invalidateGrain();
         int generation = ++requestGeneration;
         WeakReference<WoodGrainView> reference = new WeakReference<>(this);
         WoodGrainRenderPipeline.request(request).whenComplete((data, failure) -> {
@@ -189,7 +235,7 @@ public final class WoodGrainView extends View {
                 if (target == null || generation != target.requestGeneration
                         || !request.key.equals(target.requestedKey)) return;
                 target.renderData = data;
-                target.invalidate();
+                target.invalidateGrain();
             });
         });
     }

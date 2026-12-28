@@ -14,6 +14,14 @@ Der Schalter gilt nur für diese Activity. Sowohl die Produkt-App als auch der n
 
 `CalendarSheet` ist der erste Eintrag derselben Liste. Die Stufenzahl liefert den Mittelpunkt für `WoodGrainView`. Die gemeinsame Karte und die Grafikanbindung liegen in `src/main`, damit auch die isolierte Vergleichsaktivität dieselbe Implementierung verwendet.
 
+## Schmale Blätter
+
+Ein gemeinsamer Kopf enthält Titel, Fortschritt, Gefäß und Menü. Bei Standardschrift und kurzen Titeln ist das Papier 46 dp hoch. Die 48 dp hohen Bedienelemente reichen oben und unten je 1 dp über das Papier hinaus. Zusammen mit 3 dp Listenabstand bleiben 5 dp zwischen den Blättern. Lange Titel und große Schrift dürfen mehr Platz beanspruchen.
+
+`XpVesselView` zeichnet bei normalen Aufgaben den Betrag mittig. Das Modell liefert weiterhin Füllbasis, Bereitschaft und die Angaben für TalkBack. Die Ablaufzeile zählt ihre Läufe und die abholbereiten Gefäße. Geöffnet übernimmt `FlowChainStripView` die einzelnen Läufe. Der Streifen und die übrigen Elemente verwenden dieselben Blattkoordinaten für Jahresringe und Textaussparungen.
+
+`TaskListDrop.Order` behandelt Tagesfolge und Prioritätsgruppen für beide Ansichten. Die vorläufige Verschiebung endet bei einer aktualisierten Reihenfolge oder einem Schreibfehler. `SheetAction` und `StepActionDispatch` verbinden die Aktionsbeschriftungen mit der Ausführung. Das XP-Ziel ist nur gültig, solange seine Mitte zu sehen ist.
+
 ## Prüfung
 
 `TodayComposeHostRobolectricTest` prüft die Ausführungsidentität, das Aufklappen, die Auswahl und doppelte Termine. `ComposeGrainBridgeRobolectricTest` prüft Ringpositionen nach Größenwechsel und beim Zuklappen. Für die spätere Produktumstellung bleiben die vollständige Gesten- und Ablaufprüfung sowie der Vergleich am physischen Gerät erforderlich.

@@ -438,7 +438,7 @@ public final class TodayOverviewView extends LinearLayout {
             accessibleSwipe(R.id.action_swipe_right, gestures.right);
         }
 
-        private void accessibleSwipe(int id, SwipeHeader.Action action) {
+        private void accessibleSwipe(int id, SheetAction action) {
             if (action == null) { ViewCompat.removeAccessibilityAction(titleTarget, id); return; }
             ViewCompat.replaceAccessibilityAction(titleTarget,
                     new AccessibilityNodeInfoCompat.AccessibilityActionCompat(id, null),

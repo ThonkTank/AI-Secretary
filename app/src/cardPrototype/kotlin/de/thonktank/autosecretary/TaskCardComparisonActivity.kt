@@ -121,7 +121,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
         }
         val managementRequests = TaskManagementRequestHost(this,
             session.management::dispatch, { native?.rejectPendingDrop() })
-        rewardAnimator = RewardAnimator(root, header, anchors)
+        rewardAnimator = RewardAnimator(root, anchors)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (taskEditor.handleBack()) return
@@ -191,7 +191,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
         }
         screen.addView(status, LinearLayout.LayoutParams(-1, dp(20)))
         header = HeaderView(this) { session.actions.emit(TodayAction.AddTask()) }
-        anchors.register(RewardAnchorKey.head(), header.rewardAnchor())
+        anchors.registerHead(header.rewardAnchor()) { _, colors -> header.playRewardGlint(colors) }
         screen.addView(header, LinearLayout.LayoutParams(-1,
             resources.getDimensionPixelSize(R.dimen.header_height)))
         scroll = ScrollView(this).also {

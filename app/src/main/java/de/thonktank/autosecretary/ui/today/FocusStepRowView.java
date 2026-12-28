@@ -347,67 +347,19 @@ public final class FocusStepRowView extends LinearLayout {
     }
 
     private void emitExecution(StepExecutionUiAction action, TodayActionSink events) {
-        emitExecution(getContext(), action, events);
-    }
-
-    static void emitExecution(Context context, StepExecutionUiAction action, TodayActionSink events) {
-        switch (action.kind) {
-            case TOGGLE:
-                events.emit(new TodayAction.ToggleStep(action.stepId));
-                return;
-            case TOGGLE_FLOW_RUN_STEP:
-                events.emit(new TodayAction.CompleteFlowStep(action.stepId)); return;
-            case COLLECT_FLOW:
-                events.emit(new TodayAction.CollectFlow(action.stepId)); return;
-            case TOGGLE_WITH_DELAY:
-                FlowDurationDialog.show(context, context.getString(
-                                R.string.flow_delay_prompt_title), action.proposedDelayMillis,
-                        delay -> events.emit(new TodayAction.ToggleStep(action.stepId, delay)));
-                return;
-            case TOGGLE_FLOW_RUN_STEP_WITH_DELAY:
-                FlowDurationDialog.show(context, context.getString(R.string.flow_delay_prompt_title),
-                        action.proposedDelayMillis, delay -> events.emit(new TodayAction.CompleteFlowStep(action.stepId, delay)));
-                return;
-            case START_FLOW_CANDIDATE:
-                events.emit(new TodayAction.StartFlowCandidate(action.stepId));
-                return;
-            case START_FLOW_CANDIDATE_WITH_DELAY:
-                FlowDurationDialog.show(context, context.getString(
-                                R.string.flow_delay_prompt_title), action.proposedDelayMillis,
-                        delay -> events.emit(new TodayAction.StartFlowCandidate(
-                                action.stepId, delay)));
-                return;
-            case SUBMIT_REPETITION:
-                events.emit(new TodayAction.SubmitRepetition(action.stepId));
-                return;
-            case ADVANCE_PLANNED_REPETITIONS:
-                events.emit(new TodayAction.AdvanceStep(action.stepId));
-                return;
-            case NONE:
-                return;
-        }
-        throw new AssertionError("Unhandled step action " + action.kind);
-    }
-
-    static int label(StepExecutionUiAction action) {
-        return switch (action.kind) {
-            case ADVANCE_PLANNED_REPETITIONS, SUBMIT_REPETITION -> R.string.swipe_record_set;
-            case START_FLOW_CANDIDATE, START_FLOW_CANDIDATE_WITH_DELAY -> R.string.swipe_start_flow;
-            case COLLECT_FLOW -> R.string.swipe_collect;
-            default -> R.string.action_complete;
-        };
+        StepActionDispatch.emit(getContext(), action, events);
     }
 
     void bindSwipe(de.thonktank.autosecretary.presentation.today.TaskActionTarget owner,
                    FocusStepRowUiModel row, DayPalette palette, TodayActionSink events) {
         int label = row.step.repetitionProgress == null && row.action.kind == StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS
-                ? R.string.action_complete : label(row.action);
+                ? R.string.action_complete : StepActionDispatch.label(row.action);
         if (row.step.repetitionProgress != null && row.step.repetitionProgress.kind == RepetitionProgressUiModel.Kind.SINGLE)
             label = R.string.swipe_record_reps;
         Runnable complete = row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION
                 ? () -> events.emit(new TodayAction.SubmitNextRepetition(row.id())) : () -> emitExecution(row.action, events);
-        var right = reward.isClickable() ? new SwipeHeader.Action(label, complete) : null;
-        var left = new SwipeHeader.Action(R.string.swipe_tomorrow, () -> events.emit(new TodayAction.Tomorrow(owner.item, row.id())));
+        var right = reward.isClickable() ? new SheetAction(label, complete) : null;
+        var left = new SheetAction(R.string.swipe_tomorrow, () -> events.emit(new TodayAction.Tomorrow(owner.item, row.id())));
         header.bind(owner.item.key() + ":" + row.id(), palette, right, left);
     }
 
