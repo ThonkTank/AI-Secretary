@@ -37,7 +37,9 @@ import de.thonktank.autosecretary.presentation.editor.TaskEditorRequestHost
 import de.thonktank.autosecretary.presentation.legacy.LifecycleFlowBinder
 import de.thonktank.autosecretary.presentation.management.TaskManagementRequestHost
 import de.thonktank.autosecretary.presentation.today.StepExecutionUiAction
+import de.thonktank.autosecretary.presentation.today.TodayComposeHostView
 import de.thonktank.autosecretary.presentation.today.TimelineTaskUiModel
+import de.thonktank.autosecretary.ui.today.TaskListControls
 import de.thonktank.autosecretary.presentation.today.TodayAction
 import de.thonktank.autosecretary.presentation.today.TodayScreenState
 import de.thonktank.autosecretary.presentation.today.TodayUiModel
@@ -75,7 +77,11 @@ class TaskCardComparisonActivity : ComponentActivity() {
     private lateinit var dialogs: TodayDialogHost
     private lateinit var taskEditor: TaskEditorCoordinator
     private lateinit var rewardAnimator: RewardAnimator
-    private var native: TodayOverviewView? = null
+    var native: TodayOverviewView? = null
+        private set
+    private var listHost: TodayComposeHostView? = null
+    private var toolbar: TaskListControls? = null
+    private val isList get() = session.scenario == "list"
     private var compose: ComposeView? = null
     private var controls: TodayDetailControls? = null
     private var lastNativeDashboard: TodayUiModel? = null
@@ -113,14 +119,14 @@ class TaskCardComparisonActivity : ComponentActivity() {
         val stepEditor = StepEditorComposeHostView(this).also { it.id = R.id.step_quick_editor_host }
         root.addView(stepEditor, FrameLayout.LayoutParams(0, 0))
         dialogs = TodayDialogHost(this, stepEditor, session.today,
-            session.management::dispatch, ::taskHeader, { native?.rejectPendingDrop() },
+            session.management::dispatch, ::taskHeader, { native?.rejectPendingDrop(); listHost?.rejectPendingDrop() },
             ::requestTimerPermission, savedInstanceState)
         taskEditor = TaskEditorCoordinator(this, root, screen, session.editor::dispatch)
         val editorRequests = TaskEditorRequestHost(this) { id ->
             session.editor.dispatch(TaskEditorAction.acknowledgeRequest(id))
         }
         val managementRequests = TaskManagementRequestHost(this,
-            session.management::dispatch, { native?.rejectPendingDrop() })
+            session.management::dispatch, { native?.rejectPendingDrop(); listHost?.rejectPendingDrop() })
         rewardAnimator = RewardAnimator(root, anchors)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -143,6 +149,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
         }
         LifecycleFlowBinder.observe(this, session.management.state()) {
             managementRequests.show(it.firstRequest())
+            if (isList) render(currentState())
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -191,7 +198,6 @@ class TaskCardComparisonActivity : ComponentActivity() {
         }
         screen.addView(status, LinearLayout.LayoutParams(-1, dp(20)))
         header = HeaderView(this) { session.actions.emit(TodayAction.AddTask()) }
-        anchors.registerHead(header.rewardAnchor()) { _, colors -> header.playRewardGlint(colors) }
         screen.addView(header, LinearLayout.LayoutParams(-1,
             resources.getDimensionPixelSize(R.dimen.header_height)))
         scroll = ScrollView(this).also {
@@ -235,7 +241,28 @@ class TaskCardComparisonActivity : ComponentActivity() {
     private fun mountRenderer() {
         clearGraphicsWait()
         compose?.disposeComposition()
+        listHost?.disposeComposition()
+        listHost = null
+        toolbar = null
         surface.removeAllViews()
+        val scrollingHeader = isList && renderer == "compose"
+        header.visibility = if (scrollingHeader) View.GONE else View.VISIBLE
+        if (!scrollingHeader)
+            anchors.registerHead(header.rewardAnchor()) { _, colors -> header.playRewardGlint(colors) }
+        if (isList) {
+            // A LazyColumn needs the bounded viewport. Never put it in the legacy ScrollView.
+            (surface.parent as? ViewGroup)?.removeView(surface)
+            scroll.visibility = if (scrollingHeader) View.GONE else View.VISIBLE
+            if (scrollingHeader) {
+                surface.setPadding(0, 0, 0, 0)
+                surface.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                screen.addView(surface, LinearLayout.LayoutParams(-1, 0, 1f))
+            } else {
+                surface.setPadding(dp(14), 0, dp(14), dp(14))
+                surface.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                scroll.addView(surface, FrameLayout.LayoutParams(-1, -2))
+            }
+        }
         anchors.clearDynamic()
         native = null
         compose = null
@@ -244,10 +271,24 @@ class TaskCardComparisonActivity : ComponentActivity() {
         rendererButton.text = if (renderer == "native") "Native" else "Compose"
         status.contentDescription = "card-prototype:loading"
         if (renderer == "native") {
-            native = TodayOverviewView(this, session.actions, anchors).also {
-                surface.addView(it, FrameLayout.LayoutParams(-1, -2))
-            }
+            val rows = TodayOverviewView(this, session.actions, anchors)
+            native = rows
+            if (isList) {
+                val column = LinearLayout(this).also { it.orientation = LinearLayout.VERTICAL }
+                val tabs = TaskListControls(this, session.today.taskList::setControls)
+                toolbar = tabs
+                column.addView(tabs)
+                column.addView(rows, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+                surface.addView(column, FrameLayout.LayoutParams(-1, -2))
+            } else surface.addView(rows, FrameLayout.LayoutParams(-1, -2))
             controls = TodayDetailControls(this, session.actions)
+        } else if (isList) {
+            listHost = TodayComposeHostView(this, session.clock::today,
+                { session.actions.emit(TodayAction.AddTask()) }, session.actions,
+                session.management::dispatch, session.today.taskList::setControls, {}, anchors).also {
+                it.id = R.id.today_compose_host
+                surface.addView(it, FrameLayout.LayoutParams(-1, -1))
+            }
         } else {
             compose = ComposeView(this).also { host ->
                 host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -268,7 +309,8 @@ class TaskCardComparisonActivity : ComponentActivity() {
 
     private fun renderContent(state: TodayScreenState) {
         val dashboard = state.today()
-        val selected = dashboard.openTasks.firstOrNull { it.row.taskId == session.taskId.value }
+        val selected = dashboard.openTasks.firstOrNull { it.key() == dashboard.focus?.actionTarget?.item?.key() }
+            ?: dashboard.openTasks.firstOrNull { it.row.taskId == session.taskId.value }
             ?: dashboard.openTasks.firstOrNull()
         if (!selectionApplied && !state.loading && selected != null) {
             selectionApplied = true
@@ -290,17 +332,28 @@ class TaskCardComparisonActivity : ComponentActivity() {
         timerProbe.isEnabled = firstRest != null || duration != null
         timerProbe.contentDescription = "card-prototype-timer:" +
             (if (firstRest != null) "rest-blocked" else probe?.state?.name?.lowercase() ?: "idle")
+        val management = session.management.state().value
+        val catalog = management.content.listCatalog
+        val order = management.content.presentation.priorityOrder
         val value = selected?.let { Card(it.row, detail, fingerprint(state), ++generation) }
         card = value
+        listHost?.let { host ->
+            host.bind(state, palette, catalog, order, management.catalogLoading)
+            if (value != null && !management.catalogLoading) publishAfterDraw(value)
+        }
         native?.let { view ->
-            if (dashboard !== lastNativeDashboard) {
+            if (isList) {
+                toolbar?.bind(dashboard.scope, order, catalog.filter, palette,
+                    { session.actions.emit(TodayAction.ChooseScope(it)) }, {})
+                view.bind(dashboard, palette, catalog, dashboard.scope.priorityFor(order), session.management::dispatch)
+            } else if (dashboard !== lastNativeDashboard) {
                 lastNativeDashboard = dashboard
                 view.bind(dashboard, palette)
             }
             controls!!.bind(dashboard, palette)
             view.bindDetails(selected?.row?.actionTarget?.item?.key(), detail, controls,
                 scrollHost)
-            if (value != null) publishAfterDraw(value)
+            if (value != null && (!isList || !management.catalogLoading)) publishAfterDraw(value)
         }
         if (!state.loading && value == null) {
             status.text = "Keine offene Testaufgabe · ${fingerprint(state)}"
@@ -392,8 +445,9 @@ class TaskCardComparisonActivity : ComponentActivity() {
     }
 
     private fun taskHeader(key: String): TaskHeaderActions? {
-        val value = card?.takeIf { it.row.actionTarget.item.key() == key } ?: return null
-        return TaskHeaderActions(this, value.row, value.detail != null, session.actions)
+        val day = currentState().today()
+        val target = day.execution(key, day.scope) ?: return null
+        return TaskHeaderActions(this, target.row, day.focus?.actionTarget?.item?.key() == key, session.actions)
     }
 
     private fun advanceFirstStep() {
@@ -449,6 +503,7 @@ class TaskCardComparisonActivity : ComponentActivity() {
         rewardAnimator.dispose()
         taskEditor.dispose()
         compose?.disposeComposition()
+        listHost?.disposeComposition()
         super.onDestroy()
     }
 

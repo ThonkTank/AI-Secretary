@@ -72,7 +72,7 @@ public final class TodayRequestSavedStateAdapterTest {
         assertEquals(day, restored.get(1).requestedDay);
     }
 
-    @Test public void equalIdsRetainTheirPlacementKindAndLegacyRequestsDefaultToOccurrences() {
+    @Test public void equalIdsRetainTheirPlacementKindAndAnUntypedMenuCannotTargetAnotherExecution() {
         var state = new SavedStateHandle();
         var adapter = new TodayRequestSavedStateAdapter(state);
         List<TodayRequest> requests = new ArrayList<>();
@@ -84,9 +84,11 @@ public final class TodayRequestSavedStateAdapterTest {
         adapter.save(requests);
         Bundle saved = state.get("today_requests");
         ArrayList<Bundle> items = saved.getParcelableArrayList("items");
-        items.get(2).remove("target_kind");
+        assertEquals(List.of("TASK:id", "FLOW_TASK_SHEET:id", "OCCURRENCE:id", "OCCURRENCE:bad"),
+                adapter.restore().stream().map(request -> request.target.item.key()).toList());
+        items.get(1).remove("target_kind");
         items.get(3).putString("target_kind", "unknown");
-        assertEquals(List.of("TASK:id", "FLOW_TASK_SHEET:id", "OCCURRENCE:id"),
+        assertEquals(List.of("TASK:id", "OCCURRENCE:id"),
                 adapter.restore().stream().map(request -> request.target.item.key()).toList());
     }
 }

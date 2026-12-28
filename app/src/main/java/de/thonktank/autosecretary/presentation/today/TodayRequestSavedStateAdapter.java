@@ -47,6 +47,10 @@ final class TodayRequestSavedStateAdapter extends SavedRequests<TodayRequest> {
             return TodayRequest.timerPermissions(id);
         if (kind == TodayRequest.Kind.CONFIRM_CLOSE)
             return TodayRequest.close(id, item.getString(TASK_ID), item.getString(TITLE));
+        // Old menus lack the type needed to distinguish a task, a flow sheet and an occurrence.
+        // Skip that one transient request, preserving subsequent entries and their sequence.
+        if (kind == TodayRequest.Kind.TASK_MENU && item.getString(TARGET_KIND) == null)
+            throw new IllegalArgumentException("Menu without a placement kind");
         TaskActionTarget target = TaskActionTarget.of(item.getString(TASK_ID),
                 target(item), item.getString(TITLE),
                 TaskSlot.valueOf(item.getString(SLOT)), item.getBoolean(ROUTINE),

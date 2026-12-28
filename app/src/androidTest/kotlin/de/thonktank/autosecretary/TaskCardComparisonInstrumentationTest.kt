@@ -2,7 +2,9 @@ package de.thonktank.autosecretary
 
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -189,6 +191,62 @@ class TaskCardComparisonInstrumentationTest {
                 }
             }
         }
+    }
+
+    @Test fun listKeepsAtLeastAsManyFullyVisibleTasksWithAndWithoutTheCalendar() {
+        val viewport = ComposeCatalogViewport()
+        val counts = mutableMapOf<String, List<Int>>()
+        launch("native", "list").use { scenario ->
+            val activity = activity(scenario)
+            ready(activity, "native", true)
+            scenario.onActivity { it.findViewById<View>(R.id.card_prototype_toggle).performClick() }
+            for (renderer in listOf("native", "compose")) {
+                scenario.onActivity { it.switchRenderer(renderer) }
+                ready(activity, renderer, false)
+                fun countRows(): Int {
+                    settleGraphics(activity)
+                    var count = 0
+                    scenario.onActivity { owner ->
+                        val day = owner.currentState().today()
+                        assertEquals(64, day.openTasks.size)
+                        assertTrue(day.openTasks.count { it.row.grainLevel > 0 } >= 50)
+                        val native = owner.native
+                        count = if (native == null) viewport.fullyVisibleCount(owner) else {
+                            // Native rows are slightly rotated. Their screen-space bounding boxes
+                            // are taller than their layout heights even when completely visible.
+                            val window = screenBounds(owner.scroll)
+                            day.openTasks.mapNotNull { native.header(it.key()) }.count { header ->
+                                val rect = screenBounds(header)
+                                !rect.isEmpty && rect.top >= window.top && rect.bottom <= window.bottom
+                            }
+                        }
+                    }
+                    assertTrue("No complete tasks in $renderer", count > 0)
+                    return count
+                }
+                val top = countRows()
+                val key = activity.currentState().today().openTasks.first().key()
+                if (renderer == "compose") viewport.scrollToKey(activity, key)
+                else scenario.onActivity { owner ->
+                    val header = requireNotNull(owner.native?.header(key))
+                    val delta = screenBounds(header).top - screenBounds(owner.scroll).top
+                    owner.scroll.scrollBy(0, kotlin.math.floor(delta).toInt())
+                }
+                counts[renderer] = listOf(top, countRows())
+            }
+        }
+        val directory = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+            ?: instrumentation.targetContext.getExternalFilesDir(null)!!.absolutePath, "card-comparison")
+        check(directory.isDirectory || directory.mkdirs())
+        File(directory, "visible-tasks.txt").writeText("calendar, first task\n" + counts)
+        for (index in 0..1) assertTrue("Visible tasks $counts", counts.getValue("compose")[index] >=
+            counts.getValue("native")[index])
+    }
+
+    private fun screenBounds(view: View): RectF {
+        val transform = Matrix()
+        view.transformMatrixToGlobal(transform)
+        return RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()).also { transform.mapRect(it) }
     }
 
     private fun settleGraphics(activity: TaskCardComparisonActivity) {

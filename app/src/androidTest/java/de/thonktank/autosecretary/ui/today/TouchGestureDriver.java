@@ -2,6 +2,7 @@ package de.thonktank.autosecretary.ui.today;
 
 import android.app.Instrumentation;
 import android.app.UiAutomation;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.SystemClock;
 import android.view.Display;
@@ -63,6 +64,11 @@ public final class TouchGestureDriver {
         send(MotionEvent.ACTION_MOVE, lastX, lastY);
         SystemClock.sleep(200L);
         send(MotionEvent.ACTION_MOVE, lastX, lastY);
+    }
+
+    void beginLongPress(Rect bounds) {
+        down(new int[]{bounds.centerX(), bounds.centerY()});
+        holdForLongPress();
     }
 
     void holdForLongPress() {

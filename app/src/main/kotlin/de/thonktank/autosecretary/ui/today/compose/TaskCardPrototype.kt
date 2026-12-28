@@ -169,7 +169,8 @@ private fun ComposeGrainScope.TaskHeader(
             if (!stacked) Summary(row, summary, progress, palette)
         }
         if (!flow) TaskVessel(row, palette, actions, registry)
-        val label = stringResource(R.string.content_task_menu)
+        val label = stringResource(R.string.a11y_task_menu, row.title) +
+            if (qualifier.isBlank()) "" else ", $qualifier"
         Box(Modifier.size(48.dp).clickable(role = Role.Button) {
             actions.emit(TodayAction.OpenTaskMenu(row.actionTarget))
         }.semantics { contentDescription = label }.testTag("prototype:task-menu"),

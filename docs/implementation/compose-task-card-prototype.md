@@ -66,8 +66,10 @@ adb shell am start -n de.thonktank.autosecretary.benchmark/de.thonktank.autosecr
   --es renderer native --es scenario training
 ```
 
-`renderer` akzeptiert `native` oder `compose`; `scenario` akzeptiert `training`, `routine`
-oder `stress`. `--ez expanded false` startet geschlossen. Der Renderer-Button wechselt bei
+Für `renderer` gibt es `native` und `compose`. Die Szenarien `training`, `routine` und
+`stress` prüfen einzelne Aufgaben. `list` zeigt die gemeinsame Tagesliste mit 64 Ausführungen
+und den Jahresringen der Stufe 8. Die Anzahl vollständig sichtbarer Einträge vor und nach dem
+Wegscrollen des Kalenderblatts steht in `card-comparison/visible-tasks.txt`. `--ez expanded false` startet geschlossen. Der Renderer-Button wechselt bei
 laufender Activity ohne Zurücksetzen der Daten. Die Test-Buttons führen die echte
 Auf-/Zuklapp-Aktion bzw. die erste projizierte Schrittaktion aus. „Timerprobe“ startet den
 ersten offenen Dauerschritt und setzt dessen Timer beim nächsten Tippen zurück. Der warme

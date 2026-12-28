@@ -99,7 +99,11 @@ class TaskCardBenchmark(
             toggle(open = false)
             toggle(open = true)
         }
-        repeat(2) { scrollRoundTrip() }
+        if (scenario == "list") {
+            toggle(open = false)
+            scrollRoundTrip(5)
+            toggle(open = true)
+        } else repeat(2) { scrollRoundTrip() }
 
         // Wait for a changed projection, not merely for the click to have been delivered.
         val state = view("card_prototype_state")
@@ -167,15 +171,16 @@ class TaskCardBenchmark(
         }
     }
 
-    private fun MacrobenchmarkScope.scrollRoundTrip() {
-        val bounds = view("card_prototype_scroll").visibleBounds
+    private fun MacrobenchmarkScope.scrollRoundTrip(pages: Int = 1) {
+        val bounds = view(if (scenario == "list" && renderer == "compose")
+            "card_prototype_surface" else "card_prototype_scroll").visibleBounds
         check(bounds.width() > 0 && bounds.height() > 0) { "Card viewport is not visible" }
         val top = bounds.top + bounds.height() / 4
         val bottom = bounds.bottom - bounds.height() / 4
         // Fixed gestures also run on short cards; the stress fixture actually scrolls.
-        check(device.swipe(bounds.centerX(), bottom, bounds.centerX(), top, 32))
+        repeat(pages) { check(device.swipe(bounds.centerX(), bottom, bounds.centerX(), top, 32)) }
         device.waitForIdle()
-        check(device.swipe(bounds.centerX(), top, bounds.centerX(), bottom, 32))
+        repeat(pages) { check(device.swipe(bounds.centerX(), top, bounds.centerX(), bottom, 32)) }
         device.waitForIdle()
     }
 
@@ -191,14 +196,17 @@ class TaskCardBenchmark(
         @JvmStatic
         @Parameterized.Parameters(name = "scenario={0},renderer={1},order={2}")
         fun cases(): List<Array<Any>> {
-            val order = InstrumentationRegistry.getArguments()
-                .getString("rendererOrder", "native-first")
+            val arguments = InstrumentationRegistry.getArguments()
+            val order = arguments.getString("rendererOrder", "native-first")
             val renderers = when (order) {
                 "native-first" -> listOf("native", "compose")
                 "compose-first" -> listOf("compose", "native")
                 else -> error("Unknown rendererOrder: $order")
             }
-            return listOf("training", "routine", "stress").flatMap { scenario ->
+            val cases = listOf("training", "routine", "stress", "list")
+            val selected = arguments.getString("cardBenchmarkScenario")
+            require(selected == null || selected in cases) { "Unknown scenario: $selected" }
+            return (if (selected == null) cases else listOf(selected)).flatMap { scenario ->
                 renderers.map { renderer -> arrayOf<Any>(scenario, renderer, checkNotNull(order)) }
             }
         }

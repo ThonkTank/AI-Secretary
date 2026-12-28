@@ -27,6 +27,45 @@ import java.time.LocalTime
 class TodayComposeHostRobolectricTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @Test fun sameRawIdNeverChangesTheTargetDuringAQuickScopeSwitch() {
+        val targets = listOf(TodayItemTarget.task("id"), TodayItemTarget.flowTaskSheet("id"),
+            TodayItemTarget.occurrence("id"))
+        val executions = targets.map {
+            val identity = TaskActionTarget.of("task", it, "Titel", TaskSlot.MORNING, false, false)
+            TodayUiModel.OpenTask(FocusTaskUiModel.builder(identity)
+                .vessel(DashboardFixtures.simpleTask().vessel).build())
+        }
+        val day = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(), executions, emptyList(), emptyList())
+        val catalog = TaskListCatalog.empty()
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+        val host = TodayComposeHostView(activity, { LocalDate.of(2026, 11, 18) },
+            {}, {}, {}, { _, _ -> }, {}, RewardAnchorRegistry())
+        val palette = DayPalette.at(LocalTime.NOON, DayPalette.Mode.LIGHT)
+        for (scope in listOf(TaskListScope.TODAY, TaskListScope.ALL, TaskListScope.TODAY)) {
+            for (target in targets) {
+                val selected = day.select(target.key(), scope)
+                host.bind(TodayScreenStateFixtures.today(selected), palette, catalog, null, false)
+                val header = TaskListProjection.header(selected, catalog, target.key())
+                assertSame(target, header.actionTarget.item)
+                assertSame(target, selected.focus.actionTarget.item)
+                assertEquals(targets.map { it.key() }, rowKeys(TaskListProjection(selected, catalog, false).rows))
+            }
+        }
+        assertNull(TaskListProjection.header(day, catalog, "id"))
+        try {
+            activity.setContentView(host)
+            compose.onNodeWithTag("today:tab:TODAY").assertIsSelected()
+            compose.onNode(hasTestTag("prototype:steps") and
+                hasAnyAncestor(hasTestTag("today:row:" + targets.last().key())), useUnmergedTree = true)
+                .assertExists()
+        } finally {
+            host.disposeComposition()
+            controller.pause().stop().destroy()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
     @Test fun projectedKeysSurviveAnInsertedAppointmentAndDistinguishDuplicates() {
         val task = TodayUiModel.OpenTask(DashboardFixtures.simpleTask())
         val day = TodayUiModel.overview(XpProgress(0), emptyList(), emptyList(), listOf(task),
