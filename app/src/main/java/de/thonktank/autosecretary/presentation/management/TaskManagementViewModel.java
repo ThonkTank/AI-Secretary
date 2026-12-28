@@ -87,15 +87,14 @@ public final class TaskManagementViewModel extends ViewModel {
                 savedState.get(SAVED_PRESENTATION), taskList.legacyWeekday());
         requestState = new TaskManagementRequestSavedStateAdapter(savedState);
         var requests = requestState.restore();
-        current = new TaskManagementScreenState(TaskManagementUiState.from(null, presentation), requests);
+        current = new TaskManagementScreenState(TaskManagementUiState.from(null, presentation), requests, true);
         state = StateFlowKt.MutableStateFlow(current);
         taskList.bindControls(presentation.filter, presentation.priorityOrder,
                 presentation.mode == TaskManagementUiState.Mode.SORT,
                 (filter, order) -> updatePresentation(p -> p.withFilter(filter).withPriorityOrder(order)));
         reads = LatestReadPipeline.reading(invalidations.getCatalogChanges(), worker,
                 collectionExecutor, ignored -> catalog.execute(), this::publishCatalog,
-                ignored -> enqueueMessage(TaskManagementRequest.Kind.ERROR,
-                        texts.text(R.string.error_catalog_load)));
+                ignored -> catalogFailed());
     }
 
     public StateFlow<TaskManagementScreenState> state() { return state; }
@@ -243,8 +242,15 @@ public final class TaskManagementViewModel extends ViewModel {
 
     private void publishCatalog(TaskCatalog value) {
         synchronized (lock) {
-            current = current.withContent(current.content.withCatalog(value));
+            current = new TaskManagementScreenState(current.content.withCatalog(value), current.requests);
             state.setValue(current);
+        }
+    }
+
+    private void catalogFailed() {
+        synchronized (lock) {
+            current = new TaskManagementScreenState(current.content, current.requests);
+            enqueueMessage(TaskManagementRequest.Kind.ERROR, texts.text(R.string.error_catalog_load));
         }
     }
 

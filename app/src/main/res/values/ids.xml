@@ -3,6 +3,7 @@
     <item name="action_swipe_left" type="id" />
     <item name="action_swipe_right" type="id" />
     <item name="task_list_filter" type="id" />
+    <item name="today_compose_host" type="id" />
     <item name="set_bars" type="id" />
     <item name="dashboard_screen" type="id" />
     <item name="dashboard_scroll" type="id" />

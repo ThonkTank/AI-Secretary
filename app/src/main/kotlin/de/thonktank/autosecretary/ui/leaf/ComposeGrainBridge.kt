@@ -26,7 +26,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** Experimental layout adapter. All contour building, drawing and caching stay in WoodGrainView. */
+/** Compose supplies coordinates. WoodGrainView owns contours, drawing and caching. */
 @Composable
 fun ComposeGrainSurface(
     palette: DayPalette,
@@ -265,9 +265,6 @@ internal class ComposeGrainBridgeView(context: Context) : FrameLayout(context) {
                 outlineAmbientShadowColor = shadow
             }
             grain.setShape(shape)
-            grain.visibility = if (expanded) View.VISIBLE else View.INVISIBLE
-            grain.invalidate()
-            if (!expanded) { lastGeometry = null; lastInk = null }
             requestLayout()
         }
         scheduleGeometry()
@@ -287,12 +284,12 @@ internal class ComposeGrainBridgeView(context: Context) : FrameLayout(context) {
     }
 
     private fun bindFinalGeometry() {
-        if (!expanded) return // Collapsed Today cards deliberately have no contour layer.
         val colors = palette ?: return
         val geometry = resolve?.invoke(grain.width, grain.height, resources.displayMetrics.density) ?: return
         if (geometry == lastGeometry && lastInk == colors.light) return
         lastGeometry = geometry
         lastInk = colors.light
+        grain.visibility = if (geometry.anchors.isEmpty()) View.INVISIBLE else View.VISIBLE
         grain.setInk(colors.light)
         cardPrototypeTrace("card.grain.bind") {
             grain.bind(colors, geometry.anchors.map { WoodGrainView.Anchor(it.bounds.android(), it.level) },

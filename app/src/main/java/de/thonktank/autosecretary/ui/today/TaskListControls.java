@@ -48,6 +48,13 @@ public final class TaskListControls extends LinearLayout {
                         task, de.thonktank.autosecretary.domain.model.TaskPriority.values()[index]))).show();
     }
 
+    public static String dateAndSlot(Context context, java.time.LocalDate date,
+                                     de.thonktank.autosecretary.domain.model.TaskSlot slot) {
+        int[] slots = {R.string.slot_morning, R.string.slot_midday, R.string.slot_evening, R.string.slot_later};
+        return (date == null ? "" : date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(
+                java.time.format.FormatStyle.SHORT)) + " · ") + context.getString(slots[slot.ordinal()]);
+    }
+
     private TextView button(int label) {
         TextView button = style.journalText(getContext().getString(label), 13);
         button.setGravity(Gravity.CENTER);
@@ -74,25 +81,34 @@ public final class TaskListControls extends LinearLayout {
             tab.setBackground(active ? new android.graphics.drawable.InsetDrawable(new de.thonktank.autosecretary.ui.leaf.LeafShape(8, 8, 0, 0)
                     .drawable(getContext(), palette.leaf1, palette.leaf1Edge, 0), 0, style.dp(9), 0, 0) : null);
             tab.setPadding(style.dp(12), style.dp(9), style.dp(12), 0);
-            tab.setOnClickListener(v -> {
-                if (!targetAll && state.status != TaskListFilter.Status.ACTIVE)
-                    apply.accept(state.withStatus(TaskListFilter.Status.ACTIVE), orderOverride);
-                if (!active) selectScope.accept(targetAll ? TaskListScope.ALL : TaskListScope.TODAY);
-            });
+            tab.setOnClickListener(v -> select(targetAll ? TaskListScope.ALL : TaskListScope.TODAY,
+                    scope, state, orderOverride, apply, selectScope));
         }
         filter.setPadding(style.dp(12), 0, style.dp(12), 0);
         filter.setTextColor(getContext().getColor(R.color.journal_canopy_ink));
         filter.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(getContext().getColor(R.color.journal_canopy_ink)));
         boolean filtered = state.active() || priority != all;
         filter.setText(filtered ? R.string.journal_filter_active : R.string.task_list_filter);
-        filter.setOnClickListener(v -> showFilter(scope, orderOverride, state, palette, selectScope, openManagement));
+        filter.setOnClickListener(v -> showFilter(getContext(), scope, orderOverride, state, palette,
+                apply, selectScope, openManagement));
     }
 
-    private void showFilter(TaskListScope scope, Boolean orderOverride, TaskListFilter state, DayPalette palette,
-                            Consumer<TaskListScope> selectScope, Runnable openManagement) {
+    public static void select(TaskListScope next, TaskListScope current, TaskListFilter filter,
+                              Boolean order, BiConsumer<TaskListFilter, Boolean> apply,
+                              Consumer<TaskListScope> selectScope) {
+        if (next == TaskListScope.TODAY && filter.status != TaskListFilter.Status.ACTIVE)
+            apply.accept(filter.withStatus(TaskListFilter.Status.ACTIVE), order);
+        if (next != current) selectScope.accept(next);
+    }
+
+    public static void showFilter(Context context, TaskListScope scope, Boolean orderOverride,
+                                  TaskListFilter state, DayPalette palette,
+                                  BiConsumer<TaskListFilter, Boolean> apply,
+                                  Consumer<TaskListScope> selectScope, Runnable openManagement) {
+        UiStyle style = new UiStyle(context);
         boolean priority = scope.priorityFor(orderOverride);
         boolean all = scope == TaskListScope.ALL;
-        Context theme = new ContextThemeWrapper(getContext(), android.graphics.Color.luminance(palette.leaf1) < .25
+        Context theme = new ContextThemeWrapper(context, android.graphics.Color.luminance(palette.leaf1) < .25
                 ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
         LinearLayout form = new LinearLayout(theme);
         form.setOrientation(VERTICAL);
@@ -136,7 +152,7 @@ public final class TaskListControls extends LinearLayout {
         dialog.getWindow().setLayout(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
     }
 
-    private Spinner choice(LinearLayout form, int id, int label, int selected, int... options) {
+    private static Spinner choice(LinearLayout form, int id, int label, int selected, int... options) {
         Context theme = form.getContext();
         TextView title = new TextView(theme);
         title.setText(label);
@@ -150,7 +166,7 @@ public final class TaskListControls extends LinearLayout {
         title.setLabelFor(field.getId());
         field.setAdapter(choices);
         field.setSelection(selected);
-        field.setMinimumHeight(style.dp(48));
+        field.setMinimumHeight(new UiStyle(theme).dp(48));
         form.addView(field, new LayoutParams(-1, -2));
         return field;
     }

@@ -4,6 +4,7 @@ import de.thonktank.autosecretary.presentation.tasklist.TaskListCatalog;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListProjection;
 import de.thonktank.autosecretary.presentation.tasklist.TaskListFilter;
 import de.thonktank.autosecretary.presentation.today.TaskListScope;
+import de.thonktank.autosecretary.presentation.today.TodayComposeHostView;
 import java.util.function.BiConsumer;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
@@ -48,6 +49,15 @@ public final class DashboardRenderer {
     private View listRule;
     private java.util.function.Consumer<NavigationDestination> navigate;
     private SecretaryComposeHostView assistant;
+    private TodayComposeHostView taskList;
+
+    void enableComposeList(java.util.function.Supplier<java.time.LocalDate> date, Runnable add) {
+        taskList = new TodayComposeHostView(context, date, add, todayActions, taskManagementActions,
+                listActions, () -> navigate.accept(NavigationDestination.MANAGEMENT), rewardAnchors);
+        taskList.setId(R.id.today_compose_host);
+    }
+
+    boolean usesComposeList() { return taskList != null; }
 
     public void setNavigate(java.util.function.Consumer<NavigationDestination> navigate) {
         this.navigate = navigate;
@@ -91,11 +101,18 @@ public final class DashboardRenderer {
     public void render(AppShellScreenState shell, TodayScreenState todayState,
                        TaskManagementUiState taskManagementState,
                        OptionsScreenState optionsState) {
+        render(shell, todayState, taskManagementState, optionsState, false);
+    }
+
+    void render(AppShellScreenState shell, TodayScreenState todayState,
+                TaskManagementUiState taskManagementState, OptionsScreenState optionsState,
+                boolean catalogLoading) {
         if (mounted != shell.navigation) mount(shell.navigation);
         if (shell.navigation.isTaskList()) {
             bindToday(todayState, shell.palette,
                     taskManagementState == null ? TaskListCatalog.empty() : taskManagementState.listCatalog,
-                    taskManagementState == null ? null : taskManagementState.presentation.priorityOrder);
+                    taskManagementState == null ? null : taskManagementState.presentation.priorityOrder,
+                    catalogLoading);
         }
         else if (shell.navigation == NavigationDestination.MANAGEMENT)
             taskManagement.bind(taskManagementState, shell.palette, taskManagementActions,
@@ -111,7 +128,8 @@ public final class DashboardRenderer {
             return;
         }
         List<View> leaves = new ArrayList<>();
-        if (overview != null && overview.isShown()) leaves.add(overview);
+        if (taskList != null && taskList.isShown()) leaves.add(taskList);
+        else if (overview != null && overview.isShown()) leaves.add(overview);
         if (leaves.isEmpty()) {
             trace("editor-settled", "leaves=0");
             finished.run();
@@ -173,7 +191,12 @@ public final class DashboardRenderer {
         boundPalette = null;
         content.removeAllViews();
         if (assistant != null) assistant.setVisibility(destination == NavigationDestination.ASSISTANT ? View.VISIBLE : View.GONE);
-        scroll.setVisibility(destination == NavigationDestination.MANAGEMENT || destination == NavigationDestination.ASSISTANT
+        if (taskList != null && !destination.isTaskList()) {
+            taskList.closeTransientState();
+            taskList.setVisibility(View.GONE);
+        }
+        scroll.setVisibility((taskList != null && destination.isTaskList())
+                || destination == NavigationDestination.MANAGEMENT || destination == NavigationDestination.ASSISTANT
                 ? View.GONE : View.VISIBLE);
         if (taskManagement != null) {
             if (destination != NavigationDestination.MANAGEMENT) taskManagement.closeTransientState();
@@ -181,7 +204,10 @@ public final class DashboardRenderer {
                     ? View.VISIBLE : View.GONE);
         }
         mounted = destination;
-        if (destination.isTaskList()) mountToday();
+        if (destination.isTaskList() && taskList != null) {
+            ViewGroupParent.mountBesideScroll(scroll, content, taskList);
+            taskList.setVisibility(View.VISIBLE);
+        } else if (destination.isTaskList()) mountToday();
         else if (destination == NavigationDestination.MANAGEMENT) {
             content.setPadding(0, 0, 0, 0);
             if (taskManagement == null) {
@@ -204,6 +230,7 @@ public final class DashboardRenderer {
     }
 
     private void savePosition() {
+        if (taskList != null) return;
         if (pendingRestore != null) {
             // A second switch before layout must not overwrite the undrawn scope's anchor.
             pendingRestore.removeListener();
@@ -246,6 +273,7 @@ public final class DashboardRenderer {
     }
 
     public void dispose() {
+        if (taskList != null) taskList.disposeComposition();
         if (detailControls != null) detailControls.hide();
     }
 
@@ -272,8 +300,16 @@ public final class DashboardRenderer {
         content.addView(completedToday, completedParams);
     }
 
-    private void bindToday(TodayScreenState state, DayPalette palette, TaskListCatalog catalog, Boolean order) {
+    private void bindToday(TodayScreenState state, DayPalette palette, TaskListCatalog catalog,
+                           Boolean order, boolean catalogLoading) {
         TodayUiModel dashboard = state.today();
+        if (taskList != null) {
+            boundDashboard = dashboard;
+            boundCatalog = catalog;
+            selectedKey = dashboard.focus == null ? null : dashboard.focus.actionTarget.item.key();
+            taskList.bind(state, palette, catalog, order, catalogLoading);
+            return;
+        }
         boolean switching = boundDashboard == null || boundDashboard.scope != dashboard.scope;
         if (switching) {
             savePosition();

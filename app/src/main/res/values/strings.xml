@@ -68,6 +68,7 @@
     <string name="completed_today_collapse">Heute erledigte Aufgaben ausblenden</string>
     <string name="xp_summary">%1$d XP · jeder Schritt zählt</string>
     <string name="xp_level">Stufe %1$d</string>
+    <string name="calendar_level">Stufe</string>
     <string name="xp_progress">%1$d/%2$d</string>
     <string name="vessel_ready">%1$d XP gesammelt, erntereif</string>
     <string name="vessel_progress">%1$d von %2$d Schritten, %3$d XP gesammelt</string>

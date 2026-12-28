@@ -114,16 +114,15 @@ class ComposeGrainBridgeRobolectricTest {
         compose.runOnIdle { width.value = 280 }
         assertEquals(276, geometry().width)
         assertEquals(1, geometry().anchors.size)
-        val builds = WoodGrainRenderPipeline.buildCountForTest()
         compose.runOnIdle { expanded.value = false }
         settle()
         val bridge = requireNotNull(findBridge(requireNotNull(composition)))
-        assertNull(bridge.lastGeometry)
-        assertEquals(View.INVISIBLE, bridge.getChildAt(0).visibility)
+        assertEquals(1, geometry().anchors.size)
+        assertEquals(280, geometry().width)
+        assertEquals(160, geometry().height)
+        assertEquals(View.VISIBLE, bridge.getChildAt(0).visibility)
         assertEquals(280, bridge.getChildAt(0).width)
         assertEquals(160, bridge.getChildAt(0).height)
-        assertEquals("Collapsed cards must not build contours", builds,
-            WoodGrainRenderPipeline.buildCountForTest())
         compose.runOnIdle { expanded.value = true }
         assertEquals(276, geometry().width)
         assertEquals(155, geometry().height)

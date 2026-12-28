@@ -182,7 +182,7 @@ public final class TodayOverviewView extends LinearLayout {
         task.bind(item.row, palette, expanded);
         String qualifier = item.tomorrow ? getContext().getString(R.string.task_tomorrow) : "";
         if (execution.multiple) qualifier += (qualifier.isEmpty() ? "" : " · ")
-                + dateAndSlot(allDates ? item.scheduledOn : null, item.row.actionTarget.slot);
+                + TaskListControls.dateAndSlot(getContext(), allDates ? item.scheduledOn : null, item.row.actionTarget.slot);
         if (!qualifier.isEmpty()) task.qualify(qualifier);
         return task;
     }
@@ -282,12 +282,6 @@ public final class TodayOverviewView extends LinearLayout {
         return button;
     }
 
-    private String dateAndSlot(java.time.LocalDate date, de.thonktank.autosecretary.domain.model.TaskSlot slot) {
-        int[] slots = {R.string.slot_morning, R.string.slot_midday, R.string.slot_evening, R.string.slot_later};
-        return (date == null ? "" : date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(
-                java.time.format.FormatStyle.SHORT)) + " · ") + getContext().getString(slots[slot.ordinal()]);
-    }
-
     private final class TaskRow extends LeafSurface {
         private final LinearLayout body;
         private final SwipeHeader header;
@@ -365,7 +359,8 @@ public final class TodayOverviewView extends LinearLayout {
             title.setTextColor(colors.ink);
             progress.setTextColor(colors.hint);
             String status = definition.archived ? getContext().getString(R.string.all_archived)
-                    : getContext().getString(R.string.task_next_due, dateAndSlot(task.calendar.nextDueOn, definition.slot));
+                    : getContext().getString(R.string.task_next_due,
+                            TaskListControls.dateAndSlot(getContext(), task.calendar.nextDueOn, definition.slot));
             progress.setText(status);
             progress.setVisibility(VISIBLE);
             vessel.setVisibility(GONE);
