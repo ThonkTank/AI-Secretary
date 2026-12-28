@@ -93,10 +93,18 @@ private fun ComposeGrainScope.Level(input: ListInput, actions: ListActions) {
         } }, modifier = Modifier.padding(start = 7.dp, end = 5.dp)
             .sizeIn(minWidth = 34.dp, minHeight = 34.dp)
             .then(anchorModifier("level-number", xp.level)),
+            onRelease = { number ->
+                number.animate().cancel()
+                actions.rewards.unregister(RewardAnchorKey.head(), number)
+            },
             update = { number ->
                 number.text = xp.level.toString()
                 number.setTextColor(p.ink)
-                actions.rewards.register(RewardAnchorKey.head(), number)
+                actions.rewards.registerHead(number) { target, colors ->
+                    target.animate().cancel()
+                    target.alpha = .45f
+                    target.animate().alpha(1f).setDuration(colors.motion.glintDurationMs.toLong()).start()
+                }
             })
     }
 }
@@ -129,7 +137,7 @@ private fun ComposeGrainScope.Controls(input: ListInput, actions: ListActions) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) {
+            Row(Modifier.heightIn(min = 48.dp).testTag("today:filter").clickable(role = Role.Button) {
                 TaskListControls.showFilter(context, current, input.order, filter, p, actions.filter,
                     choose, actions.manage)
             }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {

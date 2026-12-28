@@ -81,19 +81,19 @@ public final class TodayDialogHost {
             acknowledgeRequest(request.id);
         } else if (request.kind == TodayRequest.Kind.TASK_MENU) {
             var gestures = taskHeader.apply(request.target.item.key());
-            var entries = new ArrayList<SwipeHeader.Action>();
-            entries.add(new SwipeHeader.Action(R.string.task_edit,
+            var entries = new ArrayList<SheetAction>();
+            entries.add(new SheetAction(R.string.task_edit,
                     () -> todayViewModel.dispatch(new TodayAction.EditTask(request.id))));
-            entries.add(new SwipeHeader.Action(R.string.task_delete,
+            entries.add(new SheetAction(R.string.task_delete,
                     () -> todayViewModel.dispatch(new TodayAction.RequestDeleteTask(request.id))));
-            entries.add(new SwipeHeader.Action(R.string.task_priority, () -> {
+            entries.add(new SheetAction(R.string.task_priority, () -> {
                 acknowledgeRequest(request.id);
                 TaskListControls.choosePriority(activity, TaskId.of(request.target.taskId),
                         taskManagementActions);
             }));
             if (gestures != null) {
-                for (var gesture : new SwipeHeader.Action[]{gestures.right, gestures.left}) {
-                    if (gesture != null) entries.add(new SwipeHeader.Action(gesture.label(), () -> {
+                for (var gesture : new SheetAction[]{gestures.right, gestures.left}) {
+                    if (gesture != null) entries.add(new SheetAction(gesture.label(), () -> {
                         acknowledgeRequest(request.id);
                         gesture.perform().run();
                     }));

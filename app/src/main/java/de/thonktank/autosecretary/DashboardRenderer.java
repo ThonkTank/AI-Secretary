@@ -269,6 +269,7 @@ public final class DashboardRenderer {
     }
 
     public void rejectPendingDrop() {
+        if (taskList != null) taskList.rejectPendingDrop();
         if (overview != null) overview.rejectPendingDrop();
     }
 

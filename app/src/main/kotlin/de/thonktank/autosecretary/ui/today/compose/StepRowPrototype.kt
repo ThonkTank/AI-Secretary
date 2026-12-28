@@ -3,7 +3,6 @@
 package de.thonktank.autosecretary.ui.today.compose
 
 import android.animation.ValueAnimator
-import android.content.Context
 import android.view.View
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -70,7 +69,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import de.thonktank.autosecretary.DayPalette
-import de.thonktank.autosecretary.FlowDurationDialog
+import de.thonktank.autosecretary.ui.today.StepActionDispatch
 import de.thonktank.autosecretary.R
 import de.thonktank.autosecretary.RepetitionInputState
 import de.thonktank.autosecretary.RewardAnchorKey
@@ -120,13 +119,11 @@ internal fun ComposeGrainScope.StepRowPrototype(
         stringResource(when {
             progress?.kind == RepetitionProgressUiModel.Kind.SINGLE -> R.string.swipe_record_reps
             progress == null && row.action.kind == StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> R.string.action_complete
-            row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION ||
-                row.action.kind == StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> R.string.swipe_record_set
-            else -> R.string.action_complete
+            else -> StepActionDispatch.label(row.action)
         })) {
         if (row.action.kind == StepExecutionUiAction.Kind.SUBMIT_REPETITION)
             actions.emit(TodayAction.SubmitNextRepetition(step.id))
-        else emitStepAction(context, row.action, actions)
+        else StepActionDispatch.emit(context, row.action, actions)
     }
     val left = PrototypeSwipeAction(stringResource(R.string.swipe_tomorrow)) {
         actions.emit(TodayAction.Tomorrow(owner.item, step.id))
@@ -177,11 +174,14 @@ internal fun ComposeGrainScope.StepRowPrototype(
                 Box(Modifier.size(48.dp)
                     .then(anchorModifier("step:${step.id}:reward", step.grainLevel,
                         if (step.reward.resultXp >= 100) 42f else 26f, 26f))
-                    .clickable(enabled = canExecute, role = Role.Button) { emitStepAction(context, row.action, actions) }
+                    .clickable(enabled = canExecute, role = Role.Button) { StepActionDispatch.emit(context, row.action, actions) }
                     .semantics { contentDescription = rewardDescription }
                     .testTag("prototype:step:${step.id}:reward")) {
                     AndroidView(factory = PrototypeGraphicViews::createDew,
-                        modifier = Modifier.size(48.dp), onRelease = PrototypeGraphicViews::releaseDew,
+                        modifier = Modifier.size(48.dp), onRelease = { view ->
+                            registry?.unregister(RewardAnchorKey(RewardAnchorKey.Kind.STEP, step.id), view)
+                            PrototypeGraphicViews.releaseDew(view)
+                        },
                         update = { view ->
                             PrototypeGraphicViews.bindDew(view, false, false, palette, step.reward.resultXp,
                                 row.expanded(), canExecute)
@@ -276,7 +276,7 @@ private fun ComposeGrainScope.RepetitionButton(
     val description = stringResource(if (delta < 0) R.string.content_repetition_less else R.string.content_repetition_more)
     val callback by rememberUpdatedState(change)
     val scope = rememberCoroutineScope()
-    Box(Modifier.size(44.dp).alpha(if (enabled) 1f else .45f)
+    Box(Modifier.size(48.dp).alpha(if (enabled) 1f else .45f)
         .clickable(enabled = enabled, role = Role.Button) { callback() }
         .semantics { contentDescription = description }
         .testTag("prototype:step:$stepId:${if (delta < 0) "minus" else "plus"}")
@@ -325,7 +325,7 @@ private fun ComposeGrainScope.TimerControls(
             if (timer.kind == TimerSession.Kind.REST) R.string.rest_timer_finished else R.string.duration_timer_finished)
         else -> formatSeconds(ceil(timer.remainingAt(elapsed) / 1000.0).toInt())
     }
-    Row(Modifier.fillMaxWidth().padding(start = 52.dp, top = 8.dp).height(44.dp),
+    Row(Modifier.fillMaxWidth().padding(start = 52.dp, top = 8.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             CardText("step:${step.id}:timer", label, palette.ink, 18, palette,
@@ -362,7 +362,7 @@ private fun ComposeGrainScope.TimerLink(identity: String, label: String, palette
     val density = LocalDensity.current
     val underlineOffset = with(density) { 4.dp.toPx() }
     val underlineWidth = with(density) { 1.dp.toPx() }
-    Box(Modifier.height(44.dp).widthIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
+    Box(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
         .testTag("prototype:$identity"), contentAlignment = Alignment.Center) {
         BasicText(label, Modifier.then(mask.modifier).drawWithContent {
             drawContent()
@@ -403,11 +403,15 @@ private fun ComposeGrainScope.StepMenu(
                 fun choose(action: () -> Unit) { open = false; action() }
                 if (right != null) MenuItem(right.label, palette) { choose(right.perform) }
                 MenuItem(left.label, palette) { choose(left.perform) }
-                MenuItem(stringResource(R.string.action_edit_step), palette) {
-                    choose { actions.emit(TodayAction.EditStep(step.noteTargetId)) }
+                if (step.activeAction.kind != StepExecutionUiAction.Kind.COLLECT_FLOW) {
+                    MenuItem(stringResource(R.string.action_edit_step), palette) {
+                        choose { actions.emit(TodayAction.EditStep(step.noteTargetId)) }
+                    }
                 }
-                MenuItem(stringResource(R.string.action_remove_step), palette) {
-                    choose { confirmingRemoval = true }
+                if (!step.activeAction.isFlowExecution && !step.isDone) {
+                    MenuItem(stringResource(R.string.action_remove_step), palette) {
+                        choose { confirmingRemoval = true }
+                    }
                 }
                 step.repetitionProgress?.let { progress ->
                     progress.repetitions.indices.forEach { index ->
@@ -474,20 +478,5 @@ private fun rewardDescription(row: FocusStepRowUiModel, input: RepetitionInputSt
             else "${step.reward.resultXp} XP, " + stringResource(R.string.action_complete),
         ).joinToString(", ")
         else -> stringResource(R.string.content_complete_step, step.title, step.reward.resultXp)
-    }
-}
-
-/** The projected action decides execution. UI never derives completion from row position. */
-internal fun emitStepAction(context: Context, action: StepExecutionUiAction, actions: TodayActionSink) {
-    when (action.kind) {
-        StepExecutionUiAction.Kind.TOGGLE -> actions.emit(TodayAction.ToggleStep(action.stepId))
-        StepExecutionUiAction.Kind.SUBMIT_REPETITION -> actions.emit(TodayAction.SubmitRepetition(action.stepId))
-        StepExecutionUiAction.Kind.ADVANCE_PLANNED_REPETITIONS -> actions.emit(TodayAction.AdvanceStep(action.stepId))
-        StepExecutionUiAction.Kind.TOGGLE_WITH_DELAY -> FlowDurationDialog.show(context,
-            context.getString(R.string.flow_delay_prompt_title), action.proposedDelayMillis) {
-            actions.emit(TodayAction.ToggleStep(action.stepId, it))
-        }
-        StepExecutionUiAction.Kind.NONE -> Unit
-        else -> error("A normal-occurrence prototype cannot render a flow action: ${action.kind}")
     }
 }

@@ -22,18 +22,6 @@ import de.thonktank.autosecretary.R;
 
 /** The header owns direction locking. Its entire task or step surface follows the finger. */
 public final class SwipeHeader extends LinearLayout {
-    public static final class Action {
-        private final int label;
-        private final Runnable perform;
-
-        Action(int label, Runnable perform) {
-            this.label = label;
-            this.perform = perform;
-        }
-        public int label() { return label; }
-        public Runnable perform() { return perform; }
-    }
-
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final int slop;
     private final float density;
@@ -41,7 +29,7 @@ public final class SwipeHeader extends LinearLayout {
     private View surface;
     private ViewGroup backdrop;
     private String identity;
-    private Action right, left;
+    private SheetAction right, left;
     private DayPalette palette;
     private float startX, startY;
     private boolean tracking, dragging;
@@ -59,7 +47,7 @@ public final class SwipeHeader extends LinearLayout {
 
     void moveSurface(View surface) { this.surface = surface; }
 
-    void bind(String key, DayPalette colors, Action right, Action left) {
+    void bind(String key, DayPalette colors, SheetAction right, SheetAction left) {
         if (!key.equals(identity)) { releaseDirection = 0; reset(); }
         identity = key;
         this.palette = colors;
@@ -67,8 +55,8 @@ public final class SwipeHeader extends LinearLayout {
         this.left = left;
     }
 
-    public Action right() { return right; }
-    public Action left() { return left; }
+    public SheetAction right() { return right; }
+    public SheetAction left() { return left; }
 
     private float threshold() { return Math.min(96 * density, getWidth() * .32f); }
 
@@ -146,12 +134,12 @@ public final class SwipeHeader extends LinearLayout {
             case MotionEvent.ACTION_UP:
                 if (dragging) {
                     dragging = tracking = false;
-                    Action action = delta >= 0 ? right : left;
+                    SheetAction action = delta >= 0 ? right : left;
                     if (Math.abs(delta) >= threshold() && action != null) {
                         releaseTime = SystemClock.uptimeMillis();
                         releaseDirection = delta > 0 ? 1 : -1;
                         postDelayed(returnHome, 90);
-                        action.perform.run();
+                        action.perform().run();
                     } else settleBack();
                     return true;
                 }
@@ -199,7 +187,7 @@ public final class SwipeHeader extends LinearLayout {
     private final class Reveal extends Drawable {
         @Override public void draw(Canvas canvas) {
             float dx = surface.getTranslationX();
-            Action action = dx >= 0 ? right : left;
+            SheetAction action = dx >= 0 ? right : left;
             if (action == null || dx == 0) return;
             Rect b = getBounds();
             int save = canvas.save();
@@ -210,7 +198,7 @@ public final class SwipeHeader extends LinearLayout {
             paint.setColor(armed ? palette.accentText : palette.ink2);
             paint.setFakeBoldText(armed);
             String label = getContext().getString(dx > 0 ? R.string.swipe_right_hint : R.string.swipe_left_hint,
-                    getContext().getString(action.label));
+                    getContext().getString(action.label()));
             float x = dx > 0 ? b.left + 8*density : b.right - paint.measureText(label) - 8*density;
             canvas.drawText(label, x, b.top + (getHeight()-paint.ascent()-paint.descent())/2, paint);
             canvas.restoreToCount(save);

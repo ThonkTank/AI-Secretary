@@ -47,6 +47,9 @@ class TodayComposeHostView(
     manage: Runnable,
     rewards: RewardAnchorRegistry,
 ) : AbstractComposeView(context) {
+    private var rejectionGeneration by mutableStateOf(0)
+    fun rejectPendingDrop() { rejectionGeneration++ }
+
     private val actions = ListActions(today, catalogActions, filter, manage, add, rewards)
     private var input by mutableStateOf<ListInput?>(null)
 
@@ -66,7 +69,7 @@ class TodayComposeHostView(
         val positions = rememberSaveableStateHolder()
         val value = input ?: return
         positions.SaveableStateProvider(value.state.today().scope.name) {
-            TodayComposeScreen(value, actions)
+            TodayComposeScreen(value, actions, rejectionGeneration)
         }
     }
 }

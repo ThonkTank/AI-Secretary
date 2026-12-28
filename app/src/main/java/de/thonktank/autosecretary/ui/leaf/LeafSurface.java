@@ -105,17 +105,8 @@ public class LeafSurface extends FrameLayout {
         GrainSpec.Anchors anchors = (GrainSpec.Anchors) spec;
         List<WoodGrainView.Anchor> resolved = new ArrayList<>();
         for (GrainSpec.Anchor anchor : anchors.anchors) {
-            // A step may have become GONE during measurement after the spec was bound.
-            if (!anchor.target.isShown() || anchor.target.getWidth() <= 0
-                    || anchor.target.getHeight() <= 0) continue;
-            RectF bounds = localBounds(anchor.target);
-            if (anchor.visibleOnly && !clipToVisibleBounds(new RectF(bounds), anchor.target)) continue;
-            if (anchor.width > 0f && anchor.height > 0f) {
-                float centerX = bounds.centerX();
-                float centerY = bounds.centerY();
-                bounds.set(centerX - anchor.width / 2f, centerY - anchor.height / 2f,
-                        centerX + anchor.width / 2f, centerY + anchor.height / 2f);
-            }
+            RectF bounds = anchor.boundsIn(this);
+            if (bounds == null) continue;
             resolved.add(new WoodGrainView.Anchor(bounds, anchor.level));
         }
         grain.bind(colors, resolved, faded);
@@ -129,60 +120,6 @@ public class LeafSurface extends FrameLayout {
     }
 
     RectF localBounds(View descendant) {
-        if (!isDescendant(descendant))
-            throw new IllegalArgumentException("Grain target must be inside its LeafSurface");
-        float left = 0f;
-        float top = 0f;
-        View current = descendant;
-        while (current != this) {
-            left += current.getLeft();
-            top += current.getTop();
-            android.view.ViewParent parent = current.getParent();
-            if (!(parent instanceof View))
-                throw new IllegalArgumentException("Grain target must be inside its LeafSurface");
-            View parentView = (View) parent;
-            left -= parentView.getScrollX();
-            top -= parentView.getScrollY();
-            current = parentView;
-        }
-        return new RectF(left, top, left + descendant.getWidth(), top + descendant.getHeight());
+        return GrainCoordinates.localBounds(this, descendant);
     }
-
-    boolean clipToVisibleBounds(RectF bounds, View descendant) {
-        if (!isDescendant(descendant))
-            throw new IllegalArgumentException("Grain target must be inside its LeafSurface");
-        if (!bounds.intersect(0f, 0f, getWidth(), getHeight())) return false;
-        View current = descendant;
-        while (current != this) {
-            android.view.ViewParent parent = current.getParent();
-            if (!(parent instanceof View)) return false;
-            View parentView = (View) parent;
-            if (parentView instanceof android.view.ViewGroup
-                    && ((android.view.ViewGroup) parentView).getClipChildren()) {
-                RectF clip = localBounds(parentView);
-                android.view.ViewGroup group = (android.view.ViewGroup) parentView;
-                if (group.getClipToPadding()) {
-                    clip.left += group.getPaddingLeft();
-                    clip.top += group.getPaddingTop();
-                    clip.right -= group.getPaddingRight();
-                    clip.bottom -= group.getPaddingBottom();
-                }
-                if (!bounds.intersect(clip)) return false;
-            }
-            current = parentView;
-        }
-        return bounds.width() > 0f && bounds.height() > 0f;
-    }
-
-    private boolean isDescendant(View target) {
-        View current = target;
-        while (current != null) {
-            if (current == this) return true;
-            android.view.ViewParent parent = current.getParent();
-            if (!(parent instanceof View)) return false;
-            current = (View) parent;
-        }
-        return false;
-    }
-
 }

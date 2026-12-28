@@ -1,13 +1,14 @@
 # Vergleichsprototyp der normalen Aufgabenkarte
 
-Der Prototyp vergleicht die normale Aufgabenkarte aus `TodayOverviewView.TaskRow` mit
-`TaskCardPrototype`. Er ist ein Experiment für die nächste Architekturentscheidung. Die
-produktive Today-Oberfläche verwendet weiterhin ihren bestehenden Renderer.
+Die Vergleichs-App stellt die normale Aufgabenkarte aus `TodayOverviewView.TaskRow`
+und die Compose-Karte mit denselben Daten dar. Die [gemeinsame Listenansicht](tagesliste-compose.md)
+verwendet diese Compose-Karte ebenfalls. Die reguläre Tagesansicht bleibt bis zur Geräteabnahme aktiv.
 
 ## Grenzen und gemeinsame Verträge
 
-`app/src/cardPrototype` wird ausschließlich in `debug`, `instrumentation` und `cardBenchmark`
-eingebunden. Der normale Release enthält weder die Vergleichs-Activity noch die neue Karte.
+Karte und Grafikadapter liegen in `app/src/main`. Die Vergleichsaktivität und die Testsitzung
+in `app/src/cardPrototype` werden ausschließlich in `debug`, `instrumentation` und
+`cardBenchmark` eingebunden.
 Der Benchmark verwendet eine eigene Paket-ID `de.thonktank.autosecretary.benchmark`,
 Release-Optimierung, Resource Shrinking, Debug-Signatur und ein nicht debuggbares,
 profilierbares Target. Nur in diesem separaten Paket ist die Vergleichs-Activity exportiert.

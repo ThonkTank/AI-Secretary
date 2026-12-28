@@ -231,7 +231,6 @@ public class MainActivity extends ComponentActivity {
         screen.setOrientation(LinearLayout.VERTICAL);
         root.addView(screen, new FrameLayout.LayoutParams(-1, -1));
         header = new HeaderView(this, this::openEditorWithFlight);
-        rewardAnchors.register(RewardAnchorKey.head(), header.rewardAnchor());
         screen.addView(header, new LinearLayout.LayoutParams(-1,
                 getResources().getDimensionPixelSize(R.dimen.header_height)));
         scroll = new ScrollView(this);
@@ -252,7 +251,7 @@ public class MainActivity extends ComponentActivity {
             if (shellViewModel != null) navigate(destination);
         });
         screen.addView(footer, new LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT));
-        rewardAnimator = new RewardAnimator(root, header, rewardAnchors);
+        rewardAnimator = new RewardAnimator(root, rewardAnchors);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             androidx.core.graphics.Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             systemTopInset = bars.top;
@@ -299,6 +298,7 @@ public class MainActivity extends ComponentActivity {
         boolean hideHeader = shellState.navigation == NavigationDestination.ASSISTANT
                 || (shellState.navigation.isTaskList() && renderer.usesComposeList());
         header.setVisibility(hideHeader ? View.GONE : View.VISIBLE);
+        if (!hideHeader) rewardAnchors.registerHead(header.rewardAnchor(), (view, palette) -> header.playRewardGlint(palette));
         if (!hideHeader && shellState.navigation.isTaskList()) {
             header.bindOverview(container.clock.now().toLocalDate(), shellState.palette, todayState.today().xpProgress);
         } else if (!hideHeader) {

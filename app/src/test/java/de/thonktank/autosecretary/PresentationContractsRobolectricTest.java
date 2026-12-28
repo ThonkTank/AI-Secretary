@@ -62,6 +62,31 @@ public final class PresentationContractsRobolectricTest {
         assertNull(registry.firstVisible(RewardAnchorKey.Kind.VESSEL));
     }
 
+    @Test public void onlyTheCurrentVisibleLevelReceivesTheGlint() {
+        Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
+        FrameLayout root = new FrameLayout(activity);
+        View number = new View(activity);
+        root.addView(number, new FrameLayout.LayoutParams(40, 40));
+        activity.setContentView(root);
+        root.layout(0, 0, 100, 100);
+        number.layout(0, 0, 40, 40);
+        var registry = new RewardAnchorRegistry();
+        var key = RewardAnchorKey.head();
+        AtomicBoolean glint = new AtomicBoolean();
+        registry.registerHead(number, (view, colors) -> glint.set(true));
+        registry.unregister(key, root);
+        assertSame(number, registry.find(key));
+        number.layout(0, -25, 40, 15);
+        assertNull(registry.find(key));
+        registry.glint(number, null);
+        assertFalse(glint.get());
+        number.layout(0, -5, 40, 35);
+        registry.glint(number, null);
+        assertTrue(glint.get());
+        registry.unregister(key, number);
+        assertNull(registry.find(key));
+    }
+
     @Test public void rewardAnimatorAcknowledgesImmediatelyWhenMotionIsDisabled() {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         FrameLayout root = new FrameLayout(activity);
@@ -73,7 +98,7 @@ public final class PresentationContractsRobolectricTest {
         AtomicBoolean acknowledged = new AtomicBoolean();
         Settings.Global.putFloat(activity.getContentResolver(),
                 Settings.Global.ANIMATOR_DURATION_SCALE, 0f);
-        new RewardAnimator(root, header, anchors).play(effect(),
+        new RewardAnimator(root, anchors).play(effect(),
                 DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO), 0,
                 () -> acknowledged.set(true));
 
@@ -96,7 +121,7 @@ public final class PresentationContractsRobolectricTest {
         AtomicBoolean acknowledged = new AtomicBoolean();
         Settings.Global.putFloat(activity.getContentResolver(),
                 Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
-        RewardAnimator animator = new RewardAnimator(root, header, anchors);
+        RewardAnimator animator = new RewardAnimator(root, anchors);
 
         animator.play(effect(), DayPalette.at(LocalTime.NOON, DayPalette.Mode.AUTO), 0,
                 () -> acknowledged.set(true));

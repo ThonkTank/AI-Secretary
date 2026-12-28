@@ -440,6 +440,12 @@
     <string name="flow_runs_manage">Laufende Abläufe</string>
     <string name="flow_resource_capacity">freie Kapazität</string>
     <string name="flow_runs_title">Laufende Abläufe</string>
+    <string name="task_list_loading">Aufgaben werden geladen …</string>
+    <string name="flow_can_start">Start möglich</string>
+    <plurals name="flow_run_summary">
+        <item quantity="one">%1$d Lauf · %2$d bereit</item>
+        <item quantity="other">%1$d Läufe · %2$d bereit</item>
+    </plurals>
     <string name="flow_runs_empty">Kein Ablauf läuft gerade.</string>
     <string name="flow_loading">Abläufe werden geladen …</string>
     <string name="flow_changing">Änderung wird gespeichert …</string>

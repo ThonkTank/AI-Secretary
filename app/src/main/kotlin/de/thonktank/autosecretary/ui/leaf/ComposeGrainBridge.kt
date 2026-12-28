@@ -13,6 +13,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -33,15 +34,17 @@ fun ComposeGrainSurface(
     expanded: Boolean,
     modifier: Modifier = Modifier,
     shape: LeafShape = LeafShape(6f, 28f, 6f, 22f),
+    insetPaper: Boolean = false,
     content: @Composable ComposeGrainScope.() -> Unit,
 ) {
     val registry = remember { ComposeGrainRegistry() }
     val scope = remember(registry) { ComposeGrainScope(registry) }
     DisposableEffect(registry) { onDispose { registry.dispose() } }
-    Box(modifier.onGloballyPositioned { registry.position(it) }) {
+    Box(modifier) {
         AndroidView(
             factory = { context -> ComposeGrainBridgeView(context).also { registry.attach(it) } },
-            modifier = Modifier.matchParentSize(),
+            modifier = Modifier.matchParentSize().padding(vertical = if (insetPaper) 1.dp else 0.dp)
+                .onGloballyPositioned { registry.position(it) },
             onRelease = { registry.detach(it) },
             update = { it.bindSurface(palette, expanded, shape) },
         )
@@ -57,21 +60,20 @@ fun ComposeGrainSurface(
 class ComposeGrainScope internal constructor(private val registry: ComposeGrainRegistry) {
     @Composable
     fun anchorModifier(key: Any, level: Int, widthDp: Float = 0f, heightDp: Float = 0f): Modifier {
-        val source = remember(registry, key) { ComposeGrainAnchor() }
+        val source = remember(registry, key) { ComposeGrainAnchor(registry) }
         DisposableEffect(registry, key, source) {
             registry.addAnchor(key, source)
             onDispose { registry.removeAnchor(key, source) }
         }
         SideEffect {
+            if (source.level == max(0, level) && source.widthDp == max(0f, widthDp) &&
+                source.heightDp == max(0f, heightDp)) return@SideEffect
             source.level = max(0, level)
             source.widthDp = max(0f, widthDp)
             source.heightDp = max(0f, heightDp)
             registry.changed()
         }
-        return Modifier.onGloballyPositioned {
-            source.coordinates = it
-            registry.changed()
-        }
+        return source.placement.modifier
     }
 
     @Composable
@@ -84,44 +86,96 @@ class ComposeGrainScope internal constructor(private val registry: ComposeGrainR
         return source
     }
 
+    /** Measure child vessels in their native viewport before mapping them into the sheet. */
+    @Composable
+    internal fun nativeStrip(): NativeGrainStrip {
+        val strip = remember(registry) { NativeGrainStrip(registry) }
+        DisposableEffect(strip) {
+            registry.strip = strip
+            onDispose {
+                if (registry.strip === strip) registry.strip = null
+                registry.changed()
+            }
+        }
+        return strip
+    }
+
     /** Native specialty graphics paint their own labels; mask only their clipped viewport. */
     @Composable
     fun boundsMaskModifier(key: Any): Modifier {
-        val source = remember(registry, key) { ComposeGrainBoundsMask() }
+        val source = remember(registry, key) { ComposeGrainBoundsMask(registry) }
         DisposableEffect(registry, key, source) {
             registry.addBounds(key, source)
             onDispose { registry.removeBounds(key, source) }
         }
-        return Modifier.onGloballyPositioned {
-            source.coordinates = it
-            registry.changed()
-        }
+        return source.placement.modifier
     }
 }
 
 /** Attach both callbacks to the actual BasicText, so masks follow visible lines, not containers. */
 class ComposeGrainTextMask internal constructor(private val registry: ComposeGrainRegistry) {
-    internal var coordinates: LayoutCoordinates? = null
+    internal val placement = GrainPlacement(registry)
     internal var layout: TextLayoutResult? = null
-    val modifier: Modifier = Modifier.onGloballyPositioned {
-        coordinates = it
-        registry.changed()
-    }
+    val modifier = placement.modifier
     val onTextLayout: (TextLayoutResult) -> Unit = {
         layout = it
         registry.changed()
     }
 }
 
-internal class ComposeGrainAnchor {
+internal class NativeGrainStrip(private val registry: ComposeGrainRegistry) {
+    var view: View? = null
+    var spec: GrainSpec.Anchors? = null
+    private val placement = GrainPlacement(registry)
+    val modifier = placement.modifier
+    fun changed() = registry.changed()
+
+    fun append(parent: LayoutCoordinates, anchors: MutableList<ResolvedGrainAnchor>,
+               masks: MutableList<GrainBounds>) {
+        val root = view?.takeIf { it.isShown } ?: return
+        val layout = placement.coordinates?.takeIf { it.isAttached } ?: return
+        val sources = spec ?: return
+        val origin = parent.localPositionOf(layout, Offset.Zero)
+        fun bounds(rect: RectF) = GrainBounds(rect.left + origin.x, rect.top + origin.y,
+            rect.right + origin.x, rect.bottom + origin.y)
+        for (anchor in sources.anchors) {
+            val rect = anchor.boundsIn(root) ?: continue
+            anchors.add(ResolvedGrainAnchor(bounds(rect), anchor.level))
+        }
+        for (mask in sources.occlusions) {
+            for (rect in mask.resolve(root)) masks.add(bounds(rect))
+        }
+    }
+}
+
+/** The list can move every frame while all positions within a sheet stay the same. */
+internal class GrainPlacement(registry: ComposeGrainRegistry) {
     var coordinates: LayoutCoordinates? = null
+        private set
+    private var bounds: Rect? = null
+    private var visible: Rect? = null
+    val modifier = Modifier.onGloballyPositioned { child ->
+        val parent = registry.root?.takeIf { it.isAttached }
+        val next = parent?.localBoundingBoxOf(child, clipBounds = false)
+        val clipped = parent?.localBoundingBoxOf(child, clipBounds = true)
+        if (coordinates !== child || bounds != next || visible != clipped) {
+            coordinates = child
+            bounds = next
+            visible = clipped
+            registry.changed()
+        }
+    }
+}
+
+internal class ComposeGrainAnchor(registry: ComposeGrainRegistry) {
+    val placement = GrainPlacement(registry)
     var level = 0
     var widthDp = 0f
     var heightDp = 0f
 }
 
-internal class ComposeGrainBoundsMask {
-    var coordinates: LayoutCoordinates? = null
+internal class ComposeGrainBoundsMask(registry: ComposeGrainRegistry) {
+    val placement = GrainPlacement(registry)
 }
 
 internal data class GrainBounds(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -140,13 +194,20 @@ internal data class ResolvedComposeGrain(
 
 /** Collects final Compose coordinates without a second observable UI-state tree. */
 internal class ComposeGrainRegistry {
-    private var root: LayoutCoordinates? = null
+    var strip: NativeGrainStrip? = null
+    var root: LayoutCoordinates? = null
+        private set
     private var bridge: ComposeGrainBridgeView? = null
     private val anchors = linkedMapOf<Any, ComposeGrainAnchor>()
     private val texts = linkedMapOf<Any, ComposeGrainTextMask>()
     private val bounds = linkedMapOf<Any, ComposeGrainBoundsMask>()
 
-    fun position(coordinates: LayoutCoordinates) { root = coordinates; changed() }
+    fun position(coordinates: LayoutCoordinates) {
+        if (root !== coordinates) {
+            root = coordinates
+            changed()
+        }
+    }
     fun attach(view: ComposeGrainBridgeView) { bridge = view; view.resolve = ::resolve; changed() }
     fun detach(view: ComposeGrainBridgeView) {
         if (bridge === view) bridge = null
@@ -175,10 +236,10 @@ internal class ComposeGrainRegistry {
         if (parent == null || !parent.isAttached || width <= 0 || height <= 0)
             return null // First placement has not published coordinates yet; do not build a blank frame.
         val viewport = Rect(0f, 0f, width.toFloat(), height.toFloat())
-        val resolved = anchors.values.mapNotNull { source ->
-            val child = source.coordinates?.takeIf { it.isAttached } ?: return@mapNotNull null
+        val resolved = anchors.values.mapNotNullTo(mutableListOf<ResolvedGrainAnchor>()) { source ->
+            val child = source.placement.coordinates?.takeIf { it.isAttached } ?: return@mapNotNullTo null
             val visible = parent.localBoundingBoxOf(child, clipBounds = true).intersect(viewport)
-            if (visible.isEmpty) return@mapNotNull null
+            if (visible.isEmpty) return@mapNotNullTo null
             var bounds = parent.localBoundingBoxOf(child, clipBounds = false)
             if (source.widthDp > 0 && source.heightDp > 0) {
                 val center = bounds.center
@@ -189,11 +250,11 @@ internal class ComposeGrainRegistry {
             }
             ResolvedGrainAnchor(GrainBounds.of(bounds), source.level)
         }
-        val masks = texts.values.flatMap { source ->
-            val child = source.coordinates?.takeIf { it.isAttached } ?: return@flatMap emptyList()
-            val layout = source.layout ?: return@flatMap emptyList()
+        val masks = texts.values.flatMapTo(mutableListOf<GrainBounds>()) { source ->
+            val child = source.placement.coordinates?.takeIf { it.isAttached } ?: return@flatMapTo emptyList()
+            val layout = source.layout ?: return@flatMapTo emptyList()
             val visible = parent.localBoundingBoxOf(child, clipBounds = true).intersect(viewport)
-            if (visible.isEmpty) return@flatMap emptyList()
+            if (visible.isEmpty) return@flatMapTo emptyList()
             visibleTextLines(layout).mapNotNull { line ->
                 val points = listOf(line.topLeft, line.topRight, line.bottomLeft, line.bottomRight)
                     .map { parent.localPositionOf(child, it) }
@@ -203,11 +264,13 @@ internal class ComposeGrainRegistry {
             }
         }
         val nativeMasks = bounds.values.mapNotNull { source ->
-            val child = source.coordinates?.takeIf { it.isAttached } ?: return@mapNotNull null
+            val child = source.placement.coordinates?.takeIf { it.isAttached } ?: return@mapNotNull null
             val visible = parent.localBoundingBoxOf(child, clipBounds = true).intersect(viewport)
             if (visible.isEmpty) null else GrainBounds.of(visible)
         }
-        return ResolvedComposeGrain(width, height, resolved, masks + nativeMasks)
+        masks.addAll(nativeMasks)
+        strip?.append(parent, resolved, masks)
+        return ResolvedComposeGrain(width, height, resolved, masks)
     }
 }
 

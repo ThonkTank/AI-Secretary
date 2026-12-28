@@ -10,18 +10,18 @@ import de.thonktank.autosecretary.presentation.today.TodayActionSink;
 
 /** Android labels and dispatch for the same row in a gesture, accessibility action or menu. */
 public final class TaskHeaderActions {
-    public final SwipeHeader.Action right;
-    public final SwipeHeader.Action left;
+    public final SheetAction right;
+    public final SheetAction left;
 
     public TaskHeaderActions(Context context, TimelineTaskUiModel row, boolean expanded, TodayActionSink sink) {
         var step = row.singleFlowAction;
         right = step == null ? bind(row.swipeRight(expanded), sink)
-                : new SwipeHeader.Action(FocusStepRowView.label(step),
-                        () -> FocusStepRowView.emitExecution(context, step, sink));
+                : new SheetAction(StepActionDispatch.label(step),
+                        () -> StepActionDispatch.emit(context, step, sink));
         left = bind(row.swipeLeft(), sink);
     }
 
-    private static SwipeHeader.Action bind(TodayAction action, TodayActionSink sink) {
+    private static SheetAction bind(TodayAction action, TodayActionSink sink) {
         if (action == null) return null;
         int label;
         if (action instanceof TodayAction.RequestClose) label = R.string.condition_met;
@@ -30,7 +30,7 @@ public final class TaskHeaderActions {
         else if (action instanceof TodayAction.SelectTask) label = R.string.swipe_open_steps;
         else if (action instanceof TodayAction.Tomorrow) label = R.string.swipe_tomorrow;
         else throw new IllegalArgumentException("Unknown task swipe: " + action);
-        return new SwipeHeader.Action(label, () -> sink.emit(action));
+        return new SheetAction(label, () -> sink.emit(action));
     }
 
     public static RewardAnchorKey rewardAnchor(TimelineTaskUiModel row) {

@@ -24,6 +24,7 @@ public final class TimelineTaskUiModel {
     public final int done;
     public final int total;
     public final StepExecutionUiAction singleFlowAction;
+    public final boolean canStartFlow;
 
     TimelineTaskUiModel(FocusTaskUiModel detail, TaskSlot displaySlot, String softTime) {
         actionTarget = detail.actionTarget;
@@ -40,6 +41,10 @@ public final class TimelineTaskUiModel {
         chains = detail.chains;
         boolean flow = actionTarget.item.isFlowTaskSheet();
         singleFlowAction = flow ? singleAction(detail) : null;
+        canStartFlow = flow && detail.steps.stream().anyMatch(step -> switch (step.activeAction.kind) {
+            case START_FLOW_CANDIDATE, START_FLOW_CANDIDATE_WITH_DELAY -> true;
+            default -> false;
+        });
         // A sole collection lives in the chain strip, so it has no separate step row.
         total = flow && detail.steps.isEmpty() && singleFlowAction != null ? 1 : detail.vessel.total;
         done = flow ? 0 : detail.vessel.done;
