@@ -33,12 +33,12 @@ T1 · today-core/src/main/java/de/thonktank/autosecretary/presentation/tasklist/
 - B. Architekturkarte, Featurepfade und #633 erklären die typisierte Projektion. #666 betrifft die isolierte Vorschau und den Vergleich.
 - C. DashboardProjectionTest 85–137 schützt u. a. Reihenfolge und Cache. TaskListProjectionTest unter app/src/test prüft Filter und Vorlagen ohne Android-Import. Zuordnung zu today-core und Abdeckung von taskCount bei ALL prüfen. Statische Sichtung, keine Testausführung.
 
-T2 · app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListStateOwner.java. Auswahl, Ansicht, Sortierung und Filter.
+T2 · app/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListStateOwner.java. Tagesmodell, Auswahl, Filter und gespeicherter Zustand → TodayUiModel an TodayCoordinator, Filter und Sortierung an TaskManagementViewModel, Sicherung in SavedStateHandle. Q2, V1/V3, Y4.
 - A. Z. 62–76 normalisiert ACTIVE beim Wechsel auf aktive Aufgaben wiederholt. TaskListFilter.withStatus kopiert den Filter. Einmalige Normalisierung prüfen, kein gemessener Engpass.
 - B. #642 und Architekturkarte erklären die geteilte Nutzung durch TodayViewModel und TaskManagementViewModel. Legacy-Wochentag vor Überschreiben des alten Checkpoints lesen.
 - C. PresentationStateRobolectricTest 1368–1524 und 1601–1634 prüft unter anderem verzögertes Laden, Wiederherstellung und Auswahl. Statische Prüfung.
 
-Gesamtkette einschließlich Laden, DB, Projektion, beider Darstellungen, Aktionen und Rückweg bleibt offen.
+Ketten über K-Y1, K-V1–K-V3, K-Q1 und K-L1–K-L3 erfasst. Kettenprüfung in Phase 3 nach den Blättern.
 
 ## Ausgangsmessung am 320ac00d
 
@@ -520,3 +520,84 @@ Q, L, X relativ zu app/src mit J und K wie oben.
 **K-X2 Maserung.** Header oder Karte → X5/X6 → X8 request → Cache oder X7 im Worker → View.post → Generation und Schlüssel prüfen → invalidateGrain → Canvas.
 
 **K-X3 Prüfungen.** X10 → DashboardRenderer.render oder WidgetRemoteViewsFactory.create().apply → awaitIdleForTest und Hauptthread → Bitmap → X11 → Bericht und Testergebnis. X13 definitions.create → In-Memory-Room → refreshDatabase → Aufgabe in Heute und Verwaltung.
+
+### AA · App-Build, Ressourcen, Hilfen und Geräteprüfungen (81)
+
+Relativ zu app/src mit J und K wie oben, außer AA1. Sterne ersetzen Zeichen im selben Verzeichnis.
+
+- AA1 (3) `app/{build.gradle.kts,proguard-debug.pro,proguard-release.pro}`. Modell, Releasevertrag, Signierung, Varianten → APKs, BuildConfig, Testassets. N, Room, CI.
+- AA2 (5) `{androidTest,debug,cardBenchmark}/AndroidManifest.xml androidTest/AndroidManifest-upgrade.xml debug/res/`. Variante → Runner, Zielpaket, Test-Activities, Diagnoseprovider. AA1, AA14–AA16.
+- AA3 (5) `main/AndroidManifest.xml main/res/{drawable/ic_launcher_foreground.xml,drawable/ic_timer_notification.xml,mipmap-anydpi/,xml/update_file_paths.xml}`. Systemereignis → Activities, Receiver, Widget oder APK-URI. F1, Timer, UpdateInstaller.
+- AA4 (3) `main/J/{BundleValues,Utf16,ValidationIssue}`. Titel, Entwurf, Validierung → zeichensicherer Text, Bundle-Rückweg, Fehler je Seite und Schritt. E4–E7.
+- AA5 (1) `main/J/EmptyStateView`. Palette und Platzhalterstatus → Leeransicht, Hinzufügen-Aktion nur ohne Platzhalter sichtbar. X3, AA11. Produktiver Aufrufer unbestätigt.
+- AA6 (1) `main/J/UiCommand`. Aktion und ID → Gleichheitsschlüssel und Belohnungsanker. E2, V1, Q2/Q9.
+- AA7 (4) `main/J/presentation/{AndroidUiTextProvider,UiTextProvider,StepTextFormatter} test/J/presentation/StepTextFormatterTest`. Menge, Notiz, Ressourcen → lokalisierter Schritttext. E11, W2.
+- AA8 (10) `main/res/drawable-nodpi/ main/res/drawable/{ic_drag_handle,ic_expand_less,ic_expand_more,journal_*,nav_*,template_edit}.xml`. Bild- und Symbolressourcen → Hintergrund, Navigation und Bearbeitungszeichen. Dashboard, Editor.
+- AA9 (16) `main/res/{layout/,drawable/widget_*.xml,xml/task_widget_info.xml,xml-v31/}`. Launchergröße und Modell → vier Widgetlayouts, Schrittzeilen und Aktionen. F14/F15.
+- AA10 (7) `main/res/{font/,raw/}`. Schriften und Lizenzen → Typografie und vor Ressourcenbereinigung geschützte Lizenztexte. X1, AA1.
+- AA11 (6) `main/res/values/{colors,dimens,ids,strings,styles,task_sheet}.xml`. Ressourcen-ID → Texte, Maße, Stil, View- und Aktionskennungen. AA5–AA10, Aufgabenblatt.
+- AA12 (3) `main/J/DiagnosticBootstrap androidTest/J/{EarlyDiagnosticInstrumentation,DiagnosticProbeInstrumentation}`. Protokoll 1 → geschützter Prozessstart, SQLite-Lesebericht. S1, AA13.
+- AA13 (5) `androidTest/assets/ androidTest/J/{DiagnosticFixtureInstrumentation,DiagnosticFixtures,NormalDiagnosticRecoveryInstrumentation} debug/J/DiagnosticWitnessProvider`. Isoliertes Emulatorschema → Testdaten, Ereignisnachweise, Wiederanlaufprüfung. WorkManager, Timer.
+- AA14 (3) `androidTest/J/{UpgradeExpectationInstrumentationTest,UpgradePersistenceProbe,UpgradeProbeInstrumentation}`. Installationsphase und Fixture → DB-, Einstellungs- und Fortsetzungsprüfung. H10, Q10.
+- AA15 (5) `{debug,release}/J/PresentationTrace test/J/PresentationTraceTest androidTest/J/{PresentationAwaiter,PresentationAwaiterTest}`. Debug-Ereignis oder Frame → Bedingungsprüfung oder Fehlerbericht. Release ohne Aufzeichnung. F3, AA16.
+- AA16 (2) `androidTest/K/Native*.kt`. Selektor → sichtbare Zielgrenzen, einmaliger Klick oder Fehler. UI Automator, AA15.
+- AA17 (2) `test/J/{ArchitectureBoundaryTest,DependencyBoundaryRobolectricTest}`. Quellen, Einstellungen, Debug-Container → Grenzprüfungen. Editorprimitiven, S13, Updates.
+
+**K-AA1 Produktion.** Editor → AA4 → E2 → K-E2. Widgetabschluss → Q10 → completeOccurrence → R3/R8 → Invalidierung → F14 → AA7/AA9 → Launcher.
+
+**K-AA2 Diagnose.** AA12 vor Application und Providern → Geschäftsstart blockiert → SQLite OPEN_READONLY → Status-Bundle. Ohne unterstützten Vertrag unsupported ohne Lesen. AA13 prüft getrennt Datenbestand, Worker-Retry und normalen Neustart.
+
+**K-AA3 Upgrade.** CI17 → AA14 seed → K-AA2 → install -r → K-AA2 → verify mit F3, Schema, Zeilen und Einstellungen. current_upgrade_clock.py wechselt zum Folgetag. Bei resume vor COMPLETE die Flowzweig-IDs lesen → Q10 → Abschluss, Timerabbau und Buchungen prüfen. Bei retry IDs und Buchungen abgleichen.
+
+### CI · Infrastruktur und Build ab Wurzel (67)
+
+- CI1 (10) `.gitignore .java-version {build,settings}.gradle.kts gradle.properties gradlew gradlew.bat gradle/`. Checkout → Gradle 9.4.1, JDK 21, Modulgraph, Classpath-Prüfung und lokale Ausschlüsse. Alle Module, CI6.
+- CI2 (1) `.github/workflows/inspect.yml`. Diagnosebranch mit Ziel-SHA und Suchbegriffen → Git-Treffer, Debug-Kompilierung, Room-Schemaartefakt. CI1, S7–S10.
+- CI3 (2) `.github/workflows/verify.yml scripts/release/test_workflow_contract.py`. PR oder Main-Push → Prüfjobs, Artefakte, PR-Status oder Veröffentlichung. CI4–CI12, CI14–CI17.
+- CI4 (4) `scripts/ci/{change_scope,reuse_pr_verification,test_change_scope,test_reuse_pr_verification}.py`. Diff, Git-Baum und PR-Läufe → Profil, Soak-, Release- und Wiederverwendungsentscheidung. CI3/CI5/CI6.
+- CI5 (2) `scripts/ci/{verification_gate,test_verification_gate}.py`. Profil und Jobresultate → Freigabe oder Fehler pro Stufe. CI3/CI4.
+- CI6 (2) `scripts/ci/check-changes.sh scripts/ci/test_quality_runners.py`. Profil → Python-Verträge, JVM-Tests oder Lint, APK-Build und Größenprüfungen. CI1/CI3, CI7–CI9.
+- CI7 (4) `scripts/assistant/ scripts/ci/{check-assistant-apk,test_assistant_model}.py`. N1 und Cache oder Download → geprüftes Modellasset und APK-Budgetprüfung. AA1, CI6/CI3.
+- CI8 (5) `scripts/ci/golden-review.gradle.kts scripts/ci/{golden_review,test_golden_review,test_golden_review_gradle,test_golden_risk_register}.py`. Testbilder, Risikoregister und JUnit → HTML-Bericht, lokal explizit akzeptierte Referenzbilder. CI6, X11.
+- CI9 (3) `scripts/ci/verify-instrumentation-identity.sh scripts/ci/{instrumentation_manifest,test_instrumentation_manifest}.py`. APK-Manifeste → Prüfung von Zielpaket und Runnern. CI3/CI6/CI12.
+- CI10 (6) `.github/workflows/instrumentation-soak.yml scripts/ci/{prepare-preview-sdk-tools,run-instrumentation-soak}.sh scripts/ci/{emulator_clock,native_instrumentation_clock,test_native_instrumentation_clock}.py`. API und Testauswahl → kontrollierte Emulatorzeit, bei Soak fünf saubere Gestenläufe. CI11/CI17.
+- CI11 (4) `scripts/ci/run-instrumentation.sh scripts/ci/{instrumentation_results,test_instrumentation_inventory,test_instrumentation_runner}.py`. Android-Testinventar oder Auswahl → Geräteausführung, Ergebnisabgleich, JSON und Fehlerdiagnostik. CI10/CI12, androidTest.
+- CI12 (2) `scripts/ci/{run-diagnostic-lifecycle,test_diagnostic_lifecycle}.py`. Diagnose-Fixture und Geräteereignisse → Nachweise für Prozess, Abbruch und Wiederanlauf. CI9/CI11/CI16, AA12/AA13.
+- CI13 (4) `.github/workflows/card-benchmark.yml scripts/benchmark/`. Beide Renderer-Reihenfolgen → B2 bedient L12 → Start- und Interaktionsmessungen, Traces, Vergleichsbericht.
+- CI14 (3) `release/release.properties scripts/release/{release_tool,test_release_tool}.py`. Historie und Commit → Versionsplan, Tag- und Metadatenprüfung. CI3/CI15/CI16.
+- CI15 (2) `scripts/release/{verify_apk,test_verify_apk}.py`. APK und Sollidentität → Signatur- und Paketprüfung. CI3/CI14.
+- CI16 (7) `release/{current-smoke/scenario,upgrade-baseline}.json scripts/release/{current_upgrade_smoke,room_schema,test_current_upgrade_smoke,upgrade_fixture_tool,upgrade_scenario}.py`. Baseline, aktuelle Veröffentlichung und Room-Schemata → gebundene Quell-APKs, Seed- und Erwartungsdaten. CI14/CI17, AA1.
+- CI17 (6) `scripts/ci/run-upgrade-test.sh scripts/ci/{current_upgrade_clock,test_current_upgrade_clock,test_upgrade_runner}.py scripts/release/{diagnostic_probe,test_diagnostic_probe}.py`. Signierte APKs und Fixture → Neuinstallations-, Diagnose- und Upgrade-Ergebnis. CI3/CI10/CI16, AA14.
+
+**K-CI1 Prüfung.** PR → CI4 → CI6 je Profil. Android-Prüfung und optionaler Gesten-Soak hängen unabhängig an release_scope und nutzen CI10/CI11 → Ergebnisse gegen Inventar → CI5 → PR-Status.
+
+**K-CI2 Release.** Main → CI14 → CI16 → signierter Build → CI7/CI9/CI15 → CI17 → AA14 seed schreibt SQLite und Preferences → Nur-Lese-Diagnose → adb install -r → Diagnose → verify prüft migrierte Zeilen und Preferences nach App-Start → CI5 → CI3 lädt APK und Metadaten hoch, lädt sie zur Prüfung erneut herunter und veröffentlicht.
+
+### DO · Dokumentation und Arbeitsunterlagen ab Wurzel (80)
+
+Historische Entwürfe und abgelöste Entscheidungen sind Prüfbestand ohne Vorgabewirkung.
+
+- DO1 (5) `{README,AGENTS}.md docs/produktziele.md docs/architecture/{README,architecture-map}.md`. Nutzeraufgabe oder Änderung → Produktzusagen, Besitzer, Einstiegstests und Repositoryregeln. DO12/DO13/DO17.
+- DO2 (4) `docs/architecture/adr-0{20,22}-* docs/implementation/{compose-task-card-prototype,tagesliste-compose}.md`. Modulgrenzen und isolierte Vorschau → Vergleich der Karten und Tageslisten. Y, L10–L12, B.
+- DO3 (8) `docs/architecture/adr-0{02,03,04,11,12,19,26}-* docs/implementation/today-placement-actions.md`. Fälligkeit, Fokus und Aktion → Reihenfolge, Tageszustand und Widgetumfang. Y, Q, L, W.
+- DO4 (5) `docs/architecture/adr-0{01,10,24,25}-* docs/mobile-ui/jahresringe.html`. Schrittmenge und Termin → Buchung, Gegenbuchung, Combo und Darstellung. M, R, L6.
+- DO5 (3) `docs/architecture/adr-0{17,21}-* docs/architecture/all-tasks-characterization.md`. Platzierung und Archiv → Verwaltungsaktionen und Bildzustände. V, T2.
+- DO6 (4) `docs/architecture/adr-0{14,18,31}-* docs/architecture/wood-grain-benchmark.md`. Zeile, Platz und Geometrie → Fokusdarstellung und Messverfahren. L4, X5–X9.
+- DO7 (6) `docs/architecture/adr-0{15,16,32,39,40,41}-*`. Schrittdetail, Ist-Menge und Dauer → Notiz, Ergebnis, Timer und Satzpause. E13, L5, Q, Z.
+- DO8 (4) `docs/architecture/adr-0{33,34,36}-* docs/architecture/flow-sheet-chain-vessels.md`. Ablaufdefinition und Fortschritt → parallele Zweige, Monitor und Gefäße. G, I, O, DO14.
+- DO9 (6) `docs/architecture/adr-0{06,07,08,09,13,23}-*`. Optionen und Updatequelle → Prüfung, Fehler und Installer. A1–A8, F, DO13.
+- DO10 (1) `docs/assistant.md`. Lokale Eingabe → Vorschau, Bestätigung und Speicherung. H, N, S12.
+- DO11 (3) `docs/architecture/adr-0{35,38}-* docs/implementation/orphan-flow-recovery.md`. Altinstallation und Start → Archivbestand und aggregierte Diagnose. G7, S1–S6.
+- DO12 (3) `docs/architecture/adr-0{37,42}-* docs/architecture/teststrategie.md`. Änderungsumfang → Prüfprofil und Nachweise. CI4, DO13.
+- DO13 (4) `CHANGELOG.md docs/architecture/adr-005-* docs/{releasing,signing-and-recovery}.md`. Kandidat und Vorversionen → Signatur, Upgradeprüfung und Veröffentlichungsbeleg. CI14–CI17.
+- DO14 (2) `docs/reference/flow-editor/`. Historischer HTML-Entwurf → Kachelbeispiele. DO8, I.
+- DO15 (11) `docs/reference/homescreen/`. Zehn PNG und Legende → Tages- und Widgetvergleich. X10, W.
+- DO16 (3) `docs/reference/task-editor/`. Zwei Kontaktblätter und Freigabe → visuelle Prüffälle. E16, X11.
+- DO17 (4) `docs/refactor/{README,STATUS,ANALYSIS,COMPONENTS}.md`. Basisbaum und Befunde → Blattregister und Wiederaufnahme. DO1/DO18.
+- DO18 (4) `docs/refactor/{PLANNING,TARGET,PACKAGES,IMPLEMENTATION}.md`. Spätere Arbeitsphasen → Ziel- und Paketunterlagen. DO17.
+
+**K-DO1 Chat.** DO10 → H7/H8 → Vorschau bereits über K-H2 in Room. Erst nach Bestätigung Aufgabenänderung über K-H3/K-R1 → Room → StateFlow.
+
+**K-DO2 Referenzen.** DO16 → E16 → Android-Goldens und Diffs. Designreferenzen getrennt, keine Baseline-Aktualisierung durch CI.
+
+**K-DO3 Upgrade.** DO12/DO13 → Neuinstallation und signiertes Upgrade ab 0.2.226/Schema 36 sowie letztem stabilen Offline-Release → Archivinhalt erhalten, G7 protokolliert nur Anzahlen → Freigabe nach Nachweis.
