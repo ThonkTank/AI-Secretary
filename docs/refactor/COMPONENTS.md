@@ -1604,15 +1604,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### E2 · Laden und Speichern
 
-- A. TaskEditorViewModel 212–219, 350–356 setzt intern closed und veröffentlicht über publishRequests 378–390. Ein identischer offener Fehler oder FLOW-Auftrag kann die Schlange unverändert lassen (PendingRequests 30–34). Der StateFlow kann bis zur Quittung loading zeigen. Ladeende und Anfragen gemeinsam zu veröffentlichen vermeidet den Zwischenstand (V1).
+- A. TaskEditorViewModel 212–219, 350–356 setzt intern closed und veröffentlicht über publishRequests 378–390. Ein identischer offener Fehler oder FLOW-Auftrag kann die Schlange unverändert lassen (PendingRequests 30–34). Der StateFlow kann bis zur Quittung loading zeigen. Beim Wiederherstellungsfehler 142–144 wird dagegen auch bei gleicher Schlange veröffentlicht. Ladeende und Anfragen gemeinsam zu veröffentlichen vermeidet den Zwischenstand (V1).
 - B. 56740c3f führte den Rückblick ein. produktziele.md 46–49 beschreibt ihn als stabil. Das ViewModel 119–131 lädt ihn beim Wiederherstellen neu. Ein Hinweis auf diese Grenze erklärt Änderungen trotz gleichem Entwurf.
 - C. TaskEditorSaveBoundaryRobolectricTest 39–108 schützt Commit trotz Tagesfehler, TaskEditorFeatureRobolectricTest 64–87 die Historienabfrage. In PresentationStateRobolectricTest 1010–1027 vor Quittung dieselbe fehlende Aufgabe erneut öffnen, geschlossenen Zustand und genau eine Meldung prüfen.
 
 ### E3 · Rückmeldungen und Ablaufübergabe
 
 - A. TaskEditorRequest 23–34, TaskEditorViewModel 218 und TaskEditorRequestHost 30–40. FLOW erzwingt und vergleicht den Platzhalter „Ablauf bearbeiten“, obwohl allein die Aufgaben-ID den Start bestimmt. ID-Vergleich für FLOW würde die Bündelung vom Text lösen. Kein abweichender Text im regulären Start belegt.
-- B. 36604a9b trennte die Editoren, ADR-036 148–159 (9486a251) datiert den Wegfall der Konversion. TaskEditorRequest.notice 19–21 hat im ViewModel keinen Erzeuger mehr. Gespeicherte Hinweise bleiben über den Adapter 16–24 lesbar.
-- C. PresentationStateRobolectricTest 1010–1027 prüft Fehler-ID und Quittung, FlowProductEditorInstrumentationTest 140–168 reguläres Öffnen. Doppeltes show derselben ID und Quittung bei Dialogabbruch (Host 28–40) bleiben offen.
+- B. 36604a9b trennte die Editoren. af4241d5 erzeugte beim Wiederherstellen noch TaskEditorRequest.notice (19–21). 2eb24974 entfernte den Aufruf, 9486a251 korrigierte ADR-036 148–159. Gespeicherte Hinweise bleiben über den Adapter 16–24 lesbar.
+- C. PresentationStateRobolectricTest 1010–1027 prüft Fehler-ID und Quittung, FlowProductEditorInstrumentationTest 140–168 reguläres Öffnen. Doppeltes show bei offenem Dialog und einmalige Quittung bei Abbruch getrennt prüfen. Beim FLOW-Start setzt die synchrone Quittung die Sperre sofort zurück (Host 28–45).
 
 ### E4 · Entwurfszustand und Navigation
 
@@ -1634,7 +1634,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### E7 · Änderungen und Rücknahme
 
-- A. TaskEditorEdits 41–60 merkt sich die Tippgruppe auch ohne Undo-Eintrag. Bei bestehendem Titel „Lesen“ → „Lesen “ → „Lesen X“ ist das Leerzeichen semantisch gleich (TaskDraftSnapshot 19, 55), das X schon gruppiert. Die Gruppe erst mit dem ersten Eintrag zu beginnen würde Undo erhalten. Verhalten vor Änderungen klären.
+- A. TaskEditorEdits 41–60 merkt sich die Tippgruppe auch ohne Undo-Eintrag. Bei bestehendem Titel „Lesen“ → „Lesen “ → „Lesen X“ ist das Leerzeichen semantisch gleich (TaskDraftSnapshot 19, 55, TaskTitle.normalize 9–10), das X schon gruppiert. Die Gruppe erst mit dem ersten Eintrag zu beginnen würde Undo erhalten. Verhalten vor Änderungen klären.
 - B. 56740c3f ergänzte das Blatt. produktziele.md 40–44 nennt bis zu 40 Änderungen. Die Gruppierung pro Textfeld in TaskEditorEdits 41–60 erklärt die Zähleinheit. Im Produkttext präzisieren.
 - C. TaskEditorActionJourneyTest 75–77 umgeht den Stapel. TaskEditorSheetTest 22–40, 55–77 prüft Verschieben und Stapelerfassung. Im gleichen JVM-Aufbau die Titelserie, canUndo und Rückkehr zur Basis prüfen.
 
@@ -1642,19 +1642,19 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. EditorSessionCodec 16–23 kopiert den gesamten Puffer für CRC32 und Rückgabe. Prüfsumme beim Schreiben mitführen spart die erste Kopie. I9 nutzt denselben Codec (FlowSessionCodec 9–13). Byteformat erhalten.
 - B. Seit c59098b9 trennt der Editor Entwurf und Activity-Zustand. architecture-map.md 118–120 nennt den Sitzungsadapter. TaskEditorSessionStore 28–33 erhöht schon beim Lesen die Revision, TaskEditorViewModel 95–106 prüft vorher den Beleg. Verweis klärt die Reihenfolge.
-- C. TaskEditorHostRestorationTest 21–69 schützt über 1 MiB bei unter 16 KiB Hostdaten, TaskEditorSessionStoreTest 37–52 sperrt den Vorbesitzer. Die 480 Einzeltexte bleiben kurz. Ein Text über 65.535 Bytes mit einzelnem UTF-16-Surrogat im Store-Test erkennt Kürzung oder Ersetzung (Codec 46–51) ohne zweiten Activity-Aufbau.
+- C. TaskEditorHostRestorationTest 21–69 schützt über 1 MiB bei unter 16 KiB Hostdaten, TaskEditorSessionStoreTest 37–52 sperrt den Vorbesitzer. Die 480 Einzeltexte bleiben kurz. Eine Notiz mit 65.536 ASCII-Zeichen und einzelnem UTF-16-Surrogat im Store-Test erkennt Kürzung oder Ersetzung (Codec 46–51) ohne zweiten Activity-Aufbau.
 
 ### E9 · Eingaben und Seiten
 
 - A. TaskEditorComposePages 324–351 leitet den Eingabemodus aus der Dauer ab. Nach 45 Minuten lässt „Minuten…“ den Festwert stehen (TaskEditorStateReducer 132, 289–290). Beim Leeren liefert TaskEditorComposeInputs 133–134 null und das Feld verschwindet. Ein getrennter Eingabemodus würde das Verhalten ändern.
 - B. Seit 56740c3f öffnet TaskEditorComposeScreen 104–120 bestehende Aufgaben im TaskSheet (71–73). Der Löschzweig im Assistenten 338–343 ist auf diesem Weg unerreichbar. docs/reference/task-editor/README.md 5–8 als historischen Bildstand einordnen, architecture-map.md 130 stimmt.
-- C. CompactComposeContractsRobolectricTest 99–112 wählt 45. Dort anschließend „Minuten…“ wählen, leeren und 150 in Einzelschritten eingeben. So fallen fehlender Wechsel und Rücksprung bei 15 auf. TaskEditorComposeInstrumentationTest 223–237 prüft Löschen im Blatt.
+- C. CompactComposeContractsRobolectricTest 99–112 wählt 45. Drei unabhängige Fälle prüfen. Ab 45 „Minuten…“ wählen, ein sichtbares Freifeld leeren, einen Freiwert direkt durch 1 → 15 → 150 ersetzen. So fallen fehlender Wechsel und Rücksprung bei 15 auf. TaskEditorComposeInstrumentationTest 223–237 prüft Löschen im Blatt.
 
 ### E10 · Konfliktwahl
 
 - A. TaskEditorConflictScreen 42–59 zeigt beide Fassungen über TaskEditorTextFormatter 83–110. „dd.MM.“ (strings.xml 310) macht bei gleichem Tag und Monat verschiedene Fristjahre ununterscheidbar, obwohl TaskDefinitionMerge 64–65 → TaskDefinition 115–120 das ganze Datum vergleicht. Eine Änderung der Anzeige bleibt ausgeklammert.
 - B. Seit bb8dc8e3 trennt TaskEditorConflict 30–49, 52–77 die neue Basis current von beiden zusammengeführten Varianten und der Teilwahl (EditorUiState 165–168). architecture-map.md 124–128 passt. stored enthält auch unstrittige eigene Änderungen (TaskDefinitionMerge 42–46).
-- C. TaskEditorWriteOwnershipTest 147–168 prüft unzulässige Kombinationen im Kern, PresentationStateRobolectricTest 832–870 Teilwahl und erneute Konkurrenz. TaskEditorComposeInstrumentationTest 45–62 zählt beim Titel nur den Speicherauftrag. Zwei sonst gleiche Fristen verschiedener Jahre im Formatter-Test 37–55 decken die Verwechslung ohne Gerät auf.
+- C. TaskEditorWriteOwnershipTest 147–168 prüft unzulässige Kombinationen im Kern, PresentationStateRobolectricTest 832–870 Teilwahl und erneute Konkurrenz. TaskEditorComposeInstrumentationTest 45–62 prüft beide Titel, Sperre und Auftragszahl. FlowProductEditorInstrumentationTest 115–127 prüft gemischte Titel- und Notizwahl bis Room. Zwei sonst gleiche Fristen verschiedener Jahre im Formatter-Test 37–55 decken die Verwechslung ohne Gerät auf.
 
 ### E11 · Editor-Texte
 
@@ -1666,7 +1666,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. TaskWeek 53–60 zählt je Schritt und Tag die Auswahl, SheetWeek 87–93 berechnet sie für die Zellen erneut. Eine gemeinsame Tagesmaske je Zeile spart die zweite Kalenderprüfung.
 - B. 56740c3f bündelte Blatt und Rückblick. produktziele.md 40–49 trennt Vorschau und abgeschlossene Wochen. TaskEditorViewModel 119–131, 225–230, 251–260 lädt beim Öffnen und bei Wiederherstellung neu (E2).
-- C. TaskEditorSheetTest 103–139 prüft Termine, Phasen und Rückblickzahlen. Der Gerätetest prüft in 117 nur die Überschrift, TaskEditorComposeHarnessActivity 111 liefert keine Historie. Vertauschte Zeiträume in SheetHistory 22–25, 48–52 blieben grün.
+- C. TaskEditorSheetTest 103–139 prüft Termine, Phasen und Rückblickzahlen. Zum Rückblick sucht TaskEditorComposeInstrumentationTest 117 nur das Tag der klickbaren Zeile (SheetHistory 31–36). TaskEditorComposeHarnessActivity 111 liefert keine Historie. Unterschiedliche Zahlen für eine und vier Wochen und Wechsel in beide Richtungen würden vertauschte Zeiträume in SheetHistory 22–25, 48–52 erkennen.
 
 ### E13 · Einzelner Schritt
 
