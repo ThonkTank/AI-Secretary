@@ -767,3 +767,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. FlowGraphExecution 235–238 kopiert alle Schritte vor jedem neuen Laufstand in eine Liste. FlowGraphRun 33–59 iteriert sie nur und baut einen eigenen unveränderlichen Index. `Collection<Step>` und steps.values() könnten diese Zwischenkopie sparen. Reihenfolge, Prüfungen und defensive Kopie der Bindungen erhalten.
 - B. architecture-map.md 105–108, FlowGraphRunRecord 6–30 und FlowResourceState 3–9 trennen Lauf, Platz und Belegung. Seit f123be9c genügt in FlowGraphRun 124–132 die Kontrolle direkter Nachfolger dank Vorgängerprüfung 55–59. Das spart einen Teilgraphen.
 - C. FlowGraphExecutionTest 24–44 senkt beim Rücksprung alreadyPaidTau und setzt zugleich collected zurück. Jede Sperre in FlowRunTransition 24 könnte einzeln entfallen. Zwei getrennte JVM-Fälle würden beide Fehler unterscheiden. GraphPersistenceContractTest 172–184 schützt den Room-Rollback bei konkurrierender Zahlung.
+
+### M13 · Combo und Rücknahme
+
+- A. ComboProgress 39–50 begrenzt Änderung und Rücknahme zweimal auf 0 bis Integer.MAX_VALUE. Eine gemeinsame Begrenzung mit long verhindert abweichende Regeln. Keine Negation im int. Tatsächlich angewandtes Delta und Buchungsdatum erhalten (RewardAccounting 88–95, 191–195).
+- B. ADR-024 47–48 beschreibt seit b3fa628a die Benutzerregel pauschal. Der explizite Bedingungsabschluss nutzt den Standardgewinn 2 (ComboPolicy 5, 20–22, RewardAccounting 202–204, RewardCalculator 18). Ein Verweis auf ADR-010 104–105 verhindert falsche Angleichung.
+- C. ComboRulesTest 15–27, 47–52, ComboDecayRoomTest 138–171 und XpComboRobolectricTest 301–324, 369–409 schützen unter anderem Nullgrenze, Tagesbelege, XP-Überlauf und normales Undo. Eine JVM-Probe ab MAX_VALUE−1 mit +2, angewandt +1 und Rücknahme samt Datum würde die obere Combo-Grenze sichern.
+
+### M14 · Buchungen und Quittungen
+
+- A. RewardAccounting 142–159, 191–195 erzeugt beim Sammelabschluss pro Buchung eine Quittung samt Listenkopie und Summierung (RewardReceipt 17–46), um nur die Buchung weiterzureichen. Direkte Sammlung spart Zwischenobjekte. Reihenfolge, Nullfälle, Einzelquittungen und zielbezogene Summen erhalten (OccurrenceCompletionService 90–99).
+- B. ADR-010 90–96, 107–111 beschreibt Vollauswertung und zwei Abfragen. a2bacbb43b reduzierte auf eine Abfrage plus eigene Buchungen, aabc8552af ersetzte die Vollauswertung durch Salden (RewardLedger 9–31, 47–57, RoomRewardRepository 207–232). Ein Verweis auf den aktuellen Test verhindert falsche Prüfvorgaben. #641 berührt die ADR.
+- C. XpComboRobolectricTest 341–366, 515–529 sichert Abfragezahl, Buchungszahl, gemeinsame ID und Kopf-XP. Eine JVM-Probe zu RewardReceipt 23–27, 38–46 könnte fehlende Ablehnung gemischter IDs und irrtümlich mitgezählte Gefäß-Kombopunkte erkennen.
+
+### M15 · Tageskarten
+
+- A. TodayQueue 152–154 kopiert für zurückgestellte Schritte die ganze Liste und filtert sie. DashboardTask 32–45 kopiert das Ergebnis erneut. Einmaliges Filtern in eine intern erzeugte, unveränderlich veröffentlichte Liste spart die Zwischenkopie. Externe Eingaben weiter defensiv kopieren und Original für „Alle“ bewahren.
+- B. 2557303a trennte offene Karten und Netto-XP im Verlauf. DashboardRow 7–13, 25–43 und LoadDashboard 104–118 ordnen bei Gleichstand nach Katalograng, die sichtbare Tagesfolge nach Identität (TodayQueue 265–280, today-placement-actions.md 46–53). Unterschiedliche Endkriterien erklären und erhalten. Die UI überspringt Archivzeilen ohne Ausführung (DashboardProjection 68–72).
+- C. DashboardRewardProjectionTest 108–154 zählt Formatierungen und prüft sieben von acht sichtbaren Schritten, TodayPlacementRoomTest 589–619 die volle XP-Basis. Ein JVM-Fall für nachträgliche Listenänderung, unverändertes Original und leere gefilterte Routine samt Salden und Rückstand würde die Kopiergrenze schützen.
