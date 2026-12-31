@@ -1013,3 +1013,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. RewardLedgerTest 20–26, 35–47 benötigt aus ReferenceLedger.completion 64–70 nur Saldo und afterSteps (RewardLedger 17–21, 48–57). Leere Schritt- und Tageskarten für diese Fälle sparen Aufbau und Kopien. Die unabhängige Vollauswertung für den Room-Vergleich erhalten.
 - B. aabc8552af verlagerte die Vollhistorie nach testFixtures. RewardLedgerTest 50–102 prüft vorwiegend diese Referenz. In teststrategie.md 51–63 auf StepExecutionReadTest 368–401 verweisen, damit der Vergleich mit den echten Room-Salden und Originalen (RewardDao 68–85, 140–162) auffindbar ist.
 - C. ComboRulesTest 15–44 und RewardBreakdownTest 10–21 schützen Schwellen und Rundung. RewardLedgerTest 46–47 ändert bei Teilernte Ziel und Art zugleich, 107–108 setzt beide Besitzer gleich. Ein VESSEL-Storno und eine STEP_EARNED mit getrennter Herkunft und wirksamem Besitzer würden auf der JVM fehlende Artprüfung und falsche Besitzerwahl in RewardLedger 52–54 aufdecken.
+
+### D16 · Aufgabenart und Graphkanten
+
+- A. In FlowTileGraphTest 47–52 schließt der exakte Mengenvergleich s bereits aus. Set.of wie in Zeile 122 vereinfacht den Aufbau. Die zweite Traversierung (FlowTileGraph 135–146) im Test kann entfallen.
+- B. 06cd96b8 führte Aufgabenart und Kacheltests ein. f65f04cd korrigierte die gemeinsame Fortsetzung. ADR-036 25, 30–37 und 64–68 stimmt mit TaskKind 3–4 und FlowTileGraphTest 55–81 überein.
+- C. FlowTaskKindTest 21–35 lässt withPriority(HIGH) und withPlanningProgress aus (Task 102–119). Beide passen in die JVM-Prüfschleife. FlowTileGraphTest 104–112 erkennt bei AFTER eine verbliebene Direktkante a→b über die topologische Reihenfolge allein nicht. Ein Vergleich der Kantenmengen würde sie erkennen.
+
+### D17 · Graphlauf und Schrittidentität
+
+- A. FlowGraphExecutionTest 311–319 baut edited nur für den Vergleich zweier Testwerte. Der Lauf erhält diese Definition nie (FlowGraphExecution 31–42, 103–113). Zweiten Graphen streichen, ursprüngliche Regel und gewählte Dauer prüfen. Echte Vorlagenänderung deckt GraphFlowRuntimePersistenceTest 1004–1026 ab.
+- B. architecture-map.md 105–108 und f123be9c passen zu FlowGraphExecutionTest 114–137 und FlowGraphRun 124–132. Nach Fristablauf kann eine Verlängerung Angebote bis zur Aktion eines direkten Nachfolgers zurückziehen. Room prüft erhaltene IDs in GraphFlowRuntimePersistenceTest 1307–1331.
+- C. FlowOccurrenceIdentityTest 37–40, 52–55 prüft nur BLOCKED und WAITING_RESOURCE als Ablehnungen. Ließe StepSnapshotFactory 36–42 bereits ausgeführte Schritte zu, bliebe der Test grün. Gültige WAITING_TIME- und DONE-Schritte mit Aktionszeit, Dauer und ggf. Frist vor dem assertThrows bauen (FlowGraphRun 160–169), damit der Konstruktor die Prüfung nicht versehentlich erfüllt.
