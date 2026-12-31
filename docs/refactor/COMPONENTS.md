@@ -1217,3 +1217,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. RoomIdQueries 38–50 sortiert die fertige Ergebnisliste noch in der Lesetransaktion. Die Sortierung nach runInTransaction verschieben. Das verkürzt bei eigenständigen Aufrufen die Transaktion, ohne den gemeinsamen Lesestand aufzugeben. Eine äußere Transaktion bleibt bestehen. Laufzeitgewinn unbekannt.
 - B. 0c6938c7 führte geteilte Lesezugriffe ein, 1acda6f3 Schreibgruppen innerhalb der Aufrufertransaktion. Kommentar 33 präzisieren. byId benötigt bei geordneten Listen zuerst die Filter-ID (CatalogDao 95–96). Für Mengen entfällt diese Bedingung (ExecutionStepDao 16–23, RoomExecutionStepRepository 98–103). Bindungsreserven für Timer und Planung erhalten (RoomTransactionRunner 44–46, RoomOccurrenceRepository 135–138).
 - C. UseCaseRobolectricTest 317–334 prüft zwei Abfragen und globale Zeitfensterfolge bei doppelter ID. TodayPlacementRoomTest 393–419 prüft Unicode ohne Gruppengrenze. Im bestehenden Room-Aufbau tasksFor mit 998 fehlenden ASCII-IDs und zwei vorhandenen IDs U+E000 und U+10000 lesen (RoomCatalogRepository 111–112). Diese Reihenfolge über beide Gruppen erkennt den Ersatz von compareText 53–62 durch Java-Stringordnung.
+
+### S1 · Datenbank öffnen
+
+- A. DatabaseFactory 12–21 ist final und zustandslos. AppContainer 86–99, 161 reicht die Instanz durch zwei Konstruktoren für einen Aufruf. Statisches create spart Objekt und Parameter. Gemeinsamen builder mit Diagnosesperre, Migrationen und Testdateien erhalten.
+- B. DatabaseContract 3–5 liefert nur die Zielversion für AppDatabase 54–55. Den Kommentar zur Upgradegrenze auf upgrade-baseline.json 2–6 und DatabaseFactory 22–23 verweisen lassen (2eb24974, releasing.md 209–226). Das trennt die Zuständigkeiten beim Versionswechsel.
+- C. CurrentUpgradeSmokeRoomTest 74–83, 112–138 prüft das Archiv, erkennt aber keinen fehlenden onOpen-Bericht (DatabaseFactory 24–28). Beim Wiederöffnen nur neue ShadowLog-Einträge für MigrationRecovery auf genau eine Meldung zu 24/flow_run_steps mit Anzahl 1 ohne Nutzdaten prüfen (scenario.json 1049–1060, G7).
+
+### S2 · Buchungszuordnung 36 → 37
+
+- A. RewardLedgerMigration 23–33 nutzt dieselbe Quelle für Kopie und zwei EXCEPT-Vergleiche. Trotz dreifachem Join beibehalten. Zeilenzahlen allein übersehen vertauschte Werte.
+- B. Seit 4be59995 unterscheiden sich Herkunft und löschwirksamer Besitzer (13–22, 34–41, RewardBookingEntity 11–26). ADR-010 45–66 erklärt auch getrennte Altstornos und fehlende Originale. Keine weitere Dokumentation nötig.
+- C. CurrentUpgradeSmokeRoomTest 144–200, 230–293 prüft Kopie, Altfehler und Löschfolgen. 504–532 erzwingt den Abbruch erst nach dem Umbau. Mit ungültigem wirksamem Fremdschlüssel in einer 36er Testkopie auch Ablehnung vor dem Tabellenwechsel und Quellerhalt prüfen (28–37). Je nach FK-Modus kann schon das INSERT scheitern.
+
+### S3 · Schrittpositionen 37 → 38
+
+- A. StepPositionMigration 33–57 sammelt Änderungen vor dem Schreiben und nutzt StepPositionCompaction 12–21. Pro Tabelle ein vorbereitetes UPDATE mit neu gebundenen Werten spart wiederholte Vorbereitung und Argumentarrays. Laufzeitgewinn ungemessen.
+- B. dcfd2d2e, ADR-040 115–116 und today-placement-actions.md 35–44 erklären Datenreparatur und späteres Undo. S8/S9 unterscheiden sich nur in der Version. Keine weitere Dokumentation nötig.
+- C. CurrentUpgradeSmokeRoomTest 547–635 prüft beide Startversionen, Ausschlüsse und Wiederöffnung. Der positive Normalfall nutzt SCHEDULED (scenario.json 187–194). Eine offene CONDITION-Gruppe mit Positionen 2, 4 → 0, 1 im selben Aufbau erkennt den Verlust des zweiten zulässigen Typs in StepPositionMigration 26.
