@@ -1769,3 +1769,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. FlowTileEditorInstrumentationTest 44–58 wartet in allen neun Fällen auf „Waschen“. 61, 113, 251 ersetzen diesen Entwurf. FlowTileEditorHarnessActivity 40–45, 64–78 hält je Generation ein ViewModel (FlowEditorHostRestorationTest 91–97). Direkter Start mit dem benötigten Entwurf spart drei zusätzliche Sitzungen und das Warten auf „Waschen“. Fokus und Fensterstabilität am Zielentwurf weiter prüfen.
 - B. #356 erklärt Fokus- und Fensterwarten, #490 die Beschränkung auf API 37.0. Test 22 („every matrix API“) überzeichnet die Abdeckung (change_scope.py 15, teststrategie.md 47).
 - C. Test 73–105, 182–264, 267–311 prüft Graph, Abbruch, Undo und rohe Wartezeiteingabe nach recreate. 93, 101, 137–146 schreiben nur PNGs. recreate kann dasselbe ViewModel behalten. Erst FlowEditorHostRestorationTest 17–25, 48–87 belegt neuen Besitzer nach Parcel und 100 Undo-Schritte. Kein nachgewiesener Prozessneustart auf Gerät.
+
+### Q1 · Tagesdaten lesen
+
+- A. TodayContentReader 40–57 bindet das Datum vor dem Lesen. DashboardPresenter 22–26 liest dafür, CalendarRepository 102–113, 135–153 für den aktuellen Tag. Wechselt der Tag dazwischen, kann TodayViewModel 581–586 alte Aufgaben und neue Termine verbinden. Eine gemeinsame Tagesprüfung wie in CurrentDayPreparation 55–60 könnte das erkennen.
+- B. 380212a5 bündelte Signale vor der Vorbereitung. architecture-map.md 91–103 beschreibt die getrennten Prüfungen zutreffend. „latest“ in TodayContentReader 11–14 bezieht sich auf eingetroffene Signale (LatestReadPipeline 68–78), keine Garantie über Mitternacht.
+- C. TodayContentReaderTest 34–67, 134–175 wechselt den Tag während der Vorbereitung oder vor dem Signal. Ohne Threads im Dashboard-Lambda den Tag wechseln und Termin mit neuem Datum liefern. Dann Termin und Content.date abgleichen.
+
+### Q2 · Tageszustand veröffentlichen
+
+- A. TodayViewModel 193–194, 505–511, 553–559 übernimmt Snapshots erst nach Freigabe der Sperre von RewardEffectQueue 12–23. Quittiert die UI A, nachdem der Worker [A,B] erzeugt hat, kann [A,B] nach [B] erscheinen. Ein gemeinsamer kritischer Abschnitt für Änderung und Veröffentlichung könnte erneute Anzeige verhindern (MainActivity 408–419). Die Buchung bleibt unberührt.
+- B. e22b01cd bündelte Schreibbefehle, 44f866fc typisierte Eingaben. today-placement-actions.md 20–23 begrenzt die Serialisierung auf Aktionen. TodayViewModel 181 verspricht mehr, als actionLock 184 für Worker 507 und direkte Dialogaufrufe 310–316 leistet. Präzisierung macht die Sperrgrenze sichtbar.
+- C. TodayActionIntegrationRobolectricTest 125–180, 1446–1448, 1547–1554 nutzt einen direkten Worker. PresentationStateRobolectricTest 1070–1099 prüft Reihenfolge schrittweise. Bei überlappender Quittung A und Einreihung B im StateFlow ausschließlich B als Endstand prüfen.
+
+### Q3 · Aufträge an die Tagesansicht
+
+- A. TodayRequest 89–96 bündelt Menüs nach taskId. PendingRequests 30–34 verwirft so das zweite Menü einer anderen Ausführung derselben Aufgabe. TodayDialogHost 82–99 ermittelt Gesten jedoch je item.key(). Derselbe Zielschlüssel beim Einreihen würde diese Aktionen trennen. Gleichzeitige Menüeingaben über die Oberfläche nicht belegt.
+- B. Seit 75fdaf62 liest der Host Gesten über den Ausführungsschlüssel. TodayRequestSavedStateAdapter 50–70 erklärt den Ausschluss alter untypisierter Menüs. Der Rückfall auf Vorkommen für andere Anfragen bleibt davon getrennt.
+- C. TodayRequestSavedStateAdapterTest 75–93 speichert Listen direkt, PresentationStateRobolectricTest 1194–1207 öffnet zweimal dasselbe Ziel. Im JVM-Test zwei Menüs derselben Aufgabe für verschiedene Vorkommen und ein Duplikat über enqueue schicken. Derzeit bleibt nur das erste Ziel.
