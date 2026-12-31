@@ -1700,7 +1700,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### I1 · Einstieg in den Ablaufeditor
 
-- A. FlowSetupActivity 39–51, 61–76 bündelt Speichern und Abbruch. Zurück bestätigt auf Seite 1, Abbrechen schließt direkt (FlowTileEditorScreen 59). MainActivity 349 und TaskEditorRequestHost 31–32 starten ohne Ergebnisauswertung. Den Rückgabevertrag trotz dieser Aufrufer erhalten.
+- A. FlowSetupActivity 39–51, 61–76 bündelt Speichern und Abbruch. Bei canDiscard und geschlossenem Formular fragt System-Zurück auf Seite 1 nach, Abbrechen beendet direkt (FlowTileEditorScreen 59, FlowTileBoard 93 fängt Gesten und Auswahl ab). MainActivity 349 und TaskEditorRequestHost 31–32 starten ohne Ergebnisauswertung. Den Rückgabevertrag trotz dieser Aufrufer erhalten.
 - B. 36604a9b erklärt getrennte Wege, 3edab9a8 das Löschen erst nach finish. FlowProductEditorInstrumentationTest 41–130 prüft auch normale Aufgaben und Konflikte, unter Flow schwer auffindbar (E5–E12).
 - C. 140–192, 195–246 prüft über Gerät und Room ID, Wartezeit, Abbruch und Zuordnung. Kein Beleg für RESULT_OK samt TASK_ID, Weckauftrag oder System-Zurück. FlowEditorHostRestorationTest 17–30 nutzt nur den Testhost.
 
@@ -1708,7 +1708,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. FlowEditorDraft 88–90, 135–140 sucht beim Umordnen pro ID linear. Ein lokaler ID-Index ermöglicht lineare Zuordnung statt quadratischer Suche. Prüfung der identischen ID-Menge erhalten.
 - B. 3edab9a8 verlagerte Sitzungen in Dateien. FlowSessionCodec 143–149 nutzt weiterhin Draft 214–262 und FlowEditorCapacities 67–119. ADR-036 74–80 betrifft weggefallene Inline-Bundles. Die Bundle-Leser für Dateien bleiben erforderlich.
-- C. FlowEditorDraftTest 42–64 schützt gültiges Parcel, FlowEditorSessionStoreTest 272–282 eine beschädigte Datei. Bei lesbarem Bundle mit ungültiger Ressource verwirft FlowEditorCapacities 100–118 auch intakte Zuordnungen still. Gemischten Fall getrennt prüfen.
+- C. FlowEditorDraftTest 42–64 schützt gültiges Parcel, FlowEditorSessionStoreTest 272–282 eine beschädigte Datei. Bei lesbarem Bundle mit ungültiger Ressource verwirft FlowEditorCapacities 100–118 auch intakte Zuordnungen still. Gemischten Fall mit leerem Ressourcenschlüssel prüfen (FlowGraphEdit 65–69). Kein realer Dateischaden belegt.
 
 ### I3 · Formular und Anordnung
 
@@ -1726,13 +1726,13 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. FlowTileLayout 25, 74, 119 sucht je Schritt über alle IDs und holt pro ID eine neue unveränderliche Nachfolgeransicht (FlowTileGraph 57–60). Einmal je Suche die Nachfolger zu lesen spart Hüllen und bewahrt die Kachelreihenfolge.
 - B. f65f04cd erklärt Teilvereinigungen (Layout 40–57, ADR-036 64–70). Seit 7a677c7e zeichnet Board 212 mit FlowTileArrows 18–49 Kanten entgegen ADR-036 29 und docs/reference/flow-editor/README.md 17–20.
-- C. FlowTileLayoutTest 8–20 vergleicht nur gleiche Startzeilen und prüft explicitParents nicht. Der JVM-Fall könnte belegte Zeilenintervalle und Altgraph-Markierung absichern. I11 RenderTest 58–78 enthält keine übersprungene Zeile mit Außenpfeil (Arrows 28–37).
+- C. Der Überlappungstest in FlowTileLayoutTest 15–17 prüft nur gleiche Startzeilen. Beim Altgraph fehlt die positive Prüfung von explicitParents. Der JVM-Fall könnte belegte Zeilenintervalle und Altgraph-Markierung absichern. I11 RenderTest 58–78 enthält keine übersprungene Zeile mit Außenpfeil (Arrows 28–37).
 
 ### I6 · Kachelgesten
 
 - A. FlowTileInteraction 52, 57 → 34–35 berechnet beim Kantenziehen dieselben Spannen zweimal. Vorhandene Spannen weiterzugeben spart je Bewegung einen Layoutlauf.
-- B. f65f04cd erklärt den Bezug zum Aufsetzpunkt (164–167). Seit 7a677c7e löst die Zweigmitte JOIN aus (98–103). Der Testname in FlowTileInteractionTest 44 behauptet einen expliziten Modus entgegen 45–47 und ADR-036 40–41.
-- C. Bei vier gleich breiten benachbarten Starts A–D und separater Quelle S haben B+C und A–D dieselbe Zielmitte. 76–86, 106–114 bevorzugt bei Gleichstand die zuerst erzeugten vier. Test 26–42 hat nur ein Ziel und erkennt diese Mehrdeutigkeit nicht.
+- B. f65f04cd erklärt den Bezug zum Aufsetzpunkt (164–167). Seit 7a677c7e löst die Mitte der Zielkachel beim Zweigziehen JOIN aus (98–103). Der Testname in FlowTileInteractionTest 44 behauptet einen expliziten Modus entgegen 45–47 und ADR-036 40–41.
+- C. Im JVM-Beispiel mit vier gleich breiten benachbarten Starts A–D und separater Quelle S haben B+C und A–D dieselbe Zielmitte. 76–86, 106–114 bevorzugt bei Gleichstand die zuerst erzeugten vier. Test 26–42 hat nur ein Ziel und erkennt diese Mehrdeutigkeit nicht.
 
 ### I7 · Ablaufzustand
 
