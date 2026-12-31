@@ -1109,3 +1109,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. RoomTimerSessionStore 28, 64, 70 und RoomTransactionRunner 95 wandeln denselben festen Marker (TaskResumption 9) bei jeder Abfrage in Text um. Eine gemeinsame Stringkonstante bei TimerSessionDao 18–24 spart die Wiederholung. Bindungsreserve im Runner 45–46 erhalten.
 - B. Seit 1274834a liefert Checked (TimerSessionStore 12–24) Sitzung und Gültigkeit zusammen. architecture-map.md 62–70 passt zu TimerSessionTransitions 39–45, 84–95. Ungültige Zeilen werden für den Alarmabgleich nach Commit benötigt. RoomSetRest 28–40 nutzt den Speicher innerhalb der Satztransaktion.
 - C. TaskWritePathTest 219–238 zählt beim Wiederanlauf eine Abfrage. 485–500 prüft beim Einzelalarm nur das Ergebnis. Dort ohne voriges reconcile den vorhandenen Trace um finishIfDue legen und eine gemeinsame Leseabfrage auf Sitzung und Schritt erwarten. So fiele eine getrennte Gültigkeitsabfrage ohne weiteren Room-Aufbau auf.
+
+### Z4 · Timerverwaltung
+
+- A. TimerManager 292–301 kopiert die Sitzungen unter Sperre und sortiert sie, Snapshot 34–37 kopiert sie erneut, auch beim Sekundentakt 343–355. Die private sortierte Liste unveränderlich verpacken spart eine Kopie pro Takt. Bei Snapshot.of 48–53 die fremde Liste weiter defensiv kopieren.
+- B. architecture-map.md 62–70 beschreibt den Abgleich nach Commit (1274834a) und den weiterlaufenden Countdown bei Alarmfehler (f1a0960b). In der Einstiegstabelle 180 zusätzlich TaskWritePathTest verlinken. TimerSessionTest 13–36 prüft nur Z1. RoomTransactionRunner 108–110 meldet Änderungen nach Commit, MainActivity 113, 192 stößt Abgleich und Wiederholung an.
+- C. TaskWritePathTest 185–216 trennt ungenaue von abgewiesenen Alarmen, löst den Ablauf aber selbst über finishIfDue aus. Mit vorhandener Testuhr und synchronem Executor 893–915 bei abgewiesenem Alarm den Robolectric-Hauptlooper bis zum nächsten Takt vorziehen. FINISHED in Room und Listener bei offenem Schritt prüfen. So fällt ein ausgefallener Vordergrundtakt auf.
+
+### Z5 · Weckalarme und Wiederanlauf
+
+- A. TimerScheduler 4–5 meldet Genauigkeit, TimerPlatform 19–22 verwirft den Wert und meldet Erfolg bei ausbleibender Ausnahme an TimerManager 179–181. Nach Verwendungsprüfung void schedule erwägen. Das spart zwei Bedeutungen desselben Rückgabetyps, auch im Kartenvergleich (CardPrototypeSession 303–313). Exaktversuch und Rückfall bei entzogener Freigabe erhalten (AndroidTimerScheduler 19–32).
+- B. In 0a45f45d gab es Alarme nur mit ID. In architecture-map.md 67 „bei mitgelieferter Zielzeit“ präzisieren (TimerAlarmReceiver 18–23, TimerSessionTransitions 48–50). Manifest 37–43 und beide Receiver 17 bzw. 12–14 passen zu ADR-038 30–31. ADR-041 50–54 erklärt seit f1a0960b den Unterschied zwischen ungenauem und fehlgeschlagenem Auftrag.
+- C. TaskWritePathTest 185–190, 320–346, 893–915 nutzt einen Ersatzplaner und direkte Manageraufrufe. run-diagnostic-lifecycle.py 104–107 prüft die Receiver im Diagnosemodus. In Robolectric ohne Room dieselbe Sitzung mit neuer Frist erneut planen, genau einen Weckalarm mit neuer monotoner Frist und aktualisiertem Epoch-Extra prüfen, danach stornieren (AndroidTimerScheduler 35–50). Das erkennt veraltete Extras oder falsche Alarmidentität.
+
+### Z6 · Timermeldungen
+
+- A. TimerNotificationPublisher 32–39 und MainActivity 390–397 prüfen dieselbe Android-Version und Freigabe mit umgekehrtem Vorzeichen. Eine gemeinsame Abfrage spart die doppelte Regel. Vor Versand und Freigabeanfrage jeweils frisch prüfen. TimerPlatform 36–58 hält Abfragefehler von einer Ablehnung getrennt.
+- B. Seit 0a45f45d registriert der Publisher den Kanal bereits im Konstruktor (21–29, AppContainer 103–105). Die Fehlerisolation seit f1a0960b gilt für Einzelaufträge nach Commit (TimerManager 171–181, 242–245), wie ADR-041 50–54 beschreibt. Den Kommentar in TimerPlatform 7 darauf eingrenzen.
+- C. TaskWritePathTest 286–303, 800–836 prüft einmaligen Versand für Dauer und Pause, entfernt beide Meldungen aber selbst. Im vorhandenen Robolectric-Test zusätzlich nach reset das Verschwinden der Meldung prüfen. So fällt ein unterlassenes dismiss auf (TimerManager 167–176, TimerNotificationPublisher 62–64).
