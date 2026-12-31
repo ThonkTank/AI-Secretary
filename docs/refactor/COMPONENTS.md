@@ -827,3 +827,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. StepEditRepository 16–26 und RoomStepEditRepository 35–38 reichen die ganze Vorlage weiter. RemoveTodayStep 28–35 braucht nur beide IDs und Schutzmerkmale. Eine schmalere Abfrage (StepEditDao 39–52) würde die Validierung in TaskEntityMapper 81–86 und TaskStepTemplate 24–27 umgehen. Bis zum Nachweis gleichen Fehlerverhaltens beibehalten.
 - B. Seit e4b137b9 beschreiben ADR-040 59–80 und today-placement-actions.md 26–34 denselben Auftrag samt Beleg und Wiederholung. Ein Verweis auf den ADR spart Doppelpflege. Die getrennten Reihenfolgen beim Entfernen bleiben im Positionsvertrag 35–44 (dcfd2d2e).
 - C. TodayActionIntegrationRobolectricTest 1022–1040 schützt das Entfernen bei done. StepQuickEditRobolectricTest 175–191 prüft Timer beim Bearbeiten. Im Timerfall zusätzlich beim Löschen PROTECTED und unveränderte Vorlage, Ausführung und Sitzung prüfen. So fällt fehlender Timerschutz ohne weiteren DB-Aufbau auf.
+
+### U8 · Fälligkeiten und Tagesplanung
+
+- A. DueDatePlanner 112–120 erzeugt selbst ohne Vorlagen je Termin eine Liste samt Hülle, bei COLLAPSE zweimal (OccurrencePlanner 75–89). Eine unveränderliche leere Liste spart diese Objekte. Seit 53d2d15e begrenzt der erneute Durchlauf den Speicherbedarf. Schrittlose Termine und datierte Pflichten erhalten.
+- B. OccurrenceReader 26–27 verschweigt die seit 05dda3b9 entscheidende Speicherreihenfolge bei Gleichstand. Ein Hinweis auf OccurrenceDao 100–118 und OccurrenceRollover 50–58 schützt davor, durch Umsortieren die falsche Ausführung als verpasst zu markieren (UseCaseRobolectricTest 713–729).
+- C. DuePlanningTest 17–35 und UseCaseRobolectricTest 793–804 prüfen Restzahl und fehlenden Anker getrennt. Ein JVM-Fall mit erschöpfter Restzahl, fehlendem Anker und fehlschlagendem Vorlagenabruf würde unnötiges Laden oder Ablehnen erkennen (DueDatePlanner 25–28, 86–89, 104–105).
+
+### U9 · Übertrag und Schrittkopien
+
+- A. OccurrencePlanner 128–131 übergibt die Herkunft separat an StepSnapshotFactory 26–33. RoomExecutionStepRepository 79–87 gruppiert nach occurrenceId (OccurrenceStep 196–201). source.occurrenceId spart den Parameter und verhindert widersprüchliche Angaben. Unmittelbaren Vorgänger, Satzwerte, Combo- und Lauf-ID erhalten.
+- B. a7561b52 ergänzte das Anhängen bei Wiedervorlage (ADR-003 21–25, OccurrenceRollover 61–69). ADR-003 62–64 kündigt die Speicherung der Herkunft noch an. Ein Verweis auf TaskEntityMapper 108–126 klärt, dass beide Richtungen bestehen.
+- C. CompletionRoomTest 316–336 prüft einmaligen Übertrag, FlowOccurrenceIdentityTest 23–35 Satzwert und Lauf-ID. Ein zweiter Übertrag im JVM-Test könnte erkennen, wenn statt des direkten Vorgängers die erste Ausführung als Herkunft stehen bleibt.
