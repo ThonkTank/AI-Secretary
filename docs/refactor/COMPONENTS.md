@@ -170,12 +170,12 @@ Unter core-domain/src gilt M = main/J, T = test/J, F = testFixtures/J und d = do
 - D1 (1) `core-domain/build.gradle.kts`. Java 17, JUnit 4 und Fixtures → Bibliothek und Tests für app, API für today-core.
 - D2 (7) `M/{Clock,MomentSource,ZoneIdProvider,SystemClock,SystemMomentSource,SystemZoneIdProvider}`, `F/testing/MidnightClock`. Systemzeit und Zone → lokaler Tag, Uhrzeit bzw. EpochMillis für U1/U21 und Tageswechseltests.
 - D3 (1) `M/d/transaction/TransactionRunner`. Operation und IDs → atomarer Rückgabewert und Erfassung betroffener Ausführungen für RoomTransactionRunner und Timer.
-- D4 (3) `M/ScheduleCalculator`, `T/ScheduleCalculatorTest`, `T/d/usecase/DuePlanningTest`. Kalender, Anker und Grenzen → Fälligkeiten und zulässige Schritte für U3/U8/U9.
+- D4 (3) `M/ScheduleCalculator`, `T/ScheduleCalculatorTest`, `T/d/usecase/DuePlanningTest`. Kalender, Anker und Grenzen → Fälligkeiten und zulässige Schritte für U3/U8/U9 und E12.
 - D5 (5) `M/d/schedule/{DefinitionOrder,MoveScheduleEntry,ScheduleMoveRequest,ScheduleMoveResult}`, `T/d/schedule/MoveScheduleEntryTest`. Definition oder Ziel → Einträge und Ränge offener Ausführungen oder Ablehnung über U3/U5.
 - D6 (2) `T/DomainModelTest`, `T/d/usecase/LoadTaskCatalogTest`. Titel, Schritte, Slots und Katalogdaten → geprüfte Modellgrenzen und Sortierung bei M4/U2.
 - D7 (2) `M/d/schedule/ScheduleProjector`, `T/CompletionArchitectureTest`. Offene Ausführungen und letzte Ernte → Archivstatus und Historie bei unverändertem Planungstermin in U16. Test prüft auch Zustandswechsel und Belohnungen.
 - D8 (8) `M/d/steps/{OpenStepOrder,StepMoveRequest,StepSwapRequest,StepTransferPlan,StepTransferResult,TemplatePlacement,TransferTaskSteps}`, `T/d/steps/TransferTaskStepsTest`. Verschieben/Tauschen und offene Reihenfolgen → Vorlagen, Ausführungsschritte, Konten und Buchungszuordnungen oder Ablehnung über U6.
-- D9 (1) `M/d/steps/StepPositionCompaction`. Sortierte Positionen → zu verdichtende Indizes, bei Mehrdeutigkeit keine Änderungen. StepPositionMigration 37→38 und RoomExecutionStepRepository.
+- D9 (1) `M/d/steps/StepPositionCompaction`. Sortierte Positionen → zu verdichtende Indizes, bei Mehrdeutigkeit keine Änderungen. StepPositionMigration 37→38, RoomStepTemplateRepository und RoomExecutionStepRepository.
 - D10 (5) `M/d/today/{DayResumptions,TaskResumption,TodayMove,TodayQueue}`, `T/d/today/TodayQueueTest`. Tagesdaten, ausgeblendete Einträge, Rückkehr und Anker → vollständige und sichtbare Reihenfolge, Platzierungen und ggf. Wiedervorlage für U11–U13.
 - D11 (1) `M/d/today/TodayAgenda`. Sichtbare Aufgaben, Flow-Angebote und Schritte → Tagesliste oder Fokus mit Folgetitel und nächster Frist über U11/U12/U23.
 - D12 (4) `M/d/today/{TodayStepMoveResult,TodayStepOrder,TodayStepPositionUpdate}`, `T/d/today/TodayStepOrderTest`. Ausführung, offene Schritte und Ziel → Status, Reihenfolge und Positionsänderungen bei festen erledigten Plätzen für U13/U14.
@@ -946,16 +946,34 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. ScheduleCalculator 40–44, 59–65 berechnet dasselbe Wochentagsbit zweimal. Nach der Prüfung auf die leere Maske genügt in der Suche appliesOn(mask, candidate). Die Ausnahme für Aufgaben und die freie Tageswahl für Schritte bleiben erhalten.
 - B. Seit ff427041 bleibt der Schrittanker bei Änderungen erhalten (TaskCalendar 14–15, 50–52, produktziele.md 41–43). Auch E12 hängt daran. TaskWeek 27–30, 55–59 nutzt dieselbe Schrittregel wie DueDatePlanner 35–37, 114–119.
-- C. ScheduleCalculatorTest 30–35 prüft den Wechsel von Sonntag auf Mittwoch, DuePlanningTest 17–35 tägliche Termine. Ein JVM-Fall nur mit Montag als Wochentag prüft firstDue am Montag und nextDue genau sieben Tage später. Er erkennt einen übersprungenen Starttag oder eine zu kurze Suche (ScheduleCalculator 22–23, 36–38, 61).
+- C. ScheduleCalculatorTest 30–35 prüft den Wechsel von Sonntag auf Mittwoch, DuePlanningTest 17–35 tägliche Termine. Als zusätzlichen JVM-Fall nur Montag zulassen und prüfen, ob firstDue am Montag und nextDue genau sieben Tage später liegen. Das erkennt einen übersprungenen Starttag oder eine zu kurze Suche (ScheduleCalculator 22–23, 36–38, 61).
 
 ### D5 · Planplätze und offene Ränge
 
 - A. MoveScheduleEntry 47–56 lädt und sortiert vor der Aktivitätsprüfung bis zu zwei vollständige Slots (CatalogDao 113–114, TaskSchedule 31–49). findTask unmittelbar nach der Eintragsprüfung spart bei inaktiven Aufgaben diese Abfragen und den Indexaufbau. Vorrang vor der Duplikatprüfung erhalten.
 - B. Seit 4849dd1c liegt die Quellwahl in der Verschiebetransaktion. Bei null gilt die erste Platzierung nach Slotrang (MoveScheduleEntry 35–42, TaskSchedule 22–25, 40–49, MoveScheduleEntryTest 88–101). Ein Hinweis an moveToEnd erklärt den Unterschied zur expliziten Eintrags-ID. DefinitionOrder 12–16, 39–53 dokumentiert die getrennte Stapelverarbeitung in TaskDefinitions 138–154, 175 bereits.
-- C. MoveScheduleEntryTest 39–119 und TaskManagementFeatureRobolectricTest 80–105, 181–215 schützen Auswahl, Duplikat, Zielkonflikt und Rollback. Im JVM-Test je eine archivierte und eine bedingungserledigte Aufgabe mit bereits beplantem Ziel verschieben. REJECTED_INACTIVE_TASK, leere readSlots und written prüfen (144–145, 193–206, 218–220). Das erkennt vertauschte Ablehnungen und unnötige Slotabfragen ohne Room-Aufbau.
+- C. MoveScheduleEntryTest 39–119 und TaskManagementFeatureRobolectricTest 80–105, 181–215 schützen Auswahl, Duplikat, Zielkonflikt und Rollback. Im JVM-Test je eine archivierte und eine bedingungserledigte Aufgabe mit bereits beplantem Ziel verschieben. REJECTED_INACTIVE_TASK und leere written prüfen, nach Vorziehen der Aktivitätsprüfung auch leere readSlots (144–145, 193–206, 218–220). Das erkennt vertauschte Ablehnungen und unnötige Slotabfragen ohne Room-Aufbau.
 
 ### D6 · Modellgrenzen und Katalog
 
 - A. DomainModelTest 146–157 mischt leeren Titel, fehlenden Wochentag und Schrittmengen. Die ersten beiden Fälle passen zu 27–39 und 108–119. Nach geprüfter Regel gruppieren, damit Fehlschläge leichter zuzuordnen sind.
 - B. f96b8b08 führte RepetitionProgressTest ein. D14 prüft dort 14–52 Grenz- und Altwerte direkt, DomainModelTest 121–144 zusätzlich über OccurrenceStep (M9) samt Abschluss. Diese Unterscheidung erklärt die Überschneidung. teststrategie.md 57–61 nennt den schnellen JVM-Einstieg.
 - C. LoadTaskCatalogTest 15–41 schützt die Sortierung unveränderlicher Eingaben und verwirft Einzel- und Vollabfragen. Snapshot ignoriert IDs und liefert weder Schritte noch Plätze. Falsche IDs oder ausgelassene Nebenabfragen in LoadTaskCatalog 45–58 blieben grün. Ein JVM-Fall mit geprüften IDs und je einer zugeordneten Vorlage und Platzierung schließt die Lücke. TaskCatalogScaleTest 29–66 prüft seit #401 den Vollkatalog.
+
+### D7 · Abschlussprojektion
+
+- A. ScheduleProjector 15–20 prüft viermal dasselbe Erntedatum. Ein lokales hasHarvest verdeutlicht, wann das Datumspaar und der Abschlussmerker aus M1 erhalten bleiben. U16/CompletionBatch 82–89 lädt den Stand gebündelt aus R3 und schreibt über R1.
+- B. Architekturkarte 91–95 erklärt den Erhalt der Historie nach Löschungen. Seit 94d098f7 vergleicht CatalogDao 31–37 alle fünf Abschlussfelder nullsicher. Ein zweiter Änderungsvergleich im Projektor würde diese Regel duplizieren.
+- C. CompletionArchitectureTest 126–143 setzt Fälligkeit und Abschluss beide auf TODAY. Eine Übernahme des Abschlussdatums bliebe dort unbemerkt, Room schreibt den Kalender ohnehin nicht. Im JVM-Test auf morgen planen und nach Abschluss und Undo prüfen. CompletionRoomTest 194–236 schützt Schreibzahl und Archivwechsel. Für ONCE mit Ernte und weiterer offener Ausführung die Archivierung separat ausschließen (ScheduleProjector 15–16).
+
+### D8 · Übertragung offener Schritte
+
+- A. StepTransferPlan 97–104, 146–149, 172–174 validiert Positionen als Listenindizes, sucht den gefundenen Schritt beim Entfernen aus der Kopie erneut. remaining.remove(step.position) spart je betroffener Quelle die zweite lineare Suche.
+- B. ADR-017 53–61 beschreibt die seit f79a9bed begrenzte Nachsortierung korrekt, nennt aber alte Klassen und Repositories. Auf architecture-map 164 und TransferTaskSteps 15–25, 65–79 verweisen. So bleiben U6 und die getrennten Schreibwege R6/R8 auffindbar.
+- C. TransferTaskStepsTest 61–76 prüft den vollständigen Abbruch bei Slotkonflikt, V9 726–744 nur fehlerhafte Vorlagenränge. In einem reinen Plantest eine Lücke in offenen Schritten und eine doppelte Schritt-ID über zwei Ausführungen prüfen. Damit fällt der Wegfall von validOrders vor der Indexnutzung ohne Room-Aufbau auf.
+
+### D9 · Schrittpositionen
+
+- A. StepPositionCompaction 12–21 verwirft bei negativen oder nicht streng steigenden Positionen alle vorgemerkten Änderungen. Diese Regel für S3, R2 und R4 behalten. RoomExecutionStepRepository 149–155 kann die bestätigten Indizes wie RoomStepTemplateRepository 69–72 direkt schreiben. Das spart eine zweite Liste und ein Objekt je Änderung.
+- B. today-placement-actions.md 35–44 und #525 (dcfd2d2e) erklären getrennte Reihenfolgen nach Entfernen, Migration 37→38 und Verdichtung geschlossener Historie erst bei Undo. R2 als direkten Nutzer neben StepPositionMigration 55–57 und R4 ergänzt.
+- C. CurrentUpgradeSmokeRoomTest 547–635, 674–779 schützt Altgruppen, Wiederöffnung und Undo, TodayActionIntegrationRobolectricTest 902–927, 999–1017 Löschung und Rollback. Endwerte zeigen unnötige Schreibzugriffe nicht. Ein JVM-Test [0,2,4] → [1,2], [0,2,2] → [] prüft unveränderte Präfixe und vollständigen Abbruch ohne Room.
