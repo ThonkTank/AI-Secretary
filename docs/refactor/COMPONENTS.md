@@ -1697,3 +1697,75 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. StepQuickEditorGoldenRobolectricTest 42–44, 87–95 schreibt sieben Aufnahmen doppelt. Seit 54de4527 liefert GoldenAssertions 91–99 bereits die Ist-PNG. Deren Wiederverwendung spart sieben Kompressionen und Schreibvorgänge.
 - B. d850d596 ersetzte dunkle Notiz und Neuanlage durch CompactComposeContractsRobolectricTest 147–195. Dieser prüft Eingabe und Speichern, keinen Farbkontrast. Das Register 69–75 passt zur verbliebenen Auswahl.
 - C. Sieben PNG 320 × 700 dekodiert. Bei gleicher Schwelle wie E16 (Test 92–95) bestehen 7/21 Paare, auch compact-light gegen create-light (40.118/224.000, 17,91 %). Der Bytevergleich 42–44 erkennt identische Aufnahmen nur beim Bearbeiten. Dateigröße und leere Rückrufe 73, 91 belegen kein Scrollen bei 160 % (SQE-03/09). StepQuickEditInstrumentationTest 165–193, 238–256 sucht Felder bei Bedarf per Scrollen und prüft das Speichern ohne festgelegte Großschrift.
+
+### I1 · Einstieg in den Ablaufeditor
+
+- A. FlowSetupActivity 39–51, 61–76 bündelt Speichern und Abbruch. Bei canDiscard und geschlossenem Formular fragt System-Zurück auf Seite 1 nach, Abbrechen beendet direkt (FlowTileEditorScreen 59, FlowTileBoard 93 fängt Gesten und Auswahl ab). MainActivity 349 und TaskEditorRequestHost 31–32 starten ohne Ergebnisauswertung. Den Rückgabevertrag trotz dieser Aufrufer erhalten.
+- B. 36604a9b erklärt getrennte Wege, 3edab9a8 das Löschen erst nach finish. FlowProductEditorInstrumentationTest 41–130 prüft auch normale Aufgaben und Konflikte, unter Flow schwer auffindbar (E5–E12).
+- C. 140–192, 195–246 prüft über Gerät und Room ID, Wartezeit, Abbruch und Zuordnung. Kein Beleg für RESULT_OK samt TASK_ID, Weckauftrag oder System-Zurück. FlowEditorHostRestorationTest 17–30 nutzt nur den Testhost.
+
+### I2 · Entwurf und Kapazitäten
+
+- A. FlowEditorDraft 88–90, 135–140 sucht beim Umordnen pro ID linear. Ein lokaler ID-Index ermöglicht lineare Zuordnung statt quadratischer Suche. Prüfung der identischen ID-Menge erhalten.
+- B. 3edab9a8 verlagerte Sitzungen in Dateien. FlowSessionCodec 143–149 nutzt weiterhin Draft 214–262 und FlowEditorCapacities 67–119. ADR-036 74–80 betrifft weggefallene Inline-Bundles. Die Bundle-Leser für Dateien bleiben erforderlich.
+- C. FlowEditorDraftTest 42–64 schützt gültiges Parcel, FlowEditorSessionStoreTest 272–282 eine beschädigte Datei. Bei lesbarem Bundle mit ungültiger Ressource verwirft FlowEditorCapacities 100–118 auch intakte Zuordnungen still. Gemischten Fall mit leerem Ressourcenschlüssel prüfen (FlowGraphEdit 65–69). Kein realer Dateischaden belegt.
+
+### I3 · Formular und Anordnung
+
+- A. FlowStepArrangement 25, 39–47 prüft bei f Vorgängern bis zu f(f+1)/2 Teilfolgen über tileWidthProposal (FlowTileInteraction 43–46), jeweils mit Graphaufbau. Gültige Folgen wie die Zieloptionen 50–54 je Graph und Quelle zu merken spart Wiederholung.
+- B. 832ce235 erklärt typisierte Positionen. Kommentar 16 verspricht gleiche Platzierungen wie Ziehen. FlowTileInteraction 105–115 kombiniert place und after, FlowEditorForm 69–73 führt je eine Operation aus.
+- C. FlowEditorFormTest 9–40 schützt Kopie und alle drei Varianten, FlowTileEditorInstrumentationTest 108–135 zwei Spuren. FlowTileInteractionTest 26–40 vergleicht Ziehen und Breitenänderung in derselben Zeile. Mit drei Vorgängern gültige zusammenhängende Teilfolgen ohne unveränderte Auswahl prüfen.
+
+### I4 · Kachelansicht
+
+- A. FlowTileBoard 53–61, 194, 300 berechnet für jeden Schritt sämtliche möglichen Vorgänger. Nur die Auswahl braucht deren Anzahl. Für diese allein zu prüfen spart bei unberührter Kette n Durchläufe über die Spannen (FlowTileInteraction 34–40).
+- B. Seit 7a677c7e stehen Rhythmus und Anordnung im Schrittdialog (FlowTileEditorScreen 189–195). ADR-036 36–37, 44–50 beschreibt noch die frühere Trennung.
+- C. FlowTileEditorInstrumentationTest 148–181, 182–243 deckt Dialog, Touch, Maus, Undo und zugängliche Auswahl ab. Leertaste → Pfeil → Escape bzw. Enter (Board 130–142, 159–165) bleibt dort ungeprüft.
+
+### I5 · Anordnung und Kanten
+
+- A. FlowTileLayout 25, 74, 119 sucht je Schritt über alle IDs und holt pro ID eine neue unveränderliche Nachfolgeransicht (FlowTileGraph 57–60). Einmal je Suche die Nachfolger zu lesen spart Hüllen und bewahrt die Kachelreihenfolge.
+- B. f65f04cd erklärt Teilvereinigungen (Layout 40–57, ADR-036 64–70). Seit 7a677c7e zeichnet Board 212 mit FlowTileArrows 18–49 Kanten entgegen ADR-036 29 und docs/reference/flow-editor/README.md 17–20.
+- C. Der Überlappungstest in FlowTileLayoutTest 15–17 prüft nur gleiche Startzeilen. Beim Altgraph fehlt die positive Prüfung von explicitParents. Der JVM-Fall könnte belegte Zeilenintervalle und Altgraph-Markierung absichern. I11 RenderTest 58–78 enthält keine übersprungene Zeile mit Außenpfeil (Arrows 28–37).
+
+### I6 · Kachelgesten
+
+- A. FlowTileInteraction 52, 57 → 34–35 berechnet beim Kantenziehen dieselben Spannen zweimal. Vorhandene Spannen weiterzugeben spart je Bewegung einen Layoutlauf.
+- B. f65f04cd erklärt den Bezug zum Aufsetzpunkt (164–167). Seit 7a677c7e löst die Mitte der Zielkachel beim Zweigziehen JOIN aus (98–103). Der Testname in FlowTileInteractionTest 44 behauptet einen expliziten Modus entgegen 45–47 und ADR-036 40–41.
+- C. Im JVM-Beispiel mit vier gleich breiten benachbarten Starts A–D und separater Quelle S haben B+C und A–D dieselbe Zielmitte. 76–86, 106–114 bevorzugt bei Gleichstand die zuerst erzeugten vier. Test 26–42 hat nur ein Ziel und erkennt diese Mehrdeutigkeit nicht.
+
+### I7 · Ablaufzustand
+
+- A. FlowTileEditorScreen 102 → FlowSetupActivity 50–51 → FlowEditorViewModel 253–257, 270–271 prüft bei „Fertig“ einen gültigen Entwurf zweimal auf dem UI-Thread. I10 prüft im Worker erneut (ViewModel 309–312, UseCaseFlowEditorGateway 18, FlowEditorDraft 77–78). Eine UI-Prüfung spart je Bindung einen Erreichbarkeitstest (FlowEditorDraft 159–184). Harness 52 zählt nur Speicheraufrufe.
+- B. 3edab9a8 und ADR-036 74–84 erklären den Wiederanlauf. architecture-map.md 172 verweist passend auf den Persistenztest.
+- C. FlowEditorViewModelTest 121–203 schützt Rohwerte und Undo. FlowEditorPersistenceViewModelTest 44–80 simuliert Abbruch vor der Bestätigung. Der Rückweg mit bereits gesicherter savedTaskId ohne erneutes Laden oder Speichern (ViewModel 87–91) bleibt dort ungeprüft.
+
+### I8 · Gespeicherte Ablaufsitzung
+
+- A. FlowEditorViewModel 370–374 und FlowEditorSessionStore 49–53 kopieren die Historie pro Eingabe zweimal, bevor EditorCheckpointWriter 22–29 Aufträge zusammenfasst. Die Kopie am Store genügt für bis zu 100 Einträge.
+- B. Seit 3edab9a8 trennt die Sitzung Kopf und Struktur. ADR-036 74–80 entspricht dem Dateiformat und grenzt die entfallene Inline-Übernahme ab.
+- C. FlowEditorHostRestorationTest 29–88 prüft 105 Änderungen und 100 Undo-Schritte unter API 26/35. FlowEditorSessionStoreTest 172–189, 239–269, 317–348 schützt Kopie, Schreibfehler und Besitzerwechsel. Abbruch nach Revisionsschreiben vor Wechsel eines vorhandenen Kopfes bleibt offen. Beim Wiederöffnen kennt stored nur referenzierte Dateien, verwaiste Revisionen bleiben bis zum Verwerfen (Store 64–86, 117–131).
+
+### I9 · Sitzungsformat
+
+- A. FlowSessionCodec 56–59 und TaskEditorSessionStore 75–78 lesen denselben Headeraufbau samt Versionszähler. Gemeinsames Lesen in EditorSessionCodec 42–44 spart doppelte Formatpflege. Die Fachformate unterscheiden sich.
+- B. 1c566d94 brachte sechs, 832ce235 sieben weitere v1-Köpfe. FlowEditorSessionStoreTest 211–216 beschreibt die Herkunft korrekt. Alle 13 Köpfe dekodiert, zusammen 169.346 Bytes, FLSH v1, CRC32 und Dateiende jeweils gültig.
+- C. StoreTest 75–170 prüft auch drei absichtlich unbekannte Werte sowie 81.001 UTF-16-Codeeinheiten mit offenem Surrogat. Die .draft-Dateien erzeugt der aktuelle Codec (218–227). Gleichzeitige inkompatible Änderungen an Strukturleser und -schreiber (FlowSessionCodec 143–149) fallen so nicht auf.
+
+### I10 · Anbindung an Fachbefehle
+
+- A. FlowEditorGateway 3–6 und UseCaseFlowEditorGateway 13–18 trennen blockierende Aufrufe, ID-Konvertierung und Testersatz ohne eigenen Zustand. Keine weitere Schicht erforderlich.
+- B. Beide Dateien seit 06cd96b8 unverändert. architecture-map.md 171–172 nennt SaveFlowGraph und FlowEditorViewModel mit Tests. FlowSetupActivity 25–32 verbindet Laden und Speichern.
+- C. FlowProductEditorInstrumentationTest 140–191, 195–245 prüft Anlegen und Bearbeiten über Room. Wiederholung prüft der ViewModel-Test 52–79, 220–237 mit Ersatz, FlowGraphEditorPersistenceTest 410–420 direkt am Use Case. Ein Wechsel im Adapter zu execute(draft.edit()) bliebe dabei unentdeckt. SaveFlowGraph 24–26 erzeugt dann pro Aufruf eine neue UUID.
+
+### I11 · Bildvergleich der Kacheln
+
+- A. FlowTileEditorRenderTest 58–80 verwirft für beide Stapel erst einen aufgebauten Acht-Schritt-Graphen. 111–117 schreibt dasselbe Istbild doppelt (GoldenAssertions 99). Nur der gewählte Entwurf und ein Bericht sparen Aufbau und PNG-Kodierung.
+- B. #438, FlowTileEditorScreen 187–194 und beide step-Bilder zeigen auch Startintervall und Anordnung. golden-risks.tsv 7 (FL-02) nennt „nur“ drei Felder. test_golden_risk_register.py 13–30 prüft Zuordnung, Eindeutigkeit und nichtleere Texte, keine inhaltliche Übereinstimmung.
+- C. Alle fünf RGBA-PNG mit 320 × 1000 Pixeln dekodiert. RenderTest 28–42, 89–117 und GoldenAssertions 129–144, 204–208 erkennen schon ein abweichendes Pixel. Das separat gezeichnete, manuell zentrierte Dialogfenster belegt keine echte Fensterlage bei offener Tastatur (Screen 107–115).
+
+### I12 · Interaktion auf dem Gerät
+
+- A. FlowTileEditorInstrumentationTest 44–58 wartet in allen neun Fällen auf „Waschen“. 61, 113, 251 ersetzen diesen Entwurf. FlowTileEditorHarnessActivity 40–45, 64–78 hält je Generation ein ViewModel (FlowEditorHostRestorationTest 91–97). Direkter Start mit dem benötigten Entwurf spart drei zusätzliche Sitzungen und das Warten auf „Waschen“. Fokus und Fensterstabilität am Zielentwurf weiter prüfen.
+- B. #356 erklärt Fokus- und Fensterwarten, #490 die Beschränkung auf API 37.0. Test 22 („every matrix API“) überzeichnet die Abdeckung (change_scope.py 15, teststrategie.md 47).
+- C. Test 73–105, 182–264, 267–311 prüft Graph, Abbruch, Undo und rohe Wartezeiteingabe nach recreate. 93, 101, 137–146 schreiben nur PNGs. recreate kann dasselbe ViewModel behalten. Erst FlowEditorHostRestorationTest 17–25, 48–87 belegt neuen Besitzer nach Parcel und 100 Undo-Schritte. Kein nachgewiesener Prozessneustart auf Gerät.
