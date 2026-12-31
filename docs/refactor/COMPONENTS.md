@@ -1439,3 +1439,33 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. MainActivity 115, 120–132, 268–271 bindet AUTO und TASK_LIST, gleich darauf liefert AppShellViewModel 46–49 die tatsächliche Palette und das gespeicherte Ziel. Direkte Erstbindung dieser Werte spart die vorläufige Auswahl und zwei Uhrzugriffe. Kein sichtbares Flackern belegt.
 - B. #279 und ADR-026 30–42 erklären Shell und Host. Der Headerflug läuft heute nur nach Wahl „Aufgabe“ (MainActivity 342–356, TaskEditorNavigator 30–34), „Ablauf“ startet FlowSetupActivity.
 - C. PresentationStateRobolectricTest 494–513 prüft die Shell isoliert. OptionsActivityRecreationRobolectricTest 30–59 prüft den Updatefehler. Beide erkennen keine falsche Erstbindung oder doppelte Erstellungswahl nach Widget-Start und Rotation (MainActivity 331–352, 439–441).
+
+### F4 · Shell und Fußleiste
+
+- A. MainActivity 274–281 → AppShellAction 5–20 → AppShellViewModel 74–93 verpackt nur ein Ziel und entpackt es per Typprüfung. Auch ein erneuter Tipp aufs aktive Ziel speichert und veröffentlicht ein neues Objekt, worauf render 291–322 erneut bindet. Direkte Zielwahl spart den Wrapper. Vor Unterdrückung gleicher Ziele Nebenwirkungen der Bindung prüfen.
+- B. architecture-map.md 198–199 trifft die Trennung seit 10e1777e. AppShellViewModel 67–72, 105–112 liest zusätzlich den früheren Listenbereich (502995c0).
+- C. PresentationStateRobolectricTest 494–527 schützt Palette und Minutentakt, UiComponentRobolectricTest 89–110, 495–519 Altzustand und Klick. Im Klicktest MANAGEMENT binden und Auswahl von TASK_LIST prüfen (FooterNavigationView 86–91).
+
+### F5 · Editorziele
+
+- A. MainActivity 331–351 und TaskEditorNavigator 25–35 prüfen beide den offenen Entwurf und taskId == null. Einmal entscheiden spart Cast und doppelte Verzweigung. Bei Neuanlage erst Wahl oder Abbruch quittieren, damit die Wahl bei Rotation bleibt.
+- B. ADR-026 41–42 verortet den Headerflug vor AppNavigator. Seit der Typwahl (36604a9b) startet ihn der Navigator erst nach „Aufgabe“ (30–32). Das erklärt den Pfad ohne Flug bei „Ablauf“ (F3).
+- C. PresentationStateRobolectricTest 1727–1743 überspringt die Wahl, FlowProductEditorInstrumentationTest 48–54 prüft Rotation. In UiComponentRobolectricTest 217–220 zunächst abbrechen und erneut öffnen. Das erkennt einen belegten Zielplatz (AppShellViewModel 59–64) ohne Gerät.
+
+### F6 · Offene Hostanfragen
+
+- A. SavedRequests 50–75 baut eine private ArrayList auf und PendingRequests 16–17 kopiert sie erneut. Interne Übernahme spart die zweite Kopie, fremde Listen weiter schützen. Nur enqueue 30–34 bündelt gleiche Arbeit. restore erhält auch gleiche Inhalte mit verschiedenen IDs.
+- B. Seit e4166c02 teilen vier Adapter das Format, auch TodayRequestSavedStateAdapter 12–24 (Q3). teststrategie.md 17–27 belegt die Zählersicherung. Keine eigene Formatbeschreibung je Adapter nötig.
+- C. TodayRequestSavedStateAdapterTest 18–40 schützt fehlerhafte Einträge und die höchste Nummer, PresentationStateRobolectricTest 1635–1662 alte Antworten. Bei zwei gültigen Einträgen mit derselben ID nimmt find den ersten, acknowledge entfernt beide, replace ersetzt beide (PendingRequests 25–27, 37–49). Der beschädigte Speicherstand fehlt im Adaptertest. Kein regulärer Erzeuger dafür belegt.
+
+### F7 · Ereignisse verteilen
+
+- A. DashboardInvalidationRouting 26–30, 45–60 liest für jede Meldung loadedDate unter stateLock (TodayViewModel 168–170, 567–569). Nur der Minutentakt braucht es. Spätes Lesen spart Sperren vor der Bündelung, auch bei Room-Meldungen.
+- B. Seit d5b9cc55 und a18efba2 trennt die gemeinsame Quelle die Leser (architecture-map.md 97–103). OptionsInvalidationRouting 17–22 und AppAppearance 20–24 pflegen denselben Filter doppelt. Eine Definition verhindert Abweichungen. DashboardInvalidationRouting 35–42 lässt INITIAL aus.
+- C. PresentationInvalidationSourceTest 141–158 prüft stats und reward_bookings gemeinsam. combo_progress und repetition_results einzeln vor task_resumptions einspeisen. Bleibt letzteres die erste Widget-Meldung, schützt das auch die beiden weiteren Ausnahmen in PresentationInvalidationSource 222–231 ohne neuen Testaufbau.
+
+### F8 · Leseaufträge bündeln
+
+- A. DayRefresh 14–18 erzeugt bei jeder Zusammenfassung ein Objekt (LatestReadPipeline 46–51). Deckt next alle bisherigen Bedarfe, ist es bereits das Ergebnis einschließlich seiner Uhr. Bei 1.000 vor der Entnahme gebündelten gleichen DB-Signalen entfallen rechnerisch 999 Objekte.
+- B. 380212a5 bündelt je Leser bis zur Entnahme beim Vorbereiten (DayRefresh 41–53, LatestReadPipeline 41–50, 67–78). architecture-map.md 97–101 erklärt den Abbruch. Ein Verweis auf diese Grenze unterscheidet wartende von laufender Arbeit bei Heute und Widget (TodayViewModel 170–172, WidgetUpdateCoordinator 192–200).
+- C. DayRefreshTest 23–35, 51–56 gibt auch dem letzten DB-Signal eine Uhr. Reale DB-Meldungen haben keine (PresentationInvalidationSource 121–126). CLOCK → DATABASE für Heute mit Uhr null und beiden Bedarfen prüfen. Sonst bleibt der Rückgriff auf den alten Zeitpunkt statt currentDate unentdeckt (TodayContentReader 40–43).
