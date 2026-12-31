@@ -254,17 +254,17 @@ Für R, G und S relativ zu app/src gilt L = main/J/data/local, U = test/J, K = k
 - R11 (2) `L/RoomSetRest U/TaskWritePathTest`. Schritt, Pausenvorgabe → Eingabesperre oder gespeicherter Pausentimer. R4, R8, Z2, RoomTransactionRunner. Test umfasst auch Editor, Agent, Widget und Wiederherstellung.
 - R12 (1) `L/RoomIdQueries`. IDs, reservierte Parameter, DAO-Abfrage → Teilabfragen bis 999 Bindungen, bei großen Lesemengen deduplizierte IDs und ggf. nachsortierte Ergebnisse. R1–R4, R7–R10, Flow, Timer.
 
-**K-R1 Speichern.** Editor oder Agent → SaveTaskConfiguration bzw. ApplyAgentTaskChangeSet → TaskDefinitions → R1/R2 tasks, task_schedule_entries, task_steps und ggf. task_write_receipts → IDs bzw. Wiederholung aus Beleg → LoadTaskCatalog → Aufgabenliste.
+**K-R1 Speichern.** Editor oder Agent → SaveTaskConfiguration bzw. ApplyAgentTaskChangeSet → TaskDefinitions → R1/R2 tasks, task_schedule_entries, task_steps und task_write_receipts → IDs für Neuanlagen, bei Editor-Update leerer Beleg ohne Rückgabewert. Wiederholungen nutzen den Beleg. Danach Tagesvorbereitung. Separat getCatalogChanges → TaskManagementViewModel → LoadTaskCatalog → Aufgabenliste.
 
-**K-R2 Tag vorbereiten.** CurrentDayPreparation → MaterializeDueOccurrences mit vorheriger Teilabrechnung → R1/R3/R4/R7 occurrences, occurrence_steps, combo_obligations, Planungsfortschritt und ggf. Flow-Kandidaten → gesondert ApplyComboDecay R9/R8 combo_decay_events, ggf. Buchung und Konto → Flow-Aktivierung und Weckplanung → Tagesansicht.
+**K-R2 Tag vorbereiten.** CurrentDayPreparation → MaterializeDueOccurrences mit vorheriger Teilabrechnung → R1/R3/R4/R7 occurrences, occurrence_steps, combo_obligations, Planungsfortschritt, bereinigte Plätze und ggf. über U10/G2 Flow-Kandidaten → gesondert ApplyComboDecay R9/R8 combo_decay_events, ggf. Buchung und Konto → Flow-Aktivierung und Weckplanung → Tagesansicht.
 
 **K-R3 Verschieben.** MoveTodayItem → LoadTodayQueue und Flow-Blätter → R7 today_placements, today_hidden_items oder task_resumptions → Annahmestatus → LoadDashboard → Tagesansicht. MoveTodayStep ändert separat R4 occurrence_steps.position.
 
-**K-R4 Satz und Abschluss.** U14/U15 → R3/R4/R8 repetition_results, Schritt- und Ausführungsstatus, reward_bookings, combo_progress, stats, ggf. R1 Aufgabenstatus und R11 timer_sessions → nach Commit TimerManager → Ergebnis und RewardReceipt → aktualisierte Karten. Undo nutzt die Originalbuchung für die Gegenbuchung.
+**K-R4 Satz und Abschluss.** U14/U15 → R3/R4/R8 repetition_results, Schritt- und Ausführungsstatus, reward_bookings, combo_progress, stats, ggf. R1 Aufgabenstatus und über R11 und Z2/Z3 timer_sessions → bei Timeränderungen nach Commit Z4 → Ergebnis und RewardReceipt → aktualisierte Karten. Undo nutzt die Originalbuchung für die Gegenbuchung.
 
-**K-R5 Schritt ändern.** EditStep bzw. EditStepNote → R5 Zielauflösung → task_steps, occurrence_steps, ggf. flow_run_steps → neu gelesene Details. TransferTaskSteps → R6/R8 Vorlagen, offene Schritte, Konto und wirksame Buchungszuordnung → StepTransferResult → Katalog.
+**K-R5 Schritt ändern.** EditStep bzw. EditStepNote → R5 Zielauflösung → task_steps (bei reiner Notiz optional), occurrence_steps, ggf. flow_run_steps → EditStep.save meldet Aufschub auf künftige Ausführungen, EditStepNote.save hat keinen Rückgabewert. TodayStepDialogs schließt und meldet ggf. Aufschub. Details separat neu lesen. TransferTaskSteps → R6/R8 Vorlagen, offene Schritte, Konto und wirksame Buchungszuordnung → StepTransferResult → Katalog.
 
-**K-R6 Rückweg.** R1/R3/R4/R7/R8 und Graphdaten → LoadDashboard.execute → Dashboard mit Karten, XP und Historie. agenda und focus über LoadTodayQueue → TodayAgenda bzw. Focus → W1/W2.
+**K-R6 Rückweg.** R1/R3/R4/R7/R8 und Graphdaten → LoadDashboard.execute → Dashboard mit Karten, XP und Historie. Über LoadTodayQueue verzweigt der Rückweg. agenda → TodayAgenda → CurrentDayPreparation.readCurrent → AssistantDay.from für SecretaryConversation. focus → TodayAgenda.Focus → W1/W2.
 
 ### G · Ablaufdefinition und Laufzustand (24)
 
@@ -276,13 +276,13 @@ Für R, G und S relativ zu app/src gilt L = main/J/data/local, U = test/J, K = k
 - G6 (1) `U/GraphFlowRuntimePersistenceTest`. Room-Komposition, Befehle, Konkurrenz und Fehler → Zusicherungen zu Projektionen, Abfrageumfang, Rollback, Kapazität und einmaliger Vergütung. G1–G4, Dashboard, R3/R4/R8 und Timer.
 - G7 (1) `L/OrphanFlowRecovery`. DB-Öffnung → Anzahl archivierter Zeilen je Quellschema und Tabelle im Log. DatabaseFactory.onOpen, MigrationRecoveryEntity.
 
-**K-G1 Editor.** FlowEditorDraft.edit → SaveFlowGraph prüft Auftragsschlüssel, schreibt Aufgabe, Vorlagen und Kapazitäten (R1/R2/R10) → G1 aktualisiert flow_step_waits, step_transitions, step_resource_leases und flow_editor_saves in derselben Transaktion → TaskId bzw. bei Wiederholung gespeicherte ID → LoadFlowGraph → Editor.
+**K-G1 Editor.** FlowEditorDraft.edit → SaveFlowGraph prüft Auftragsschlüssel, schreibt Aufgabe, Vorlagen und Kapazitäten (R1/R2/R10) → G1 aktualisiert flow_step_waits, step_transitions, step_resource_leases und flow_editor_saves in derselben Transaktion → TaskId bzw. bei Wiederholung gespeicherte ID → FlowEditorViewModel.savedTaskId → FlowSetupActivity liefert RESULT_OK mit TASK_ID, stößt Weckplanung an, schließt und verwirft die Sitzung. LoadFlowGraph liest beim Öffnen.
 
-**K-G2 Planung.** MaterializeDueOccurrences → FlowCandidatePlan → G2 prüft Quellen in flow_candidates und step_flow_runs, ergänzt Kandidat und ggf. flow_task_sheet_placements → LoadGraphFlowSheets kombiniert fällige Starts, G3, offene Ausführungen, Kapazität und Vorschau → Dashboard/Agenda. Laufende Abläufe bleiben unabhängig vom Startdatum sichtbar.
+**K-G2 Planung.** MaterializeDueOccurrences → FlowCandidatePlan → G2 prüft Quellen in flow_candidates und step_flow_runs, ergänzt Kandidat und ggf. flow_task_sheet_placements → LoadGraphFlowSheets kombiniert fällige Starts, G3.visibleRuns, offene Ausführungen, Kapazität und Prämienvorschau fürs Dashboard. Agenda nutzt G2.flowRows, offene IDs und nächste Wartefrist ohne Vorschau. Reines Warten erzeugt keine Aktion. Laufende Abläufe bleiben unabhängig vom Startdatum sichtbar.
 
-**K-G3 Start und Abschluss.** GraphFlowRuntime prüft Kandidat, G1-Wurzel, Dauer und Kapazität → G3 schreibt step_flow_runs, flow_run_steps, flow_run_edges, flow_run_resources, G2 entfernt Kandidat → FlowOccurrences/G4 → occurrences und Schritte. Bei Abschluss ggf. G1-Dauer merken, G3-Zustandswechsel, Folgeangebote und automatische oder explizite Buchung in gemeinsamer Transaktion → Ergebnis mit Beleg und neu gelesene Anzeige.
+**K-G3 Start und Abschluss.** GraphFlowRuntime prüft Kandidat, G1-Wurzel, Dauer und Kapazität → G3 schreibt step_flow_runs, flow_run_steps, flow_run_edges, flow_run_resources, G2 entfernt Kandidat → FlowOccurrences/G4 → occurrences und Schritte. Bei Abschluss G3-Zustandswechsel, ggf. G1-Dauer merken, abrechnen und abschließen, Angebote abgleichen → Ergebnis mit ggf. leerem Beleg und neu gelesene Anzeige. Explizites collect ist eine eigene Transaktion.
 
-**K-G4 Warten.** Dialog oder FlowWakeWorker/Vordergrund → GraphFlowRuntime.adjustWait bzw. activateReady → G3 liest Lauf bzw. Aktivierungskandidaten, prüft Kapazitäten und aktualisiert Schritte und Bindungen → FlowOccurrences gleicht Angebote ab → nächste Frist, LoadFlowRuns/Dashboard → aktualisierte Kette. G5/G6 prüfen den Rückweg.
+**K-G4 Warten.** Dialog → GraphFlowRuntime.adjustWait oder FlowWakeWorker/Vordergrund → CurrentDayPreparation → activateReady und neu planen. G3 liest Lauf bzw. Kandidaten → U20/U21 prüfen Kapazität → G3 speichert Schritte und Bindungen → FlowOccurrences gleicht Angebote ab. Getrennte Lesewege über LoadFlowRuns und Dashboard. G5 versorgt FlowChainStripViewTest, G6 prüft die Laufzeit.
 
 ### S · Datenbank, Einstellungen und Änderungssignale (35)
 
@@ -293,11 +293,11 @@ P = main/J/data/preferences, O = main/K/data/observable, Q = test/K/data/observa
 - S3 (1) `L/StepPositionMigration`. 37 → 38, eindeutige Lücken bei normalen Vorlagen und geeigneten offenen Ausführungen schließen. StepPositionCompaction, S6, S8–S9.
 - S4 (1) `L/TimerBootMigration`. 38 → 39, bootCount zunächst NULL. Z1/Z3, S6, S9–S11.
 - S5 (1) `L/RoomTransactionRunner`. Verschachtelte Schreiboperationen und betroffene Timer → Ergebnis oder Rollback, nach Commit Timerabgleich. ApplicationUseCaseComposition, R11, Z4, S11.
-- S6 (1) `U/CurrentUpgradeSmokeRoomTest`. Schema und upgrade.scenarios → Produktionsöffnung, Folgetag, Wiederöffnung, Historie, Undo, Rollback und Timerprüfungen. S1–S4, S7–S10.
+- S6 (1) `U/CurrentUpgradeSmokeRoomTest`. JSON für 36–38 bzw. direkt von Room angelegte 39 und upgrade.scenarios → Produktionsöffnung, Folgetag, Wiederöffnung, Historie, Undo, Rollback und Timerprüfungen. S1–S4, S7–S10.
 - S7 (1) `E/36.json`. Generierter Ausgangsstand mit reward_assignments → Testaufbau. S2, S6.
 - S8 (1) `E/37.json`. Generierter Stand mit effectiveOccurrenceId → Testaufbau. S2/S3, S6.
 - S9 (1) `E/38.json`. Generierter Stand mit gleicher Tabellenstruktur und Identität wie 37 → Testaufbau. S3/S4, S6.
-- S10 (1) `E/39.json`. Generierter Stand mit timer_sessions.bootCount → aktueller Schemavergleich. S1/S4, S6.
+- S10 (1) `E/39.json`. Generierter Stand mit timer_sessions.bootCount → Zielversion für room_schema.py und current_upgrade_smoke.py. S1/S4, indirekt S6.
 - S11 (2) `L/TimerSession{Dao,Entity}`. Sitzung, Schritt oder Eigentümer → gespeicherte Fristen und Gültigkeit gegen Ausführungszustand. Z3, S4/S5.
 - S12 (4) `L/Agent{Dao,MessageEntity,ProposalEntity} U/AgentPersistenceRobolectricTest`. Nachricht, optionaler Vorschlag und erwarteter Entwurf → sequenzierte Historie und bedingter Statuswechsel. RoomAgentConversationStore, SecretaryConversation, S5.
 - S13 (5) `P/{DisplayPreferences,FocusStepLimit,UiPreferences,UiThemeMode} U/FocusStepLimitPreferencesTest`. Anzeige, Pause, Combo, Kalender → forest_ui, Standardwerte und Abonnements. OptionsViewModel, ComboPolicySource, S15.
@@ -306,10 +306,10 @@ P = main/J/data/preferences, O = main/K/data/observable, Q = test/K/data/observa
 - S16 (3) `U/{ExecutionDatabase,RoomRepositoryFixture,AssistantRoomFixture}`. Test-DB, Uhr, IDs → isolierte Anwendungsfälle, Testdaten und unabhängige Abfragen. Ausführungs- und Assistententests, S1/S5.
 - S17 (2) `U/{RoomTrace,RoomTraceTest}`. Room-QueryCallback → gefilterte SQL-Aufrufe, Bindungen und Abfragepläne. Repository- und Abfragetests, R1, G2.
 
-**K-S1 Start und Upgrade.** AppContainer → S1 → erforderliche S2–S4 → onOpen meldet über G7 vorhandene Archivgruppen aus migration_recovery ohne Rückschreiben → DAOs → ApplicationUseCaseComposition → Tagesvorbereitung und Dashboard. S6 prüft zusätzlich Wiederöffnung und Fehlerfall.
+**K-S1 Start und Upgrade.** AppContainer → S1 registriert Migrationen und Callback, verdrahtet DAOs und ApplicationUseCaseComposition. Erste Öffnung → erforderliche S2–S4 → onOpen meldet über G7 vorhandene Archivgruppen aus migration_recovery ohne Rückschreiben → Tagesvorbereitung und Dashboard. S6 prüft zusätzlich Wiederöffnung und Fehlerfall.
 
-**K-S2 Schritt und Pause.** TodayExecution → S5 → Schrittänderung, ggf. R11 → Z2/Z3 → S11 → vor äußerem Commit gültige Sitzungen prüfen → nach Commit TimerManager.executionCommitted → Alarme und Timerzustand. Fachänderung über S14 → PresentationInvalidationSource → DashboardInvalidationRouting → erneuter Dashboardabruf → TodayViewModel. timer_sessions selbst gehört nicht zu S14.
+**K-S2 Schritt und Pause.** TodayExecution → S5 → Schrittänderung, ggf. R11 → Z2/Z3 → S11 → vor äußerem Commit gültige Sitzungen prüfen → bei Timeränderungen nach Commit TimerManager.executionCommitted → Alarme und Timerzustand. Fachänderung über S14 → PresentationInvalidationSource → DashboardInvalidationRouting → erneuter Dashboardabruf → TodayViewModel. timer_sessions selbst gehört nicht zu S14.
 
-**K-S3 Chat.** SecretaryConversation → RoomAgentConversationStore → S12 → letzte Frage prüfen, Antwort und optionalen Vorschlag atomar einfügen → chronologische Seite bzw. Review → SecretaryScreenState. Bei Entscheidung Statuswechsel nur aus PENDING und Systemnachricht innerhalb S5. Chat-Tabellen laufen außerhalb S14.
+**K-S3 Chat.** SecretaryConversation → RoomAgentConversationStore → S12 → letzte Frage prüfen, Antwort und optionalen Vorschlag atomar einfügen → chronologische Seite bzw. Review → SecretaryScreenState. Bei Bestätigung innerhalb S5 über U4 → K-R1. Bei erfolgreicher Entscheidung Statuswechsel nur aus PENDING und Systemnachricht → aktualisierter Verlauf. Chat-Tabellen laufen außerhalb S14.
 
 **K-S4 Einstellungen.** OptionsViewModel → S13 → S15 → PresentationInvalidationSource → Dashboard, Optionen, Widget. Kalender und Tageswechsel können Inhaltsabrufe auslösen. Reine Anzeigeänderungen aktualisieren die Darstellung. PreferenceInvalidationSource vergleicht Theme, Schrittlimit und Pausendauer, reine Combo-Änderungen werden dort unterdrückt. UiPreferences.current() liefert die Combo-Regeln direkt an die Fachlogik.
