@@ -1553,3 +1553,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. OptionsViewModel 99–116, 328–339 zerlegt DisplayPreferences 7–10 in vier Werte, die OptionsScreenState 60–88 bei jedem Wechsel weiterreicht. Das unveränderliche Objekt zusammenhalten spart wiederholte Feldübergaben. Die Palette braucht zusätzlich die Uhrzeit.
 - B. b3fa628a ergänzte die Kombo in allen Kopien. Seit e4166c02 behält OptionsScreenState 57 die Warteschlange über PendingRequests 16–18 bei. OptionsViewModel 392–395 speichert so nur geänderte Aufträge (ADR-023 30–33).
 - C. OptionsViewModelTest 384–395, 526–529 klickt erst nach synchronem Download erneut. Mit dem vorhandenen QueuedUpdateExecutor 531–546 während DOWNLOADING erneut klicken und anschließend genau einen Download und Installationsauftrag prüfen. 412–425 prüft die verspätete Rückgabe von check() nach onCleared().
+
+### F11 · Optionen und Systemaufrufe
+
+- A. OptionsRequestHost 72–81 startet in den Dialogrückrufen Einstellungen bzw. Releases vor der ID-Prüfung. Bei doppeltem Rückruf kann die Wirkung trotz verworfener Statusmeldung zweimal eintreten (OptionsViewModel 301–307, 382–383). Einmalige Ausführung würde einen Android-Start sparen. Auftreten am Gerät offen.
+- B. Seit 3718e38c bestehen stabile IDs. ADR-023 30–34 beim Schutz verspäteter Rückrufe zwischen Warteschlange und externer Wirkung unterscheiden.
+- C. OptionsActivityRecreationRobolectricTest 38–58 belegt erneuten Fehlerdialog und Abbruch. OptionsViewModelTest 219–232 ruft Öffnen zweimal auf, zählt Starts nur vor dem zweiten Aufruf. Danach wäre ein zweiter Start nachweisbar.
+
+### F12 · Update-Dialoge
+
+- A. AndroidUpdateDialogs 19–50 unterscheidet beim Angebot Aufschub und Abbruch. AndroidUpdatePlatform 37–73 meldet Installer- und Einstellungsfehler zurück, der Release-Link protokolliert Fehler nur. Gemeinsames launch erhält diese Unterscheidung, keine weitere Schicht nötig.
+- B. Seit fc69e5d8 bestätigt openInstallSettings nur den Start (UpdatePlatform 9–10). MainActivity 102–104, 151–157 und OptionsRequestHost 32–35 prüfen die Freigabe bei Rückkehr, passend zu ADR-023 38–41.
+- C. AndroidUpdateDialogsRobolectricTest 41–115 prüft auf API 26/35 positive Tasten und synchronen Startfehler mit Wiederholung. Vertauschte Aufschub- und Abbruchrückrufe blieben unentdeckt. Getrennte Zähler im bestehenden Angebotstest genügen.
+
+### F13 · Kalenderzugriff
+
+- A. OptionsView 250–260 liest nur Kalenderstatus und Recht. CalendarUiState 25–50 kopiert dennoch alle Termine des bereits unveränderlichen CalendarResult.Success 23–27. Übernahme spart die Kopie (C2).
+- B. Seit a3c96a7b bestimmen Tag, Zone, Richtlinie und Recht die Wiederverwendung. architecture-map.md 101–103 trifft auch die heutige Minutenfrist (CalendarRepository 135–159).
+- C. CalendarIntegrationRobolectricTest 241–294 sichert gemeinsame Wiederholung, hängt aber bis zu 500 × 10 ms an Threadzustand und privatem Methodennamen. RecordingCalendarProvider 45–54 liefert alle Zeilen ungefiltert. Tests 88–104, 137–144 prüfen Konto. Ein Wegfall von Sichtbarkeit, Absage oder Ablehnung (Repository 195–199) bliebe unbemerkt.
