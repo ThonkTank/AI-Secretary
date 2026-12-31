@@ -1817,3 +1817,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. StepFlowMaterializationRobolectricTest 100–117 und StepFlowRuntimeRobolectricTest 377–397 wiederholen sieben Vorlagen neben LaundryFlowFixture 17–31. Eine gemeinsame Liste spart ID- und Reihenfolgepflege. Dauer und Notizen unterscheiden sich.
 - B. 06cd96b8 ersetzte die frühere Belegungsprüfung durch dieselbe Abfrage aktiver Läufe wie zwei Zeilen davor (Materialization 72–74). Eine Room-Transaktion ist redundant. Runtime 64–68, 359–365 leitet Belegungen ebenfalls aus aktiven Läufen ab.
 - C. Materialization 81–98 zählt bei Rückstand nur vier Kandidaten. Die vier erwarteten seedStepId und je eine stabile Kandidaten-ID pro Wäscheart vor und nach Wiederholung prüfen. Das erkennt falsche Wurzeln oder ausgetauschte IDs bei gleicher Zahl. Runtime 121–145 greift auf alle Wäschearten nur im normalen Tagesfall zu.
+
+### L1 · Übersicht und Verlauf
+
+- A. CompletedTodayView 52–62, 94–95 baut auch eingeklappt alle Undo-Zeilen neu und behält bei leerer Liste die alten Kinder. DashboardRenderer 330–345 ruft dies bei geändertem Listenstand auf. Aufbau erst beim Öffnen wie in TodayOverviewView 256–270 spart unsichtbare Views und Listener.
+- B. Seit 5be850e1 (#428) montiert ViewportColumn 208–269 nur ein Fenster plus Auswahl. TodayOverviewView 36 suggeriert alle Blätter. Der Hinweis auf das Fenster erklärt fehlende Kopf-Views (222–224). Einklappen und exaktes Undo siehe produktziele.md 14.
+- C. ViewportColumnTest 25–70 schützt Anker, Fokus und begrenzte Kinderzahl für 300 Zeilen. DashboardCharacterizationTest 181–201 prüft Sichtbarkeit und Undo einer Ausführung. Ein großer geschlossener Verlauf und Wechsel auf leer würden unnötig gehaltene Kinder aufdecken.
+
+### L2 · Aufgaben ziehen und am Rand scrollen
+
+- A. TaskRowDrag 61–77, 183–200 hält bei geänderter Zeilenfolge weiter, solange Quelle und Ziel zulässig bleiben. TodayTaskDrag 62–68, 129–135 bricht dann ab (Q6). Eine gemeinsame Entscheidung verhindert unterschiedliche Ablagen bei einem Einschub unter dem Finger. Gewünschtes Verhalten offen.
+- B. 2fe956a6 (#454) erklärt die sofortige Vorschau bis zur Rückmeldung. today-placement-actions.md 20–25 beschreibt den Schrittauftrag. Ein Verweis auf TaskRowDrag 221–235 und TaskListDrop 31–41 trennt davon Tages- und Prioritätsablage.
+- C. EdgeAutoScrollerTest 12–44 prüft Weg und Stopp. FakeHost 59–62 setzt pendingFrames immer auf 1. Mehrfachplanung bliebe grün. Aufrufe zählen. TaskDragGroupBoundsTest 39–45 erkennt Einschub nur im Vergleich, TodayProductInteractionScenario 377–397 prüft Fensterwechsel ohne gezielte Umordnung während des Haltens.
+
+### L3 · Wischaktionen und Menü
+
+- A. TaskHeaderActions 16–33 bündelt Kopfaktionen. Die Sonderfälle der Schrittbeschriftung und SubmitNextRepetition stehen doppelt in FocusStepRowView 353–363 und StepRowPrototype 117–130. Eine gemeinsame Zuordnung spart Abgleich und wahrt die Korrektur per Tippen (StepActionDispatch 42–44).
+- B. StepActionDispatch 11 verspricht dieselbe Aktion. Seit c7d22541 (#419) erfasst Wischen den nächsten Satz auch bei Korrekturauswahl. Diese Ausnahme erklärt den Unterschied zum Tippen. Gemeinsame Kopfaktionen seit 75fdaf62 (#637) auch in TodayDialogHost 82–99.
+- C. TodayProductInteractionScenario 429–462 prüft Rückziehen, Abschluss und Morgen in beiden Ansichten an Schritten ohne Menge. TaskCardPrototypeInstrumentationTest 223–238 wischt erst nach gespeicherter Korrektur. Direkt bei aktiver Korrektur wischen und alten sowie neuen Satz prüfen, damit ein Überschreiben auffällt.
