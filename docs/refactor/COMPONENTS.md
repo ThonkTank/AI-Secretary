@@ -1952,18 +1952,18 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### L10 · Kartenprototyp
 
-- A. StepRowPrototype 177–178, 460–480 und FocusStepRowView 237–248 wählen die Ansage getrennt. Compose sagt bei *_WITH_DELAY nur „erledigen“, obwohl StepActionDispatch 24–41 die Wartezeit abfragt (strings.xml 43, 439). Gemeinsame Textwahl könnte die Abweichung vermeiden. Bestehende Ansagen getrennt erfassen.
-- B. #475 und #665 erklären den zweiten Nutzer der Karte in main (TodayComposeScreen 139–161). architecture-map.md 167 nennt beim Zeilenlayout nur den nativen Einstieg.
+- A. StepRowPrototype 177–178, 460–480 und FocusStepRowView 237–248 wählen die Ansage getrennt. In der Inhaltsbeschreibung der Belohnung fehlt bei *_WITH_DELAY der Wartezeithinweis, obwohl StepActionDispatch 24–41 die Wartezeit abfragt (strings.xml 43, 439). Gemeinsame Textwahl könnte die Abweichung vermeiden. Bestehende Ansagen getrennt erfassen.
+- B. #475 erklärt den isolierten Vergleich. Bereits #664 fügte den Aufruf in TodayComposeScreen hinzu (139–161), #665 erweiterte ihn. architecture-map.md 167 nennt beim Zeilenlayout nur den nativen Einstieg.
 - C. TodayComposeHostRobolectricTest 99–158 prüft Kopf, Auswahl und Laufziel, TaskCardPrototypeInstrumentationTest 210–259 Korrektur, Folgesatz und Timer. Die Wartezeitansage bleibt offen.
 
 ### L11 · Verschieben und Ausblenden
 
-- A. StepReorderGesture 280, 293, 344 berechnet die Wischgrenze für Anzeige und Freigabe doppelt, ebenso SwipeHeader 61, 138, 196. Eine Berechnungsregel hält Vorschau und Auslösung synchron.
+- A. StepReorderGesture 280, 344 wiederholt für Anzeige und Freigabe das Minimum aus 96 dp und 32 % Breite. SwipeHeader 61 definiert es einmal für 138 und 196. Eine gemeinsame Funktion mit aktueller Breite verhindert Drift.
 - B. today-placement-actions.md 20–25 trennt Gesten und gespeicherte Reihenfolge zutreffend. #490 erklärt den Intercept-Schutz 102–105.
 - C. PrototypeRemovalAnimationRobolectricTest 43–88, 98–164 prüft Alpha und abgelöste native Pixel, PrototypeRecordingPixelProbe 86–112 zusätzlich Hardwaretext. TaskCardPrototypeInstrumentationTest 74–125, 262–284 prüft Abbruch, Drop und Schrittabgang. Ablauf nach 2 s und Rückkehr derselben ID (PrototypeRemovalAnimation 116, 170, 227–230) bleiben offen.
 
 ### L12 · Kartenvergleich
 
-- A. TaskCardComparisonActivity 144–152, 338, 385, 519–529 erzeugt auch für Timer- und Verwaltungsupdates einen Text aus allen offenen Aufgaben und Schritten. Der Änderungsnachweis (TaskCardBenchmark 108–115) trägt so selbst zur Messlast bei. Wiederverwendung bei unveränderter Projektion spart Durchläufe, Zeitanteil unbekannt.
+- A. TaskCardComparisonActivity 144–152, 338, 385, 519–529 erzeugt auch für Timer-Updates und im Listenszenario für Verwaltungsupdates einen Text aus allen offenen Aufgaben und Schritten. Der Änderungsnachweis (TaskCardBenchmark 108–115) trägt so selbst zur Messlast bei. Wiederverwendung bei unveränderter Projektion spart Durchläufe, Zeitanteil unbekannt.
 - B. #475 und #666 erklären Sitzung und Listenvergleich. app/build.gradle.kts 170–181 bindet cardPrototype nur in Debug, Instrumentierung und Benchmark ein.
 - C. CardPrototypeSessionRobolectricTest 27–79 schützt Isolation und Abbau. TaskCardComparisonInstrumentationTest 36–64, 134–194, 196–244 prüft Wechsel, Scrollposition, 16 Bildaufnahmen und sichtbare Zeilen. Farbgrenze nur für drei Routinebilder, kein automatischer Paarvergleich.
