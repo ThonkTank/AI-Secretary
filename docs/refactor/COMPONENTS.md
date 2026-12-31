@@ -635,3 +635,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. DashboardSteps 58–65, 118–122 baut Dauer- und Ablaufzeilen zweimal. FocusStepUiModel 37–38, 117–126 kopiert und validiert erneut, bei Laufschritten mit unveränderter Ziel-ID. Dauer und Notizziel direkt übergeben. RepetitionProgressUiModel 32 kopiert eine bereits unveränderliche Liste (RepetitionProgress 76–80). Öffentliche Fabriken müssen fremde Eingaben weiter absichern.
 - B. architecture-map.md 44, 105–108 und 9b0d3dc7 erklären die Unterscheidung zwischen Vorlage und Lauf. Hinweis beim Modell (FocusStepUiModel 12) würde Verwechslungen beim Bearbeiten vorbeugen (StepRowPrototype.kt 408). 90ac2442 erklärt die gemeinsame Projektion.
 - C. DashboardRewardProjectionTest 108–191 prüft 1.024 Formatierungen, Objektidentität und Headeraktion. Dort unterscheiden sich Kandidaten- und Vorlagen-ID bereits. Notizziel direkt prüfen, um Verwechslungen vor StepNoteDialogInstrumentationTest 122 zu erkennen. TodayFocusProjectorTest 22–32 schützt die fünf Ablaufaktionen.
+
+### Y6 · Ablaufketten und Gefäße
+
+- A. FlowChainUiModel 21–43 sammelt IDs in einem separaten Durchlauf und ermittelt verfügbare Schritte und früheste Frist erneut (FlowRunSummary 82–93). IDs im Hauptdurchlauf sammeln, run.available und den ersten Schritt zur gespeicherten Mindestfrist nutzen. So entfällt die doppelte Auswahlregel bei korrektem Zeitpaar. XpVesselUiModel 37–51 formatiert den Faktor je Gefäß zweimal (RewardTextFormatter 17–23). Einmal für beide Beschriftungen erzeugen.
+- B. flow-sheet-chain-vessels.md 11–25, 30–34 und #373 erklären Modusvorrang, Zeitbasis und Warteauswahl passend zu FlowChainStripView 120–167 und XpVesselView 143–161, 263–287. Kein Änderungsbedarf.
+- C. FlowChainProjectionTest 10–70 schützt Beträge, Modi und Zeitgrenzen. FlowChainStripViewTest 71–85 prüft über Robolectric/Room die zweite Warte-ID, keine umgekehrte Fristfolge. Ein JVM-Fall mit früherem zweiten Ende und anderem Start erkennt falsche Zeitpaare ohne DB.
+
+### Y7 · Aktionen und Ziele
+
+- A. TimelineTaskUiModel 68 übergibt EndDayHint eine Ausführungs-ID. TodayAction 67–70 validiert und speichert sie, TodayViewModel 232–233 zeigt nur einen festen Hinweis. Eine parameterlose Aktion könnte die Zielprüfung sparen, sofern die Eingangsgarantie erhalten bleibt. Kopien beim Ziehen schützen vor nachträglichen Änderungen.
+- B. today-placement-actions.md 20–25 beschreibt die Zuständigkeiten. 44f866fc erklärt typisierte unveränderliche Eingaben ohne Android-Record-Laufzeit. Kein Strukturbedarf.
+- C. Vier JVM-Tests schützen Verzögerungen, Reihenfolgen und ungültige Eingaben. TodayActionTest 40–47 vergleicht Schlüssel mit derselben Ableitung. Verschiedenheit und after direkt prüfen. TodayComposeHostRobolectricTest 30–58 prüft gleiche IDs beim Ansichtswechsel.
+
+### Y8 · Fokuszeilen
+
+- A. TodayFocusProjector 27–54 koppelt die Schrittposition an die Tagesliste. In „Alle“ springt derselbe gewählte Schritt bei leerem „Heute“ nach vorn, sonst bleibt er stehen (TodayUiModel 21–24, 106–109). DashboardRenderer 353–355 bindet beide gleich. Eine einheitliche Regel könnte die Kopie sparen, würde aber Verhalten ändern. Beide Fälle bewahren, Angleichung gesperrt.
+- B. today-placement-actions.md 20–25 klärt Auswahl und Speicherung. bbe7820 zog die Auswahl vor, 7e60072 unterscheidet bereits beide Fälle. Grund der Ausnahme unklar.
+- C. TodayFocusProjectorTest 22–64 schützt Flow-Aktionen und Wiederholungen. Wie FocusTaskViewTest 523–544 nutzt er FocusTaskFixtures 41–45 mit leerer Tagesliste. Ein JUnit-Vergleich beider Fälle könnte Position, expandedRow() und Aktion ohne Robolectric sichern.
