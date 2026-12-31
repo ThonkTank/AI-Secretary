@@ -789,7 +789,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### U1 · Aufrufgruppen und Buchungstag
 
 - A. MoveTodayItem 16–26, 34–44 wiederholt dreimal die Tagesbindung aus DatedCommands 22–24. Wiederverwendung spart die getrennte Pflege von Uhr und Transaktion. MaterializeDueOccurrences 88–98 braucht beide Tagesprüfungen um die Abrechnung.
-- B. #587 erklärt den gemeinsamen Buchungstag. DatedCommands 9–12 trennt ihn von laufenden Fristen. ApplicationUseCaseComposition 56–62 spricht von vier Gruppen, nennt drei plus Transaktionszugang. Die Gruppen direkt benennen spart eine missverständliche Zählung.
+- B. #587 erklärt den gemeinsamen Buchungstag. DatedCommands 9–12 trennt ihn von laufenden Fristen. ApplicationUseCaseComposition 56–62 spricht von vier Gruppen. Es gibt drei Gruppenfelder, zusätzlich die Fabrik currentDay() in 155–159. Der Transaktionszugang ist keine Aufrufgruppe. Die Gruppen direkt benennen spart eine missverständliche Zählung.
 - C. GraphFlowRuntimePersistenceTest 64–87 prüft die Uhr innerhalb der Transaktion beim Start. Für die Variante mit Besitzer prüfen 89–103 und CompletionRoomTest 79–118 den Tag. Ein JVM-Test mit protokollierendem TransactionRunner könnte falsche Besitzer-ID oder Uhrzugriff vor Transaktionseintritt erkennen (DatedCommands 26–28, TransactionRunner 29–33).
 
 ### U2 · Katalog und Verlauf
@@ -800,24 +800,30 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### U3 · Definitionen speichern
 
-- A. TaskTemplates 23–33, 47 sammelt bei jeder Schrittänderung alle aufgelösten Vorlagen. TaskDefinitions 173–174 verwirft die Liste, SaveFlowGraph 77–85 benötigt sie für die Zuordnung. Ohne neue IDs genügt die Entwurfsreihenfolge. Eine Listenkopie entfiele.
+- A. TaskTemplates 23–33, 47 sammelt bei Änderungen über edit alle aufgelösten Vorlagen. TaskDefinitions 173–174 verwirft die Liste, SaveFlowGraph 77–85 benötigt sie für die Zuordnung. Bei ausschließlich vorhandenen IDs (50–51) genügt der Entwurf selbst. Neue IDs beim Flow-Edit in der richtigen Reihenfolge zurückgeben. Eine Listenkopie entfiele.
 - B. Seit 118797c5 bündelt TaskDefinitions 129–154 auch Löschungen samt Timererfassung. Die Unabhängigkeit der Ausführungen in DefinitionCatalog 14–17 auf Bearbeitungen eingrenzen. CatalogDao 98 löscht über OccurrenceEntity 12–14 kaskadierend. Belege bleiben erhalten (TaskWriteReceipts 6–11).
-- C. TaskEditorFeatureRobolectricTest 89–108 schützt seit fd243409 unveränderte Vorlagen und neue IDs. Eine Kollision mit der im selben Edit entfernten ID erzwingt er nicht. Im Room-Test diese ID vorgeben und Rollback prüfen. So fällt vertauschtes Einfügen und Löschen auf (TaskTemplates 43–46).
+- C. TaskEditorFeatureRobolectricTest 89–108 schützt seit fd243409 unveränderte Vorlagen und neue IDs. Eine Kollision mit der im selben Edit entfernten ID erzwingt er nicht. Im Room-Test zusätzlich den Titel ändern (TaskDefinitions 166 vor 174), diese ID vorgeben und nach dem Fehler alten Titel und Vorlagen prüfen. So fällt vertauschtes Einfügen und Löschen auf (TaskTemplates 43–46).
 
 ### U4 · Vorschlag bestätigen
 
 - A. LoadTaskCatalog 45–60 sortiert auch zur Bestätigung. LoadAgentTaskCatalog 28–32 verwirft die Reihenfolge im ID-Index, ApplyAgentTaskChangeSet 46–72 folgt dem Vorschlag. Bei höchstens 100 Operationen kein eigener Lesepfad gerechtfertigt. Geprüfte Zeilen wie seit fd24340994 wiederverwenden.
-- B. architecture-map.md 58, 181 verweist für die gemeinsame Chat-Transaktion auf AgentTaskIntegrationRobolectricTest. Dieser ruft den Fachbefehl direkt auf (188–195). Ein Verweis auf SecretaryConversation 261–297 trennt Gesprächsstatus vom atomaren Aufgabenbeleg seit 65cc9ab6b5.
-- C. Derselbe Test 233–304 schützt veraltete Fingerabdrücke, Rollback, Wiederholung und Lesezahl. Vor dem ersten Schreiben fehlen dort getrennte Fälle für fehlendes Ziel (STALE) und Ablaufaufgabe (REJECTED) in ApplyAgentTaskChangeSet 57–73. Die Archivprüfung gilt nur für UPDATE. DELETE-Verhalten bewahren.
+- B. architecture-map.md 58 verweist für die gemeinsame Chat-Transaktion auf AgentTaskIntegrationRobolectricTest. Dieser ruft den Fachbefehl direkt auf (188–195). SecretaryViewModelRobolectricTest 351–366, 813–814 belegt Rollback und Wiederholung in SecretaryConversation 261–297 samt Beleg seit 65cc9ab6b5. Die getrennten Einstiege in 181–182 stimmen.
+- C. AgentTaskIntegrationRobolectricTest 233–304 schützt veraltete Fingerabdrücke, Rollback, Wiederholung und Lesezahl. Vor dem ersten Schreiben fehlen dort getrennte Fälle für fehlendes Ziel (STALE) und Ablaufaufgabe (REJECTED) in ApplyAgentTaskChangeSet 57–73. Jeweils eine gültige Änderung voranstellen und mit RoomTrace auch Schreibversuche für Aufgaben und Belege ausschließen. Die Archivprüfung gilt nur für UPDATE. DELETE-Verhalten bewahren.
 
 ### U5 · Platzierungen und offene Ränge
 
 - A. ScheduleCatalog 8–12 beschränkt Änderungen auf bestehende Plätze. ScheduleExecutions 23–40 bündelt platzierte Rückstände je Aufgabe und erhält Einzel-IDs für den Rest. MoveScheduleEntry 62–87 korrigiert so auch bei Wiederholung nur abweichende Ränge. Keine Änderung erforderlich.
 - B. 42366fe5 trennte die Katalogschreibrechte, b4992d9b bündelte offene Ränge. ScheduleExecutions 10–11 ist präziser als REJECTED_TODAY_SLOT_OCCUPIED (ScheduleMoveResult 8). Auch ein abgeschlossenes Ziel am Plandatum der ältesten offenen Nicht-Flow-Quelle blockiert (OccurrenceDao 29–33). Den Vertrag dort belassen.
-- C. TaskManagementFeatureRobolectricTest 148–215 prüft 1.100 Rückstände, Schreibzahl, Konflikt, Restfolge und Rollback. Bei Abweichung ist stets das Minimum falsch. Einen Rang 3 bei Soll und Minimum 2 ergänzen, damit ein fehlender Maximalvergleich auffällt. Das JVM-Double liefert je Zeile gleiche Grenzwerte (MoveScheduleEntryTest 218–229).
+- C. TaskManagementFeatureRobolectricTest 148–215 prüft 1.100 Rückstände, Schreibzahl, Konflikt, Restfolge und Rollback. Bei Abweichung ist stets das Minimum falsch. Nach Normalisierung nur old-1 auf 3 setzen, übrige Ränge und Soll 2. Beim erneuten Verschieben erst ein UPDATE, dann keines erwarten. So fällt ein fehlender Maximalvergleich auf. Das JVM-Double liefert je Zeile gleiche Grenzwerte (MoveScheduleEntryTest 218–229).
 
 ### U6 · Schritttransfer
 
-- A. StepTransferRepository 9–16 und StepRewardTransfer 5–8 halten Reihenfolge und Kontenzugriff getrennt. TransferTaskSteps 65–80 koordiniert beide atomar. Beibehalten, damit weder Salden noch Buchungsherkunft überschrieben werden (RewardDao 57–60).
+- A. StepTransferRepository 9–16 und StepRewardTransfer 5–8 halten Reihenfolge und Kontenzugriff getrennt. TransferTaskSteps 28–30, 47–49, 65–80 koordiniert beide atomar. Beibehalten, damit weder Salden noch Buchungsherkunft überschrieben werden (RewardDao 57–60).
 - B. 45235fb3 begrenzte den Kontozugriff. Bei placements fehlt die Zusage „je Aufgabe nach Position“ (StepTransferRepository 12, StepTransferDao 19–20). Sie erklärt, weshalb StepTransferPlan 55–62, 90–95 ungeordnete Eingaben ablehnt.
 - C. TaskManagementFeatureRobolectricTest 746–766 prüft Rollback, 645–671 beim Tausch nur die linke Buchung. Im selben Test beide Schritte buchen und beide Konten, Herkunft und wirksames Ziel prüfen. So fällt auch ein fehlender Rücktransfer (TransferTaskSteps 74, 78) ohne weiteren Room-Aufbau auf.
+
+### U7 · Schritte am aktuellen Tag
+
+- A. StepEditRepository 16–26 und RoomStepEditRepository 35–38 reichen die ganze Vorlage weiter. RemoveTodayStep 28–35 braucht nur beide IDs und Schutzmerkmale. Eine schmalere Abfrage (StepEditDao 39–52) würde die Validierung in TaskEntityMapper 81–86 und TaskStepTemplate 24–27 umgehen. Bis zum Nachweis gleichen Fehlerverhaltens beibehalten.
+- B. Seit e4b137b9 beschreiben ADR-040 59–80 und today-placement-actions.md 26–34 denselben Auftrag samt Beleg und Wiederholung. Ein Verweis auf den ADR spart Doppelpflege. Die getrennten Reihenfolgen beim Entfernen bleiben im Positionsvertrag 35–44 (dcfd2d2e).
+- C. TodayActionIntegrationRobolectricTest 1022–1040 schützt das Entfernen bei done. StepQuickEditRobolectricTest 175–191 prüft Timer beim Bearbeiten. Im Timerfall zusätzlich beim Löschen PROTECTED und unveränderte Vorlage, Ausführung und Sitzung prüfen. So fällt fehlender Timerschutz ohne weiteren DB-Aufbau auf.
