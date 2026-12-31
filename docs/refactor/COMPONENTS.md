@@ -223,7 +223,7 @@ T/ steht für test, sonst main.
 - Z5 (4) `TimerScheduler AndroidTimerScheduler TimerAlarmReceiver TimerBootReceiver`. Sitzung → exakter oder ungenauer Weckalarm bzw. Storno. Alarm mit ID und Zielzeit → finishIfDue, Boot/App-Update → reconcile. Z4, Z6, Manifest, DiagnosticBootstrap und AutoSecretaryApplication.
 - Z6 (2) `TimerPlatform TimerNotificationPublisher`. Auftrag und Sitzung → Z5, Berechtigungsstatus, Meldung für Dauer/Satzpause oder Storno, Tipp → MainActivity. Z4, AppLogger und Ressourcen.
 
-**K-Z1 Dauer.** FocusStepRowView (App) bzw. StepRowPrototype (K-B, eigene Room-DB und PrototypeTimerScheduler) → TodayAction → TodayViewModel → Z4 → Z2/Z1 → Z3 → nach Commit Z4 → Alarmplanung der jeweiligen Umgebung und Snapshot → jeweilige Darstellung → bei Abschluss ObserveTimer → Z4/Z2/Z3.
+**K-Z1 Dauer.** FocusStepRowView oder StepRowPrototype → TodayAction → TodayViewModel → Z4 → Z2/Z1 → Z3 → nach Commit Z4 → Alarmplanung der jeweiligen Umgebung und Snapshot → jeweilige Darstellung → bei Abschluss ObserveTimer → Z4/Z2/Z3. K-B nutzt für beide Renderer eine eigene Room-DB und PrototypeTimerScheduler (CardPrototypeSession 97–107, 153–156).
 
 **K-Z2 Satzpause.** RoomSetRest → Z2/Z3 in der Satztransaktion → RoomTransactionRunner prüft liveSessionIds und löscht ungültige Sitzungen → nach Commit Z4 executionCommitted → entfernte Alarme/Meldungen räumen, neue IDs erneut prüfen → Snapshot mit Pausensperre.
 
