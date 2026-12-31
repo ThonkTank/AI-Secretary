@@ -451,3 +451,29 @@ E, I, O relativ zu app/src mit J und K wie oben.
 **K-O2 Wartezeit.** O3 oder O5 → O2 → adjustWait → G3 Repository.update → FlowRunDao-Übergänge → Aktivierung → Room-Invalidierung. O3 plant zusätzlich O7 neu und lädt erneut.
 
 **K-O3 Frist.** O6 → Monitor-Aktualisierung oder materializeForeground. O7 → Worker. Beide erreichen F2 activateReadyFlows → fällige Läufe und Ressourcen prüfen, Angebote abgleichen → nächste Frist aus MIN(readyAtEpochMillis) planen. LoadFlowRuns → visibleRuns und Schritt- und Ressourcenstatus → FlowRunMapper.Display → O3 → O4. Reine Uhrimpulse ändern im Monitor nur die Anzeigezeit.
+
+### Q · Tageszustand und Aktionen (53)
+
+Q, L, X relativ zu app/src mit J und K wie oben.
+
+- Q1 (5) `main/J/presentation/{DashboardPresenter,DashboardTexts,today/TodayContentReader} test/J/TestClockSignals test/K/presentation/today/TodayContentReaderTest.kt`. Tageswechsel, DB- und Kalenderänderungen → vorbereiteter Tag, Übersicht und Termine. F8, U11, Q2.
+- Q2 (3) `main/J/presentation/today/{TodayViewModel,TodayScreenState} test/J/TodayActionIntegrationRobolectricTest`. Aktionen, Ladeergebnisse, Timer → Befehle und StateFlow. TodayCoordinator, T2, Q1, Q3–Q9.
+- Q3 (3) `main/J/presentation/today/{TodayRequest,TodayRequestSavedStateAdapter} test/J/presentation/today/TodayRequestSavedStateAdapterTest`. Menü, Rückfrage, Fehler → wiederherstellbare Anfrage mit Ziel und ID. Q2, TodayDialogHost.
+- Q4 (5) `main/J/DashboardRenderer main/K/presentation/legacy/ test/J/{DashboardCharacterizationTest,DashboardFixtures}`. Zustand und Signale → lebenszyklusgebundene Beobachter und aktive Ansicht. F3, TodayOverviewView, Q5.
+- Q5 (6) `main/K/presentation/today/{CalendarSheet,TodayComposeHostView,TodayComposeScreen}.kt test/J/{TodayActionRecorder,TodayScreenStateFixtures} test/K/TodayComposeHostRobolectricTest.kt`. Liste und Termine → Zeilen, Auswahl und Aktionen. Q2/Q4/Q6, Verwaltung.
+- Q6 (2) `main/K/presentation/today/TodayTaskDrag.kt test/K/presentation/today/TaskDragGroupBoundsTest.kt`. Zeigerposition und Gruppengrenzen → vorläufige Reihenfolge, Drop oder Abbruch. Q5, V5.
+- Q7 (8) `main/J/StepCadenceMode main/J/presentation/today/{StepCreateDraft,StepDialogDraft,StepEditDraft,StepNoteDraft,TodayStepDialogs} test/J/{AddTodayStepRobolectricTest,StepQuickEditRobolectricTest}`. Schritt anlegen, ändern oder kommentieren → Entwurf, Speicherung oder Fehlermeldung. E6, Q2, U7.
+- Q8 (5) `main/J/{RepetitionInputReducer,RepetitionInputState} test/J/{RepetitionInputReducerTest,TodayStepExecutionTest,GymRoutineAcceptanceRobolectricTest}`. Aktiver Schritt und Eingabe → Satz oder Korrektur. Q2, U14.
+- Q9 (6) `main/J/{RewardAnchorKey,RewardAnchorRegistry,RewardAnimator,RewardEffect,RewardEffectQueue} test/J/RewardEffectQueueTest`. XP-Beleg → Animation und Bestätigung. Q2, F3.
+- Q10 (4) `main/J/{TaskActionHandler,TaskActionReceiver,ReminderReceiver} test/J/TaskActionHandlerTest`. Widget-Intent → geprüfter Befehl und Tagesvorbereitung. ReminderReceiver ist unregistriert und leer. F15, TodayUseCases.
+- Q11 (2) `test/J/{AgendaReference,UseCaseRobolectricTest}`. Katalog und Tagesdaten → Vergleich von Agenda, Planung und Room-Abfragen. Q1.
+- Q12 (3) `test/J/{DashboardRewardProjectionTest,ScheduleAwareComboDecayTest,XpComboRobolectricTest}`. Fälligkeit, Abschluss und Widerruf → Buchungs-, Combo- und Anzeigeprüfungen. U17, Q1/Q9.
+- Q13 (1) `test/J/AgentTaskIntegrationRobolectricTest`. Bestätigte Sammeländerung → Katalog-, Quittungs- und Rollbackprüfung. U4.
+
+**K-Q1 Lesen.** S14 → F7 → Q1 → bei Bedarf K-R2 → K-R6 und K-C → Q2 → T2 → TodayCoordinator → F3 → Q4 bzw. Q5 in der Vorschau.
+
+**K-Q2 Ziehen.** Q6 → V5 commit → ReorderTask → MoveTodayItem.drop → today_placements → K-Q1. Priorität geht an die Verwaltung.
+
+**K-Q3 Schritt.** Anlegen über Q7 → K-E4 → K-Q1. Satz über Q8 → Q2 → U14 → K-R4 → K-Q1. RewardReceipt → Q9 → AcknowledgeReward.
+
+**K-Q4 Widget.** Q10 → Abschluss oder Schrittwechsel → Room → F14 → RemoteViews (K-F2). Handler akzeptiert zusätzlich LATER.
