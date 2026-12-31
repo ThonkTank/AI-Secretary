@@ -1853,3 +1853,27 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TodayTaskDrag 369–379 ruft auch beim Loslassen move und sofort drop auf. Beide berechnen bei Bewegung das Ziel (184–216, 330–334) samt Gruppenfiltern (219–238). Ein Abgleich mit der letzten Zeigerhöhe spart den zweiten Durchlauf. Beim Randscrollen 107–110 bleibt er nötig.
 - B. c3438959 prüft beide Listen. Die Darstellung besitzt Gesten (architecture-map.md 77–78). Bei gleichem Umfang und Sortiermodus bricht die Vorschau bei geänderter Zeilenschlüsselfolge ab (TodayTaskDrag 61–67, 124–135), die View prüft beim Binden nur Quelle und Ziel (TaskRowDrag 49–68). Gewünschte Reaktion bei weiterhin gültigem Paar offen.
 - C. TaskDragGroupBoundsTest 39–87 prüft Einfügung, Gruppenmitte und Auftrag. TodayProductInteractionScenario 343–366 belegt Randscrollen und Speicherung nach Neuanlage. Eine Umsortierung gleich vieler Zeilen während des Haltens mit gültigem Paar und anschließendem Loslassen würde einen ungewollten Auftrag aufdecken.
+
+### Q7 · Schritte am aktuellen Tag
+
+- A. StepCreateDraft 29–36 erzeugt einen leeren Schritt mit ID 1, kopiert für die Auftrags-ID sieben Felder und wiederholt das Präfix aus EditorStepState 13, 39–43, 68. Die endgültige ID beim Anlegen zu verwenden spart Zwischenobjekt und doppelte Formatpflege.
+- B. ADR-040 126 nennt API 26/35. Seit d850d596 läuft StepQuickEditRobolectricTest 33–35 nur auf 35. Korrekte Angabe verhindert einen falschen Nachweis für 26.
+- C. StepQuickEditRobolectricTest 457–478, 583–599 variiert die Dialog-ID allein oder beide IDs. Mit gültiger Dialog-ID und fremder Schritt-ID je eine Feldänderung senden und denselben Entwurf erwarten. Erst das erkennt den Wegfall der inneren Prüfung in TodayStepDialogs 124, 129 ohne weiteren Room-Aufbau.
+
+### Q8 · Wiederholungen eingeben
+
+- A. RepetitionInputReducer 40–42, 54–56 und RepetitionInputState 50–57 suchen bei veraltetem Ereignis mit aktivem Entwurf zweimal die aufgeklappte Zeile (FocusStepListUiModel 25–28). Abgleich mit dem ermittelten Schritt spart den zweiten Durchlauf. Fokuswechsel über TodayScreenState 67 erhalten.
+- B. architecture-map.md 196 ordnet den Entwurf TodayScreenState zu. d850d596 verschob den Grenzwerttest aus RepetitionInputStateTest nach RepetitionInputReducerTest 79–90. Ein Verweis bei teststrategie.md 5–15 erschließt die Eingabeprüfung vor der XP-Buchung.
+- C. RepetitionInputReducerTest 64–77 prüft die Korrektur. Mit demselben Entwurf auch SubmitNextRepetition (Wischen, FocusStepRowView 359–360) prüfen. Wert 11 und Index −1 statt 0 unterscheiden Anhängen und Überschreiben (Reducer 47–50). GymRoutineAcceptanceRobolectricTest 91–97 schreibt 12 direkt am Reducer vorbei.
+
+### Q9 · Belohnungsanzeige
+
+- A. RewardEffectQueue 12–23 sperrt die Momentaufnahme, TodayViewModel 193–194, 507–511, 553–559 erst danach die Veröffentlichung (Q2). Zusätzlich halten MainActivity 87, 408–420 und RewardAnimator 13, 24–26, 83–87 dieselbe aktive ID. Beide Rücksetzungen vor einer Zusammenlegung beachten.
+- B. #483 bündelt die Belegübergabe. ADR-001 55–56 und ADR-010 78–80 passen zu RewardEffect 17–21 und RewardAnimator 28–30, 49–52. Keine weitere Beschreibung nötig.
+- C. RewardEffectQueueTest 15–31 prüft FIFO und Duplikate, PresentationContractsRobolectricTest 90–134 Abschaltung und Abbruch. PresentationStateRobolectricTest 1331–1366 quittiert mit DirectExecutor. Die Überlappung aus Q2 bleibt offen.
+
+### Q10 · Externe Aufgabenaktionen
+
+- A. TaskActionReceiver 17–24, 34–42 löst bei abgelehnter Einplanung den Container erneut auf. Einmalige Auflösung und gemeinsame Fehlerbehandlung sparen die Wiederholung. Intent-Kopie innerhalb des geschützten Abschnitts schließt die Lücke vor pending.finish().
+- B. Seit 51eb8db4 kennt der Handler LATER ohne entsprechenden Factory-Knopf (TaskActionHandler 26–30, 48–49, WidgetRemoteViewsFactory 141–145, 157–163, 183–196). produktziele.md 28 verspricht „später setzen“ (W3). ReminderReceiver 7–9 ist laut Kommentar für Altalarme reserviert, im Manifest 36–49 unregistriert.
+- C. TaskActionHandlerTest 16–25, 48–54 speichert nur letzte ID und Vorbereitungszahl. Eine Aufruffolge erkennt doppelte oder vertauschte Aufrufe im selben Test. TaskWritePathTest 139–151, 369–378 ruft den Handler direkt auf. UpgradePersistenceProbe 157–162, 181–189 prüft COMPLETE als geordneten Broadcast mit Room-Ergebnis. Fehlendes finish() bei Ablehnung bleibt offen.
