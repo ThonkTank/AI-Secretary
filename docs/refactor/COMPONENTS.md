@@ -297,7 +297,7 @@ P = main/J/data/preferences, O = main/K/data/observable, Q = test/K/data/observa
 - S7 (1) `E/36.json`. Generierter Ausgangsstand mit reward_assignments → Testaufbau. S2, S6.
 - S8 (1) `E/37.json`. Generierter Stand mit effectiveOccurrenceId → Testaufbau. S2/S3, S6.
 - S9 (1) `E/38.json`. Generierter Stand mit gleicher Tabellenstruktur und Identität wie 37 → Testaufbau. S3/S4, S6.
-- S10 (1) `E/39.json`. Generierter Stand mit timer_sessions.bootCount → Zielversion für room_schema.py und current_upgrade_smoke.py. S1/S4, indirekt S6.
+- S10 (1) `E/39.json`. Generierter Stand mit timer_sessions.bootCount → Zielversion für room_schema.py und current_upgrade_smoke.py. S1/S4, indirekt S6. CI16 liest S7–S10, AA13 führt den aktuellen Export aus.
 - S11 (2) `L/TimerSession{Dao,Entity}`. Sitzung, Schritt oder Eigentümer → gespeicherte Fristen und Gültigkeit gegen Ausführungszustand. Z3, S4/S5.
 - S12 (4) `L/Agent{Dao,MessageEntity,ProposalEntity} U/AgentPersistenceRobolectricTest`. Nachricht, optionaler Vorschlag und erwarteter Entwurf → sequenzierte Historie und bedingter Statuswechsel. RoomAgentConversationStore, SecretaryConversation, S5.
 - S13 (5) `P/{DisplayPreferences,FocusStepLimit,UiPreferences,UiThemeMode} U/FocusStepLimitPreferencesTest`. Anzeige, Pause, Combo, Kalender → forest_ui, Standardwerte und Abonnements. OptionsViewModel, ComboPolicySource, S15.
@@ -1262,7 +1262,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 ### S1 · Datenbank öffnen
 
-- A. DatabaseFactory 12–21 ist final und zustandslos. AppContainer 86–99, 161 reicht die Instanz durch zwei Konstruktoren für einen Aufruf. Statisches create spart Objekt und Parameter. Gemeinsamen builder mit Diagnosesperre, Migrationen und Testdateien erhalten.
+- A. DatabaseFactory 12–21 ist final und zustandslos. AppContainer 86–99, 161 reicht die Instanz durch zwei Konstruktoren für einen Aufruf. Statisches create spart Objekt und Parameter (weiterer Aufruf in DiagnosticFixtures 96). Gemeinsamen builder mit Diagnosesperre, Migrationen und Testdateien erhalten.
 - B. DatabaseContract 3–5 liefert nur die Zielversion für AppDatabase 54–55. Den Kommentar zur Upgradegrenze auf upgrade-baseline.json 2–6 und DatabaseFactory 22–23 verweisen lassen (2eb24974, releasing.md 209–226). Das trennt die Zuständigkeiten beim Versionswechsel.
 - C. CurrentUpgradeSmokeRoomTest 74–83, 112–138 prüft das Archiv, erkennt aber keinen fehlenden onOpen-Bericht (DatabaseFactory 24–28). G7 im selben Aufbau prüfen. Bei pass 1 die seit Wiederöffnung hinzugekommenen ShadowLog-Einträge für MigrationRecovery isolieren (Seed scenario.json 424–433, erwartete Zeile 1049–1060). Für den unveränderten Seed genau eine neue Meldung „Committed recovery: schema=24 table=flow_run_steps archivedRows=1“ ohne Nutzdaten erwarten.
 
@@ -1318,7 +1318,7 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. Einzige fachliche Ergänzung gegenüber 38 ist timer_sessions.bootCount als optionales INTEGER (39.json 1121–1194). Generierten Export als Vergleichsstand erhalten.
 - B. Textgleich mit 7528b608, passt zu TimerSessionEntity 26 und releasing.md 209–234. Keine zweite Feldliste nötig.
-- C. S6 45–83 erzeugt 39 direkt mit Room. CI16 prüft Tabellen, Befüllung und Fremdschlüssel ohne Index- und Setup-SQL. room_schema.py 8–24 prüft Format und Nummer des höchsten Exports. Ein isolierter Fehler im exportierten Index-SQL bliebe in diesen Prüfungen unentdeckt.
+- C. S6 45–83 erzeugt 39 direkt mit Room. CI16 prüft Tabellen, Befüllung und Fremdschlüssel ohne Index- und Setup-SQL. room_schema.py 8–24 prüft Format und Nummer des höchsten Exports. AA13 führt auch Index- und Setup-SQL aus (DiagnosticFixtures 35–62, app/build.gradle.kts 185, CI12 run-diagnostic-lifecycle.py 238–248). Das erkennt nicht ausführbares SQL. Der Vorher-Nachher-Vergleich (105–107, 201–203) hat keine unabhängige Referenz für eine ausführbare, aber falsche Indexdefinition.
 
 ### S11 · Gültigkeit gespeicherter Timer
 
