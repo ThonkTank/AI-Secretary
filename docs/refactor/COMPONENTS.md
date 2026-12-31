@@ -995,3 +995,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TodayStepOrder 61–74 erzeugt die Gesamtfolge auch bei Ablehnung, TodayStepMoveResult 23–29 kopiert sie erneut. MoveTodayStep 26–32, StepExecutionService 217–220 und TodayReducer 81–89 benötigen nur Status, Änderungen bzw. offene IDs. Entfall von orderedStepIds nach vollständiger Verwendungsprüfung spart beide Listen. Im geprüften Pfad liest nur TodayStepOrderTest 28–37 die Gesamtfolge.
 - B. produktziele.md 27, today-placement-actions.md 20–25 und 7af12bae trennen Vorschau und Speicherung je Ausführung. ExecutionStepDao 70–72, 96–97 liefert die sortierten Plätze und schreibt nur Positionen. Keine zusätzliche Dokumentation nötig.
 - C. TodayStepOrderTest 24–55, 71–74 prüft Änderungs-IDs, TodayStepOrderRoomTest 69–84 die Anzahl. Im JVM-Test a vor c verschieben und die Änderungen b → 0, a → 2 auf die Ausgangsfolge anwenden. Das prüft Vorwärtsbewegung vor einem konkreten Ziel, unveränderte erledigte Plätze und korrekte Zielwerte auch ohne Gesamtfolge im Ergebnis.
+
+### D13 · Schrittergebnisse
+
+- A. AdvanceTodayStepResult 23–32 und StepExecutionResult 20–35 speichern XP zusätzlich zum unveränderlichen RewardReceipt 13–29. Direkter Zugriff über rewardReceipt.xp spart zwei Felder und Zuweisungen. Testzugriffe wie TodayStepExecutionTest 72 und XpComboRobolectricTest 627–636 beachten. TodayViewModel 488–500 nutzt bereits den Beleg.
+- B. Seit 509d5d53 meldet restStarted die gespeicherte Satzpause, keine erfolgreiche Alarmplanung (RoomSetRest 34–41, ADR-041 7–10, 34–39). Ein Verweis bei StepExecutionResult 22 klärt die Grenze. Planwert und Korrektur starten keine Pause.
+- C. XpComboRobolectricTest 696–718 prüft beim Nullabschluss und erneuten Versuch jeweils 0 XP. Im selben Room-Test COMPLETED mit changed() und OCCURRENCE_CLOSED ohne Änderung unterscheiden (StepExecutionService 99–113, StepExecutionResult 38–40). So fällt eine falsche Erfolgsmeldung trotz korrekter Buchungen auf.
+
+### D14 · Schrittprüfungen und Testdaten
+
+- A. StepTestFixtures 20–151 enthält für Definition, Vorlage und Ausführung je fünf, sieben und sechs Varianten. Delegation an die vollständigen Varianten spart wiederholte Feldlisten. Altwerte weiterhin über SetResult.restore einlesen (153–154, DomainModelTest 139–144).
+- B. Seit e378243e teilen Kern und App die Fixtures. RestTimerPolicyTest 18–26 verspricht Ablehnung, prüft aber Standardwerte (M5). Entsprechend umbenennen. Die Ablehnung prüft StepPrescriptionTest 13–16, Pausenwechsel nach ADR-040 107–110 prüft StepEditPlanTest 11–37 (M6).
+- C. RepetitionProgressTest 87–96 prüft nur den Schreibschutz der Zahlenprojektion. Im selben JVM-Test nach restoreResults die veränderliche Eingabeliste leeren, unveränderte results und abgelehntes results.clear() prüfen. Das erkennt fehlende Kopie und fehlenden Schreibschutz getrennt (M9, RepetitionProgress 38–49, 76–80).
+
+### D15 · Kombo, Rundung und Buchungsreferenz
+
+- A. RewardLedgerTest 20–26, 35–47 benötigt aus ReferenceLedger.completion 64–70 nur Saldo und afterSteps (RewardLedger 17–21, 48–57). Leere Schritt- und Tageskarten für diese Fälle sparen Aufbau und Kopien. Die unabhängige Vollauswertung für den Room-Vergleich erhalten.
+- B. aabc8552af verlagerte die Vollhistorie nach testFixtures. RewardLedgerTest 50–102 prüft vorwiegend diese Referenz. In teststrategie.md 51–63 auf StepExecutionReadTest 368–401 verweisen, damit der Vergleich mit den echten Room-Salden und Originalen (RewardDao 68–85, 140–162) auffindbar ist.
+- C. ComboRulesTest 15–44 und RewardBreakdownTest 10–21 schützen Schwellen und Rundung. RewardLedgerTest 46–47 ändert bei Teilernte Ziel und Art zugleich, 107–108 setzt beide Besitzer gleich. Ein VESSEL-Storno und eine STEP_EARNED mit getrennter Herkunft und wirksamem Besitzer würden auf der JVM fehlende Artprüfung und falsche Besitzerwahl in RewardLedger 52–54 aufdecken.
