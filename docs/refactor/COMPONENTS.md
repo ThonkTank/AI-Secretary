@@ -1379,3 +1379,15 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. TaskManagementSavedStateAdapter 30–39 wandelt die Kartenliste in ein LinkedHashSet, TaskManagementPresentationState 34–35 kopiert es sofort nochmals. Einmaliges defensives Übernehmen der Liste im Konstruktor spart beim Wiederherstellen einen Mengendurchlauf.
 - B. #503 erklärt den lokalen Wochentag. architecture-map.md 200–201 nennt Filter gemeinsam, der lokale Sortierwochentag fehlt. Der Zusatz bei der Verwaltung macht verständlich, warum TaskListSavedControls 37–40 weekday nur liest.
 - C. TaskManagementSavedStateAdapterTest 43–52 prüft nach exakter Schlüsselmenge drei Ausschlüsse doppelt. Stattdessen unbekannten Modus, Status und gemischte gültige und alte Slot- und Rhythmusnamen prüfen. So fallen fehlende Rückfälle auf LIST und ACTIVE oder der Verlust gültiger Werte auf (Adapter 31–39, TaskListSavedControls 27–34, 46–60).
+
+### V4 · Filterdialog und Projektion
+
+- A. TaskListControls 127–144 bietet ARCHIVED auch bei fortbestehendem SORT an und wechselt ggf. zu ALL. MainActivity 137 reicht an T2 62–66 weiter. V1 92–94, 120–122 erzwingt dann ACTIVE. Die Statuswahl kann wirkungslos bleiben. withStatus und withQuery in 140 kopieren zweimal beide Mengen (TaskListFilter 20–25, 38–43).
+- B. #421 und produktziele.md 3 erklären den Einstieg. TaskListProjectionTest 23–61 vermischt reine Y1/T1-Regeln mit V5 57–61. Nur 23–56 sind ohne app ausführbar.
+- C. UiComponentRobolectricTest 461–491 prüft Abbruch und ARCHIVED → ALL samt Suche und Sortierung über Rückrufe. Er erreicht den gespeicherten Status bei SORT nicht. TaskListProjectionTest 53–56 zählt rows, PresentationStateRobolectricTest 1546–1558 prüft nur today.taskCount. Für T1 den ALL-Zähler mit drei Platzierungen bei zwei Definitionen getrennt von der Zeilenzahl prüfen.
+
+### V5 · Verschiebevorschau
+
+- A. TaskListDrop 78–105 berechnet die Einfügeposition an drei Stellen. Eine gemeinsame Berechnung für Vorschau und Prüfung spart Wiederholung. Der Nachbarwechsel in einen anderen Slot (82–86) bleibt ein Auftrag ohne Umordnung.
+- B. #454 und #633 erklären die sofortige Vorschau auf T1-Zeilen. Kommentar 123 ist stärker als 90–96. A nach C aus [A,B,C] bleibt auch für [A,C,B] als Vorschau [C,A,B] bestehen. Nur der Quellindex wird mit dem alten Stand verglichen.
+- C. PresentationStateRobolectricTest 1555–1599 prüft Ziele, TaskDragGroupBoundsTest 39–72 Gruppen, TodayProductInteractionScenario 185–245 Vorschau und Neustart. Im JVM-Fall Quellindex gleich lassen und Ziel verschieben. Bei Nachbarn gleichen und anderen Slot unterscheiden und Vorschau und Auftragszahl separat prüfen. Erwartung bei geänderter Fremdreihenfolge offen.
