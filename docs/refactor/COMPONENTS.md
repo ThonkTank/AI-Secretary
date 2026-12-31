@@ -2025,23 +2025,23 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### X10 · Startbildschirm und Vorschauen
 
 - A. DebugPreviewFixtures 185–200, 268–289 erzeugt offene Schritte immer mit Toggle und kopiert sie mit derselben Aktion. Direktes Weiterreichen und Zählen spart die zweite Aktionswahl und neue Objekte.
-- B. HomescreenPreviewActivity 43 zählt noch die zehn Vorlagen aus 6f9f766e. Seit #422 umfasst die Galerie auch Chat. HomescreenGoldenRobolectricTest 36–105 und golden-risks.tsv 38–49, 77–83 führen 19 Bilder. Ein Registerverweis erspart die dritte Zählung.
+- B. HomescreenPreviewActivity 43 zählt noch die zehn Vorlagen aus 6f9f766e. Seit #422 umfasst die Galerie auch Chat. HomescreenGoldenRobolectricTest 36–105 und golden-risks.tsv 38–49, 77–83 führen 19 Bildreferenzen. Diese zählen keine Galerieoptionen. Der Test nutzt in 67, 73 Szenarien erneut und prüft in 107–149 weitere ohne Golden. Ein Registerverweis erspart eine weitere Zählung.
 - C. Alle 19 PNG vollständig dekodiert, Maße wie im Test, keine Neudarstellung. Pixelvergleich exakt (222–226). HS-01 verspricht die erledigte Aufgabe. complete.png zeigt nur den eingeklappten Zähler (CompletedTodayView 52–62, 94–96). Eine fehlende Zeile bei gleichem Zähler bleibt im Bild unentdeckt.
 
 ### X11 · Bildprüfung und Register
 
 - A. GoldenAssertions 99, 132–150 klont das Ist-Array selbst bei Übereinstimmung. Das Ist-PNG ist bereits geschrieben. Bereits verglichene Elemente direkt zu markieren spart bei 824 × 1784 rund 5,6 MiB je Vergleich.
 - B. Seit 54de4527 (#474) übernimmt golden_review.py 440 ff. ausgewählte Bilder (teststrategie.md 199–205, 239–254). GoldenAssertions 30–50, 101 liest die Ressource und prüft File baseline nur auf null. Ohne den Parameter entfällt die doppelte Pfadangabe bei Aufrufern.
-- C. GoldenAssertionsTest 96–159, 280–324 prüft Unterschiede, Grenzen, Größen und Konflikte. GoldenAssertions 204–208 vergleicht bei Toleranz null ARGB, sonst nur RGB. Reine Alphaänderungen bleiben dann unerkannt. Der Grenztest 122–135 variiert nur Blau.
+- C. GoldenAssertionsTest 96–159, 280–324 prüft Unterschiede, Grenzen, Größen und Konflikte. GoldenAssertions 204–208 vergleicht bei Toleranz null ARGB, sonst nur RGB. Reine Alphaänderungen bleiben dann unerkannt (V11, E16/E17 mit Toleranz 64, X9/X10 mit 0 ausgenommen). Der Grenztest 122–135 variiert nur Blau.
 
 ### X12 · Verträge und Komponenten
 
 - A. UiComponentRobolectricTest 331–344 prüft trotz „EveryEditorConstraint“ nur Titel, Wochentage und einen gültigen Einmalfall. TaskEditorValidator 13–45 braucht dafür kein Android. Ein JVM-Fall wie TaskEditorStateReducerTest 133–159 käme ohne Robolectric aus.
 - B. #445 (b2c80c0a) belegt den verlorenen Langdruck beim Minutenwechsel. UiComponentRobolectricTest 545–574 bindet genau zwischen Down und LongClick neu und prüft Aktion samt Ausführungs-ID. Eigenständiger Schutz neben dem Gerätelauf (teststrategie.md 45–47).
-- C. PresentationContractsRobolectricTest 90–134 prüft sofortige Quittung per Boolean und Ausbleiben nach dispose. Fehlende oder doppelte Quittung beim regulären Animationsende (RewardAnimator 58–65, 81–87) bliebe grün. RewardEffectQueueTest 21–31 quittiert selbst. Ein Zähler nach Ablauf trennt 0/1/2 und schützt das Weiterschalten (MainActivity 408–420).
+- C. PresentationContractsRobolectricTest 90–134 prüft sofortige Quittung per Boolean und Ausbleiben nach dispose. Ein fehlender Aufruf im regulären Endpfad withEndAction oder eine Doppelquittung (RewardAnimator 58–65, 81–87) bliebe grün. RewardEffectQueueTest 21–31 quittiert selbst. Ein Zähler nach Ablauf trennt 0/1/2 und schützt das Weiterschalten (MainActivity 408–420).
 
 ### X13 · PresentationStateRobolectricTest
 
 - A. 129–161 initialisiert für alle 61 Fälle Room mit SQL-Protokoll, Fachlogik und Preferences. Die Projektionen 420–447 und 1525–1564 nutzen davon nichts. Getrennte Modellfälle sparen drei Aufbauten. Laufzeitgewinn ungemessen.
 - B. #503 (99c64cc9) erklärt die historischen Wochentagsfelder 1405–1445. teststrategie.md 17–27 verlinkt den separaten Schutz gegen verspätetes Löschen 1635–1662. Dort wird derselbe SavedStateHandle weitergereicht. Die Bezeichnung Prozesswiederherstellung verdeckt diese Grenze. Activity-Checkpoints separat in UiComponentRobolectricTest 115–176.
-- C. 729–742 sichert das sofortige Öffnen ohne wartende Arbeit (TaskEditorViewModel 185–194). Auch ein synchrones Kataloglesen ließe die Ressource unverändert und die Queue leer. RoomTrace 57–70 direkt um openNew auswerten, vor dem eigenen Kontrolllesen in 741. Das erfasst zusätzliche SELECTs ohne neuen Aufbau.
+- C. 729–742 sichert das sofortige Öffnen ohne wartende Arbeit (TaskEditorViewModel 185–194). Auch ein synchrones Kataloglesen ließe die Ressource unverändert und die Queue leer. RoomTrace 57–70 vor 735 leeren und readSql().isEmpty() vor dem eigenen Kontrolllesen in 741 prüfen. Das erfasst zusätzliche SELECTs ohne neuen Aufbau.
