@@ -927,17 +927,35 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 ### D1 · Modulbau
 
 - A. core-domain/build.gradle.kts 1–17 und today-core/build.gradle.kts 1–18 unterscheiden sich nur im API-Export. Für zwei kurze Dateien kein klarer Gewinn durch zusätzliche Buildlogik.
-- B. architecture-map.md 43–46 entspricht der Modultrennung seit a419524a. Seit e378243e nutzen Domain und App gemeinsame Testdaten (RewardLedgerTest 20–26, TodayStepExecutionTest 157–169, app/build.gradle.kts 255–256).
+- B. architecture-map.md 43–46 entspricht der Modultrennung seit a419524a. Seit e378243e nutzen Domain und App gemeinsame Testdaten (CompletionArchitectureTest 84, TodayStepExecutionTest 157–164, app/build.gradle.kts 255–256).
 - C. build.gradle.kts 17–51 prüft beim Test Produktionsabhängigkeiten und API. test_quality_runners.py 36, 59–75 zählt Aufrufe. verify.yml 140–149 sammelt alle Module gemeinsam. Eine fehlende Domain-XML fiele bei vorhandenen App-Ergebnissen im Upload nicht auf. Ergebnis je Modul prüfen.
 
 ### D2 · Ortszeit und Fristen
 
 - A. AppContainer 112, 159–160 reicht dieselbe dynamische Zone zweimal zum Kalender. SystemClock 26–27 bestimmt damit die Ortszeit, CalendarRepository 131–143 liest die Zone erneut. Ein Wechsel dazwischen kann Tag und Abfragefenster verschiedener Zonen koppeln. Eine gemeinsame zonierte Zeit pro Cacheprüfung spart den zweiten Zugriff. Die Nachprüfung nach dem Lesen (152–153) bleibt nötig.
 - B. #587 und DatedCommands 9–12 erklären den festen Buchungstag bei laufenden Fristen (GraphFlowRuntime 57, 70). „Monotonic-enough“ in MomentSource 3 suggeriert Schutz vor Rücksprüngen, den System.currentTimeMillis() (SystemMomentSource 4) nicht bietet. Als verstellbare Systemzeit in EpochMillis benennen.
-- C. GraphFlowRuntimePersistenceTest 64–103 prüft mit MidnightClock 14 den Buchungstag. CalendarIntegrationRobolectricTest 359–386 schützt Rücksprung und Tageslängen mit fester Zone. Ein wechselnder Zonenlieferant bei festem Zeitpunkt nahe Mitternacht würde gemischte Tagesfenster erkennen. EnvironmentInvalidationSourcesTest 169–190 zählt Zonenlesungen nur für ClockSnapshot.
+- C. GraphFlowRuntimePersistenceTest 64–103 prüft mit MidnightClock 14 den Buchungstag. CalendarIntegrationRobolectricTest 359–386 schützt Rücksprung und Tageslängen mit fester Zone. Bei wechselnder Zone und festem Zeitpunkt nahe Mitternacht jedes abgefragte Fenster erfassen, da die Nachprüfung das erste Ergebnis verwerfen kann. EnvironmentInvalidationSourcesTest 169–190 zählt Zonenlesungen nur für ClockSnapshot.
 
 ### D3 · Transaktionen und Timer
 
 - A. Die Schleifen in TransactionRunner 18–26 sind Rückfallpfade. RoomTransactionRunner 49–59 bündelt die Abfragen über RoomIdQueries 34–50. Einzelmeldungen würden je ID eine Abfrage auslösen. Beibehalten.
 - B. Seit 118797c5 beschreibt Z. 23 nur Löschungen (TaskDefinitions 136, 152–153). MaterializeDueOccurrences 155–159 erfasst auch vor Archivierung. Beide Fälle nennen, damit die Timererfassung beim Archivieren erkennbar bleibt.
-- C. UseCaseRobolectricTest 242–244 prüft nur einen konstanten Rückgabewert. Z. 382–400 nutzt bereits das Ergebnis desselben Runners als Startschlüssel. Der Einzeltest samt Room-Aufbau (77–100) erscheint verzichtbar. TaskWritePathTest 306–318, 516–553 schützt Rollback und Alarmabgleich nach Commit.
+- C. UseCaseRobolectricTest 242–244 prüft nur einen konstanten Rückgabewert. Z. 382–400 nutzt bereits das Ergebnis desselben Runners als Startschlüssel. Eine falsche Wurzel scheitert an GraphFlowRuntime 54 und dem Laufvergleich. Der Einzeltest samt Room-Aufbau (77–100) erscheint verzichtbar. TaskWritePathTest 306–318, 516–553 schützt Rollback und Alarmabgleich nach Commit.
+
+### D4 · Kalenderregeln
+
+- A. ScheduleCalculator 40–44, 59–65 berechnet dasselbe Wochentagsbit zweimal. Nach der Prüfung auf die leere Maske genügt in der Suche appliesOn(mask, candidate). Die Ausnahme für Aufgaben und die freie Tageswahl für Schritte bleiben erhalten.
+- B. Seit ff427041 bleibt der Schrittanker bei Änderungen erhalten (TaskCalendar 14–15, 50–52, produktziele.md 41–43). Auch E12 hängt daran. TaskWeek 27–30, 55–59 nutzt dieselbe Schrittregel wie DueDatePlanner 35–37, 114–119.
+- C. ScheduleCalculatorTest 30–35 prüft den Wechsel von Sonntag auf Mittwoch, DuePlanningTest 17–35 tägliche Termine. Ein JVM-Fall nur mit Montag als Wochentag prüft firstDue am Montag und nextDue genau sieben Tage später. Er erkennt einen übersprungenen Starttag oder eine zu kurze Suche (ScheduleCalculator 22–23, 36–38, 61).
+
+### D5 · Planplätze und offene Ränge
+
+- A. MoveScheduleEntry 47–56 lädt und sortiert vor der Aktivitätsprüfung bis zu zwei vollständige Slots (CatalogDao 113–114, TaskSchedule 31–49). findTask unmittelbar nach der Eintragsprüfung spart bei inaktiven Aufgaben diese Abfragen und den Indexaufbau. Vorrang vor der Duplikatprüfung erhalten.
+- B. Seit 4849dd1c liegt die Quellwahl in der Verschiebetransaktion. Bei null gilt die erste Platzierung nach Slotrang (MoveScheduleEntry 35–42, TaskSchedule 22–25, 40–49, MoveScheduleEntryTest 88–101). Ein Hinweis an moveToEnd erklärt den Unterschied zur expliziten Eintrags-ID. DefinitionOrder 12–16, 39–53 dokumentiert die getrennte Stapelverarbeitung in TaskDefinitions 138–154, 175 bereits.
+- C. MoveScheduleEntryTest 39–119 und TaskManagementFeatureRobolectricTest 80–105, 181–215 schützen Auswahl, Duplikat, Zielkonflikt und Rollback. Im JVM-Test je eine archivierte und eine bedingungserledigte Aufgabe mit bereits beplantem Ziel verschieben. REJECTED_INACTIVE_TASK, leere readSlots und written prüfen (144–145, 193–206, 218–220). Das erkennt vertauschte Ablehnungen und unnötige Slotabfragen ohne Room-Aufbau.
+
+### D6 · Modellgrenzen und Katalog
+
+- A. DomainModelTest 146–157 mischt leeren Titel, fehlenden Wochentag und Schrittmengen. Die ersten beiden Fälle passen zu 27–39 und 108–119. Nach geprüfter Regel gruppieren, damit Fehlschläge leichter zuzuordnen sind.
+- B. f96b8b08 führte RepetitionProgressTest ein. D14 prüft dort 14–52 Grenz- und Altwerte direkt, DomainModelTest 121–144 zusätzlich über OccurrenceStep (M9) samt Abschluss. Diese Unterscheidung erklärt die Überschneidung. teststrategie.md 57–61 nennt den schnellen JVM-Einstieg.
+- C. LoadTaskCatalogTest 15–41 schützt die Sortierung unveränderlicher Eingaben und verwirft Einzel- und Vollabfragen. Snapshot ignoriert IDs und liefert weder Schritte noch Plätze. Falsche IDs oder ausgelassene Nebenabfragen in LoadTaskCatalog 45–58 blieben grün. Ein JVM-Fall mit geprüften IDs und je einer zugeordneten Vorlage und Platzierung schließt die Lücke. TaskCatalogScaleTest 29–66 prüft seit #401 den Vollkatalog.
