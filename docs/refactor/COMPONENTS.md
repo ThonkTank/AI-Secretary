@@ -1697,3 +1697,21 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 - A. StepQuickEditorGoldenRobolectricTest 42–44, 87–95 schreibt sieben Aufnahmen doppelt. Seit 54de4527 liefert GoldenAssertions 91–99 bereits die Ist-PNG. Deren Wiederverwendung spart sieben Kompressionen und Schreibvorgänge.
 - B. d850d596 ersetzte dunkle Notiz und Neuanlage durch CompactComposeContractsRobolectricTest 147–195. Dieser prüft Eingabe und Speichern, keinen Farbkontrast. Das Register 69–75 passt zur verbliebenen Auswahl.
 - C. Sieben PNG 320 × 700 dekodiert. Bei gleicher Schwelle wie E16 (Test 92–95) bestehen 7/21 Paare, auch compact-light gegen create-light (40.118/224.000, 17,91 %). Der Bytevergleich 42–44 erkennt identische Aufnahmen nur beim Bearbeiten. Dateigröße und leere Rückrufe 73, 91 belegen kein Scrollen bei 160 % (SQE-03/09). StepQuickEditInstrumentationTest 165–193, 238–256 sucht Felder bei Bedarf per Scrollen und prüft das Speichern ohne festgelegte Großschrift.
+
+### O1 · Wartezeit eingeben
+
+- A. FlowWaitInput 19–28, 32–43 hält Dezimaltext bis zur Bestätigung und erhält bei gleichem Vorschlag und Modus die Policy samt Standard und letztem Wert (FlowEditorViewModel 209–212). Die Grenzen bleiben bei FlowDelayPolicy 49–51. Keine Änderung erforderlich.
+- B. 1c566d94 erklärt die typisierte Eingabe bei unverändertem Speicherformat. FlowSessionCodec 68–70, 117–127 speichert die Einheit über Millisekunden. Ein Hinweis bei FlowWaitUnit 7–11 macht diese Bindung sichtbar.
+- C. FlowWaitInputTest 25–78 prüft Rundung, Grenzen und Werterhalt einzeln. Mit gemerkten 1.234 ms und abweichendem Standard im Identitätstest 49–57 fiele der Verlust des Standards beim Dezimalrückweg ohne Gerät auf.
+
+### O2 · Dauer im Dialog
+
+- A. FlowDurationDialog 19–21, 85–99 wiederholt Einheiten und Auswahl aus O1 7–11, 34–38. Ein gemeinsamer Einheitenentscheid spart Doppelpflege. Ganzzahliges Aufrunden bleibt dialogspezifisch (90.000 ms → 2 Minuten, O1 → 1,5).
+- B. strings.xml 433 verspricht den letzten Wert auch beim Nachstellen (Dialog 30–31). Seit der Einzelwahl fcba9047 zeigt der Monitor die Restzeit (FlowRunsActivity 69–72, ebenso FlowChainStripView 164–167). Den Hinweis auf die Rückfrage bei Ausführung begrenzen (architecture-map.md 55, 203).
+- C. FlowDurationDialogTest 9–15 prüft Parser und Tageswahl. FlowChainStripViewTest 41–85 und GraphFlowRunWaitInstrumentationTest 80–99 brechen ab oder überschreiben den Vorschlag. Der JVM-Fall 60.001 ms → 2 Minuten erkennt Abrunden ohne Gerät.
+
+### O3 · Laufübersicht
+
+- A. FlowRunsViewModel 105–116, 148–155 plant nach erfolgreicher Rückkehr sofort und beim anschließenden Refresh über CurrentDayPreparation 79–82 erneut. Bei gleicher Frist kann zweimal REPLACE anfallen (FlowWakeScheduler 44–61). Eine entbehrliche Ersetzung spart Arbeit. Sofortige Planung auch bei Schließen vor dem Refresh erhalten (112, 130–135).
+- B. architecture-map.md 202–203 erklärt Live-Aktualisierung und Schreiben (18266b56, fcba9047). Vor LoadFlowRuns 18–19 aktiviert der Monitor selbst Fälliges (ViewModel 56–57, 148–149). Ein Verweis auf F2 macht den Schreibanteil des Lesepfads sichtbar.
+- C. FlowRunsCurrentReadRobolectricTest 68–105 schützt Aktivierung, FlowMonitorLiveInstrumentationTest 29–71 externe Änderung und Palette, GraphFlowRunWaitInstrumentationTest 80–117 Zweig und Wiederöffnung. FlowRunsViewModelTest 57–96 prüft A,A,B → A,B. A,B,A mit identischem erstem und letztem Auftrag entlarvt zu breite Entdopplung im JVM-Test (ViewModel 73–78).
