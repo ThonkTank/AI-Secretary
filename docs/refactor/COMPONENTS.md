@@ -1552,19 +1552,19 @@ Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](AN
 
 - A. OptionsViewModel 99–116, 328–339 zerlegt DisplayPreferences 7–10 in vier Werte, die OptionsScreenState 60–88 bei jedem Wechsel weiterreicht. Das unveränderliche Objekt zusammenhalten spart wiederholte Feldübergaben. Die Palette braucht zusätzlich die Uhrzeit.
 - B. b3fa628a ergänzte die Kombo in allen Kopien. Seit e4166c02 behält OptionsScreenState 57 die Warteschlange über PendingRequests 16–18 bei. OptionsViewModel 392–395 speichert so nur geänderte Aufträge (ADR-023 30–33).
-- C. OptionsViewModelTest 384–395, 526–529 klickt erst nach synchronem Download erneut. Mit dem vorhandenen QueuedUpdateExecutor 531–546 während DOWNLOADING erneut klicken und anschließend genau einen Download und Installationsauftrag prüfen. 412–425 prüft die verspätete Rückgabe von check() nach onCleared().
+- C. OptionsViewModelTest 384–395, 526–529 klickt erst nach synchronem Download erneut. Mit dem vorhandenen QueuedUpdateExecutor 531–546 während DOWNLOADING erneut klicken und anschließend genau einen Download und Installationsauftrag prüfen. 412–425 startet check() erst über queued.runPending() nach onCleared().
 
 ### F11 · Optionen und Systemaufrufe
 
-- A. OptionsRequestHost 72–81 startet in den Dialogrückrufen Einstellungen bzw. Releases vor der ID-Prüfung. Bei doppeltem Rückruf kann die Wirkung trotz verworfener Statusmeldung zweimal eintreten (OptionsViewModel 301–307, 382–383). Einmalige Ausführung würde einen Android-Start sparen. Auftreten am Gerät offen.
+- A. OptionsRequestHost 72–81 startet in den Dialogrückrufen Einstellungen bzw. Releases vor der ID-Prüfung. Bei doppeltem Rückruf kann die Wirkung trotz verworfener Statusmeldung zweimal eintreten (OptionsViewModel 301–307, 382–383). Einmalige Ausführung würde einen zweiten Startversuch vermeiden. Auftreten am Gerät offen.
 - B. Seit 3718e38c bestehen stabile IDs. ADR-023 30–34 beim Schutz verspäteter Rückrufe zwischen Warteschlange und externer Wirkung unterscheiden.
-- C. OptionsActivityRecreationRobolectricTest 38–58 belegt erneuten Fehlerdialog und Abbruch. OptionsViewModelTest 219–232 ruft Öffnen zweimal auf, zählt Starts nur vor dem zweiten Aufruf. Danach wäre ein zweiter Start nachweisbar.
+- C. OptionsActivityRecreationRobolectricTest 38–58 belegt erneuten Fehlerdialog und Abbruch. OptionsViewModelTest 219–232 ruft Öffnen zweimal auf, zählt Starts nur vor dem zweiten Aufruf. Der Testadapter (365–367) erhält zwei Aufrufversuche und meldet jeweils false. Nur der erste Fehler wird verarbeitet. Kein erfolgreicher Android-Start belegt.
 
 ### F12 · Update-Dialoge
 
-- A. AndroidUpdateDialogs 19–50 unterscheidet beim Angebot Aufschub und Abbruch. AndroidUpdatePlatform 37–73 meldet Installer- und Einstellungsfehler zurück, der Release-Link protokolliert Fehler nur. Gemeinsames launch erhält diese Unterscheidung, keine weitere Schicht nötig.
+- A. AndroidUpdateDialogs 19–50 unterscheidet beim Angebot Aufschub und Abbruch. AndroidUpdatePlatform 37–73 meldet Installer- und Einstellungsfehler zurück, der Release-Link protokolliert Fehler nur. Installer und Releases teilen launch, Einstellungen nutzen den eigenen Launcher. Keine weitere Schicht nötig.
 - B. Seit fc69e5d8 bestätigt openInstallSettings nur den Start (UpdatePlatform 9–10). MainActivity 102–104, 151–157 und OptionsRequestHost 32–35 prüfen die Freigabe bei Rückkehr, passend zu ADR-023 38–41.
-- C. AndroidUpdateDialogsRobolectricTest 41–115 prüft auf API 26/35 positive Tasten und synchronen Startfehler mit Wiederholung. Vertauschte Aufschub- und Abbruchrückrufe blieben unentdeckt. Getrennte Zähler im bestehenden Angebotstest genügen.
+- C. AndroidUpdateDialogsRobolectricTest 41–115 prüft auf API 26/35 positive Tasten und synchronen Startfehler mit Wiederholung. Vertauschte Aufschub- und Abbruchrückrufe blieben unentdeckt. Je ein frisches Angebot über BUTTON_NEGATIVE und cancel() schließen und mit getrennten Zählern ausschließlich Aufschub bzw. Abbruch erwarten.
 
 ### F13 · Kalenderzugriff
 
