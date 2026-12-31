@@ -25,7 +25,7 @@ Seit 320ac00d gleiche Pfade und Modi. Nur sieben Arbeitsdateien geändert (alle 
 
 Dateigrößen laut Git Trees, nur .java und .kt unter /src/{main,test,androidTest}/. main 623 Dateien mit 2.546.044 Bytes, test 203 mit 2.255.613, androidTest 37 mit 369.603. Keine Laufzeitwerte.
 
-## T Aufgabenliste (OPEN)
+## T Aufgabenliste (Pilot geprüft)
 
 T1 · today-core/src/main/java/de/thonktank/autosecretary/presentation/tasklist/TaskListProjection.java (1–127). Eingänge aus TodayUiModel und TaskExecutions, Abnehmer u. a. TodayOverviewView und TaskListDrop.
 
@@ -601,3 +601,19 @@ Historische Entwürfe und abgelöste Entscheidungen sind Prüfbestand ohne Vorga
 **K-DO2 Referenzen.** DO16 → E16 → Android-Goldens und Diffs. Designreferenzen getrennt, keine Baseline-Aktualisierung durch CI.
 
 **K-DO3 Upgrade.** DO12/DO13 → Neuinstallation und signiertes Upgrade ab 0.2.226/Schema 36 sowie letztem stabilen Offline-Release → Archivinhalt erhalten, G7 protokolliert nur Anzahlen → Freigabe nach Nachweis.
+
+## 3 · Blattprüfungen
+
+Statisch am 9cb64bee7bbd152151713291688147ac837334fb. A/B/C gemäß [Analyse](ANALYSIS.md). Laufzeiten nicht gemessen. T1/T2 siehe Pilot oben.
+
+### Y1 · Filter und Katalog
+
+- A. TaskListFilter 38–69 reicht fünf Änderungen über copy unverändert zum Konstruktor durch und wiederholt die Behandlung leerer oder fehlender Mengen für zwei Enumtypen. Direkter Aufruf und eine gemeinsame defensive Enum-Kopie verringern Doppelpflege. Die zwei Indizes in TaskListCatalog 64–92 unterscheiden frühere Slots von aktuellen Platzierungen (T1 112–116).
+- B. produktziele.md 29–35 und architecture-map.md 44, 77 entsprechen der gemeinsamen Auswahl aus #600. Der Filtereinstieg in der Karte 159 führt zum Lader und Robolectric-Test. Verweise auf TaskListCatalog und TaskManagementUiStateTest würden die Filterregeln leichter auffindbar machen.
+- C. TaskManagementUiStateTest 62–76, 144–240 prüft Kombinationen, Treffer, Zähler und historische Slots. V4 TaskListProjectionTest 23–39 bindet sich per Reflexion an Feldnamen. Mutationsproben für Eingaben und zurückgegebene Mengen in today-core würden ungewollte Änderungen ohne Android-Build erkennen.
+
+### Y2 · Verwaltungszustand und Zeilen
+
+- A. TaskManagementPresentationState 34–35, 43–66 kopiert auch unveränderte offene Kartenschlüssel. V1 TaskManagementViewModel 94 verkettet Filter und Sortierung, toggleExpanded kopiert vor dem Konstruktor. Intern bereits unveränderliche Mengen zu teilen spart bei der Verkettung zwei Kopien. Fremde Eingaben weiter defensiv kopieren.
+- B. #503 erklärt den lokalen Sortierwochentag, #600 die gemeinsame Auswahl und ursprünglichen Schrittindizes in TaskManagementRow 56–62. all-tasks-characterization.md 3–6 nennt 13 Referenzen, V11 38–56 prüft zehn Szenarien. Ein Verweis auf die Szenarien vermeidet doppelte Pflege.
+- C. TaskManagementUiStateTest 79–142, 200–225 prüft Wochentagsgrenze und Wiederverwendung, V8 DispatcherTest 71–104 Suchtreffer und Verschiebeziele. In der JVM-Fixture 242–266 nur eine aktive Karte je Slot, in V10 item gleiche Katalog- und Platzierungsränge. Gegenläufige Ränge im JVM-Test würden vertauschte Kriterien in TaskManagementUiState 116–117 ohne Emulator sichtbar machen.
